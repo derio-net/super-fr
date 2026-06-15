@@ -1,0 +1,10 @@
+fr_schema: 1
+base: 515e987d2659ebfab696fa4eb951be4cfc7ed864
+heads:
+- b2208f7ade0b1c18261ac0880f4c0aed43e175c4
+formerly:
+  features:
+  - moved__2026-06-15-fr-debugging
+  spec: 2026-06-15-fr-debugging
+  plans:
+    fr-debugging: 2026-06-15-fr-debugging
