@@ -1,0 +1,10 @@
+fr_schema: 1
+base: b65f029693601005174aa8aeea6b7af600b8efc6
+heads:
+- f4080e547f4a6e0eae71031c8b0ca86a1986ac88
+formerly:
+  features:
+  - moved__2026-06-21-isolation-fetch-origin-base
+  spec: 2026-06-21-isolation-fetch-origin-base
+  plans:
+    isolation-fetch-origin-base: 2026-06-21-isolation-fetch-origin-base
