@@ -1,0 +1,10 @@
+fr_schema: 1
+base: d41cc8e0085740d5d9a2dfb6653a3050f720ab70
+heads:
+- 8353d694c18c4e38154ee270eefd847ba91d6904
+formerly:
+  features:
+  - moved__2026-06-20-fr-goal-merge-race-guard
+  spec: 2026-06-20-fr-goal-merge-race-guard
+  plans:
+    fr-goal-merge-race-guard: 2026-06-20-fr-goal-merge-race-guard
