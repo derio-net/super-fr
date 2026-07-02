@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 354614edfbe0cb8456f8116952f163f191fffafe
+heads:
+- 6fdcee0cc4d629d9876d0d0761bffbdd59642772
+formerly:
+  features:
+  - moved__2026-07-02-cncd-phase1-ledger-api
+  plans:
+    cncd-phase1-integration: 2026-07-02-cncd-phase1-integration
