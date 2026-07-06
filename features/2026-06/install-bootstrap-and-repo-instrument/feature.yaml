@@ -1,0 +1,10 @@
+fr_schema: 1
+base: c8365fa03b79f66281880a0e5f9ef44bcca5b18e
+heads:
+- 2514ba11649505747087f488d573777f553d017c
+formerly:
+  features:
+  - moved__2026-06-16-install-bootstrap-and-repo-instrument
+  spec: 2026-06-16-install-bootstrap-and-repo-instrument
+  plans:
+    install-bootstrap-and-repo-instrument: 2026-06-16-install-bootstrap-and-repo-instrument
