@@ -1,0 +1,10 @@
+fr_schema: 1
+base: c8365fa03b79f66281880a0e5f9ef44bcca5b18e
+heads:
+- 2514ba11649505747087f488d573777f553d017c
+formerly:
+  features:
+  - moved__2026-07-03-tdd-refactor-step
+  spec: 2026-07-03-tdd-refactor-step
+  plans:
+    tdd-refactor-step: 2026-07-03-tdd-refactor-step
