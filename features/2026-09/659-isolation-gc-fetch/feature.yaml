@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: fix/659-isolation-gc-fetch
+base: 5aec0b2acf885f05555393fbb94fb770d37342d0
+heads:
+- ce18f484d4c8dc263373f029774fe5f0e7b6b2e8
+formerly:
+  features:
+  - fix__659-isolation-gc-fetch
+  - moved__2026-09-26-isolation-gc-fetch-timeout
+  spec: 2026-09-26-isolation-gc-fetch-timeout
+  plans:
+    isolation-gc-fetch-timeout: 2026-09-26-isolation-gc-fetch-timeout
+  runs:
+    659-isolation-gc-fetch: 2026-09-26-fix-659-isolation-gc-fetch
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-09-26-isolation-gc-fetch-timeout
+    merged: 2628945f5c06f75077f638a750373684238deee6
