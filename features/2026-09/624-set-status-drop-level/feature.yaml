@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: fix/624-set-status-drop-level
+base: 56dfd1426e02e59211caeecd4d8b4106ef35803e
+heads:
+- d145ac5e7d2bd60832ed842e93676e02e1c24910
+formerly:
+  features:
+  - fix__624-set-status-drop-level
+  - moved__2026-09-26-acceptance-set-status-drop-level
+  spec: 2026-09-26-acceptance-set-status-drop-level
+  plans:
+    acceptance-set-status-drop-level: 2026-09-26-acceptance-set-status-drop-level
+  runs:
+    624-set-status-drop-level: 2026-09-26-fix-624-set-status-drop-level
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-09-26-acceptance-set-status-drop-level
+    merged: 2628945f5c06f75077f638a750373684238deee6
