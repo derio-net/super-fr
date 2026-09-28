@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 3c8e899c11aa88aaa5a3fad19329bef3286bebf5
+heads:
+- df7c7bb0701b6a9ff621571b381fa927e702bad5
+formerly:
+  features:
+  - moved__debug-2026-09-27-revert-detection
+  debug:
+    revert-detection: 2026-09-27-revert-detection
