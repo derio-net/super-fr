@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 9543d028b34a795a52e5a1dd25caf940f99fc78d
+heads:
+- 208ee7d443db4b8d95d10681f880dbc08b0ba432
+formerly:
+  features:
+  - moved__debug-2026-09-22-opencode-plugin-delivery
+  debug:
+    opencode-plugin-delivery: 2026-09-22-opencode-plugin-delivery
