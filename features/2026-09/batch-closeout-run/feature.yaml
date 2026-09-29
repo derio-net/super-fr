@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 31d9668da3fe46c3b6883cc99a7c5382fd701a5f
+heads:
+- a96dc73d160c9f905307da8b10250427f9f90fed
+formerly:
+  features:
+  - moved__debug-2026-09-29-batch-closeout-run
+  debug:
+    batch-closeout-run: 2026-09-29-batch-closeout-run
