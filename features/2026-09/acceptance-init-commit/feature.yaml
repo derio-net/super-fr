@@ -1,0 +1,9 @@
+fr_schema: 1
+base: f5366da1079bcaca2879c7bda05c224eb9b785e2
+heads:
+- 31d9668da3fe46c3b6883cc99a7c5382fd701a5f
+formerly:
+  features:
+  - moved__debug-2026-09-29-acceptance-init-commit
+  debug:
+    acceptance-init-commit: 2026-09-29-acceptance-init-commit
