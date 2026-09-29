@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 4e5ee452f695b2fda55783bad9bce1551f43202b
+heads:
+- 393b0278bd97fc3eae42823b06d7e2a0ad7b57ae
+formerly:
+  features:
+  - moved__debug-2026-09-29-derive-fr-version-ceiling
+  debug:
+    derive-fr-version-ceiling: 2026-09-29-derive-fr-version-ceiling
