@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 6295efe2f3bf00ecc71f3d076f176f5cd5e11631
+heads:
+- 059991bcdf858a5385cdeab291a90e8b6c19ed28
+formerly:
+  features:
+  - moved__debug-2026-09-29-handoff-in-agents
+  debug:
+    handoff-in-agents: 2026-09-29-handoff-in-agents
