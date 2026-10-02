@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 8fedc7af44bf886155aba7e7022c9d709668fd18
+heads:
+- 97c75f723af1533a4cd633e774fda978f588f797
+formerly:
+  features:
+  - moved__debug-2026-10-02-batch-gate-ordering
+  debug:
+    batch-gate-ordering: 2026-10-02-batch-gate-ordering
