@@ -1,0 +1,9 @@
+fr_schema: 1
+base: be26db05dab575867abdeb16d3a195968c64999a
+heads:
+- 7f148254724127e9bf547c41aa4d41d5ca557f05
+formerly:
+  features:
+  - moved__debug-2026-10-02-closing-keywords
+  debug:
+    closing-keywords: 2026-10-02-closing-keywords
