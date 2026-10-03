@@ -1,0 +1,9 @@
+fr_schema: 1
+base: f2751d5d4c7c7c2c3b4cf3e91015acb2fbfa706e
+heads:
+- 6286f6419834951698e878054273c555a24107e8
+formerly:
+  features:
+  - moved__debug-2026-10-03-arch-card-clip
+  debug:
+    arch-card-clip: 2026-10-03-arch-card-clip
