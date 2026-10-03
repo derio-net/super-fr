@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/wave-driver
+base: 6fccbdb30fc65bf82cb42fe8eca453dbaf0d44f7
+heads:
+- 38ceae14afc971a2ee176a1453d9b8d76cd38e12
+formerly:
+  features:
+  - feat__wave-driver
+  - moved__2026-10-02-wave-driver
+  spec: 2026-10-02-wave-driver
+  plans:
+    wave-driver: 2026-10-02-wave-driver
+  runs:
+    wave-driver: 2026-10-02-feat-wave-driver
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-02-wave-driver
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
