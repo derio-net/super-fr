@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-raw-input-relay-2
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-raw-input-relay-2
+  - moved__2026-09-28-raw-input-relay
+  spec: 2026-09-28-raw-input-relay
+  plans:
+    raw-input-relay: 2026-09-28-raw-input-relay
+  runs:
+    batch-raw-input-relay-2: 2026-09-28-feat-batch-raw-input-relay-2
+  merge_records:
+  - base: ecdb3306faaccce7d203c80612447ba179cb4009
+    heads:
+    - 79e25f3bc075e94077c3c54d12e762998c1f4e81
+    branch: moved/2026-09-28-raw-input-relay
+    merged: 79e25f3bc075e94077c3c54d12e762998c1f4e81
