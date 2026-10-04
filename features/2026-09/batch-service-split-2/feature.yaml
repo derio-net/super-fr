@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-service-split-2
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-service-split-2
+  - moved__2026-09-28-fr-profiles-services
+  spec: 2026-09-28-fr-profiles-services
+  plans:
+    fr-profiles-services: 2026-09-28-fr-profiles-services
+  runs:
+    batch-service-split-2: 2026-09-28-feat-batch-service-split-2
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-09-28-fr-profiles-services
+    merged: 2628945f5c06f75077f638a750373684238deee6
