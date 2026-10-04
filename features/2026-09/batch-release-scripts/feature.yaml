@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-release-scripts
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-release-scripts
+  - moved__2026-09-26-release-scripts-hardening
+  spec: 2026-09-26-release-scripts-hardening
+  plans:
+    release-scripts-hardening: 2026-09-26-release-scripts-hardening
+  runs:
+    batch-release-scripts: 2026-09-26-feat-batch-release-scripts
+  merge_records:
+  - base: de3583871d2d6e0f593af0d2d6df6ab7a7aaa68d
+    heads:
+    - c1736b35eb5af1659694d23bdc70bdd51fe56909
+    branch: moved/2026-09-26-release-scripts-hardening
+    merged: c1736b35eb5af1659694d23bdc70bdd51fe56909
