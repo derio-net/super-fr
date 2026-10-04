@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-spec-ref-writers
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-spec-ref-writers
+  - moved__2026-09-27-spec-ref-writers
+  spec: 2026-09-27-spec-ref-writers
+  plans:
+    spec-ref-writers: 2026-09-27-spec-ref-writers
+  runs:
+    batch-spec-ref-writers: 2026-09-27-feat-batch-spec-ref-writers
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-27-spec-ref-writers
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
