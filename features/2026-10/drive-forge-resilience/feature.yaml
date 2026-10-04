@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 16030ec1439785aead6391ff6862bf23893aa3b6
+heads:
+- f850fceb618b8db272d06d4c0f6825f2d7fad579
+formerly:
+  features:
+  - moved__debug-2026-10-04-drive-forge-resilience
+  debug:
+    drive-forge-resilience: 2026-10-04-drive-forge-resilience
