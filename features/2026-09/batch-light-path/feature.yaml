@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-light-path
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-light-path
+  - moved__2026-09-29-fr-goal-light-path
+  spec: 2026-09-29-fr-goal-light-path
+  plans:
+    fr-goal-light-path: 2026-09-29-fr-goal-light-path
+  runs:
+    batch-light-path: 2026-09-29-feat-batch-light-path
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-09-29-fr-goal-light-path
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
