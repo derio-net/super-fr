@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/ci-time-budget
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__ci-time-budget
+  - moved__2026-09-26-ci-time-budget
+  spec: 2026-09-26-ci-time-budget
+  plans:
+    ci-time-budget: 2026-09-26-ci-time-budget
+  runs:
+    ci-time-budget: 2026-09-26-feat-ci-time-budget
+  acceptance_merged: 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
+  merge_records:
+  - base: 8d58b9deb0a541204dbc784b4c7e49df962cc5f0
+    heads:
+    - 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
+    branch: moved/2026-09-26-ci-time-budget
+    merged: 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
