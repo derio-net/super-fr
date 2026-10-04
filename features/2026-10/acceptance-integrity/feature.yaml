@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 0b448ebebd5bc8893a22e8a6d6e0077c59b22bf2
+heads:
+- d041d70db5d4e727a9d31bde325f805396ef3f55
+formerly:
+  features:
+  - moved__debug-2026-10-02-acceptance-integrity
+  debug:
+    acceptance-integrity: 2026-10-02-acceptance-integrity
