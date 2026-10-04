@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/statusline-session-branch
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__statusline-session-branch
+  - moved__2026-09-14-statusline-session-branch
+  spec: 2026-09-14-statusline-session-branch
+  plans:
+    statusline-session-branch: 2026-09-14-statusline-session-branch
+  runs:
+    statusline-session-branch: 2026-09-14-feat-statusline-session-branch
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-14-statusline-session-branch
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
