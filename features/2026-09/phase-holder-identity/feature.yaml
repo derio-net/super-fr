@@ -1,0 +1,23 @@
+fr_schema: 1
+branch: feat/phase-holder-identity
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__phase-holder-identity
+  - moved__2026-09-20-dispatch-holder-identity
+  spec: 2026-09-20-dispatch-holder-identity
+  plans:
+    dispatch-holder-identity: 2026-09-20-dispatch-holder-identity
+  runs:
+    phase-holder-identity: 2026-09-20-feat-phase-holder-identity
+  paths:
+    docs/acceptance/evidence/2026-09-21-pr508-live-test-plan.md: evidence/2026-09-21-pr508-live-test-plan.md
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-20-dispatch-holder-identity
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
