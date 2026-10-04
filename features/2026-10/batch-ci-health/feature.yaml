@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 84f2bc5b1e9e957f32fa464c8a577258042c61a9
+heads:
+- 6265f5fe8683beadcea299af1e7ea2a8faf4731b
+formerly:
+  features:
+  - moved__debug-2026-10-02-batch-ci-health
+  debug:
+    batch-ci-health: 2026-10-02-batch-ci-health
