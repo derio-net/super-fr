@@ -1,0 +1,9 @@
+fr_schema: 1
+base: b2fadbf63870765053bdc1b72e082fee81c1dc72
+heads:
+- e19b608ce7c6cdb854837a4bb05998763f7055c4
+formerly:
+  features:
+  - moved__debug-2026-10-04-drive-cap-held
+  debug:
+    drive-cap-held: 2026-10-04-drive-cap-held
