@@ -1,0 +1,281 @@
+schema_version: 2
+run: 2026-09-23-fix-lifecycle-container-vs-worktree
+captures:
+- host: h-457ff627
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-10-04T05:15:22+00:00'
+  at:
+  - backfill
+  sessions:
+  - session: 7f42d9ab-3bc6-4b91-8bc5-425e8a1df3be
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 1716
+        cache_write: 6789095
+        cache_read: 128434118
+        output: 161013
+        usd: 86.01413839999996
+        usd_source: exact
+      claude-haiku-4-5-20251001:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.001321
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 32.24437576014879
+        turns: 398
+      other:
+        usd: 26.3085149837733
+        turns: 213
+      paperwork:
+        usd: 27.462568656077842
+        turns: 230
+    steps:
+      (outside run):
+        usd: 10.73739983363583
+        turns: 48
+      brainstorm:
+        usd: 2.119634748558301
+        turns: 23
+      spec-review:
+        usd: 3.47667079269996
+        turns: 44
+      plan:
+        usd: 0.8381277779288927
+        turns: 7
+      implement:
+        usd: 66.91083417484978
+        turns: 693
+      deliver:
+        usd: 1.9327920723271867
+        turns: 12
+    briefs:
+      a39bcc43fffaef02e: 2869
+      phase/1/implement-phase: 1781
+      phase/1/review-phase: 1452
+      phase/2/implement-phase: 2053
+      phase/2/review-phase: 2113
+      phase/3/implement-phase: 1959
+      phase/3/review-phase: 2057
+      phase/4/implement-phase: 3063
+      phase/4/review-phase: 2900
+      phase/5/implement-phase: 2771
+      phase/5/review-phase: 2155
+      phase/6/implement-phase: 5136
+      phase/6/review-phase: 2276
+- host: h-30459988
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-09-23T04:08:05+00:00'
+  at:
+  - migrated
+  sessions:
+  - session: a4d5103a282144d15
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 98
+        cache_write: 342380
+        cache_read: 3378371
+        output: 887
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/1/implement-phase: 883
+  - session: a427776881c226b19
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 84
+        cache_write: 183747
+        cache_read: 2279107
+        output: 7461
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/1/review-phase: 2327
+  - session: a8e973b3bf68cba29
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 146
+        cache_write: 462562
+        cache_read: 7246632
+        output: 1110
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/2/implement-phase: 3589
+  - session: a0cdb21839fc524ba
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 64
+        cache_write: 172809
+        cache_read: 2890598
+        output: 1023
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/2/review-phase: 6632
+  - session: ab60cdfabb3db9d63
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 136
+        cache_write: 446006
+        cache_read: 6109721
+        output: 1025
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/3/implement-phase: 5312
+  - session: ac52067c489566962
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 68
+        cache_write: 207828
+        cache_read: 2828127
+        output: 1450
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/3/review-phase: 8491
+  - session: a50059ca6a528902c
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 180
+        cache_write: 635221
+        cache_read: 10918259
+        output: 1077
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/4/implement-phase: 12084
+  - session: a9aebf5d38b48ecd4
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 126
+        cache_write: 745221
+        cache_read: 8061791
+        output: 3717
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/4/review-phase: 16470
+  - session: a83f21a5bc9873bf1
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 188
+        cache_write: 535037
+        cache_read: 9958138
+        output: 6317
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/5/implement-phase: 14583
+  - session: a0d05fe0fc57f3527
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 74
+        cache_write: 192610
+        cache_read: 3491402
+        output: 2022
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/5/review-phase: 18780
+  - session: ac46445874b130ea6
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5-5:
+        input: 260
+        cache_write: 562235
+        cache_read: 13632456
+        output: 2010
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/6/implement-phase: 15463
+  - session: a97fa1b115958601e
+    role: subagent
+    models:
+      claude-opus-5-5:
+        input: 104
+        cache_write: 270625
+        cache_read: 5675388
+        output: 1867
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/6/review-phase: 23588
