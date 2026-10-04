@@ -1,0 +1,9 @@
+fr_schema: 1
+base: ac8405ac017efba5377baeceeaf5f86257e0b564
+heads:
+- 1f03dcbbc2241fbc7edd29e89b04943d410a6cca
+formerly:
+  features:
+  - moved__debug-2026-10-04-arch-stage-dump
+  debug:
+    arch-stage-dump: 2026-10-04-arch-stage-dump
