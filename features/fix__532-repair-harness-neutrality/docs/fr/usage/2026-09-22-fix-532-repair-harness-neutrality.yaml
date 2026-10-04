@@ -1,0 +1,254 @@
+schema_version: 2
+run: 2026-09-22-fix-532-repair-harness-neutrality
+captures:
+- host: h-f6005dc3
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-10-04T05:15:22+00:00'
+  at:
+  - backfill
+  sessions:
+  - session: 1d0b209a-09d7-44d3-b3cb-1ee482466318
+    role: main
+    models:
+      claude-sonnet-5:
+        input: 252
+        cache_write: 314884
+        cache_read: 8367565
+        output: 20637
+        usd: 3.3572746000000024
+        usd_source: exact
+      claude-opus-5:
+        input: 1590
+        cache_write: 4884085
+        cache_read: 269419882
+        output: 399882
+        usd: 197.36037775000017
+        usd_source: exact
+      claude-haiku-4-5-20251001:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.001373
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 64.62833806110957
+        turns: 392
+      other:
+        usd: 90.51833535541257
+        turns: 268
+      paperwork:
+        usd: 45.572351933477954
+        turns: 254
+    steps:
+      (outside run):
+        usd: 136.01683899780372
+        turns: 498
+      brainstorm:
+        usd: 5.892150045849139
+        turns: 16
+      spec-review:
+        usd: 1.066417537885445
+        turns: 3
+      plan:
+        usd: 1.6516869611598488
+        turns: 4
+      implement:
+        usd: 53.78000759935941
+        turns: 366
+      deliver:
+        usd: 2.3119242079423996
+        turns: 5
+    briefs:
+      a7f7752732ccd28a8: 3071
+      ab3aa2de87252c1ca: 4545
+      af897eeba63a2e812: 5744
+      phase/1/implement-phase: 2067
+      phase/1/review-phase: 1891
+      phase/2/implement-phase: 3149
+      phase/2/review-phase: 2979
+      phase/3/implement-phase: 5671
+      phase/3/review-phase: 4029
+      phase/4/implement-phase: 3614
+      phase/4/review-phase: 3134
+      phase/5/implement-phase: 3195
+      phase/5/review-phase: 1944
+- host: h-cb34535c
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-09-22T13:54:58+00:00'
+  at:
+  - migrated
+  sessions:
+  - session: a2c6be708f7da2a60
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-sonnet-5:
+        input: 152
+        cache_write: 128756
+        cache_read: 4055677
+        output: 1368
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/1/implement-phase: 345
+  - session: a736b1a0f4178ac86
+    role: subagent
+    models:
+      claude-opus-5:
+        input: 20
+        cache_write: 88593
+        cache_read: 604561
+        output: 697
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/1/review-phase: 844
+  - session: a91bb0cbbf188cf3b
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5:
+        input: 172
+        cache_write: 234598
+        cache_read: 6039703
+        output: 1839
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/2/implement-phase: 2730
+  - session: a595be6374237b183
+    role: subagent
+    models:
+      claude-opus-5:
+        input: 70
+        cache_write: 168529
+        cache_read: 3059015
+        output: 1275
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/2/review-phase: 6122
+  - session: ad17420997067763e
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5:
+        input: 180
+        cache_write: 197613
+        cache_read: 6760249
+        output: 1725
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/3/implement-phase: 7801
+  - session: a44ffe50334af3c87
+    role: subagent
+    models:
+      claude-opus-5:
+        input: 66
+        cache_write: 169204
+        cache_read: 2978695
+        output: 1405
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/3/review-phase: 11219
+  - session: a3132710749f68b3e
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-opus-5:
+        input: 58
+        cache_write: 80326
+        cache_read: 1477293
+        output: 417
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/4/implement-phase: 9688
+  - session: a0eb0f895fbd2695f
+    role: subagent
+    models:
+      claude-opus-5:
+        input: 24
+        cache_write: 103007
+        cache_read: 805344
+        output: 1051
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/4/review-phase: 11919
+  - session: aa9309756a5a3f98b
+    role: subagent:super-fr:fr-phase-executor
+    models:
+      claude-sonnet-5:
+        input: 156
+        cache_write: 211652
+        cache_read: 4506068
+        output: 1456
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/5/implement-phase: 13463
+  - session: a6f25746b09733f74
+    role: subagent
+    models:
+      claude-opus-5:
+        input: 28
+        cache_write: 175430
+        cache_read: 935373
+        output: 925
+        usd: null
+        usd_source: none
+    activity: {}
+    steps:
+      implement:
+        usd: null
+        turns: null
+    briefs:
+      phase/5/review-phase: 14817
