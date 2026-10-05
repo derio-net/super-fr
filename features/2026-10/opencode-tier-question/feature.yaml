@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 59a3c6c49e912c1a669cf3f4e6124144006ae349
+heads:
+- 56540b38eefd257436c6dfe4a84c3293cfcd3381
+formerly:
+  features:
+  - moved__debug-2026-10-05-opencode-tier-question
+  debug:
+    opencode-tier-question: 2026-10-05-opencode-tier-question
