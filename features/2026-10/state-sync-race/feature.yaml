@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 04028d46255d1605f05f9beb7937d978a2b100f4
+heads:
+- eac8a1d7361f18fc564a3fc3f93a38fb5a82416a
+formerly:
+  features:
+  - moved__debug-2026-10-06-state-sync-race
+  debug:
+    state-sync-race: 2026-10-06-state-sync-race
