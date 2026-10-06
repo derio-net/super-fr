@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-drive-scoped-collect
+base: c8c0bd5d1a44d3b40606f5f510e1d43b8fec0891
+heads:
+- 7fcdde8a515d496c7efc2fbaceed3f0e71537c8c
+formerly:
+  features:
+  - feat__batch-drive-scoped-collect
+  - moved__2026-10-04-drive-scoped-collect
+  spec: 2026-10-04-drive-scoped-collect
+  plans:
+    drive-scoped-collect: 2026-10-04-drive-scoped-collect
+  runs:
+    batch-drive-scoped-collect: 2026-10-04-feat-batch-drive-scoped-collect
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-10-04-drive-scoped-collect
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
