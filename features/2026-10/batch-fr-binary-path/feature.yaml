@@ -1,0 +1,9 @@
+fr_schema: 1
+base: cddbee725c8d0bbe2f32fc456b03fe265060830b
+heads:
+- a8f4f9f58d9204dfc922f261e14ffc4c18fe9bcc
+formerly:
+  features:
+  - moved__debug-2026-10-05-batch-fr-binary-path
+  debug:
+    batch-fr-binary-path: 2026-10-05-batch-fr-binary-path
