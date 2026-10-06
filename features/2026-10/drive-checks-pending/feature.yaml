@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 43876af8ca32ff876dee6bf5f96f4fc29813f103
+heads:
+- 37ba10549cf4662d6c2539972ee69aa14a09c732
+formerly:
+  features:
+  - moved__debug-2026-10-06-drive-checks-pending
+  debug:
+    drive-checks-pending: 2026-10-06-drive-checks-pending
