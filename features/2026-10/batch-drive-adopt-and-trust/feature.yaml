@@ -1,0 +1,9 @@
+fr_schema: 1
+base: e407f87bd70cee75bc69681bdfbaafe8da6b75c5
+heads:
+- fe417ccfa0def46e44263d30f4b8ca470bee8002
+formerly:
+  features:
+  - moved__debug-2026-10-06-batch-drive-adopt-and-trust
+  debug:
+    batch-drive-adopt-and-trust: 2026-10-06-batch-drive-adopt-and-trust
