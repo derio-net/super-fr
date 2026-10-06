@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 3dfc2309cb67c34a9baaf28054b0c2cff2cfd920
+heads:
+- 2df3148dc204035fe45182f179c93663f8c55a97
+formerly:
+  features:
+  - moved__debug-2026-10-06-pickup-record-drift
+  debug:
+    pickup-record-drift: 2026-10-06-pickup-record-drift
