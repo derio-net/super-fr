@@ -1,0 +1,23 @@
+fr_schema: 1
+branch: feat/triage-kanban-board
+base: 7616f27e9d15c0db40c39d0131825c0ff071cc01
+heads:
+- 8303de2dfc89a20f2a427f355ef6dc820b67067d
+formerly:
+  features:
+  - feat__triage-kanban-board
+  - moved__2026-10-05-triage-batch-board
+  spec: 2026-10-05-triage-batch-board
+  plans:
+    triage-batch-board: 2026-10-05-triage-batch-board
+  runs:
+    triage-kanban-board: 2026-10-05-feat-triage-kanban-board
+  paths:
+    docs/acceptance/evidence/2026-10-06-triage-board-live-herdr.md: evidence/2026-10-06-triage-board-live-herdr.md
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-10-05-triage-batch-board
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
