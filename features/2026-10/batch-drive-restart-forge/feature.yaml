@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 5d28992845cb3ac58f5aa4d0a5a0e8943cccaaaa
+heads:
+- d1779438aaaf312eec252a144e04771926b34215
+formerly:
+  features:
+  - moved__debug-2026-10-06-batch-drive-restart-forge
+  debug:
+    batch-drive-restart-forge: 2026-10-06-batch-drive-restart-forge
