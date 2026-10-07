@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 910a20f5fc8149d781c80ed0052b39f1ad893fa8
+heads:
+- 6d58e959495a0f4e4591818222327eed05862a27
+formerly:
+  features:
+  - moved__debug-2026-10-06-checks-latest-run
+  debug:
+    checks-latest-run: 2026-10-06-checks-latest-run
