@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-model-bindings
+base: deeb974d9556996efb467df004e7e87ceb985ee0
+heads:
+- 159853383d282945c27c8c962281d15d0452b8cf
+formerly:
+  features:
+  - feat__batch-model-bindings
+  - moved__2026-10-06-model-binding-churn
+  spec: 2026-10-06-model-binding-churn
+  plans:
+    model-binding-churn: 2026-10-06-model-binding-churn
+  runs:
+    batch-model-bindings: 2026-10-06-feat-batch-model-bindings
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-06-model-binding-churn
+    merged: 2628945f5c06f75077f638a750373684238deee6
