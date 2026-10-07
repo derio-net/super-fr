@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 0ae69e3e92b23558a0ff5564323e23d0283b26e4
+heads:
+- aac745fabe4ea5f32f2a2e9d0d1de25c27c8c886
+formerly:
+  features:
+  - moved__debug-2026-10-07-release-stale-artifacts-after-merge
+  debug:
+    release-stale-artifacts-after-merge: 2026-10-07-release-stale-artifacts-after-merge
