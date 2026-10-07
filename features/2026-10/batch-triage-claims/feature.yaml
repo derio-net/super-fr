@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-claims
+base: fc584bd9e47c83ad99106da3aed97fae681f91c3
+heads:
+- 4375649beed93fcd44525c7fd80436992accfc09
+formerly:
+  features:
+  - feat__batch-triage-claims
+  - moved__2026-10-06-triage-claims
+  spec: 2026-10-06-triage-claims
+  plans:
+    triage-claims: 2026-10-06-triage-claims
+  runs:
+    batch-triage-claims: 2026-10-06-feat-batch-triage-claims
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-10-06-triage-claims
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
