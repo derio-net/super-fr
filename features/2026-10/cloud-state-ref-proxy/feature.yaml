@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 7feb8b82321d4498259866763a657ad67eff6d94
+heads:
+- a3f96b96f4b83052b8ac082a943993016c84d604
+formerly:
+  features:
+  - moved__debug-2026-10-08-cloud-state-ref-proxy
+  debug:
+    cloud-state-ref-proxy: 2026-10-08-cloud-state-ref-proxy
