@@ -1,0 +1,9 @@
+fr_schema: 1
+base: fdf3fbce7e721e30ea66ffda9b11b6edd91af78a
+heads:
+- 1ffd5853c0549e0baa78d0bd8d8fedc7ee7257b1
+formerly:
+  features:
+  - moved__debug-2026-10-10-herdr-managed-message-race
+  debug:
+    herdr-managed-message-race: 2026-10-10-herdr-managed-message-race
