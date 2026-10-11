@@ -1,0 +1,9 @@
+fr_schema: 1
+base: a01550b96ef848d1dc01208000aa1e6d3ae34d21
+heads:
+- 1248d4391144dbee40fe13e8a95d4876deafb315
+formerly:
+  features:
+  - moved__debug-2026-10-10-batch-claim-takeover
+  debug:
+    batch-claim-takeover: 2026-10-10-batch-claim-takeover
