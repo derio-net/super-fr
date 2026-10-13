@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 884a8524e8216d6258571b867592d5afa5b550cf
+heads:
+- 0cafb9a9e2123e92df0c58625cb8cce22126909d
+formerly:
+  features:
+  - moved__debug-2026-10-10-opencode-managed-auto
+  debug:
+    opencode-managed-auto: 2026-10-10-opencode-managed-auto
