@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-adopt-safety-2
+base: 670559939a9a113962a95c6b297fe37842441b69
+heads:
+- 3c5501f57432c5c48ce3c5c18c4d89be4d0e9e15
+formerly:
+  features:
+  - feat__batch-adopt-safety-2
+  - moved__2026-10-11-batch-adopt-safety-2
+  spec: 2026-10-11-batch-adopt-safety-2
+  plans:
+    batch-adopt-safety-2: 2026-10-11-batch-adopt-safety-2
+  runs:
+    batch-adopt-safety-2: 2026-10-11-feat-batch-adopt-safety-2
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-11-batch-adopt-safety-2
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
