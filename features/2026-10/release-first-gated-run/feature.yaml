@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 00aa4360eeedf3bde64f997bbca3937fd1a15da0
+heads:
+- fa3a60d6814727b314dcf83241b6a504f4a25712
+formerly:
+  features:
+  - moved__debug-2026-10-14-release-first-gated-run
+  debug:
+    release-first-gated-run: 2026-10-14-release-first-gated-run
