@@ -1,0 +1,9 @@
+fr_schema: 1
+base: d0d7af454250142f713dbaaeb15d06c9acddc631
+heads:
+- ee461e54e91847966f3501f505dfa73535360321
+formerly:
+  features:
+  - moved__debug-2026-11-01-gitea-adapter-live-shapes
+  debug:
+    gitea-adapter-live-shapes: 2026-11-01-gitea-adapter-live-shapes
