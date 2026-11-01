@@ -1,0 +1,9 @@
+fr_schema: 1
+base: c633aabbfb3eb8d92ec182d36a1ff3d00e9c9bcd
+heads:
+- a14197254c9a872952a7a2e3e300f05fdc273bb0
+formerly:
+  features:
+  - moved__debug-2026-10-31-ops-gate-profile-merge-base
+  debug:
+    ops-gate-profile-merge-base: 2026-10-31-ops-gate-profile-merge-base
