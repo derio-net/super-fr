@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/ci-speed
+base: 32729012e36a264d0ec988c6d30796830bf0c463
+heads:
+- be4eb4f3757c517942686d85e51aa2a335154a52
+formerly:
+  features:
+  - feat__ci-speed
+  - moved__2026-11-01-ci-speed
+  spec: 2026-11-01-ci-speed
+  plans:
+    ci-speed: 2026-11-01-ci-speed
+  runs:
+    ci-speed: 2026-11-01-feat-ci-speed
+  acceptance_merged: 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
+  merge_records:
+  - base: 8d58b9deb0a541204dbc784b4c7e49df962cc5f0
+    heads:
+    - 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
+    branch: moved/2026-11-01-ci-speed
+    merged: 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
