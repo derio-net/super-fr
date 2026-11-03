@@ -1,0 +1,9 @@
+fr_schema: 1
+base: b50ab669f54784182362cd3a8606f062db520d2e
+heads:
+- 39a7392fae58b33385b442ddf921b71fe2c4940e
+formerly:
+  features:
+  - moved__debug-2026-11-02-release-crosscheck-first-parent
+  debug:
+    release-crosscheck-first-parent: 2026-11-02-release-crosscheck-first-parent
