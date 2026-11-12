@@ -1,0 +1,5 @@
+schema_version: 2
+plan: 2026-06-04-plan-pipeline-bugfixes
+spec: 2026-06-04-plan-pipeline-bugfixes-design.md
+target_repo: derio-net/superpowers-for-vk
+created: '2026-06-04'
