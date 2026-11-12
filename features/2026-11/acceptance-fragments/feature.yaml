@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/acceptance-fragments
+base: 4eb7bdebbf4a82e3cb2a59a9c7289f5a583a63a7
+heads:
+- 258d10aa25774822e668bd1f19e474e3040b8460
+spec: 2026-11-repo-feature-settings
+formerly:
+  features:
+  - feat__acceptance-fragments
+  - moved__2026-11-04-repo-feature-settings
+  plans:
+    acceptance-fragments: 2026-11-12-acceptance-fragments
+  runs:
+    acceptance-fragments: 2026-11-12-feat-acceptance-fragments
+  merge_records:
+  - base: 581853312438a67a8d5e388bbb43655c50f32be2
+    heads:
+    - 597ffa968b94cfac9bbc7d1af034750db213b688
+    branch: moved/2026-11-04-repo-feature-settings
+    merged: 597ffa968b94cfac9bbc7d1af034750db213b688
