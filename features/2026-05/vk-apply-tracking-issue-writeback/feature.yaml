@@ -1,0 +1,10 @@
+fr_schema: 1
+base: 535c829b30e2dcff12aab7b6de7b74184787d921
+heads:
+- 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+formerly:
+  features:
+  - moved__2026-05-13-vk-apply-tracking-issue-writeback
+  spec: 2026-05-13-vk-apply-tracking-issue-writeback
+  plans:
+    vk-apply-tracking-issue-writeback: 2026-05-13-vk-apply-tracking-issue-writeback
