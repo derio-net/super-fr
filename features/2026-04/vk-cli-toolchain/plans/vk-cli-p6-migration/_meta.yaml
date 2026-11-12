@@ -1,0 +1,5 @@
+schema_version: 2
+plan: 2026-04-12-vk-cli-p6-migration
+spec: 2026-04-12-vk-cli-toolchain-design.md
+target_repo: derio-net/superpowers-for-vk
+created: '2026-04-12'

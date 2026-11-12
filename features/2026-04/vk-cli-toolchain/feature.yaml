@@ -1,0 +1,16 @@
+fr_schema: 1
+base: 535c829b30e2dcff12aab7b6de7b74184787d921
+heads:
+- 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+formerly:
+  features:
+  - moved__2026-04-12-vk-cli-toolchain
+  spec: 2026-04-12-vk-cli-toolchain
+  plans:
+    vk-cli-p0-scaffold: 2026-04-12-vk-cli-p0-scaffold
+    vk-cli-p1-core-modules: 2026-04-12-vk-cli-p1-core-modules
+    vk-cli-p2-dispatch: 2026-04-12-vk-cli-p2-dispatch
+    vk-cli-p3-progress: 2026-04-12-vk-cli-p3-progress
+    vk-cli-p4-plan-execute: 2026-04-12-vk-cli-p4-plan-execute
+    vk-cli-p5-skill-rewrites: 2026-04-12-vk-cli-p5-skill-rewrites
+    vk-cli-p6-migration: 2026-04-12-vk-cli-p6-migration
