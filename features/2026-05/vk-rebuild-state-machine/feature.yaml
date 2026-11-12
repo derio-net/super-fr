@@ -1,0 +1,11 @@
+fr_schema: 1
+base: 535c829b30e2dcff12aab7b6de7b74184787d921
+heads:
+- 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+formerly:
+  features:
+  - moved__2026-05-06-vk-rebuild-state-machine
+  spec: 2026-05-06-vk-rebuild-state-machine
+  plans:
+    vk-v2-library: 2026-05-09-vk-v2-library
+    vk-v2-library-rework-1: 2026-05-09-vk-v2-library-rework-1
