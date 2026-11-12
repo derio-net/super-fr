@@ -1,0 +1,5 @@
+schema_version: 2
+plan: 2026-04-29-vk-issue-command
+spec: 2026-04-29-vk-cli-hygiene-and-issue-authoring-design.md
+target_repo: derio-net/superpowers-for-vk
+created: '2026-04-29'
