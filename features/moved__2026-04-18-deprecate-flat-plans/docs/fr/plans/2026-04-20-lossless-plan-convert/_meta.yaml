@@ -1,0 +1,5 @@
+schema_version: 2
+plan: 2026-04-20-lossless-plan-convert
+spec: 2026-04-18-deprecate-flat-plans-design.md
+target_repo: derio-net/superpowers-for-vk
+created: '2026-04-20'
