@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: chore/remove-vk-compat
+base: 749ff29c56707b76d021f18a8cd08e341ce2d70b
+heads:
+- f90986ffba12b4e70e207e0abd95d1c623e8386c
+formerly:
+  features:
+  - chore__remove-vk-compat
+  - moved__2026-11-12-remove-vk-compat
+  spec: 2026-11-12-remove-vk-compat
+  plans:
+    remove-vk-compat: 2026-11-12-remove-vk-compat
+  runs:
+    remove-vk-compat: 2026-11-12-chore-remove-vk-compat
+  acceptance_merged: 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+  merge_records:
+  - base: 535c829b30e2dcff12aab7b6de7b74184787d921
+    heads:
+    - 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+    branch: moved/2026-11-12-remove-vk-compat
+    merged: 6c676ee2ff56fb864a370ebfabaf63778ebc9526
