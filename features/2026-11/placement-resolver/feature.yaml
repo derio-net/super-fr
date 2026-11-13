@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/placement-resolver
+base: 2964fdd85134b5a156f98418557007900bac420f
+heads:
+- abd098d1b0b858d9e7c89fa563ac06be715f2548
+spec: 2026-11-repo-feature-settings
+formerly:
+  features:
+  - feat__placement-resolver
+  - moved__2026-11-04-repo-feature-settings
+  plans:
+    placement-resolver: 2026-11-12-placement-resolver
+  runs:
+    placement-resolver: 2026-11-12-feat-placement-resolver
+  merge_records:
+  - base: 581853312438a67a8d5e388bbb43655c50f32be2
+    heads:
+    - 597ffa968b94cfac9bbc7d1af034750db213b688
+    branch: moved/2026-11-04-repo-feature-settings
+    merged: 597ffa968b94cfac9bbc7d1af034750db213b688
