@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/acceptance-local-status
+base: 9180370656ba7dc5dba516ba45c2ad2d8553645e
+heads:
+- 581853312438a67a8d5e388bbb43655c50f32be2
+formerly:
+  features:
+  - feat__acceptance-local-status
+  - moved__2026-11-14-acceptance-local-status
+  spec: 2026-11-14-acceptance-local-status
+  plans:
+    acceptance-local-status: 2026-11-14-acceptance-local-status
+  runs:
+    acceptance-local-status: 2026-11-14-feat-acceptance-local-status
+  acceptance_merged: 597ffa968b94cfac9bbc7d1af034750db213b688
+  merge_records:
+  - base: 581853312438a67a8d5e388bbb43655c50f32be2
+    heads:
+    - 597ffa968b94cfac9bbc7d1af034750db213b688
+    branch: moved/2026-11-14-acceptance-local-status
+    merged: 597ffa968b94cfac9bbc7d1af034750db213b688
