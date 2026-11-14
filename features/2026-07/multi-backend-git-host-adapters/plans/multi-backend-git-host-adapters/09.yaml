@@ -1,0 +1,119 @@
+schema_version: 2
+phase:
+  number: 9
+  title: '[manual] Real-CLI verification against live GitLab and Gitea instances'
+  tag: manual
+  depends_on:
+  - 2
+  - 3
+  - 4
+  - 5
+  - 7
+  tracking_issue: https://github.com/derio-net/super-fr/issues/601
+tasks:
+- number: 1
+  title: Verify the GitLab adapter against a real GitLab.com project
+  steps:
+  - id: P9.T1.S1
+    text: |-
+      MANUAL: run `glab auth login` against a real (or scratch) GitLab.com
+      project the operator controls. Point a scratch checkout's
+      `.devcontainer/fr-profiles.yaml` at `backend: gitlab`. Walk: create an
+      Issue via RealGlabClient's path (`fr apply --yes` on a tiny throwaway
+      plan, or a one-off script calling client_for(...).create_issue(...));
+      add and remove a label (confirm the `#`-prefixed color round-trips
+      correctly in the GitLab UI); open a throwaway MR referencing the
+      Issue and confirm list_linked_prs surfaces it via the
+      related_merge_requests endpoint; read a file via file_exists/read_file
+      against the project's default branch; close the Issue via
+      edit_issue_state. Record any field-name or flag mismatch against
+      what Phases 2/4's tests assumed, fix forward with a follow-up commit
+      (tests first) if anything's wrong, and note the outcome directly in
+      this plan file via `fr plan edit --tick P9.T1.S1 --note "<summary>"`.
+- number: 2
+  title: Verify the Gitea adapter against a real Gitea instance
+  steps:
+  - id: P9.T2.S1
+    text: |-
+      MANUAL: same walk as Task 1 against a real Gitea instance (gitea.com
+      or self-hosted) using `tea login add`. Pay particular attention to
+      list_linked_prs' timeline-cross-reference heuristic (Phase 3) — this
+      is the weakest-guarantee operation in the whole design per the spec's
+      capability matrix, confirm it actually surfaces a linking PR/issue
+      pair correctly on a real instance, not just against a hand-built
+      fixture. Note the outcome via `fr plan edit --tick P9.T2.S1 --note
+      "<summary>"`.
+- number: 3
+  title: Verify isolation lifecycle and scaffold end-to-end on both backends
+  steps:
+  - id: P9.T3.S1
+    text: |-
+      MANUAL: scaffold a fresh devcontainer profile (`fr init scaffold`)
+      against a GitLab-backed and a Gitea-backed scratch repo each; confirm
+      the devcontainer's postCreateCommand actually installs a working
+      `glab`/`tea` binary (not just that the string looks right); run `fr
+      isolation up/status/down` against each and confirm the default-branch
+      resolution and PR/MR-merge check (Phase 7) work against the real
+      instance, including Gitea's list-and-filter fallback for _pr_from.
+      Note the outcome via `fr plan edit --tick P9.T3.S1 --note "<summary>"`.
+state:
+  steps:
+    P9.T1.S1:
+      state: x
+      ticked_at: '2026-09-24T20:08:40+00:00'
+      note: 'Walked 2026-09-24 against a self-hosted GitLab (host, user, project redacted;
+        a private scratch project, deleted afterwards) by driving RealGlabClient directly
+        (fr 4.19.3). All pass: ensure_labels creates then converges on ALREADY-EXISTS;
+        colour d73a4a round-trips as #d73a4a; create_issue returns a /-/work_items/N
+        URL (already parsed, gh-486); view_issue, edit_issue_labels add/remove and
+        comment_issue work; a throwaway MR with ''Closes #N'' surfaced via list_linked_prs
+        (related_merge_requests), which is EVENTUALLY consistent (empty right after
+        MR creation, populated seconds later; closed_by agrees); pr_status_by_url,
+        file_exists present/absent, list_dir and read_file work; edit_issue_state
+        CLOSED works. No field-name or flag mismatch vs Phase 2/4 tests. Environmental:
+        this instance creates projects with issues DISABLED; create_issue then fails
+        with GitLab''s own clear message.'
+    P9.T2.S1:
+      state: x
+      ticked_at: '2026-11-01T10:22:49+00:00'
+      note: 'Walked 2026-11-01 against a self-hosted Gitea (operator''s cluster, reached
+        via kubectl port-forward because its external host is SSO-gated, derio-net/frank#909;
+        host and LAN address redacted), tea 0.16.0, a private scratch repo deleted
+        afterwards, by driving RealTeaClient directly. First run: 21/30 pass; list_linked_prs''
+        timeline heuristic fully correct (PR surfaced, plain referencing issue excluded,
+        open/merged state right, deduped). Seven bugs, one cause (adapter parsed tea''s
+        --fields renderings as Gitea''s API; tea api exits 0 on HTTP errors): ensure_labels
+        duplicated labels (Gitea allows duplicate names), file_exists True on 404,
+        pr_for_branch/default_branch always None (invalid tea fields), pr_status_by_url
+        https-only and blind to merged, list_open_issues_with_body str numbers + space-joined
+        labels. Fixed forward tests-first in fix/gitea-adapter-live-shapes (fr.tea.api_json;
+        fixtures captured live, redacted). Re-walk on the fix: 33/33 pass.'
+    P9.T3.S1:
+      state: x
+      ticked_at: '2026-11-01T11:23:46+00:00'
+      note: 'Walked 2026-11-01 on both backends with fr at the merged gitea-adapter-live-shapes
+        fix (#1272): a private scratch project on gitlab.com (glab 1.101.0 on the
+        host) and one on a self-hosted Gitea (host redacted; reached by kubectl port-forward,
+        derio-net/frank#909; tea 0.16.0 on the host), both deleted afterwards (GitLab
+        permanently, past its delayed deletion). fr init scaffold --backend gitlab
+        / --backend gitea --tracking gitea wrote the right forge/tracking services
+        and the pinned glab 1.107.0 / tea 0.14.2 install; building the devcontainer
+        (fr isolation up) left a WORKING binary at /usr/local/bin in each container
+        (--version run inside). Isolation lifecycle on each: status pr=none -> OPEN
+        -> MERGED; verify-merge refused the open PR/MR and passed the merged one;
+        down removed container and worktree. Gitea''s list-and-filter _pr_from fallback
+        answered correctly through the API. Default-branch resolution proven to reach
+        the forge: with the forge default moved to trunk and the local origin/HEAD
+        deleted, _resolve_default_branch returned trunk via glab and via tea (symbolic-ref
+        missed first), then both restored. The pinned tea 0.14.2 also passed the full
+        Task 2 adapter walk (33/33). Noted, not a bug: scaffold needs --tracking on
+        Gitea because issues_enabled is unknown there (spec 3.C), though the API''s
+        repository.has_issues could now answer it.'
+  completion:
+    at: '2026-11-01T11:25:02+00:00'
+    note: 'Real-CLI verification walked 2026-11-01 on gitlab.com and a self-hosted
+      Gitea: GitLab adapter (Task 1, 2026-09-24), Gitea adapter (Task 2; seven bugs
+      found and fixed forward in #1272, re-walk 33/33, also on the pinned tea 0.14.2),
+      scaffold + isolation lifecycle + forge default-branch resolution on both (Task
+      3).'
+    observed_prs: []
