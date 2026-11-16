@@ -1,0 +1,9 @@
+fr_schema: 1
+base: a4281f855f2c80ecd901e05cafd55a7599f8d801
+heads:
+- 39f06125eb377a25526586fefcc14007dabbca7c
+formerly:
+  features:
+  - moved__debug-2026-11-15-batch-gate-truth
+  debug:
+    batch-gate-truth: 2026-11-15-batch-gate-truth
