@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-owed-archive
+base: cd71c4edfd08750940aeba328e4e3aa6be3cc4ec
+heads:
+- a87f8feb1e84155de5465e717e5449d83ebcba03
+formerly:
+  features:
+  - feat__batch-owed-archive
+  - moved__2026-11-15-owed-archive-side-effects
+  spec: 2026-11-15-owed-archive-side-effects
+  plans:
+    owed-archive-side-effects: 2026-11-15-owed-archive-side-effects
+  runs:
+    batch-owed-archive: 2026-11-15-feat-batch-owed-archive
+  acceptance_merged: 4eb40198d2c25c41275f66a3a4262a6379da44a0
+  merge_records:
+  - base: 33e12d678a37a93b7c215ad8ac9f8c070c905090
+    heads:
+    - 4eb40198d2c25c41275f66a3a4262a6379da44a0
+    branch: moved/2026-11-15-owed-archive-side-effects
+    merged: 4eb40198d2c25c41275f66a3a4262a6379da44a0
