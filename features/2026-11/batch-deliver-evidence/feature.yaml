@@ -1,0 +1,9 @@
+fr_schema: 1
+base: acec48e857a2918391be4e6b3a569fd815d62de2
+heads:
+- 423fb1cd719f6a313203877b672863c0f3bf48a9
+formerly:
+  features:
+  - moved__debug-2026-11-15-batch-deliver-evidence
+  debug:
+    batch-deliver-evidence: 2026-11-15-batch-deliver-evidence
