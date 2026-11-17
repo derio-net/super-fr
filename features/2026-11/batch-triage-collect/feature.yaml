@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 6f67935966627e261674813a50bfdfd0d6bdafb9
+heads:
+- dd229eb12e1f332dccfab2e1f283f0803e32f144
+formerly:
+  features:
+  - moved__debug-2026-11-17-batch-triage-collect
+  debug:
+    batch-triage-collect: 2026-11-17-batch-triage-collect
