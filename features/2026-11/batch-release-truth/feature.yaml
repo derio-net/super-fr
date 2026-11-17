@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 6364e7156b7741fcad94b5b082595ceccb947779
+heads:
+- 898a607cd052302d4080571e1df9f33eebbe24c6
+formerly:
+  features:
+  - moved__debug-2026-11-16-batch-release-truth
+  debug:
+    batch-release-truth: 2026-11-16-batch-release-truth
