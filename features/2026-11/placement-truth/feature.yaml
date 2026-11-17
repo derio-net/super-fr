@@ -1,0 +1,9 @@
+fr_schema: 1
+base: c90e9905b00c47b39bf2646186cbf43bffe53597
+heads:
+- a87bd8f07034b50e4250b80b6cfbc2fa022e9de7
+formerly:
+  features:
+  - moved__debug-2026-11-16-placement-truth
+  debug:
+    placement-truth: 2026-11-16-placement-truth
