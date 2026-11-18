@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-intake
+base: d6114a9ca43c757416b6351b89643cd6b94c4b0e
+heads:
+- cbf001bc2154763c9bb26447d11122f53e7044ca
+formerly:
+  features:
+  - feat__batch-triage-intake
+  - moved__2026-11-17-triage-intake
+  spec: 2026-11-17-triage-intake
+  plans:
+    triage-intake: 2026-11-17-triage-intake
+  runs:
+    batch-triage-intake: 2026-11-17-feat-batch-triage-intake
+  acceptance_merged: cbf001bc2154763c9bb26447d11122f53e7044ca
+  merge_records:
+  - base: d6114a9ca43c757416b6351b89643cd6b94c4b0e
+    heads:
+    - cbf001bc2154763c9bb26447d11122f53e7044ca
+    branch: moved/2026-11-17-triage-intake
+    merged: cbf001bc2154763c9bb26447d11122f53e7044ca
