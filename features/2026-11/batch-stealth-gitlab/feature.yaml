@@ -1,0 +1,10 @@
+fr_schema: 1
+branch: fix/batch-stealth-gitlab
+base: 382c1f3108db12e71af850025c0e5545691f7f90
+heads:
+- 612b3976cb551799e3dc2e9502442ad9dbe5f78e
+formerly:
+  features:
+  - fix__batch-stealth-gitlab
+  runs:
+    batch-stealth-gitlab: 2026-11-19-fix-batch-stealth-gitlab
