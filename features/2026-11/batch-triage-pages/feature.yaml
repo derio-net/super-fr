@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-pages
+base: 28f2c623e22226df18937a4b3db24d1325c9d321
+heads:
+- 0b05d745696ae2941223c75e598e223e67921a05
+formerly:
+  features:
+  - feat__batch-triage-pages
+  - moved__2026-11-18-triage-pages-ux
+  spec: 2026-11-18-triage-pages-ux
+  plans:
+    triage-pages-ux: 2026-11-18-triage-pages-ux
+  runs:
+    batch-triage-pages: 2026-11-18-feat-batch-triage-pages
+  acceptance_merged: ee884cb2913885d54c615b241e7eff49c7ffdb42
+  merge_records:
+  - base: 962f407bb96f09c7d60cd1e1830db5b2a152f088
+    heads:
+    - ee884cb2913885d54c615b241e7eff49c7ffdb42
+    branch: moved/2026-11-18-triage-pages-ux
+    merged: ee884cb2913885d54c615b241e7eff49c7ffdb42
