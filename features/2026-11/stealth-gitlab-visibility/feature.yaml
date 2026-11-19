@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 0b05d745696ae2941223c75e598e223e67921a05
+heads:
+- 5bd892ade0379afa248af98102a1a695d28f6f2e
+formerly:
+  features:
+  - moved__debug-2026-11-19-stealth-gitlab-visibility
+  debug:
+    stealth-gitlab-visibility: 2026-11-19-stealth-gitlab-visibility
