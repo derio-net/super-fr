@@ -1,0 +1,9 @@
+fr_schema: 1
+base: dc52aa506d95f508c7238f027efb19bcb5ae9278
+heads:
+- 3350a9f27a97e13b568565a2f10787794e20be99
+formerly:
+  features:
+  - moved__debug-2026-11-18-batch-dispatch-safety
+  debug:
+    batch-dispatch-safety: 2026-11-18-batch-dispatch-safety
