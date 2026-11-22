@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/gh-1318
+base: 8b65988e62c88dc90da489424d2574efacc4fc58
+heads:
+- 3dedfbc00f82524e5215221d23e0475eb963ccf6
+formerly:
+  features:
+  - feat__gh-1318
+  - moved__2026-11-16-architecture-review-sweep
+  spec: 2026-11-16-architecture-review-sweep
+  plans:
+    architecture-review-sweep: 2026-11-16-architecture-review-sweep
+  runs:
+    gh-1318: 2026-11-16-feat-gh-1318
+  acceptance_merged: ffb03a74f9f0ab42d0219ca108066392b3da6bcf
+  merge_records:
+  - base: 7d44dc9b68b661b24d6ddebdc91603e400c51ff4
+    heads:
+    - ffb03a74f9f0ab42d0219ca108066392b3da6bcf
+    branch: moved/2026-11-16-architecture-review-sweep
+    merged: ffb03a74f9f0ab42d0219ca108066392b3da6bcf
