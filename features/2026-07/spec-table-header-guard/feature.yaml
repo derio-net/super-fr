@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 7d44dc9b68b661b24d6ddebdc91603e400c51ff4
+heads:
+- ffb03a74f9f0ab42d0219ca108066392b3da6bcf
+formerly:
+  features:
+  - moved__repo
+  paths:
+    docs/fr/debugging/2026-07-06-spec-table-header-guard.md: debug/spec-table-header-guard.md
