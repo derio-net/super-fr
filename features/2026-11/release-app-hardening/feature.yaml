@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/release-app-hardening
+base: 06a75f5fc21468f297649ffcbf3596ec7b5e80c7
+heads:
+- 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
+formerly:
+  features:
+  - feat__release-app-hardening
+  - moved__2026-11-21-release-app-hardening
+  spec: 2026-11-21-release-app-hardening
+  plans:
+    release-app-hardening: 2026-11-21-release-app-hardening
+  runs:
+    release-app-hardening: 2026-11-21-feat-release-app-hardening
+  acceptance_merged: 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
+  merge_records:
+  - base: 06a75f5fc21468f297649ffcbf3596ec7b5e80c7
+    heads:
+    - 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
+    branch: moved/2026-11-21-release-app-hardening
+    merged: 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
