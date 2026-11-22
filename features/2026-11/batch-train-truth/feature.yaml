@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-train-truth
+base: 0bca17ec368e4a927f12b6930495e67f5ebcd020
+heads:
+- 49972f9bc276bf5e7195de27185e6855e2cfb7b5
+formerly:
+  features:
+  - feat__batch-train-truth
+  - moved__2026-11-19-batch-train-truth
+  spec: 2026-11-19-batch-train-truth
+  plans:
+    batch-train-truth: 2026-11-19-batch-train-truth
+  runs:
+    batch-train-truth: 2026-11-19-feat-batch-train-truth
+  acceptance_merged: 49972f9bc276bf5e7195de27185e6855e2cfb7b5
+  merge_records:
+  - base: 0bca17ec368e4a927f12b6930495e67f5ebcd020
+    heads:
+    - 49972f9bc276bf5e7195de27185e6855e2cfb7b5
+    branch: moved/2026-11-19-batch-train-truth
+    merged: 49972f9bc276bf5e7195de27185e6855e2cfb7b5
