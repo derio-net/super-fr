@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/pr-readiness-wait
+base: 580afe6fab1618b8af6fa3b94670678e6c61c62d
+heads:
+- 63e0d1da3faf49643ebce5843135a8d1b19fb3db
+formerly:
+  features:
+  - feat__pr-readiness-wait
+  - moved__2026-11-23-pr-readiness-wait
+  spec: 2026-11-23-pr-readiness-wait
+  plans:
+    pr-readiness-wait: 2026-11-23-pr-readiness-wait
+  runs:
+    pr-readiness-wait: 2026-11-23-feat-pr-readiness-wait
+  acceptance_merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+  merge_records:
+  - base: 37cee6c2e2d95f2e6b1705c6a40036753688cd6d
+    heads:
+    - 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+    branch: moved/2026-11-23-pr-readiness-wait
+    merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
