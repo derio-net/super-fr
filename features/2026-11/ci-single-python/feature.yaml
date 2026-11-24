@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/ci-single-python
+base: 2868aad98892967070853ae693e508ac85127004
+heads:
+- ec7d198296a647527de1a2712664866caef5dcef
+formerly:
+  features:
+  - feat__ci-single-python
+  - moved__2026-11-20-ci-single-python
+  spec: 2026-11-20-ci-single-python
+  plans:
+    ci-single-python: 2026-11-20-ci-single-python
+  runs:
+    ci-single-python: 2026-11-20-feat-ci-single-python
+  acceptance_merged: ec7d198296a647527de1a2712664866caef5dcef
+  merge_records:
+  - base: 2868aad98892967070853ae693e508ac85127004
+    heads:
+    - ec7d198296a647527de1a2712664866caef5dcef
+    branch: moved/2026-11-20-ci-single-python
+    merged: ec7d198296a647527de1a2712664866caef5dcef
