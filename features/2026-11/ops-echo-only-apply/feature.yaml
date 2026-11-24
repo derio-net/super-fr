@@ -1,0 +1,9 @@
+fr_schema: 1
+base: ec7d198296a647527de1a2712664866caef5dcef
+heads:
+- 92a33aa3c163d252bef0b7d7bce2f0726f07dc3d
+formerly:
+  features:
+  - moved__debug-2026-11-21-ops-echo-only-apply
+  debug:
+    ops-echo-only-apply: 2026-11-21-ops-echo-only-apply
