@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/wave-merge-queue
+base: bad51954500f00afdcf239ae0a654244e8ce905f
+heads:
+- 2868aad98892967070853ae693e508ac85127004
+formerly:
+  features:
+  - feat__wave-merge-queue
+  - moved__2026-11-19-wave-merge-queue
+  spec: 2026-11-19-wave-merge-queue
+  plans:
+    wave-merge-queue: 2026-11-19-wave-merge-queue
+  runs:
+    wave-merge-queue: 2026-11-19-feat-wave-merge-queue
+  acceptance_merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+  merge_records:
+  - base: 37cee6c2e2d95f2e6b1705c6a40036753688cd6d
+    heads:
+    - 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+    branch: moved/2026-11-19-wave-merge-queue
+    merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
