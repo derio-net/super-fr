@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-consumer-delivery
+base: 0cffe53140c2c399392030209c57903d32d4b070
+heads:
+- ff14a97ae139a6e4383b1acbc9ce3fe7cb0a6781
+formerly:
+  features:
+  - feat__batch-consumer-delivery
+  - moved__2026-11-18-consumer-delivery
+  spec: 2026-11-18-consumer-delivery
+  plans:
+    consumer-delivery: 2026-11-18-consumer-delivery
+  runs:
+    batch-consumer-delivery: 2026-11-18-feat-batch-consumer-delivery
+  acceptance_merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+  merge_records:
+  - base: 37cee6c2e2d95f2e6b1705c6a40036753688cd6d
+    heads:
+    - 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+    branch: moved/2026-11-18-consumer-delivery
+    merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
