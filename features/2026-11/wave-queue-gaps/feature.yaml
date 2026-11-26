@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/wave-queue-gaps
+base: 21dfa30a79cec8875155a73ad0882be7c6992992
+heads:
+- 1a2b4a47f8328298cf6a4e6726e4b715e20c460f
+formerly:
+  features:
+  - feat__wave-queue-gaps
+  - moved__2026-11-24-wave-queue-gaps
+  spec: 2026-11-24-wave-queue-gaps
+  plans:
+    wave-queue-gaps: 2026-11-24-wave-queue-gaps
+  runs:
+    wave-queue-gaps: 2026-11-24-feat-wave-queue-gaps
+  acceptance_merged: 1a2b4a47f8328298cf6a4e6726e4b715e20c460f
+  merge_records:
+  - base: 21dfa30a79cec8875155a73ad0882be7c6992992
+    heads:
+    - 1a2b4a47f8328298cf6a4e6726e4b715e20c460f
+    branch: moved/2026-11-24-wave-queue-gaps
+    merged: 1a2b4a47f8328298cf6a4e6726e4b715e20c460f
