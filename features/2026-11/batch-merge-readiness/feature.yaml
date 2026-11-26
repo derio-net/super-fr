@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-merge-readiness
+base: fe3ce683ff0afb34316a1f7d897f60dab2ec1e1b
+heads:
+- 63fa3569adfbc3b742083e984d4645207f699591
+formerly:
+  features:
+  - feat__batch-merge-readiness
+  - moved__2026-11-24-batch-merge-readiness
+  spec: 2026-11-24-batch-merge-readiness
+  plans:
+    batch-merge-readiness: 2026-11-24-batch-merge-readiness
+  runs:
+    batch-merge-readiness: 2026-11-24-feat-batch-merge-readiness
+  acceptance_merged: 63fa3569adfbc3b742083e984d4645207f699591
+  merge_records:
+  - base: fe3ce683ff0afb34316a1f7d897f60dab2ec1e1b
+    heads:
+    - 63fa3569adfbc3b742083e984d4645207f699591
+    branch: moved/2026-11-24-batch-merge-readiness
+    merged: 63fa3569adfbc3b742083e984d4645207f699591
