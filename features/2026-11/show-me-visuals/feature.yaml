@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/show-me-visuals
+base: 54d8da5415828ed03e6ef37f60978a3ffd809580
+heads:
+- e92a15f522885af3fb0818a076592a5ae0dc5acd
+formerly:
+  features:
+  - feat__show-me-visuals
+  - moved__2026-11-24-show-me-visuals
+  spec: 2026-11-24-show-me-visuals
+  plans:
+    show-me-visuals: 2026-11-24-show-me-visuals
+  runs:
+    show-me-visuals: 2026-11-24-feat-show-me-visuals
+  acceptance_merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+  merge_records:
+  - base: 37cee6c2e2d95f2e6b1705c6a40036753688cd6d
+    heads:
+    - 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+    branch: moved/2026-11-24-show-me-visuals
+    merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
