@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/queue-add-batch-pr-trust
+base: e110425d6254eb5a4f6460bb3f902ac6b23bbdde
+heads:
+- 7089c28b5b6b88728fbca85745226d5cda93e289
+formerly:
+  features:
+  - fix__queue-add-batch-pr-trust
+  - moved__debug-2026-11-27-queue-add-batch-pr-trust
+  runs:
+    queue-add-batch-pr-trust: 2026-11-27-fix-queue-add-batch-pr-trust
+  debug:
+    queue-add-batch-pr-trust: 2026-11-27-queue-add-batch-pr-trust
+  merge_records:
+  - base: 7089c28b5b6b88728fbca85745226d5cda93e289
+    heads:
+    - 69f8213db7f495fa8dc0bc862b7173b131c8f1de
+    branch: moved/debug-2026-11-27-queue-add-batch-pr-trust
+    merged: 69f8213db7f495fa8dc0bc862b7173b131c8f1de
