@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-closeout-state
+base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+heads:
+- cedee39e6855c14110747261b3d6eb515117d2d4
+formerly:
+  features:
+  - feat__batch-closeout-state
+  - moved__2026-11-27-closeout-state
+  spec: 2026-11-27-closeout-state
+  plans:
+    closeout-state: 2026-11-27-closeout-state
+  runs:
+    batch-closeout-state: 2026-11-27-feat-batch-closeout-state
+  acceptance_merged: cedee39e6855c14110747261b3d6eb515117d2d4
+  merge_records:
+  - base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+    heads:
+    - cedee39e6855c14110747261b3d6eb515117d2d4
+    branch: moved/2026-11-27-closeout-state
+    merged: cedee39e6855c14110747261b3d6eb515117d2d4
