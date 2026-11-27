@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-landing-method
+base: ccd990f758541fedb19eacc41074d1e2cd6111e1
+heads:
+- 00564277d62fdb574eaea392bd11844353ed4db5
+formerly:
+  features:
+  - feat__batch-landing-method
+  - moved__2026-11-26-landing-method
+  spec: 2026-11-26-landing-method
+  plans:
+    landing-method: 2026-11-26-landing-method
+  runs:
+    batch-landing-method: 2026-11-26-feat-batch-landing-method
+  acceptance_merged: 714686c9d4d384828958ee8ff903396674d5620f
+  merge_records:
+  - base: 1a2b4a47f8328298cf6a4e6726e4b715e20c460f
+    heads:
+    - 714686c9d4d384828958ee8ff903396674d5620f
+    branch: moved/2026-11-26-landing-method
+    merged: 714686c9d4d384828958ee8ff903396674d5620f
