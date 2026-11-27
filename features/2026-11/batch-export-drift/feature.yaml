@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-export-drift
+base: cedee39e6855c14110747261b3d6eb515117d2d4
+heads:
+- 1df11448cb4dad546b6d45664c6c60d0b411e1a1
+formerly:
+  features:
+  - feat__batch-export-drift
+  - moved__2026-11-27-export-drift
+  spec: 2026-11-27-export-drift
+  plans:
+    export-drift: 2026-11-27-export-drift
+  runs:
+    batch-export-drift: 2026-11-27-feat-batch-export-drift
+  acceptance_merged: 897eca5b528e287ec64c6cabd32dadf45c68e997
+  merge_records:
+  - base: 0ba6b3c1ec74c5f2a9f583f87d9feeceee0fb50a
+    heads:
+    - 897eca5b528e287ec64c6cabd32dadf45c68e997
+    branch: moved/2026-11-27-export-drift
+    merged: 897eca5b528e287ec64c6cabd32dadf45c68e997
