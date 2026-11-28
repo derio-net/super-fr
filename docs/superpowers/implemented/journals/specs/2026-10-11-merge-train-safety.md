@@ -300,3 +300,10 @@ Evidence: The release app's private key exists: FR_AUTOMATION_APP_KEY is set in 
 Step: **Agent:** run `scripts/configure-main-protection.sh --stage bypass`, and confirm the variable and the bypass actor in the printed ruleset.
 
 Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z, recorded by #1784): ruleset 'require ci-ok' has the release app (Integration 5872677 = FR_AUTOMATION_APP_ID) as its only bypass actor. configure-main-protection.sh became scripts/setup-release-app.sh under spec 2026-11-21-release-app-hardening.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:13:01+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: **The next release** (any merged PR with a fragment): confirm a `push` Actions run exists on the `release:` commit with the app as `triggering_actor`, and that the second release.yml run was a no-op. This flips `release-pushes-as-app`.
+
+Evidence: Walk release-pushes-as-app (2026-11-28T13:17Z, recorded by #1784): release commits v9.0.0 (0cffe531) and v9.1.0-rc.10 (25718a99) were pushed by super-fr-release[bot]; CI, Release and acceptance-report ran on each as push events and succeeded; the follow-up Release run printed 'v9.0.0 is already tagged and released; nothing to do'.
