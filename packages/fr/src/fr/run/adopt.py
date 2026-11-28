@@ -17,7 +17,7 @@ Three things this module deliberately does NOT do:
 1. **It does not fork a second way to write a run file.** It builds a
    `RunState` out of the same `fr.run.model` types `fr run start` uses and
    saves it through the same `save_run_state`. It sets an *initial* state; it
-   never reimplements a transition. `_complete_step` in `fr.commands.run_cmd`
+   never reimplements a transition. `complete_step` in `fr.run.steps`
    remains the only implementation of the done/failed cursor asymmetry, and an
    adopted run moves from here on exactly like a started one.
 2. **It does not decide anything the plan already decides.** "Is this phase
@@ -769,7 +769,7 @@ def current_branch(repo_root: Path) -> str | None:
     return out if out and out != "HEAD" else None
 
 
-def default_pr_state(repo_root: Path) -> PrStateFn:
+def default_pr_state(repo_root: Path, warn: Callable[[str], None] | None = None) -> PrStateFn:
     """PR state via the host adapter, not a `gh` subprocess.
 
     `GhClient.pr_status_by_url` exists for exactly this question and is
@@ -777,7 +777,9 @@ def default_pr_state(repo_root: Path) -> PrStateFn:
     support instead of hardcoding one host's CLI. It already fails soft
     (`None` on any not-found/error condition); this keeps that contract by
     swallowing transport failures too — an adoption must not die because the
-    network is down, it must fall back to the row it can justify.
+    network is down, it must fall back to the row it can justify. The failure is
+    not silent: `warn`, when given, gets `fr.forge_body.read_failure`'s one line
+    (the command layer prints it; `fr.run` writes to no stream).
     """
 
     def observe(url: str) -> str | None:
@@ -785,9 +787,17 @@ def default_pr_state(repo_root: Path) -> PrStateFn:
             from fr.hostclient import client_for
 
             info = client_for(repo_root).pr_status_by_url(url)
-        except Exception:
+        except Exception as exc:
+            if warn is not None:
+                from fr.forge_body import read_failure
+
+                warn(read_failure(url, exc))
             return None
         if not info:
+            if warn is not None:
+                from fr.forge_body import NO_STATE, read_failure
+
+                warn(read_failure(url, NO_STATE))
             return None
         state = info.get("state")
         return state if isinstance(state, str) else None
@@ -844,10 +854,10 @@ def _adopted_run_id(run_id: str | None, plan_rel: str | None, branch: str) -> st
         return validate_run_id(run_id)
     if plan_rel is not None:
         return validate_run_id(Path(plan_rel).name)
-    # Imported here, not at module scope: `fr.commands.run_cmd` imports this
-    # module for the `fr run adopt` command, so a top-level import is a cycle.
-    # The derivation must stay identical to `fr run start`'s.
-    from fr.commands.run_cmd import derive_run_id
+    # Imported here, not at module scope: `fr.run.steps` imports this module
+    # (`plan_phase_tags`), so a top-level import is a cycle. The derivation
+    # must stay identical to `fr run start`'s.
+    from fr.run.steps import derive_run_id
 
     return derive_run_id(branch)
 
@@ -891,6 +901,7 @@ def adopt_run(
     supersede: bool = False,
     dry_run: bool = False,
     superseded: Superseded | None = None,
+    warn: Callable[[str], None] | None = None,
 ) -> RunState:
     """Reconstruct and save a run cursor for `target`. Returns the saved state.
 
@@ -952,6 +963,16 @@ def adopt_run(
             old_state = _owning_old_cursor(repo_root, existing, plan_rel)
             _refuse_live_step_records(repo_root, existing)
 
+    # A disabled shape binds no NEW run (alacarte R2); superseding a run onto its own
+    # shape is that run continuing, so it is allowed.
+    if old_state is None or name != old_state.workflow.partition("@")[0]:
+        from fr.workflow.available import refuse_disabled
+
+        try:
+            refuse_disabled(name, repo_root)
+        except WorkflowError as e:
+            raise AdoptError(str(e)) from e
+
     if pr_url is not None and plan is not None:
         _check_pr_repo(pr_url, plan.meta.target_repo)
 
@@ -960,7 +981,7 @@ def adopt_run(
         spec_rel=spec_rel,
         plan_rel=plan_rel,
         pr_url=pr_url,
-        pr_state=pr_state if pr_state is not None else default_pr_state(repo_root),
+        pr_state=pr_state if pr_state is not None else default_pr_state(repo_root, warn),
     )
 
     try:

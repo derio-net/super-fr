@@ -458,6 +458,26 @@ def test_a_code_commit_after_the_request_makes_it_stale(
     assert not [c for c in argv if c[0] == "push"]
 
 
+def test_each_push_asks_anew_once_an_approved_one_has_pushed(
+    tmp_path: Path, argv: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An approval covers one push (spec 2026-11-28-alacarte-settings R9): once it has
+    pushed, the next code commit's push asks again, under a new request."""
+    repo = _ask_repo(tmp_path)
+    _answered(monkeypatch, True)
+    rid = _request_id(_push(repo).output)
+    _approve(repo, rid)
+    assert _push(repo).exit_code == 0
+    pushes = [c for c in argv if c[0] == "push"]
+    _commit(repo, "next", "feat(x): next")
+
+    result = _push(repo)
+
+    assert result.exit_code == 2, result.output
+    assert _request_id(result.output) != rid
+    assert [c for c in argv if c[0] == "push"] == pushes
+
+
 def test_the_git_runner_is_the_real_one_by_default() -> None:
     done = push_mod.run_git(Path(os.getcwd()), ["--version"])
     assert isinstance(done, subprocess.CompletedProcess) and done.returncode == 0
@@ -486,6 +506,55 @@ def test_a_push_to_a_branch_whose_recorded_pr_merged_is_refused(
     assert result.exit_code == 2, result.output
     assert "MERGED" in result.output
     assert not [c for c in argv if c[0] == "push"]
+
+
+def test_an_unreadable_recorded_pr_is_named_on_stderr_and_does_not_refuse_the_push(
+    tmp_path: Path, argv: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail-open stays (2026-11-28 R6), but the reason is no longer dropped."""
+    from fr.gh import GhError
+
+    class Forge:
+        def pr_status_by_url(self, url: str) -> dict[str, object]:
+            raise GhError("login page: SSO")
+
+    monkeypatch.setattr("fr.hostclient.client_for", lambda root: Forge())
+    repo = _feature(make_repo(tmp_path))
+    _seed_run(repo)
+    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor.write_text(cursor.read_text() + "pr: https://example.com/o/r/pull/7\n")
+    git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
+
+    result = _push(repo)
+
+    assert "warning: could not read the state of PR https://example.com/o/r/pull/7" in result.output
+    assert "login page: SSO" in result.output
+    assert "orphans the commit" not in result.output
+
+
+def test_a_recorded_pr_the_adapter_answers_none_for_is_named_too(
+    tmp_path: Path, argv: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r1: an adapter that fails soft answers None; still named."""
+    from fr.forge_body import NO_STATE
+
+    class Forge:
+        def pr_status_by_url(self, url: str) -> None:
+            return None
+
+    monkeypatch.setattr("fr.hostclient.client_for", lambda root: Forge())
+    repo = _feature(make_repo(tmp_path))
+    _seed_run(repo)
+    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor.write_text(cursor.read_text() + "pr: https://example.com/o/r/pull/7\n")
+    git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
+
+    result = _push(repo)
+
+    assert f"could not read the state of PR https://example.com/o/r/pull/7: {NO_STATE}" in (
+        result.output
+    )
+    assert "orphans the commit" not in result.output
 
 
 def test_squash_composes_through_a_template_that_names_no_type(

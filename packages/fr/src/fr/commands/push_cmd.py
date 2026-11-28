@@ -151,7 +151,8 @@ def refuse_closed_pr(repo_root: Path) -> None:
     """The merged-PR push guard, inside `fr push` (#320): a push to a branch whose PR
     (the one `fr pr create` recorded) is MERGED or CLOSED orphans the commit from the
     default branch. The shell hook matches `git push` only, so `fr push` asks itself.
-    Fails open, like the hook, when the PR cannot be read."""
+    Fails open, like the hook, when the PR cannot be read, and says so on stderr."""
+    from fr.forge_body import NO_STATE, read_failure
     from fr.git_policy.push import PushRefusedError
     from fr.hostclient import FORGE_ERRORS, client_for
 
@@ -160,9 +161,13 @@ def refuse_closed_pr(repo_root: Path) -> None:
             continue
         try:
             status = client_for(repo_root).pr_status_by_url(state.pr)
-        except FORGE_ERRORS:
+        except FORGE_ERRORS as exc:
+            typer.echo(read_failure(state.pr, exc), err=True)
             continue
-        pr_state = (status or {}).get("state")
+        if not status:
+            typer.echo(read_failure(state.pr, NO_STATE), err=True)
+            continue
+        pr_state = status.get("state")
         if pr_state in ("MERGED", "CLOSED"):
             raise PushRefusedError(
                 f"this branch's PR {state.pr} is {pr_state}: pushing here orphans the commit "
@@ -181,7 +186,13 @@ def push_cmd() -> None:
     from fr.artifacts.paths import STEALTH, outside_repo
     from fr.git_policy.ask import AskRefusedError, consume, require_approval
     from fr.git_policy.product import push_product_branch, refuse_stealth_content
-    from fr.git_policy.push import PushRefusedError, check_subjects, squash, unpushed
+    from fr.git_policy.push import (
+        PushRefusedError,
+        check_subjects,
+        push_moves_remote,
+        squash,
+        unpushed,
+    )
     from fr.git_policy.templates import run_issue
     from fr.placement.drift import refuse
     from fr.settings import SettingsError, load_settings
@@ -196,6 +207,17 @@ def push_cmd() -> None:
         remote = remote_of(repo_root)
         refuse_closed_pr(repo_root)
         issue = run_issue(repo_root)
+        rng = unpushed(repo_root, remote, branch)
+        if outside_repo(repo_root) == STEALTH and not push_moves_remote(repo_root, remote, branch):
+            # alacarte R9: stealth asks only for a push that changes the target, decided
+            # from the remote itself (l-security-r1, l-errors-r5).
+            console.print(f"nothing to push to {remote}", soft_wrap=True)
+            return
+        # Before the ask, so the operator is never asked to approve a push fr then refuses;
+        # before the squash, which rewrites; the one pusher scans again (pr1431-r1).
+        refuse_stealth_content(repo_root, remote, branch)
+        # R14 and R13 are the product branch's: `fr` is never subject-checked or squashed.
+        check_subjects(settings, rng.commits, issue)
         if settings.git.push == "ask":
             require_approval(
                 repo_root,
@@ -206,11 +228,6 @@ def push_cmd() -> None:
                 git_dir=git_dir,
                 still_current=push_still_current(repo_root, git_dir, branch, head),
             )
-        rng = unpushed(repo_root, remote, branch)
-        # Before the squash rewrites anything; the one pusher scans again (pr1431-r1).
-        refuse_stealth_content(repo_root, remote, branch)
-        # R14 and R13 are the product branch's: `fr` is never subject-checked or squashed.
-        check_subjects(settings, rng.commits, issue)
         if settings.git.history == "squash-unpushed":
             new = squash(
                 repo_root, settings, branch, rng.commits, issue,

@@ -170,7 +170,9 @@ runner's own nor a workspace of another label; the probe skips `hand`, a
 non-closer runner and a load failure without exiting 2; a close outcome
 never changes the exit code; `check_close_contract` passes for herdr.
 
-## Test Plan (post-merge, operator-driven)
+## Test Plan
+
+Post-merge, operator-driven:
 
 1. Inside herdr, drive two small batches in different waves (`--yes`, default
    prefix): each opens in `drive-wave-<n>`, created on first dispatch; the

@@ -102,7 +102,15 @@ from fr.triage.stage import Stage, derive_stage
 # 20 adds (2026-11-19-event-driven-a-la-carte R20) `state_repo_declared`, the state repo a
 # one-repo scope's settings name: `to_json` dumps it, which a closed-world schema-19 reader
 # rejects; a file below 20 reads it as empty, so no mismatch is reported until collect.
-FACTS_SCHEMA: Final[int] = 20
+# 21 adds (2026-11-27-board-session-state R4) per-config `lane_owners`, the logins that own each
+# Needs-you lane: `to_json` dumps it, which a closed-world schema-20 reader rejects; a file below
+# 21 reads it as empty, so every lane shows `owner: unassigned` until the next collect.
+# 22 marks (2026-11-28-triage-privacy R4, R6) two changes of what collect stores, with no new
+# field: an issue's `content_digest` now pins the issue's outside comments with its title and
+# body (admit markers are version 2), and a PR's title is kept only for a trusted author. A file
+# below 22 loads with every issue's admission unread and its ineligible issues' text, and every
+# untrusted PR's title, withheld, so a `ready-fr` issue in it is ineligible until the next collect.
+FACTS_SCHEMA: Final[int] = 22
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 14 (the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
@@ -544,6 +552,83 @@ class ConfigDefaults(_Strict):
     launch: Launch = Launch()
 
 
+LaneIgnoreCause = Literal["unknown-key", "not-a-list", "not-a-login", "not-a-mapping"]
+
+
+class IgnoredLane(_Strict):
+    """One thing `lane_owners:` held that the board ignores, and why (l-errors-r4): `key`
+    names it (`review`, `developer`, `developer[1]`, `lane_owners`), `cause` says which rule."""
+
+    key: str
+    cause: LaneIgnoreCause
+
+
+class LaneOwners(_Strict):
+    """`.fr/triage.yaml`'s `lane_owners:` (spec 2026-11-27-board-session-state R4): who owns
+    each Needs-you lane, for display. Display-only, so a key that is not one of the four
+    lanes never refuses the repo's config: it is moved into `ignored` and the board names it."""
+
+    developer: list[str] = []
+    reviewer: list[str] = []
+    tester: list[str] = []
+    devops: list[str] = []
+    # The note the board shows. Stored under a name no config file would write, so the
+    # parsed model round-trips through the facts file while a user's own `ignored:` key is
+    # just another unknown key. Read it as `.ignored` (keys) or `.ignored_causes`.
+    fr_ignored_keys: list[IgnoredLane] = []
+
+    @property
+    def ignored(self) -> list[str]:
+        return [i.key for i in self.fr_ignored_keys]
+
+    @property
+    def ignored_causes(self) -> list[IgnoredLane]:
+        return self.fr_ignored_keys
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_unknown_lanes(cls, data: object) -> object:
+        """Display-only, so nothing in it refuses the repo's config: null is empty, a lone
+        string is one login, a null lane is empty, a non-string item and any key that is
+        not a lane (a user-written `ignored:` included) is dropped into the note with its
+        cause, and a value that is no mapping at all is an empty block."""
+        if data is None:
+            return {}
+        if not isinstance(data, dict):
+            return {"fr_ignored_keys": [{"key": "lane_owners", "cause": "not-a-mapping"}]}
+        lanes = ("developer", "reviewer", "tester", "devops")
+        kept: dict[str, object] = {}
+        moved: dict[tuple[str, str], None] = {}
+        carried = data.get("fr_ignored_keys")
+        if isinstance(carried, list):
+            for c in carried:
+                if isinstance(c, IgnoredLane):
+                    c = c.model_dump()
+                if isinstance(c, dict) and isinstance(c.get("key"), str):
+                    moved[(c["key"], str(c.get("cause")))] = None
+        for key, value in data.items():
+            if key == "fr_ignored_keys":
+                continue
+            if key not in lanes:
+                moved[(str(key), "unknown-key")] = None
+                continue
+            if value is None:
+                items: list[object] = []
+            elif isinstance(value, str):
+                items = [value]
+            elif isinstance(value, (list, tuple)):
+                items = list(value)
+            else:
+                moved[(str(key), "not-a-list")] = None
+                continue
+            kept[key] = [i for i in items if isinstance(i, str)]
+            for n, i in enumerate(items):
+                if not isinstance(i, str):
+                    moved[(f"{key}[{n}]", "not-a-login")] = None
+        kept["fr_ignored_keys"] = [{"key": k, "cause": c} for k, c in sorted(moved)]
+        return kept
+
+
 class ExportConfig(_Strict):
     """`.fr/triage.yaml`'s `export:` (spec 2026-10-05-triage-pages-goal §I): the
     repo-relative directory the driver exports the triage state under."""
@@ -634,6 +719,9 @@ class TriageConfig(_Strict):
     # The wave merge queue (spec 2026-11-19-wave-merge-queue): None, the repo's merges are
     # not the queue's.
     queue: QueueBlock | None = None
+    # Who owns each Needs-you lane (spec 2026-11-27-board-session-state R4). Display-only, so
+    # it is not one of `config.protection.GUARDED_TRIAGE_KEYS`.
+    lane_owners: LaneOwners = LaneOwners()
 
 
 def trusted_logins(config: TriageConfig, viewer: str | None) -> frozenset[str]:
@@ -1752,16 +1840,17 @@ def load_facts(path: Path) -> Facts:
         facts = Facts.model_validate(_check_schema(path, data, FACTS_READS, "re-run collect"))
     except ValidationError as exc:
         raise TriageError(f"{path}: invalid facts: {exc}") from exc
-    if facts.schema_ < 17:
+    if facts.schema_ < 22:
         # A file written before the association was read kept an outside author's body
-        # (triage-intake R3), and one written before 16 kept every ineligible issue's title
-        # and the text of issues the label alone admitted (2026-11-22-triage-hardening R1):
-        # judge it as collect does, so no reader sees it.
-        from fr.triage.collect import _withhold_untrusted_text
+        # (triage-intake R3), one written before 16 kept every ineligible issue's title
+        # and the text of issues the label alone admitted (2026-11-22-triage-hardening R1),
+        # and one below 22 holds digests that did not pin comments and PR titles of any
+        # author (2026-11-28-triage-privacy R4, R6): judge it as collect does, with every
+        # admission unread, so no reader sees outsider text.
+        from fr.triage.collect import _withhold_untrusted
 
-        facts = facts.model_copy(
-            update={"issues": _withhold_untrusted_text(facts.issues, facts.config, facts.viewer)}
-        )
+        unread = [i.model_copy(update={"admit_read": False}) for i in facts.issues]
+        facts = _withhold_untrusted(facts.model_copy(update={"issues": unread}))
     return facts
 
 
