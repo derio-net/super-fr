@@ -3,7 +3,7 @@ run: 2026-11-28-feat-batch-arch-plan-ops-record
 workflow: fr-goal@1
 branch: feat/batch-arch-plan-ops-record
 started: '2026-11-28T17:45:36+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -89,7 +89,11 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4
   journal-check:
-    state: pending
+    state: done
+    at: '2026-11-28T18:34:02+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r4
   lens-review:
     state: pending
   deliver:
