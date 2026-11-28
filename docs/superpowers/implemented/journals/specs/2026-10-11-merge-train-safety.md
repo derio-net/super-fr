@@ -286,3 +286,31 @@ ask: release identity, protection script and runbook (#1062 pieces 1-2)
 ### tier-2026-10-11-merge-train-safety-p1 · decision · hard: changes the merge gate every fr merge path relies on and moves two schemas
 
 Phase 1 changes merge_ready/merge_one (the gate every merge path relies on), facts schema 8 to 9 and judgements schema 8 to 9.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:55+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **Operator:** generate a `derio-fr-automation` private key in the GitHub UI and run `gh secret set FR_AUTOMATION_APP_KEY -R derio-net/super-fr < <key.pem>`.
+
+Evidence: The release app's private key exists: FR_AUTOMATION_APP_KEY is set in the release environment (2026-11-22) and FR_AUTOMATION_APP_ID=5872677 (gh secret/variable list, 2026-11-28). Spec 2026-11-21-release-app-hardening replaced derio-fr-automation with the repo-only super-fr-release app. Releases v9.0.0 and v9.1.0-rc.10 were pushed with that key (walk release-pushes-as-app).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:58+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: **Agent:** run `scripts/configure-main-protection.sh --stage bypass`, and confirm the variable and the bypass actor in the printed ruleset.
+
+Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z, recorded by #1784): ruleset 'require ci-ok' has the release app (Integration 5872677 = FR_AUTOMATION_APP_ID) as its only bypass actor. configure-main-protection.sh became scripts/setup-release-app.sh under spec 2026-11-21-release-app-hardening.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:13:01+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: **The next release** (any merged PR with a fragment): confirm a `push` Actions run exists on the `release:` commit with the app as `triggering_actor`, and that the second release.yml run was a no-op. This flips `release-pushes-as-app`.
+
+Evidence: Walk release-pushes-as-app (2026-11-28T13:17Z, recorded by #1784): release commits v9.0.0 (0cffe531) and v9.1.0-rc.10 (25718a99) were pushed by super-fr-release[bot]; CI, Release and acceptance-report ran on each as push events and succeeded; the follow-up Release run printed 'v9.0.0 is already tagged and released; nothing to do'.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-28T19:13:03+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: **Agent:** run `scripts/configure-main-protection.sh --stage require`. Then confirm on a real PR behind `main` that GitHub blocks the merge until the PR is updated, and that the following release still pushes. This flips `main-requires-ci-ok`.
+
+Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z): ruleset 'require ci-ok' (active since 2026-11-22) requires ci-ok with strict up-to-date checks. PR #1738 had ci-ok SUCCESS and was MERGEABLE, but its mergeStateStatus was BEHIND, so GitHub blocked it until updated. Later releases still pushed through the app's bypass (v9.0.0 on 2026-11-25, v9.1.0-rc.10 on 2026-11-27).

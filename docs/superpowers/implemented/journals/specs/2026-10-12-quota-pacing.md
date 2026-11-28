@@ -226,3 +226,10 @@ Folded into the spec (commit 'fold spec-review findings sr-1..sr-13'): add unit 
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-10-12-quota-pacing-p2 created=2026-10-12T06:22:09+00:00 -->
 ### tier-2026-10-12-quota-pacing-p2 · decision · hard: changes collect_facts_counted, which collect, drive and watch all rely on; the probe-before-collect ETag ordering is the quiet pass's correctness core
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:11:45+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **post-merge — operator-driven.** On the released build, run the org drivers overnight on one token, as on 2026-10-10. Confirm with `gh api rate_limit` that the GraphQL budget does not reach 0, and that the driver logs show `quiet:` passes and, if the floor was crossed, `quota:` lines (row `quota-shared-token-live`).
+
+Evidence: Walk quota-shared-token-live (2026-11-28T14:21Z, recorded by #1784): wave drivers for two orgs (second org redacted) ran overnight on this host's one token; operator confirmed the concurrent overnight drivers. Re-read 2026-11-28 19:30Z: the super-fr drive.log (from 2026-11-22) holds 1375 'pass quiet:' lines, no 'quota:' floor-crossing line and no rate-limit failure; pacing.json showed core 4575/5000 at the walk. The GraphQL budget never reached 0.
