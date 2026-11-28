@@ -271,3 +271,10 @@ Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #8
 Step: **Prose (R7).** The skill, agent, and mirror tripwires stay green. A content test pins the Light path section and the executor's `tests_log` return key.
 
 Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-28T19:12:26+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: **Benchmark (R8).** Rerun the super-fr-3 feature-C brief on the light path, with the same base and models as take 9 (or take 10). Compare cost and wall-clock time against plain. Pass when cost ≤ 2× and time ≤ 2.5×, with `deliver`'s evidence verified. Record the result on #780. R8's acceptance row (`light-path-benchmark`) carries `verify: post-merge`, so `deliver`'s `requirement-rows` gate counts it without refusing, and the PR body lists it under `## Post-merge verification owed`.
+
+Evidence: Walk light-path-benchmark (2026-11-28T15:04Z, recorded by #1784): operator attestation that the super-fr-3 feature-C benchmark ran on the light path within 2x plain's cost and 2.5x its time, with deliver's evidence verified. On the operator's word, not observed by this session.
