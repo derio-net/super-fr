@@ -323,3 +323,55 @@ the guard reuses the existing _program/_protected path; the shared segment helpe
 ### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
 
 one early refusal through a helper in fr.config.space; run_cmd.py gained five lines
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-28T20:43:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · the walk's pre-run guard rendered argv without {scenario}, so a row's scenario was judged after the install (phase 3)
+
+`_guard_elements` (walk.py:384-385) rendered the templates with repo values only; a row scenario holding
+or resolving into `.fr` was judged in `render_template` (:566-568), after the install ran (:545),
+breaking R11's "refused before anything runs".
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-28T20:43:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · FR_SEGMENT missed `.fr` before `:`, `,` and `}` (phase 3)
+
+`PATH=.fr:$PATH tool` (cli step), argv `PATH=.fr:/usr/bin` and `{a,.fr}/x` passed both guards
+(space.py:90).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-28T20:43:31+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · an element linked into the real config checkout was neither mapped to the tip nor refused (phase 3)
+
+`config_relpath` (space.py:124-143) judged elements against the product root only, so a product
+symlink into the fr-config worktree's `.fr` (quiet) or the stealth config clone ran the unreviewed
+checkout's file.
+
+<!-- fr:journal kind=review scope=plan id=p3-review-1 created=2026-11-28T20:43:31+00:00 phase=3 -->
+### p3-review-1 · review · phase 3 review: three in-scope findings (p3-r1..r3), all fixed (phase 3)
+
+Reviewer ad9a48981714cceff (feature-dev:code-reviewer, claude-opus-5-5) read the phase 3 code
+(b74f9ed..95572f4) against R11-R13 and the threat-model sentence. Checked sound: `./.fr`, `..`
+traversal, trailing slashes, `.FR`, symlinked-root absolute forms, `.fr/../x` cannot escape the tip,
+NUL/long inputs, no false positives on `my.fr`/`.free`/URLs, the R12 refusal precedes `run_step`, R13
+pins. Known residue after the fixes, left to the security lens under the threat model: a shell
+parameter expansion such as `${x:-.fr}/y` is not matched (`-` is a name character in the pattern's
+start class), and the stealth config-clone link case shares the quiet code path but has no own test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-28T20:43:31+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: the walk's pre-run guard rendered argv without {scenario}, so a row's scenario was judged after the install (phase 3)
+
+c730827fc: `_guard_elements`/`_protected` take the rows and render the scenario template per row before
+the install. Red first: test_a_row_scenario_holding_a_config_segment_is_refused_before_the_install,
+test_a_row_scenario_resolving_into_the_config_space_asks_protection_before_the_install.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-28T20:43:31+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: FR_SEGMENT missed `.fr` before `:`, `,` and `}` (phase 3)
+
+c730827fc: the lookahead accepts `:`, `,` and `}`. Red first: test_the_segment_ends_at_a_colon_comma_or_brace;
+test_a_lookalike_before_a_colon_is_no_segment keeps `my.fr:x` passing.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-28T20:43:31+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: an element linked into the real config checkout was neither mapped to the tip nor refused (phase 3)
+
+c730827fc: `config_relpath` also judges the resolved path against the config checkout
+(`config_space(root).dir`) and maps a match to `.fr/<rest>` on the tip. Red first:
+test_an_element_through_a_link_into_the_fr_config_worktree_is_mapped_to_the_tip,
+test_config_relpath_maps_the_config_checkouts_own_path. Fast tier after: 20206 passed, 0 failed.
