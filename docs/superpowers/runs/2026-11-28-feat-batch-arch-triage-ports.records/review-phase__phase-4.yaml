@@ -1,0 +1,36 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: review-phase
+item: phase/4
+outcome: done
+journal:
+  - kind: finding
+    id: p4-r1
+    phase: 4
+    review_scope: in
+    title: DriverState gives class-level shared mutable defaults (_after_lines=[], _queue_live={}) that mask missing __init__ assignments
+    body: |
+      `wave_driver_ports.py` gave `_after_lines: list[str] = []` and `_queue_live: Mapping[str, LivePr] = {}`
+      class-level defaults (needed so mypy does not infer the type from a mixin's first assignment). A driver
+      built with `object.__new__(WaveDriver)` would share those objects across instances.
+  - kind: review
+    id: review-p4
+    phase: 4
+    title: Phase 4 review — move is AST-identical modulo ports; one in-scope finding
+    body: |
+      Reviewer compared every moved method by AST (only `ports.` / `_find(ports, …)` / builder-callable
+      differences), checked R9 second patches across tests/ and fixtures (no silent no-op), no `_Driver`
+      left, tripwires (GUARDED_CLASSES, forge-writes keys, budget 6637→4107) not weakened, layering clean,
+      modules ≤1000 lines, item-builder split avoids the import cycle. One finding, p4-r1, fixed.
+resolves:
+  - id: p4-r1
+    state: fixed
+    body: |
+      The two fields now default to immutable values: `_queue_live = MappingProxyType({})` and
+      `_after_lines: Sequence[str] = ()`. Both are only ever rebound, never mutated in place. A bare
+      annotation was tried first; mypy then reports has-type at wave_driver_execute.py:222 and :303.
+      mypy, ruff and test_triage_batch_drive_cmd.py (304 passed) are green.
+evidence:
+  review: review-p4
+  reviewer: a478adc2ba642d03b
+  model: claude-opus-5-5
