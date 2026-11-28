@@ -1,24 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "arch-triage-ports": {
-      "column": "proposed",
-      "column_since": "2026-11-28T17:44:07.462352Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-11-28T17:44:07.462352Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-11-28T13:42:47.572419Z",
-          "end": "2026-11-28T17:44:07.462352Z",
-          "first_seen": true
-        }
-      ],
-      "truncated": false
-    },
     "gitea-ci": {
       "column": "proposed",
       "column_since": "2026-11-28T13:42:47.572419Z",
@@ -53,6 +35,31 @@
           "start": "2026-11-28T13:42:47.572419Z",
           "end": "2026-11-28T14:15:55.466701Z",
           "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "arch-triage-ports": {
+      "column": "running",
+      "column_since": "2026-11-28T18:33:32.627077Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-28T18:33:32.627077Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T17:44:07.462352Z",
+          "first_seen": true
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-28T17:44:07.462352Z",
+          "end": "2026-11-28T18:33:32.627077Z",
+          "first_seen": false
         }
       ],
       "truncated": false
@@ -107,16 +114,6 @@
       "truncated": false
     },
     "s2-alacarte-settings": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "you",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "tester-gate-auto-pass": {
       "column": "needs-reviewer",
       "column_since": "2026-11-28T13:42:47.572419Z",
       "column_first_seen": true,
@@ -202,6 +199,24 @@
       "wait_since": "2026-11-28T13:42:47.572419Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "tester-gate-auto-pass": {
+      "column": "closing-out",
+      "column_since": "2026-11-28T18:33:32.627077Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-28T18:33:32.627077Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T18:33:32.627077Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "triage-privacy": {

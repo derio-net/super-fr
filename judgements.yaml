@@ -13744,6 +13744,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-28T18:32:45.697636Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15330,6 +15337,12 @@ batches:
   - arch-triage-leaves
   - triage-privacy
   - silent-failures
+  events:
+  - kind: dispatch
+    at: '2026-11-28T18:32:59.521485Z'
+    runner: herdr
+    handle: w43:p2
+    branch: feat/batch-arch-triage-ports
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -15498,6 +15511,10 @@ batches:
     patch_id: 9784b522297c464e05cdf81349e38a761df4291d
   - kind: post_merge
     at: '2026-11-28T18:25:17.485737Z'
+  - kind: claims_released
+    at: '2026-11-28T18:33:29.507013Z'
+    keys:
+    - super-fr#1764
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
