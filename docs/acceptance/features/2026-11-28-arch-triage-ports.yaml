@@ -1,0 +1,51 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-28-arch-triage-ports
+repo: derio-net/super-fr
+rows:
+  - id: triage-driver-behaviour-preserved
+    capability: triage wave driver
+    acceptance: After the wave driver, dispatch and adopt code moves into fr/triage,
+      every driver pass, dispatch and adopt prints the same output, makes the same forge,
+      git, runner and state effects and exits with the same codes as before, and a driver
+      built from explicit ports runs a pass with no patching
+    origin:
+    - spec:2026-11-28-arch-triage-ports#R2
+    - spec:2026-11-28-arch-triage-ports#R9
+    - spec:2026-11-28-arch-triage-ports#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: triage-driver-layering
+    capability: triage engine layering
+    acceptance: The moved wave driver modules under fr/triage import no command module
+      and no fr_dispatch, and CI fails a planted import of either
+    origin:
+    - spec:2026-11-28-arch-triage-ports#R6
+    - spec:2026-11-28-arch-triage-ports#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: triage-driver-in-fr-triage
+    capability: triage engine layering
+    acceptance: The wave driver, dispatch_batch and adopt_batch live in fr/triage modules
+      of at most 1000 lines each that importers and tests use directly, and triage_batch_cmd.py's
+      line budget falls with each move
+    origin:
+    - spec:2026-11-28-arch-triage-ports#R1
+    - spec:2026-11-28-arch-triage-ports#R3
+    - spec:2026-11-28-arch-triage-ports#R4
+    - spec:2026-11-28-arch-triage-ports#R5
+    - spec:2026-11-28-arch-triage-ports#R7
+    - spec:2026-11-28-arch-triage-ports#R11
+    - spec:2026-11-28-arch-triage-ports#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-28-feat-batch-arch-triage-ports
+captures:
+- host: h-12da8d63
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-28T19:05:59+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 0644ed88-89fa-45ca-97c9-77f46106cd0b
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 56
+        cache_write: 165471
+        cache_read: 4017438
+        output: 26097
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 10
+      other:
+        usd: null
+        turns: 6
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 106892
+        cache_read: 271652
+        output: 954
+      brainstorm:
+        usd: null
+        turns: 23
+        input: 48
+        cache_write: 58579
+        cache_read: 3745786
+        output: 25143
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 106892
+          cache_read: 271652
+          output: 954
+        brainstorm:
+          usd: null
+          turns: 23
+          input: 48
+          cache_write: 58579
+          cache_read: 3745786
+          output: 25143
