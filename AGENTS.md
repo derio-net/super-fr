@@ -348,8 +348,23 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `degraded.py` is what an unprotected branch's workflows, strategies and `profiles.yaml`
     degrade to; `change.py` opens the pull request for every change after creation
     (`fr-config-change/<kind>-<hash>`); `migrate.py` is the moved-kinds table and the
-    cross-space move (configuration branch first, then the product). The old settings copy
-    is brought in step only by `fr settings sync` (preview, `--yes --expect <tip>`).
+    cross-space move (configuration branch first, then the product). Before fr 9.2 the old
+    settings copy is brought in step only by `fr settings sync` (preview, `--yes --expect <tip>`).
+    **The transition ends in fr 9.2** (2026-11-28 spec `s1-followups`): `fr.config.transition`'s
+    `refusing()` (fr at or above 9.2, or `FR_OLD_PATHS=refuse`) makes readers refuse an old
+    path (naming `fr migrate artifacts --yes`), a per-kind `FR_SHIPPED_*_DIR` (naming
+    `FR_SHIPPED_DEFAULTS_DIR`) and an old-only switch; fr stops writing the old settings copy
+    and `fr settings sync` exits 2; the movers (`fr.config.movers`: `migrate artifacts`,
+    `repair`, `repos sync`, `settings init --quiet`) still read the old forms. The shell
+    library, `marker.ts` and `validate-plans.sh` decide the end from their own release
+    (`FR_REFUSE_FROM`, `REFUSE_FROM`, `FR_OLD_PATHS_ENDED`), `tests/unit/test_transition_gate.py`
+    keeping the three `9.2`s equal. A test of transition behaviour states its side
+    (`s1_open`; `pytest --fr-ended` runs the suite past the gate; scenarios force it with
+    `FR_OLD_PATHS=refuse`), and only `tests/unit/test_shipped_defaults_resolve.py` and the two
+    scenarios `config-homes.sh` and `s1-followups.sh` may set a per-kind variable
+    (`tests/unit/test_tripwire_shipped_env.py`; every other test uses `FR_SHIPPED_DEFAULTS_DIR`,
+    see `tests/unit/shipped_env.py`). The dormant transition code is removed once a 9.2 final
+    has shipped (owed entry `s1-remove-transition-code` in the spec journal).
     Operator-facing: `docs/explainers/fr-isolation.md`.
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,
@@ -667,7 +682,8 @@ tripwire will catch drift anyway:
   repo `.fr/<kind>/<name>.yaml` (workflows and verifications only; under quiet/stealth
   read through `fr.config.degraded`, which falls back to the shipped file),
   `$FR_SHIPPED_DEFAULTS_DIR/<kind>/`, the per-kind `$FR_SHIPPED_{WORKFLOWS,VERIFICATIONS,LENSES}_DIR`
-  (kept until R14's release, with one notice per process), the wheel, the marketplace
+  (before fr 9.2 only, with one notice per process; from 9.2 a set one is refused, naming
+  `FR_SHIPPED_DEFAULTS_DIR`), the wheel, the marketplace
   clone's `plugins/super-fr/defaults/<kind>/`. The tree rides install.sh's
   wholesale marketplace rsync (no per-file `cp`, unlike skills/rules — see the
   comment above that rsync in `install.sh`); `test_install_copies_{workflows,verifications,lenses}.py`

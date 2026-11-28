@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
+reviewed: 2026-11-28 the per-kind variable stops working in fr 9.2 (S1 follow-ups R6); the walk runs a `.fr/` program of the install or scenario argv from the fetched tip under quiet and stealth (R11); 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
 ---
 
 # Verification strategies
@@ -34,8 +34,9 @@ A strategy name resolves in this order, and the first hit wins. A repo file repl
 shipped one wholesale (fields are not merged):
 
 1. `.fr/verifications/<name>.yaml` in the repo's configuration space (see below);
-2. `$FR_SHIPPED_DEFAULTS_DIR/verifications/<name>.yaml`, an explicit escape (the older
-   `$FR_SHIPPED_VERIFICATIONS_DIR` still works and prints a notice);
+2. `$FR_SHIPPED_DEFAULTS_DIR/verifications/<name>.yaml`, an explicit escape. The older
+   `$FR_SHIPPED_VERIFICATIONS_DIR` works only before fr 9.2, with a notice. From 9.2 it
+   makes the command exit 2 and name `$FR_SHIPPED_DEFAULTS_DIR`;
 3. the manifests inside the `fr` wheel, in `fr/defaults/verifications/`;
 4. the plugin clone's `plugins/super-fr/defaults/verifications/<name>.yaml`.
 
