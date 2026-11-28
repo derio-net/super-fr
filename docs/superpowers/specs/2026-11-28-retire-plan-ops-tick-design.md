@@ -171,4 +171,6 @@ the tripwire. No Test Plan: no behaviour exists that only a released build can s
 
 ## Implementation Plans
 
-- `docs/superpowers/plans/2026-11-28-retire-plan-ops-tick/` (written at the `plan` step).
+| Plan | Repo | File | Depends on |
+|---|---|---|---|
+| 2026-11-28-retire-plan-ops-tick | `derio-net/super-fr` | `2026-11-28-retire-plan-ops-tick` | — |
