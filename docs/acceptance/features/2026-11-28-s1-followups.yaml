@@ -97,7 +97,9 @@ rows:
       is when the command runs; FR_REPOS_MANIFEST still wins
     origin:
     - spec:2026-11-28-s1-followups#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_repos_manifest_home.py
+    status: ci
+    notes: unit test resolves the home when asked
     verify: none
