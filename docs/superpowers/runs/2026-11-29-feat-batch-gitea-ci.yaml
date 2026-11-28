@@ -53,10 +53,21 @@ steps:
       \ Test \nPlan step names it with `(rows: gitea-ci-walk)`: add the pointer to\
       \ the step \nthat walks it, so recording that step walks the row\n"
   implement:
-    state: pending
+    state: running
+    at: '2026-11-28T23:40:13+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-11-28T23:40:13+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 119fe20b-3278-4ed4-8059-fd17b8c917da
   journal-check:
     state: pending
   lens-review:
