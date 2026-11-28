@@ -1,0 +1,83 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: implement-phase
+item: phase/4
+outcome: done
+ticks: [P4.T1.S1, P4.T2.S1, P4.T2.S2, P4.T3.S1]
+refactor:
+  P4.T1: "the move is itself the refactor: the three section groups moved verbatim; the cleanup is P4.T3"
+  P4.T2: "the move is itself the refactor: __init__ and _append moved verbatim and the old name is gone; the cleanup is P4.T3"
+journal:
+  - kind: decision
+    id: p4-module-layout
+    phase: 4
+    title: "Sections land as planned; the queue group sheds its builders to wave_driver_items.py (cap 1,000)"
+    body: |
+      ExecuteMixin (wave_driver_execute.py, 897 lines) holds `execute`; RecoveryMixin
+      (wave_driver_recovery.py, 540) holds the conflict hand-back, conflict probe and red recovery;
+      QueueMixin (wave_driver_queue.py, 941) holds the wave merge queue and the close-out methods
+      that trail it (_queue_gate through _dispatch_failed). With `_cursors`, `_closeout_item`,
+      `collected_brief` and `_collected_item` inside, the queue module was 1,052 lines, so those
+      four moved to a fifth module, wave_driver_items.py (127 lines), split at a function boundary.
+      WaveDriver (wave_driver.py, 182 lines) keeps __init__ and _append. The command module is 4,087
+      lines, so its budget is 4,107.
+  - kind: decision
+    id: p4-builders-in-items
+    phase: 4
+    title: "The closeout item builders live in wave_driver_items.py, not wave_driver.py, to avoid an import cycle"
+    body: |
+      The plan puts `_closeout_item` / `_collected_item` in wave_driver.py. QueueMixin calls them and
+      wave_driver.py imports QueueMixin, so they could not live there without a cycle. They take
+      `work_item` as their first parameter (R5) and the mixin passes `self.ports.work_item`; no
+      fr_dispatch import remains. tests/unit/test_fr_herdr_closeout.py imports `_closeout_item` from
+      the items module and passes the command module's `work_item`.
+  - kind: decision
+    id: p4-moved-constants
+    phase: 4
+    title: "RunnerDispatchError, SINGLE_PASS_RESUME and _fresh_config(ports, ...) live in the reach module; the other constants beside their reader"
+    body: |
+      The command module needs RunnerDispatchError (dispatch functions) and the driver needs it too,
+      so both it and SINGLE_PASS_RESUME sit in wave_driver_reach.py with SinglePass. `_fresh_config`
+      printed through the command's console, so by the p1-r5 rule it moved to the reach module as
+      `_fresh_config(ports, checkout, facts, owner_repo, *, hold_unknown)`; the command's
+      `_fresh_config` delegates through `command_ports()`. `_replace` joined `_find` in the snapshot
+      module (the command imports it back). `_GATE_WRITE_FAILURES`, `_LIVE_READ_ACTIONS` and
+      `_REPORTED_AS` moved into the execute module; the queue module imports the first.
+      Moved bodies call `_find(self.ports, ...)` and `_fresh_config(self.ports, ...)`: the one
+      textual change, forced by the `ports` parameter.
+  - kind: discovery
+    id: p4-protocol-defaults
+    phase: 4
+    title: "A field a mixin assigns needs a default in DriverState, or mypy reports has-type"
+    body: |
+      Phase 3 declared such fields in the assigning mixin. With seven mixins that clashed (two mixins
+      assigning one field, `_queue_live`). A default in the protocol (`_observed_last: bool = False`,
+      `_after_lines: list[str] = []`, and so on, eleven fields) makes mypy take the declared type;
+      the driver's __init__ sets every one, so the defaults are never read. A comment above them says
+      so. `_queue_live` left the snapshot mixin's class body for DriverState.
+  - kind: discovery
+    id: p4-r9-second-patches
+    phase: 4
+    title: "Second patches added for names the command module still imports (R9), and patches repointed"
+    body: |
+      Second patch (command module and moved module): `_fresh_config` on wave_driver_recovery
+      (test_config_protection_executors); `batch_pr` on wave_driver_queue (test_triage_pr_title_withheld);
+      `save_closeouts` on wave_driver_queue, twice (test_triage_closeout_takeback).
+      Repointed, because the command module no longer has the name: `QueueExecutor` to
+      wave_driver_queue (test_triage_batch_drive_cmd and test_triage_batch_merge, via the shared
+      RecordingQueue); `settle_approvals` and `ensure_approval_label` to wave_driver_execute
+      (test_triage_approval); `trial_conflicts` to wave_driver_recovery, `closeout_event` and `_find`
+      (now `(ports, batches, id)`) to wave_driver_queue, `DefaultBranchUnknown` to wave_driver_reach
+      and `_LIVE_READ_ACTIONS` to wave_driver_execute (test_triage_batch_drive_cmd); the dead
+      `_config_fresh` patch on the command module is gone. An AST pass over every test's patch targets
+      found no other. The tripwires: GUARDED_CLASSES is WaveDriver plus seven mixins, the two
+      `_Driver.` forge-write keys name their mixins, and the layering test asserts WaveDriver's bases.
+  - kind: discovery
+    id: p4-docs-and-fragment-owed
+    phase: 4
+    title: "fr docs check lists five stale pages and the branch has no change fragment yet"
+    body: |
+      The plan puts the five covering pages and `.changes/feat-batch-arch-triage-ports.yaml` in the
+      last phase; this phase touched neither.
+resolves: []
+evidence: {}
