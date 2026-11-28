@@ -469,3 +469,39 @@ the move is itself the refactor: the shared helpers moved with only the ports ro
 ### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
 
 the move is itself the refactor: dispatch_batch and its helpers moved with only the ports routing added; the old name is a thin delegate; the cleanup is P5.T3
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-11-28T23:52:32+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · No test pins the exit-cause fix (`_port_call` in FAIL_HELPERS by string match only) (phase 5)
+
+`drive_errors.FAIL_HELPERS` names the command module's port forwarder `_port_call` by string. The
+boundary tests use stand-in functions, so renaming or reverting it would bring `exit:call` back
+with every test still green.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-11-28T23:52:32+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · batch_dispatch._record_missing calls module-level _probe instead of ports.probe (phase 5)
+
+Before the move, `--repair`'s record-missing path looked `_probe` up on the command module, so a
+patch of `triage_batch_cmd._probe` reached it. The direct call no longer does (an R9 hazard).
+
+<!-- fr:journal kind=review scope=plan id=review-p5 created=2026-11-28T23:52:32+00:00 phase=5 -->
+### review-p5 · review · Phase 5 review — move is AST-identical modulo ports; two in-scope findings (phase 5)
+
+Reviewer AST-diffed every function that moved into batch_dispatch and batch_preflight. The only
+changes are the ports routing, plus `batch_item_id` through `ports.work_item`, which a test
+pins as equal. R9 second patches are present. The re-exports form no cycle and each name is
+defined once. Layering holds and the budget drops 4107→3569. Two findings, both fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-11-28T23:52:32+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: No test pins the exit-cause fix (`_port_call` in FAIL_HELPERS by string match only) (phase 5)
+
+tests/unit/test_triage_driver_ports.py gains two tests. One has the moved `_find` refuse through
+`command_ports().fail` and asserts the cause is `exit:_find`. The other asserts the forwarder's
+`__name__` is in FAIL_HELPERS. Both failed with `_port_call` dropped from FAIL_HELPERS and pass
+with it restored.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-11-28T23:52:32+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: batch_dispatch._record_missing calls module-level _probe instead of ports.probe (phase 5)
+
+`_record_missing` now calls `ports.probe(owner_repo, batch, launch)`, which is wired to the
+command module's `_probe`, as the code did before the move. The unused import is gone. ruff,
+mypy, and the replace/verbs/left-scope/boundary/ports/budget tests pass (194 passed).
