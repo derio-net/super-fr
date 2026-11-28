@@ -8,8 +8,12 @@ build one of fakes. The driver reads every command-layer name, console and
 `fr/triage`, imports no command module, no `fr_dispatch` and no `typer` (R8).
 
 A field whose function takes keyword arguments is typed `Callable[..., <return>]`: a
-`Callable` cannot spell keywords. A work item is the `object` `work_item` returns, and a
-page writer returns the command layer's `PageWritten`, read here as `Any`.
+`Callable` cannot spell keywords. A work item is typed `Any`: its type is `fr_dispatch`'s
+`WorkItem`, which this module may not import. A page writer returns the command layer's
+`PageWritten`, read here as `Any`. The session protocols are structural copies of the
+methods the driver calls (`CloserLike` and the rest), and `session_supports` narrows a
+runner to the one it asked about with `TypeIs`, so a session method called after a yes is
+type-checked, and two checks in one condition narrow to both.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeGuard
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeIs, overload
 
 if TYPE_CHECKING:
     from fr.ghclient import GhClient
@@ -38,8 +42,8 @@ SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 class RunnerLike(Protocol):
     """The runner methods the driver calls on every runner; a work item is `Any` here,
     because the runner's own type for it lives in `fr_dispatch`. The session methods
-    (`close`, `session_statuses`, `message`, `restart_idle`) are called only after
-    `DriverPorts.session_supports` answered yes."""
+    are called only after `DriverPorts.session_supports` answered yes, which narrows the
+    runner to `CloserLike`, `InspectorLike`, `MessengerLike` or `RestarterLike`."""
 
     name: str
 
@@ -50,6 +54,45 @@ class RunnerLike(Protocol):
     def can_dispatch(self, item: Any) -> bool: ...
 
     def dispatch(self, item: Any) -> str | None: ...
+
+
+class CloserLike(Protocol):
+    """`fr_dispatch.protocols.SessionCloser`, as the driver calls it."""
+
+    def close(self, item: Any) -> object: ...
+
+
+class InspectorLike(Protocol):
+    """`fr_dispatch.protocols.SessionInspector`, as the driver calls it."""
+
+    def session_statuses(self, items: Sequence[Any]) -> Mapping[str, str]: ...
+
+
+class MessengerLike(Protocol):
+    """`fr_dispatch.protocols.SessionMessenger`, as the driver calls it."""
+
+    def message(self, item: Any, text: str) -> None: ...
+
+
+class RestarterLike(Protocol):
+    """`fr_dispatch.protocols.SessionRestarter`, as the driver calls it."""
+
+    def restart_idle(self, *, exclude: Sequence[str] = ()) -> Any: ...
+
+
+class SessionSupports(Protocol):
+    """Whether a session object implements the named `fr_dispatch` protocol; a yes
+    narrows it to that protocol's structural copy above."""
+
+    @overload
+    def __call__(self, session: object, kind: Literal["closer"], /) -> TypeIs[CloserLike]: ...
+    @overload
+    def __call__(self, session: object, kind: Literal["inspector"], /) -> TypeIs[InspectorLike]: ...
+    @overload
+    def __call__(self, session: object, kind: Literal["messenger"], /) -> TypeIs[MessengerLike]: ...
+    @overload
+    def __call__(self, session: object, kind: Literal["restarter"], /) -> TypeIs[RestarterLike]: ...
+    def __call__(self, session: object, kind: SessionKind, /) -> bool: ...
 
 
 class DriverState(Protocol):
@@ -70,8 +113,7 @@ class DriverPorts:
     checkout_refusal: Callable[[Path | None, str], str | None]
     load_runner: Callable[[str], RunnerLike]  # a `fr_dispatch` Runner
     work_item: Callable[..., Any]  # builds a `fr_dispatch` WorkItem from its fields
-    # whether a session object implements the named protocol; a yes makes its methods callable
-    session_supports: Callable[[object, SessionKind], TypeGuard[Any]]
+    session_supports: SessionSupports
     probe: Callable[[str, Batch, Launch], Any]  # the work item a dispatch's probe reads
     probe_forge: Callable[[], Any]
     read_comments: Callable[[Any, str, int], list[dict[str, Any]]]

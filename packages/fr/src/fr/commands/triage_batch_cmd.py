@@ -51,7 +51,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Annotated, Any, TypeGuard
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeIs, cast, overload
 from urllib.parse import urlparse
 
 import typer
@@ -388,7 +388,16 @@ from fr.triage.render import plural
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.timestamps import parse_aware
-from fr.triage.wave_driver_ports import DriverPorts, RunnerLike, SessionKind
+from fr.triage.wave_driver_ports import (
+    CloserLike,
+    DriverPorts,
+    InspectorLike,
+    MessengerLike,
+    RestarterLike,
+    RunnerLike,
+    SessionKind,
+    SessionSupports,
+)
 from fr.triage.wave_overlap import overlap_lines
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import (
@@ -4838,7 +4847,6 @@ class _Driver:
         whether its branch is pushed; a closed marker's PR open again; and, with --yes,
         which items a runner holds live (a hand marker is asked of no runner) and which
         were asked. Snapshot keyword arguments, plus `live` and `asked`."""
-
         prs: dict[str, LivePr] = {}
         diff: dict[str, frozenset[str] | None] = {}
         commits: dict[str, tuple[str, ...] | None] = {}
@@ -5303,7 +5311,6 @@ class _Driver:
         *soft*: the stale-close-out probe (gh#1025), a report only. A runner that cannot
         load or refuses is skipped, and its items are left unasked, so none is called
         stale on a read that never happened."""
-
         found: set[str] = set()
         by_runner: dict[str, list[WorkItem]] = {}
         for b in closing:
@@ -5460,7 +5467,6 @@ class _Driver:
         older than that. One `session_statuses` per runner, and soft: a runner that cannot
         load, refuses or raises is skipped, so no session reads idle from a read that never
         happened. The verdict itself is `idle_session`, the one definition the board reads."""
-
         candidates: list[tuple[Batch, bool, str]] = []  # (batch, is_closeout, runner name)
         for b in chosen:
             repo, stage = repos.get(b.id), stages.get(b.id)
@@ -5858,7 +5864,6 @@ class _Driver:
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
         and none of it holds the drive or changes `--once`'s exit code."""
-
         for name, probe in self._restart.items():
             runner = self._try_runner(name)
             if runner is None:
@@ -6150,9 +6155,8 @@ class _Driver:
             self._held += 1  # lands on a later one, so a slot frees only then)
             return "held: the in-flight cap is reached", False, in_flight
         try:
-            with (
-                self.ports.capture_console()
-            ):  # dispatch_batch's own plan: one line per action here
+            # dispatch_batch's own plan: one line per action here
+            with self.ports.capture_console():
                 self.ports.dispatch_batch(
                     self.target,
                     facts,
@@ -6256,7 +6260,6 @@ class _Driver:
         the session's idle; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
         skipped this pass, never guessed."""
-
         from fr.triage import drift
 
         release = self.fr_release
@@ -6535,7 +6538,6 @@ class _Driver:
         persisted events and the session's live status (R10, R11). Returns the line to
         print ("" when this pass has nothing new to say) and whether it acted (wrote an
         event or messaged the session)."""
-
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = _find(judgements.batches, action.batch)
         repo = batch_repo(batch, facts)
@@ -6677,7 +6679,6 @@ class _Driver:
         """`_hand_back_target` without the launch: a message to a session (a red or probed
         hand-back) never starts one, so a batch with no model to launch with still gets
         its hand-back, or finds no session (a None name)."""
-
         last = last_dispatch(batch)
         name = self._session_runner(batch, last)
         since = fresh_conflicts(batch, since_dispatch=True)
@@ -6756,7 +6757,6 @@ class _Driver:
     ) -> tuple[str, bool]:
         """Start `<repo>/run/conflict-<id>-<n>` through the batch's runner, the way a
         close-out is started; a live one (a pass killed before its event) is recorded."""
-
         item = self.ports.work_item(
             id=conflict_item_id(repo, batch.id, fresh_conflicts(batch, since_dispatch=False) + 1),
             unit="run",
@@ -6787,7 +6787,6 @@ class _Driver:
         target's status, messaging it the brief when it is idle. None: the runner can
         neither tell nor take a message (a fresh session follows, as on `absent`);
         `failed` with the error: retried next pass, never the drive's end."""
-
         runner = self.runner(name)
         if not (
             self.ports.session_supports(runner, "messenger")
@@ -7771,7 +7770,6 @@ class _Driver:
     ) -> tuple[str, bool]:
         """Deliver the brief to the close-out: its idle session, else nothing while it is
         working or blocked, else a fresh archive-conflict session (R12)."""
-
         assert action.pr is not None
         event = closeout_event(batch)
         launch = self._launch(facts, batch, repo)
@@ -8191,7 +8189,15 @@ def work_item(**fields: Any) -> WorkItem:
     return WorkItem(**fields)
 
 
-def session_supports(session: object, kind: SessionKind) -> TypeGuard[Any]:
+@overload
+def session_supports(session: object, kind: Literal["closer"], /) -> TypeIs[CloserLike]: ...
+@overload
+def session_supports(session: object, kind: Literal["inspector"], /) -> TypeIs[InspectorLike]: ...
+@overload
+def session_supports(session: object, kind: Literal["messenger"], /) -> TypeIs[MessengerLike]: ...
+@overload
+def session_supports(session: object, kind: Literal["restarter"], /) -> TypeIs[RestarterLike]: ...
+def session_supports(session: object, kind: SessionKind, /) -> bool:
     """Whether *session* implements the named `fr_dispatch` session protocol (R1)."""
     from fr_dispatch import protocols
 
@@ -8202,11 +8208,6 @@ def session_supports(session: object, kind: SessionKind) -> TypeGuard[Any]:
         "restarter": protocols.SessionRestarter,
     }[kind]
     return isinstance(session, wanted)
-
-
-def _supports(session: object, kind: SessionKind) -> TypeGuard[Any]:
-    """`session_supports`, looked up at call time like every other port (R2)."""
-    return bool(_mod().session_supports(session, kind))
 
 
 def command_ports() -> DriverPorts:
@@ -8220,7 +8221,7 @@ def command_ports() -> DriverPorts:
         checkout_refusal=_late("_checkout_refusal"),
         load_runner=_late("load_runner"),
         work_item=_late("work_item"),
-        session_supports=_supports,
+        session_supports=cast("SessionSupports", _late("session_supports")),  # overloaded TypeIs
         probe=_late("_probe"),
         probe_forge=_late("_probe_forge"),
         read_comments=_late("_read_comments"),

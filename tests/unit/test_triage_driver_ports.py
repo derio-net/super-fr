@@ -106,3 +106,71 @@ def test_a_pass_reads_plans_and_acts_through_explicit_ports_alone(tmp_path: Path
     assert acted and summary == plan.summary and stuck == []
     assert any("acted on the loose PR" in line for line in fake.said), fake.said
     assert any(line.startswith("pass ") for line in fake.said), fake.said
+
+
+# ------------------------------------------------- R2: every wired name exists on the module
+
+
+def _wired_paths() -> list[tuple[str, tuple[str, ...]]]:
+    """Each `_late(...)` and `_page(...)` call in `command_ports()`, read from its source:
+    the port's field name and the attribute path it looks up at call time."""
+    import ast
+    import inspect
+
+    from fr.commands import triage_batch_cmd
+
+    tree = ast.parse(inspect.getsource(triage_batch_cmd.command_ports))
+    wired: list[tuple[str, tuple[str, ...]]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.keyword) or not isinstance(node.value, ast.Call):
+            continue
+        call = node.value
+        if isinstance(call.func, ast.Name) and call.func.id in {"_late", "_page"}:
+            path = tuple(a.value for a in call.args if isinstance(a, ast.Constant))
+            wired.append((f"{call.func.id}:{node.arg}", path))
+    return wired
+
+
+def test_every_name_command_ports_wires_resolves_on_its_module() -> None:
+    """A port looks its name up only when the pass calls it, so a name the command module
+    stopped importing (ruff deletes an import nothing in the module names) would fail
+    mid-pass, not at build. This resolves every wired path now (review p1-r3)."""
+    import importlib
+
+    from fr.commands import triage_batch_cmd
+
+    wired = _wired_paths()
+    assert {field for field, _ in wired} >= {
+        "_late:make_client",
+        "_late:say",
+        "_page:write_origins",
+    }
+    missing: list[str] = []
+    for field, path in wired:
+        kind = field.split(":")[0]
+        target: Any = (
+            importlib.import_module(f"fr.commands.{path[0]}")
+            if kind == "_page"
+            else triage_batch_cmd
+        )
+        for name in path[1:] if kind == "_page" else path:
+            if not hasattr(target, name):
+                missing.append(f"{field} -> {'.'.join(path)}")
+                break
+            target = getattr(target, name)
+        else:
+            if not callable(target):
+                missing.append(f"{field} -> {'.'.join(path)} is not callable")
+    assert not missing, missing
+
+
+def test_the_wiring_check_reports_a_name_the_module_lacks(monkeypatch: Any) -> None:
+    from fr.commands import triage_batch_cmd
+
+    monkeypatch.delattr(triage_batch_cmd, "_say")
+    try:
+        test_every_name_command_ports_wires_resolves_on_its_module()
+    except AssertionError as exc:
+        assert "_late:say -> _say" in str(exc)
+    else:  # pragma: no cover - the check must fail
+        raise AssertionError("a missing wired name went unreported")
