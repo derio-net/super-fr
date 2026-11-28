@@ -174,3 +174,31 @@ def test_the_wiring_check_reports_a_name_the_module_lacks(monkeypatch: Any) -> N
         assert "_late:say -> _say" in str(exc)
     else:  # pragma: no cover - the check must fail
         raise AssertionError("a missing wired name went unreported")
+
+
+# ---------------------------------------- a refusal through ports.fail names its refuser
+
+
+def test_a_refusal_through_command_ports_names_the_moved_helper_not_the_port() -> None:
+    """p5-r1: `ports.fail` is the command module's port forwarder, so the frame that raised
+    the Exit is the forwarder's; the cause must name the moved helper that refused."""
+    from fr.commands import triage_batch_cmd
+    from fr.triage.batch_preflight import _find
+    from fr.triage.drive_errors import DriverRefusal, classify
+
+    try:
+        _find(triage_batch_cmd.command_ports(), [], "gone")
+    except BaseException as exc:  # noqa: BLE001 - the point
+        out = classify(exc)
+    else:
+        raise AssertionError("did not refuse")
+    assert isinstance(out, DriverRefusal)
+    assert out.cause == "exit:_find"
+
+
+def test_every_command_port_forwarder_is_a_fail_helper() -> None:
+    """Renaming the forwarder without `FAIL_HELPERS` would record `exit:<forwarder>` again."""
+    from fr.commands import triage_batch_cmd
+    from fr.triage.drive_errors import FAIL_HELPERS
+
+    assert triage_batch_cmd.command_ports().fail.__name__ in FAIL_HELPERS

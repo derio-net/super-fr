@@ -42,7 +42,6 @@ from fr.triage.batch_preflight import (
     _find,
     _host_of,
     _orchestrator,
-    _probe,
     _refuse_held,
     _refuse_rejected,
     _tracking_gate,
@@ -683,7 +682,7 @@ def _record_missing(
     launch = resolved.launch
     runner_name = str(launch.runner)
     runner = ports.load_runner(runner_name)
-    probe = _probe(ports, owner_repo, batch, launch)
+    probe = ports.probe(owner_repo, batch, launch)
     refusal = runner.preflight([probe])
     if refusal:
         ports.fail(f"runner `{runner_name}` refused: {refusal}")
