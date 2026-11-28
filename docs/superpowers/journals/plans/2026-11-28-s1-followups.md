@@ -274,3 +274,52 @@ CLI's version, as the spec asks, not the copied tree's.
 now expects ended.enabled false, new case `old-only-no-placement`; eight tests red before the fix
 (Python and bun). Superseding decision p2-old-only-switch-reads-its-text (8750950cc). Fast tier after:
 20158 passed, 0 failed.
+
+<!-- fr:journal kind=decision scope=plan id=p3-argv-guard-helpers-in-space created=2026-11-28T19:36:30+00:00 phase=3 -->
+### p3-argv-guard-helpers-in-space · decision · The segment pattern, config_relpath and cli_step_refusal live in fr.config.space (phase 3) (phase 3)
+
+test_tripwire_config_space forbids a `.fr/` literal outside fr.config.space, so
+`FR_SEGMENT`, `holds_segment`, `config_relpath` and `cli_step_refusal` are defined
+there; walk.py and run_cmd.py (whose module budget is tight) only call them. The walk
+renders every install and scenario element with the checkout's values before
+anything runs (`_guard_elements`), refuses a non-path `.fr/` form, and
+`render_template` converts each config path element, argv[0] included and absolute
+ones under the repo too, to the exported tip's file.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-r13-pinned-green-first-run created=2026-11-28T19:36:30+00:00 phase=3 -->
+### p3-r13-pinned-green-first-run · discovery · S1's whole-manifest guard already behaved as R13 states (phase 3) (phase 3)
+
+The four R13 pin tests (workflow and strategy, enforced tip vs checkout copy, free-plan
+403 gives the shipped manifest) passed on first run: no gap in fr.config.degraded.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-docs-for-phase-4 created=2026-11-28T19:36:30+00:00 phase=3 -->
+### p3-docs-for-phase-4 · discovery · Pages naming the walk argv or cli steps may need a line (phase 3) (phase 3)
+
+docs/verification-strategies.md and docs/explainers/01-fr-goal.md mention
+`.fr/candidate-install`; under quiet/stealth every config path element of a walk argv
+now runs from the exported tip and any other `.fr/` form (`--x=.fr/y`) is refused,
+and a `kind: cli` `run:` holding a `.fr/` segment is refused (exit 2) there. Phase 4
+owns the docs.
+
+<!-- fr:journal kind=decision scope=plan id=p3-guard-hardening created=2026-11-28T19:36:30+00:00 phase=3 -->
+### p3-guard-hardening · decision · The .fr guards judge spelling and resolution, not the literal `.fr/` (phase 3) (phase 3)
+
+A security review of the first cut found `cd .fr && x`, `".fr"/x`, `sh .FR/x` and a
+symlink to `.fr` slipping past a pattern that wanted `.fr/` literally and a normpath
+that followed nothing. FR_SEGMENT now matches `.fr` before `/`, whitespace, an operator
+or the end, on text with quotes and backslashes dropped and case folded; config_relpath
+resolves the element against the resolved root (symlinks, `..`), folds the first
+component's case (always, which only sends more elements to the tip) and counts the
+directory itself. The guard is a spelling guard for a reviewed manifest, not a sandbox
+against an obfuscated one: the spec says so and leaves that to review of the
+configuration branch.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-28T19:36:30+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the guard reuses the existing _program/_protected path; the shared segment helpers went straight into fr.config.space, nothing left to simplify
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-28T19:36:30+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+one early refusal through a helper in fr.config.space; run_cmd.py gained five lines
