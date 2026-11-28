@@ -13,10 +13,13 @@
 #    migration (never `fr settings sync`); the migration creates `fr-config` and leaves the
 #    old copy byte for byte; `fr settings init --quiet` writes `fr-config` and no `fr`;
 #    `fr settings sync` exits 2, retired (R4, R5);
-# 3. the candidate's own hook library (the Claude Code and Hermes edit gate) denies a
-#    base-clone edit that only `.fr-isolation-allow` allowed, allows one `.fr/isolation-allow`
-#    names, and keeps a repo with only the old switch gated; `validate-plans.sh` ignores the
-#    old plan-config and says to migrate (R7, R8);
+# 3. the hook library of this checkout (the Claude Code and Hermes edit gate), run with
+#    FR_OLD_PATHS=refuse, denies a base-clone edit that only `.fr-isolation-allow` allowed,
+#    allows one `.fr/isolation-allow` names, and keeps a repo with only the old switch
+#    gated; the library the candidate's `fr hermes install` DELIVERS, run with FR_OLD_PATHS
+#    unset, reads its own VERSION: 9.1.0 still reads the old allowlist, 9.2.0, an unreadable
+#    VERSION and none do not; `validate-plans.sh` ignores the old plan-config and says to
+#    migrate (R7, R8, R9);
 # 4. under quiet with the forge enforcing rules on `fr-config`, a walk runs the `.fr/`
 #    program of its install and scenario argv from the fetched tip, never from the
 #    checkout; and `fr run advance` refuses a `kind: cli` step naming a `.fr/` path before
@@ -165,6 +168,31 @@ git remote add origin "$qorigin"
 echo x > f.txt && git add -A && git commit -qm x || fail "old-switch commit"
 git fetch -q origin "+refs/heads/fr:refs/remotes/origin/fr" || fail "fetch the old switch"
 decide "$o" "$o/f.txt" && fail "R8: a repo with only the old switch was left ungated"
+# A DELIVERED copy of the library reads its own version source, with FR_OLD_PATHS unset:
+# the candidate's `fr hermes install` puts the hook tree in a scratch Hermes home and writes
+# its VERSION beside it (R7, R9). 9.1.0 is the open side (the old allowlist still allows);
+# 9.2.0 and an unreadable VERSION are the ended side (the old allowlist allows nothing).
+hh="$world/hermes"
+run_fr out hermes install --source "$here/../.." --home "$hh"
+require_exit 0 "$out"
+dlib="$(find "$hh" -name fr-isolation-decision.sh -path '*/lib/*' | head -n 1)"
+[ -n "$dlib" ] || fail "fr hermes install delivered no decision library under $hh: $out"
+dver="$(dirname "$dlib")/../VERSION"
+[ -f "$dver" ] || fail "fr hermes install wrote no VERSION beside the delivered library"
+decide_delivered() { ( cd "$1" && env -u FR_OLD_PATHS bash -c '. "$1"; fr_isolation_decide_edit "$2"' _ "$dlib" "$2" ); }
+d="$world/delivered"
+git init -q -b main "$d" && cd "$d" || fail "delivered-gate repo"
+mkdir -p docs/superpowers/plans data
+echo x > data/f.txt && printf 'data/**\n' > .fr-isolation-allow
+git add -A && git commit -qm x || fail "delivered-gate commit"
+printf '9.1.0\n' > "$dver"
+decide_delivered "$d" "$d/data/f.txt" || fail "a 9.1.0 delivered library did not read the old allowlist"
+printf '9.2.0\n' > "$dver"
+decide_delivered "$d" "$d/data/f.txt" && fail "a 9.2.0 delivered library still read the old allowlist"
+printf 'not a version\n' > "$dver"
+decide_delivered "$d" "$d/data/f.txt" && fail "a delivered library with an unreadable VERSION still read the old allowlist"
+rm -f "$dver"
+decide_delivered "$d" "$d/data/f.txt" && fail "a delivered library with no VERSION still read the old allowlist"
 # validate-plans.sh ignores the old plan-config and says to migrate.
 v="$world/plans"
 git init -q -b main "$v" && cd "$v" || fail "plans repo"
