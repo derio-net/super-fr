@@ -22,11 +22,11 @@ from rich.markup import escape
 from fr.artifacts.paths import LEGACY_CONFIG, REPO, config_kind_path
 from fr.config.movers import mover
 from fr.repos import (
-    DEFAULT_MANIFEST,
     ManifestError,
     RepoEntry,
     append_to_manifest,
     checkout_root,
+    default_manifest,
     load_manifest,
     render_plan_config,
 )
@@ -45,7 +45,7 @@ def _manifest_path(manifest: Path | None) -> Path:
     if manifest is not None:
         return manifest
     env = os.environ.get("FR_REPOS_MANIFEST")
-    return Path(env) if env else DEFAULT_MANIFEST
+    return Path(env) if env else default_manifest()
 
 
 def _is_repo_ref(repo: str) -> bool:
