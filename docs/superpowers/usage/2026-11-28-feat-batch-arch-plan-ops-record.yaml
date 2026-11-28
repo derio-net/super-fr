@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-28-feat-batch-arch-plan-ops-record
+captures:
+- host: h-9b37bde8
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-28T17:53:11+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c58ce932-9026-4d51-8395-ddb8c3af33c3
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 64
+        cache_write: 168036
+        cache_read: 4709308
+        output: 20471
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 14
+      other:
+        usd: null
+        turns: 5
+      paperwork:
+        usd: null
+        turns: 11
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 107066
+        cache_read: 271166
+        output: 921
+      brainstorm:
+        usd: null
+        turns: 27
+        input: 56
+        cache_write: 60970
+        cache_read: 4438142
+        output: 19550
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 107066
+          cache_read: 271166
+          output: 921
+        brainstorm:
+          usd: null
+          turns: 27
+          input: 56
+          cache_write: 60970
+          cache_read: 4438142
+          output: 19550
