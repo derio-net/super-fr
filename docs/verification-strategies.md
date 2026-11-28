@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-11-28 the per-kind variable stops working in fr 9.2 (S1 follow-ups R6); the walk runs a `.fr/` program of the install or scenario argv from the fetched tip under quiet and stealth (R11); 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
+reviewed: 2026-11-28 the old verifications directory is read only before fr 9.2 (S1 follow-ups R2); 2026-11-28 the per-kind variable stops working in fr 9.2 (S1 follow-ups R6); the walk runs a `.fr/` program of the install or scenario argv from the fetched tip under quiet and stealth (R11); 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
 ---
 
 # Verification strategies
@@ -45,8 +45,9 @@ under `quiet`, and the tracking repo's `<branch>-config` branch under `stealth`.
 
 A repo strategy can run commands. Under `quiet` and `stealth`, fr uses one only when the
 forge protects the configuration branch (see below). Otherwise fr uses the shipped strategy
-of the same name and says why. A strategy that still sits in
-`docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves it.
+of the same name and says why. Before fr 9.2, a strategy that still
+sits in `docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves
+it. From fr 9.2 the command exits 2 and names the migration.
 
 fr does not accept a manifest whose `verification:` does not match its file name. The
 word `none` is reserved. It is not a strategy: it marks a row verified some

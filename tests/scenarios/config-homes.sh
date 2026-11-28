@@ -77,6 +77,11 @@ load_paths() {
 # The candidate's own gate (R10): ended is fr 9.2 or `FR_OLD_PATHS=refuse` in the environment.
 ENDED="$(fr settings paths --shell 2>/dev/null | sed -n 's/^FR_OLD_PATHS_ENDED=//p')"
 case "$ENDED" in 0|1) ;; *) fail "fr settings paths --shell printed no FR_OLD_PATHS_ENDED (got: $ENDED)" ;; esac
+# FR_OLD_PATHS=refuse ends the transition whatever the release: a candidate that says otherwise
+# would make the ended run of this scenario test the wrong side.
+if [ "${FR_OLD_PATHS:-}" = refuse ] && [ "$ENDED" != 1 ]; then
+  fail "FR_OLD_PATHS=refuse is set but the candidate reports FR_OLD_PATHS_ENDED=$ENDED"
+fi
 
 py="$(candidate_python)"
 wheel="$("$py" -I -c 'import fr, os; print(os.path.dirname(fr.__file__))')"

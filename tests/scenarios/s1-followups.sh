@@ -259,8 +259,9 @@ run_fr out run start cli-fr --branch feat/c --run-id c
 require_exit 0 "$out"
 run_fr out run advance c
 require_exit 2 "$out"
-expect_grep 'touch' "$out" "the refusal names the step"
-expect_grep '\.fr/' "$out" "the refusal names the configuration path"
+expect_grep 'touch: the command holds a `\.fr/` path' "$out" "the refusal names the step and its .fr/ path"
+expect_grep 'cannot be pointed at the reviewed tip of the configuration branch' "$out" \
+  "the refusal is the cli-step one (cli_step_refusal)"
 [ ! -e "$world/cli-ran" ] || fail "the cli step ran"
 
 echo "ok: s1-followups"
