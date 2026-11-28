@@ -95,7 +95,15 @@ steps:
     stdout: |
       1 out-of-scope finding(s): p1-r4
   lens-review:
-    state: pending
+    state: running
+    at: '2026-11-28T18:34:04+00:00'
+    units:
+      step/lens-review:
+        attempts:
+        - dispatched: '2026-11-28T18:34:04+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: c58ce932-9026-4d51-8395-ddb8c3af33c3
   deliver:
     state: pending
 fr_version: 9.1.0rc10
