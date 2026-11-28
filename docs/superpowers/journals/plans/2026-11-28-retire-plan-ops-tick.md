@@ -20,3 +20,48 @@ After re-pointing test_journal_cmd, test_run_cli, test_run_idle and test_v2_full
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 task adds a changelog fragment, an acceptance row move and verification runs; no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-28T18:33:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · The tripwire misses plain `import fr.plan_ops` + `fr.plan_ops.tick`, relative imports and non-def rebinding in plan_ops.py (phase 1)
+
+tests/unit/test_tripwire_plan_ops_tick_retired.py:32-56 matched only `from fr.plan_ops import`, `from fr import plan_ops [as x]` and `import fr.plan_ops as x`; R2 covers every spelling. The sibling reader in test_plan_ops_split.py:42-59 already resolves relative imports.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-28T18:33:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The planted self-test never runs the `import fr.plan_ops as x` alias branch (phase 1)
+
+test_the_walker_finds_each_kind_of_violation (:60-72) left the branch at :42 unexercised, though plan step P1.T4.S1 names it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-28T18:33:55+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · tests/plan_state.py returns None, not the ApplyOutcome the spec and plan specify (phase 1)
+
+Spec 'The test helper' declares `-> ApplyOutcome`; plan P1.T1.S2 says it returns apply_record(...). Without it no test can check the commit or written set.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-28T18:33:55+00:00 phase=1 state=open review_scope=out -->
+### p1-r4 · finding [open] (reviewer: out of scope) · test_tick_idempotent cannot see a re-stamp, because _now_iso has one-second resolution (phase 1)
+
+test_v2_plan_ops.py:511-524 ticks twice and compares ticked_at; an engine that re-stamped a same-state tick still passes when both calls fall in the same second (plan_ops.py:93). True of the old plan_ops test too; this change only re-pointed it. Fix: move the clock (monkeypatch fr.plan_ops._now_iso) between the two ticks.
+
+<!-- fr:journal kind=review scope=plan id=review-p1-r1 created=2026-11-28T18:33:55+00:00 phase=1 -->
+### review-p1-r1 · review · phase 1 code review: 4 findings (3 in scope, fixed; 1 out of scope) (phase 1)
+
+Independent reviewer over spec + plan + code (d2c89a1c6). Raised p1-r1, p1-r2, p1-r3 (in, fixed in the follow-up commit with tests) and p1-r4 (out, filed). Confirmed: R1/R8 deletion and docstring, R3 helper mirrors fr plan edit's repo root, R6 tests distinguish write order (the monkeypatch reaches the engine's call-time import; the no-restore run_id=None path would leave bytes changed), R5 wordings, R9/R10, the acceptance row, no tripwire false positive on fr_dispatch.tick.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-28T18:33:55+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: The tripwire misses plain `import fr.plan_ops` + `fr.plan_ops.tick`, relative imports and non-def rebinding in plan_ops.py (phase 1)
+
+violations() now resolves relative imports against the file's package, follows dotted fr.plan_ops.<name> chains, and flags any top-level def/async def/class/assign/import binding of the retired names in plan_ops.py; parametrized self-tests plant each shape, plus a no-false-positive test (fr_dispatch.tick, other plan_ops names).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-28T18:33:55+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The planted self-test never runs the `import fr.plan_ops as x` alias branch (phase 1)
+
+`import fr.plan_ops as q` + `q.tick()` is one of the planted cases.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-28T18:33:55+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: tests/plan_state.py returns None, not the ApplyOutcome the spec and plan specify (phase 1)
+
+tick/complete_phase/_apply return engine.ApplyOutcome.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-28T18:33:55+00:00 phase=1 state=open resolves=p1-r4 out_of_scope=true -->
+### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: test_tick_idempotent cannot see a re-stamp, because _now_iso has one-second resolution (phase 1)
+
+Pre-existing weakness of the old test; this change re-pointed the call, not the assertion. Not caused by this change.
