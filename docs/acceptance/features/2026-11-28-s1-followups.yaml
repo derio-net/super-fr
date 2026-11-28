@@ -59,9 +59,16 @@ rows:
     - spec:2026-11-28-s1-followups#R7
     - spec:2026-11-28-s1-followups#R8
     - spec:2026-11-28-s1-followups#R9
-    levels: {}
-    status: not-implemented
-    notes: scenario tests/scenarios/s1-followups.sh is built in plan phase 4
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_decision_transition.py
+      - super-fr:tests/unit/test_transition_gate.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_s1_followups
+    status: ci
+    notes: unit tests, the three-way 9.2 literal test, and the candidate scenario (the
+      shell library and validate-plans.sh; the OpenCode side runs in the opencode-plugin-test
+      job)
     verify: candidate
     scenario: tests/scenarios/s1-followups.sh
   - id: s1-config-argv-from-tip
