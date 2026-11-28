@@ -1,0 +1,68 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-gitea-ci
+step: brainstorm
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: brief
+    title: "Operator brief: triage batch gitea-ci (#1690, #1590)"
+    body: |
+      /fr-goal batch gitea-ci. Batch `gitea-ci` of derio-net/super-fr: 2 issues, one PR.
+      Batch title: Gitea CI scaffold blockers.
+      #1690: Gitea acceptance-report scaffold: the matrix job always fails at
+      upload-artifact v4 ('not supported on GHES'). The Gitea `acceptance-report` scaffold
+      pins `actions/upload-artifact` v4.6.2 (`packages/fr/src/fr/acceptance/scaffold.py:619`),
+      which refuses any non-github.com server as GHES, so the `matrix` job fails on every
+      Gitea run. Found in the post-merge walk of #1548 on a throwaway local Gitea 1.24.x
+      with act_runner v0.6.1; expected a green matrix job (v3 upload, a Gitea-capable
+      upload action, or continue-on-error).
+      #1590: In CI, a Gitea checkout with a default branch outside main/master/trunk/develop
+      has no default ref, so the check refuses (`acceptance/amend.py:322-336`); fix by
+      resolving the default branch from the forge or `.fr` settings.
+      Delivery: branch feat/batch-gitea-ci, draft PR once the spec is committed, closing
+      both issues; no member issue as a phase tracking_issue; the wave driver owns
+      mergeability and CI; never add approved-fr.
+  - kind: decision
+    id: q1-gitea-upload
+    title: "#1690: drop the build and upload steps from the Gitea template"
+    body: Operator chose dropping the upload over pinning upload-artifact v3.2.1 (node16, deprecated) or keeping v4 under continue-on-error. The job summary carries the report.
+  - kind: decision
+    id: q2-branch-source
+    title: "#1590: learn the default branch from the CI's own metadata"
+    body: Operator chose CI metadata (CI_DEFAULT_BRANCH, else repository.default_branch in $GITHUB_EVENT_PATH), in CI only, used only when the remote-tracking ref exists, over a .fr setting, a forge API call, or a scaffold-only set-head.
+  - kind: decision
+    id: q3-fix-scope
+    title: "#1590: the new source goes into the shared resolver fr.git.remote_default_ref"
+    body: Operator chose the shared resolver (every caller, between <remote>/HEAD and the well-known names) over the acceptance check alone.
+  - kind: decision
+    id: q4-verification
+    title: "Verification: strategy candidate, CI-tested rows, a post-merge Gitea walk, gate tester"
+    body: Operator chose candidate plus a post-merge walk on a throwaway Gitea with a non-standard default branch, gate tester, over an ungated walk or CI tests only.
+  - kind: lens
+    lens: errors
+    title: "R5: a malformed event file or bad name must never raise inside a resolver ~20 callers share"
+resolves: []
+acceptance:
+  - id: gitea-scaffold-no-upload
+    capability: acceptance CI scaffold (Gitea)
+    acceptance: The scaffolded Gitea acceptance-report workflow carries no report build or artifact upload step, and every action it uses is pinned by commit.
+    origin: ["spec:2026-11-29-batch-gitea-ci#R1", "spec:2026-11-29-batch-gitea-ci#R2"]
+    status: not-implemented
+    verify: none
+  - id: ci-default-branch-source
+    capability: default-branch resolution
+    acceptance: In CI, fr resolves the default branch named by CI_DEFAULT_BRANCH or the Actions event's repository.default_branch when its remote-tracking ref exists, after <remote>/HEAD and before main/master/trunk/develop; a bad or absent name changes nothing, and outside CI nothing changes.
+    origin: ["spec:2026-11-29-batch-gitea-ci#R3", "spec:2026-11-29-batch-gitea-ci#R4", "spec:2026-11-29-batch-gitea-ci#R5", "spec:2026-11-29-batch-gitea-ci#R6", "spec:2026-11-29-batch-gitea-ci#R7", "spec:2026-11-29-batch-gitea-ci#R8"]
+    status: not-implemented
+    verify: none
+  - id: gitea-ci-walk
+    capability: acceptance CI scaffold (Gitea)
+    acceptance: On a real Gitea with act_runner, the scaffolded matrix job is green on a repo whose default branch is outside main/master/trunk/develop, on push and on a pull request.
+    origin: ["spec:2026-11-29-batch-gitea-ci#R1", "spec:2026-11-29-batch-gitea-ci#R3"]
+    status: walk-owed
+    verify: live
+emitted:
+  spec: docs/superpowers/specs/2026-11-29-batch-gitea-ci-design.md
+evidence: {}
