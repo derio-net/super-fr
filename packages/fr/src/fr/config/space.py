@@ -27,7 +27,6 @@ one stderr line naming the ignored files (R4).
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 from dataclasses import dataclass
@@ -88,15 +87,23 @@ def in_space(path: str) -> bool:
     return path.removeprefix("./").startswith(f"{SPACE_DIR}/")
 
 
-FR_SEGMENT: Final = re.compile(rf"(^|[^A-Za-z0-9_.-]){re.escape(SPACE_DIR)}/")
-"""A `.fr/` path segment anywhere in a string (`sh .fr/x`, `a;.fr/x`, `--opt=.fr/x`, `<.fr/x`):
-the one pattern the walk argv guard and the `kind: cli` step guard share (spec
-2026-11-28-s1-followups R11, R12). A name that merely ends in `.fr` (`my.fr/x`) is no segment."""
+FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>()]|$)")
+"""A `.fr` path segment in a string already folded by `_fold` (lower case, no quotes or
+backslashes): `.fr` ending in `/`, whitespace, a shell operator or the end, after the start or
+a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`, `--opt=.fr/x` and `<.fr/x`
+match; `my.fr/x` and `.fr-isolation` do not. The one pattern the walk argv guard and the
+`kind: cli` step guard share (spec 2026-11-28-s1-followups R11, R12)."""
+
+
+def _fold(text: str) -> str:
+    """*text* as a shell reads a path out of it: quotes and backslashes dropped, case folded
+    (macOS volumes ignore case), so `".fr"/x`, `'.fr'/x`, `.\\fr/x` and `.FR/x` all say `.fr/x`."""
+    return re.sub(r"['\"\\]", "", text).lower()
 
 
 def holds_segment(text: str) -> bool:
-    """Whether *text* holds a `.fr/` path segment (`FR_SEGMENT`)."""
-    return FR_SEGMENT.search(text) is not None
+    """Whether *text* holds a `.fr` path segment (`FR_SEGMENT`, after `_fold`)."""
+    return FR_SEGMENT.search(_fold(text)) is not None
 
 
 def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
@@ -115,21 +122,25 @@ def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
 
 
 def config_relpath(element: str, root: Path) -> str | None:
-    """*element* as a configuration-space path (`.fr/<file>`), when it is one: relative
-    (`.fr/x`, `./.fr/x`, `a/../.fr/x`) or absolute under *root*; None for any other element
-    (including one that only holds a `.fr/` segment, `--opt=.fr/x`)."""
+    """*element* as a configuration-space path (`.fr/<file>`, or `.fr` for the directory
+    itself), when it resolves into the configuration space: judged by where it resolves
+    against *root* (symlinks followed, `..` folded), its first component's case folded, so
+    `link/x` (link -> `.fr`), `a/../.fr/x`, `.FR/x` and an absolute path under *root* all
+    count. None for any other element (including one that only holds a `.fr/` segment,
+    `--opt=.fr/x`). The first component's case is always folded, on a case-sensitive
+    filesystem too: that only ever sends more elements to the reviewed tip."""
     if not element:
         return None
-    if os.path.isabs(element):
-        for base in (Path(root), Path(root).resolve()):
-            try:
-                rel = os.path.normpath(Path(os.path.normpath(element)).relative_to(base))
-            except ValueError:
-                continue
-            return rel if in_space(rel) else None
+    base = Path(root).resolve()
+    path = Path(element)
+    try:
+        resolved = (path if path.is_absolute() else base / path).resolve(strict=False)
+        parts = resolved.relative_to(base).parts
+    except ValueError, OSError, RuntimeError:
         return None
-    rel = os.path.normpath(element)
-    return rel if in_space(rel) else None
+    if not parts or parts[0].lower() != SPACE_DIR:
+        return None
+    return "/".join((SPACE_DIR, *parts[1:]))
 
 
 def _below(name: str) -> str:

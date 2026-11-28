@@ -337,3 +337,84 @@ def test_a_cli_step_naming_a_config_path_runs_under_repo(
     )
     assert code == 0 or sentinel.exists(), out
     assert sentinel.exists()
+
+
+# --- review hardening (plan decision p3-guard-hardening) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cd .fr && ./x",
+        '".fr"/x',
+        "'.fr'/x",
+        "sh .FR/x",
+        "cat .\\fr/x",
+        "ls .fr",
+        "ls;.fr;ls",
+        "cat <.fr",
+        "echo $(ls .fr)",
+        "x --opt=.fr",
+        'sh ".F"R/x',
+    ],
+)
+def test_the_segment_matches_the_forms_a_shell_reads_as_the_directory(text: str) -> None:
+    from fr.config.space import holds_segment
+
+    assert holds_segment(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["echo my.fr/x", "cat .fr-isolation", "ls x.fr", "cat .fr.bak", "echo hello"]
+)
+def test_the_segment_ignores_names_that_only_contain_it(text: str) -> None:
+    from fr.config.space import holds_segment
+
+    assert not holds_segment(text)
+
+
+@pytest.mark.parametrize(
+    "run",
+    ["cd .fr && touch {sentinel}", "cat '.fr'/x; touch {sentinel}", "sh .FR/x; touch {sentinel}"],
+)
+def test_a_cli_step_spelling_the_directory_another_way_is_refused_under_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str
+) -> None:
+    code, out, sentinel = _advance_cli(tmp_path, monkeypatch, run, quiet=True)
+    assert code == 2, out
+    assert not sentinel.exists()
+
+
+def test_a_cli_step_naming_a_lookalike_runs_under_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, out, sentinel = _advance_cli(
+        tmp_path, monkeypatch, "touch {sentinel}; echo my.fr/x", quiet=True
+    )
+    assert code == 0 and sentinel.exists(), out
+
+
+@pytest.mark.parametrize("element", ["link/scen.sh", ".FR/scen.sh", "{repo}/link/scen.sh"])
+def test_an_element_resolving_into_the_config_space_runs_from_the_exported_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, element: str
+) -> None:
+    log = tmp_path / "scen.log"
+    root = _quiet_with_config(tmp_path, {".fr/scen.sh": SCEN.format(log=log)})
+    (root / "link").symlink_to(".fr")  # an untracked alias of the checkout's configuration
+    _enforced(monkeypatch)
+    _walk_scenario(root, tmp_path, ["sh", element], forge=_Rules())
+    ran = log.read_text().strip()
+    assert Path(ran).name == "scen.sh" and "fr-config-tip-" in ran
+
+
+def test_the_config_directory_itself_runs_from_the_exported_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "dir.log"
+    root = _quiet_with_config(tmp_path, {".fr/scen.sh": "x\n"})
+    _enforced(monkeypatch)
+    _walk_scenario(
+        root, tmp_path, ["sh", "-c", f'echo "$1" >> {log}', "x", "{repo}/.fr"], forge=_Rules()
+    )
+    ran = log.read_text().strip()
+    assert ran.endswith("/.fr") and "fr-config-tip-" in ran

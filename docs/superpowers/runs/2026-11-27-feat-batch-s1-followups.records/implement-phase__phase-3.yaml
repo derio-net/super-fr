@@ -37,5 +37,19 @@ journal:
       and a `kind: cli` `run:` holding a `.fr/` segment is refused (exit 2) there. Phase 4
       owns the docs.
     phase: 3
+  - kind: decision
+    id: p3-guard-hardening
+    title: The .fr guards judge spelling and resolution, not the literal `.fr/` (phase 3)
+    body: |
+      A security review of the first cut found `cd .fr && x`, `".fr"/x`, `sh .FR/x` and a
+      symlink to `.fr` slipping past a pattern that wanted `.fr/` literally and a normpath
+      that followed nothing. FR_SEGMENT now matches `.fr` before `/`, whitespace, an operator
+      or the end, on text with quotes and backslashes dropped and case folded; config_relpath
+      resolves the element against the resolved root (symlinks, `..`), folds the first
+      component's case (always, which only sends more elements to the tip) and counts the
+      directory itself. The guard is a spelling guard for a reviewed manifest, not a sandbox
+      against an obfuscated one: the spec says so and leaves that to review of the
+      configuration branch.
+    phase: 3
 resolves: []
 evidence: {}

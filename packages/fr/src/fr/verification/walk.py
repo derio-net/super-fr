@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from fr.config.space import _REPO, config_relpath, config_space, holds_segment, rel
+from fr.config.space import _REPO, SPACE_DIR, config_relpath, config_space, holds_segment, rel
 from fr.verification.effective import install_path, install_problem
 from fr.verification.model import StrategyManifest
 
@@ -419,7 +419,7 @@ def _program(argv0: str, repo_root: Path, forge: object | None, what: str = "") 
     from fr.config.tip import export_checked
     from fr.settings import SettingsError
 
-    if not in_space(argv0):
+    if not in_space(argv0) and argv0 != SPACE_DIR:
         return str(install_path(argv0, repo_root))
     try:
         space = config_space(repo_root)
