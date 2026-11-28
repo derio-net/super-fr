@@ -361,3 +361,26 @@ the move is itself the refactor: the three section groups moved verbatim; the cl
 ### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
 
 the move is itself the refactor: __init__ and _append moved verbatim and the old name is gone; the cleanup is P4.T3
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-11-28T22:55:09+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · DriverState gives class-level shared mutable defaults (_after_lines=[], _queue_live={}) that mask missing __init__ assignments (phase 4)
+
+`wave_driver_ports.py` gave `_after_lines: list[str] = []` and `_queue_live: Mapping[str, LivePr] = {}`
+class-level defaults (needed so mypy does not infer the type from a mixin's first assignment). A driver
+built with `object.__new__(WaveDriver)` would share those objects across instances.
+
+<!-- fr:journal kind=review scope=plan id=review-p4 created=2026-11-28T22:55:09+00:00 phase=4 -->
+### review-p4 · review · Phase 4 review — move is AST-identical modulo ports; one in-scope finding (phase 4)
+
+Reviewer compared every moved method by AST (only `ports.` / `_find(ports, …)` / builder-callable
+differences), checked R9 second patches across tests/ and fixtures (no silent no-op), no `_Driver`
+left, tripwires (GUARDED_CLASSES, forge-writes keys, budget 6637→4107) not weakened, layering clean,
+modules ≤1000 lines, item-builder split avoids the import cycle. One finding, p4-r1, fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-11-28T22:55:09+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: DriverState gives class-level shared mutable defaults (_after_lines=[], _queue_live={}) that mask missing __init__ assignments (phase 4)
+
+The two fields now default to immutable values: `_queue_live = MappingProxyType({})` and
+`_after_lines: Sequence[str] = ()`. Both are only ever rebound, never mutated in place. A bare
+annotation was tried first; mypy then reports has-type at wave_driver_execute.py:222 and :303.
+mypy, ruff and test_triage_batch_drive_cmd.py (304 passed) are green.
