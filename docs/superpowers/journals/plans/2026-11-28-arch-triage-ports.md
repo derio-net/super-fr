@@ -183,3 +183,81 @@ Independent reviewer: sound, no in-scope defect. All 13 moved functions are AST-
 ### p2-r1-resolved · finding [out-of-scope] · resolves p2-r1: _BATCH_GLOBS (tests/unit/test_forge_adapter_batch_ops.py:382) did not yet match wave_driver*.py; the plan deferred it to phase 4 (phase 2)
 
 The gap is the plan's own sequencing (R8 is phase 4's step P4.T2.S2), not a defect of this phase's move. The glob was added in this review's commit anyway (packages/fr/src/fr/triage/wave_driver*.py in _BATCH_GLOBS, with wave_driver_export.py in the coverage assertion), so phase 3's mixins are covered as they land.
+
+<!-- fr:journal kind=decision scope=plan id=p3-snapshot-boundary created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-snapshot-boundary · decision · The snapshot section splits before _default_branch (SnapshotMixin 587 lines, ReadsMixin 713) (phase 3)
+
+SnapshotMixin holds snapshot, _ledgers, _gated_rows, _collected_reads and _claim_plan (the
+section's first 476 lines). ReadsMixin starts at _default_branch and runs to _launch (the
+export reads, fetches, patch ids, archive and close-out reads, sessions, launches). ReachMixin
+holds the reaching-out and lease sections (393 lines). The command module is 6617 lines, so
+its budget is 6637.
+
+<!-- fr:journal kind=decision scope=plan id=p3-fail-port created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-fail-port · decision · DriverPorts gains `fail` (triage_cmd.fail), for the moved batch lookup (R5) (phase 3)
+
+`_chosen` calls `_find`, which refuses through `_fail`. `_chosen` moved to the snapshot module
+with a `ports` first argument and its own `_find(ports, ...)`, which calls `ports.fail`. The
+command's `_find` stays (20 callers). `_config_fresh` moved to the reach module as
+`_config_fresh(ports, checkout, facts, owner_repo, *, hold_unknown)` and prints through
+`ports.err_console`; the command's `_fresh_config` passes `command_ports()`. This is the
+p1-r5 rule applied; p1-r5 is the open finding it answers for these two helpers.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-moved-helpers created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-moved-helpers · discovery · Helpers, classes and constants moved with the sections (phase 3)
+
+To the reach module: ForgeReadError, DefaultBranchUnknown, SinglePass, LeaseTerms, _host_of,
+_config_fresh, _triage_on_origin. To the snapshot module: _chosen (and _find), _settled,
+_op_repo. To the reads module: _closeout_head, _judge, _pinned, _viewed, _no_patch_id,
+_orchestrator, _with_runner. The command imports back what its own body uses
+(ForgeReadError, DefaultBranchUnknown, LeaseTerms, SinglePass, _host_of, _config_fresh,
+_chosen, _closeout_head, _orchestrator, _with_runner). triage_drive_cmd and triage_drive_loop
+now import ForgeReadError and LeaseTerms from the reach module (mypy refuses a
+re-export through the command module). WorkItem annotations became Any (no fr_dispatch
+import).
+
+<!-- fr:journal kind=discovery scope=plan id=p3-mixin-attrs-declared-in-mixin created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-mixin-attrs-declared-in-mixin · discovery · A field a mixin assigns itself is declared in the mixin, not in DriverState (phase 3)
+
+With an explicit DriverState base, mypy infers a field from the mixin's first assignment, not
+from the protocol's declaration (`_claims`, `_queue_live`, `_queue_needs`,
+`_single_pass_warned`). Those four are declared in the class body of the mixin that assigns
+them; the driver's __init__ lost two annotations for the same reason. Every field the mixins
+only read, and the methods they call across mixins, are in DriverState.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-err-console-import-protected created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-err-console-import-protected · discovery · ruff --fix deleted `err_console` from the command module, the p1-r3 hazard (phase 3)
+
+command_ports() wires `err_console.print` by name, and the moved `_config_fresh` was its last
+direct reader. `test_every_name_command_ports_wires_resolves_on_its_module` caught it; the
+import is now the aliased `err_console as err_console` form, with a comment.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-r9-patches created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-r9-patches · discovery · Tests that patch a name the moved methods now read from their own module (phase 3)
+
+Each also patches the new module (R9). test_triage_batch_drive_cmd.py
+(`_config_fresh` on wave_driver_reach, in test_a_moved_config_holds_the_pass_without_promising_a_retry),
+test_triage_batch_adopt.py (`derive_batch_stage`, two tests, on wave_driver_snapshot),
+test_triage_pr_title_withheld.py (`batch_pr`), test_triage_batch_closeout_cmd.py
+(`closeout_read`, two tests). test_triage_exit_gates_drive.py patched `gated_rows_at`, which
+the command no longer imports at all, so those tests patch wave_driver_snapshot only (the old
+patch would raise). test_triage_batch_drive_cmd.py's `_find` and `closeout_event` patches
+drive `_closeout_hand_back`, which did not move, so they stay. Repointed imports:
+`_viewed` (test_viewed_takes_head...), `_config_fresh` with `command_ports()` in
+test_config_protection_executors.py. The `_Driver` class patches were left alone.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-docs-stamps-owed created=2026-11-28T21:21:58+00:00 phase=3 -->
+### p3-docs-stamps-owed · discovery · `fr docs check` lists fr-triage.md, fr-wave-driver.md and another page as stale for this feature (phase 3)
+
+Phases 1 and 2 already made them stale (the covered command module and ports changed); no
+page text is untrue (behaviour is unchanged). The stamps are the feature's last phase's to move.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-28T21:21:58+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the move is itself the refactor: the sections moved verbatim; the plan's REFACTOR task is P3.T3
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-28T21:21:58+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the move is itself the refactor: both halves moved verbatim, and the cleanup is P3.T3's
