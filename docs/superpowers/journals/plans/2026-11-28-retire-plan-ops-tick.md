@@ -65,3 +65,28 @@ tick/complete_phase/_apply return engine.ApplyOutcome.
 ### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: test_tick_idempotent cannot see a re-stamp, because _now_iso has one-second resolution (phase 1)
 
 Pre-existing weakness of the old test; this change re-pointed the call, not the assertion. Not caused by this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-28T18:39:11+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The tripwire misses `import fr` followed by `fr.plan_ops.tick()`
+
+tests/unit/test_tripwire_plan_ops_tick_retired.py:73-96 filled module_names only from `from fr import plan_ops` / `import fr.plan_ops`; a bare `import fr` registered nothing, and no planted case covered it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-28T18:39:11+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Refusal tests assert byte-identity of phase files only, and the other re-pointed refusals assert no unchanged plan
+
+tests/unit/test_plan_ops.py `_phase_bytes` globbed `[0-9][0-9].yaml` only, with no git-state check; test_v2_plan_ops.py's unticked and manual-without-note refusals asserted the error alone.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-r1 created=2026-11-28T18:39:11+00:00 -->
+### lens-review-r1 · review · lens review (tests): 2 findings, both in scope, fixed
+
+One reviewer per lens; set = {tests}. Raised l-tests-r1, l-tests-r2; both fixed with tests. The sub-point that a write-then-restore engine would also pass the scratch-parse test is true but not acted on: the test pins that no change is left behind, which the old write-then-reparse path fails (recorded in phase 1's discoveries). The shape file matched the diff.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-28T18:39:11+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The tripwire misses `import fr` followed by `fr.plan_ops.tick()`
+
+`fr.plan_ops` is always a module name, so any `fr.plan_ops.<retired>` chain is flagged whatever was imported; planted case `import fr` + `fr.plan_ops.tick()` added.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-28T18:39:11+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Refusal tests assert byte-identity of phase files only, and the other re-pointed refusals assert no unchanged plan
+
+`_phase_bytes` now snapshots every file of the plan plus HEAD and `git status --porcelain --untracked-files=all`; the unticked and manual-without-note refusal tests assert the whole plan dir unchanged.
