@@ -14199,6 +14199,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-28T23:01:43.556759Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-28T23:02:29.260623Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15830,6 +15845,12 @@ batches:
   - super-fr#1690
   - super-fr#1590
   wave: 27
+  events:
+  - kind: dispatch
+    at: '2026-11-28T23:01:49.149225Z'
+    runner: herdr
+    handle: w43:p3
+    branch: feat/batch-gitea-ci
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -15866,6 +15887,10 @@ batches:
     patch_id: 55524d628282016a158c545746518c538e8a8d86
   - kind: post_merge
     at: '2026-11-28T22:54:15.520546Z'
+  - kind: claims_released
+    at: '2026-11-28T23:02:29.260623Z'
+    keys:
+    - super-fr#1654
 - id: board-session-state
   title: 'Batches page: session state, lane owners, time per column'
   ids:

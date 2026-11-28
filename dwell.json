@@ -1,16 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "gitea-ci": {
-      "column": "proposed",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "release-app-hardening-2": {
       "column": "proposed",
       "column_since": "2026-11-28T13:42:47.572419Z",
@@ -34,6 +24,24 @@
           "wait": "dependency",
           "start": "2026-11-28T13:42:47.572419Z",
           "end": "2026-11-28T14:15:55.466701Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "gitea-ci": {
+      "column": "running",
+      "column_since": "2026-11-28T23:02:31.670413Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-28T23:02:31.670413Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T23:02:31.670413Z",
           "first_seen": true
         }
       ],
@@ -114,16 +122,6 @@
           "first_seen": false
         }
       ],
-      "truncated": false
-    },
-    "s2-alacarte-settings": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "you",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
       "truncated": false
     },
     "arch-plan-ops-record": {
@@ -256,6 +254,24 @@
           "wait": "you",
           "start": "2026-11-28T13:42:47.572419Z",
           "end": "2026-11-28T14:15:55.466701Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "s2-alacarte-settings": {
+      "column": "closing-out",
+      "column_since": "2026-11-28T23:02:31.670413Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-28T23:02:31.670413Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T23:02:31.670413Z",
           "first_seen": true
         }
       ],
