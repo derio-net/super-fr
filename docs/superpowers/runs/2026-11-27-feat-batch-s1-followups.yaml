@@ -3,7 +3,7 @@ run: 2026-11-27-feat-batch-s1-followups
 workflow: fr-goal@1
 branch: feat/batch-s1-followups
 started: '2026-11-27T22:12:45+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -175,7 +175,10 @@ steps:
           visual: none
           findings: p4-r1,p4-r2,p4-r3,p4-r4,p4-r5
   journal-check:
-    state: pending
+    state: done
+    at: '2026-11-28T22:45:57+00:00'
+    exit: 0
+    stdout: ''
   lens-review:
     state: pending
   deliver:
