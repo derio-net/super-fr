@@ -52,6 +52,22 @@ def _is_exit(node: ast.expr | None) -> bool:
     )
 
 
+def _is_ports_fail(func: ast.expr) -> bool:
+    """`ports.fail` or `self.ports.fail`: the driver's refusal through its ports (spec
+    2026-11-28-arch-triage-ports R12)."""
+    if not (isinstance(func, ast.Attribute) and func.attr == "fail"):
+        return False
+    owner = func.value
+    if isinstance(owner, ast.Name):
+        return owner.id == "ports"
+    return (
+        isinstance(owner, ast.Attribute)
+        and owner.attr == "ports"
+        and isinstance(owner.value, ast.Name)
+        and owner.value.id == "self"
+    )
+
+
 def _offences(tree: ast.Module) -> list[str]:
     out: list[str] = []
     for top in tree.body:
@@ -68,6 +84,8 @@ def _offences(tree: ast.Module) -> list[str]:
                 and node.func.id == "_fail"
             ):
                 out.append(f"{name}:{node.lineno}: _fail(...)")
+            elif isinstance(node, ast.Call) and _is_ports_fail(node.func):
+                out.append(f"{name}:{node.lineno}: {ast.unparse(node.func)}(...)")
             elif isinstance(node, ast.Raise) and _is_exit(node.exc):
                 out.append(f"{name}:{node.lineno}: raise typer.Exit")
     return out
@@ -93,6 +111,21 @@ def test_the_tripwire_sees_both_shapes() -> None:
         "    _fail('fine here')\n"
     )
     assert _offences(sample) == ["_Driver:3: _fail(...)", "wait_out:5: raise typer.Exit"]
+
+
+def test_the_tripwire_sees_a_refusal_through_the_ports() -> None:
+    sample = ast.parse(
+        "class _Driver:\n"
+        "    def a(self):\n"
+        "        self.ports.fail('x')\n"
+        "    def b(self, ports):\n"
+        "        ports.fail('y')\n"
+        "        self.other.fail('not a port')\n"
+        "        self.ports.failed('not fail')\n"
+        "def elsewhere(ports):\n"
+        "    ports.fail('fine here')\n"
+    )
+    assert _offences(sample) == ["_Driver:3: self.ports.fail(...)", "_Driver:5: ports.fail(...)"]
 
 
 def test_every_guarded_name_is_still_defined() -> None:
