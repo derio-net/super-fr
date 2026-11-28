@@ -30,7 +30,9 @@ if TYPE_CHECKING:
     from fr.triage.approval import EventWriter, PatchIdOf
     from fr.triage.batch_drive import Pass, Snapshot
     from fr.triage.batch_drive_types import Action, LivePr, LooseLedger
+    from fr.triage.batch_merge import MergeContext
     from fr.triage.claim_sync import ClaimEnv
+    from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout
     from fr.triage.model import Batch, Facts, Judgements, Launch, Scope
     from fr.triage.probe import PassPlan
@@ -96,10 +98,37 @@ class SessionSupports(Protocol):
 
 
 class DriverState(Protocol):
-    """What the driver's section mixins share (R4). A placeholder until the mixins exist
-    (the plan's phase 2): it declares the ports alone."""
+    """What the driver's section mixins share (R4): the fields and methods one mixin reads
+    from `self` and defines elsewhere, so mypy checks each mixin on its own. A mixin
+    subclasses it; the driver class defines every member."""
 
     ports: DriverPorts
+    scope: Scope
+    target: Path
+    scope_args: list[str]
+    adapter: Driver
+    failed_write: bool
+    reported: set[str]
+    _export_failures: int
+    _export_refusals: int
+
+    def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
+
+    def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch: ...
+
+    def _ctx_or_hold(self, facts: Facts, repo: str) -> MergeContext | None: ...
+
+    def group_of(self, batch: Batch) -> str: ...
+
+    def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]: ...
+
+    def runner(self, name: str) -> RunnerLike: ...
+
+    def _start_fresh(self, name: str, item: Any) -> tuple[str, bool]: ...
+
+    def checkout(self, repo: str) -> Checkout: ...
+
+    def client(self, facts: Facts, repo: str) -> GhClient: ...
 
 
 @dataclass(frozen=True)

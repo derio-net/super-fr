@@ -147,7 +147,7 @@ GATED: dict[str, str] = {
         "a change to an existing configuration branch (spec 2026-11-19 §B): the reviewed "
         "path itself, a PR into fr-config / <branch>-config (stealth: on the tracking repo, "
         "where the forge guard admits create_pr alone); never an issue, label or comment",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._export":
+    "fr/src/fr/triage/wave_driver_export.py::ExportMixin._export":
         "the triage driver's state export: R12's internal pusher, refused under push: ask by R5",
     "fr/src/fr/commands/triage_batch_cmd.py::adopt_batch._create":
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",

@@ -18,7 +18,12 @@ pytestmark = pytest.mark.own_artifacts
 COMMANDS = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr" / "commands"
 # The driver and its pass live in the command module; the loop, its waits and its failure
 # boundary in `triage_drive_loop`. The guard reads both, as one.
-SOURCES = (COMMANDS / "triage_batch_cmd.py", COMMANDS / "triage_drive_loop.py")
+TRIAGE = COMMANDS.parent / "triage"
+SOURCES = (
+    COMMANDS / "triage_batch_cmd.py",
+    COMMANDS / "triage_drive_loop.py",
+    *sorted(TRIAGE.glob("wave_driver*.py")),
+)
 GUARDED_FUNCTIONS = frozenset(
     {
         "one_pass",
@@ -39,7 +44,7 @@ GUARDED_FUNCTIONS = frozenset(
         "_say",
     }
 )
-GUARDED_CLASSES = frozenset({"_Driver"})
+GUARDED_CLASSES = frozenset({"_Driver", "ExportMixin"})
 
 
 def _is_exit(node: ast.expr | None) -> bool:

@@ -106,3 +106,11 @@ def test_no_driver_module_grows_past_its_cap() -> None:
         if (n := len(module.read_text(encoding="utf-8").splitlines())) > MAX_LINES
     }
     assert long == {}
+
+
+def test_the_export_mixin_lives_in_the_triage_package_and_the_driver_uses_it() -> None:
+    from fr.commands.triage_batch_cmd import _Driver
+    from fr.triage.wave_driver_export import ExportMixin
+
+    assert issubclass(_Driver, ExportMixin)
+    assert (TRIAGE_DIR / "wave_driver_export.py") in checked_modules()

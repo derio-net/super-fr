@@ -33,7 +33,9 @@ BUDGETS: dict[str, int] = {
     # 8460 (#1520 phase 1, +140): the driver's composition root (`command_ports()` and its
     # call-time lookups, spec 2026-11-28-arch-triage-ports R2) lands here before the driver
     # leaves; the module is 8450 lines. Phases 2-4 move the class out and lower it.
-    f"{SRC}commands/triage_batch_cmd.py": 8460,
+    # 8172 (#1520 step 2): the export section left for triage/wave_driver_export.py; the
+    # module is 8152 lines, +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 8172,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,
