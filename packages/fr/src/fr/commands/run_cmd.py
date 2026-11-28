@@ -6437,6 +6437,12 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         )
         raise typer.Exit(2)
 
+    from fr.config.space import cli_step_refusal
+
+    if (why := cli_step_refusal(repo_root, step.id, command)) is not None:
+        err_console.print(f"[red]{escape(why)}[/red]")  # R12: a shell cannot run the tip
+        raise typer.Exit(2)
+
     try:
         returncode, stdout, failure = run_step(command, repo_root, step.id)
     except ValueError as e:  # super-fr#1507: a bad timeout is refused, never defaulted

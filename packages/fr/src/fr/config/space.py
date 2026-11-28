@@ -27,6 +27,8 @@ one stderr line naming the ignored files (R4).
 
 from __future__ import annotations
 
+import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,6 +86,50 @@ def rel(name: str) -> str:
 def in_space(path: str) -> bool:
     """Whether the repo-relative *path* names a configuration file (`.fr/<file>`)."""
     return path.removeprefix("./").startswith(f"{SPACE_DIR}/")
+
+
+FR_SEGMENT: Final = re.compile(rf"(^|[^A-Za-z0-9_.-]){re.escape(SPACE_DIR)}/")
+"""A `.fr/` path segment anywhere in a string (`sh .fr/x`, `a;.fr/x`, `--opt=.fr/x`, `<.fr/x`):
+the one pattern the walk argv guard and the `kind: cli` step guard share (spec
+2026-11-28-s1-followups R11, R12). A name that merely ends in `.fr` (`my.fr/x`) is no segment."""
+
+
+def holds_segment(text: str) -> bool:
+    """Whether *text* holds a `.fr/` path segment (`FR_SEGMENT`)."""
+    return FR_SEGMENT.search(text) is not None
+
+
+def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
+    """Why a `kind: cli` step's rendered *command* may not run, else None (spec
+    2026-11-28-s1-followups R12): under quiet and stealth a shell command holding a `.fr/`
+    path segment cannot be pointed at the reviewed tip, so it is refused before it runs.
+    Under `repo` nothing is refused."""
+    if not holds_segment(command) or config_space(root).placement == _REPO:
+        return None
+    return (
+        f"{step_id}: the command holds a `{SPACE_DIR}/` path, and a shell command cannot be "
+        "pointed at the reviewed tip of the configuration branch, so fr will not run it "
+        "under quiet or stealth; call a program that fr runs from the tip (a walk argv "
+        "element) or move the file out of the configuration space"
+    )
+
+
+def config_relpath(element: str, root: Path) -> str | None:
+    """*element* as a configuration-space path (`.fr/<file>`), when it is one: relative
+    (`.fr/x`, `./.fr/x`, `a/../.fr/x`) or absolute under *root*; None for any other element
+    (including one that only holds a `.fr/` segment, `--opt=.fr/x`)."""
+    if not element:
+        return None
+    if os.path.isabs(element):
+        for base in (Path(root), Path(root).resolve()):
+            try:
+                rel = os.path.normpath(Path(os.path.normpath(element)).relative_to(base))
+            except ValueError:
+                continue
+            return rel if in_space(rel) else None
+        return None
+    rel = os.path.normpath(element)
+    return rel if in_space(rel) else None
 
 
 def _below(name: str) -> str:

@@ -1,0 +1,339 @@
+"""Configuration argv runs only from the protected tip (spec 2026-11-28-s1-followups
+R11-R13, issue #1699).
+
+R13 pins S1's whole-manifest guard: a repo workflow shape and a repo strategy under quiet are
+taken from the fetched `fr-config` tip when the branch is enforced, and the shipped manifest is
+used when the forge answers the free-plan 403. R11 and R12 close the argv the guard did not
+reach: a walk argv element, or a `kind: cli` `run:`, that names a `.fr/` path.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.config import protection
+from fr.config.space import quiet_checkout
+
+from tests.unit.test_config_protection_executors import (
+    SLUG,
+    _quiet_with_config,
+    _Rules,
+    _walk,
+)
+
+SHIPPED = Path(__file__).resolve().parents[2] / "plugins/super-fr/defaults"
+
+
+class _FreePlan:
+    def branch_rules(self, repo: str, branch: str) -> Any:
+        raise RuntimeError(
+            "gh: Upgrade to GitHub Pro or make this repository public to enable this "
+            "feature. (HTTP 403)"
+        )
+
+
+def _enforced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(protection, "_origin_slug", lambda r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda space: _Rules())
+
+
+def _free_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(protection, "_origin_slug", lambda r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda space: _FreePlan())
+
+
+def _workflow_text(description: str) -> str:
+    text = (SHIPPED / "workflows/fr-debugging.yaml").read_text()
+    return text.replace("workflow: fr-debugging", "workflow: mine").replace(
+        "description: Debug a failure to a reviewed fix-PR, with a run cursor.",
+        f"description: {description}",
+    )
+
+
+def _strategy_text(description: str) -> str:
+    text = (SHIPPED / "verifications/candidate.yaml").read_text()
+    return text.replace("verification: candidate", "verification: mine").replace(
+        "description: Install the PR's build into a throwaway prefix and run scripted "
+        "scenarios in a fresh fixture repo.",
+        f"description: {description}",
+    )
+
+
+def _edit_checkout(root: Path, rel: str, text: str) -> None:
+    (quiet_checkout(root) / rel).write_text(text)
+
+
+# --- R13: the whole-manifest guard, pinned ------------------------------------------------
+
+
+def test_a_repo_workflow_comes_from_the_tip_when_enforced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.workflow.resolve import resolve_workflow
+
+    root = _quiet_with_config(tmp_path, {".fr/workflows/mine.yaml": _workflow_text("from-tip")})
+    _edit_checkout(root, ".fr/workflows/mine.yaml", _workflow_text("from-checkout"))
+    _enforced(monkeypatch)
+    assert resolve_workflow("mine", root).description == "from-tip"
+
+
+def test_a_repo_workflow_is_the_shipped_one_when_the_forge_answers_free_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.workflow.resolve import WorkflowError, resolve_workflow
+
+    root = _quiet_with_config(
+        tmp_path,
+        {
+            ".fr/workflows/mine.yaml": _workflow_text("from-tip"),
+            ".fr/workflows/fr-debugging.yaml": _workflow_text("from-tip").replace(
+                "workflow: mine", "workflow: fr-debugging"
+            ),
+        },
+    )
+    _free_plan(monkeypatch)
+    assert resolve_workflow("fr-debugging", root).description != "from-tip"
+    with pytest.raises(WorkflowError, match="unknown workflow shape"):
+        resolve_workflow("mine", root)
+
+
+def test_a_repo_strategy_comes_from_the_tip_when_enforced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification.resolve import resolve_strategy
+
+    root = _quiet_with_config(tmp_path, {".fr/verifications/mine.yaml": _strategy_text("from-tip")})
+    _edit_checkout(root, ".fr/verifications/mine.yaml", _strategy_text("from-checkout"))
+    _enforced(monkeypatch)
+    assert resolve_strategy("mine", root).description == "from-tip"
+
+
+def test_a_repo_strategy_is_the_shipped_one_when_the_forge_answers_free_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification.resolve import StrategyError, resolve_strategy
+
+    root = _quiet_with_config(
+        tmp_path,
+        {
+            ".fr/verifications/mine.yaml": _strategy_text("from-tip"),
+            ".fr/verifications/candidate.yaml": _strategy_text("from-tip").replace(
+                "verification: mine", "verification: candidate"
+            ),
+        },
+    )
+    _free_plan(monkeypatch)
+    assert resolve_strategy("candidate", root).description != "from-tip"
+    with pytest.raises(StrategyError):
+        resolve_strategy("mine", root)
+
+
+# --- R11: the walk argv --------------------------------------------------------------------
+
+SCEN = """#!/bin/sh
+echo "$0" >> "{log}"
+"""
+
+
+def _scenario_manifest(scenario: list[str]) -> Any:
+    from fr.verification.model import StrategyManifest
+
+    return StrategyManifest.model_validate(
+        {
+            "verification": "candidate", "schema": 1, "when": "pre-merge", "driver": "agent",
+            "install": ["./install.sh", "{prefix}"],
+            "scenario": scenario, "source": "worktree",
+        }
+    )  # fmt: skip
+
+
+def _walk_scenario(
+    root: Path, tmp_path: Path, scenario: list[str], forge: object | None = None
+) -> Path:
+    """Walk one row under *scenario*; returns the log the install records its run in."""
+    from types import SimpleNamespace
+
+    from tests.unit.test_config_protection_executors import INSTALL
+
+    installed = tmp_path / "installed"
+    (root / "install.sh").write_text(INSTALL.format(sentinel=installed))
+    (root / "install.sh").chmod(0o755)
+    (root / "s.sh").write_text("#!/bin/sh\n")
+    row = SimpleNamespace(id="r1", scenario="s.sh")
+    _walk(root, forge=forge, manifest=_scenario_manifest(scenario), rows=(row,))
+    return installed
+
+
+@pytest.mark.parametrize("element", [".fr/scen.sh", "{repo}/.fr/scen.sh"])
+def test_a_config_path_in_a_scenario_argv_runs_from_the_exported_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, element: str
+) -> None:
+    log = tmp_path / "scen.log"
+    root = _quiet_with_config(tmp_path, {".fr/scen.sh": SCEN.format(log=log)})
+    _edit_checkout(root, ".fr/scen.sh", SCEN.format(log=log).replace("$0", "checkout"))
+    _enforced(monkeypatch)
+    _walk_scenario(root, tmp_path, ["sh", element], forge=_Rules())
+    ran = log.read_text().strip()
+    assert Path(ran).name == "scen.sh" and "fr-config-tip-" in ran
+    assert not Path(ran).is_relative_to(root) and not Path(ran).is_relative_to(quiet_checkout(root))
+
+
+def test_a_config_path_in_an_install_argv_runs_from_the_exported_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification.model import StrategyManifest
+
+    log = tmp_path / "ran.log"
+    root = _quiet_with_config(
+        tmp_path,
+        {".fr/helper.sh": f'#!/bin/sh\necho "$0" >> "{log}"\n'},
+    )
+    (root / "install.sh").write_text(
+        '#!/bin/sh\nsh "$2"\nmkdir -p "$1/bin"\nprintf "#!/bin/sh\\n" > "$1/bin/t"\n'
+        'chmod +x "$1/bin/t"\necho t\n'
+    )
+    (root / "install.sh").chmod(0o755)
+    manifest = StrategyManifest.model_validate(
+        {
+            "verification": "candidate", "schema": 1, "when": "pre-merge", "driver": "agent",
+            "install": ["./install.sh", "{prefix}", "{repo}/.fr/helper.sh"],
+            "source": "worktree",
+        }
+    )  # fmt: skip
+    _enforced(monkeypatch)
+    _walk(root, forge=_Rules(), manifest=manifest)
+    assert "fr-config-tip-" in log.read_text()
+
+
+@pytest.mark.parametrize("which", ["scenario", "install"])
+def test_another_form_holding_a_config_segment_is_refused_before_anything_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str
+) -> None:
+    from fr.verification.model import StrategyManifest
+    from fr.verification.walk import WalkError
+
+    from tests.unit.test_config_protection_executors import INSTALL
+
+    installed = tmp_path / "installed"
+    root = _quiet_with_config(tmp_path, {".fr/x": "x\n"})
+    (root / "install.sh").write_text(INSTALL.format(sentinel=installed))
+    (root / "install.sh").chmod(0o755)
+    (root / "s.sh").write_text("#!/bin/sh\n")
+    body: dict[str, Any] = {
+        "verification": "candidate", "schema": 1, "when": "pre-merge", "driver": "agent",
+        "install": ["./install.sh", "{prefix}"], "source": "worktree",
+    }  # fmt: skip
+    body[which] = (
+        ["./install.sh", "{prefix}", "--cfg=.fr/x"]
+        if which == "install"
+        else ["prog", "--cfg=.fr/x", "{scenario}"]
+    )
+    from types import SimpleNamespace
+
+    _enforced(monkeypatch)
+    with pytest.raises(WalkError, match=r"--cfg=\.fr/x"):
+        _walk(
+            root, forge=_Rules(), manifest=StrategyManifest.model_validate(body),
+            rows=(SimpleNamespace(id="r1", scenario="s.sh"),),
+        )  # fmt: skip
+    assert not installed.exists()
+
+
+def test_under_repo_the_argv_is_unchanged(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "x").write_text("x\n")
+    installed = _walk_scenario(root, tmp_path, ["true", "--cfg=.fr/x", "{scenario}"])
+    assert installed.exists()
+    assert SimpleNamespace  # the row is built in the helper
+
+
+# --- R12: a `kind: cli` step naming `.fr/` ----------------------------------------------------
+
+CLI_SHAPE = """
+workflow: cli-fr
+schema: 1
+unit: run
+steps:
+  - id: touch
+    kind: cli
+    run: {run}
+"""
+
+
+def _advance_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str, *, quiet: bool
+) -> tuple[int, str, Path]:
+    """Start `cli-fr` (one cli step running *run*) and advance it; the sentinel path."""
+    import json
+    import os
+
+    from fr.artifacts.paths import KIND_DIRS
+    from fr.cli import app
+    from fr.isolation.hostworktree import HostWorktreeTarget
+    from typer.testing import CliRunner
+
+    from tests.unit.settings_repo import make_repo
+    from tests.unit.shipped_env import defaults_root
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    repo = make_repo(tmp_path)
+    if quiet:
+        push_quiet_switch(repo, QUIET)
+    state = HostWorktreeTarget(repo).up(profile=None, branch="feat/q")
+    monkeypatch.chdir(state.worktree)
+    shipped = tmp_path / "shape" / "workflows"
+    shipped.mkdir(parents=True)
+    sentinel = tmp_path / "ran"
+    (shipped / "cli-fr.yaml").write_text(
+        CLI_SHAPE.format(run=json.dumps(run.format(sentinel=sentinel)))
+    )
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(state.worktree),
+        "FR_ISOLATION_TARGET": "worktree",
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
+    started = CliRunner().invoke(app, ["run", "start", "cli-fr", "--branch", "feat/q"], env=env)
+    assert started.exit_code == 0, started.output
+    home = Path(os.environ["HOME"])
+    cursors = [*(home / ".cache/fr/worktrees").rglob(f"{KIND_DIRS['run']}/*.yaml")] or [
+        *state.worktree.glob(f"{KIND_DIRS['run']}/*.yaml")
+    ]
+    (cursor,) = cursors
+    done = CliRunner().invoke(app, ["run", "advance", cursor.stem], env=env)
+    return done.exit_code, done.output, sentinel
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        "sh .fr/x.sh; touch {sentinel}",
+        "touch {sentinel};.fr/x",
+        "cat <.fr/x; touch {sentinel}",
+        "touch {sentinel} --opt=.fr/x",
+    ],
+)
+def test_a_cli_step_naming_a_config_path_is_refused_under_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str
+) -> None:
+    code, out, sentinel = _advance_cli(tmp_path, monkeypatch, run, quiet=True)
+    assert code == 2, out
+    assert "touch" in out and ".fr/" in out
+    assert not sentinel.exists()
+
+
+def test_a_cli_step_naming_a_config_path_runs_under_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, out, sentinel = _advance_cli(
+        tmp_path, monkeypatch, "touch {sentinel} --opt=.fr/x", quiet=False
+    )
+    assert code == 0 or sentinel.exists(), out
+    assert sentinel.exists()
