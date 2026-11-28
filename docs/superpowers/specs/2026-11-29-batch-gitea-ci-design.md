@@ -182,7 +182,7 @@ The run's `candidate` walk installs the branch into a throwaway prefix and smoke
 - post-merge — operator-driven: on a throwaway Gitea with act_runner, create a repo whose
   default branch is `dev`, run `fr acceptance init --with-ci` with the released fr, push,
   and see the `matrix` job go green on push and on a pull request into `dev`. Record the
-  walk on `gitea-ci-walk` (row `gitea-ci-walk`).
+  walk on `gitea-ci-walk` (rows: gitea-ci-walk).
 
 ## Implementation Plans
 
