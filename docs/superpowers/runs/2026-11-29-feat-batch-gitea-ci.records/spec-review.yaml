@@ -22,9 +22,7 @@ resolves:
   - {id: s-r6, state: fixed, body: "R5 states exit 0 plus output equal to input and no leading '-'."}
   - {id: s-r7, state: fixed, body: "Design rewrites the module comment."}
   - {id: s-r8, state: fixed, body: "Design adds the four variables to the conftest scrub."}
-acceptance:
-  - {row: gitea-scaffold-no-upload, op: reword, why: "spec review s-r2 added R10", origin: ["spec:2026-11-29-batch-gitea-ci#R1", "spec:2026-11-29-batch-gitea-ci#R2", "spec:2026-11-29-batch-gitea-ci#R10"]}
-  - {row: ci-default-branch-source, op: reword, why: "spec review s-r4 added R9", origin: ["spec:2026-11-29-batch-gitea-ci#R3", "spec:2026-11-29-batch-gitea-ci#R4", "spec:2026-11-29-batch-gitea-ci#R5", "spec:2026-11-29-batch-gitea-ci#R6", "spec:2026-11-29-batch-gitea-ci#R7", "spec:2026-11-29-batch-gitea-ci#R8", "spec:2026-11-29-batch-gitea-ci#R9"]}
+acceptance: []
 evidence:
   review: spec-review-1
   reviewer: a2cbc3320ec92e9d3
