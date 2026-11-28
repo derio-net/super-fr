@@ -356,6 +356,7 @@ from fr.triage.wave_driver_reach import (
 )
 from fr.triage.wave_driver_reads import ReadsMixin, _closeout_head, _orchestrator, _with_runner
 from fr.triage.wave_driver_snapshot import SnapshotMixin, _chosen
+from fr.triage.wave_driver_snapshot import _find as _find_batch
 from fr.triage.wave_overlap import overlap_lines
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import (
@@ -710,11 +711,8 @@ def _now_after(batch: Batch) -> datetime:
 
 
 def _find(batches: list[Batch], batch_id: str) -> Batch:
-    wanted = batch_id.lower()
-    for b in batches:
-        if b.id == wanted:
-            return b
-    _fail(f"no batch {batch_id!r} in judgements.yaml")
+    """The driver's `_find` (`fr.triage.wave_driver_snapshot`), refusing through this module."""
+    return _find_batch(command_ports(), batches, batch_id)
 
 
 def _replace(batches: list[Batch], new: Batch) -> list[Batch]:

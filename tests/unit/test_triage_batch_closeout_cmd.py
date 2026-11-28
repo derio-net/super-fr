@@ -46,10 +46,12 @@ def tree_fixture(monkeypatch: pytest.MonkeyPatch, checkout: DriveCheckout) -> Fa
 
 
 def _reads(monkeypatch: pytest.MonkeyPatch, by_branch: dict[str, CloseoutRead]) -> None:
-    monkeypatch.setattr(
-        triage_batch_cmd, "closeout_read",
-        lambda checkout, ref, branch, repo: by_branch.get(branch, CloseoutRead(f"r-{branch}")),
-    )  # fmt: skip
+    def fake(checkout: object, ref: str, branch: str, repo: str) -> CloseoutRead:
+        return by_branch.get(branch, CloseoutRead(f"r-{branch}"))
+
+    # both readers: the command module's and the moved snapshot's (spec R9)
+    monkeypatch.setattr(triage_batch_cmd, "closeout_read", fake)
+    monkeypatch.setattr(wave_driver_snapshot, "closeout_read", fake)
 
 
 def _landed(world: World, tmp_path: Path, *bids: str) -> Path:
