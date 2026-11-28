@@ -81,12 +81,22 @@
       "intervals": [],
       "truncated": false
     },
+    "s2-alacarte-settings": {
+      "column": "needs-reviewer",
+      "column_since": "2026-11-28T13:42:47.572419Z",
+      "column_first_seen": true,
+      "wait": "you",
+      "wait_since": "2026-11-28T13:42:47.572419Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "arch-plan-ops-record": {
-      "column": "pr-open",
-      "column_since": "2026-11-28T18:38:19.718142Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-11-28T18:56:47.896741Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-11-28T18:51:43.296565Z",
+      "wait": "you",
+      "wait_since": "2026-11-28T18:56:47.896741Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -137,18 +147,15 @@
           "start": "2026-11-28T18:42:40.947021Z",
           "end": "2026-11-28T18:51:43.296565Z",
           "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-11-28T18:51:43.296565Z",
+          "end": "2026-11-28T18:56:47.896741Z",
+          "first_seen": false
         }
       ],
-      "truncated": false
-    },
-    "s2-alacarte-settings": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "you",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
       "truncated": false
     },
     "board-session-state": {
