@@ -168,3 +168,6 @@ row_kinds:
 run_gate: developer
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-28-arch-triage-ports-p1 created=2026-11-28T19:19:11+00:00 -->
+### tier-2026-11-28-arch-triage-ports-p1 · decision · hard: phase 1 rewires every effect read of the 3,835-line driver that every wave pass relies on, and decides which names are ports
