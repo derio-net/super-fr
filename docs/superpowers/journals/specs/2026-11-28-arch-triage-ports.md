@@ -183,3 +183,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p5 created=2026-11-28T19:19:23+00:00 -->
 ### phase-split-2026-11-28-arch-triage-ports-p5 · decision · ask: R7's dispatch_batch and shared preflight move, a separate function family (#1520 step 5)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p6 created=2026-11-28T19:19:26+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p6 · decision · ask: R7's adopt_batch move and R14's docs and fragment (#1520 step 6)
