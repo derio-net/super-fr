@@ -526,3 +526,138 @@ candidate wrapper that unset the variable.
 
 3d890ce4c: the R12 check greps the `cli_step_refusal` text ("cannot be pointed at the reviewed tip of
 the configuration branch"). Scenario tests with -m "": 4 passed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · the shape file and the FR_SEGMENT docstring left `{` out of the terminators the regex accepts
+
+the shape file and the FR_SEGMENT docstring left `{` out of the terminators the regex accepts
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/ops.md said stage 1 pins the older fr-profiles.yaml only before fr 9.2; ops/gate.py:56,700 pins it at every version
+
+docs/ops.md said stage 1 pins the older fr-profiles.yaml only before fr 9.2; ops/gate.py:56,700 pins it at every version
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · workflow-shapes.md's stamp claimed the R12 cli-step refusal the page never described
+
+workflow-shapes.md's stamp claimed the R12 cli-step refusal the page never described
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · verification-strategies.md left out R11's refusal of a non-whole-path `.fr/` argv element
+
+verification-strategies.md left out R11's refusal of a non-whole-path `.fr/` argv element
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · acceptance row s1-old-settings-copy-retired called `fr settings sync` hidden; it stays listed (R5)
+
+acceptance row s1-old-settings-copy-retired called `fr settings sync` hidden; it stays listed (R5)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · the shape file counted 5 docs pages; the change edits seven, regenerates cli.md and stamps five
+
+the shape file counted 5 docs pages; the change edits seven, regenerates cli.md and stamps five
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · `fr workflow check <name>` exited 1, not 2, on the R6 per-kind variable refusal
+
+`fr workflow check <name>` exited 1, not 2, on the R6 per-kind variable refusal
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · `fr lenses check` reported the FR_SHIPPED_LENSES_DIR refusal as a .fr/lenses.yaml problem and exited 1
+
+`fr lenses check` reported the FR_SHIPPED_LENSES_DIR refusal as a .fr/lenses.yaml problem and exited 1
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · the R12 refusal named the step but not the matched `.fr` segment
+
+the R12 refusal named the step but not the matched `.fr` segment
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · CI never ran the Python suite past the gate (`--fr-ended`)
+
+CI never ran the Python suite past the gate (`--fr-ended`)
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · test_under_repo_the_argv_is_unchanged never observed the argv
+
+test_under_repo_the_argv_is_unchanged never observed the argv
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · s1-followups.sh ran the source-tree hook library with FR_OLD_PATHS=refuse, so no delivered copy read its own version source
+
+s1-followups.sh ran the source-tree hook library with FR_OLD_PATHS=refuse, so no delivered copy read its own version source
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-28T23:30:06+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · the shape file's tests block left out the new transition test modules and the bun preload/transition tests
+
+the shape file's tests block left out the new transition test modules and the bun preload/transition tests
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-11-28T23:30:06+00:00 -->
+### lens-review-1 · review · lens review: security, docs-accuracy, errors, tests; 13 in-scope findings, all fixed
+
+Reviewers: security a845cbb8f2a3ed838 (no security defect; one doc contradiction), docs-accuracy ac60a0b57880ce999 (5), errors acebd36ffc31ce97c (3; confirmed the --all traceback is fixed), tests af6093892d3675e4f (4). All feature-dev:code-reviewer on claude-opus-5-5, whole diff since e978355719e3.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: the shape file and the FR_SEGMENT docstring left `{` out of the terminators the regex accepts
+
+45be696cf (docstring), bd88a8130 (shape).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/ops.md said stage 1 pins the older fr-profiles.yaml only before fr 9.2; ops/gate.py:56,700 pins it at every version
+
+e678632f5: qualifier removed, stamp corrected.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: workflow-shapes.md's stamp claimed the R12 cli-step refusal the page never described
+
+e678632f5: the page says a `cli` step whose `run:` holds a `.fr/` path is refused with exit 2 under quiet and stealth.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: verification-strategies.md left out R11's refusal of a non-whole-path `.fr/` argv element
+
+e678632f5: every configuration-space argv file runs from the tip; `--cfg=.fr/x` refuses the walk; name the file as a whole argument.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: acceptance row s1-old-settings-copy-retired called `fr settings sync` hidden; it stays listed (R5)
+
+9097bd28d: `fr acceptance amend --op reword`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: the shape file counted 5 docs pages; the change edits seven, regenerates cli.md and stamps five
+
+bd88a8130: the shape names the seven pages, cli.md and the stamp-only five.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: `fr workflow check <name>` exited 1, not 2, on the R6 per-kind variable refusal
+
+5c7afbb4d: shipped dirs resolved up front, exit 2; red first: test_shipped_defaults_resolve.py::test_past_the_gate_a_per_kind_variable_is_refused_through_its_kinds_error[workflow check fr-goal].
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: `fr lenses check` reported the FR_SHIPPED_LENSES_DIR refusal as a .fr/lenses.yaml problem and exited 1
+
+5c7afbb4d: the refusal reaches the command, exit 2; red first: the [lenses check] case of the same test.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: the R12 refusal named the step but not the matched `.fr` segment
+
+45be696cf: `segment_excerpt` quotes the segment as written; red first: test_config_argv_guard.py::test_a_cli_step_naming_a_config_path_is_refused_under_quiet (4 cases).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: CI never ran the Python suite past the gate (`--fr-ended`)
+
+93768c2a1, a9a893b0f: daily scheduled .github/workflows/s1-ended.yml (`pytest -m "" --fr-ended`, contents: read), excluded from the CI budget; test_s1_ended_workflow.py red first; spec-journal discovery s1-ended-workflow-goes-with-the-transition ties it to the R17 removal.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: test_under_repo_the_argv_is_unchanged never observed the argv
+
+45be696cf: the scenario logs its arguments and the test asserts `--cfg=.fr/x` and the checkout path arrive unchanged; seen failing with the under-repo guard broken.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: s1-followups.sh ran the source-tree hook library with FR_OLD_PATHS=refuse, so no delivered copy read its own version source
+
+247ad82c0: the scenario runs the library `fr hermes install` delivers with FR_OLD_PATHS unset: VERSION 9.1.0 reads the old allowlist, 9.2.0, unreadable and missing VERSION do not.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-28T23:30:06+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: the shape file's tests block left out the new transition test modules and the bun preload/transition tests
+
+bd88a8130: listed.

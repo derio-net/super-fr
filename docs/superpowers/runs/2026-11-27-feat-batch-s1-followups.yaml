@@ -3,7 +3,7 @@ run: 2026-11-27-feat-batch-s1-followups
 workflow: fr-goal@1
 branch: feat/batch-s1-followups
 started: '2026-11-27T22:12:45+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -180,8 +180,8 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-11-28T22:46:33+00:00'
+    state: done
+    at: '2026-11-28T23:30:07+00:00'
     units:
       step/lens-review:
         attempts:
@@ -195,6 +195,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 60d0bf5c-32b1-4550-a539-8668d011d1d8
+          returned: '2026-11-28T23:30:07+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: security=a845cbb8f2a3ed838,docs-accuracy=ac60a0b57880ce999,errors=acebd36ffc31ce97c,tests=af6093892d3675e4f
+          findings: l-security-r1,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
+          lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=24:l-errors-r1,l-errors-r2,l-errors-r3;security=8:l-security-r1;tests=23:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
   deliver:
     state: pending
 fr_version: 9.1.0rc10
