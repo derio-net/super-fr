@@ -18,25 +18,29 @@ type-checked, and two checks in one condition narrow to both.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeIs, overload
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, overload
 
 if TYPE_CHECKING:
-    from fr.ghclient import GhClient
-    from fr.triage.approval import EventWriter, PatchIdOf
-    from fr.triage.batch_drive import Pass, Snapshot
+    from fr.ghclient import BaseRules, GhClient
+    from fr.settings.remote import RepoPolicy
+    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
+    from fr.triage.batch import BatchStage
+    from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeContext
     from fr.triage.claim_sync import ClaimEnv
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout
-    from fr.triage.model import Batch, Facts, Judgements, Launch, Scope
+    from fr.triage.ledger import LedgerRead
+    from fr.triage.model import Batch, CloseoutEvent, CursorAnswer, Facts, Judgements, Launch, Scope
     from fr.triage.probe import PassPlan
     from fr.triage.queue_exec import QueueWriter
+    from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -111,6 +115,40 @@ class DriverState(Protocol):
     reported: set[str]
     _export_failures: int
     _export_refusals: int
+    named: list[str] | None
+    yes: bool
+    max_inflight: int
+    workspace_prefix: str
+    keep_sessions: bool
+    checkout_paths: dict[str, Path | None]
+    single_pass: SinglePass | None
+    planned_dispatch: bool
+    statuses: Any
+    lease: LeaseTerms | None
+    method_override: str | None
+    warned: set[str]
+    _first_seen: dict[str, datetime]
+    _ci: dict[str, bool]
+    _rules: dict[str, BaseRules]
+    _unknown_said: set[str]
+    _clients: dict[str, GhClient]
+    _policies: dict[str, RepoPolicy]
+    _checkouts: dict[str, Checkout]
+    _runners: dict[str, RunnerLike]
+    _unloadable: set[str]
+    _probes: dict[str, tuple[RunnerLike, Any]]
+    _merge: dict[str, MergeContext]
+    _allowed: dict[str, dict[str, Any]]
+    _method_source: dict[str, str]
+    _ctx_checked: set[str]
+    _ctx_held: dict[str, DefaultBranchUnknown]
+    _unfinished: frozenset[str] | None
+    _clone_unread: dict[str, str]
+    _cursors: dict[tuple[str, str], CursorAnswer]
+    _ledger_rows: dict[tuple[str, str, str], LedgerRead]
+    _patch_ids: dict[str, PatchIdOf]
+    _fetched: set[str]
+    _fetch_failed: dict[str, Any]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
 
@@ -129,6 +167,93 @@ class DriverState(Protocol):
     def checkout(self, repo: str) -> Checkout: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
+
+    def path_of(self, repo: str) -> Path | None: ...
+
+    def _try_runner(
+        self, name: str, consequence: str = "its sessions are not closed"
+    ) -> RunnerLike | None: ...
+
+    def _default_branch(self, repo: str) -> str: ...
+
+    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]: ...
+
+    def _export_reads(
+        self,
+        facts: Facts,
+        judgements: Judgements,
+        repos: dict[str, str],
+        finished: frozenset[str],
+        export_path: dict[str, str],
+    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]: ...
+
+    def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
+
+    def _fetched_reader(self, repo: str) -> Checkout: ...
+
+    def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
+
+    def _live_patch_ids(
+        self, facts: Facts, repo: str, view: dict[str, Any]
+    ) -> PatchIdOf | None: ...
+
+    def _reader(self, repo: str) -> Checkout: ...
+
+    def _ci_none(self, repo: str) -> bool: ...
+
+    def _archived(self, repo: str, merge_commit: str) -> bool | None: ...
+
+    def _released(self, repo: str, merge_commit: str) -> bool | None: ...
+
+    def _archive_prs(
+        self, facts: Facts, repo: str, batch: Batch, event: CloseoutEvent
+    ) -> list[LivePr]: ...
+
+    def _existing(
+        self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
+    ) -> tuple[frozenset[str], frozenset[str]]: ...
+
+    def _closeout_approval(
+        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
+    ) -> ApprovalVerdict: ...
+
+    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]: ...
+
+    def _sessions(
+        self, facts: Facts, finished: list[Batch], repos: dict[str, str]
+    ) -> frozenset[str]: ...
+
+    def _idle(
+        self,
+        facts: Facts,
+        chosen: list[Batch],
+        repos: dict[str, str],
+        stages: dict[str, BatchStage],
+        archives: dict[str, tuple[LivePr, ...]],
+        now: datetime,
+    ) -> tuple[IdleSession, ...]: ...
+
+    def _report_once(self, key: str, message: str) -> bool: ...
+
+    def _wave_queue_reads(
+        self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
+    ) -> dict[str, Any]: ...
+
+    def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]: ...
+
+    def _barrier_reads(
+        self,
+        facts: Facts,
+        judgements: Judgements,
+        repos: Mapping[str, str],
+        queue: Iterable[Any],
+        live: Mapping[str, LivePr],
+        skip: Iterable[str],
+    ) -> tuple[frozenset[str], dict[str, str]]: ...
+
+    def _housekeeping_reads(
+        self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
+    ) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]: ...
 
 
 @dataclass(frozen=True)
@@ -190,4 +315,5 @@ class DriverPorts:
     emit: Callable[[str, str], None]
     log: Callable[[str, str], None]
     err_console: Callable[..., None]  # `err_console.print`
+    fail: Callable[..., NoReturn]  # `triage_cmd.fail`: print the error and exit (R5)
     capture_console: Callable[[], AbstractContextManager[Any]]  # `console.capture()`

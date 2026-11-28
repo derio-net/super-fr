@@ -70,11 +70,13 @@ def test_the_queue_subject_of_a_batch_pr_with_no_title_uses_the_batchs_title(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from fr.commands import triage_batch_cmd
+    from fr.triage import wave_driver_snapshot
     from fr.triage.queue_exec import _subject
 
     batch = Batch(id="lifecycle", title="Lifecycle fixes", ids=["outside#1"])
     pr = _pr("").model_copy(update={"head_ref": "feat/x"})
     monkeypatch.setattr(triage_batch_cmd, "batch_pr", lambda b, f: pr)
+    monkeypatch.setattr(wave_driver_snapshot, "batch_pr", lambda b, f: pr)  # R9
     me: Any = SimpleNamespace(
         _queue_live={"lifecycle": LivePr(12, "OPEN", False, "abc", head_ref="feat/x")},
         _queue_batch=lambda key: batch,

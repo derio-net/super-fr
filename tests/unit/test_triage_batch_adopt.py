@@ -18,6 +18,7 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.isolation.types import IsolationError
+from fr.triage import wave_driver_snapshot
 from fr.triage.batch import of_dispatch
 from fr.triage.gitseam import GitError
 from fr.triage.model import DispatchEvent, PullRequest, load_judgements
@@ -291,6 +292,7 @@ def test_an_unknown_batch_is_refused(world: Any) -> None:
 
 def test_a_merged_batch_is_refused(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "merged")
+    monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "merged")  # R9
     _refused(*world, *_args("--yes"), match="is merged")
 
 
@@ -771,6 +773,7 @@ def test_an_obsolete_batch_is_refused_with_its_cancel_command(
 ) -> None:
     """T3: every member closed; adopt names why and how to retire it."""
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "obsolete")
+    monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "obsolete")  # R9
     tmp_path = world[0]
     code, out = _adopt(tmp_path, *_args("--yes"))
     flat = " ".join(out.split())

@@ -46,12 +46,11 @@ import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext, suppress
-from dataclasses import asdict, dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import asdict, replace
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeIs, cast, overload
-from urllib.parse import urlparse
 
 import typer
 import yaml
@@ -75,11 +74,11 @@ from fr.commands.triage_cmd import (
     batch_app,
     collect_into,
     drive_lock_dir,
-    err_console,
     rate_limit_reason,
     resolve_state_dir,
 )
 from fr.commands.triage_cmd import console as console  # read by triage_drive_loop
+from fr.commands.triage_cmd import err_console as err_console  # a port, read at call time
 from fr.commands.triage_cmd import fail as _fail
 
 # Read by the driver through `command_ports()`, at call time (spec 2026-11-28-arch-triage-ports
@@ -129,27 +128,21 @@ from fr.labels import (
     FR_IN_PROGRESS,
     QUEUE_POSTMERGE_DONE,
     QUEUE_RELEASE,
-    held_gates,
     passed_gates,
 )
-from fr.models import default_models_path, load_models, repo_models_path, resolved_config
 from fr.services import ServicesError
 from fr.services.resolve import resolve_services
 from fr.triage import batch_closeout as collected
 from fr.triage.admit_recheck import recheck_admitted
 from fr.triage.approval import (
-    ApprovalVerdict,
     EventWriter,
     PatchIdOf,
     ensure_approval_label,
     facts_without_label,
-    judge_approval,
     read_release_marker,
     settle_approvals,
-    settle_entry_approval,
     settle_postmerge_done,
     settle_release,
-    view_waits,
 )
 from fr.triage.batch import (
     CLOSED_OUT,
@@ -168,7 +161,6 @@ from fr.triage.batch import (
     derive_batch_stage,
     distrust,
     effective_handle,
-    foreign_batch_prs,
     last_dispatch,
     left_scope,
     left_scope_note,
@@ -193,7 +185,6 @@ from fr.triage.batch_dispatch import (
     LIVE_STAGES,
     NO_APPROVAL_LINE,
     TRIAGE_CONFIG_PATH,
-    check_config_fresh,
     conflict_brief,
     dispatch_comment,
     dispatched_already,
@@ -204,78 +195,50 @@ from fr.triage.batch_dispatch import (
     worker_remedy,
 )
 from fr.triage.batch_drive import (
-    ARCHIVE_PREFIXES,
     DEFAULT_MAX_INFLIGHT,
     DEFAULT_WORKSPACE_PREFIX,
     EXPORT_KINDS,
-    STALE_CLOSEOUT,
-    GateLedger,
-    IdleSession,
     Pass,
     Snapshot,
     Summary,
     action_line,
-    attributed,
-    awaiting_unlabelled,
-    checks_verdict,
     closeout_brief,
-    closeout_due,
     closeout_event,
     closeout_item_id,
-    closeout_of,
-    collected_candidate,
     collected_item_id,
-    collected_name,
     collected_used,
-    default_selection,
-    fact_ledger_unknown,
-    fact_ledgers,
     find_run,
-    finished_waves,
     housekeeping_branch,
-    idle_session,
-    is_archived,
-    is_finished,
     marker_of,
-    queue_landed_by_repo,
     settle,
     summary_line,
     unfinished_waves,
-    wave_group,
 )
 from fr.triage.batch_drive import drive_pass as drive_pass
-from fr.triage.batch_drive_export import export_branch, export_target, export_wave_of
-from fr.triage.batch_drive_types import Action, Admitted, ChecksVerdict, LivePr
+from fr.triage.batch_drive_types import Action, Admitted, LivePr
 from fr.triage.batch_merge import (
     MergeConflictError,
     MergeContext,
     MergeStopError,
-    choose_method_source,
-    pr_checks_verdict,
     trial_conflicts,
 )
 from fr.triage.batch_version import read_source, reserve
-from fr.triage.check import batch_awaits_live
-from fr.triage.checkouts import checkout_map, unclone_reasons
+from fr.triage.checkouts import checkout_map
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
     SyncResult,
     execute,
-    plan_sync,
     record_releases,
 )
 from fr.triage.claims import Claim, expired, held_line, held_map, held_members, taken_keys
 from fr.triage.claims import stale as claim_stale
 from fr.triage.components import page
-from fr.triage.cursor import answer_at
-from fr.triage.dedupe import candidates
 from fr.triage.drive_errors import (
     COLLECTED_TAKEBACK,
     PER_BATCH_TAKEBACK,
     DriverRefusal,
     TransientPassFailure,
-    classify,
     takeback_failed,
 )
 from fr.triage.drive_lock import DRIVE_LOCK, lock_holder
@@ -293,13 +256,11 @@ from fr.triage.handback_rules import (
 )
 from fr.triage.intake import (
     NOT_COLLECTED,
-    rejected_by_batch,
     rejected_members,
     rejection_line,
 )
-from fr.triage.lease import acquire, mark_pass, release
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
-from fr.triage.ledger import LedgerRead, closeout_read, gated_rows_at
+from fr.triage.ledger import LedgerRead, closeout_read
 from fr.triage.merge_stops import (
     MergeStop,
     archive_stop_key,
@@ -324,7 +285,6 @@ from fr.triage.model import (
     Judgements,
     Launch,
     PostMergeEvent,
-    PullRequest,
     QueueApprovalEvent,
     QueueBlock,
     QueueEntryRef,
@@ -336,7 +296,6 @@ from fr.triage.model import (
     ReplacementEvent,
     RequeuedEvent,
     Scope,
-    TriageConfig,
     load_judgements,
     load_scope_facts,
     normalize_key,
@@ -345,8 +304,6 @@ from fr.triage.operation_lock import replacement_scope_lock
 from fr.triage.operator_entries import (
     carry_hand_back,
     housekeeping_reads,
-    lineage_reads,
-    operator_reads,
 )
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
@@ -372,9 +329,8 @@ from fr.triage.queue_exec import (
     required_names,
 )
 from fr.triage.queue_handback import handback_onto
-from fr.triage.queue_requests import reader_repos
 from fr.triage.quota import Pace
-from fr.triage.readiness import fact_cursor_details, fact_cursors, merge_refusal
+from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.timestamps import parse_aware
@@ -389,6 +345,17 @@ from fr.triage.wave_driver_ports import (
     SessionKind,
     SessionSupports,
 )
+from fr.triage.wave_driver_reach import (
+    DefaultBranchUnknown,
+    ForgeReadError,
+    LeaseTerms,
+    ReachMixin,
+    SinglePass,
+    _config_fresh,
+    _host_of,
+)
+from fr.triage.wave_driver_reads import ReadsMixin, _closeout_head, _orchestrator, _with_runner
+from fr.triage.wave_driver_snapshot import SnapshotMixin, _chosen
 from fr.triage.wave_overlap import overlap_lines
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import (
@@ -415,7 +382,6 @@ if TYPE_CHECKING:
     from fr_dispatch.work_item import WorkItem
 
     from fr.settings.remote import RepoPolicy
-    from fr.triage.batch import BatchStage
 
 DISPATCH_INSTALL_HINT = (
     "dispatching to a runner requires fr-dispatch — install it "
@@ -671,11 +637,6 @@ def _read_patch_id(checkout: Checkout, branch: str, head: str) -> str | None:
         return checkout.patch_id(head, f"origin/{checkout.default_branch()}")
     except GitError:
         return None
-
-
-def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
-    """The reader for a repo whose clone cannot be read: every approval by `reaches`."""
-    return None
 
 
 def load_runner(name: str) -> Runner:
@@ -1386,14 +1347,6 @@ def batch_queue_retry_command(
     console.print(f"retried {len(halted)} halted queue(s)", markup=False)
 
 
-def _host_of(facts: Facts, owner_repo: str) -> str:
-    """The forge host of *owner_repo*, from any collected issue URL there."""
-    for i in facts.issues:
-        if i.repo == owner_repo and (host := urlparse(i.url).hostname):
-            return host
-    return "github.com"
-
-
 @batch_app.command("suggest")
 def batch_suggest_command(
     repo: RepoOpt = None,
@@ -1480,21 +1433,6 @@ def _tracking_gate(checkout_path: Path | None, owner_repo: str, *, yes: bool) ->
         console.print(f"warning: --yes would be refused — {exc}", markup=False, soft_wrap=True)
 
 
-def _orchestrator(repo_root: Path | None) -> Callable[[str], str | None]:
-    """The `resolve_launch` orchestrator rung (spec 2026-09-27-triage-batch-launch
-    §A): the ORCHESTRATOR tier binding for a harness, repo-over-user, read from
-    *repo_root*'s own `docs/superpowers/models.yaml` (the checkout the run will
-    work in, not the dispatcher's cwd) when one is known."""
-    repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
-    user_cfg = load_models(default_models_path())
-    config = resolved_config(repo_cfg=repo_cfg, user_cfg=user_cfg)
-
-    def resolve(harness: str) -> str | None:
-        return config.get(harness, {}).get("orchestrator")
-
-    return resolve
-
-
 def _reservation(
     checkout: Checkout,
     facts: Facts,
@@ -1542,54 +1480,7 @@ def _fresh_config(
         if not hold_unknown:
             raise
         raise DefaultBranchUnknown(owner_repo, exc) from exc
-    return _config_fresh(checkout, facts, owner_repo, hold_unknown=hold_unknown)
-
-
-def _config_fresh(
-    checkout: Checkout, facts: Facts, owner_repo: str, *, hold_unknown: bool = False
-) -> str:
-    """The §3.I rule without the fetch (triage-intake R9, #1213: the driver fetches once
-    per pass and checks here): resolve the default branch and compare the collected
-    `.fr/triage.yaml` with `origin/<default>`'s. Returns that ref."""
-    try:
-        default = f"origin/{checkout.default_branch()}"
-    except GitError as exc:
-        if not hold_unknown:
-            raise
-        raise DefaultBranchUnknown(owner_repo, exc) from exc
-    collected = facts.config.get(owner_repo)
-    ignored = check_config_fresh(collected, *_triage_on_origin(checkout, default, collected))
-    if ignored:
-        err_console.print(
-            f"[yellow]warning:[/yellow] {escape(owner_repo)}: ignoring {TRIAGE_CONFIG_PATH} "
-            f"keys this fr does not know: {escape(', '.join(ignored))} (written for a newer fr)",
-            soft_wrap=True,
-        )
-    return default
-
-
-def _triage_on_origin(
-    checkout: Checkout, default: str, collected: TriageConfig | None
-) -> tuple[str | None, bool]:
-    """The `.fr/triage.yaml` the collected config is compared with, and whether its guarded
-    keys are left out of the comparison. Under repo: *default*'s. Under quiet and stealth: the
-    configuration branch's (spec 2026-11-19-event-driven-a-la-carte R1); when the collected
-    config carries no guarded key (`fr.config.protection.GUARDED_TRIAGE_KEYS`, which collect
-    drops from an unprotected branch, R7), the branch's are left out too, so a dropped key is
-    no change. Their executors ask the protection again before running."""
-    from fr.config.protection import GUARDED_TRIAGE_KEYS
-    from fr.config.space import config_space
-    from fr.settings import SettingsError
-
-    try:
-        space = config_space(checkout.path)
-        if space.ref is None:
-            return checkout.show(default, TRIAGE_CONFIG_PATH), False
-        text = space.at_default("triage")
-    except SettingsError as exc:
-        raise TriageError(f"{TRIAGE_CONFIG_PATH} cannot be read: {exc}") from exc
-    carried = collected is not None and bool(collected.model_fields_set & set(GUARDED_TRIAGE_KEYS))
-    return text, not carried
+    return _config_fresh(command_ports(), checkout, facts, owner_repo, hold_unknown=hold_unknown)
 
 
 def _work_item(
@@ -1806,13 +1697,6 @@ def _record_missing(
     _write(target, after, facts, read=judgements.batches)
     _report_forge_writes(_forge_writes(client, owner_repo, _find(after, batch.id), probe.id), batch)
     console.print(f"recorded and repaired batch {batch.id}", markup=False)
-
-
-def _with_runner(batch: Batch, to: str | None) -> Batch:
-    """*batch* with `--to` as its launch runner, when given."""
-    if not to:
-        return batch
-    return batch.model_copy(update={"launch": batch.launch.model_copy(update={"runner": to})})
 
 
 def _recovery(
@@ -3734,16 +3618,6 @@ class RunnerDispatchError(Exception):
     and dispatches again on a later pass, as it does a refused merge (rg-4)."""
 
 
-@dataclass(frozen=True)
-class SinglePass:
-    """`--once --yes` on the host (gh#1127): *notice* says what one pass leaves undone and
-    carries the looping command; *allowed* is `--single-pass`, the operator's word that
-    the single pass is deliberate."""
-
-    notice: str
-    allowed: bool
-
-
 SINGLE_PASS_RESUME = "run the looping command the notice names, or add --single-pass"
 """How the single-pass guard's refusal is resumed (spec 2026-11-19-batch-train-truth R2)."""
 
@@ -3806,19 +3680,6 @@ def single_pass_notice(command: list[str]) -> str:
     )
 
 
-class ForgeReadError(Exception):
-    """A read a drive pass depends on failed or timed out (gh#910): the forge's, the
-    clone's fetch, `.fr/triage.yaml` on the default branch (gh#921, gh#998), or the state
-    repo's visibility, which the lease and the pass's save read (gh#1134). Loop
-    mode ends the pass as the transient `forge-read` (batch-train-truth R3: the backoff
-    doubles from `--interval`, a rate limit keeps its budget wait); `--once` and plan mode
-    exit with *code*, as before."""
-
-    def __init__(self, message: str, *, code: int) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 def _read_comments(client: Any, repo: str, number: int) -> list[dict[str, Any]]:
     """PR *number*'s comments, or `ForgeReadError` naming the failed read: a marker the
     queue acts on is never judged absent for want of a read (l-errors-r6)."""
@@ -3827,18 +3688,6 @@ def _read_comments(client: Any, repo: str, number: int) -> list[dict[str, Any]]:
     except Exception as exc:  # noqa: BLE001 — any forge failure skips this settle
         raise ForgeReadError(f"cannot read the comments of {repo}#{number}: {exc}", code=2) from exc
     return comments
-
-
-class DefaultBranchUnknown(ForgeReadError):  # noqa: N818 - the spec's name (R13)
-    """*repo*'s clone cannot name its default branch because origin cannot answer: the
-    fetch, or `checkout.default_branch()`, failed (merge-truth R13, gh#1176). Raised
-    ONLY by those two reads in `merge_ctx` and `_base_rules`; every other
-    `ForgeReadError` (a merge-methods or config read) behaves as before (gh#921). Each
-    caller catches this type alone, holds the repo for the pass and goes on."""
-
-    def __init__(self, repo: str, cause: object) -> None:
-        super().__init__(f"{repo} default branch unknown ({cause})", code=2)
-        self.repo = repo
 
 
 def recollect(
@@ -4035,30 +3884,6 @@ def _left(batch: Batch, facts: Facts | None) -> bool:
     return facts is not None and left_scope(batch, facts)
 
 
-def _chosen(batches: list[Batch], named: list[str] | None) -> list[Batch]:
-    """The batches to drive: those named; else every batch with a wave; else all."""
-    if named:
-        return [_find(batches, b) for b in named]
-    selected = default_selection(batches)
-    return [b for b in batches if b.id in selected]
-
-
-def _settled(batch: Batch) -> bool:
-    """Whether *batch* is finished on its events alone, with no forge read: cancelled,
-    or its archive PR merged by a driver."""
-    event = closeout_event(batch)
-    lifecycle = lifecycle_events(batch)
-    cancelled = bool(lifecycle) and isinstance(lifecycle[-1], CancelEvent)
-    return cancelled or (event is not None and event.archived is not None)
-
-
-def _closeout_head(batch: Batch) -> str:
-    """`chore/closeout-<batch branch with / as ->`: the close-out head only *batch*
-    can produce, from the branch it was last dispatched on."""
-    last = last_dispatch(batch)
-    return housekeeping_branch(last.branch if last else batch_branch(batch), None, None)
-
-
 def _live_head_prs(client: GhClient, repo: str, head: str, allowed: frozenset[str]) -> list[LivePr]:
     """The PRs with head *head*, as the archive step reads them (merged ones too),
     each `trusted` only from *repo* itself by an *allowed* author (gh#936)."""
@@ -4082,66 +3907,7 @@ def _live_head_prs(client: GhClient, repo: str, head: str, allowed: frozenset[st
     return out
 
 
-def _judge(
-    client: GhClient,
-    repo: str,
-    pr: LivePr,
-    counts: Mapping[str, int] | None,
-    ci_none: bool,
-    head: str | None = None,
-) -> tuple[ChecksVerdict, tuple[str, ...]]:
-    """*pr*'s checks verdict, read now: the collected counts stand in for every check
-    only while the PR is still at the head they were collected for (*head*, read
-    fresh); otherwise every check is read live."""
-    if counts is not None and (head is None or head == pr.head):
-        return checks_verdict(client.pr_required_checks(repo, pr.number), counts, ci_none=ci_none)
-    return pr_checks_verdict(client, repo, pr.number, ci_none=ci_none)
-
-
-def _pinned(
-    client: GhClient,
-    repo: str,
-    pr: LivePr,
-    counts: Mapping[str, int] | None,
-    *,
-    ci_none: bool,
-) -> LivePr:
-    """*pr* as the archive step may merge it (p2-r6, security): the head is read, then
-    the checks, then the head again, so the verdict is for the head the merge is pinned
-    to. A head that moved between the two reads is `pending` this pass, never green; the
-    base and `mergeable` are the second read's, for the head it reports."""
-    before = client.pr_view(repo, pr.number)
-    head = str(before.get("head_oid") or pr.head)
-    verdict, failing = _judge(client, repo, pr, counts, ci_none, head)
-    after = client.pr_view(repo, pr.number)
-    if str(after.get("head_oid") or head) != head:
-        verdict, failing = "pending", ()
-    return replace(_viewed(pr, after), head=head, checks=verdict, failing=failing)
-
-
-def _viewed(pr: LivePr, view: Mapping[str, Any]) -> LivePr:
-    """*pr* with the base, head and `mergeable` a fresh `pr_view` read reports: the
-    verdict and the head it describes come from the same read (p2-r6)."""
-    return replace(
-        pr,
-        base=str(view.get("base_ref") or ""),
-        head=str(view.get("head_oid") or pr.head),
-        mergeable=str(view.get("mergeable") or ""),
-        merge_state=str(view.get("merge_state") or ""),
-    )
-
-
-@dataclass(frozen=True)
-class LeaseTerms:
-    """The lease a driver holds while it runs (cloud-triage R9, §D): whose, for how long
-    each renewal lasts, and the driver session's generation (p6-r4; 0 for a host)."""
-
-    identity: str
-    duration: timedelta
-    generation: int = 0
-
-
-class _Driver(ExportMixin):
+class _Driver(ExportMixin, ReachMixin, SnapshotMixin, ReadsMixin):
     """One driver run: the scope's state, the clients and clones it reaches, and
     what it has reported (a failing head, a preflight refusal) across passes."""
 
@@ -4220,7 +3986,7 @@ class _Driver(ExportMixin):
         self._queue_admitted: dict[str, Admitted] = {}
         self.last_queues: list[QueuePlan] = []
         self.last_pass: Pass | None = None
-        self._queue_live: Mapping[str, LivePr] = {}
+        self._queue_live = {}
         self._comment_books: dict[str, CommentBook] = {}  # repo -> its marker comments (R28)
         self._queue_needs: dict[str, list[str]] = {}
         self._allowed: dict[str, dict[str, Any]] = {}  # repo -> its merge methods, read at build
@@ -4246,7 +4012,7 @@ class _Driver(ExportMixin):
         self.restart_to: str | None = None  # a newer fr post_merge installed (gh#998)
         # per pass: the claim env (this scope's id and config), the batches a claim write
         # found held (the pass stops acting on them), and the claim writes done so far
-        self._claims: ClaimEnv | None = None
+        self._claims = None
         self._held_now: dict[str, str] = {}
         self.publish_failures: set[str] = set()  # R14: one warning per distinct cause
         self.held_by: tuple[tuple[str, tuple[str, ...]], ...] = ()  # last pass: waiting on others
@@ -4273,1300 +4039,6 @@ class _Driver(ExportMixin):
         # merge per key per process (R17); never reset, a commit and a sha never change
         self._probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]] = {}
 
-    # -------------------------------------------------------------- reaching out
-
-    def cursor_at(self, pr: PullRequest) -> CursorAnswer:
-        """*pr*'s head cursor and read status (`cursor.answer_at`, R1): a read head is cached,
-        an `unread` one is read again next call, its cause said once per head (l-errors-r2)."""
-        key = (pr.repo, pr.head_oid)
-        if key in self._cursors:
-            return self._cursors[key]
-        has_clone = self.path_of(pr.repo) is not None
-        got = answer_at(pr, (lambda: self._reader(pr.repo)) if has_clone else None)
-        if got.read == "unread":
-            said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
-            self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)
-        if got.read == "read":
-            self._cursors[key] = got
-        return got
-
-    def client(self, facts: Facts, repo: str) -> GhClient:
-        if repo not in self._clients:
-            self._clients[repo] = self.ports.make_client(f"https://{_host_of(facts, repo)}/{repo}")
-        return self._clients[repo]
-
-    def group_of(self, batch: Batch) -> str:
-        """The runner group of *batch*'s sessions: its CURRENT wave's workspace."""
-        return wave_group(self.workspace_prefix, batch.wave)
-
-    def path_of(self, repo: str) -> Path | None:
-        return self.checkout_paths.get(repo.lower())
-
-    def policy(self, facts: Facts, repo: str) -> RepoPolicy | str:
-        """*repo*'s forge policy this pass (R9): its checkout's when the driver has one,
-        else its `.fr/settings.yaml` read at the default branch through the forge. A read
-        that fails is the reason the write is refused (a str), never the defaults."""
-        from fr.settings import SettingsError
-        from fr.settings.remote import local_policy, remote_policy
-
-        key = repo.lower()
-        if key not in self._policies:
-            path = self.path_of(repo)
-            try:
-                self._policies[key] = (
-                    local_policy(path)
-                    if path is not None
-                    else remote_policy(self.client(facts, repo), repo)
-                )
-            except SettingsError as exc:
-                return f"its forge policy is unknown, so nothing was written: {exc}"
-        return self._policies[key]
-
-    def forge_off(self, facts: Facts, repo: str, *kinds: str) -> str | None:
-        """The setting under which *repo* takes no tracker write of *kinds* (R9), or why
-        its policy could not be read; None when every kind may be written."""
-        policy = self.policy(facts, repo)
-        return policy if isinstance(policy, str) else policy.first_block(*kinds)
-
-    def ledger_off(self, facts: Facts, repo: str, kind: str) -> str | None:
-        """`forge_off` for the PR gate ledger: only `forge.<kind>` decides (R9)."""
-        policy = self.policy(facts, repo)
-        return policy if isinstance(policy, str) else policy.ledger_block(kind)
-
-    def checkout(self, repo: str) -> Checkout:
-        if repo not in self._checkouts:
-            self._checkouts[repo] = self.ports.open_checkout(self.path_of(repo), repo)
-        return self._checkouts[repo]
-
-    def runner(self, name: str) -> RunnerLike:
-        if not self.adapter.carries(name):  # p4-o2: not even to ask it a question
-            raise TriageError(f"runner `{name}` is not this driver's ({self.adapter.name})")
-        if name not in self._runners:
-            loaded = self.ports.load_runner(name)
-            if isinstance(loaded, Mailbox):  # its requests live in this scope's state (§F)
-                loaded.open_mailbox(self.target, self.statuses)
-            self._runners[name] = loaded
-        return self._runners[name]
-
-    def outbox(self) -> list[dict[str, Any]]:
-        """Every request the mailbox runners this driver loaded hold pending (§E step 6)."""
-        out: list[dict[str, Any]] = []
-        for runner in self._runners.values():
-            if isinstance(runner, Mailbox):
-                out += runner.outbox()
-        return out
-
-    # ------------------------------------------------------------------ the lease
-
-    def take_lease(self) -> None:
-        """Before a pass: fetch the state ref, then take or renew the lease and push it
-        as a compare-and-swap (R9, R12), so a second driver loses before it acts. A lease
-        another driver holds, or a lost push, refuses (exit 2)."""
-        if self.lease is None:
-            return
-        terms, scope, target = self.lease, self.scope, self.target
-        try:
-            self.ports.fetch_now(scope, target)
-            acquire(
-                target,
-                terms.identity,
-                self.ports.now(),
-                scope_id=scope_id(scope),
-                duration=terms.duration,
-                generation=terms.generation,
-                push=lambda: self.ports.push_now(scope, target),
-            )
-        except VisibilityUnreadable as exc:  # a looping drive skips the pass (gh#1134)
-            raise ForgeReadError(str(exc), code=2) from exc
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
-        self.leased = True
-
-    def save_pass(self) -> None:
-        """After a pass: record it on the lease and push the state ref, every pass of a
-        long-running drive, not only when the command ends (cloud-triage §B)."""
-        if not self.leased:
-            return
-        try:
-            mark_pass(self.target, self.ports.now())
-            self.ports.push_now(self.scope, self.target)
-        except VisibilityUnreadable as exc:  # the next pass pushes what this one left
-            raise ForgeReadError(str(exc), code=2) from exc
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
-
-    def warn_single_pass(self) -> None:
-        """Once: the single-pass notice, when this pass planned a dispatch (R4). It is
-        called when the pass ends, and when a refusal inside it (a runner's preflight)
-        ends it, so the warning follows whichever way the pass exits."""
-        if self.single_pass is None or not self.single_pass.allowed:
-            return  # refused (the error carries the notice) or no guard
-        if not self.planned_dispatch or self._single_pass_warned:
-            return
-        self._single_pass_warned = True
-        self.ports.err_console(
-            f"[yellow]warning:[/yellow] {escape(self.single_pass.notice)}", soft_wrap=True
-        )
-
-    def release_lease(self) -> None:
-        """On a clean stop: remove this driver's lease and push that. Soft: a failure is
-        a warning, and the lease then expires on its own."""
-        if not self.leased or self.lease is None:
-            return
-        self.leased = False
-        try:
-            if release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
-                self.ports.push_now(self.scope, self.target)
-        except TriageError as exc:
-            self.ports.err_console(
-                f"[yellow]warning:[/yellow] the drive lease was not released ({escape(str(exc))});"
-                " it expires on its own",
-                soft_wrap=True,
-            )
-
-    def _try_runner(
-        self, name: str, consequence: str = "its sessions are not closed"
-    ) -> RunnerLike | None:
-        """Runner *name*, or None (reported once) when it cannot be loaded: closing and
-        the idle probe are best effort, so a load failure never ends the drive (R10).
-        *consequence* names what the caller loses, so the warning says the right thing."""
-        if name in self._unloadable or not self.adapter.carries(name):
-            return None  # another driver's runner: its sessions are that driver's (p4-o2)
-        runner, reason = self.ports.try_load(name, self.runner)
-        if runner is not None:
-            return runner
-        self._unloadable.add(name)
-        self.ports.err_console(
-            f"[yellow]warning:[/yellow] runner `{escape(name)}` could not be loaded "
-            f"({escape(reason or 'no reason given')}); {escape(consequence)}",
-            soft_wrap=True,
-        )
-        return None
-
-    def merge_ctx(self, facts: Facts, repo: str) -> MergeContext:
-        """*repo*'s merge context, checked against origin once per pass (triage-intake R9,
-        #1213). The first use in a pass fetches (unless this pass already did) and re-checks
-        the triage config; a failure holds the repo for the rest of the pass (every later
-        use raises `DefaultBranchUnknown` at once, with no second fetch). Every use
-        refreshes what a pass's own verdict is: `ci_none`, `rules`, `version`, `method`."""
-        if repo in self._ctx_held:
-            raise self._ctx_held[repo]
-        client, checkout = self.client(facts, repo), self.checkout(repo)
-        if repo not in self._ctx_checked:
-            try:
-                self._fetch_once(repo, checkout)
-                _config_fresh(checkout, facts, repo, hold_unknown=True)
-            except GitError as exc:
-                self._ctx_held[repo] = DefaultBranchUnknown(repo, exc)
-                raise self._ctx_held[repo] from exc
-            except DefaultBranchUnknown as exc:
-                self._ctx_held[repo] = exc
-                raise
-            except TriageError as exc:  # main's config moved under the pass
-                raise ForgeReadError(str(exc), code=2) from exc
-            self._ctx_checked.add(repo)
-        if repo not in self._merge:
-            try:
-                self._allowed[repo] = client.repo_merge_methods(repo)
-                method, self._method_source[repo] = choose_method_source(
-                    self.method_override,
-                    self._allowed[repo],
-                    configured=facts.config_for(repo).merge_method,
-                )
-            except TriageError as exc:
-                raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
-            except FORGE_ERRORS as exc:
-                raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-            self._merge[repo] = MergeContext(
-                client=client,
-                checkout=checkout,
-                repo=repo,
-                version=facts.config_for(repo).version,
-                method=method,
-            )
-        ctx = self._merge[repo]
-        # Read each pass, as the pass's own verdict is: the context outlives a pass.
-        ctx.ci_none = self._ci_none(repo)
-        config = facts.config_for(repo)
-        ctx.version = config.version
-        try:  # the allowed methods were read at the build: no forge read here
-            ctx.method, self._method_source[repo] = choose_method_source(
-                self.method_override, self._allowed[repo], configured=config.merge_method
-            )
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
-        return ctx
-
-    def _base_rules(self, facts: Facts, repo: str) -> BaseRules:
-        """*repo*'s base branch's rules, once per repo per pass (merge-train-safety §D, R12)."""
-        if repo not in self._rules:
-            try:
-                self._rules[repo] = self.client(facts, repo).base_rules(
-                    repo, self._reader(repo).default_branch()
-                )
-            except GitError as exc:  # R13: origin cannot name it
-                raise DefaultBranchUnknown(repo, exc) from exc
-            except FORGE_ERRORS as exc:
-                raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        return self._rules[repo]
-
-    def _ctx_or_hold(self, facts: Facts, repo: str) -> MergeContext | None:
-        """`merge_ctx`, or None with *repo* held for the pass (R13): the one catch-and-say
-        every merge-path caller shares. Only `DefaultBranchUnknown` is held."""
-        try:
-            return self.merge_ctx(facts, repo)
-        except DefaultBranchUnknown as exc:
-            if repo not in self._unknown_said:
-                self._unknown_said.add(repo)
-                self.ports.err_console(
-                    f"[yellow]warning:[/yellow] held: {escape(str(exc))}", soft_wrap=True
-                )
-            return None
-
-    # ------------------------------------------------------------------ snapshot
-
-    def snapshot(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        now: datetime,
-        carried: frozenset[str] = frozenset(),
-    ) -> Snapshot:
-        """Every batch of the file, with the selection marked: the in-flight cap and
-        the dependencies read them all, the actions only the selection (rg-3).
-
-        A *carried* repo (a paced pass did not read it, spec 2026-10-12-quota-pacing R10)
-        is not unread: its batches count and dispatch as usual. But no live read is made
-        for them (PR view, required checks, merge commit, hand close-out, archive PRs,
-        claim and export reads), so none is merged, closed out or archived this pass."""
-        repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
-        # A repo collect skipped (org or group scope: its lists or config failed) still
-        # resolves its batches, but with no PRs, so a pr-open or merged one would read
-        # as dispatched and a proposed one dispatch on default config. Its batches sit
-        # this pass out; the in-flight cap and dependencies still count them (gh#921).
-        unread = {s.repo: s.reason for s in facts.skipped}
-        unread = {**unclone_reasons(repos.values(), self.checkout_paths), **unread}
-        chosen = _chosen(judgements.batches, self.named)
-        self._unread = {r: why for r, why in unread.items()
-                        if any(repos.get(b.id) == r for b in chosen)}  # fmt: skip
-        self._left_out = {
-            b.id: repos[b.id] for b in chosen if repos.get(b.id) in unread and not _settled(b)
-        }
-        chosen = [b for b in chosen if repos.get(b.id) not in unread]
-        ids = {b.id for b in chosen}
-        stages = {b.id: derive_batch_stage(b, facts) for b in judgements.batches}
-        landed = queue_landed(judgements.queues)  # the queue's: merged, read OPEN or not
-        queued = queue_landed_by_repo(judgements.queues)  # R5: due at once, per repo
-        queue = tuple(
-            e
-            for e in pr_open_queue(judgements.batches, facts, judgements.issues, landed=landed)
-            if e.batch.id in ids and repos.get(e.batch.id) not in carried
-        )
-        live: dict[str, LivePr] = {}
-        approvals: dict[str, ApprovalVerdict] = {}
-        merged_at: dict[str, datetime] = {}
-        released: set[str] = set()
-        archived: set[str] = set()
-        unverified: set[str] = set()
-        adopted: dict[str, LivePr] = {}
-        archives: dict[str, tuple[LivePr, ...]] = {}
-        due: list[Batch] = []
-        stale: list[Batch] = []  # recorded close-outs old enough to ask the runner about
-        try:
-            for e in queue:
-                repo = repos[e.batch.id]
-                client = self.client(facts, repo)
-                view = client.pr_view(repo, e.pr.number)
-                verdict, failing = checks_verdict(
-                    client.pr_required_checks(repo, e.pr.number),
-                    e.pr.checks or {},
-                    ci_none=self._ci_none(repo),
-                )
-                head = str(view.get("head_oid") or "")
-                approvals[e.batch.id], _ = judge_approval(
-                    e.batch.events, e.pr.number, head, view.get("labels"),
-                    self._live_patch_ids(facts, repo, view), waits=view_waits(e.batch.events, view),
-                )  # fmt: skip
-                live[e.batch.id] = LivePr(
-                    number=e.pr.number,
-                    state=str(view.get("state")),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    checks=verdict,
-                    failing=failing,
-                    head_ref=e.pr.head_ref,
-                    trusted=True,  # the queue holds `batch_pr`s only (gh#936)
-                    labels=tuple(str(n) for n in view.get("labels") or ()),
-                    base=str(view.get("base_ref") or ""),
-                    mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
-                    merge_state=str(view.get("merge_state") or ""),
-                    url=e.pr.url,
-                )
-            # Every landed batch, selected or not: adopting a finished close-out is
-            # bookkeeping (gh#990). Only the selection is read further.
-            for b in judgements.batches:
-                if stages[b.id] not in ("merged", "partial") or b.id not in repos:
-                    continue
-                if repos[b.id] in unread:
-                    continue
-                if repos[b.id] in carried:  # nothing read: unknown, so nothing planned
-                    if closeout_event(b) is None:
-                        unverified.add(b.id)
-                    continue
-                mine = b.id in ids
-                event = closeout_of(b, judgements.closeouts)  # a closed collected PR: owed
-                if event is None:
-                    repo = repos[b.id]
-                    pr = batch_pr(b, facts)
-                    merge = (
-                        str(self.client(facts, repo).pr_view(repo, pr.number).get("merge_commit")
-                            or "")
-                        if pr is not None
-                        else ""
-                    )  # fmt: skip
-                    gone = self._archived(repo, merge)
-                    if gone is None:  # plan mode, an unreadable clone (gh#991)
-                        unverified.add(b.id)
-                        continue
-                    if gone:
-                        archived.add(b.id)
-                        continue
-                    hand = self._hand_closeout(facts, repo, b)
-                    if hand is not None and (mine or hand.state == "MERGED"):
-                        adopted[b.id] = hand
-                        continue
-                    if not mine:
-                        continue
-                    when = parse_aware(pr.merged_at if pr else None)
-                    merged_at[b.id] = when or self._first_seen.setdefault(b.id, now)
-                    shipped = self._released(repo, merge)
-                    if shipped is None:
-                        unverified.add(b.id)
-                        continue
-                    if shipped:
-                        released.add(b.id)
-                    if closeout_due(released=b.id in released, merged_at=merged_at[b.id], now=now,
-                                    queued=b.id in queued.get(repo, frozenset())):  # fmt: skip
-                        due.append(b)
-                    continue
-                if event.archived is not None or not mine:
-                    continue  # its archive PR was merged by the driver: finished
-                if collected_name(event.archive or "") is not None:
-                    continue  # a collected close-out: read once per marker (_collected_reads)
-                archives[repos[b.id]] = (
-                    *archives.get(repos[b.id], ()),
-                    *self._archive_prs(facts, repos[b.id], b, event),
-                )
-                if now - event.at >= STALE_CLOSEOUT:  # is its tab still live? (gh#1025)
-                    stale.append(b)
-            self._queue_needs, self._queue_live = {}, live
-            # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
-            qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
-                                  facts.repos)  # fmt: skip
-            queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
-            queue_reads["queue_housekeeping"] = self._housekeeping_reads(
-                facts, judgements, qrepos, {*unread, *carried}
-            )
-            queue_reads.update(operator_reads(self, facts, judgements, qrepos, {*unread, *carried}))
-            gated_in, gated_runs = self._barrier_reads(
-                facts, judgements, qrepos, queue, live, {*unread, *carried}
-            )
-            queue_reads["queue_released"], queue_reads["queue_runs"] = gated_in, gated_runs
-            queue_reads.update(lineage_reads(
-                self, facts, judgements, qrepos, live, queue_reads["bases"], {*unread, *carried},
-                reads=queue_reads,
-            ))  # fmt: skip
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        done_waves = finished_waves(judgements.batches, stages)
-        # A carried repo's issues and claim comments are current (its probes answered
-        # unchanged), so its owed claims are planned like any read repo's (p2-r6).
-        claim_plan = self._claim_plan(facts, judgements, repos, unread, now)
-        export_path, export_refused = self._export_config(facts)
-        export_path = {r: p for r, p in export_path.items() if r not in carried}
-        export_prs, export_orphans = self._export_reads(
-            facts, judgements, repos, done_waves, export_path
-        )
-        open_markers = {c.repo for c in judgements.closeouts if not (c.merged or c.closed)}
-        default_branch = {
-            r: self._default_branch(r)
-            for r in {*export_path, *archives, *(open_markers - unread.keys() - carried)}
-        }
-        closing_sessions = self.yes and not self.keep_sessions
-        sessions = frozenset[str]()
-        self._probes = {}
-        if closing_sessions:
-            finished = [
-                b
-                for b in chosen
-                if b.id in repos and is_finished(b, stages[b.id], archives.get(repos[b.id], ()))
-            ]
-            sessions = self._sessions(facts, finished, repos)
-        existing, probed = frozenset[str](), frozenset[str]()
-        if self.yes:
-            existing, _ = self._existing(facts, due, repos)
-            stale_live, asked = self._existing(facts, stale, repos, soft=True)
-            existing |= stale_live
-            probed = frozenset(b.id for b in stale if closeout_item_id(repos[b.id], b.id) in asked)
-        idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
-        ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
-        reads = self._collected_reads(facts, judgements, repos, due, {*unread, *carried}, now)
-        live_items, asked_items = reads.pop("live"), reads.pop("asked")
-        return Snapshot(
-            closeouts=tuple(judgements.closeouts),
-            closeout_waits=self._closeout_waits(due, repos),
-            **reads,
-            approvals=approvals,
-            cursors=fact_cursors(queue),
-            cursor_details=fact_cursor_details(queue),
-            batches=tuple(judgements.batches),
-            stages=stages,
-            queue=queue,
-            live=live,
-            repos=repos,
-            now=now,
-            max_inflight=self.max_inflight,
-            merged_at=merged_at,
-            released=frozenset(released),
-            archives=archives,
-            existing=existing | live_items,
-            closeout_probed=probed | asked_items,
-            idle=idle,
-            scope_args=tuple(self.scope_args),
-            warned=frozenset(self.warned),
-            close_sessions=closing_sessions,
-            sessions=sessions,
-            selected=frozenset(ids),
-            unfinished_waves=self._unfinished,
-            duplicate_groups=len(candidates(facts, judgements)),
-            dedupe_command=shlex.join(["fr", "triage", "check", *self.scope_args]),
-            archived=frozenset(archived),
-            adopted=adopted,
-            foreign={b.id: found for b in chosen if (found := tuple(foreign_batch_prs(b, facts)))},
-            export_path=export_path,
-            exports=tuple(judgements.exports),
-            export_prs=export_prs,
-            export_orphans=export_orphans,
-            scope_id=scope_id(self.scope),
-            default_branch=default_branch,
-            unverified=frozenset(unverified),
-            finished=done_waves,
-            export_refused=export_refused,
-            awaiting=frozenset(b.id for b in judgements.batches if batch_awaits_live(b, facts)),
-            rejected=rejected_by_batch(judgements.batches, facts),
-            refused={b.id: why for b in chosen if (why := self.adapter.refusal(b)) is not None},
-            ledgers=ledgers,
-            loose_ledgers=self.ports.loose_ledgers(self, facts, judgements, {*unread, *carried}),
-            awaiting_unlabelled=awaiting_unlabelled(facts),
-            ledger_unknown=fact_ledger_unknown(judgements.batches, facts, stages),
-            post_merge_repos=frozenset(
-                r for r in set(qrepos.values()) if facts.config_for(r).post_merge
-            )
-            if self.adapter.kind == "host"
-            else frozenset(),
-            placements=self._placements(qrepos, {*unread, *carried}),
-            **queue_reads,
-            **claim_plan,
-        )
-
-    def _ledgers(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        stages: Mapping[str, str],
-        repos: Mapping[str, str],
-        selected: set[str],
-        unread: set[str],
-    ) -> dict[str, GateLedger]:
-        """The gate ledger of every landed batch (exit-gates R13, R14): the merged PR's
-        labels from facts and, for a selected batch a post-merge gate holds, the rows it
-        gates on the default branch. Rows that cannot be read stay unknown (None)."""
-        ledgers = fact_ledgers(judgements.batches, facts, stages)
-        for batch in judgements.batches:
-            ledger = ledgers.get(batch.id)
-            repo = repos.get(batch.id)
-            if (
-                ledger is None
-                or repo is None
-                or repo in unread
-                or batch.id not in selected
-                or closeout_event(batch) is not None
-                or not held_gates(ledger.labels)
-            ):
-                continue
-            read = self._gated_rows(repo, recorded_branch(batch), batch.id)
-            if read is not None:
-                ledgers[batch.id] = replace(
-                    ledger,
-                    rows=read.rows,
-                    run_gate=read.run_gate,
-                    run_gate_inherited=read.run_gate_inherited,
-                    ops_promoted=read.ops_promoted,
-                )
-        return ledgers
-
-    def _gated_rows(self, repo: str, branch: str, label: str) -> LedgerRead | None:
-        """*branch*'s gated rows at `origin/<default>` (R14); *label* names it in a report."""
-        try:
-            checkout = self._fetched_reader(repo)
-            tip = f"origin/{checkout.default_branch()}"
-            key = (repo, checkout.rev_parse(tip), branch)
-            if key not in self._ledger_rows:
-                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch)
-            return self._ledger_rows[key]
-        except TriageError as exc:
-            self._report_once(
-                f"ledger\0{label}\0{exc}",
-                f"cannot read the rows {label}'s gates hold on {repo}'s default branch "
-                f"({exc}); no fr:awaiting-live label and no gate pass is planned for it",
-            )
-            return None
-
-    def _collected_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: Mapping[str, str],
-        due: Sequence[Batch],
-        skip: set[str],
-        now: datetime,
-    ) -> dict[str, Any]:
-        """R15, §D: the driver's OWN reads of each unfinished collected close-out, by item,
-        for `review_reasons`: its trusted PR on its branch (checks only at the recorded
-        head), the git diff and commits from the default branch to the recorded head, the
-        issues its body closes, the issues its members' narrowing decisions name now, and
-        whether its branch is pushed; a closed marker's PR open again; and, with --yes,
-        which items a runner holds live (a hand marker is asked of no runner) and which
-        were asked. Snapshot keyword arguments, plus `live` and `asked`."""
-        prs: dict[str, LivePr] = {}
-        diff: dict[str, frozenset[str] | None] = {}
-        commits: dict[str, tuple[str, ...] | None] = {}
-        migration: dict[str, frozenset[str] | None] = {}
-        body_closes: dict[str, frozenset[str]] = {}
-        narrowed: dict[str, frozenset[str] | None] = {}
-        pushed: set[str] = set()
-        reopened: dict[str, LivePr] = {}
-        approvals: dict[str, ApprovalVerdict] = {}
-        asked: set[str] = set()
-        probes: dict[str, list[WorkItem]] = {}
-        by_id = {b.id: b for b in judgements.batches}
-
-        def probe(name: str, item: str, repo: str, batch: Batch | None) -> None:
-            group = self.group_of(batch) if batch is not None else None
-            probes.setdefault(name, []).append(self.ports.work_item(
-                id=item, unit="run", workflow=batch_workflow(batch) if batch else "fr-goal",
-                repo=repo, parent=None, inputs=(),
-                payload={"kind": "closeout", **({"group": group} if group else {})},
-                tracking=None,
-            ))  # fmt: skip
-
-        def git_read(m: CollectedCloseout) -> None:
-            try:
-                checkout = self._fetched_reader(m.repo)
-                if m.item and checkout.remote_branch_exists(m.branch):
-                    pushed.add(m.item)
-                if not m.head or not checkout.reach_commit(m.head, m.branch):
-                    diff[m.item] = commits[m.item] = None
-                    return
-                ref = f"origin/{checkout.default_branch()}"
-                diff[m.item] = checkout.changed_status(ref, m.head)
-                since = checkout.commits_since(ref, m.head)
-                commits[m.item] = since
-                if len(since) == 2 and since[0] == m.head:
-                    # R16: the verb's migration commit, the older of the two (newest first)
-                    migration[m.item] = checkout.changed_status(ref, since[1])
-                tip = ref
-                names: set[str] = set()
-                for bid in m.members:
-                    if bid in by_id:
-                        read = closeout_read(checkout, tip, recorded_branch(by_id[bid]), m.repo)
-                        names |= {n.lower() for n in read.narrowed}
-                narrowed[m.item] = frozenset(names)
-            except TriageError:
-                diff.setdefault(m.item, None)
-                commits.setdefault(m.item, None)
-                migration.setdefault(m.item, None)  # no migration commit is read as none
-                narrowed[m.item] = None
-
-        try:
-            for m in judgements.closeouts:
-                if m.repo in skip or m.merged:
-                    continue
-                client, allowed = self.client(facts, m.repo), allowed_authors(m.repo, facts)
-                found = self.ports.live_head_prs(client, m.repo, m.branch, allowed)
-                if m.closed:  # p6b-r10: a closed close-out's PR open again
-                    again = next((p for p in found if p.state == "OPEN"
-                                  and p.number == m.pr), None)  # fmt: skip
-                    if again is not None:
-                        reopened[m.item] = again
-                    continue
-                mine = [p for p in found if p.trusted]
-                pick = next(
-                    (p for state in ("OPEN", "MERGED", "CLOSED") for p in
-                     sorted(mine, key=lambda x: -x.number) if p.state == state), None,
-                )  # fmt: skip
-                git_read(m)
-                if pick is None:
-                    first = next((by_id[b] for b in m.planned if b in by_id), None)
-                    if m.runner != "hand":
-                        probe(m.runner, m.item, m.repo, first)
-                    else:
-                        asked.add(m.item)  # no runner holds a hand run: asked, never live
-                    continue
-                view = client.pr_view(m.repo, pick.number)
-                body_closes[m.item] = frozenset(
-                    collected.closes_from_body(str(view.get("body") or ""))
-                )
-                head = str(view.get("head_oid") or pick.head)
-                pick = replace(pick, head=head)
-                if pick.state == "OPEN":
-                    if pick.number == m.pr:  # gh#1497: settled as a `closeout` queue entry
-                        approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
-                                                                    pick.number, view)  # fmt: skip
-                    key = (m.repo, pick.number)
-                    fact = next((p for p in facts.prs if (p.repo, p.number) == key), None)
-                    # p6b-r2: only results for the head that will merge; none is pending
-                    counts = (
-                        (fact.checks or {}) if fact is not None and fact.head_oid == head else {}
-                    )
-                    # every open head: an approved one merges too (gh#1497)
-                    required = client.pr_required_checks(m.repo, pick.number)
-                    verdict, failing = checks_verdict(
-                        required, counts, ci_none=self._ci_none(m.repo)
-                    )
-                    pick = replace(pick, checks=verdict, failing=failing,
-                                   base=str(view.get("base_ref") or ""),
-                                   mergeable=str(view.get("mergeable") or ""),
-                                   merge_state=str(view.get("merge_state") or ""))  # fmt: skip
-                prs[m.item] = pick
-            if self.yes:
-                for repo in sorted({repos[b.id] for b in due if b.id in repos} - skip):
-                    _, item = collected_candidate(
-                        repo, judgements.batches, repos, judgements.closeouts, now.date()
-                    )
-                    first = next(b for b in due if repos.get(b.id) == repo)
-                    probe(str(self._launch(facts, first, repo).runner), item, repo, first)
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        live: set[str] = set()
-        for name, items in probes.items() if self.yes else ():
-            runner = self._try_runner(name)
-            if runner is None or runner.preflight(items):
-                continue
-            live |= runner.existing_dispatches(items)
-            asked.update(i.id for i in items)
-        return {
-            "collected_prs": prs, "collected_diff": diff, "collected_commits": commits,
-            "collected_migration": migration,
-            "collected_body_closes": body_closes, "collected_narrowed": narrowed,
-            "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
-            "collected_approvals": approvals,
-            "live": frozenset(live), "asked": frozenset(asked),
-        }  # fmt: skip
-
-    def _claim_plan(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        unread: dict[str, str],
-        now: datetime,
-    ) -> dict[str, Any]:
-        """The Snapshot's claim fields (triage-claims §3.F), from facts alone: nothing here
-        reaches the forge, so plan mode shows them too. `plan_sync` decides what is owed
-        (the same reading `claim sync` has); a batch of a repo collect skipped is left
-        out, its issues' comments were not read."""
-        env = self._claims = self.ports.claim_env(self.target, facts)
-        plan = plan_sync(env, judgements.batches, now)
-
-        def blind(op: ClaimOp) -> bool:
-            """A refresh of a member facts cannot see (unviewed, or its repo skipped): a
-            read that writes only when the marker is due, so it is made with --yes and
-            never announced in a plan."""
-            return op.kind == "refresh" and env.issue(op.key) is None
-
-        def owed(kind: str) -> tuple[tuple[str, str], ...]:
-            return tuple(
-                (op.key, op.batch or "") for op in plan.ops
-                if op.kind == kind and _op_repo(env, op, repos) not in unread
-                and (self.yes or not blind(op))
-            )  # fmt: skip
-
-        keys = {k for b in judgements.batches for k in b.ids}
-        return {
-            "me": env.me,
-            "held": dict(held_members(sorted(keys), held_map(facts, env.me))),
-            "claims_owed": owed("claim"),
-            "refresh_owed": owed("refresh"),
-            "releases_owed": owed("release"),
-            "settles_owed": owed("settle"),
-        }
-
-    def _default_branch(self, repo: str) -> str:
-        """*repo*'s default branch, the only base an export PR may have (p4-r15); ""
-        when the clone cannot say, which matches no base."""
-        try:
-            return self._reader(repo).default_branch()
-        except TriageError as exc:
-            self._unreadable(repo, exc)
-            return ""
-
-    def _export_files(self, repo: str, head: str) -> tuple[str, ...]:
-        """The paths *head* changed since it forked from `origin/<default>`, renames
-        split into a delete and an add, never truncated; () when git cannot read it."""
-        if not head:
-            return ()
-        try:
-            checkout = self._fetched_reader(repo)
-            ref = f"origin/{checkout.default_branch()}"
-            return tuple(sorted(checkout.changed_paths(ref, head)))
-        except TriageError:
-            return ()
-
-    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]:
-        """(repo -> export directory `<path>/<scope>`) for a single-repo scope that opts
-        in (R13), and the repos of a group or org scope that opt in, which never export."""
-        opted = {
-            r: f"{c.path}/{self.scope.name}"  # normalised at load (p4-r2)
-            for r in facts.repos
-            if (c := facts.config_for(r).export) is not None
-        }
-        if self.scope.kind == "repo":
-            return opted, frozenset()
-        return {}, frozenset(opted)
-
-    def _export_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        finished: frozenset[str],
-        export_path: dict[str, str],
-    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]:
-        """§I's live reads: the export PR of each repo's newest unmerged export (keyed
-        by its wave), and the repo's orphans: open PRs from the repo itself on any
-        `chore/triage-state-wave-<N>` head that no entry records (p4-r3). A cross-repo
-        PR is never an orphan (p4-r7). Trust is the author check; state and head are
-        fresh from `pr_view` for a recorded PR, from this pass's collect for an orphan.
-
-        `files` are NEVER the forge's: gh names only a rename's new path and stops at
-        100 entries (p4-sec-file-list). They are git's diff of the head the decision is
-        about (the recorded head, or the orphan's) against `origin/<default>`; an
-        unreadable head reads as no files, which the decision refuses. An orphan's
-        content is never read: the export reuses the PR, never its head (p4-r12)."""
-        collected = {pr.number: pr for pr in facts.prs}
-        prs: dict[tuple[str, str], LivePr] = {}
-        orphans: dict[str, tuple[LivePr, ...]] = {}
-        try:
-            for repo in sorted(export_path):
-                allowed = allowed_authors(repo, facts)
-                # a PR whose entry is recorded closed is reusable once reopened (p4-r13)
-                recorded = {e.pr for e in judgements.exports if e.repo == repo and not e.closed}
-                found = tuple(
-                    self._orphan(self.client(facts, repo), repo, pr, allowed)
-                    for pr in facts.prs
-                    if pr.repo == repo
-                    and pr.state == "OPEN"
-                    and export_wave_of(pr.head_ref, scope_id(self.scope)) is not None
-                    and pr.cross_repo is not True  # a fork never stalls the export
-                    and pr.number not in recorded
-                )
-                if found:
-                    orphans[repo] = found
-                target = export_target(
-                    repo, judgements.batches, repos, finished, judgements.exports, found,
-                    scope=scope_id(self.scope),
-                )  # fmt: skip
-                if target is None or target.recorded is None or target.recorded.pr is None:
-                    continue
-                done, number = target.recorded, target.recorded.pr
-                client = self.client(facts, repo)
-                listed = next(
-                    (p for p in self.ports.live_head_prs(
-                        client, repo, export_branch(target.wave, scope_id(self.scope)), allowed
-                    )
-                     if p.number == number),
-                    None,
-                )  # fmt: skip
-                view = client.pr_view(repo, number)
-                pick = replace(
-                    listed or LivePr(number=number, state="", draft=False, head=""),
-                    state=str(view.get("state", "")).upper(),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    base=str(view.get("base_ref") or ""),  # p4-r15
-                    mergeable=str(view.get("mergeable") or ""),  # merge-truth R12
-                    files=self._export_files(repo, done.head or ""),
-                )
-                if pick.state == "OPEN":
-                    pr = collected.get(pick.number)
-                    verdict, failing = checks_verdict(
-                        client.pr_required_checks(repo, pick.number),
-                        (pr.checks if pr is not None else None) or {},
-                        ci_none=self._ci_none(repo),
-                    )
-                    pick = replace(pick, checks=verdict, failing=failing)
-                prs[(repo, target.wave)] = pick
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        return prs, orphans
-
-    @staticmethod
-    def _orphan(client: GhClient, repo: str, pr: PullRequest, allowed: frozenset[str]) -> LivePr:
-        """An unrecorded open export PR, as reuse judges it: open, trusted, and its base
-        read fresh (p4-r15). Nothing else of it is read: nothing of it is kept (p4-r12)."""
-        view = client.pr_view(repo, pr.number)
-        return LivePr(
-            number=pr.number,
-            state=str(view.get("state", "")).upper() or "OPEN",
-            draft=pr.is_draft,
-            head=pr.head_oid,
-            head_ref=pr.head_ref,
-            trusted=distrust(pr.author, pr.cross_repo, allowed) is None,
-            base=str(view.get("base_ref") or ""),
-        )
-
-    def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None:
-        """The close-out PR started by hand for *batch*, merged first, else open: the
-        one on `chore/closeout-<batch branch>`, a head only this batch produces, the
-        attribution the archive step already trusts (gh#912). A closed one is
-        abandoned and attributes nothing. Only a `trusted` PR is adopted (gh#936):
-        batch branch names are predictable, and an adopted open PR is merged by the
-        archive step once green, so a fork's or a foreign author's never is."""
-        client, allowed = self.client(facts, repo), allowed_authors(repo, facts)
-        found = [
-            p
-            for p in self.ports.live_head_prs(client, repo, _closeout_head(batch), allowed)
-            if p.trusted
-        ]
-        for state in ("MERGED", "OPEN"):
-            pick = next((p for p in found if p.state == state), None)
-            if pick is not None:
-                return pick
-        return None
-
-    def _fetched_reader(self, repo: str) -> Checkout:
-        """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a
-        pass makes shares one fetch, however many batches ask."""
-        checkout = self._reader(repo)
-        self._fetch_once(repo, checkout)
-        return checkout
-
-    def _fetch_once(self, repo: str, checkout: Checkout) -> None:
-        """Fetch *checkout* unless this pass already did, recording a failure so every
-        later fetch of the repo in the pass raises the same `GitError` (R19): the one
-        place a pass's fetch is made, whoever asks."""
-        if repo in self._fetch_failed:
-            raise self._fetch_failed[repo]  # R19: one fetch per repo per pass, failed or not
-        if repo not in self._fetched:
-            try:
-                checkout.fetch()
-            except GitError as exc:
-                self._fetch_failed[repo] = exc
-                raise
-            self._fetched.add(repo)
-
-    def _forget_fetches(self) -> None:
-        """A new pass fetches each repo again."""
-        self._fetched = set()
-        self._fetch_failed = {}
-
-    def _patch_id_of(self, facts: Facts, repo: str) -> PatchIdOf:
-        """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
-        fetched once per pass; one per repo per pass, so each head is read once."""
-        if repo not in self._patch_ids:
-            try:
-                checkout = self._fetched_reader(repo)
-            except GitError:
-                self._patch_ids[repo] = _no_patch_id
-            else:
-                self._patch_ids[repo] = self.ports.patch_id_reader(
-                    checkout, self.ports.pr_branches(facts, repo)
-                )
-        return self._patch_ids[repo]
-
-    def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
-        """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:
-        read while the PR is open and before it lands); `judge_approval` reads it only
-        when the PR carries `approved-fr`."""
-        return self._patch_id_of(facts, repo) if view.get("state") == "OPEN" else None
-
-    def _reader(self, repo: str) -> Checkout:
-        """The clone for a read: the checked one with --yes, else leniently opened
-        (plan mode never refuses on a clone it does not write)."""
-        return self.checkout(repo) if self.yes else self.ports.make_checkout(self.path_of(repo))
-
-    def _ci_none(self, repo: str) -> bool:
-        """Whether `origin/<default>` declares `ci none` (R4), read from the default
-        branch the way `_fresh_config` reads `.fr/triage.yaml` — never from the
-        clone's working tree, which may be on any branch (review rg-5). Cached for
-        the pass; an unreadable declaration is not `none`."""
-        if repo not in self._ci:
-            try:
-                checkout = self._fetched_reader(repo)
-                self._ci[repo] = self.ports.ci_none_at(checkout)
-            except TriageError as exc:
-                self._ci[repo] = False  # an unreadable declaration is not `none`
-                self._unreadable(repo, exc)
-        return self._ci[repo]
-
-    def _unreadable(self, repo: str, exc: TriageError) -> None:
-        """Record, in plan mode, that *repo*'s clone could not be read: the pass reports
-        it once instead of presenting a guess as the plan (gh#991). With --yes a read
-        that fails is fatal to the pass already."""
-        if not self.yes:
-            self._clone_unread.setdefault(repo, str(exc))
-
-    def _archived(self, repo: str, merge_commit: str) -> bool | None:
-        """Whether the batch merged by *merge_commit* was closed out already: the run
-        artifacts it added are all gone from `origin/<default>` (`is_archived`), as
-        `fr archive` leaves them, whether a driver or a hand ran the close-out. None in
-        plan mode when the clone cannot be read: unknown, never "not archived" (gh#991)."""
-        try:
-            checkout = self._fetched_reader(repo)
-            tip = f"origin/{checkout.default_branch()}"
-            return is_archived(
-                checkout.added_paths(merge_commit), lambda p: checkout.exists_at(tip, p)
-            )
-        except TriageError as exc:
-            if self.yes:  # a fetch on a degraded forge: read again next pass (gh#921)
-                raise ForgeReadError(str(exc), code=2) from exc
-            self._unreadable(repo, exc)
-            return None
-
-    def _released(self, repo: str, merge_commit: str) -> bool | None:
-        try:
-            checkout = self._fetched_reader(repo)
-            return checkout.released_after(merge_commit)
-        except TriageError as exc:
-            if self.yes:  # as `_archived` (gh#921)
-                raise ForgeReadError(str(exc), code=2) from exc
-            self._unreadable(repo, exc)
-            return None
-
-    def _archive_prs(
-        self, facts: Facts, repo: str, batch: Batch, event: CloseoutEvent
-    ) -> list[LivePr]:
-        """Archive PR candidates: the open `chore/*` PRs collect read (with files and
-        checks), unlinked or linked to an issue (merge-truth R7), plus any PR on the
-        close-out's own heads, merged ones included. A head-found open PR the facts do
-        not hold has its checks read live, never assumed pending (R7). An open one this
-        batch owns, the only kind the archive step merges, is judged between two fresh
-        reads of its head (`_pinned`)."""
-        client = self.client(facts, repo)
-        allowed = allowed_authors(repo, facts)
-        ci_none = self._ci_none(repo)
-        out: dict[int, LivePr] = {}
-        counts: dict[int, Mapping[str, int]] = {}  # the collected checks, at the facts' head
-        linked = [p for issue in facts.issues for p in issue.prs]
-        for pr in (*facts.prs, *linked):
-            if (
-                pr.repo != repo
-                or pr.state != "OPEN"
-                or not pr.head_ref.startswith(ARCHIVE_PREFIXES)
-                or pr.number in out
-            ):
-                continue
-            counts[pr.number] = pr.checks or {}
-            out[pr.number] = LivePr(
-                number=pr.number, state="OPEN", draft=pr.is_draft, head=pr.head_oid,
-                checks="pending", head_ref=pr.head_ref, files=tuple(pr.files),
-                trusted=distrust(pr.author, pr.cross_repo, allowed) is None,
-            )  # fmt: skip
-        heads = {_closeout_head(batch)}
-        heads |= {event.archive} if event.archive else set()
-        for head in sorted(heads):
-            for found in self.ports.live_head_prs(client, repo, head, allowed):
-                if found.state != "OPEN" or found.number not in out:
-                    out[found.number] = found
-        judged: list[LivePr] = []
-        for p in out.values():
-            if p.state != "OPEN":
-                judged.append(p)
-            elif attributed(p, batch, event):
-                judged.append(_pinned(client, repo, p, counts.get(p.number), ci_none=ci_none))
-            else:  # never merged by this step: its verdict is only reported
-                verdict, failing = _judge(client, repo, p, counts.get(p.number), ci_none)
-                judged.append(replace(p, checks=verdict, failing=failing))
-        return judged
-
-    def _existing(
-        self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
-    ) -> tuple[frozenset[str], frozenset[str]]:
-        """The close-out items the runners already hold live, so a kill between the
-        dispatch and its event never starts a second session (§B step 2), and the
-        items actually asked about. Only the close-outs that are due are probed
-        (review rg-10): a runner that cannot start one now must not stop a merge or a
-        dispatch. A runner's preflight refusal is reported once and exits 2.
-
-        *soft*: the stale-close-out probe (gh#1025), a report only. A runner that cannot
-        load or refuses is skipped, and its items are left unasked, so none is called
-        stale on a read that never happened."""
-        found: set[str] = set()
-        by_runner: dict[str, list[WorkItem]] = {}
-        for b in closing:
-            launch = self._launch(facts, b, repos[b.id])
-            if not self.adapter.carries(str(launch.runner)):
-                continue  # left to the driver that carries it, never loaded here (p4-o2)
-            probe = self.ports.work_item(
-                id=closeout_item_id(repos[b.id], b.id),
-                unit="run",
-                workflow=batch_workflow(b),
-                repo=repos[b.id],
-                parent=None,
-                inputs=(),
-                # The group the close-out itself carries: a runner's preflight reads it
-                # (herdr needs no workspace of its own for a grouped item, review p1-r1).
-                payload={
-                    "kind": "closeout",
-                    "harness": launch.harness,
-                    "model": launch.model,
-                    "group": self.group_of(b),
-                },
-                tracking=None,
-            )
-            by_runner.setdefault(str(launch.runner), []).append(probe)
-        asked: set[str] = set()
-        for name, probes in by_runner.items():
-            if soft:
-                loaded = self._try_runner(name)
-                if loaded is None or loaded.preflight(probes):
-                    continue
-                runner = loaded
-            else:
-                runner = self.runner(name)
-                refusal = runner.preflight(probes)
-                if refusal:
-                    raise DriverRefusal(
-                        f"runner-refused:{name}", f"runner `{name}` refused: {refusal}"
-                    )
-            found |= runner.existing_dispatches(probes)
-            asked.update(p.id for p in probes)
-        return frozenset(found), frozenset(asked)
-
-    def _closeout_approval(
-        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
-    ) -> ApprovalVerdict:
-        """gh#1497: a collected close-out PR's `approved-fr`, settled on the queue's own events
-        as a `closeout` entry's, as `_housekeeping_reads` settles a housekeeping PR's (R32,
-        R12): recorded at its head and patch-id, voided (label off) by a push that changes its
-        diff. Nothing is written without --yes, so a first label is then only `First`."""
-        scope = scope_id(self.scope)
-        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope
-                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
-
-        def record(event: QueueApprovalEvent) -> None:
-            checkout = self._fetched_reader(repo)
-            base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-            self.ports.queue_writer(self.target, repo, scope)(event, base=base)
-            events.append(event)
-
-        verdict, _ = settle_entry_approval(
-            self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
-            events, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-            patch_id_of=self._patch_id_of(facts, repo),
-        )  # fmt: skip
-        return verdict
-
-    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]:
-        """gh#1569: per repo with a close-out due, the first stale artifact on its fetched
-        `origin/<default>` (the tree the verb archives in, read in a scratch worktree) that
-        the close-out's own migration (R16, `collected.owned_stale` over what the batches'
-        archives move) does not move: only it makes `fr archive` refuse, so only such a repo
-        waits. Anything unreadable never waits: the verb's own refusal is then the evidence."""
-        out: dict[str, str] = {}
-        by_repo: dict[str, list[Batch]] = {}
-        for b in due:
-            if b.id in repos:
-                by_repo.setdefault(repos[b.id], []).append(b)
-        for repo, batches in sorted(by_repo.items()):
-            where = self.target / "closeout-wait" / repo.replace("/", "--")
-            try:
-                checkout = self._fetched_reader(repo)
-                ref = f"origin/{checkout.default_branch()}"
-                if where.exists():  # a crashed pass's leftover would turn the wait off
-                    checkout.remove_worktree(where)
-                tree = checkout.add_worktree(where, ref)
-                try:
-                    stale = tree.stale_artifacts()
-                    moves = [tree.archive_moves(recorded_branch(b), ref) for b in batches]
-                finally:
-                    checkout.remove_worktree(where)
-            except Exception:  # noqa: BLE001 - unknown is no wait
-                continue
-            if rest := collected.unowned_stale(stale, moves):  # None: unknown, the verb decides
-                out[repo] = rest[0]
-        return out
-
-    def _sessions(
-        self, facts: Facts, finished: list[Batch], repos: dict[str, str]
-    ) -> frozenset[str]:
-        """The sessions of finished batches that a closing runner holds live: each
-        item against the runner its own event recorded (the batch's last dispatch,
-        the close-out's own; a `hand` close-out has no session). One preflight and
-        one `existing_dispatches` per runner; a runner that cannot load, cannot close,
-        or refuses is skipped, never an exit (R10)."""
-        if not finished:
-            return frozenset()
-
-        by_runner: dict[str, list[WorkItem]] = {}
-        for b in finished:
-            repo = repos[b.id]
-            dispatch, closeout = last_dispatch(b), closeout_event(b)
-            wanted = [(False, dispatch.runner if dispatch else None)]
-            if closeout is not None and closeout.runner != "hand":
-                wanted.append((True, closeout.runner))
-            for is_closeout, name in wanted:
-                if not name:
-                    continue
-                probe = self.ports.probe_item(
-                    repo, b, closeout=is_closeout, prefix=self.workspace_prefix
-                )
-                by_runner.setdefault(str(name), []).append(probe)
-        for name, probes in by_runner.items():
-            runner = self._try_runner(name)
-            if runner is None or not self.ports.session_supports(runner, "closer"):
-                continue
-            try:
-                refusal = runner.preflight(probes)
-                held = set() if refusal else runner.existing_dispatches(probes)
-            except Exception as exc:  # noqa: BLE001 - closing is best effort
-                refusal = str(exc) or type(exc).__name__
-                held = set()
-            if refusal:
-                self._report_once(f"closing\0{name}\0{refusal}",
-                                  f"runner `{name}` cannot close sessions: {refusal}")  # fmt: skip
-                continue
-            for probe in probes:
-                if probe.id in held:
-                    self._probes[probe.id] = (runner, probe)
-        return frozenset(self._probes)
-
-    def _idle(
-        self,
-        facts: Facts,
-        chosen: list[Batch],
-        repos: dict[str, str],
-        stages: dict[str, BatchStage],
-        archives: dict[str, tuple[LivePr, ...]],
-        now: datetime,
-    ) -> tuple[IdleSession, ...]:
-        """The sessions the runner reports idle with nothing to show for it (R7).
-
-        Only candidates are probed: a batch whose last dispatch is older than the repo's
-        `idle_session_minutes` and that has no PR, and a recorded, unfinished close-out
-        older than that. One `session_statuses` per runner, and soft: a runner that cannot
-        load, refuses or raises is skipped, so no session reads idle from a read that never
-        happened. The verdict itself is `idle_session`, the one definition the board reads."""
-        candidates: list[tuple[Batch, bool, str]] = []  # (batch, is_closeout, runner name)
-        for b in chosen:
-            repo, stage = repos.get(b.id), stages.get(b.id)
-            if repo is None or stage is None:
-                continue
-            threshold = facts.config_for(repo).idle_session_minutes
-            dispatch, event = last_dispatch(b), closeout_event(b)
-            for is_closeout, owner in ((False, dispatch), (True, event)):
-                if owner is None or (is_closeout and owner.runner == "hand"):
-                    continue
-                # A candidate is a session `idle_session` would report were it idle: the
-                # rule alone decides what is owed work, so no second test lives here.
-                if idle_session(
-                    b, repo=repo, closeout=is_closeout, status="idle", stage=stage,
-                    archives=archives.get(repo, ()), now=now, threshold=threshold,
-                ) is not None:  # fmt: skip
-                    candidates.append((b, is_closeout, str(owner.runner)))
-        by_runner: dict[str, list[tuple[Batch, bool, WorkItem]]] = {}
-        for b, is_closeout, name in candidates:
-            probe = self.ports.probe_item(
-                repos[b.id], b, closeout=is_closeout, prefix=self.workspace_prefix
-            )
-            by_runner.setdefault(name, []).append((b, is_closeout, probe))
-        found: list[IdleSession] = []
-        for name, entries in by_runner.items():
-            runner = self._try_runner(name, "idle sessions are not reported")
-            if runner is None or not self.ports.session_supports(runner, "inspector"):
-                continue
-            probes = [probe for _, _, probe in entries]
-            try:
-                refusal = runner.preflight(probes)
-                statuses = {} if refusal else runner.session_statuses(probes)
-            except Exception as exc:  # noqa: BLE001 - reporting is best effort
-                refusal, statuses = str(exc) or type(exc).__name__, {}
-            if refusal:
-                self._report_once(
-                    f"idle-probe\0{name}\0{refusal}",
-                    f"runner `{name}` cannot report session status: {refusal}",
-                )
-                continue
-            for b, is_closeout, probe in entries:
-                repo = repos[b.id]
-                idle = idle_session(
-                    b, repo=repo, closeout=is_closeout, status=statuses.get(probe.id),
-                    stage=stages[b.id], archives=archives.get(repo, ()), now=now,
-                    threshold=facts.config_for(repo).idle_session_minutes,
-                )  # fmt: skip
-                if idle is not None:
-                    found.append(idle)
-        return tuple(found)
-
-    def _report_once(self, key: str, message: str) -> bool:
-        """Print *message* the first time *key* is seen; whether it was printed."""
-        if key in self.warned:
-            return False
-        self.warned.add(key)
-        self.ports.err_console(f"[yellow]warning:[/yellow] {escape(message)}", soft_wrap=True)
-        return True
-
-    def _close_sessions(self, action: Action) -> str:
-        """Close *action*'s sessions. Never a failure: a busy or raised close is
-        reported once per batch and cause, and the pass goes on (R10). Returns the
-        outcome line, or "" for a cause already reported."""
-        closed: list[str] = []
-        busy: list[str] = []
-        failed: list[tuple[str, Exception]] = []
-        for item_id in action.items:
-            runner, probe = self._probes[item_id]
-            try:
-                outcome = str(runner.close(probe))  # type: ignore[attr-defined]
-            except Exception as exc:  # noqa: BLE001 - closing is best effort
-                failed.append((item_id, exc))
-                continue
-            (busy if outcome == "busy" else closed).append(item_id)
-        # A cause is the item and what kept it open (an exception by its type, never
-        # its message), so a sibling closing, or a timeout's figure, is not a new
-        # cause (review p2-r2). The bitwise `|` keeps every cause recorded.
-        fresh = False
-        for item_id in busy:
-            fresh |= self._report_cause(action.batch, f"{item_id}\0busy")
-        for item_id, error in failed:
-            fresh |= self._report_cause(action.batch, f"{item_id}\0{type(error).__name__}")
-        done = f"closed {', '.join(closed)}" if closed else ""
-        if (busy or failed) and not fresh:
-            return done  # every cause reported already: only what closed is news
-        parts = [done] if done else []
-        if busy:
-            parts.append(f"busy, retried next pass: {', '.join(busy)}")
-        if failed:
-            parts.append(f"failed to close {'; '.join(f'{i}: {e}' for i, e in failed)}")
-        return "; ".join(parts)
-
-    def _report_cause(self, batch: str, cause: str) -> bool:
-        key = f"close\0{batch}\0{cause}"
-        if key in self.warned:
-            return False
-        self.warned.add(key)
-        return True
-
-    def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch:
-        try:
-            if self.adapter.refusal(batch) is None:  # the driver's runner (R10)
-                batch = _with_runner(batch, self.adapter.runner_for(batch))
-            return resolve_launch(  # the clone's models.yaml, as dispatch_batch reads it (rg-8)
-                batch, facts.config_for(repo), orchestrator=_orchestrator(self.checkout(repo).path)
-            ).launch
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
-
     # ------------------------------------------------------------------- execute
 
     def observation_owed(self) -> bool:
@@ -5588,7 +4060,7 @@ class _Driver(ExportMixin):
         the `(repo, PR)` whose label it removed.
         Read-only passes never settle: the walk then reads a first label as approved."""
         repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
-        chosen = {b.id for b in _chosen(judgements.batches, self.named)}
+        chosen = {b.id for b in _chosen(self.ports, judgements.batches, self.named)}
         # A carried repo (quota-pacing R10) was not read this pass: its labels are read
         # live when its probes next change or at the full pass, never on carried facts.
         unread = {s.repo for s in facts.skipped} | carried
@@ -7733,14 +6205,6 @@ planned again next pass, never fatal to the pass."""
 _LIVE_READ_ACTIONS = frozenset({"closeout", "archive-conflict", "adopt", "settle", "post-merge"})
 
 
-def _op_repo(env: ClaimEnv, op: ClaimOp, repos: Mapping[str, str]) -> str | None:
-    """The repo *op* writes in: a settle's is its key's (it may hold no batch), any other
-    op's is its batch's."""
-    if op.kind == "settle":
-        return env.owner_repo(op.key)
-    return repos.get(op.batch or "")
-
-
 def read_repo(action: Action, repos: Mapping[str, str], env: ClaimEnv | None) -> str | None:
     """The repo a live-read *action* reads, to hold it back when that repo was carried: its
     batch's, or for a settle (which may name no batch) its key's."""
@@ -7962,6 +6426,7 @@ def command_ports() -> DriverPorts:
         emit=_late("_emit"),
         log=_late("_log"),
         err_console=_late("err_console", "print"),
+        fail=_late("_fail"),
         capture_console=_late("console", "capture"),
     )
 
@@ -7989,7 +6454,7 @@ def build_driver(
         known = load_judgements(path).batches if path.exists() else []
     except TriageError as exc:
         _fail(str(exc))
-    chosen = _chosen(known, batch_ids) if known else []
+    chosen = _chosen(command_ports(), known, batch_ids) if known else []
     facts_path = target / "facts.json"
     try:
         facts = _previous_facts(facts_path, scope)  # unusable facts count as absent

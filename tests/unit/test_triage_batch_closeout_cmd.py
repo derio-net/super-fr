@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
+from fr.triage import wave_driver_snapshot
 from fr.triage.ledger import CloseoutRead
 from fr.triage.model import load_judgements
 from typer.testing import CliRunner
@@ -223,6 +224,7 @@ def test_p6_r4_an_unreadable_batch_is_held_with_its_reason_and_the_rest_close_ou
         return CloseoutRead("r1")
 
     monkeypatch.setattr(triage_batch_cmd, "closeout_read", _read)
+    monkeypatch.setattr(wave_driver_snapshot, "closeout_read", _read)  # R9
     _landed(world, tmp_path, "b1", "b2")
 
     code, out = _closeout(tmp_path, "--yes")
@@ -339,6 +341,7 @@ def test_p6b_r9_a_transient_git_failure_never_becomes_a_durable_hold(
         return CloseoutRead("r1")
 
     monkeypatch.setattr(triage_batch_cmd, "closeout_read", _read)
+    monkeypatch.setattr(wave_driver_snapshot, "closeout_read", _read)  # R9
     _landed(world, tmp_path, "b1", "b2")
 
     code, out = _closeout(tmp_path, "--yes")

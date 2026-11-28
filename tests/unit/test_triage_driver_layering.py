@@ -108,9 +108,22 @@ def test_no_driver_module_grows_past_its_cap() -> None:
     assert long == {}
 
 
-def test_the_export_mixin_lives_in_the_triage_package_and_the_driver_uses_it() -> None:
-    from fr.commands.triage_batch_cmd import _Driver
-    from fr.triage.wave_driver_export import ExportMixin
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        ("export", "ExportMixin"),
+        ("reach", "ReachMixin"),
+        ("snapshot", "SnapshotMixin"),
+        ("reads", "ReadsMixin"),
+    ],
+)
+def test_each_mixin_lives_in_the_triage_package_and_the_driver_uses_it(
+    module: str, name: str
+) -> None:
+    import importlib
 
-    assert issubclass(_Driver, ExportMixin)
-    assert (TRIAGE_DIR / "wave_driver_export.py") in checked_modules()
+    from fr.commands.triage_batch_cmd import _Driver
+
+    mixin = getattr(importlib.import_module(f"fr.triage.wave_driver_{module}"), name)
+    assert issubclass(_Driver, mixin)
+    assert (TRIAGE_DIR / f"wave_driver_{module}.py") in checked_modules()

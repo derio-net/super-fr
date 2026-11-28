@@ -717,26 +717,32 @@ def test_the_freshness_check_reads_fr_config_and_leaves_out_what_collect_dropped
 ) -> None:
     """Under quiet the collected config came from fr-config, so it is compared with
     fr-config's; collect dropped the guarded keys (unprotected), so they are no change."""
-    from fr.commands.triage_batch_cmd import _config_fresh
+    from fr.commands.triage_batch_cmd import command_ports
     from fr.triage.gitseam import Checkout
     from fr.triage.model import TriageConfig
+    from fr.triage.wave_driver_reach import _config_fresh
 
     text = "post_merge: [./deploy]\nstale_dispatch_days: 9\n"
     root = _quiet_with_config(tmp_path, {".fr/triage.yaml": text})
     dropped = TriageConfig(stale_dispatch_days=9)
-    assert _config_fresh(Checkout(root), _facts(dropped), "o/r") == "origin/main"
+    assert _config_fresh(command_ports(), Checkout(root), _facts(dropped), "o/r") == "origin/main"
 
 
 def test_the_freshness_check_still_sees_a_change_under_quiet(tmp_path: Path) -> None:
-    from fr.commands.triage_batch_cmd import _config_fresh
+    from fr.commands.triage_batch_cmd import command_ports
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import Checkout
     from fr.triage.model import TriageConfig
+    from fr.triage.wave_driver_reach import _config_fresh
 
     root = _quiet_with_config(tmp_path, {".fr/triage.yaml": "post_merge: [./deploy]\n"})
     with pytest.raises(TriageError, match="re-collect"):  # collected with a different command
-        _config_fresh(Checkout(root), _facts(TriageConfig(post_merge=["./other"])), "o/r")
+        _config_fresh(
+            command_ports(), Checkout(root), _facts(TriageConfig(post_merge=["./other"])), "o/r"
+        )
     with pytest.raises(TriageError, match="re-collect"):  # a non-guarded key moved
-        _config_fresh(Checkout(root), _facts(TriageConfig(stale_dispatch_days=1)), "o/r")
+        _config_fresh(
+            command_ports(), Checkout(root), _facts(TriageConfig(stale_dispatch_days=1)), "o/r"
+        )
     full = TriageConfig(post_merge=["./deploy"])
-    assert _config_fresh(Checkout(root), _facts(full), "o/r") == "origin/main"
+    assert _config_fresh(command_ports(), Checkout(root), _facts(full), "o/r") == "origin/main"

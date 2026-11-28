@@ -44,7 +44,7 @@ GUARDED_FUNCTIONS = frozenset(
         "_say",
     }
 )
-GUARDED_CLASSES = frozenset({"_Driver", "ExportMixin"})
+GUARDED_CLASSES = frozenset({"_Driver", "ExportMixin", "ReachMixin", "SnapshotMixin", "ReadsMixin"})
 
 
 def _is_exit(node: ast.expr | None) -> bool:

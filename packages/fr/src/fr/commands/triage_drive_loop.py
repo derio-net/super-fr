@@ -48,9 +48,10 @@ from fr.triage.errors import TriageError
 from fr.triage.model import Scope
 from fr.triage.quota import Pace
 from fr.triage.scope_config import load_durable
+from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
-    from fr.commands.triage_batch_cmd import LeaseTerms, _Driver
+    from fr.commands.triage_batch_cmd import _Driver
     from fr.triage.pacing import Pacer
 
 
@@ -181,7 +182,7 @@ def wait_out(driver: _Driver, pace: Pace) -> None:
             try:
                 driver.take_lease()
                 continue
-            except batch.ForgeReadError as exc:  # unreadable visibility: try again a minute on
+            except ForgeReadError as exc:  # unreadable visibility: try again a minute on
                 _report_read_failure(driver, str(exc), f"renewal retried every {RENEW_RETRY_S}s")
                 room = RENEW_RETRY_S
         chunk = left if room is None else min(left, room)
@@ -194,7 +195,6 @@ def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms | Non
     with no state repo has only this host's `drive.lock`. One with a state repo whose state
     sits in no clone cannot sync the ref, so it refuses (exit 2) naming --workspace rather
     than drive unleased beside a cloud driver (cloud-triage §E, p4-r3)."""
-    from fr.commands import triage_batch_cmd as batch
     from fr.commands.triage_cmd import state_clone
     from fr.triage.lease import DEFAULT_ROUTINE_MIN, driver_identity, lease_duration
     from fr.triage.scope_config import host_id
@@ -212,7 +212,7 @@ def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms | Non
         identity = driver_identity("host", host_id())
     except TriageError as exc:
         _fail(str(exc))
-    return batch.LeaseTerms(identity, lease_duration(interval_s / 60, DEFAULT_ROUTINE_MIN))
+    return LeaseTerms(identity, lease_duration(interval_s / 60, DEFAULT_ROUTINE_MIN))
 
 
 @contextmanager
@@ -299,7 +299,7 @@ def _loop(driver: _Driver, *, once: bool, interval: int, pacer: Pacer | None) ->
                     paced.stretch(pace.until)
             try:
                 acted, summary, blocked = batch.one_pass(driver)
-            except batch.ForgeReadError as exc:
+            except ForgeReadError as exc:
                 if paced is not None and paced.limited(str(exc)):  # loop mode, with --yes
                     pace = paced.rate_limited()  # a rate limit keeps its own budget wait (R3)
                     _say(paced.line(pace))

@@ -23,7 +23,7 @@ from fr.cli import app
 from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
 from fr.gh import GhError
 from fr.ghclient import BaseRules
-from fr.triage import drive_lock
+from fr.triage import drive_lock, wave_driver_reach
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.claims import claims_from_comments, to_issue_claim
 from fr.triage.collect import CollectStats
@@ -2986,6 +2986,7 @@ def test_a_moved_config_holds_the_pass_without_promising_a_retry(
         raise TriageError("the triage config moved under the pass")
 
     monkeypatch.setattr(triage_batch_cmd, "_config_fresh", _moved)
+    monkeypatch.setattr(wave_driver_reach, "_config_fresh", _moved)  # the moved merge_ctx reads it
     driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
@@ -5960,8 +5961,8 @@ def test_an_export_pr_merged_or_closed_by_hand_clears_its_conflict_stop(
 def test_viewed_takes_head_and_mergeable_from_the_same_fresh_read() -> None:
     """p2-r6: a fresh `pr_view`'s `mergeable` describes its own head; pairing it with
     the facts' older head would pin a merge to a head the verdict never saw."""
-    from fr.commands.triage_batch_cmd import _viewed
     from fr.triage.batch_drive import LivePr
+    from fr.triage.wave_driver_reads import _viewed
 
     old = LivePr(number=201, state="OPEN", draft=False, head="sha-old", checks="green")
     view = {"head_oid": "sha-new", "mergeable": "MERGEABLE", "base_ref": "main"}
