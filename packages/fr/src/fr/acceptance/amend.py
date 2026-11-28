@@ -326,7 +326,9 @@ def branch_refusals(repo_root: Path, *, fetch: bool = True) -> BranchCheck:
         # failed fetch does; a laptop is warned. A repo with no remote has nothing
         # merged to judge against, and keeps no refusal.
         line = (
-            "the repo has a remote but no default ref (no `<remote>/HEAD`, no "
+            "the repo has a remote but no default ref (no `<remote>/HEAD`, no default "
+            "branch the CI names (`CI_DEFAULT_BRANCH`, the event's "
+            "`repository.default_branch`), no "
             "`<remote>/{main,master,trunk,develop}`), so merged rows and stale bases "
             "cannot be judged: fetch the default branch (`git fetch <remote> <branch>`, "
             "`git remote set-head <remote> --auto`), or check out with `fetch-depth: 0` in CI"

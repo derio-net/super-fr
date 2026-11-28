@@ -347,6 +347,7 @@ def test_a_remote_with_no_default_ref_in_ci_is_a_refusal_never_a_pass(
     found = branch_refusals(root)
 
     assert any("no default ref" in e and "fetch-depth: 0" in e for e in found.errors), found
+    assert any("CI_DEFAULT_BRANCH" in e for e in found.errors), found
     assert any("no default ref" in e for e in branch_refusals(root, fetch=False).errors)
 
 
