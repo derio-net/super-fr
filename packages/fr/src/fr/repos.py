@@ -24,6 +24,7 @@ from pathlib import Path
 
 import yaml
 
+
 def default_manifest() -> Path:
     """The repos manifest's home, read from `$HOME` when asked, never at import (#1701)."""
     return Path.home() / ".config" / "fr" / "repos.yaml"

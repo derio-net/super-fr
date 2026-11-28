@@ -90,7 +90,8 @@ def in_space(path: str) -> bool:
 FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>(){{}},:]|$)")
 """A `.fr` path segment in a string already folded by `_fold` (lower case, no quotes or
 backslashes): `.fr` ending in `/`, whitespace, a shell operator, `:`, `,`, `{`, `}` or the end,
-after the start or a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`, `--opt=.fr/x` and `<.fr/x`
+after the start or a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`,
+`--opt=.fr/x` and `<.fr/x`
 match; `my.fr/x` and `.fr-isolation` do not. The one pattern the walk argv guard and the
 `kind: cli` step guard share (spec 2026-11-28-s1-followups R11, R12)."""
 
@@ -136,7 +137,8 @@ def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
         return None
     excerpt = segment_excerpt(command) or f"{SPACE_DIR}/"
     return (
-        f"{step_id}: the command holds `{excerpt}` (a `{SPACE_DIR}/` path), and a shell command cannot be "
+        f"{step_id}: the command holds `{excerpt}` (a `{SPACE_DIR}/` path), and a shell "
+        "command cannot be "
         "pointed at the reviewed tip of the configuration branch, so fr will not run it "
         "under quiet or stealth; call a program that fr runs from the tip (a walk argv "
         "element) or move the file out of the configuration space"
