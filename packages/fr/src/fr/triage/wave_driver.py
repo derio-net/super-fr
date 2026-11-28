@@ -135,7 +135,7 @@ class WaveDriver(
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._export_refusals = 0  # per pass: owed exports refused before any write
-        self._after_lines: list[str] = []  # output lines owed after the current action's
+        self._after_lines = []  # output lines owed after the current action's
         self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)
         # per pass: repo -> why collect skipped it, and the unfinished batches of those
         # repos, left out of the pass because their PRs and config were not read (gh#921)

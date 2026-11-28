@@ -23,6 +23,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, overload
 
 if TYPE_CHECKING:
@@ -166,7 +167,9 @@ class DriverState(Protocol):
 
     # A field a mixin assigns carries a default here: with an explicit protocol base, mypy
     # would otherwise infer its type from the mixin's first assignment (#1520 step 4). The
-    # driver's __init__ sets every one, so the defaults are never read.
+    # driver's __init__ sets every one, so the defaults are never read. A default is
+    # immutable (a tuple, a read-only mapping), so a driver built without __init__ shares no
+    # mutable state between instances.
     _single_pass_warned: bool
     leased: bool
     board_failures: set[str]
@@ -187,12 +190,12 @@ class DriverState(Protocol):
     _queue_admitted: dict[str, Admitted]
     last_queues: list[QueuePlan]
     last_pass: Pass | None = None
-    _queue_live: Mapping[str, LivePr] = {}
+    _queue_live: Mapping[str, LivePr] = MappingProxyType({})
     _comment_books: dict[str, CommentBook]
     _queue_needs: dict[str, list[str]]
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
-    _after_lines: list[str] = []
+    _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
     restart_to: str | None = None
