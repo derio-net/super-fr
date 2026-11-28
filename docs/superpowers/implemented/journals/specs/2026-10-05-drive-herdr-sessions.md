@@ -163,3 +163,10 @@ R1 reworded: created when no workspace carries the label, reused while one does,
 Step: Inside herdr, drive two small batches in different waves (`--yes`, default prefix): each opens in `drive-wave-<n>`, created on first dispatch; the close-out of each opens beside its batch.
 
 Evidence: Walk drive-herdr-sessions-live (2026-11-28T12:36Z, recorded by #1784): each wave got its own drive-wave-<n> herdr workspace (waves 22, 24, 25, 26), and its tabs are exactly that wave's batches and close-outs (herdr workspace and tab lists, read-only).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:42+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: After each archive PR merges, the batch's and close-out's tabs close on the next pass, and the emptied wave workspace closes; a tab still working is left, and closed by a later pass or a later drive.
+
+Evidence: Walk drive-herdr-sessions-live (2026-11-28T12:36Z): waves 22-25 finished and their workspaces are gone, and no finished wave's tab remains open. Operator attestation 2026-11-28 (asked in this session) for the still-working-tab case: such a tab is left, then closed by a later pass.
