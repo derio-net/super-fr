@@ -81,9 +81,14 @@ rows:
     - spec:2026-11-28-s1-followups#R11
     - spec:2026-11-28-s1-followups#R12
     - spec:2026-11-28-s1-followups#R13
-    levels: {}
-    status: not-implemented
-    notes: scenario tests/scenarios/s1-followups.sh is built in plan phase 4
+    levels:
+      unit:
+      - super-fr:tests/unit/test_config_argv_guard.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_s1_followups
+    status: ci
+    notes: unit tests and the candidate scenario (walk runs the .fr/ scenario helper
+      from the exported tip under enforced rules; a cli step naming .fr/ is refused)
     verify: candidate
     scenario: tests/scenarios/s1-followups.sh
   - id: repos-manifest-home-at-call
