@@ -3,7 +3,7 @@ run: 2026-11-29-feat-batch-gitea-ci
 workflow: fr-goal@1
 branch: feat/batch-gitea-ci
 started: '2026-11-28T23:03:09+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,12 @@ steps:
           returned: '2026-11-28T23:40:08+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-11-28T23:40:13+00:00'
+    exit: 0
+    stdout: "[warn] acceptance row `gitea-ci-walk` is gated `tester`, but no `tester`\
+      \ Test \nPlan step names it with `(rows: gitea-ci-walk)`: add the pointer to\
+      \ the step \nthat walks it, so recording that step walks the row\n"
   implement:
     state: pending
     members:
