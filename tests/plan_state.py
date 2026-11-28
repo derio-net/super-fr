@@ -16,10 +16,10 @@ from fr.record import apply as engine
 from fr.record.model import CompleteItem, StepRecord, TickItem
 
 
-def _apply(plan_dir: Path, record: StepRecord, verb: str) -> None:
+def _apply(plan_dir: Path, record: StepRecord, verb: str) -> engine.ApplyOutcome:
     resolved = plan_dir.resolve()
     repo_root = parse(resolved).repo_root or resolved
-    engine.apply_record(
+    return engine.apply_record(
         repo_root,
         None,
         record,
@@ -35,11 +35,11 @@ def tick(
     *,
     state: Literal["x", "-"] = "x",
     note: str | None = None,
-) -> None:
+) -> engine.ApplyOutcome:
     item = TickItem(id=step_id, state=state, note=note)
-    _apply(plan_dir, StepRecord(ticks=(item,)), f"tick {step_id}")
+    return _apply(plan_dir, StepRecord(ticks=(item,)), f"tick {step_id}")
 
 
-def complete_phase(plan_dir: Path, phase_n: int, *, note: str | None = None) -> None:
+def complete_phase(plan_dir: Path, phase_n: int, *, note: str | None = None) -> engine.ApplyOutcome:
     record = StepRecord(complete=CompleteItem(phase=phase_n, note=note))
-    _apply(plan_dir, record, f"complete phase {phase_n}")
+    return _apply(plan_dir, record, f"complete phase {phase_n}")
