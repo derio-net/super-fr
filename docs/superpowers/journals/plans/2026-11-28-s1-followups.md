@@ -454,3 +454,75 @@ the per-kind sites had already moved to tests/unit/shipped_env.defaults_root in 
 ### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
 
 documentation and one owed entry; no code to simplify
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-11-28T22:45:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · the FR_SHIPPED_*_DIR tripwire missed wrapped, keyword, setdefault and shebang-script spellings (phase 4)
+
+`test_tripwire_shipped_env.py:30-38,80` scanned line by line, so a ruff-wrapped `setenv(`,
+`dict(os.environ, NAME=...)`, `os.environ.update(NAME=...)`, `setdefault(...)` and extension-less fixture
+scripts under `tests/scenarios/fixtures/*/bin/` were not seen (R14).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-11-28T22:45:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · workflow-shapes.md and verification-strategies.md still described the old directories with no 9.2 qualifier (phase 4)
+
+`docs/reference/workflow-shapes.md:105-107` and `docs/verification-strategies.md:48-49` said the old
+`docs/superpowers/{workflows,verifications}/` dirs are read with a notice; from 9.2 `space.legacy`
+refuses (space.py:487-490) (R16).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-11-28T22:45:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · docs/explainers/fr-init.md described the old fr-profiles.yaml path with no 9.2 qualifier (phase 4)
+
+`fr-init.md:51-53` said scaffold adds to `.devcontainer/fr-profiles.yaml` until migrated; from 9.2
+scaffold refuses via `located` (scaffold.py:756, isolation/types.py:582, space.py:490) (R16).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-11-28T22:45:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · test_config_homes_past_the_gate could pass on the open side (phase 4)
+
+`config-homes.sh:78-79` accepted ENDED 0 or 1, so the past-the-gate run passed even if
+FR_OLD_PATHS=refuse stopped ending the gate.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-11-28T22:45:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · s1-followups.sh pinned the R12 refusal only by grepping `touch` and `.fr/` (phase 4)
+
+`s1-followups.sh:261-263` would pass on any exit-2 refusal; the `cli_step_refusal` text
+(space.py:117-118) was not checked.
+
+<!-- fr:journal kind=review scope=plan id=p4-review-1 created=2026-11-28T22:45:54+00:00 phase=4 -->
+### p4-review-1 · review · phase 4 review: five in-scope findings (p4-r1..r5), all fixed (phase 4)
+
+Reviewer acf6bc9c89ac55adb (feature-dev:code-reviewer, claude-opus-5-5) read the phase 4 files
+(b422b65..0965dfe) against R10's scenario parts and R14-R17. Checked sound: R15's call-time home and its
+test, the R17 owed entry, every acceptance level ref names an existing file, the AGENTS.md claims, the
+refusal texts the scenarios grep, the tripwire's allowlist. Five findings, all in scope.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-11-28T22:45:54+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: the FR_SHIPPED_*_DIR tripwire missed wrapped, keyword, setdefault and shebang-script spellings (phase 4)
+
+cdb054909: `.py` files are judged by their syntax tree, the rest by whole-text patterns; `setdefault`,
+`NAME=` keywords and `#!` scripts are covered, each spelling added to
+test_the_scan_sees_every_way_of_setting_one (the old scanner missed all five), plus a shebang test.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-11-28T22:45:54+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: workflow-shapes.md and verification-strategies.md still described the old directories with no 9.2 qualifier (phase 4)
+
+3d890ce4c: both sentences say "before fr 9.2" and that from 9.2 the command exits 2 naming
+`fr migrate artifacts --yes`. `fr docs check --base origin/main`: current (33 pages).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-11-28T22:45:54+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: docs/explainers/fr-init.md described the old fr-profiles.yaml path with no 9.2 qualifier (phase 4)
+
+3d890ce4c, cfddaf70e, beb9b80ca: fr-init.md qualified the same way, plus `docs/ops.md`'s older profiles
+file; a search of every docs page for the other old forms found the rest already qualified. The
+writing-standards check against the pinned blog-craft passes.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-11-28T22:45:54+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: test_config_homes_past_the_gate could pass on the open side (phase 4)
+
+3d890ce4c: config-homes.sh fails when FR_OLD_PATHS=refuse is set and ENDED is not 1; seen failing on a
+candidate wrapper that unset the variable.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-11-28T22:45:54+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: s1-followups.sh pinned the R12 refusal only by grepping `touch` and `.fr/` (phase 4)
+
+3d890ce4c: the R12 check greps the `cli_step_refusal` text ("cannot be pointed at the reviewed tip of
+the configuration branch"). Scenario tests with -m "": 4 passed.
