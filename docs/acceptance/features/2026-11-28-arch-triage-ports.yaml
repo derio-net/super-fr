@@ -45,6 +45,7 @@ rows:
     - spec:2026-11-28-arch-triage-ports#R7
     - spec:2026-11-28-arch-triage-ports#R11
     - spec:2026-11-28-arch-triage-ports#R12
+    - spec:2026-11-28-arch-triage-ports#R13
     levels: {}
     status: not-implemented
     notes: ''
