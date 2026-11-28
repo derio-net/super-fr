@@ -17371,3 +17371,10 @@ queue_requests:
   pr: 1784
   by: YiannisDermitzakis
   preapproved: true
+- kind: queue_add
+  at: '2026-11-28T18:54:35.088883Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1789
+  by: YiannisDermitzakis
+  preapproved: true
