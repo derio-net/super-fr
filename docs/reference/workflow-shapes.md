@@ -102,7 +102,9 @@ It is also why `fr run start fr-goal` works on a machine with no plugin clone at
 installed" is a broken installation, not a clean result.
 
 To change a shape for one repo, copy the shipped file to `.fr/workflows/` and edit it. Run
-`fr workflow check <name>` before you rely on it. Before fr 9.2, a repo that still has its override in
+`fr workflow check <name>` before you rely on it.
+
+Before fr 9.2, a repo that still has its override in
 `docs/superpowers/workflows/` keeps it until `fr migrate artifacts --yes` moves it, and each
 command prints a notice until then. From fr 9.2 the command exits 2 and names
 `fr migrate artifacts --yes`.
