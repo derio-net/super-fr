@@ -78,3 +78,78 @@ The rewrite is mechanical (an AST-positioned replacement of each port read by se
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 Two new tests and one tripwire branch, each minimal; the explicit-ports test reuses test_triage_batch_drive_cmd's World and _state, so nothing is duplicated.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · session_supports' TypeGuard[Any] narrowed runners to Any, so session-method calls lost their type check; the journal said they stayed checked (phase 1)
+
+wave_driver_ports.py:75, triage_batch_cmd.py:8194,8206.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · work_item is typed Callable[..., Any] though the docstring and R1 said it returns object (phase 1)
+
+wave_driver_ports.py:73 vs its docstring lines 10-12 and spec R1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · Names command_ports reaches (_say, _load_state, err_console) are unprotected: once a later move leaves them unused, ruff deletes them and the port fails only mid-pass (phase 1)
+
+triage_batch_cmd.py:71-81,99; the same failure as journal p1-unused-import-reexports.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · Cosmetic: a parenthesised `with (self.ports.capture_console()):` from a trailing comment, and blank lines left after docstrings where imports were removed (phase 1)
+
+triage_batch_cmd.py:~6153, ~4841, ~5306, ~5413, ~5463.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=out -->
+### p1-r5 · finding [open] (reviewer: out of scope) · _find refuses through _fail and _config_fresh prints through err_console, but the spec called both pure; R5 must give them ports (phase 1)
+
+triage_batch_cmd.py _find and _config_fresh; behaviour pre-existing, the spec's classification is the gap.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=out -->
+### p1-r6 · finding [open] (reviewer: out of scope) · _post_merge's also-branch reads datetime.now(UTC) directly instead of the clock port (phase 1)
+
+triage_batch_cmd.py:~6876. It was there before this change; preserving it keeps behaviour identical (R9).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-11-28T20:12:16+00:00 phase=1 state=open review_scope=out -->
+### p1-r7 · finding [open] (reviewer: out of scope) · operator_entries' driver functions are outside the drive-pass boundary tripwire, whose ports.fail check would not match driver.ports.fail (phase 1)
+
+The tripwire's SOURCES never covered operator_entries.py (moved out by an earlier change); not caused by this one.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-11-28T20:12:16+00:00 phase=1 -->
+### review-p1 · review · phase 1 code review: 7 findings, 4 in scope (fixed), 3 out of scope (phase 1)
+
+Independent reviewer: approve. It found behaviour preserved (call-time ports, unchanged arguments and markup, the same isinstance protocols, WorkItem built behind work_item, setup-only test changes), with p1-r1..r7 raised. p1-r1..r4 are fixed in this review's commit; p1-r5 (spec corrected all the same), p1-r6 and p1-r7 are out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: session_supports' TypeGuard[Any] narrowed runners to Any, so session-method calls lost their type check; the journal said they stayed checked (phase 1)
+
+wave_driver_ports.py gains structural CloserLike/InspectorLike/MessengerLike/RestarterLike and a SessionSupports protocol with an overloaded TypeIs __call__; triage_batch_cmd.session_supports carries the same overloads. A mypy probe shows `supports(r,'messenger') and supports(r,'inspector')` narrows to the intersection and a closer-narrowed runner calling message() is an error. The wrapper _supports is gone (the late lookup is a cast _late).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: work_item is typed Callable[..., Any] though the docstring and R1 said it returns object (phase 1)
+
+The docstring and spec R1 now say a work item is typed Any (its type is fr_dispatch's WorkItem, which fr/triage may not import).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: Names command_ports reaches (_say, _load_state, err_console) are unprotected: once a later move leaves them unused, ruff deletes them and the port fails only mid-pass (phase 1)
+
+tests/unit/test_triage_driver_ports.py::test_every_name_command_ports_wires_resolves_on_its_module reads every _late/_page path from command_ports' source and resolves it on its module now, with a planted case (delattr _say) proving it reports the missing name.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: Cosmetic: a parenthesised `with (self.ports.capture_console()):` from a trailing comment, and blank lines left after docstrings where imports were removed (phase 1)
+
+The comment moved above the with; the ten blank lines left after docstrings by the removed in-method imports are gone.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=open resolves=p1-r5 out_of_scope=true -->
+### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: _find refuses through _fail and _config_fresh prints through err_console, but the spec called both pure; R5 must give them ports (phase 1)
+
+The helpers' refusing and printing predate this change (the reviewer's tag). The spec text was corrected anyway, because the moves it governs are this PR's: R5 now says a moved helper that refuses or prints takes ports and goes through ports.fail / ports.err_console; the Background no longer calls _find and _config_fresh pure. Phases 3-4 move them under that rule.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=open resolves=p1-r6 out_of_scope=true -->
+### p1-r6-resolved · finding [out-of-scope] · resolves p1-r6: _post_merge's also-branch reads datetime.now(UTC) directly instead of the clock port (phase 1)
+
+Pre-existing direct clock read; this refactor preserves behaviour and does not change which clock that branch reads.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-11-28T20:12:16+00:00 phase=1 state=open resolves=p1-r7 out_of_scope=true -->
+### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: operator_entries' driver functions are outside the drive-pass boundary tripwire, whose ports.fail check would not match driver.ports.fail (phase 1)
+
+operator_entries.py was never in the boundary tripwire's SOURCES; widening that guard to it is separate work this change did not cause.
