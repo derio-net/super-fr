@@ -220,3 +220,13 @@ owed_key: issue:derio-net/super-fr#1698
 ### s1-ended-workflow-goes-with-the-transition · discovery · The scheduled s1-ended workflow is part of the dormant transition code
 
 The owed entry s1-remove-transition-code (R17) is append-only, so this adds the line it lacks: .github/workflows/s1-ended.yml (daily and on demand, pytest --fr-ended over the whole suite), its entry in .github/ci-budget.yaml, tests/unit/test_s1_ended_workflow.py and the --fr-ended option in tests/conftest.py all go away with the transition code once a 9.2 final has shipped.
+
+<!-- fr:journal kind=finding scope=spec id=s1-remove-transition-code-resolved created=2026-11-28T23:31:12+00:00 state=open resolves=s1-remove-transition-code filed_as=derio-net/super-fr#1796 -->
+### s1-remove-transition-code-resolved · finding [filed → derio-net/super-fr#1796] · resolves s1-remove-transition-code: Remove the dormant S1 transition code once a 9.2 final has shipped
+
+Filed at deliver as derio-net/super-fr#1796; still owed until discharged.
+
+<!-- fr:journal kind=finding scope=spec id=sr-12-resolved-2 created=2026-11-28T23:31:12+00:00 state=open resolves=sr-12 tracked_by=https://github.com/derio-net/super-fr/issues/1795 -->
+### sr-12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1795] · resolves sr-12: R1 says nothing else compares a version, while R7/R8 add three more comparisons
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1795.
