@@ -103,3 +103,13 @@ rows:
     status: ci
     notes: unit test resolves the home when asked
     verify: none
+amendments:
+  - row: s1-old-settings-copy-retired
+    op: reword
+    base: 0
+    acceptance: 'From fr 9.2, under quiet and stealth fr writes and reads only the configuration
+      branch''s settings file, never the old copy, refuses a repo whose switch exists
+      only at the old location, and fr settings sync stays listed but is retired: it
+      exits 2 and says fr keeps no old copy'
+    why: R5 keeps the command listed in fr settings --help, so the row must not say
+      hidden
