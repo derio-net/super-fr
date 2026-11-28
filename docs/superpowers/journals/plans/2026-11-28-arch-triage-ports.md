@@ -168,3 +168,18 @@ DriverState now declares ports, scope, target, scope_args, adapter, failed_write
 ### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
 
 the move is itself the refactor: the sections moved verbatim and the plan's REFACTOR task is P2.T2
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-28T20:49:24+00:00 phase=2 state=open review_scope=out -->
+### p2-r1 · finding [open] (reviewer: out of scope) · _BATCH_GLOBS (tests/unit/test_forge_adapter_batch_ops.py:382) did not yet match wave_driver*.py; the plan deferred it to phase 4 (phase 2)
+
+The module imported no forge CLI, so there was no violation, only an uncovered window until phase 4.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-11-28T20:49:24+00:00 phase=2 -->
+### review-p2 · review · phase 2 code review: 1 finding, out of scope (phase 2)
+
+Independent reviewer: sound, no in-scope defect. All 13 moved functions are AST-identical to the old ones; ruff F821/F401 are clean; no test patch misses moved code; DriverState is complete for mypy; the tripwires were widened, none weakened. p2-r1 (out) is the forge-ban glob that the plan had in phase 4.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-28T20:49:24+00:00 phase=2 state=open resolves=p2-r1 out_of_scope=true -->
+### p2-r1-resolved · finding [out-of-scope] · resolves p2-r1: _BATCH_GLOBS (tests/unit/test_forge_adapter_batch_ops.py:382) did not yet match wave_driver*.py; the plan deferred it to phase 4 (phase 2)
+
+The gap is the plan's own sequencing (R8 is phase 4's step P4.T2.S2), not a defect of this phase's move. The glob was added in this review's commit anyway (packages/fr/src/fr/triage/wave_driver*.py in _BATCH_GLOBS, with wave_driver_export.py in the coverage assertion), so phase 3's mixins are covered as they land.
