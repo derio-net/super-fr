@@ -76,7 +76,6 @@ from fr.artifacts.commit import (
     uncommitted_veto,
 )
 from fr.artifacts.paths import KIND_DIRS
-from fr.ci_env import CI_ENV_VARS, CI_FALSY, ci_truthy, in_ci
 from fr.artifacts.runner import (
     FailedAction,
     MigrationRegistry,
@@ -84,6 +83,9 @@ from fr.artifacts.runner import (
     describe,
     inspection_failures,
 )
+from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
+from fr.ci_env import CI_FALSY, ci_truthy
+from fr.ci_env import in_ci as in_ci
 from fr.isolation.marker import valid_workspace
 
 # --- what is exempt ------------------------------------------------------

@@ -922,8 +922,8 @@ def refresh_ci(
     """Bring an fr-scaffolded pipeline up to the current scaffold (R13).
 
     GitHub and Gitea files are recognised by their `name: acceptance-report`
-    header plus an `fr acceptance digest`, `fr debt issue` or `fr acceptance check` step, and rewritten
-    whole; a file without both is someone else's and is never touched. GitLab's
+    header plus an `fr acceptance digest`, `fr debt issue` or `fr acceptance check`
+    step, and rewritten whole; a file without both is someone else's and is never touched. GitLab's
     `.gitlab-ci.yml` is shared by every job in the repo, so it is never
     rewritten: the current job is returned to paste."""
     from fr.acceptance.ci import SCAFFOLD_PATHS
