@@ -192,3 +192,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p5-1 created=2026-11-28T19:19:45+00:00 -->
 ### phase-split-2026-11-28-arch-triage-ports-p5-1 · decision · review-size: dispatch_batch and the shared preflight, about 650 lines across two modules, reviewed apart from the driver (#1520 step 5)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p6-1 created=2026-11-28T19:19:48+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p6-1 · decision · review-size: adopt_batch plus docs and fragment, reviewed apart from dispatch (#1520 step 6)
