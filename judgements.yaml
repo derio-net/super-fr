@@ -14192,6 +14192,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-28T22:54:24.037070Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15857,6 +15864,8 @@ batches:
     pr: 1760
     head: c1b1174dc3ff4b010d928f1aa2f9808dbf7fa8d4
     patch_id: 55524d628282016a158c545746518c538e8a8d86
+  - kind: post_merge
+    at: '2026-11-28T22:54:15.520546Z'
 - id: board-session-state
   title: 'Batches page: session state, lane owners, time per column'
   ids:
@@ -17722,6 +17731,11 @@ queues:
     patch_id: 55524d628282016a158c545746518c538e8a8d86
     base: 9c20588ac3343640866e7b264ada3c52b9c97aa4
     parent: 9c20588ac3343640866e7b264ada3c52b9c97aa4
+  - kind: queue_land
+    at: '2026-11-28T22:53:41.760799Z'
+    main: ff13c0706b46c73b7ab95a45f295502da02c0416
+    entries:
+    - batch: s2-alacarte-settings
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
