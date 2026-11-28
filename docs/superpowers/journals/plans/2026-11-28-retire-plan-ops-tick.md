@@ -90,3 +90,8 @@ One reviewer per lens; set = {tests}. Raised l-tests-r1, l-tests-r2; both fixed 
 ### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Refusal tests assert byte-identity of phase files only, and the other re-pointed refusals assert no unchanged plan
 
 `_phase_bytes` now snapshots every file of the plan plus HEAD and `git status --porcelain --untracked-files=all`; the unticked and manual-without-note refusal tests assert the whole plan dir unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved-2 created=2026-11-28T18:39:35+00:00 phase=1 state=open resolves=p1-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1791 -->
+### p1-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1791] · resolves p1-r4: test_tick_idempotent cannot see a re-stamp, because _now_iso has one-second resolution (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1791.
