@@ -105,8 +105,8 @@ To change a shape for one repo, copy the shipped file to `.fr/workflows/` and ed
 `fr workflow check <name>` before you rely on it.
 
 Before fr 9.2, a repo that still has its override in
-`docs/superpowers/workflows/` keeps it until `fr migrate artifacts --yes` moves it, and each
-command prints a notice until then. From fr 9.2 the command exits 2 and names
+`docs/superpowers/workflows/` keeps it until `fr migrate artifacts --yes` moves it.
+Each command prints a notice until then. From fr 9.2 the command exits 2 and names
 `fr migrate artifacts --yes`.
 
 Under `quiet` and `stealth`, a shape can run commands, so it is executable configuration.
