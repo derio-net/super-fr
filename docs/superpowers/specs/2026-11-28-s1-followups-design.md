@@ -131,11 +131,14 @@ on. A test renders the generated CLI tree with the version forced into 9.2 and f
 
 R11. Under quiet and stealth, every element of a rendered walk argv (install or scenario) that is a
 path in the configuration space, relative or absolute under the repo or worktree root, runs from the
-exported, fetched, protected tip, as `argv[0]` already does; an element that holds a `.fr/` path
-segment in any other form (`--x=.fr/y`) is refused before anything runs. Under `repo` nothing changes.
+exported, fetched, protected tip, as `argv[0]` already does; an element is judged by where it
+resolves (symlinks followed, and case folded, since a macOS volume ignores case), and the `.fr`
+directory itself counts as in the space; an element that holds a `.fr` path segment in any other
+form (`--x=.fr/y`) is refused before anything runs. Under `repo` nothing changes.
 
-R12. Under quiet and stealth, a `kind: cli` step whose rendered `run:` holds a `.fr/` path segment
-anywhere in the string is refused before it runs: exit 2, naming the step and the segment, saying a
+R12. Under quiet and stealth, a `kind: cli` step whose rendered `run:` holds a `.fr` path segment
+anywhere in the string (matched case-insensitively, with quotes and backslashes ignored, and also
+before whitespace, a shell operator or the end of the string: `cd .fr && x`, `".fr"/x`, `sh .FR/x`) is refused before it runs: exit 2, naming the step and the segment, saying a
 shell command cannot be pointed at the reviewed tip. Under `repo` nothing changes.
 
 R13. Tests pin S1's whole-manifest guard: under quiet or stealth a repo workflow shape and a repo
@@ -224,7 +227,11 @@ literals and the pending fragment (R9).
 
 ### D. Configuration argv (#1699)
 
-A `.fr/` path segment is `(^|[^A-Za-z0-9_.-])\.fr/` in the string or element.
+A `.fr` path segment is `(^|[^a-z0-9_.-])\.fr(?=/|\s|[;&|<>()]|$)` in the string or element after
+dropping quotes and backslashes and folding case. The threat model: the `run:` line and the walk
+manifest come from the reviewed tip, so this guard stops a reviewed command from reaching the
+checkout's unreviewed `.fr/` by an ordinary spelling. It is not a sandbox against a deliberately
+obfuscated, reviewed manifest; a pull-request review of the configuration branch covers that.
 
 - `walk.render_template` / `_protected`: under quiet/stealth, before anything runs, every rendered
   element is classified: a path in the configuration space (relative, or absolute under the repo or
