@@ -14052,6 +14052,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-28T21:06:28.602144Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-28T21:06:33.816694Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15644,6 +15659,13 @@ batches:
     runner: herdr
     handle: w43:p2
     branch: feat/batch-arch-triage-ports
+  - kind: red_handback
+    at: '2026-11-28T21:06:25.848102Z'
+    pr: 1792
+    head: 4b6f29fbdb5f5d70b8079fc5cbdd651deb57433d
+    checks:
+    - 2 failing check(s)
+    delivered: none
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
