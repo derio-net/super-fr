@@ -1,6 +1,6 @@
 """The wave driver's snapshot assembly and collect (spec 2026-11-28-arch-triage-ports R4, R5).
 
-The methods are `_Driver`'s own, unchanged; every command-layer effect they take is read
+The methods are `WaveDriver`'s own, unchanged; every command-layer effect they take is read
 through `self.ports`. This module imports no command module, no `fr_dispatch` and no `typer`.
 """
 
@@ -66,6 +66,10 @@ from fr.triage.wave_driver_reach import ForgeReadError
 from fr.triage.wave_queue import queue_landed
 
 
+def _replace(batches: list[Batch], new: Batch) -> list[Batch]:
+    return [new if b.id == new.id else b for b in batches]
+
+
 def _find(ports: DriverPorts, batches: list[Batch], batch_id: str) -> Batch:
     wanted = batch_id.lower()
     for b in batches:
@@ -103,7 +107,6 @@ class SnapshotMixin(DriverState):
     """The wave driver's snapshot assembly and collect."""
 
     _claims: ClaimEnv | None
-    _queue_live: Mapping[str, LivePr]
     _queue_needs: dict[str, list[str]]
 
     # ------------------------------------------------------------------ snapshot

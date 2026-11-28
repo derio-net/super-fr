@@ -31,16 +31,30 @@ if TYPE_CHECKING:
     from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
-    from fr.triage.batch_drive_types import Action, LivePr, LooseLedger
-    from fr.triage.batch_merge import MergeContext
-    from fr.triage.claim_sync import ClaimEnv
+    from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
+    from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
+    from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.driver import Driver
-    from fr.triage.gitseam import Checkout
+    from fr.triage.gitseam import Checkout, GitError
     from fr.triage.ledger import LedgerRead
-    from fr.triage.model import Batch, CloseoutEvent, CursorAnswer, Facts, Judgements, Launch, Scope
+    from fr.triage.model import (
+        Batch,
+        CloseoutEvent,
+        CursorAnswer,
+        Facts,
+        Judgements,
+        Launch,
+        PullRequest,
+        QueueRecord,
+        Scope,
+    )
+    from fr.triage.pacing import Pacer
     from fr.triage.probe import PassPlan
-    from fr.triage.queue_exec import QueueWriter
+    from fr.triage.queue_comment import CommentBook
+    from fr.triage.queue_exec import QueueExecutor, QueueWriter
+    from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
+    from fr.triage.wave_queue import QueuePlan
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -142,13 +156,55 @@ class DriverState(Protocol):
     _method_source: dict[str, str]
     _ctx_checked: set[str]
     _ctx_held: dict[str, DefaultBranchUnknown]
-    _unfinished: frozenset[str] | None
+    _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
     _ledger_rows: dict[tuple[str, str, str], LedgerRead]
     _patch_ids: dict[str, PatchIdOf]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
+
+    # A field a mixin assigns carries a default here: with an explicit protocol base, mypy
+    # would otherwise infer its type from the mixin's first assignment (#1520 step 4). The
+    # driver's __init__ sets every one, so the defaults are never read.
+    _single_pass_warned: bool
+    leased: bool
+    board_failures: set[str]
+    page_failures: dict[str, set[str]]
+    _measured: dict[str, Any] | None = None
+    _clone_probed: bool = False
+    _pages_clone: Checkout | None = None
+    _memory_read: bool = False
+    _baselined: bool
+    _owed: bool
+    _paged_unfinished: frozenset[str] | None = None
+    read_failures: set[str]
+    _held: int
+    _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
+    _restart: dict[str, Any]
+    _queue_execs: dict[str, QueueExecutor]
+    queue_only: bool
+    _queue_admitted: dict[str, Admitted]
+    last_queues: list[QueuePlan]
+    last_pass: Pass | None = None
+    _queue_live: Mapping[str, LivePr] = {}
+    _comment_books: dict[str, CommentBook]
+    _queue_needs: dict[str, list[str]]
+    _observed_last: bool = False
+    _waiting_said: set[tuple[str, int, str]]
+    _after_lines: list[str] = []
+    _unread: dict[str, str]
+    _left_out: dict[str, str]
+    restart_to: str | None = None
+    _claims: ClaimEnv | None
+    _held_now: dict[str, str]
+    publish_failures: set[str]
+    held_by: tuple[tuple[str, tuple[str, ...]], ...]
+    _claim_done: SyncResult
+    fr_release: str | None
+    pacer: Pacer | None
+    pace: Pace | None
+    _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
 
@@ -254,6 +310,101 @@ class DriverState(Protocol):
     def _housekeeping_reads(
         self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
     ) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]: ...
+
+    def _stopped_line(
+        self, batch: Batch, action: Action, exc: MergeStopError | GitError, *, failed: bool = True
+    ) -> str: ...
+
+    def _once(self, key: str, line: str, *, again: str = "") -> str: ...
+
+    def _archive_conflict(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _export_conflict(self, action: Action) -> str: ...
+
+    def _export_act(self, action: Action, facts: Facts) -> str: ...
+
+    def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
+
+    def _queue_comments(self, facts: Facts, qplan: QueuePlan) -> list[str]: ...
+
+    def _queue_records(self, judgements: Judgements, repo: str) -> list[QueueRecord]: ...
+
+    def _queue_record(self, judgements: Judgements, repo: str) -> QueueRecord | None: ...
+
+    def _queue_resume(self, facts: Facts, judgements: Judgements, skip: Iterable[str]) -> bool: ...
+
+    def _queue_gate(self, qplan: QueuePlan, facts: Facts) -> QueuePlan: ...
+
+    def _close_out(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _collected_close_out(
+        self, action: Action, facts: Facts, judgements: Judgements, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _collected_record(
+        self, action: Action, facts: Facts, judgements: Judgements, repo: str
+    ) -> str: ...
+
+    def _closeout_hand_back(
+        self, action: Action, facts: Facts, judgements: Judgements, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _dispatch_failed(
+        self, batch: Batch, message: str, cause: BaseException | None, also: str = ""
+    ) -> str: ...
+
+    def cursor_at(self, pr: PullRequest) -> CursorAnswer: ...
+
+    def forge_off(self, facts: Facts, repo: str, *kinds: str) -> str | None: ...
+
+    def ledger_off(self, facts: Facts, repo: str, kind: str) -> str | None: ...
+
+    def release_lease(self) -> None: ...
+
+    def _base_rules(self, facts: Facts, repo: str) -> BaseRules: ...
+
+    def _forget_fetches(self) -> None: ...
+
+    def _patch_id_of(self, facts: Facts, repo: str) -> PatchIdOf: ...
+
+    def _close_sessions(self, action: Action) -> str: ...
+
+    def _conflict(
+        self,
+        exc: MergeConflictError,
+        action: Action,
+        facts: Facts,
+        judgements: Judgements,
+        batch: Batch,
+        repo: str,
+    ) -> tuple[str, bool]: ...
+
+    def _probe_conflict(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _recover(self, action: Action, facts: Facts) -> tuple[str, bool]: ...
+
+    def _post_merge(
+        self,
+        facts: Facts,
+        judgements: Judgements,
+        batch: Batch,
+        repo: str,
+        also: Sequence[str] = (),
+    ) -> tuple[str, bool]: ...
+
+    def snapshot(
+        self,
+        facts: Facts,
+        judgements: Judgements,
+        now: datetime,
+        carried: frozenset[str] = frozenset(),
+    ) -> Snapshot: ...
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 """The wave driver's reaching-out and lease sections (spec 2026-11-28-arch-triage-ports R4, R5).
 
-The methods are `_Driver`'s own, unchanged; every command-layer effect they take is read
+The methods are `WaveDriver`'s own, unchanged; every command-layer effect they take is read
 through `self.ports`. This module imports no command module, no `fr_dispatch` and no `typer`.
 """
 
@@ -135,6 +135,37 @@ def _triage_on_origin(
         raise TriageError(f"{TRIAGE_CONFIG_PATH} cannot be read: {exc}") from exc
     carried = collected is not None and bool(collected.model_fields_set & set(GUARDED_TRIAGE_KEYS))
     return text, not carried
+
+
+class RunnerDispatchError(Exception):
+    """A runner's `dispatch` raised, so nothing started and nothing was written
+    (gh#931). `batch dispatch` exits 1 with it; the driver reports it once per cause
+    and dispatches again on a later pass, as it does a refused merge (rg-4)."""
+
+
+SINGLE_PASS_RESUME = "run the looping command the notice names, or add --single-pass"
+"""How the single-pass guard's refusal is resumed (spec 2026-11-19-batch-train-truth R2)."""
+
+
+def _fresh_config(
+    ports: DriverPorts,
+    checkout: Checkout,
+    facts: Facts,
+    owner_repo: str,
+    *,
+    hold_unknown: bool = False,
+) -> str:
+    """Fetch, then hold the §3.I rule: the collected `.fr/triage.yaml` must be the
+    one on `origin/<default>` now. Returns that ref. The read ignores a top-level
+    key this `fr` does not know (R4). *hold_unknown*: a failed fetch or default-branch
+    read raises `DefaultBranchUnknown` (the merge path's, R13) rather than a `GitError`."""
+    try:
+        checkout.fetch()
+    except GitError as exc:
+        if not hold_unknown:
+            raise
+        raise DefaultBranchUnknown(owner_repo, exc) from exc
+    return _config_fresh(ports, checkout, facts, owner_repo, hold_unknown=hold_unknown)
 
 
 class ReachMixin(DriverState):

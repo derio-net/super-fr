@@ -28,6 +28,7 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.ledger import LedgerRead
 from fr.triage.views import drive_snapshot
+from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _kinds, _snap
@@ -321,7 +322,7 @@ def test_the_driver_route_prints_the_adopt_close_and_discharge_lines(
     from fr.gatebackfill.trackers import adopt_comment, tracker_body
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
-    monkeypatch.setattr(triage_batch_cmd._Driver, "path_of", lambda self, repo: tmp_path)
+    monkeypatch.setattr(WaveDriver, "path_of", lambda self, repo: tmp_path)
     gworld.trackers = {31: tracker_body("row:row-a", "t", "tester", 101)}
     gworld.adopted = {  # type: ignore[attr-defined]
         40: ("a human's issue", adopt_comment("row:row-b", "tester", 101))

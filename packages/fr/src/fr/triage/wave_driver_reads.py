@@ -1,6 +1,6 @@
 """The wave driver's per-repo and per-PR reads (spec 2026-11-28-arch-triage-ports R4, R5).
 
-The methods are `_Driver`'s own, unchanged; every command-layer effect they take is read
+The methods are `WaveDriver`'s own, unchanged; every command-layer effect they take is read
 through `self.ports`. This module imports no command module, no `fr_dispatch` and no `typer`.
 """
 

@@ -44,7 +44,18 @@ GUARDED_FUNCTIONS = frozenset(
         "_say",
     }
 )
-GUARDED_CLASSES = frozenset({"_Driver", "ExportMixin", "ReachMixin", "SnapshotMixin", "ReadsMixin"})
+GUARDED_CLASSES = frozenset(
+    {
+        "WaveDriver",
+        "ExportMixin",
+        "ReachMixin",
+        "SnapshotMixin",
+        "ReadsMixin",
+        "ExecuteMixin",
+        "RecoveryMixin",
+        "QueueMixin",
+    }
+)
 
 
 def _is_exit(node: ast.expr | None) -> bool:
@@ -107,7 +118,7 @@ def test_no_direct_exit_inside_the_driver_the_loop_or_its_waits() -> None:
 
 def test_the_tripwire_sees_both_shapes() -> None:
     sample = ast.parse(
-        "class _Driver:\n"
+        "class WaveDriver:\n"
         "    def a(self):\n"
         "        _fail('x')\n"
         "def wait_out():\n"
@@ -115,12 +126,12 @@ def test_the_tripwire_sees_both_shapes() -> None:
         "def elsewhere():\n"
         "    _fail('fine here')\n"
     )
-    assert _offences(sample) == ["_Driver:3: _fail(...)", "wait_out:5: raise typer.Exit"]
+    assert _offences(sample) == ["WaveDriver:3: _fail(...)", "wait_out:5: raise typer.Exit"]
 
 
 def test_the_tripwire_sees_a_refusal_through_the_ports() -> None:
     sample = ast.parse(
-        "class _Driver:\n"
+        "class WaveDriver:\n"
         "    def a(self):\n"
         "        self.ports.fail('x')\n"
         "    def b(self, ports):\n"
@@ -130,7 +141,10 @@ def test_the_tripwire_sees_a_refusal_through_the_ports() -> None:
         "def elsewhere(ports):\n"
         "    ports.fail('fine here')\n"
     )
-    assert _offences(sample) == ["_Driver:3: self.ports.fail(...)", "_Driver:5: ports.fail(...)"]
+    assert _offences(sample) == [
+        "WaveDriver:3: self.ports.fail(...)",
+        "WaveDriver:5: ports.fail(...)",
+    ]
 
 
 def test_every_guarded_name_is_still_defined() -> None:

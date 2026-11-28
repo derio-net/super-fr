@@ -1,7 +1,7 @@
 """The driver's reads of queue entries that are not batches (spec 2026-11-24-wave-queue-gaps
-§C, §E): moved out of `fr.commands.triage_batch_cmd._Driver`, whose methods delegate here.
+§C, §E): moved out of `fr.triage.wave_driver.WaveDriver`, whose methods delegate here.
 
-*driver* is the command layer's `_Driver`: its forge client, fetched checkout, patch-id
+*driver* is the `fr.triage.wave_driver.WaveDriver`: its forge client, fetched checkout, patch-id
 reader and `--yes` are what these reads use. The clock, the printer and the event and
 queue writers are its `ports` (`fr.triage.wave_driver_ports.DriverPorts`, spec
 2026-11-28-arch-triage-ports R6), so this module imports nothing from `fr.commands`.

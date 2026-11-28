@@ -11,9 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from fr.commands import triage_batch_cmd
+from fr.triage.wave_driver import WaveDriver
 
 
-def make_driver(*args: Any, **kwargs: Any) -> triage_batch_cmd._Driver:
+def make_driver(*args: Any, **kwargs: Any) -> WaveDriver:
     """The driver, built with `ports=command_ports()` unless *kwargs* names `ports`."""
     kwargs.setdefault("ports", triage_batch_cmd.command_ports())
-    return triage_batch_cmd._Driver(*args, **kwargs)
+    return WaveDriver(*args, **kwargs)

@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fr.config import protection, tip
 from fr.config.space import quiet_checkout
+from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_config_space import QUIET, _push_orphan
@@ -601,6 +602,7 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_batch_cmd
+    from fr.triage import wave_driver_recovery
     from fr.triage.model import TriageConfig
 
     root = _quiet_with_config(tmp_path, {})
@@ -612,6 +614,7 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
     monkeypatch.setattr(driver, "checkout", lambda repo: checkout)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(triage_batch_cmd, "_fresh_config", lambda *a, **k: "origin/main")
+    monkeypatch.setattr(wave_driver_recovery, "_fresh_config", lambda *a, **k: "origin/main")  # R9
     facts = SimpleNamespace(config_for=lambda repo: TriageConfig(post_merge=["./deploy"]))
     batch = SimpleNamespace(id="b1", launch=SimpleNamespace(runner="herdr"), events=[])
     line, did = driver._post_merge(facts, None, batch, "o/r")
@@ -622,14 +625,13 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
 def test_the_drivers_queue_is_held_on_an_unprotected_fr_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.commands import triage_batch_cmd
 
     root = _quiet_with_config(tmp_path, {})
     driver = _driver(tmp_path, root)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(driver, "checkout", lambda repo: SimpleNamespace(path=root))
     monkeypatch.setattr(
-        triage_batch_cmd._Driver, "_base_rules",
+        WaveDriver, "_base_rules",
         lambda self, facts, repo: pytest.fail("held before the base rules are read"),
     )  # fmt: skip
     from fr.triage.model import QueueBlock, TriageConfig

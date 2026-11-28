@@ -30,6 +30,7 @@ from fr.triage.lease import (
 from fr.triage.model import Facts, Skipped
 from fr.triage.pacing_state import PacingState
 from fr.triage.quota import Pace
+from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
@@ -413,7 +414,7 @@ def test_a_rate_limited_skip_in_the_collect_ends_the_pass_before_the_snapshot(
 
     monkeypatch.setattr(triage_batch_cmd, "collect_into", collect_into)
     snapshots: list[int] = []
-    monkeypatch.setattr(triage_batch_cmd._Driver, "snapshot", lambda *a, **k: snapshots.append(1))
+    monkeypatch.setattr(WaveDriver, "snapshot", lambda *a, **k: snapshots.append(1))
     monkeypatch.setattr(
         triage_batch_cmd,
         "_pace_forge",
@@ -676,7 +677,7 @@ def test_wait_out_renewal_spends_no_graphql_in_an_exhausted_window(
     visibility: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """merge-truth R14 (gh#1178): the real `_Driver`, waiting out an exhausted GraphQL
+    """merge-truth R14 (gh#1178): the real `WaveDriver`, waiting out an exhausted GraphQL
     window past its lease's renewal point. Proves the renewal's visibility read goes
     through `repo_visibility` (the visibility client has no GraphQL method, an
     AttributeError if asked) and the lease is renewed. That `repo_visibility` is a REST
@@ -720,7 +721,7 @@ def test_a_rate_limit_mid_pass_in_the_real_driver_holds_every_forge_call_until_t
     visibility: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """p1-r2/p1-r7: the real `_Driver` and `one_pass`. The lease's visibility read (or the
+    """p1-r2/p1-r7: the real `WaveDriver` and `one_pass`. The lease's visibility read (or the
     state push after the pass) meets the GraphQL limit, whose error names no limit text the
     host loop knows; the FakeForge's free /rate_limit does, so nothing touches the forge or
     the state ref until the reset plus thirty seconds."""

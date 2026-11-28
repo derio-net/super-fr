@@ -70,11 +70,11 @@ GATED: dict[str, str] = {
         "adopt_batch runs _tracking_gate (labels, comments) before any forge call",
     "fr/src/fr/triage/queue_comment.py::upsert":
         "queue_comment.sync(allowed=...): the driver's _queue_comments returns before any "
-        "write unless _Driver.forge_off(comments) is None",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._label_awaiting":
-        "_Driver.forge_off(labels): the checkout's policy, else the forge-read policy",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._collected_merged":
-        "_Driver.forge_off(labels) on the marker's repo",
+        "write unless WaveDriver.forge_off(comments) is None",
+    "fr/src/fr/triage/wave_driver_execute.py::ExecuteMixin._label_awaiting":
+        "WaveDriver.forge_off(labels): the checkout's policy, else the forge-read policy",
+    "fr/src/fr/triage/wave_driver_queue.py::QueueMixin._collected_merged":
+        "WaveDriver.forge_off(labels) on the marker's repo",
     "fr/src/fr/triage/driver_failures.py::file_failures.create":
         "file_failures: the target's RepoPolicy.block(issues), allows(labels) first",
     "fr/src/fr/triage/driver_failures.py::file_failures.comment":
@@ -109,7 +109,7 @@ GATED: dict[str, str] = {
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::pass_gate":
         "callers: gate_cmd._forge_policy (ledger_block labels refuses, comments decides "
-        "`comment=`); _Driver._pass_gate (_Driver.ledger_off labels, comments)",
+        "`comment=`); ExecuteMixin._pass_gate (WaveDriver.ledger_off labels, comments)",
     "fr/src/fr/gatebackfill/apply.py::_Writer._ensure":
         "gate_cmd.backfill_command: ledger_block(labels) refuses before apply_plan",
     "fr/src/fr/gatebackfill/apply.py::_Writer.pr_label":
@@ -128,13 +128,13 @@ GATED: dict[str, str] = {
         "backfill_command: apply_plan(issues=forge_allows(issues))",
     "fr/src/fr/gatebackfill/close.py::_close_owned":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     "fr/src/fr/gatebackfill/close.py::_keep_owned":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     "fr/src/fr/gatebackfill/close.py::_keep_adopted":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     # -- a repo fr has no checkout of: fr.settings.remote ----------------------------------
     "fr/src/fr/tracker/github.py::GithubTracker.transition":
         "_require_quiet_ok: client_policy(labels[, issues])",

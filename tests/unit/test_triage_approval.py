@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fr.labels import APPROVED_FR
+from fr.triage import wave_driver_execute
 from fr.triage.approval import (
     Approved,
     First,
@@ -628,8 +629,8 @@ def test_a_wait_is_said_each_call_by_default_and_once_per_set_the_driver_keeps(
         sets.append(said)
         return {}
 
-    monkeypatch.setattr(triage_batch_cmd, "settle_approvals", fake_settle)
-    monkeypatch.setattr(triage_batch_cmd, "ensure_approval_label", lambda *a, **k: None)
+    monkeypatch.setattr(wave_driver_execute, "settle_approvals", fake_settle)
+    monkeypatch.setattr(wave_driver_execute, "ensure_approval_label", lambda *a, **k: None)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(driver, "_patch_id_of", lambda facts, repo: None)
     f = facts([issue(1, prs=[mk_pr(11, "feat/batch-a", **DELIVERED)])], schema=12)
