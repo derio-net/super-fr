@@ -415,3 +415,10 @@ Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #9
 Step: **Collect:** a `duplicate_of` target in a collected repo is viewed.
 
 Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-19 created=2026-11-28T19:12:50+00:00 -->
+### test-plan-step-19 · discovery · Test Plan step 19: ran
+
+Step: `uv run fr triage state import --from docs/triage --repo derio-net/super-fr`. Then run the four renders and open each page: one goal line, no section on two pages, and the 2026-10-02 fragments on the history page.
+
+Evidence: Walked 2026-11-28 by this session in a scratch state directory, never the live driver's: fr triage state import --from docs/triage --repo derio-net/super-fr --dir <scratch> copied 45 files. Then every page rendered (backlog, issues, batches, history, architecture, origins; the four 2026-10-05 pages are six since spec 2026-11-18-triage-pages-ux). Each page has exactly one goal line; no h2 section appears on two pages; history.html inlines all three 2026-10-02 fragments (history-2026-10-02, origins-2026-10-02, closing-order).
