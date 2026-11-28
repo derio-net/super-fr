@@ -265,6 +265,8 @@ def test_lenses_keep_the_lenses_yaml_override(
     ("argv", "var", "kind"),
     [
         (["workflow", "check", "--all"], "FR_SHIPPED_WORKFLOWS_DIR", "workflows"),
+        (["workflow", "check", "fr-goal"], "FR_SHIPPED_WORKFLOWS_DIR", "workflows"),
+        (["lenses", "check"], "FR_SHIPPED_LENSES_DIR", "lenses"),
         (["verification", "list"], "FR_SHIPPED_VERIFICATIONS_DIR", "verifications"),
         (["lenses", "list"], "FR_SHIPPED_LENSES_DIR", "lenses"),
     ],
