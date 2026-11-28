@@ -21,7 +21,7 @@ journal:
   - kind: decision
     id: p3-fail-port
     phase: 3
-    title: DriverPorts gains `fail` (triage_cmd.fail), for the moved batch lookup (R5)
+    title: "DriverPorts gains `fail` (triage_cmd.fail), for the moved batch lookup (R5)"
     body: |
       `_chosen` calls `_find`, which refuses through `_fail`. `_chosen` moved to the snapshot module
       with a `ports` first argument and its own `_find(ports, ...)`, which calls `ports.fail`. The
@@ -56,7 +56,7 @@ journal:
   - kind: discovery
     id: p3-err-console-import-protected
     phase: 3
-    title: ruff --fix deleted `err_console` from the command module, the p1-r3 hazard
+    title: "ruff --fix deleted `err_console` from the command module, the p1-r3 hazard"
     body: |
       command_ports() wires `err_console.print` by name, and the moved `_config_fresh` was its last
       direct reader. `test_every_name_command_ports_wires_resolves_on_its_module` caught it; the
@@ -79,7 +79,7 @@ journal:
   - kind: discovery
     id: p3-docs-stamps-owed
     phase: 3
-    title: `fr docs check` lists fr-triage.md, fr-wave-driver.md and another page as stale for this feature
+    title: "`fr docs check` lists fr-triage.md, fr-wave-driver.md and another page as stale for this feature"
     body: |
       Phases 1 and 2 already made them stale (the covered command module and ports changed); no
       page text is untrue (behaviour is unchanged). The stamps are the feature's last phase's to move.
