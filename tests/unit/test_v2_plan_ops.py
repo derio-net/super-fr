@@ -539,6 +539,13 @@ def test_tick_skipped_requires_note(tmp_path):
 # vk.plan.complete_phase
 
 
+def _tree_bytes(root: Path) -> dict[str, bytes]:
+    """Every file under a plan dir, so a refusal test can assert it changed nothing."""
+    return {
+        str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()
+    }
+
+
 def test_complete_phase_agentic_refuses_unticked(tmp_path):
     from fr.record.apply import RecordRefusedError
 
@@ -548,8 +555,10 @@ def test_complete_phase_agentic_refuses_unticked(tmp_path):
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
+    before = _tree_bytes(dest)
     with pytest.raises(RecordRefusedError, match="unticked steps"):
         complete_phase(dest, 1)
+    assert _tree_bytes(dest) == before
 
 
 def test_complete_phase_agentic_succeeds_after_ticking(tmp_path):
@@ -578,8 +587,10 @@ def test_complete_phase_manual_requires_note(tmp_path):
     shutil.copytree(fixture, dest)
 
     # Phase 10 in multi_phase fixture is manual
+    before = _tree_bytes(dest)
     with pytest.raises(RecordRefusedError, match="manual; completing it needs a note"):
         complete_phase(dest, 10)
+    assert _tree_bytes(dest) == before
 
 
 def test_complete_phase_manual_succeeds_with_note(tmp_path):

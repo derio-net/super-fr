@@ -772,11 +772,27 @@ def test_self_review_reports_the_todo_check_of_a_stubbed_plan(tmp_path, monkeypa
 
 
 # ---------------------------------------------------------------------------
-# R6: a refused write leaves every phase file byte-identical
+# R6: a refused write leaves every phase file byte-identical, and git untouched
 
 
-def _phase_bytes(plan_dir: Path) -> dict[str, bytes]:
-    return {p.name: p.read_bytes() for p in sorted(plan_dir.glob("[0-9][0-9].yaml"))}
+def _phase_bytes(plan_dir: Path) -> dict[str, object]:
+    """Every file of the plan (phase files, `_meta.yaml`, the prose), plus the
+    repository's HEAD and `git status --porcelain`: a refusal must leave no byte
+    changed, nothing staged and no commit (review l-tests-r2)."""
+    snap: dict[str, object] = {
+        str(p.relative_to(plan_dir)): p.read_bytes()
+        for p in sorted(plan_dir.rglob("*"))
+        if p.is_file()
+    }
+
+    def git(*args: str, check: bool = True) -> str:
+        return subprocess.run(
+            ["git", "-C", str(plan_dir), *args], capture_output=True, text=True, check=check
+        ).stdout
+
+    snap["<HEAD>"] = git("rev-parse", "--verify", "-q", "HEAD", check=False)  # "" when unborn
+    snap["<status>"] = git("status", "--porcelain", "--untracked-files=all")
+    return snap
 
 
 def test_a_tick_the_scratch_parse_refuses_leaves_every_phase_file_byte_identical(

@@ -70,8 +70,9 @@ def violations(
     tree = ast.parse(source)
     pkg = package or []
     found: list[tuple[int, str]] = []
-    # Every dotted name that refers to the `fr.plan_ops` module in this file.
-    module_names: set[str] = set()
+    # Every dotted name that refers to the `fr.plan_ops` module in this file. The full
+    # dotted path always does, whatever was imported (`import fr` then `fr.plan_ops.tick`).
+    module_names: set[str] = {"fr.plan_ops"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             module = _absolute(node, pkg)
@@ -110,6 +111,7 @@ def violations(
         ),
         ("import fr.plan_ops as q\nq.tick()\n", [], "uses plan_ops.tick"),
         ("import fr.plan_ops\nfr.plan_ops.tick()\n", [], "uses plan_ops.tick"),
+        ("import fr\nfr.plan_ops.tick()\n", [], "uses plan_ops.tick"),
         ("def f():\n    from fr import plan_ops\n    plan_ops.tick()\n", [], "uses plan_ops.tick"),
         ("from .plan_ops import tick\n", ["fr"], "imports tick from fr.plan_ops"),
         (
