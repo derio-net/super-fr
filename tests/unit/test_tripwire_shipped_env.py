@@ -37,7 +37,9 @@ _SETTERS = (
     re.compile(rf"""(?:setenv|putenv|setdefault)\(\s*["']{_NAME}["']"""),
     re.compile(rf"""\w\[\s*["']{_NAME}["']\s*\]\s*=(?!=)"""),  # env["..."] = ...
     re.compile(rf"""["']{_NAME}["']\s*:"""),  # an env mapping's key
-    re.compile(rf"""\b{_NAME}\s*=(?!=)"""),  # a keyword (`dict(os.environ, NAME=v)`, `update(NAME=v)`)
+    re.compile(
+        rf"""\b{_NAME}\s*=(?!=)"""
+    ),  # a keyword (`dict(os.environ, NAME=v)`, `update(NAME=v)`)
 )
 _SHELL_INLINE = re.compile(rf"""(?:^|[\s;&|(]){_NAME}=""", re.MULTILINE)  # `NAME=v cmd`
 
@@ -68,7 +70,9 @@ def _python_hits(tree: ast.AST) -> list[int]:
         elif isinstance(node, ast.Dict):
             hits += [k.lineno for k in node.keys if _is_name(k)]
         elif isinstance(node, ast.Assign):
-            hits += [t.lineno for t in node.targets if isinstance(t, ast.Name) and _NAME_RE.match(t.id)]
+            hits += [
+                t.lineno for t in node.targets if isinstance(t, ast.Name) and _NAME_RE.match(t.id)
+            ]
     return sorted(set(hits))
 
 
@@ -120,7 +124,7 @@ def test_the_scan_sees_every_way_of_setting_one() -> None:
         "FR_SHIPPED_LENSES_DIR=/x",
         "export FR_SHIPPED_WORKFLOWS_DIR=/x",
         'monkeypatch.setenv(\n    "FR_SHIPPED_LENSES_DIR", str(d)\n)',
-        'env=dict(os.environ, FR_SHIPPED_LENSES_DIR=str(d))',
+        "env=dict(os.environ, FR_SHIPPED_LENSES_DIR=str(d))",
         "os.environ.update(FR_SHIPPED_LENSES_DIR=str(d))",
         'os.environ.setdefault("FR_SHIPPED_WORKFLOWS_DIR", str(d))',
         'os.environ.setdefault(\n    "FR_SHIPPED_VERIFICATIONS_DIR", "x")',
@@ -131,7 +135,7 @@ def test_the_scan_sees_every_way_of_setting_one() -> None:
 
 def test_a_file_with_a_shebang_is_shell_whatever_its_name(tmp_path: Path) -> None:
     bin_file = tmp_path / "fr"
-    bin_file.write_text('#!/bin/sh\nFR_SHIPPED_LENSES_DIR=/x fr lenses list\n')
+    bin_file.write_text("#!/bin/sh\nFR_SHIPPED_LENSES_DIR=/x fr lenses list\n")
     assert is_shell(bin_file)
     assert not is_shell(tmp_path / "plain.txt")
 

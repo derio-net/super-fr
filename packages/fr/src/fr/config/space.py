@@ -89,7 +89,7 @@ def in_space(path: str) -> bool:
 
 FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>(){{}},:]|$)")
 """A `.fr` path segment in a string already folded by `_fold` (lower case, no quotes or
-backslashes): `.fr` ending in `/`, whitespace, a shell operator, `:`, `,`, `}` or the end,
+backslashes): `.fr` ending in `/`, whitespace, a shell operator, `:`, `,`, `{`, `}` or the end,
 after the start or a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`, `--opt=.fr/x` and `<.fr/x`
 match; `my.fr/x` and `.fr-isolation` do not. The one pattern the walk argv guard and the
 `kind: cli` step guard share (spec 2026-11-28-s1-followups R11, R12)."""
@@ -106,6 +106,27 @@ def holds_segment(text: str) -> bool:
     return FR_SEGMENT.search(_fold(text)) is not None
 
 
+_WORD_STOPS: Final = ";&|<>(){},"
+
+
+def segment_excerpt(text: str) -> str | None:
+    """The part of *text*, as it was written, around the first `.fr` segment (`FR_SEGMENT`):
+    from the start of the word that holds it to the end of that word, or the original
+    spelling of what `_fold` read as `.fr/x` (`'.FR'/x`)."""
+    keep = [i for i, ch in enumerate(text) if ch not in "'\"\\"]
+    folded = "".join(text[i].lower() for i in keep)
+    match = FR_SEGMENT.search(folded)
+    if match is None or not keep:
+        return None
+    start = keep[match.end(1)]
+    stop = keep[min(match.end() - 1, len(keep) - 1)] + 1
+    while start > 0 and not text[start - 1].isspace() and text[start - 1] not in _WORD_STOPS:
+        start -= 1
+    while stop < len(text) and not text[stop].isspace() and text[stop] not in _WORD_STOPS:
+        stop += 1
+    return text[start:stop]
+
+
 def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
     """Why a `kind: cli` step's rendered *command* may not run, else None (spec
     2026-11-28-s1-followups R12): under quiet and stealth a shell command holding a `.fr/`
@@ -113,8 +134,9 @@ def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
     Under `repo` nothing is refused."""
     if not holds_segment(command) or config_space(root).placement == _REPO:
         return None
+    excerpt = segment_excerpt(command) or f"{SPACE_DIR}/"
     return (
-        f"{step_id}: the command holds a `{SPACE_DIR}/` path, and a shell command cannot be "
+        f"{step_id}: the command holds `{excerpt}` (a `{SPACE_DIR}/` path), and a shell command cannot be "
         "pointed at the reviewed tip of the configuration branch, so fr will not run it "
         "under quiet or stealth; call a program that fr runs from the tip (a walk argv "
         "element) or move the file out of the configuration space"

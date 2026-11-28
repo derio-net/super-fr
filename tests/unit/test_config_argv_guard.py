@@ -244,16 +244,21 @@ def test_another_form_holding_a_config_segment_is_refused_before_anything_runs(
 
 
 def test_under_repo_the_argv_is_unchanged(tmp_path: Path) -> None:
-    from types import SimpleNamespace
-
+    """Under `repo` nothing is mapped to a tip: the scenario receives `--cfg=.fr/x` and the
+    checkout's own path exactly as the manifest spelled them (l-tests-r2)."""
     from tests.unit.settings_repo import make_repo
 
     root = make_repo(tmp_path)
     (root / ".fr").mkdir(exist_ok=True)
     (root / ".fr" / "x").write_text("x\n")
-    installed = _walk_scenario(root, tmp_path, ["true", "--cfg=.fr/x", "{scenario}"])
+    args = tmp_path / "args.log"
+    (root / "logger.sh").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{args}"\n')
+    (root / "logger.sh").chmod(0o755)
+    installed = _walk_scenario(
+        root, tmp_path, ["sh", "{repo}/logger.sh", "--cfg=.fr/x", "{repo}/.fr/x"]
+    )
     assert installed.exists()
-    assert SimpleNamespace  # the row is built in the helper
+    assert args.read_text().split() == ["--cfg=.fr/x", f"{root}/.fr/x"]
 
 
 # --- R12: a `kind: cli` step naming `.fr/` ----------------------------------------------------
@@ -313,6 +318,14 @@ def _advance_cli(
     return done.exit_code, done.output, sentinel
 
 
+SEGMENT_AS_WRITTEN = {
+    "sh .fr/x.sh; touch {sentinel}": ".fr/x.sh",
+    "touch {sentinel};.fr/x": ".fr/x",
+    "cat <.fr/x; touch {sentinel}": ".fr/x",
+    "touch {sentinel} --opt=.fr/x": "--opt=.fr/x",
+}
+
+
 @pytest.mark.parametrize(
     "run",
     [
@@ -328,6 +341,9 @@ def test_a_cli_step_naming_a_config_path_is_refused_under_quiet(
     code, out, sentinel = _advance_cli(tmp_path, monkeypatch, run, quiet=True)
     assert code == 2, out
     assert "touch" in out and ".fr/" in out
+    flat = " ".join(out.split())
+    # R12 names the step AND the segment, as the command spelled it (l-errors-r3)
+    assert f"holds `{SEGMENT_AS_WRITTEN[run]}`" in flat, flat
     assert not sentinel.exists()
 
 
