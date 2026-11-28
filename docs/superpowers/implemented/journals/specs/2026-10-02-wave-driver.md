@@ -319,3 +319,10 @@ Evidence: Operator attestation 2026-11-28 (asked in this session): the driver's 
 Step: A real wave of two small debug batches is driven from dispatch to archive without a hand step, with the PRs readied by the operator.
 
 Evidence: Walk wave-driven-live (at 2026-11-17, recorded by #1784): wave 18's four batches were dispatched by the driver, ran to post_merge and closed out through merged close-out PRs #1526, #1528, #1530 and #1537, with no conflict or hand-back event. The operator confirmed that no hand step was taken beyond readying and approving.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-17 created=2026-11-28T19:12:37+00:00 -->
+### test-plan-step-17 · discovery · Test Plan step 17: ran
+
+Step: The three pages render from the triage state and publish without a hand patch.
+
+Evidence: Operator attestation 2026-11-28 that the pages publish without a hand patch. Seen by this session on 2026-11-28: the live driver rewrote every page (backlog, issues, batches, history, architecture, origins) in the scope's state directory at 19:19Z with no hand step. The same pages rendered cleanly from the committed docs/triage state in a scratch directory.
