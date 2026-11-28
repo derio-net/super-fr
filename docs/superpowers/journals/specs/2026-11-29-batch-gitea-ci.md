@@ -42,3 +42,109 @@ Operator chose candidate plus a post-merge walk on a throwaway Gitea with a non-
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-28T23:32:08+00:00 lens=errors step=brainstorm -->
 ### lens-errors-1 · lens · R5: a malformed event file or bad name must never raise inside a resolver ~20 callers share
+
+<!-- fr:journal kind=finding scope=spec id=s-r1 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r1 · finding [open] (reviewer: in scope) · The CI name is applied to whatever repo is asked, not only the repo CI checked out
+
+Each source is now bound to its checkout directory (CI_PROJECT_DIR, GITHUB_WORKSPACE): R3, R4, Design, Test Plan second-repository case.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r2 · finding [open] (reviewer: in scope) · --refresh-ci treats a no-debt Gitea scaffold as foreign
+
+scaffold.py:928 _FR_STEP needs `fr acceptance digest` or `fr debt issue`; a no-debt Gitea matrix job has neither. Fixed by R10.
+
+<!-- fr:journal kind=finding scope=spec id=s-r3 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r3 · finding [open] (reviewer: in scope) · Docs pages covering the changed code are not in the Design; docs-currency.md's account of the base becomes wrong
+
+Design and Design shape now name docs/docs-currency.md:109-111 and the two acceptance pages.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r4 · finding [open] (reviewer: in scope) · Importing fr.artifacts.trigger from fr.git pulls typer and the migration registry into a leaf module
+
+R9 moves CI_ENV_VARS and in_ci to the leaf fr/ci_env.py; trigger re-exports.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r5 · finding [open] (reviewer: in scope) · The Test Plan does not test R8's message or R5's empty and non-string cases
+
+Test Plan bullet 2 now names both.
+
+<!-- fr:journal kind=finding scope=spec id=s-r6 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r6 · finding [open] (reviewer: in scope) · git check-ref-format --branch expands @{-N}; output must equal input
+
+R5 and Design: refuse a leading '-', accept only exit 0 with output equal to the input; @{-1} in the test.
+
+<!-- fr:journal kind=finding scope=spec id=s-r7 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r7 · finding [open] (reviewer: in scope) · The module comment above the Gitea template still says the report is built and uploaded
+
+Design rewrites scaffold.py:190-195.
+
+<!-- fr:journal kind=finding scope=spec id=s-r8 created=2026-11-28T23:37:24+00:00 state=open review_scope=in -->
+### s-r8 · finding [open] (reviewer: in scope) · The test conftest does not scrub GITHUB_EVENT_PATH or CI_DEFAULT_BRANCH
+
+Design: the autouse scrub removes the four new variables.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-11-28T23:37:24+00:00 -->
+### spec-review-1 · review · independent spec review: 8 findings, all in scope, all fixed
+
+fr-spec-reviewer (separate context) verified q1-q4 are honoured and checked every cited file:line and the 19 remote_default_ref call sites. s-r1..s-r8 fixed in the spec (R4 binding, R9 leaf module, R10 refresh recognition, test isolation, docs, message and validation detail).
+
+<!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-11-28T23:37:24+00:00 lens=simplicity step=spec-review -->
+### lens-simplicity-1 · lens · the CI source's binding to its own checkout and the moved CI-detection module should stay minimal
+
+<!-- fr:journal kind=finding scope=spec id=s-r1-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r1 -->
+### s-r1-resolved · finding [fixed] · resolves s-r1: The CI name is applied to whatever repo is asked, not only the repo CI checked out
+
+R3/R4 bind each pair to CI_PROJECT_DIR / GITHUB_WORKSPACE.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r2 -->
+### s-r2-resolved · finding [fixed] · resolves s-r2: --refresh-ci treats a no-debt Gitea scaffold as foreign
+
+R10 widens _FR_STEP to fr acceptance check.
+
+<!-- fr:journal kind=finding scope=spec id=s-r3-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r3 -->
+### s-r3-resolved · finding [fixed] · resolves s-r3: Docs pages covering the changed code are not in the Design; docs-currency.md's account of the base becomes wrong
+
+Docs paragraph and Design shape entries added.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r4 -->
+### s-r4-resolved · finding [fixed] · resolves s-r4: Importing fr.artifacts.trigger from fr.git pulls typer and the migration registry into a leaf module
+
+R9: fr/ci_env.py leaf, trigger re-exports.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r5 -->
+### s-r5-resolved · finding [fixed] · resolves s-r5: The Test Plan does not test R8's message or R5's empty and non-string cases
+
+Test Plan names R8's line, empty CI_DEFAULT_BRANCH and a non-string value.
+
+<!-- fr:journal kind=finding scope=spec id=s-r6-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r6 -->
+### s-r6-resolved · finding [fixed] · resolves s-r6: git check-ref-format --branch expands @{-N}; output must equal input
+
+R5 states exit 0 plus output equal to input and no leading '-'.
+
+<!-- fr:journal kind=finding scope=spec id=s-r7-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r7 -->
+### s-r7-resolved · finding [fixed] · resolves s-r7: The module comment above the Gitea template still says the report is built and uploaded
+
+Design rewrites the module comment.
+
+<!-- fr:journal kind=finding scope=spec id=s-r8-resolved created=2026-11-28T23:37:24+00:00 state=fixed resolves=s-r8 -->
+### s-r8-resolved · finding [fixed] · resolves s-r8: The test conftest does not scrub GITHUB_EVENT_PATH or CI_DEFAULT_BRANCH
+
+Design adds the four variables to the conftest scrub.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-28T23:37:26+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  ci-default-branch-source: none
+  gitea-ci-walk: tester
+  gitea-scaffold-no-upload: none
+row_kinds:
+  ci-default-branch-source: none
+  gitea-ci-walk: live
+  gitea-scaffold-no-upload: none
+run_gate: tester
+run_kind: candidate
+```
