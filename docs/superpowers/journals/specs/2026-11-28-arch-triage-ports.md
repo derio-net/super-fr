@@ -186,3 +186,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p6 created=2026-11-28T19:19:26+00:00 -->
 ### phase-split-2026-11-28-arch-triage-ports-p6 · decision · ask: R7's adopt_batch move and R14's docs and fragment (#1520 step 6)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p1 created=2026-11-28T19:19:42+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p1 · decision · risk-first: the ports land before anything moves, so every later move only changes where a method lives and the suite stays green between moves (#1520 step 1)
