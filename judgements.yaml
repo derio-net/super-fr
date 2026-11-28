@@ -14258,6 +14258,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-28T23:40:27.377459Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-28T23:40:38.363956Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16007,6 +16022,12 @@ batches:
     runner: herdr
     handle: w3X:p7
     branch: feat/batch-s1-followups
+  - kind: conflict
+    at: '2026-11-28T23:40:34.400762Z'
+    head: c0cd17543d9915103a8809b65d8e4c4f46cde0f1
+    paths:
+    - tests/unit/test_placement_stealth_squash.py
+    delivered: held
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
