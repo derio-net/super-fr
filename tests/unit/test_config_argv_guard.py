@@ -23,6 +23,8 @@ from tests.unit.test_config_protection_executors import (
     _walk,
 )
 
+pytestmark = pytest.mark.own_artifacts
+
 SHIPPED = Path(__file__).resolve().parents[2] / "plugins/super-fr/defaults"
 
 
