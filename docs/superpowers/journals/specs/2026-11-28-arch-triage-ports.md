@@ -180,3 +180,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p4 created=2026-11-28T19:19:19+00:00 -->
 ### phase-split-2026-11-28-arch-triage-ports-p4 · decision · review-size: the executor mixins and the class becoming WaveDriver, about 2,000 lines plus the tripwire re-keying (#1520 step 4)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p5 created=2026-11-28T19:19:23+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p5 · decision · ask: R7's dispatch_batch and shared preflight move, a separate function family (#1520 step 5)
