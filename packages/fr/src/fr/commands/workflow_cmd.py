@@ -37,6 +37,7 @@ from fr.workflow.resolve import (
     discover_names,
     resolve_workflow,
     search_dirs,
+    shipped_workflow_dirs,
 )
 
 console = Console(highlight=False)
