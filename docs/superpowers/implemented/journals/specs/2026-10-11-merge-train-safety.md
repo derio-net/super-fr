@@ -307,3 +307,10 @@ Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z, recorded by #1784): rules
 Step: **The next release** (any merged PR with a fragment): confirm a `push` Actions run exists on the `release:` commit with the app as `triggering_actor`, and that the second release.yml run was a no-op. This flips `release-pushes-as-app`.
 
 Evidence: Walk release-pushes-as-app (2026-11-28T13:17Z, recorded by #1784): release commits v9.0.0 (0cffe531) and v9.1.0-rc.10 (25718a99) were pushed by super-fr-release[bot]; CI, Release and acceptance-report ran on each as push events and succeeded; the follow-up Release run printed 'v9.0.0 is already tagged and released; nothing to do'.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-28T19:13:03+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: **Agent:** run `scripts/configure-main-protection.sh --stage require`. Then confirm on a real PR behind `main` that GitHub blocks the merge until the PR is updated, and that the following release still pushes. This flips `main-requires-ci-ok`.
+
+Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z): ruleset 'require ci-ok' (active since 2026-11-22) requires ci-ok with strict up-to-date checks. PR #1738 had ci-ok SUCCESS and was MERGEABLE, but its mergeStateStatus was BEHIND, so GitHub blocked it until updated. Later releases still pushed through the app's bypass (v9.0.0 on 2026-11-25, v9.1.0-rc.10 on 2026-11-27).
