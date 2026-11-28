@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-29-feat-batch-gitea-ci
+captures:
+- host: h-3b462939
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-28T23:32:09+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 119fe20b-3278-4ed4-8059-fd17b8c917da
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 56
+        cache_write: 165022
+        cache_read: 4006379
+        output: 17850
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 9
+      other:
+        usd: null
+        turns: 7
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 107149
+        cache_read: 139444
+        output: 653
+      brainstorm:
+        usd: null
+        turns: 24
+        input: 50
+        cache_write: 57873
+        cache_read: 3866935
+        output: 17197
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 107149
+          cache_read: 139444
+          output: 653
+        brainstorm:
+          usd: null
+          turns: 24
+          input: 50
+          cache_write: 57873
+          cache_read: 3866935
+          output: 17197
