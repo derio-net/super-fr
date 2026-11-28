@@ -215,3 +215,8 @@ what: remove the dormant S1 transition code once a 9.2 final has shipped (the re
 why: after fr 9.2 the old forms are refused, so this code and its tests only carry weight for a release that no longer ships (spec 2026-11-28-s1-followups R17)
 how: file a removal PR once a 9.2 final has been released; delete each reader branch the ended side already skips, and keep the movers only if a migration still reads an old form
 owed_key: issue:derio-net/super-fr#1698
+
+<!-- fr:journal kind=discovery scope=spec id=s1-ended-workflow-goes-with-the-transition created=2026-11-28T23:01:08+00:00 -->
+### s1-ended-workflow-goes-with-the-transition · discovery · The scheduled s1-ended workflow is part of the dormant transition code
+
+The owed entry s1-remove-transition-code (R17) is append-only, so this adds the line it lacks: .github/workflows/s1-ended.yml (daily and on demand, pytest --fr-ended over the whole suite), its entry in .github/ci-budget.yaml, tests/unit/test_s1_ended_workflow.py and the --fr-ended option in tests/conftest.py all go away with the transition code once a 9.2 final has shipped.
