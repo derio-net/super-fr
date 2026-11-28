@@ -76,6 +76,7 @@ from fr.artifacts.commit import (
     uncommitted_veto,
 )
 from fr.artifacts.paths import KIND_DIRS
+from fr.ci_env import CI_ENV_VARS, CI_FALSY, ci_truthy, in_ci
 from fr.artifacts.runner import (
     FailedAction,
     MigrationRegistry,
@@ -196,46 +197,14 @@ EXEMPTIONS: Final[tuple[str, ...]] = (
 _SKIP_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
 """`FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise."""
 
-CI_ENV_VARS: Final[tuple[str, ...]] = (
-    "CI",
-    "GITHUB_ACTIONS",
-    "GITLAB_CI",
-    "BUILDKITE",
-    "JENKINS_URL",
-    "TF_BUILD",
-    "TEAMCITY_VERSION",
-    "CIRCLECI",
-)
-"""Environment markers that mean "this is automation, not an operator".
-
-`CI` alone was the whole test (review r5-e8). Every provider here sets `CI`
-*as well*, so this is belt-and-braces rather than a fix for a known escape —
-but the cost of a wrongly-interactive verdict is an unexpected commit in a
-runner's checkout, and the cost of the list is one dict lookup per name. Each
-is read with the same truthiness rule as `CI`: a marker set to `false`/`0` is
-someone explicitly saying "not CI", and is honoured.
-
-Pinned literally by `tests/unit/test_migration_trigger.py` so adding one means
-arguing for it in a diff.
-"""
-
 NON_INTERACTIVE_ENV_VAR: Final[str] = "FR_NON_INTERACTIVE"
 """Explicit opt-out for an operator (or wrapper) that HAS a TTY but does not
 want fr writing to git — a `script`/`expect` harness, a tmux-driven agent, a
 pairing session. Truthy means non-interactive; falsy means "no opinion", not
 "force interactive": a real CI marker still wins."""
 
-_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
-
-
-def _truthy(environ: Mapping[str, str], name: str) -> bool:
-    return (environ.get(name) or "").strip().lower() not in _FALSY
-
-
-def in_ci(env: Mapping[str, str] | None = None) -> bool:
-    """Whether any `CI_ENV_VARS` marker is truthy: the one "is this CI?" answer."""
-    environ = os.environ if env is None else env
-    return any(_truthy(environ, name) for name in CI_ENV_VARS)
+_FALSY: Final[frozenset[str]] = CI_FALSY
+_truthy = ci_truthy
 
 
 def is_exempt(
