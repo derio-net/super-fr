@@ -219,3 +219,9 @@ settle.ci: report — batch arch-triage-ports: the wave driver owns this PR's CI
   the replace and recovery verbs out of `fr.commands`.
 - Rewriting the existing tests to pass explicit ports. The operator chose the composition
   root, so those tests keep their patches.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-28-arch-triage-ports | `derio-net/super-fr` | `2026-11-28-arch-triage-ports` | — |
