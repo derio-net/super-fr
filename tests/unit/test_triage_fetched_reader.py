@@ -11,6 +11,8 @@ from fr.commands import triage_batch_cmd
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
 
+from tests.unit.triage_driver_helpers import make_driver
+
 REPO = "derio-net/super-fr"
 
 
@@ -28,7 +30,7 @@ class _Clone:
 def _driver(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: _Clone
 ) -> triage_batch_cmd._Driver:
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip

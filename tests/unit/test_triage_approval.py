@@ -19,6 +19,8 @@ from fr.triage.approval import (
 from fr.triage.approval import _comments_off as _real_comments_off
 from fr.triage.model import ApprovalEvent, Batch, BatchEvent, UpdateEvent
 
+from tests.unit.triage_driver_helpers import make_driver
+
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 LABEL = APPROVED_FR.name
@@ -616,7 +618,7 @@ def test_a_wait_is_said_each_call_by_default_and_once_per_set_the_driver_keeps(
                          said.append, now=NOW)  # fmt: skip
     assert said == [line, line]
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(BOARD_REPO, None), tmp_path, named=None, checkouts={},
         max_inflight=4, yes=True,
     )  # fmt: skip

@@ -21,6 +21,7 @@ from fr.config.space import quiet_checkout
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_config_space import QUIET, _push_orphan
+from tests.unit.triage_driver_helpers import make_driver
 
 RULES = Path(__file__).resolve().parents[1] / "fixtures" / "github_rest" / "rules"
 SLUG = "example-org/example-repo"
@@ -590,7 +591,7 @@ def _driver(tmp_path: Path, root: Path) -> Any:
 
     state = tmp_path / "state"
     state.mkdir()
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_batch_cmd._scope("o/r", None), state, named=None, checkouts={"o/r": root},
         max_inflight=1, yes=True,
     )  # fmt: skip

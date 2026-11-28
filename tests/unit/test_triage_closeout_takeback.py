@@ -89,6 +89,7 @@ def test_a_collected_start_whose_takeback_fails_reports_both_errors_once(
 def _bare_driver() -> object:
     driver = object.__new__(triage_batch_cmd._Driver)
     driver.reported, driver.failed_write = set(), False
+    driver.ports = triage_batch_cmd.command_ports()
     return driver
 
 

@@ -19,7 +19,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeGuard
 
 if TYPE_CHECKING:
     from fr.ghclient import GhClient
@@ -68,10 +68,11 @@ class DriverPorts:
     make_checkout: Callable[[Path | None], Checkout]
     open_checkout: Callable[[Path | None, str], Checkout]
     checkout_refusal: Callable[[Path | None, str], str | None]
-    load_runner: Callable[[str], Any]  # a `fr_dispatch` Runner; see `RunnerLike`
-    work_item: Callable[..., object]  # builds a `fr_dispatch` WorkItem from its fields
-    session_supports: Callable[[object, SessionKind], bool]
-    probe: Callable[[str, Batch, Launch], object]  # the work item a dispatch's probe reads
+    load_runner: Callable[[str], RunnerLike]  # a `fr_dispatch` Runner
+    work_item: Callable[..., Any]  # builds a `fr_dispatch` WorkItem from its fields
+    # whether a session object implements the named protocol; a yes makes its methods callable
+    session_supports: Callable[[object, SessionKind], TypeGuard[Any]]
+    probe: Callable[[str, Batch, Launch], Any]  # the work item a dispatch's probe reads
     probe_forge: Callable[[], Any]
     read_comments: Callable[[Any, str, int], list[dict[str, Any]]]
     live_head_prs: Callable[[GhClient, str, str, frozenset[str]], list[LivePr]]
@@ -103,8 +104,8 @@ class DriverPorts:
     plan_paced_pass: Callable[..., PassPlan]
     act_loose: Callable[[Any, Action, Facts, int], tuple[str, bool, int]]
     loose_ledgers: Callable[[Any, Facts, Judgements, Any], tuple[LooseLedger, ...]]
-    probe_item: Callable[..., object]
-    try_load: Callable[..., tuple[Any, str]]
+    probe_item: Callable[..., Any]
+    try_load: Callable[..., tuple[RunnerLike | None, str]]
     write_board: Callable[..., tuple[Path, int]]
     publish: Callable[[Scope, Path, Path, set[str]], None]
     one_line: Callable[[BaseException], str]

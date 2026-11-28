@@ -51,7 +51,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, TypeGuard
 from urllib.parse import urlparse
 
 import typer
@@ -77,35 +77,40 @@ from fr.commands.triage_cmd import (
     collect_into,
     drive_lock_dir,
     err_console,
-    fetch_now,
-    plan_paced_pass,
-    push_now,
     rate_limit_reason,
     resolve_state_dir,
 )
 from fr.commands.triage_cmd import console as console  # read by triage_drive_loop
 from fr.commands.triage_cmd import fail as _fail
 
+# Read by the driver through `command_ports()`, at call time (spec 2026-11-28-arch-triage-ports
+# R2): the aliases keep them this module's attributes, which the tests patch.
+from fr.commands.triage_cmd import fetch_now as fetch_now
+from fr.commands.triage_cmd import plan_paced_pass as plan_paced_pass
+from fr.commands.triage_cmd import push_now as push_now
+
 # The looping driver's boundary and supervision; the aliased names are re-exported, because
 # the drive command and the tests patch and call them here.
 from fr.commands.triage_drive_loop import LoopEnd as LoopEnd
 from fr.commands.triage_drive_loop import _driver_started as _driver_started
+from fr.commands.triage_drive_loop import _emit as _emit
 from fr.commands.triage_drive_loop import (
-    _emit,
     _host_lease,
-    _log,
     _run_driver,
     _say,
     _supervise_drive,
 )
 from fr.commands.triage_drive_loop import _host_loop as _host_loop
+from fr.commands.triage_drive_loop import _log as _log
 from fr.commands.triage_drive_loop import _supervise as _supervise
 from fr.commands.triage_drive_loop import _wait as _wait
 from fr.commands.triage_drive_loop import drive_log_attached as drive_log_attached
 from fr.commands.triage_drive_loop import wait_out as wait_out
-from fr.commands.triage_drive_loose import act_loose, loose_ledgers
+from fr.commands.triage_drive_loose import act_loose as act_loose
+from fr.commands.triage_drive_loose import loose_ledgers as loose_ledgers
 from fr.commands.triage_kanban_cmd import load_runner as kanban_load_runner
-from fr.commands.triage_kanban_cmd import probe_item, try_load
+from fr.commands.triage_kanban_cmd import probe_item as probe_item
+from fr.commands.triage_kanban_cmd import try_load as try_load
 from fr.config.space import LEGACY_PROFILES, PROFILES
 from fr.config.space import rel as space_rel
 from fr.ghclient import MERGE_METHODS, BaseRules, GhClient, UnsupportedForgeOperation
@@ -226,7 +231,6 @@ from fr.triage.batch_drive import (
     collected_name,
     collected_used,
     default_selection,
-    drive_pass,
     fact_ledger_unknown,
     fact_ledgers,
     find_run,
@@ -242,6 +246,7 @@ from fr.triage.batch_drive import (
     unfinished_waves,
     wave_group,
 )
+from fr.triage.batch_drive import drive_pass as drive_pass
 from fr.triage.batch_drive_export import export_branch, export_target, export_wave_of
 from fr.triage.batch_drive_types import Action, Admitted, ChecksVerdict, LivePr
 from fr.triage.batch_merge import (
@@ -383,7 +388,7 @@ from fr.triage.render import plural
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.timestamps import parse_aware
-from fr.triage.wave_driver_ports import DriverPorts
+from fr.triage.wave_driver_ports import DriverPorts, RunnerLike, SessionKind
 from fr.triage.wave_overlap import overlap_lines
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import (
@@ -4156,7 +4161,9 @@ class _Driver:
         statuses: Any = None,
         lease: LeaseTerms | None = None,
         single_pass: SinglePass | None = None,
+        ports: DriverPorts,
     ) -> None:
+        self.ports = ports  # every command-layer effect the driver reads (R1, R3)
         self.scope, self.target, self.named = scope, target, named
         self.single_pass = single_pass  # `--once --yes` on the host only (gh#1127)
         self.planned_dispatch = False  # the last pass's plan held a dispatch
@@ -4196,9 +4203,9 @@ class _Driver:
         self._clients: dict[str, GhClient] = {}
         self._policies: dict[str, RepoPolicy] = {}  # per pass: repo -> its forge policy (R9)
         self._checkouts: dict[str, Checkout] = {}
-        self._runners: dict[str, Runner] = {}
+        self._runners: dict[str, RunnerLike] = {}
         self._unloadable: set[str] = set()  # runners that failed to load, reported once
-        self._probes: dict[str, tuple[Runner, Any]] = {}  # per pass: live item id -> its runner
+        self._probes: dict[str, tuple[RunnerLike, Any]] = {}  # per pass: live item id -> its runner
         # per pass: runner name -> the close-out probe, for every runner whose close-out
         # followed a successful `post_merge` in a repo that opted in (driver-sessions sr-7)
         self._restart: dict[str, Any] = {}
@@ -4285,7 +4292,7 @@ class _Driver:
 
     def client(self, facts: Facts, repo: str) -> GhClient:
         if repo not in self._clients:
-            self._clients[repo] = make_client(f"https://{_host_of(facts, repo)}/{repo}")
+            self._clients[repo] = self.ports.make_client(f"https://{_host_of(facts, repo)}/{repo}")
         return self._clients[repo]
 
     def group_of(self, batch: Batch) -> str:
@@ -4328,14 +4335,14 @@ class _Driver:
 
     def checkout(self, repo: str) -> Checkout:
         if repo not in self._checkouts:
-            self._checkouts[repo] = _open_checkout(self.path_of(repo), repo)
+            self._checkouts[repo] = self.ports.open_checkout(self.path_of(repo), repo)
         return self._checkouts[repo]
 
-    def runner(self, name: str) -> Runner:
+    def runner(self, name: str) -> RunnerLike:
         if not self.adapter.carries(name):  # p4-o2: not even to ask it a question
             raise TriageError(f"runner `{name}` is not this driver's ({self.adapter.name})")
         if name not in self._runners:
-            loaded = load_runner(name)
+            loaded = self.ports.load_runner(name)
             if isinstance(loaded, Mailbox):  # its requests live in this scope's state (§F)
                 loaded.open_mailbox(self.target, self.statuses)
             self._runners[name] = loaded
@@ -4359,15 +4366,15 @@ class _Driver:
             return
         terms, scope, target = self.lease, self.scope, self.target
         try:
-            fetch_now(scope, target)
+            self.ports.fetch_now(scope, target)
             acquire(
                 target,
                 terms.identity,
-                _now(),
+                self.ports.now(),
                 scope_id=scope_id(scope),
                 duration=terms.duration,
                 generation=terms.generation,
-                push=lambda: push_now(scope, target),
+                push=lambda: self.ports.push_now(scope, target),
             )
         except VisibilityUnreadable as exc:  # a looping drive skips the pass (gh#1134)
             raise ForgeReadError(str(exc), code=2) from exc
@@ -4381,8 +4388,8 @@ class _Driver:
         if not self.leased:
             return
         try:
-            mark_pass(self.target, _now())
-            push_now(self.scope, self.target)
+            mark_pass(self.target, self.ports.now())
+            self.ports.push_now(self.scope, self.target)
         except VisibilityUnreadable as exc:  # the next pass pushes what this one left
             raise ForgeReadError(str(exc), code=2) from exc
         except TriageError as exc:
@@ -4397,7 +4404,7 @@ class _Driver:
         if not self.planned_dispatch or self._single_pass_warned:
             return
         self._single_pass_warned = True
-        err_console.print(
+        self.ports.err_console(
             f"[yellow]warning:[/yellow] {escape(self.single_pass.notice)}", soft_wrap=True
         )
 
@@ -4409,9 +4416,9 @@ class _Driver:
         self.leased = False
         try:
             if release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
-                push_now(self.scope, self.target)
+                self.ports.push_now(self.scope, self.target)
         except TriageError as exc:
-            err_console.print(
+            self.ports.err_console(
                 f"[yellow]warning:[/yellow] the drive lease was not released ({escape(str(exc))});"
                 " it expires on its own",
                 soft_wrap=True,
@@ -4419,17 +4426,17 @@ class _Driver:
 
     def _try_runner(
         self, name: str, consequence: str = "its sessions are not closed"
-    ) -> Runner | None:
+    ) -> RunnerLike | None:
         """Runner *name*, or None (reported once) when it cannot be loaded: closing and
         the idle probe are best effort, so a load failure never ends the drive (R10).
         *consequence* names what the caller loses, so the warning says the right thing."""
         if name in self._unloadable or not self.adapter.carries(name):
             return None  # another driver's runner: its sessions are that driver's (p4-o2)
-        runner, reason = try_load(name, self.runner)
+        runner, reason = self.ports.try_load(name, self.runner)
         if runner is not None:
             return runner
         self._unloadable.add(name)
-        err_console.print(
+        self.ports.err_console(
             f"[yellow]warning:[/yellow] runner `{escape(name)}` could not be loaded "
             f"({escape(reason or 'no reason given')}); {escape(consequence)}",
             soft_wrap=True,
@@ -4511,7 +4518,7 @@ class _Driver:
         except DefaultBranchUnknown as exc:
             if repo not in self._unknown_said:
                 self._unknown_said.add(repo)
-                err_console.print(
+                self.ports.err_console(
                     f"[yellow]warning:[/yellow] held: {escape(str(exc))}", soft_wrap=True
                 )
             return None
@@ -4749,7 +4756,7 @@ class _Driver:
             rejected=rejected_by_batch(judgements.batches, facts),
             refused={b.id: why for b in chosen if (why := self.adapter.refusal(b)) is not None},
             ledgers=ledgers,
-            loose_ledgers=loose_ledgers(self, facts, judgements, {*unread, *carried}),
+            loose_ledgers=self.ports.loose_ledgers(self, facts, judgements, {*unread, *carried}),
             awaiting_unlabelled=awaiting_unlabelled(facts),
             ledger_unknown=fact_ledger_unknown(judgements.batches, facts, stages),
             post_merge_repos=frozenset(
@@ -4831,7 +4838,6 @@ class _Driver:
         whether its branch is pushed; a closed marker's PR open again; and, with --yes,
         which items a runner holds live (a hand marker is asked of no runner) and which
         were asked. Snapshot keyword arguments, plus `live` and `asked`."""
-        from fr_dispatch.work_item import WorkItem
 
         prs: dict[str, LivePr] = {}
         diff: dict[str, frozenset[str] | None] = {}
@@ -4848,7 +4854,7 @@ class _Driver:
 
         def probe(name: str, item: str, repo: str, batch: Batch | None) -> None:
             group = self.group_of(batch) if batch is not None else None
-            probes.setdefault(name, []).append(WorkItem(
+            probes.setdefault(name, []).append(self.ports.work_item(
                 id=item, unit="run", workflow=batch_workflow(batch) if batch else "fr-goal",
                 repo=repo, parent=None, inputs=(),
                 payload={"kind": "closeout", **({"group": group} if group else {})},
@@ -4888,7 +4894,7 @@ class _Driver:
                 if m.repo in skip or m.merged:
                     continue
                 client, allowed = self.client(facts, m.repo), allowed_authors(m.repo, facts)
-                found = _live_head_prs(client, m.repo, m.branch, allowed)
+                found = self.ports.live_head_prs(client, m.repo, m.branch, allowed)
                 if m.closed:  # p6b-r10: a closed close-out's PR open again
                     again = next((p for p in found if p.state == "OPEN"
                                   and p.number == m.pr), None)  # fmt: skip
@@ -4971,7 +4977,7 @@ class _Driver:
         reaches the forge, so plan mode shows them too. `plan_sync` decides what is owed
         (the same reading `claim sync` has); a batch of a repo collect skipped is left
         out, its issues' comments were not read."""
-        env = self._claims = claim_env(self.target, facts)
+        env = self._claims = self.ports.claim_env(self.target, facts)
         plan = plan_sync(env, judgements.batches, now)
 
         def blind(op: ClaimOp) -> bool:
@@ -5077,7 +5083,7 @@ class _Driver:
                 done, number = target.recorded, target.recorded.pr
                 client = self.client(facts, repo)
                 listed = next(
-                    (p for p in _live_head_prs(
+                    (p for p in self.ports.live_head_prs(
                         client, repo, export_branch(target.wave, scope_id(self.scope)), allowed
                     )
                      if p.number == number),
@@ -5130,7 +5136,9 @@ class _Driver:
         archive step once green, so a fork's or a foreign author's never is."""
         client, allowed = self.client(facts, repo), allowed_authors(repo, facts)
         found = [
-            p for p in _live_head_prs(client, repo, _closeout_head(batch), allowed) if p.trusted
+            p
+            for p in self.ports.live_head_prs(client, repo, _closeout_head(batch), allowed)
+            if p.trusted
         ]
         for state in ("MERGED", "OPEN"):
             pick = next((p for p in found if p.state == state), None)
@@ -5173,7 +5181,9 @@ class _Driver:
             except GitError:
                 self._patch_ids[repo] = _no_patch_id
             else:
-                self._patch_ids[repo] = patch_id_reader(checkout, pr_branches(facts, repo))
+                self._patch_ids[repo] = self.ports.patch_id_reader(
+                    checkout, self.ports.pr_branches(facts, repo)
+                )
         return self._patch_ids[repo]
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
@@ -5185,7 +5195,7 @@ class _Driver:
     def _reader(self, repo: str) -> Checkout:
         """The clone for a read: the checked one with --yes, else leniently opened
         (plan mode never refuses on a clone it does not write)."""
-        return self.checkout(repo) if self.yes else make_checkout(self.path_of(repo))
+        return self.checkout(repo) if self.yes else self.ports.make_checkout(self.path_of(repo))
 
     def _ci_none(self, repo: str) -> bool:
         """Whether `origin/<default>` declares `ci none` (R4), read from the default
@@ -5195,7 +5205,7 @@ class _Driver:
         if repo not in self._ci:
             try:
                 checkout = self._fetched_reader(repo)
-                self._ci[repo] = ci_none_at(checkout)
+                self._ci[repo] = self.ports.ci_none_at(checkout)
             except TriageError as exc:
                 self._ci[repo] = False  # an unreadable declaration is not `none`
                 self._unreadable(repo, exc)
@@ -5267,7 +5277,7 @@ class _Driver:
         heads = {_closeout_head(batch)}
         heads |= {event.archive} if event.archive else set()
         for head in sorted(heads):
-            for found in _live_head_prs(client, repo, head, allowed):
+            for found in self.ports.live_head_prs(client, repo, head, allowed):
                 if found.state != "OPEN" or found.number not in out:
                     out[found.number] = found
         judged: list[LivePr] = []
@@ -5293,7 +5303,6 @@ class _Driver:
         *soft*: the stale-close-out probe (gh#1025), a report only. A runner that cannot
         load or refuses is skipped, and its items are left unasked, so none is called
         stale on a read that never happened."""
-        from fr_dispatch.work_item import WorkItem
 
         found: set[str] = set()
         by_runner: dict[str, list[WorkItem]] = {}
@@ -5301,7 +5310,7 @@ class _Driver:
             launch = self._launch(facts, b, repos[b.id])
             if not self.adapter.carries(str(launch.runner)):
                 continue  # left to the driver that carries it, never loaded here (p4-o2)
-            probe = WorkItem(
+            probe = self.ports.work_item(
                 id=closeout_item_id(repos[b.id], b.id),
                 unit="run",
                 workflow=batch_workflow(b),
@@ -5351,12 +5360,12 @@ class _Driver:
         def record(event: QueueApprovalEvent) -> None:
             checkout = self._fetched_reader(repo)
             base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-            queue_writer(self.target, repo, scope)(event, base=base)
+            self.ports.queue_writer(self.target, repo, scope)(event, base=base)
             events.append(event)
 
         verdict, _ = settle_entry_approval(
             self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
-            events, view, _say, now=_now(), dry_run=not self.yes,
+            events, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
             patch_id_of=self._patch_id_of(facts, repo),
         )  # fmt: skip
         return verdict
@@ -5401,7 +5410,6 @@ class _Driver:
         or refuses is skipped, never an exit (R10)."""
         if not finished:
             return frozenset()
-        from fr_dispatch.protocols import SessionCloser
 
         by_runner: dict[str, list[WorkItem]] = {}
         for b in finished:
@@ -5413,11 +5421,13 @@ class _Driver:
             for is_closeout, name in wanted:
                 if not name:
                     continue
-                probe = probe_item(repo, b, closeout=is_closeout, prefix=self.workspace_prefix)
+                probe = self.ports.probe_item(
+                    repo, b, closeout=is_closeout, prefix=self.workspace_prefix
+                )
                 by_runner.setdefault(str(name), []).append(probe)
         for name, probes in by_runner.items():
             runner = self._try_runner(name)
-            if runner is None or not isinstance(runner, SessionCloser):
+            if runner is None or not self.ports.session_supports(runner, "closer"):
                 continue
             try:
                 refusal = runner.preflight(probes)
@@ -5450,7 +5460,6 @@ class _Driver:
         older than that. One `session_statuses` per runner, and soft: a runner that cannot
         load, refuses or raises is skipped, so no session reads idle from a read that never
         happened. The verdict itself is `idle_session`, the one definition the board reads."""
-        from fr_dispatch.protocols import SessionInspector
 
         candidates: list[tuple[Batch, bool, str]] = []  # (batch, is_closeout, runner name)
         for b in chosen:
@@ -5471,12 +5480,14 @@ class _Driver:
                     candidates.append((b, is_closeout, str(owner.runner)))
         by_runner: dict[str, list[tuple[Batch, bool, WorkItem]]] = {}
         for b, is_closeout, name in candidates:
-            probe = probe_item(repos[b.id], b, closeout=is_closeout, prefix=self.workspace_prefix)
+            probe = self.ports.probe_item(
+                repos[b.id], b, closeout=is_closeout, prefix=self.workspace_prefix
+            )
             by_runner.setdefault(name, []).append((b, is_closeout, probe))
         found: list[IdleSession] = []
         for name, entries in by_runner.items():
             runner = self._try_runner(name, "idle sessions are not reported")
-            if runner is None or not isinstance(runner, SessionInspector):
+            if runner is None or not self.ports.session_supports(runner, "inspector"):
                 continue
             probes = [probe for _, _, probe in entries]
             try:
@@ -5506,7 +5517,7 @@ class _Driver:
         if key in self.warned:
             return False
         self.warned.add(key)
-        err_console.print(f"[yellow]warning:[/yellow] {escape(message)}", soft_wrap=True)
+        self.ports.err_console(f"[yellow]warning:[/yellow] {escape(message)}", soft_wrap=True)
         return True
 
     def _close_sessions(self, action: Action) -> str:
@@ -5592,7 +5603,7 @@ class _Driver:
                 by_repo.setdefault(repo, []).append((e.batch, e.pr.number))
         wrote = False
         voided: set[tuple[str, int]] = set()
-        writer = event_writer(self.target, facts, read_errors=True)
+        writer = self.ports.event_writer(self.target, facts, read_errors=True)
 
         def record(batch_id: str, event: BatchEvent) -> None:
             nonlocal wrote
@@ -5602,10 +5613,10 @@ class _Driver:
         try:
             for repo, open_prs in sorted(by_repo.items()):
                 client = self.client(facts, repo)
-                ensure_approval_label(client, repo, _say, seen=self._label_seen)
+                ensure_approval_label(client, repo, self.ports.say, seen=self._label_seen)
                 removed: set[int] = set()  # queue-followups R1: an ended approval is not in it
                 settle_approvals(
-                    client, record, repo, open_prs, _say, now=_now(),
+                    client, record, repo, open_prs, self.ports.say, now=self.ports.now(),
                     patch_id_of=self._patch_id_of(facts, repo), landed=landed, removed=removed,
                     said=self._waiting_said,
                 )  # fmt: skip
@@ -5630,7 +5641,7 @@ class _Driver:
         collected_carried: list[frozenset[str]] = []
         reader: CursorReader = self.cursor_at
         if paced is None:
-            ignored = recollect(self.scope, self.target, cursor_at=reader) or {}
+            ignored = self.ports.recollect(self.scope, self.target, cursor_at=reader) or {}
         else:
             pacer = self.pacer
             assert pacer is not None
@@ -5639,7 +5650,7 @@ class _Driver:
                 collected_carried.append(carried)
                 pacer.after_collect(paced, facts, carried)
 
-            ignored = recollect(
+            ignored = self.ports.recollect(
                 self.scope, self.target, only=paced.only, after_write=after_write,
                 cursor_at=reader,
             ) or {}  # fmt: skip
@@ -5650,7 +5661,7 @@ class _Driver:
                 f"{plural(len(keys), 'key')} this fr does not know ({', '.join(keys)}); "
                 "ignored until an fr that knows them runs",
             )
-        _, facts, judgements = _load_state(self.scope, self.target, None)
+        _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         carried = (
             collected_carried[-1]
             if collected_carried
@@ -5671,7 +5682,7 @@ class _Driver:
                     json.dumps(facts.to_json(), indent=2, ensure_ascii=False) + "\n",
                 )
             if wrote:
-                _, facts, judgements = _load_state(self.scope, self.target, None)
+                _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
         self._ctx_checked, self._ctx_held = set(), {}
         self._rules = {}
@@ -5685,8 +5696,8 @@ class _Driver:
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
-            _, facts, judgements = _load_state(self.scope, self.target, None)
-        snap = self.snapshot(facts, judgements, _now(), carried)
+            _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
+        snap = self.snapshot(facts, judgements, self.ports.now(), carried)
         if paced is not None and paced.dispatch_held is not None:
             snap = replace(snap, dispatch_held=paced.dispatch_held)
         for repo, why in sorted(self._unread.items()):
@@ -5704,7 +5715,7 @@ class _Driver:
                 f"cannot read {repo}'s clone ({why}); the checks that need it are skipped"
                 + (f", so no close-out is planned for {', '.join(mine)}" if mine else ""),
             )  # fmt: skip
-        plan = drive_pass(snap)
+        plan = self.ports.drive_pass(snap)
         # R32: the entries' PRs, and the batch each archive PR is about (for `_queue_landed`)
         self._queue_live = {**self._queue_live, **{k: a.pr for k, a in plan.admitted.items()}}
         self._queue_admitted = dict(plan.admitted)
@@ -5726,7 +5737,7 @@ class _Driver:
             plan = replace(plan, actions=tuple(
                 a for a in plan.actions
                 if not (a.kind in _LIVE_READ_ACTIONS
-                        and read_repo(a, snap.repos, self._claims) in carried)
+                        and self.ports.read_repo(a, snap.repos, self._claims) in carried)
             ))  # fmt: skip
         if self.single_pass is not None:
             self.planned_dispatch = any(a.kind == "dispatch" for a in plan.actions)
@@ -5739,7 +5750,7 @@ class _Driver:
         in_flight = sum(1 for b in snap.batches if snap.stages[b.id] in LIVE_STAGES)
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
-                _say(queue_line(qplan))
+                self.ports.say(queue_line(qplan))
                 reported = {(a.kind, a.detail) for a in plan.actions}
                 for qaction in qplan.actions:
                     if qaction.kind in QUEUE_REPORT_KINDS:
@@ -5750,7 +5761,7 @@ class _Driver:
                                               queue_action_line(qaction))  # fmt: skip
                         continue  # the planner's are in `plan.actions`, run below
                     if not self.yes:
-                        _say(queue_action_line(qaction))
+                        self.ports.say(queue_action_line(qaction))
                 if self.yes and not any(a.kind == "queue-held" for a in qplan.actions):
                     executor = self._queue_executor(facts, qplan.repo)
                     if executor is not None:
@@ -5759,7 +5770,7 @@ class _Driver:
                         history = self._queue_records(current, qplan.repo)
                         try:
                             for line in executor.execute(qplan, record, history):
-                                _say(line)
+                                self.ports.say(line)
                                 acted = True
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
@@ -5768,10 +5779,10 @@ class _Driver:
                                 code=2,
                             ) from exc
                         for line in self._queue_comments(facts, qplan):
-                            _say(line)
+                            self.ports.say(line)
             for action in plan.actions:
                 if not self.yes:
-                    _say(action_line(action))
+                    self.ports.say(action_line(action))
                     continue
                 refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
@@ -5786,9 +5797,9 @@ class _Driver:
                 ):
                     # a close reported already stays quiet, as does a claim write that wrote
                     # nothing, and a red PR the recovery has nothing new to say about
-                    _say(action_line(action, outcome))
+                    self.ports.say(action_line(action, outcome))
                 for extra in self._after_lines:
-                    _say(extra)
+                    self.ports.say(extra)
                 self._after_lines = []
             if self.yes:
                 self._record_released(facts)
@@ -5802,7 +5813,7 @@ class _Driver:
                     closing=summary.closing - self._export_refusals,
                     blocked=summary.blocked + self._export_refusals,
                 )
-            _emit("pass", summary_line(summary))
+            self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions()  # soft: never raises out of here
@@ -5815,7 +5826,7 @@ class _Driver:
                 self._write_board()  # an essential-only pass keeps the last board (R14)
                 self._write_pages(False)  # nor does it write the pages (R6)
         else:
-            _say("nothing done; re-run with --yes to act")
+            self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
         stuck += [f"export wave {a.wave} {a.batch}" for a in plan.actions
                   if a.wave is not None and a.kind == "warn"]  # fmt: skip
@@ -5826,15 +5837,19 @@ class _Driver:
         unpaced (`--once`, plan mode) or when the pace is not a pass to run."""
         if self.pacer is None or self.pace is None or self.pace.kind == "wait":
             return None
-        return plan_paced_pass(
-            self.pacer, self.scope, self.target, _probe_forge(), essential=self.pace.essential
+        return self.ports.plan_paced_pass(
+            self.pacer,
+            self.scope,
+            self.target,
+            self.ports.probe_forge(),
+            essential=self.pace.essential,
         )
 
     def _quiet_pass(self, paced: PassPlan) -> tuple[bool, Summary, list[str]]:
         """R9: nothing changed since the last planned pass, so nothing is collected,
         read, planned or rendered; that pass's summary stands for this one."""
         self.failed_write = False
-        _emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged")
+        self.ports.emit("pass", f"quiet: {plural(paced.probes, 'probe')} unchanged")
         assert self.pacer is not None and self.pacer.state.summary is not None
         return False, Summary(**self.pacer.state.summary), []
 
@@ -5843,13 +5858,12 @@ class _Driver:
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
         and none of it holds the drive or changes `--once`'s exit code."""
-        from fr_dispatch.protocols import SessionRestarter
 
         for name, probe in self._restart.items():
             runner = self._try_runner(name)
             if runner is None:
                 continue
-            if not isinstance(runner, SessionRestarter):
+            if not self.ports.session_supports(runner, "restarter"):
                 self._report_once(f"restart\0{name}", f"runner `{name}` cannot restart sessions")
                 continue
             try:
@@ -5862,21 +5876,23 @@ class _Driver:
                     continue
                 result = runner.restart_idle()
             except Exception as exc:  # noqa: BLE001 - upkeep, never the drive's work
-                err_console.print(
+                self.ports.err_console(
                     f"[yellow]warning:[/yellow] restarting `{escape(name)}` sessions failed: "
                     f"{escape(str(exc) or type(exc).__name__)}",
                     soft_wrap=True,
                 )
                 continue
-            _say(f"restart: {result.ok} ok, {result.skipped} skipped, {len(result.failed)} failed")
+            self.ports.say(
+                f"restart: {result.ok} ok, {result.skipped} skipped, {len(result.failed)} failed"
+            )
             for pane, reason in result.failed:
-                _say(f"restart failed {pane}: {reason}")
+                self.ports.say(f"restart failed {pane}: {reason}")
 
     def _write_board(self) -> None:
         """Render the Batches page from what this pass left on disk (R11). A board that cannot
         be written is one warning per distinct cause and never changes the pass."""
         try:
-            out, _ = triage_kanban_cmd.write_board(
+            out, _ = self.ports.write_board(
                 self.scope,
                 self.target,
                 scope_args=self.scope_args,
@@ -5890,25 +5906,25 @@ class _Driver:
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
         except Exception as exc:  # noqa: BLE001 - the board is a view; it never fails a pass
-            cause = triage_kanban_cmd.one_line(exc)
+            cause = self.ports.one_line(exc)
             if cause not in self.board_failures:
                 self.board_failures.add(cause)
-                err_console.print(
+                self.ports.err_console(
                     f"[yellow]warning:[/yellow] could not write the board: {escape(cause)}",
                     soft_wrap=True,
                 )
         else:
             self.board_failures.clear()
-            triage_kanban_cmd.publish(self.scope, self.target, out, self.publish_failures)
+            self.ports.publish(self.scope, self.target, out, self.publish_failures)
 
     def _page_failed(self, key: str, exc: BaseException) -> None:
         """A page that cannot be written is one warning per distinct cause, and never changes
         the pass (R6), as the board's write is today."""
-        cause = triage_kanban_cmd.one_line(exc)
+        cause = self.ports.one_line(exc)
         failed = self.page_failures.setdefault(key, set())
         if cause not in failed:
             failed.add(cause)
-            err_console.print(
+            self.ports.err_console(
                 f"[yellow]warning:[/yellow] could not write the "
                 f"{escape(page(key).title)} page: {escape(cause)}",
                 soft_wrap=True,
@@ -5924,11 +5940,11 @@ class _Driver:
             self._clone_probed = True
             repo = self.scope.target
             try:
-                why = _checkout_refusal(self.path_of(repo), repo)
+                why = self.ports.checkout_refusal(self.path_of(repo), repo)
                 if why is None:
                     self._pages_clone = self.checkout(repo)
             except Exception as exc:  # noqa: BLE001 - a view never fails the pass on its clone
-                why = triage_kanban_cmd.one_line(exc)
+                why = self.ports.one_line(exc)
             if why is not None:
                 self._report_once(
                     f"clone\0pages\0{why}",
@@ -5946,11 +5962,6 @@ class _Driver:
         remembered unfinished set that is finished now, or one a failed write still owes.
         Architecture measures on the first pass and a wave-finish pass only. What the pass
         leaves is written to `drive-pages.json`, so another process carries on from it."""
-        from fr.commands import (
-            triage_architecture_cmd,
-            triage_history_cmd,
-            triage_origins_cmd,
-        )
         from fr.triage.architecture import SUBSYSTEMS_FILE
         from fr.triage.drive_pages import PagesMemory, load_memory, save_memory
         from fr.triage.origins import FACTS_FILE as ORIGINS_FACTS
@@ -5967,7 +5978,7 @@ class _Driver:
             and bool(self._paged_unfinished - self._unfinished)
         )
         finished = wave_finished or self._owed or gone
-        now = _now()
+        now = self.ports.now()
         clone = self._scope_clone()
         wrote_backlog = False
 
@@ -5979,7 +5990,7 @@ class _Driver:
 
         def write_backlog() -> None:
             nonlocal wrote_backlog
-            written = triage_cmd.write_backlog(
+            written = self.ports.write_backlog(
                 self.scope,
                 self.target,
                 now=now,
@@ -6003,11 +6014,11 @@ class _Driver:
             self._baselined = wrote_backlog = True
 
         def write_origins() -> None:
-            triage_origins_cmd.write_origins(self.scope, self.target, now=now, warn=warn("origins"))
+            self.ports.write_origins(self.scope, self.target, now=now, warn=warn("origins"))
 
         def write_architecture() -> None:
             remeasure = self._measured is None or finished
-            written = triage_architecture_cmd.write_architecture(
+            written = self.ports.write_architecture(
                 self.scope,
                 self.target,
                 now=now,
@@ -6019,7 +6030,7 @@ class _Driver:
                 self._measured = written.measured
 
         def write_history() -> None:
-            triage_history_cmd.write_history(self.scope, self.target, now=now, warn=warn("history"))
+            self.ports.write_history(self.scope, self.target, now=now, warn=warn("history"))
 
         due = [
             ("backlog", write_backlog, True),
@@ -6082,7 +6093,7 @@ class _Driver:
                 self._held += 1  # planned in flight, did not start: still pending
             return f"held: {self._held_now[action.batch]}", False, in_flight
         if not action.batch and action.kind in ("awaiting-live", "gate-pass"):
-            return act_loose(self, action, facts, in_flight)  # a PR outside every batch
+            return self.ports.act_loose(self, action, facts, in_flight)  # a PR outside every batch
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = _find(judgements.batches, action.batch)
         repo = batch_repo(batch, facts)
@@ -6125,9 +6136,11 @@ class _Driver:
                 judgements, facts, batch,
                 # A close-out this driver started: the same event again, now archived,
                 # as `_archive` records one it merged itself (gh#882).
-                started.model_copy(update={"at": _now_after(batch), "archived": action.archived})
+                started.model_copy(
+                    update={"at": self.ports.now_after(batch), "archived": action.archived}
+                )
                 if started is not None
-                else CloseoutEvent(kind="closeout", at=_now_after(batch), runner="hand",
+                else CloseoutEvent(kind="closeout", at=self.ports.now_after(batch), runner="hand",
                                    handle=f"PR #{action.pr}" if action.pr else "archived",
                                    archive=_closeout_head(batch) if action.pr else None,
                                    archived=action.archived),
@@ -6137,8 +6150,10 @@ class _Driver:
             self._held += 1  # lands on a later one, so a slot frees only then)
             return "held: the in-flight cap is reached", False, in_flight
         try:
-            with console.capture():  # dispatch_batch's own plan: one line per action here
-                dispatch_batch(
+            with (
+                self.ports.capture_console()
+            ):  # dispatch_batch's own plan: one line per action here
+                self.ports.dispatch_batch(
                     self.target,
                     facts,
                     judgements,
@@ -6221,9 +6236,9 @@ class _Driver:
         failed write is reported, makes `--once` exit 1, and is retried next pass."""
         assert self._claims is not None
         op = ClaimOp(action.kind, action.key, action.batch or None)  # type: ignore[arg-type]
-        result = execute(self._claims, [op], _now())
+        result = execute(self._claims, [op], self.ports.now())
         if result.held:
-            line = held_line(op.key, result.held[0].holder, _now())
+            line = held_line(op.key, result.held[0].holder, self.ports.now())
             self._held_now.setdefault(action.batch, line)
             return line, False
         if result.failed:
@@ -6241,7 +6256,6 @@ class _Driver:
         the session's idle; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
         skipped this pass, never guessed."""
-        from fr_dispatch.protocols import SessionInspector
 
         from fr.triage import drift
 
@@ -6269,7 +6283,7 @@ class _Driver:
             # The batch's own launch values only: a re-home keeps the recorded session's
             # repo and branch, and drift must not refuse a batch whose launch defaults
             # the repo no longer resolves (the dispatch already happened).
-            item = _probe(repo, batch, batch.launch)
+            item = self.ports.probe(repo, batch, batch.launch)
             try:  # every cursor the PR carries: only the branch's own is the batch's (p6-r3)
                 client = self.client(facts, repo)
                 ref = pr.head_oid or pr.head_ref
@@ -6277,7 +6291,7 @@ class _Driver:
                 path = drift.pick_cursor(texts, last.branch)
                 status = (
                     runner.session_statuses([item]).get(item.id, "unknown")
-                    if path is not None and isinstance(runner, SessionInspector)
+                    if path is not None and self.ports.session_supports(runner, "inspector")
                     else "unknown"
                 )
             except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
@@ -6318,17 +6332,19 @@ class _Driver:
                 )
                 continue
             asked.append(rehome)
-            _say(
+            self.ports.say(
                 f"rehome {rehome.batch}: run {rehome.run} started on fr {rehome.recorded}, the "
                 f"latest release is {release}: asked to re-home its session ({handle})"
             )
         for unknown in plan.unknown:
-            _say(
+            self.ports.say(
                 f"drift {unknown.batch}: run {unknown.run} has no recorded fr version; "
                 "reported, never re-homed"
             )
         if asked or plan.unknown:
-            ledger = ledger.with_rehomes(asked, at=_now().isoformat()).with_reported(plan.unknown)
+            ledger = ledger.with_rehomes(asked, at=self.ports.now().isoformat()).with_reported(
+                plan.unknown
+            )
             try:
                 drift.save_ledger(self.target, ledger)
             except OSError as exc:
@@ -6340,11 +6356,11 @@ class _Driver:
         if not any(op.kind in ("release", "settle") for op, _ in self._claim_done.done):
             return
         batches = load_judgements(self.target / "judgements.yaml").batches
-        recorded = record_releases(batches, self._claim_done, _now())
+        recorded = record_releases(batches, self._claim_done, self.ports.now())
         if recorded == batches:
             return
         try:
-            _save(self.target, recorded, facts, read=batches)
+            self.ports.save(self.target, recorded, facts, read=batches)
         except TriageError as exc:  # idempotent at the forge: the next pass records it
             self._report_once(
                 f"claims_released\0{exc}",
@@ -6470,7 +6486,7 @@ class _Driver:
                 f"{said}; waits behind {decision.behind}, whose conflict shares a path",
             ), False
         event = ConflictEvent(
-            kind="conflict", at=_now_after(batch), head=action.head, paths=list(paths),
+            kind="conflict", at=self.ports.now_after(batch), head=action.head, paths=list(paths),
             delivered="held",
         )  # fmt: skip
         if decision.kind == "held":
@@ -6519,7 +6535,6 @@ class _Driver:
         persisted events and the session's live status (R10, R11). Returns the line to
         print ("" when this pass has nothing new to say) and whether it acted (wrote an
         event or messaged the session)."""
-        from fr_dispatch.protocols import SessionInspector, SessionMessenger
 
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = _find(judgements.batches, action.batch)
@@ -6552,7 +6567,9 @@ class _Driver:
                 ), False  # fmt: skip
             else:
                 runner = self.runner(name)
-                if isinstance(runner, SessionMessenger) and isinstance(runner, SessionInspector):
+                if self.ports.session_supports(runner, "messenger") and self.ports.session_supports(
+                    runner, "inspector"
+                ):
                     try:
                         status = runner.session_statuses([target]).get(target.id, "unknown")
                     except Exception as exc_:  # noqa: BLE001 - retried next pass
@@ -6580,8 +6597,8 @@ class _Driver:
     def _probe_cleanup_failed(self, why: str) -> None:
         """A probe's scratch worktree the cleanup could not clear: said once per driver."""
         if self._once("probe-cleanup", why):
-            err_console.print(f"[yellow]warning:[/yellow] {escape(why)}", soft_wrap=True)
-            _log("transient", why)
+            self.ports.err_console(f"[yellow]warning:[/yellow] {escape(why)}", soft_wrap=True)
+            self.ports.log("transient", why)
 
     def _probe_said(self, batch: Batch, action: Action, cause: str, line: str) -> str:
         """A probe's whole *line*, once per (batch, head, *cause*)."""
@@ -6592,11 +6609,10 @@ class _Driver:
         error's text, which is no part of the key."""
         return self._once(f"red\0{batch.id}\0{action.head}\0{cause}", f"{action.detail}; {why}")
 
-    @staticmethod
-    def _red_event(action: Action, batch: Batch, delivered: str) -> RedHandbackEvent:
+    def _red_event(self, action: Action, batch: Batch, delivered: str) -> RedHandbackEvent:
         assert action.pr is not None
         return RedHandbackEvent(
-            kind="red_handback", at=_now_after(batch), pr=action.pr, head=action.head,
+            kind="red_handback", at=self.ports.now_after(batch), pr=action.pr, head=action.head,
             checks=list(action.checks), delivered=delivered,  # type: ignore[arg-type]
         )  # fmt: skip
 
@@ -6626,12 +6642,11 @@ class _Driver:
             return f"{action.detail}; handed-back (pending) to its session {target.id}", True
         return f"{action.detail}; handed back to its session {target.id}", True
 
-    @staticmethod
     def _conflict_event(
-        exc: MergeConflictError, batch: Batch, delivered: str, handle: str | None = None
+        self, exc: MergeConflictError, batch: Batch, delivered: str, handle: str | None = None
     ) -> ConflictEvent:
         return ConflictEvent(
-            kind="conflict", at=_now_after(batch), head=exc.head, paths=list(exc.paths),
+            kind="conflict", at=self.ports.now_after(batch), head=exc.head, paths=list(exc.paths),
             delivered=delivered, handle=handle, onto=exc.onto or None,  # type: ignore[arg-type]
             reissue=exc.reissue,
         )  # fmt: skip
@@ -6662,12 +6677,11 @@ class _Driver:
         """`_hand_back_target` without the launch: a message to a session (a red or probed
         hand-back) never starts one, so a batch with no model to launch with still gets
         its hand-back, or finds no session (a None name)."""
-        from fr_dispatch.work_item import WorkItem
 
         last = last_dispatch(batch)
         name = self._session_runner(batch, last)
         since = fresh_conflicts(batch, since_dispatch=True)
-        target = WorkItem(
+        target = self.ports.work_item(
             id=conflict_item_id(repo, batch.id, fresh_conflicts(batch, since_dispatch=False))
             if since
             else batch_item_id(repo, batch.id),
@@ -6742,9 +6756,8 @@ class _Driver:
     ) -> tuple[str, bool]:
         """Start `<repo>/run/conflict-<id>-<n>` through the batch's runner, the way a
         close-out is started; a live one (a pass killed before its event) is recorded."""
-        from fr_dispatch.work_item import WorkItem
 
-        item = WorkItem(
+        item = self.ports.work_item(
             id=conflict_item_id(repo, batch.id, fresh_conflicts(batch, since_dispatch=False) + 1),
             unit="run",
             workflow=batch_workflow(batch),
@@ -6774,10 +6787,12 @@ class _Driver:
         target's status, messaging it the brief when it is idle. None: the runner can
         neither tell nor take a message (a fresh session follows, as on `absent`);
         `failed` with the error: retried next pass, never the drive's end."""
-        from fr_dispatch.protocols import SessionInspector, SessionMessenger
 
         runner = self.runner(name)
-        if not (isinstance(runner, SessionMessenger) and isinstance(runner, SessionInspector)):
+        if not (
+            self.ports.session_supports(runner, "messenger")
+            and self.ports.session_supports(runner, "inspector")
+        ):
             return None, ""
         try:
             status = runner.session_statuses([target]).get(target.id, "unknown")
@@ -6850,19 +6865,23 @@ class _Driver:
         if not ran:
             return "post_merge is not this driver's to run", False
         self._append(
-            judgements, facts, batch, PostMergeEvent(kind="post_merge", at=_now_after(batch))
+            judgements,
+            facts,
+            batch,
+            PostMergeEvent(kind="post_merge", at=self.ports.now_after(batch)),
         )
         if also:
-            write = event_writer(self.target, facts, read_errors=True)
+            write = self.ports.event_writer(self.target, facts, read_errors=True)
             for other in also:
                 write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
-        installed = _installed_version()
+        installed = self.ports.installed_version()
         if installed is not None and installed != __version__:
             self.restart_to = installed  # after this pass: see `batch_drive_command`
         if facts.config_for(repo).post_merge_restart == "idle":
             name = str(self._launch(facts, batch, repo).runner)  # restarted at the pass's end
             self._restart.setdefault(
-                name, probe_item(repo, batch, closeout=True, prefix=self.workspace_prefix)
+                name,
+                self.ports.probe_item(repo, batch, closeout=True, prefix=self.workspace_prefix),
             )
         return f"ran {shlex.join(command)}", True
 
@@ -6883,7 +6902,7 @@ class _Driver:
             checkout=self.checkout(repo), client=ctx.client, repo=repo, scope=scope,
             default=self.checkout(repo).default_branch(), method=ctx.method,  # type: ignore[arg-type]
             version=ctx.version, config=queue_config(block), scratch=self.target / "queue",
-            record=queue_writer(self.target, repo, scope),
+            record=self.ports.queue_writer(self.target, repo, scope),
             entry_of=lambda key: self._queue_entry(facts, key, repo),
             pr_of=lambda key: self._queue_pr(facts, key, repo),
             post_merge=(lambda keys: self._queue_post_merge(facts, repo, keys))
@@ -7042,12 +7061,14 @@ class _Driver:
             member = _find(written, admitted.batch)
             event = closeout_event(member)
             if event is not None and event.archived is None:
-                done = event.model_copy(update={"at": _now_after(member), "archived": landing.pr})
+                done = event.model_copy(
+                    update={"at": self.ports.now_after(member), "archived": landing.pr}
+                )
                 written = _replace(written, member.model_copy(
                     update={"events": [*member.events, done]}))  # fmt: skip
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
-            _write(self.target, written, facts, read=judgements.batches, read_errors=True)
+            self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
 
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back
@@ -7210,7 +7231,7 @@ class _Driver:
                                   f"{repo}: the queue could not resume: {exc}")  # fmt: skip
                 continue
             for line in lines:
-                _say(line)
+                self.ports.say(line)
             wrote = wrote or bool(lines)  # a landing or a lost slot recorded, or a re-push
         return wrote
 
@@ -7267,7 +7288,7 @@ class _Driver:
                 continue
             read, needs = read_slots(
                 client, repo, record, required,
-                now=_now(), wait_minutes=block.check_wait_minutes,
+                now=self.ports.now(), wait_minutes=block.check_wait_minutes,
             )  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
@@ -7327,7 +7348,7 @@ class _Driver:
         def writer(repo: str, event: Any) -> None:
             checkout = self._fetched_reader(repo)
             base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-            queue_writer(self.target, repo, scope)(event, base=base)
+            self.ports.queue_writer(self.target, repo, scope)(event, base=base)
 
         for e in queue:
             where = repos.get(e.batch.id)
@@ -7343,10 +7364,10 @@ class _Driver:
             client = self.client(facts, where)
             # the stage's marker names what it verified (R26); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
-            marker = read_release_marker(_read_comments(client, where, pr.number))
+            marker = read_release_marker(self.ports.read_comments(client, where, pr.number))
             if settle_release(
                 client, partial(writer, where), where, ref,
-                pr.number, mine, view, _say, now=_now(), dry_run=not self.yes,
+                pr.number, mine, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
                 patch_id_of=self._patch_id_of(facts, where), marker=marker,
             ):  # fmt: skip
                 released.add(e.batch.id)
@@ -7361,10 +7382,10 @@ class _Driver:
                 view = client.pr_view(repo, pr_row.number)
                 comments: list[dict[str, Any]] | None = None
                 if QUEUE_POSTMERGE_DONE.name in {str(n) for n in view.get("labels") or ()}:
-                    comments = _read_comments(client, repo, pr_row.number)
+                    comments = self.ports.read_comments(client, repo, pr_row.number)
                 if settle_postmerge_done(
                     partial(writer, repo), QueueEntryRef(batch=key), view,
-                    _say, now=_now(), dry_run=not self.yes, comments=comments,
+                    self.ports.say, now=self.ports.now(), dry_run=not self.yes, comments=comments,
                 ):  # fmt: skip
                     continue
                 clone = self.path_of(repo)
@@ -7434,8 +7455,9 @@ class _Driver:
         if action.recorded:
             self._append(
                 judgements, facts, batch,
-                CloseoutEvent(kind="closeout", at=_now_after(batch), runner=str(launch.runner),
-                              handle=item_id, run=run, archive=archive),
+                CloseoutEvent(kind="closeout", at=self.ports.now_after(batch),
+                              runner=str(launch.runner), handle=item_id, run=run,
+                              archive=archive),
             )  # fmt: skip
             return f"recorded the live {item_id}", True
         item = _closeout_item(
@@ -7462,8 +7484,9 @@ class _Driver:
         # holds open: one that ran and ended before a restart is invisible to
         # `existing_dispatches`, so a close-out recorded only after `dispatch` returned
         # was started twice by a driver killed in between. The event is the dedupe key.
-        started = CloseoutEvent(kind="closeout", at=_now_after(batch), runner=str(launch.runner),
-                                handle=item.id, run=run, archive=archive)  # fmt: skip
+        started = CloseoutEvent(kind="closeout", at=self.ports.now_after(batch),
+                                runner=str(launch.runner), handle=item.id, run=run,
+                                archive=archive)  # fmt: skip
         recorded = self._append(judgements, facts, batch, started)
         after = _replace(judgements.batches, recorded)
         try:
@@ -7472,14 +7495,16 @@ class _Driver:
             # the record is taken back and a later pass starts it
             message, also = f"runner `{launch.runner}` failed to dispatch {item.id}: {exc}", ""
             try:  # its own guard: a failing take-back never hides the dispatch error
-                _save(self.target, judgements.batches, facts, read=after)
+                self.ports.save(self.target, judgements.batches, facts, read=after)
             except Exception as back:  # noqa: BLE001
                 also = takeback_failed(back, PER_BATCH_TAKEBACK)
             return self._dispatch_failed(batch, message, exc, also), False
         if handle and handle != item.id:  # the runner's own handle, once it is known
             known = started.model_copy(update={"handle": handle})
             final = recorded.model_copy(update={"events": [*recorded.events[:-1], known]})
-            _write(self.target, _replace(after, final), facts, read=after, read_errors=True)
+            self.ports.write(
+                self.target, _replace(after, final), facts, read=after, read_errors=True
+            )
         pickup = f"--run {run}" if run else f"--branch {branch}"
         return f"started {item.id} (fr pickup {pickup})", True
 
@@ -7518,7 +7543,7 @@ class _Driver:
             checkout.fast_forward(switch=self.adapter.owns_checkout)
             _fresh_config(checkout, facts, repo)
             base = checkout.default_branch()
-            day = _now().date()
+            day = self.ports.now().date()
             used = collected_used(repo, judgements.batches, judgements.closeouts)
             n = collected.next_collected([*used, f"chore/{action.key}"], day) - 1
             while checkout.remote_branch_exists(collected.collected_branch(day, n)):
@@ -7548,7 +7573,7 @@ class _Driver:
         path = self.target / "judgements.yaml"
         read = list(judgements.closeouts)
         planned = [b.id for b in members]
-        marker = CollectedCloseout(repo=repo, item=item.id, branch=branch, at=_now(),
+        marker = CollectedCloseout(repo=repo, item=item.id, branch=branch, at=self.ports.now(),
                                    runner=str(launch.runner), planned=planned)  # fmt: skip
         try:
             save_closeouts(path, [*read, marker], read=read)
@@ -7578,7 +7603,7 @@ class _Driver:
         judgements = load_judgements(self.target / "judgements.yaml")
         marker = next((c for c in judgements.closeouts if c.item == action.key), None)
         if marker is not None:
-            _save_marker(self.target, marker.branch, pr=action.pr, merged=True)
+            self.ports.save_marker(self.target, marker.branch, pr=action.pr, merged=True)
         client = self.client(facts, repo)
         if marker is None or not marker.closes:
             return
@@ -7617,14 +7642,14 @@ class _Driver:
                 member = _find(written, bid)
                 event = closeout_event(member)
                 if event is not None and event.archived is None:
-                    done = event.model_copy(update={"at": _now_after(member),
+                    done = event.model_copy(update={"at": self.ports.now_after(member),
                                                     "archived": action.pr})  # fmt: skip
                     written = _replace(written, member.model_copy(
                         update={"events": [*member.events, done]}))  # fmt: skip
-            _write(self.target, written, facts, read=judgements.batches, read_errors=True)
+            self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
             self._collected_merged(action, facts, repo)
         else:
-            _save_marker(self.target, marker.branch, closed=True, pr=action.pr)
+            self.ports.save_marker(self.target, marker.branch, closed=True, pr=action.pr)
         return action.detail
 
     def _closeout_hand_back(
@@ -7633,8 +7658,6 @@ class _Driver:
         """R27: prompt the collected close-out's session with the conflict or the failing
         checks, and record a `closeout_handback` event on each member, keyed by the item
         and the head: the budget of one is spent whether a session took it or not."""
-        from fr_dispatch.protocols import SessionMessenger
-        from fr_dispatch.work_item import WorkItem
 
         members = [_find(judgements.batches, b) for b in action.items]
         started = closeout_event(members[0])
@@ -7653,8 +7676,8 @@ class _Driver:
         delivered = "none"
         if name != "hand":
             runner = self.runner(name)
-            if isinstance(runner, SessionMessenger):
-                target = WorkItem(
+            if self.ports.session_supports(runner, "messenger"):
+                target = self.ports.work_item(
                     id=action.key, unit="run", workflow=batch_workflow(members[0]), repo=repo,
                     parent=None, inputs=(), payload={"group": self.group_of(members[0])},
                     tracking=None,
@@ -7667,15 +7690,15 @@ class _Driver:
         written = list(judgements.batches)
         for member in members:
             event = CloseoutHandbackEvent(
-                kind="closeout_handback", at=_now_after(member), item=action.key,
+                kind="closeout_handback", at=self.ports.now_after(member), item=action.key,
                 pr=action.pr or 0, head=action.head, reason=", ".join(action.checks),
                 delivered=delivered,  # type: ignore[arg-type]
             )  # fmt: skip
             written = _replace(written, member.model_copy(
                 update={"events": [*member.events, event]}))  # fmt: skip
-        _write(self.target, written, facts, read=judgements.batches, read_errors=True)
+        self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
         if marker is not None:  # the item's own count, members or not (p6b-r10)
-            _save_marker(self.target, marker.branch, handed=[*marker.handed, action.head])
+            self.ports.save_marker(self.target, marker.branch, handed=[*marker.handed, action.head])
         if delivered == "none":
             return f"{action.detail}; no session can take it: the operator's", True
         return f"{action.detail}; handed back to its session {action.key}", True
@@ -7706,7 +7729,7 @@ class _Driver:
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch:
         new = batch.model_copy(update={"events": [*batch.events, event]})
-        _write(
+        self.ports.write(
             self.target, _replace(judgements.batches, new), facts, read=judgements.batches,
             read_errors=True,
         )  # fmt: skip
@@ -7734,13 +7757,12 @@ class _Driver:
             return f"{reason} and its hand-backs are spent: held for the operator", True
         return self._hand_back_archive(action, facts, judgements, batch, repo)
 
-    @staticmethod
     def _archive_conflict_event(
-        action: Action, batch: Batch, delivered: ConflictDelivery, handle: str | None = None
+        self, action: Action, batch: Batch, delivered: ConflictDelivery, handle: str | None = None
     ) -> ArchiveConflictEvent:
         assert action.pr is not None
         return ArchiveConflictEvent(
-            kind="archive_conflict", at=_now_after(batch), head=action.head, pr=action.pr,
+            kind="archive_conflict", at=self.ports.now_after(batch), head=action.head, pr=action.pr,
             delivered=delivered, handle=handle,
         )  # fmt: skip
 
@@ -7749,7 +7771,6 @@ class _Driver:
     ) -> tuple[str, bool]:
         """Deliver the brief to the close-out: its idle session, else nothing while it is
         working or blocked, else a fresh archive-conflict session (R12)."""
-        from fr_dispatch.work_item import WorkItem
 
         assert action.pr is not None
         event = closeout_event(batch)
@@ -7767,7 +7788,7 @@ class _Driver:
         brief = archive_conflict_brief(
             batch, pr=action.pr, head=action.head, branch=action.branch, base=ctx.main,
         )  # fmt: skip
-        target = WorkItem(
+        target = self.ports.work_item(
             id=closeout_item_id(repo, batch.id), unit="run", workflow=batch_workflow(batch),
             repo=repo, parent=None, inputs=(), payload={"group": self.group_of(batch)},
             tracking=None,
@@ -7789,7 +7810,7 @@ class _Driver:
             1 for e in batch.events
             if isinstance(e, ArchiveConflictEvent) and e.delivered == "fresh"
         )  # fmt: skip
-        item = WorkItem(
+        item = self.ports.work_item(
             id=archive_conflict_item_id(repo, batch.id, fresh + 1),
             unit="run",
             workflow=batch_workflow(batch),
@@ -7842,7 +7863,9 @@ class _Driver:
             assert action.pr is not None
             self._mark(action.batch, action.pr, closed=True)
             clear_stop(self.target, export_stop_key(action.batch))  # its stop is over (R12)
-            err_console.print(f"[yellow]warning:[/yellow] {escape(action.detail)}", soft_wrap=True)
+            self.ports.err_console(
+                f"[yellow]warning:[/yellow] {escape(action.detail)}", soft_wrap=True
+            )
             return f"recorded export PR #{action.pr} as closed; its waves are owed again"
         raise AssertionError(f"not an export action: {action.kind}")
 
@@ -7853,7 +7876,7 @@ class _Driver:
         and head, replacing earlier entries of those waves; a refused write exits 2."""
         path = self.target / "judgements.yaml"
         read = load_judgements(path).exports
-        at = _now()
+        at = self.ports.now()
         new = [Export(wave=w, repo=repo, at=at, pr=pr, head=head) for w in waves]
         kept = [e for e in read if not (e.repo == repo and e.wave in waves)]
         self._save_exports(path, [*kept, *new], read)
@@ -7919,7 +7942,7 @@ class _Driver:
                 text = stop_on(exc, self.target, repo, self.scope_args, path=config.path, at=at)
                 return f"refused, nothing committed or pushed: {text}"
             if (why := clear_drift_stop(self.target, repo)) is not None:  # R4, l-errors-r1
-                _say(action_line(Action("warn", repo, why, wave=wave)))
+                self.ports.say(action_line(Action("warn", repo, why, wave=wave)))
             try:
                 # Never forced past the repo's .gitignore (p4-r9): named, not staged.
                 left = worktree.ignored([f"{rel}/{p}" for p in report.copied])
@@ -7930,14 +7953,16 @@ class _Driver:
                 return self._export_failed(wave, f"export wave {wave}: {exc}")
             note = _ignored_note(left)
             if left:
-                _say(action_line(Action("warn", repo, note, wave=wave)))
+                self.ports.say(action_line(Action("warn", repo, note, wave=wave)))
             suffix = f"; {_ignored_note(left, short=True)}" if left else ""
             if head is None:
                 self._record_export(repo, _covers(action), pr=None)
                 if action.pr is not None:  # p4-r13: left open, said once (never recorded)
                     stale = (f"export PR #{action.pr} on {branch} is stale: the state on the "
                              "default branch is already current; it can be closed")  # fmt: skip
-                    _say(action_line(Action("warn", repo, stale, pr=action.pr, wave=wave)))
+                    self.ports.say(
+                        action_line(Action("warn", repo, stale, pr=action.pr, wave=wave))
+                    )
                 return f"{rel} is unchanged; recorded with no PR{suffix}"
             try:
                 worktree.push(branch, force=True)
@@ -8166,7 +8191,7 @@ def work_item(**fields: Any) -> WorkItem:
     return WorkItem(**fields)
 
 
-def session_supports(session: object, kind: str) -> bool:
+def session_supports(session: object, kind: SessionKind) -> TypeGuard[Any]:
     """Whether *session* implements the named `fr_dispatch` session protocol (R1)."""
     from fr_dispatch import protocols
 
@@ -8177,6 +8202,11 @@ def session_supports(session: object, kind: str) -> bool:
         "restarter": protocols.SessionRestarter,
     }[kind]
     return isinstance(session, wanted)
+
+
+def _supports(session: object, kind: SessionKind) -> TypeGuard[Any]:
+    """`session_supports`, looked up at call time like every other port (R2)."""
+    return bool(_mod().session_supports(session, kind))
 
 
 def command_ports() -> DriverPorts:
@@ -8190,7 +8220,7 @@ def command_ports() -> DriverPorts:
         checkout_refusal=_late("_checkout_refusal"),
         load_runner=_late("load_runner"),
         work_item=_late("work_item"),
-        session_supports=_late("session_supports"),
+        session_supports=_supports,
         probe=_late("_probe"),
         probe_forge=_late("_probe_forge"),
         read_comments=_late("_read_comments"),
@@ -8280,6 +8310,7 @@ def build_driver(
         statuses=statuses,
         lease=lease,
         single_pass=single_pass,
+        ports=command_ports(),
     )
 
 

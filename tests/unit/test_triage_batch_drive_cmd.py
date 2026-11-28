@@ -42,6 +42,7 @@ from fr.triage.model import (
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
+from tests.unit.triage_driver_helpers import make_driver
 
 REAL_CI_IS_NONE = triage_batch_cmd.ci_is_none
 REAL_RECOLLECT = triage_batch_cmd.recollect
@@ -2242,7 +2243,7 @@ def test_the_driver_and_the_board_fill_rejected_alike(tmp_path: Path, world: Wor
         }
     )
     jd = load_judgements(state / "judgements.yaml")
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), state, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2632,7 +2633,7 @@ def test_the_wave_queues_base_read_shares_the_passs_one_fetch(
             return f"{ref}@sha"
 
     clone = _Clone()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2681,7 +2682,7 @@ def test_the_merge_context_follows_each_passs_config_without_a_second_methods_re
             return yaml.safe_dump(self.config)
 
     clone = _Clone()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2710,7 +2711,7 @@ def _clone_driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: Any) -
         def repo_merge_methods(self, repo: str) -> dict[str, Any]:
             return {"default": None, "allowed": ["squash", "merge"]}
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2780,7 +2781,7 @@ def test_a_held_repo_spends_no_close_out_hand_back(
 
     from fr.triage.batch_drive import Action
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2821,7 +2822,7 @@ def test_base_rules_names_an_unreadable_default_branch(
     generic forge-read failure (which would end the pass)."""
     from fr.triage.gitseam import GitError
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2916,7 +2917,7 @@ def test_batch_merge_method_override_under_a_push_queue_is_held_naming_the_flag(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push"}, "merge_method": "merge"}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2958,7 +2959,7 @@ def test_an_unreadable_merge_methods_read_holds_the_pass_and_is_read_again(
     code, out = _drive(tmp_path, "--once")  # a dry run: no exception
     assert code in (0, 3), out
     assert "merge methods could not be read" in out and "unexpected EOF" in out
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2985,7 +2986,7 @@ def test_a_moved_config_holds_the_pass_without_promising_a_retry(
         raise TriageError("the triage config moved under the pass")
 
     monkeypatch.setattr(triage_batch_cmd, "_config_fresh", _moved)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3018,7 +3019,7 @@ def test_the_resume_pass_still_runs_for_a_landing_refused_repo(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push"}}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3039,7 +3040,7 @@ def test_the_rebase_warning_under_land_merge_prints_once_per_process(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push", "land": "merge"}, "merge_method": "rebase"}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3058,7 +3059,7 @@ def test_the_rebase_warning_under_land_merge_prints_once_per_process(
         assert word in said[0]
     world.config = {"queue": {"ci": "push", "land": "merge"}, "merge_method": "squash"}
     said.clear()
-    fresh = triage_batch_cmd._Driver(
+    fresh = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3278,7 +3279,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
 
     _finished(world, tmp_path)
     closer.outcome = "busy"
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3291,7 +3292,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
 
 
 def _close_driver(tmp_path: Path, closer: CloserRunner) -> Any:
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3388,7 +3389,7 @@ def test_the_driver_fills_the_dedupe_fields_and_carries_unfinished_waves(
         return real(snap)
 
     scope_args = ["--repo", REPO, "--dir", str(tmp_path)]
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
         checkouts={}, max_inflight=4, yes=False, scope_args=scope_args,
     )  # fmt: skip
@@ -3409,7 +3410,7 @@ def test_a_dedupe_action_is_reported_under_yes_and_acts_on_nothing(
     from fr.triage.batch_drive import Action
 
     _proposed(world, tmp_path)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
         checkouts={}, max_inflight=4, yes=True,
     )  # fmt: skip
@@ -3992,7 +3993,7 @@ def test_a_group_scope_that_opts_in_is_warned_to_use_repo(
     world.config = EXPORT_CONFIG
     state = _finished_wave(tmp_path, world)
     facts = world.facts()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         Scope.group([REPO, "derio-net/other"]), state, named=None, checkouts={},
         max_inflight=4, yes=False,
     )  # fmt: skip
