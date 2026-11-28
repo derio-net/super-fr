@@ -305,3 +305,10 @@ Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #8
 Step: **Mirrors and install.** Both mirror tripwires, the agent-mirror test and the install tests pass with the new skill.
 
 Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-15 created=2026-11-28T19:12:32+00:00 -->
+### test-plan-step-15 · discovery · Test Plan step 15: ran
+
+Step: `fr triage batch drive --once` (no `--yes`) on this repo's judgements prints the plan the scratchpad script followed on 2026-10-02.
+
+Evidence: Operator attestation 2026-11-28 (asked in this session): the driver's drive --once plan was checked against the 2026-10-02 scratchpad script's plan. On the operator's word; the script no longer exists, so this session could not re-run the comparison.
