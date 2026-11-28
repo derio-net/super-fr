@@ -383,6 +383,7 @@ from fr.triage.render import plural
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.timestamps import parse_aware
+from fr.triage.wave_driver_ports import DriverPorts
 from fr.triage.wave_overlap import overlap_lines
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import (
@@ -8131,6 +8132,106 @@ def _collected_item(
         id=collected_item_id(repo, name), unit="run", workflow=batch_workflow(members[0]),
         repo=repo, parent=None, inputs=(), payload=payload, tracking=None,
     )  # fmt: skip
+
+
+def _mod() -> Any:
+    """This module, as it is now: a test's `monkeypatch.setattr` lands here."""
+    return sys.modules[__name__]
+
+
+def _late(*path: str) -> Callable[..., Any]:
+    """A call of `<this module>.<path>`, each attribute looked up at call time (R2)."""
+
+    def call(*args: Any, **kwargs: Any) -> Any:
+        target = _mod()
+        for name in path:
+            target = getattr(target, name)
+        return target(*args, **kwargs)
+
+    return call
+
+
+def _page(module: str, name: str) -> Callable[..., Any]:
+    """A page writer of another command module, imported at call time as the pages
+    always were (a module-level import is a cycle)."""
+    return lambda *args, **kwargs: getattr(importlib.import_module(f"fr.commands.{module}"), name)(
+        *args, **kwargs
+    )
+
+
+def work_item(**fields: Any) -> WorkItem:
+    """A `fr_dispatch` work item, for the driver (R1): `fr/triage` imports no `fr_dispatch`."""
+    from fr_dispatch.work_item import WorkItem
+
+    return WorkItem(**fields)
+
+
+def session_supports(session: object, kind: str) -> bool:
+    """Whether *session* implements the named `fr_dispatch` session protocol (R1)."""
+    from fr_dispatch import protocols
+
+    wanted = {
+        "closer": protocols.SessionCloser,
+        "inspector": protocols.SessionInspector,
+        "messenger": protocols.SessionMessenger,
+        "restarter": protocols.SessionRestarter,
+    }[kind]
+    return isinstance(session, wanted)
+
+
+def command_ports() -> DriverPorts:
+    """The driver's ports, wired to this module's names (the composition root, R2). Every
+    field looks its name up here when it is called, so a test that patches
+    `triage_batch_cmd.<name>` reaches the driver before or after it is built."""
+    return DriverPorts(
+        make_client=_late("make_client"),
+        make_checkout=_late("make_checkout"),
+        open_checkout=_late("_open_checkout"),
+        checkout_refusal=_late("_checkout_refusal"),
+        load_runner=_late("load_runner"),
+        work_item=_late("work_item"),
+        session_supports=_late("session_supports"),
+        probe=_late("_probe"),
+        probe_forge=_late("_probe_forge"),
+        read_comments=_late("_read_comments"),
+        live_head_prs=_late("_live_head_prs"),
+        pr_branches=_late("pr_branches"),
+        patch_id_reader=_late("patch_id_reader"),
+        read_repo=_late("read_repo"),
+        now=_late("_now"),
+        now_after=_late("_now_after"),
+        save=_late("_save"),
+        write=_late("_write"),
+        load_state=_late("_load_state"),
+        fetch_now=_late("fetch_now"),
+        push_now=_late("push_now"),
+        queue_writer=_late("queue_writer"),
+        event_writer=_late("event_writer"),
+        save_marker=_late("_save_marker"),
+        recollect=_late("recollect"),
+        installed_version=_late("_installed_version"),
+        claim_env=_late("claim_env"),
+        ci_none_at=_late("ci_none_at"),
+        dispatch_batch=_late("dispatch_batch"),
+        drive_pass=_late("drive_pass"),
+        plan_paced_pass=_late("plan_paced_pass"),
+        act_loose=_late("act_loose"),
+        loose_ledgers=_late("loose_ledgers"),
+        probe_item=_late("probe_item"),
+        try_load=_late("try_load"),
+        write_board=_late("triage_kanban_cmd", "write_board"),
+        publish=_late("triage_kanban_cmd", "publish"),
+        one_line=_late("triage_kanban_cmd", "one_line"),
+        write_backlog=_late("triage_cmd", "write_backlog"),
+        write_origins=_page("triage_origins_cmd", "write_origins"),
+        write_architecture=_page("triage_architecture_cmd", "write_architecture"),
+        write_history=_page("triage_history_cmd", "write_history"),
+        say=_late("_say"),
+        emit=_late("_emit"),
+        log=_late("_log"),
+        err_console=_late("err_console", "print"),
+        capture_console=_late("console", "capture"),
+    )
 
 
 def build_driver(
