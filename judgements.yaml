@@ -13729,6 +13729,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-28T18:25:32.870370Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-28T18:25:44.014548Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15481,6 +15496,8 @@ batches:
     pr: 1771
     head: 4a91a1828140dcd99211cc3711bc9a81a1172908
     patch_id: 9784b522297c464e05cdf81349e38a761df4291d
+  - kind: post_merge
+    at: '2026-11-28T18:25:17.485737Z'
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
@@ -17191,6 +17208,11 @@ queues:
     patch_id: 9784b522297c464e05cdf81349e38a761df4291d
     base: ffbf75c627b5ce20ce45452edc88e77252f82ae6
     parent: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  - kind: queue_land
+    at: '2026-11-28T18:24:24.233776Z'
+    main: aae14647df8927062c3dbf0b5123b9dcbb188b15
+    entries:
+    - batch: tester-gate-auto-pass
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
