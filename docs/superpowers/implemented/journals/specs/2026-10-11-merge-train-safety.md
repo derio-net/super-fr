@@ -293,3 +293,10 @@ Phase 1 changes merge_ready/merge_one (the gate every merge path relies on), fac
 Step: **Operator:** generate a `derio-fr-automation` private key in the GitHub UI and run `gh secret set FR_AUTOMATION_APP_KEY -R derio-net/super-fr < <key.pem>`.
 
 Evidence: The release app's private key exists: FR_AUTOMATION_APP_KEY is set in the release environment (2026-11-22) and FR_AUTOMATION_APP_ID=5872677 (gh secret/variable list, 2026-11-28). Spec 2026-11-21-release-app-hardening replaced derio-fr-automation with the repo-only super-fr-release app. Releases v9.0.0 and v9.1.0-rc.10 were pushed with that key (walk release-pushes-as-app).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:58+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: **Agent:** run `scripts/configure-main-protection.sh --stage bypass`, and confirm the variable and the bypass actor in the printed ruleset.
+
+Evidence: Walk main-requires-ci-ok (2026-11-28T13:04Z, recorded by #1784): ruleset 'require ci-ok' has the release app (Integration 5872677 = FR_AUTOMATION_APP_ID) as its only bypass actor. configure-main-protection.sh became scripts/setup-release-app.sh under spec 2026-11-21-release-app-hardening.
