@@ -14170,6 +14170,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-28T22:41:29.899354Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -17690,6 +17697,16 @@ queues:
     entries:
     - pr: 1793
       kind: operator
+  - kind: queue_built
+    at: '2026-11-28T22:40:52.655563Z'
+    slot: 1
+    sha: ff13c0706b46c73b7ab95a45f295502da02c0416
+    entry:
+      batch: s2-alacarte-settings
+    head: c1b1174dc3ff4b010d928f1aa2f9808dbf7fa8d4
+    patch_id: 55524d628282016a158c545746518c538e8a8d86
+    base: 9c20588ac3343640866e7b264ada3c52b9c97aa4
+    parent: 9c20588ac3343640866e7b264ada3c52b9c97aa4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
