@@ -181,11 +181,17 @@ steps:
     stdout: ''
   lens-review:
     state: running
-    at: '2026-11-28T22:45:58+00:00'
+    at: '2026-11-28T22:46:33+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-11-28T22:45:58+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 60d0bf5c-32b1-4550-a539-8668d011d1d8
+          returned: '2026-11-28T22:46:33+00:00'
+          outcome: abandoned
+        - dispatched: '2026-11-28T22:46:33+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: 60d0bf5c-32b1-4550-a539-8668d011d1d8
