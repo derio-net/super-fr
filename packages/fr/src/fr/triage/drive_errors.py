@@ -126,8 +126,9 @@ TRANSIENTS: tuple[tuple[type[BaseException], str], ...] = (
     (VisibilityUnreadable, "visibility-unreadable"),
 )
 
-FAIL_HELPERS = frozenset({"_fail", "fail"})
-"""The functions that only raise the `Exit` a caller asked for: never the one named."""
+FAIL_HELPERS = frozenset({"_fail", "fail", "_port_call"})
+"""The functions that only raise the `Exit` a caller asked for, or hand it on (`_port_call`
+is the command module's port forwarder, `ports.fail`'s frame): never the one named."""
 
 _GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree"})
 

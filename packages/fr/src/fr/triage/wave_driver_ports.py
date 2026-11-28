@@ -419,6 +419,7 @@ class DriverPorts:
     make_checkout: Callable[[Path | None], Checkout]
     open_checkout: Callable[[Path | None, str], Checkout]
     checkout_refusal: Callable[[Path | None, str], str | None]
+    fresh_config: Callable[..., str]  # the §3.I freshness rule, as the command layer wires it
     load_runner: Callable[[str], RunnerLike]  # a `fr_dispatch` Runner
     work_item: Callable[..., Any]  # builds a `fr_dispatch` WorkItem from its fields
     session_supports: SessionSupports
@@ -449,7 +450,6 @@ class DriverPorts:
     ci_none_at: Callable[[Checkout], bool]
 
     # -- work the driver starts
-    dispatch_batch: Callable[..., None]
     drive_pass: Callable[[Snapshot], Pass]
     plan_paced_pass: Callable[..., PassPlan]
     act_loose: Callable[[Any, Action, Facts, int], tuple[str, bool, int]]
@@ -469,5 +469,6 @@ class DriverPorts:
     emit: Callable[[str, str], None]
     log: Callable[[str, str], None]
     err_console: Callable[..., None]  # `err_console.print`
+    console: Callable[..., None]  # `console.print`: the verbs' own output (#1520 step 5)
     fail: Callable[..., NoReturn]  # `triage_cmd.fail`: print the error and exit (R5)
     capture_console: Callable[[], AbstractContextManager[Any]]  # `console.capture()`

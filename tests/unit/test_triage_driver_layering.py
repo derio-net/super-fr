@@ -62,6 +62,8 @@ def test_the_driver_modules_import_no_command_layer() -> None:
     modules = checked_modules()
     assert TRIAGE_DIR / "wave_driver_ports.py" in modules
     assert TRIAGE_DIR / "operator_entries.py" in modules
+    assert TRIAGE_DIR / "batch_preflight.py" in modules  # #1520 step 5: the shared preflight
+    assert TRIAGE_DIR / "batch_dispatch.py" in modules
     found = [
         (module.name, name)
         for module in modules

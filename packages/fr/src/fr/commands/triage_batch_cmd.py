@@ -121,14 +121,11 @@ from fr.labels import (
     FR_IN_PROGRESS,
     passed_gates,
 )
-from fr.services import ServicesError
 from fr.services.resolve import resolve_services
 from fr.triage import batch_closeout as collected
-from fr.triage.admit_recheck import recheck_admitted
 from fr.triage.approval import (
     EventWriter,
     PatchIdOf,
-    ensure_approval_label,
 )
 from fr.triage.batch import (
     CLOSED_OUT,
@@ -138,7 +135,6 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
-    batch_workflow,
     check_dependencies,
     check_open_membership,
     closeout_state,
@@ -165,17 +161,14 @@ from fr.triage.batch import (
     withdrawn_already,
 )
 from fr.triage.batch_dispatch import (
-    CLOUD_PREFLIGHT_RUNNERS,
     DISPATCHABLE,
     LIVE_STAGES,
     NO_APPROVAL_LINE,
-    dispatch_comment,
-    dispatched_already,
-    live_reservations,
     obsolete_refusal,
-    render_brief,
-    worker_remedy,
 )
+from fr.triage.batch_dispatch import _forge_writes as _forge_writes_of
+from fr.triage.batch_dispatch import _reservation as _reservation_of
+from fr.triage.batch_dispatch import dispatch_batch as _dispatch_batch
 from fr.triage.batch_drive import (
     DEFAULT_MAX_INFLIGHT,
     DEFAULT_WORKSPACE_PREFIX,
@@ -187,7 +180,11 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.batch_drive import drive_pass as drive_pass
 from fr.triage.batch_drive_types import Action, LivePr
-from fr.triage.batch_version import read_source, reserve
+from fr.triage.batch_preflight import _probe as _probe_of
+from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
+from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
+from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
+from fr.triage.batch_preflight import _with_event as _with_event
 from fr.triage.checkouts import checkout_map
 from fr.triage.claim_sync import (
     ClaimEnv,
@@ -206,11 +203,6 @@ from fr.triage.drive_lock import lock_text as _lock_text
 from fr.triage.driver import HOST, Driver, driver_of_holder
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
-from fr.triage.intake import (
-    NOT_COLLECTED,
-    rejected_members,
-    rejection_line,
-)
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
 from fr.triage.ledger import closeout_read
 from fr.triage.model import (
@@ -237,7 +229,6 @@ from fr.triage.model import (
     Scope,
     load_judgements,
     load_scope_facts,
-    normalize_key,
 )
 from fr.triage.operation_lock import replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
@@ -322,14 +313,8 @@ def claim_env(target: Path, facts: Facts) -> ClaimEnv:
 
 
 def _refuse_held(env: ClaimEnv, keys: Iterable[str], what: str) -> None:
-    """Exit 2, nothing written, when another scope holds any of *keys* (R5, R6)."""
-    found = held_members(keys, held_map(env.facts, env.me))
-    if found:
-        now = _now()
-        _fail(
-            f"{what}: another triage scope holds "
-            + "; ".join(held_line(k, h, now) for k, h in found)
-        )
+    """`fr.triage.batch_preflight._refuse_held`, through this module's ports."""
+    _refuse_held_of(command_ports(), env, keys, what)
 
 
 def _skip_held(env: ClaimEnv, queue: Sequence[QueueEntry]) -> list[QueueEntry]:
@@ -350,17 +335,8 @@ def _skip_held(env: ClaimEnv, queue: Sequence[QueueEntry]) -> list[QueueEntry]:
 def _refuse_rejected(
     batch: Batch, facts: Facts, what: str, judgements: Judgements | None = None
 ) -> None:
-    """Exit 2, before anything is written or claimed, when *batch* holds a member intake
-    rejects (triage-intake R5, R6): an outside author's issue no operator has admitted, or one
-    collect did not read. One rule for `create`, `edit` and `dispatch`. With *judgements*
-    (create, edit), an uncollected member that is not judged either is left to the save's own
-    "not judged" refusal, which names the real cause."""
-    rejected = rejected_members(batch, facts)
-    if judgements is not None:
-        judged = {normalize_key(k) for k in judgements.issues}
-        rejected = [(k, why) for k, why in rejected if why != NOT_COLLECTED or k in judged]
-    if rejected:
-        _fail(f"{what}: {rejection_line(rejected)}")
+    """`fr.triage.batch_preflight._refuse_rejected`, through this module's ports."""
+    _refuse_rejected_of(command_ports(), batch, facts, what, judgements)
 
 
 def _admit_held(env: ClaimEnv, keys: Iterable[str], what: str) -> list[tuple[str, Claim]]:
@@ -438,53 +414,6 @@ def _claim_ops(batch: Batch, keys: Iterable[str], facts: Facts, me: str) -> list
     return [
         ClaimOp("claim", k, batch.id) for k in keys if _own_claim_batch(facts, k, me) != batch.id
     ]
-
-
-def _withdraw_unowed(env: ClaimEnv, batch: Batch, posted: list[str]) -> None:
-    """A wave-less batch owes no claim until it is dispatched (R3): when its dispatch did
-    not happen, withdraw the markers this call posted. Best effort: a failure here leaves
-    them to `claim sync`, which releases own claims no batch owes."""
-    if batch.wave is not None or not posted:
-        return
-    try:
-        execute(env, [ClaimOp("release", k, batch.id) for k in posted], _now())
-    except UnsupportedForgeOperation:
-        pass
-
-
-def _claim_for_dispatch(env: ClaimEnv, batch: Batch) -> list[str]:
-    """Claim every member for *batch* before its launch (R3, R4); the keys whose marker
-    this call posted. A member held elsewhere refuses the batch (exit 2) and a failed
-    write exits 1, both with nothing launched.
-
-    Every member goes through the forge, including those facts show already claimed for
-    *batch* (p1-r4): facts are as old as the last collect, and a claim taken over since
-    must stop the launch. `claim` re-reads, reports Held, or rewrites the own marker in
-    place (a fresh heartbeat)."""
-    ops = [ClaimOp("claim", k, batch.id) for k in batch.ids]
-    if not ops:
-        return []
-    try:
-        result = execute(env, ops, _now())
-    except UnsupportedForgeOperation as exc:
-        _fail(str(exc))
-    posted = [op.key for op, done in result.done if done.action == "posted"]
-    if result.held or result.failed:
-        _withdraw_unowed(env, batch, posted)
-    if result.held:
-        now = _now()
-        _fail(
-            f"batch {batch.id!r} cannot be dispatched: another triage scope holds "
-            + "; ".join(held_line(h.key, h.holder, now) for h in result.held)
-            + ". Nothing was launched."
-        )
-    if result.failed:
-        _fail(
-            f"batch {batch.id!r}: these claims were not written, so nothing was launched; "
-            "re-run to complete: " + "; ".join(f"{op.key}: {why}" for op, why in result.failed),
-            code=1,
-        )
-    return posted
 
 
 def make_checkout(path: Path | None) -> Checkout:
@@ -615,12 +544,6 @@ def _now_after(batch: Batch) -> datetime:
 def _find(batches: list[Batch], batch_id: str) -> Batch:
     """The driver's `_find` (`fr.triage.wave_driver_snapshot`), refusing through this module."""
     return _find_batch(command_ports(), batches, batch_id)
-
-
-def _with_event(judgements: Judgements, batch: Batch, event: DispatchEvent) -> list[Batch]:
-    """The batches *judgements* will hold once *event* is appended to *batch*: what
-    `dispatch`, `dispatch --repair` (recording a missing event) and `adopt` write."""
-    return _replace(judgements.batches, batch.model_copy(update={"events": [*batch.events, event]}))
 
 
 IssueOpt = Annotated[
@@ -1297,36 +1220,8 @@ def _open_checkout(path: Path | None, owner_repo: str) -> Checkout:
 
 
 def _tracking_gate(checkout_path: Path | None, owner_repo: str, *, yes: bool) -> None:
-    """R6: dispatch marks issues taken and cancel withdraws them (gh#803), so a
-    repo with `tracking: {type: none}` refuses `--yes` (exit 2) before the first
-    forge call; a dry run only warns. `merge` is not gated: it writes no issue.
-    Strict: a malformed tracking block refuses too. With `--yes` the clone must
-    open AND be the batch's repo (`_open_checkout`), on `--repair` as well, so
-    the declaration read is the target repo's and never another clone's. A dry
-    run warns when `--yes` would be refused for the clone (R11)."""
-    if yes:
-        checkout = _open_checkout(checkout_path, owner_repo)
-    else:
-        reason = _checkout_refusal(checkout_path, owner_repo)
-        if reason is not None:
-            console.print(
-                f"warning: --yes would be refused — {reason}; pass --checkout "
-                f"<path to a clone of {owner_repo}>",
-                markup=False,
-                soft_wrap=True,
-            )
-            return
-        checkout = make_checkout(checkout_path)
-    from fr.settings import require_forge
-
-    try:
-        # A dispatch marks its issues taken with a label and a marker comment.
-        require_forge(checkout.path, "labels")
-        require_forge(checkout.path, "comments")
-    except ServicesError as exc:
-        if yes:
-            _fail(str(exc))
-        console.print(f"warning: --yes would be refused — {exc}", markup=False, soft_wrap=True)
+    """`fr.triage.batch_preflight._tracking_gate`, through this module's ports."""
+    _tracking_gate_of(command_ports(), checkout_path, owner_repo, yes=yes)
 
 
 def _reservation(
@@ -1338,29 +1233,10 @@ def _reservation(
     *,
     read_errors: bool = False,
 ) -> str | None:
-    """Fetch, hold the config-freshness rule, and reserve a version (§3.D, §3.I).
-
-    *read_errors*: the driver's boundary (gh#1025). A failed fetch, or main's config
-    moving under the pass, raises `ForgeReadError` as the merge path's does, so the
-    loop skips the pass; `batch dispatch` keeps its exit code."""
-    config = facts.config_for(owner_repo)
-    try:
-        default = _fresh_config(checkout, facts, owner_repo)
-    except TriageError as exc:
-        if read_errors:
-            raise ForgeReadError(str(exc), code=2) from exc
-        _fail(str(exc))
-    try:
-        if config.version is None:
-            return None
-        text = checkout.show(default, config.version.source.file)
-        if text is None:
-            _fail(f"{config.version.source.file} does not exist on {default}")
-        source = read_source(text, config.version.source)
-        live = live_reservations(judgements.batches, facts, owner_repo, skip=batch.id)
-        return reserve(source, live, batch.bump)
-    except TriageError as exc:
-        _fail(str(exc))
+    """`fr.triage.batch_dispatch._reservation`, through this module's ports."""
+    return _reservation_of(
+        command_ports(), checkout, facts, judgements, batch, owner_repo, read_errors=read_errors
+    )
 
 
 def _fresh_config(
@@ -1370,232 +1246,14 @@ def _fresh_config(
     return _fresh_config_of(command_ports(), checkout, facts, owner_repo, hold_unknown=hold_unknown)
 
 
-def _work_item(
-    owner_repo: str,
-    batch: Batch,
-    launch: Launch,
-    brief: str,
-    reserved: str | None,
-    cwd: Path,
-    group: str | None = None,
-) -> WorkItem:
-    """The run item (§3.C step 4); `tracking` stays None — a batch is many issues."""
-    from fr_dispatch.work_item import WorkItem, run_item_id
-
-    payload: dict[str, Any] = {
-        "brief": brief,
-        "harness": launch.harness,
-        "model": launch.model,
-        "branch": batch_branch(batch),
-        "reserved_version": reserved,
-        "issues": list(batch.ids),
-        "checkout": str(cwd),  # herdr's --cwd (decision p2-dispatch-handle)
-    }
-    if group:
-        payload["group"] = group  # the runner group (herdr workspace); the driver's alone
-    return WorkItem(
-        id=run_item_id(owner_repo, f"batch-{batch.id}"),
-        unit="run",
-        workflow=batch_workflow(batch),
-        repo=owner_repo,
-        parent=None,
-        inputs=(),
-        payload=payload,
-        tracking=None,
-    )
-
-
 def _forge_writes(client: GhClient, owner_repo: str, batch: Batch, item_id: str) -> list[str]:
-    """Make the dispatch visible on each member (§3.E); the members NOT written.
-
-    Idempotent, which is what makes `--repair` safe: the label add is a no-op
-    when present, and the comment is skipped when a dispatch marker newer than
-    the latest withdrawal exists. Every member's comments are read BEFORE any
-    write, so a backend that cannot read them is refused (exit 2) with no
-    member half-written (the r2p-f8 pattern of `cancel`).
-    """
-    failed: list[str] = []
-    posted: dict[str, bool] = {}
-    for key in batch.ids:
-        number = int(key.rpartition("#")[2])
-        try:
-            posted[key] = dispatched_already(
-                client.list_issue_comments(owner_repo, number), item_id
-            )
-        except UnsupportedForgeOperation as exc:
-            _fail(str(exc))
-        except FORGE_ERRORS as exc:
-            failed.append(f"{key}: {exc}")
-    if not posted:
-        return failed
-    try:
-        client.ensure_labels(owner_repo, [FR_IN_PROGRESS])
-    except UnsupportedForgeOperation as exc:
-        _fail(str(exc))
-    except FORGE_ERRORS as exc:
-        return [*failed, *(f"{k}: {exc}" for k in posted)]
-    for key, already in posted.items():
-        number = int(key.rpartition("#")[2])
-        try:
-            client.edit_issue_labels(
-                owner_repo, number, add=frozenset({FR_IN_PROGRESS.name}), remove=frozenset()
-            )
-            if not already:
-                client.comment_issue(owner_repo, number, dispatch_comment(batch, item_id, key))
-        except UnsupportedForgeOperation as exc:
-            _fail(str(exc))
-        except FORGE_ERRORS as exc:
-            failed.append(f"{key}: {exc}")
-    return failed
+    """`fr.triage.batch_dispatch._forge_writes`, through this module's ports."""
+    return _forge_writes_of(command_ports(), client, owner_repo, batch, item_id)
 
 
-def _report_forge_writes(failed: list[str], batch: Batch) -> None:
-    if failed:
-        _fail(
-            "the dispatch is recorded, but these members were not fully marked on the "
-            f"forge: {'; '.join(failed)}. Complete them with "
-            f"`fr triage batch dispatch {batch.id} --repair --yes`",
-            code=1,
-        )
-
-
-def _repair(
-    batch: Batch,
-    owner_repo: str,
-    client: GhClient,
-    facts: Facts,
-    *,
-    yes: bool,
-) -> None:
-    """`dispatch --repair` (§3.C): redo only the forge writes of the last dispatch.
-
-    Never calls the runner and never re-reserves: the event's branch and
-    reserved version stand as recorded. Only a batch still in flight
-    (`dispatched`, `pr-open`) is repaired: a merged, partial or abandoned
-    batch's members are closed or released, and re-labelling them would mark
-    them taken again (review r3-f9).
-    """
-    event = last_dispatch(batch)
-    assert event is not None
-    stage = derive_batch_stage(batch, facts)
-    if stage not in LIVE_STAGES:
-        _fail(
-            f"batch {batch.id!r} is {stage}; --repair only completes the forge writes of a "
-            "dispatched or pr-open batch"
-        )
-    item_id = batch_item_id(owner_repo, batch.id)
-    console.print(f"repair the forge writes of batch {batch.id} ({item_id})", markup=False)
-    console.print(f"  branch: {event.branch}", markup=False)
-    console.print(f"  reserved version: {event.reserved_version or '(none)'}", markup=False)
-    for key in batch.ids:
-        console.print(
-            f"  {key}: add {FR_IN_PROGRESS.name}, post the marker comment if missing",
-            markup=False,
-        )
-    if not yes:
-        console.print("nothing written; re-run with --yes to act", markup=False)
-        return
-    _report_forge_writes(_forge_writes(client, owner_repo, batch, item_id), batch)
-    console.print(f"repaired batch {batch.id}", markup=False)
-
-
-def _probe(owner_repo: str, batch: Batch, launch: Launch) -> WorkItem:
-    """The run item's identity alone, for `preflight` / `existing_dispatches`."""
-    from fr_dispatch.work_item import WorkItem, run_item_id
-
-    return WorkItem(
-        id=run_item_id(owner_repo, f"batch-{batch.id}"),
-        unit="run",
-        workflow=batch_workflow(batch),
-        repo=owner_repo,
-        parent=None,
-        inputs=(),
-        payload={"harness": launch.harness, "model": launch.model},
-        tracking=None,
-    )
-
-
-def _record_missing(
-    target: Path,
-    judgements: Judgements,
-    facts: Facts,
-    batch: Batch,
-    owner_repo: str,
-    client: GhClient,
-    *,
-    to: str | None,
-    handle: str | None,
-    reserved: str | None,
-    yes: bool,
-    checkout_path: Path | None,
-) -> None:
-    """`dispatch --repair` for a launch whose event was never written (r3-f1).
-
-    The runner must report the run live: that, not the operator's word, is the
-    evidence a dispatch happened. The event records the handle and reserved
-    version the failed dispatch printed; nothing is launched or re-reserved.
-    """
-    try:
-        resolved = resolve_launch(
-            _with_runner(batch, to),
-            facts.config_for(owner_repo),
-            orchestrator=_orchestrator(checkout_path),
-        )
-    except TriageError as exc:
-        _fail(str(exc))
-    launch = resolved.launch
-    runner_name = str(launch.runner)
-    runner = load_runner(runner_name)
-    probe = _probe(owner_repo, batch, launch)
-    refusal = runner.preflight([probe])
-    if refusal:
-        _fail(f"runner `{runner_name}` refused: {refusal}")
-    if probe.id not in runner.existing_dispatches([probe]):
-        _fail(
-            f"batch {batch.id!r} has no dispatch as its last event, and runner "
-            f"`{runner_name}` holds no live {probe.id}. --repair records a dispatch only for "
-            f"a run the runner reports live; to start one, `fr triage batch dispatch "
-            f"{batch.id} --yes`"
-        )
-    if reserved is None and facts.config_for(owner_repo).version is not None:
-        _fail(
-            "this repo reserves versions: give --reserved-version, the version the failed "
-            "dispatch printed (the run was briefed with it)"
-        )
-    branch = batch_branch(batch)
-    console.print(f"record the missing dispatch of batch {batch.id} ({probe.id})", markup=False)
-    console.print(f"  runner: {runner_name} (reports it live)", markup=False)
-    console.print(f"  handle: {handle or probe.id}", markup=False)
-    console.print(f"  branch: {branch}", markup=False)
-    console.print(f"  reserved version: {reserved or '(none)'}", markup=False)
-    console.print("  then add the label and marker comment on every member", markup=False)
-    if not yes:
-        console.print("nothing written; re-run with --yes to act", markup=False)
-        return
-    event = DispatchEvent(
-        kind="dispatch",
-        at=_now_after(batch),
-        runner=runner_name,
-        handle=handle or probe.id,
-        branch=branch,
-        reserved_version=reserved,
-    )
-    after = _with_event(judgements, batch, event)
-    _write(target, after, facts, read=judgements.batches)
-    _report_forge_writes(_forge_writes(client, owner_repo, _find(after, batch.id), probe.id), batch)
-    console.print(f"recorded and repaired batch {batch.id}", markup=False)
-
-
-def _recovery(
-    batch: Batch, runner_name: str, handle: str, reserved: str | None, to: str | None
-) -> str:
-    """The exact command that records a launched run's missing event."""
-    parts = [f"fr triage batch dispatch {batch.id} --repair --yes --handle {handle}"]
-    if reserved is not None:
-        parts.append(f"--reserved-version {reserved}")
-    if to:
-        parts.append(f"--to {runner_name}")
-    return " ".join(parts)
+def _probe(owner_repo: str, batch: Batch, launch: Launch) -> Any:
+    """`fr.triage.batch_preflight._probe`, through this module's ports."""
+    return _probe_of(command_ports(), owner_repo, batch, launch)
 
 
 def _replacement_live_gate(batch: Batch, facts: Facts, repo: str, client: GhClient) -> None:
@@ -1966,208 +1624,11 @@ def batch_dispatch_command(
 
 
 def dispatch_batch(
-    target: Path,
-    facts: Facts,
-    judgements: Judgements,
-    batch: Batch,
-    *,
-    to: str | None = None,
-    checkout_path: Path | None = None,
-    repair: bool = False,
-    handle: str | None = None,
-    reserved_version: str | None = None,
-    yes: bool = False,
-    group: str | None = None,
-    read_errors: bool = False,
-    driver: Driver = HOST,
-    load: Callable[[str], Runner] | None = None,
-    label_seen: set[str] | None = None,
+    target: Path, facts: Facts, judgements: Judgements, batch: Batch, **kwargs: Any
 ) -> None:
-    """The body of `batch dispatch`, callable: one batch, one runner, one dispatch.
-    *label_seen* is the caller's set of repos whose approval label was checked already
-    (a driver pass's, so R4's at-most-once-per-pass holds); None is this call alone.
-
-    `batch dispatch` and the wave driver share it, so a driver dispatch runs the same
-    preflight, version reservation, brief, event write and forge labels. A refusal is
-    `typer.Exit` with the verb's own exit code, exactly as at the command line; a
-    runner that fails to dispatch raises `RunnerDispatchError`, which each caller
-    handles its own way (gh#931).
-    *read_errors* is the driver's failed-fetch boundary, a `ForgeReadError` (gh#1025).
-    *driver* names the runner (cloud-triage R10): the host keeps `--to`, else the batch's.
-    *load* is the driver's own runner cache, so a mailbox runner it opened takes the
-    dispatch (cloud-triage §F); `load_runner` otherwise.
-    """
-    try:
-        to = driver.runner_for(batch, to)
-    except TriageError as exc:
-        _fail(str(exc))
-    owner_repo = batch_repo(batch, facts)
-    if owner_repo is None:
-        _fail(f"batch {batch.id!r}: its repo {batch.repo_name!r} is not in this scope's facts")
-    _refuse_rejected(batch, facts, f"batch {batch.id!r} cannot be dispatched")  # intake R6
-    _tracking_gate(checkout_path, owner_repo, yes=yes)  # before any forge call
-    env = claim_env(target, facts)
-    _refuse_held(env, batch.ids, f"batch {batch.id!r} cannot be dispatched")  # R6
-    client = make_client(f"https://{_host_of(facts, owner_repo)}/{owner_repo}")
-    if (handle or reserved_version) and not repair:
-        _fail("--handle and --reserved-version go with --repair only")
-    if repair:
-        if last_dispatch(batch) is not None:
-            _repair(batch, owner_repo, client, facts, yes=yes)
-        else:
-            _record_missing(
-                target,
-                judgements,
-                facts,
-                batch,
-                owner_repo,
-                client,
-                to=to,
-                handle=handle,
-                reserved=reserved_version,
-                yes=yes,
-                checkout_path=checkout_path,
-            )
-        return
-    checkout = _open_checkout(checkout_path, owner_repo)
-    try:
-        resolved = resolve_launch(
-            _with_runner(batch, to),
-            facts.config_for(owner_repo),
-            orchestrator=_orchestrator(checkout.path),
-        )
-    except TriageError as exc:
-        _fail(str(exc))
-    launch = resolved.launch
-    runner_name, model = str(launch.runner), str(launch.model)
-    runner = (load or load_runner)(runner_name)  # step 1
-    reserved = _reservation(  # step 2
-        checkout,
-        facts,
-        judgements,
-        batch,
-        owner_repo,
-        read_errors=read_errors,
-    )
-    try:
-        refs = [client.closing_ref(owner_repo, int(k.rpartition("#")[2])) for k in batch.ids]
-    except UnsupportedForgeOperation as exc:
-        _fail(str(exc))
-    brief = render_brief(  # step 3
-        batch,
-        judgements,
-        facts,
-        repo=owner_repo,
-        closing_refs=refs,
-        reserved_version=reserved,
-        runner=runner_name,
-        remedy=worker_remedy() if runner_name in CLOUD_PREFLIGHT_RUNNERS else None,
-    )
-    item = _work_item(owner_repo, batch, launch, brief, reserved, checkout.main_worktree(), group)
-    branch = batch_branch(batch)
-    console.print(f"dispatch batch {batch.id} as {item.id}", markup=False)
-    console.print(f"  runner: {runner_name}", markup=False)
-    console.print(f"  harness: {launch.harness}", markup=False)
-    console.print(f"  model: {model} ({resolved.model_source})", markup=False)
-    console.print(f"  branch: {branch}", markup=False)
-    console.print(f"  reserved version: {reserved or '(none: no version block)'}", markup=False)
-    console.print("  brief:", markup=False)
-    console.print(brief, markup=False, soft_wrap=True, highlight=False)
-    if not yes:  # step 5
-        console.print("nothing written; re-run with --yes to act", markup=False)
-        return
-    # Step 6, in the spec's order: every gate before the first backend call.
-    stage = derive_batch_stage(batch, facts)
-    if stage == "obsolete":  # never dispatched, every member closed: cancel retires it
-        _fail(obsolete_refusal(batch.id, "dispatch"))
-    if stage not in DISPATCHABLE:
-        last = last_dispatch(batch)
-        _fail(
-            f"batch {batch.id!r} is {stage}; a batch is never started twice "
-            f"(last dispatched to {last.runner if last else '?'}, handle "
-            f"{last.handle if last else '?'}). To complete its forge writes, run "
-            f"`fr triage batch dispatch {batch.id} --repair --yes`"
-        )
-    try:  # §B: an admit-pinned member is read live again; an edit since collect refuses
-        recheck_admitted(batch, facts, client)
-    except TriageError as exc:
-        _fail(f"batch {batch.id!r} cannot be dispatched: {exc}")
-    try:
-        taken = stage == "proposed" and checkout.remote_branch_exists(branch)
-    except TriageError as exc:  # a forge read: the driver's boundary (gh#1025, review)
-        if read_errors:
-            raise ForgeReadError(str(exc), code=2) from exc
-        _fail(str(exc))
-    if taken:
-        _fail(
-            f"branch {branch} is already on origin for proposed batch {batch.id!r}: it was "
-            "already dispatched from another scope"
-        )
-    # The event the launch will record, and the judgements it will leave. The
-    # open-batch rule and compare-before-write run on them HERE, before any
-    # runner call, and again just before the launch: a launch cannot be undone,
-    # so the write after it must not be able to refuse on either (review r3-f1).
-    event = DispatchEvent(
-        kind="dispatch",
-        at=_now_after(batch),
-        runner=runner_name,
-        handle=item.id,
-        branch=branch,
-        reserved_version=reserved,
-    )
-
-    def _after(ev: DispatchEvent) -> list[Batch]:
-        return _with_event(judgements, batch, ev)
-
-    _write(
-        target, _after(event), facts, read=judgements.batches, dry_run=True,
-        read_errors=read_errors,
-    )  # fmt: skip
-    if not runner.can_dispatch(item):
-        _fail(f"runner `{runner_name}` does not take run-unit work")
-    refusal = runner.preflight([item])
-    if refusal:
-        _fail(f"runner `{runner_name}` refused: {refusal}")
-    if item.id in runner.existing_dispatches([item]):
-        _fail(f"runner `{runner_name}` already holds {item.id} live; nothing written")
-    _write(
-        target, _after(event), facts, read=judgements.batches, dry_run=True,
-        read_errors=read_errors,
-    )  # fmt: skip
-    # The label the operator approves the batch's PR with (merge-train-safety R4).
-    ensure_approval_label(
-        client, owner_repo, _say, seen=label_seen if label_seen is not None else set()
-    )
-    # R3: the claims, R4's re-read included, before the launch, which cannot be undone,
-    # and before any other forge write. A member another scope holds refuses the batch.
-    posted = _claim_for_dispatch(env, batch)
-    try:
-        launched = runner.dispatch(item)
-    except Exception as exc:  # the runner's own failure: nothing else is written
-        _withdraw_unowed(env, batch, posted)
-        raise RunnerDispatchError(
-            f"runner `{runner_name}` failed to dispatch {item.id}: {exc}"
-        ) from exc
-    # Review r2p-handle: a runner with no handle of its own returns None; the
-    # item id is its identity for the dispatch (`existing_dispatches` matches it).
-    event = event.model_copy(update={"handle": launched if launched else item.id})
-    try:
-        _save(target, _after(event), facts, read=judgements.batches)
-    except TriageError as exc:
-        _fail(
-            f"runner `{runner_name}` launched {item.id} (handle {event.handle}), but its "
-            f"dispatch event was not recorded: {exc}. The run is live on branch {branch}"
-            + (f", briefed with reserved version {reserved}" if reserved else "")
-            + ". Nothing was written to the forge. Once the refusal is resolved, record it "
-            f"and complete the forge writes with "
-            f"`{_recovery(batch, runner_name, event.handle, reserved, to)}`",
-            code=1,
-        )
-    dispatched = _after(event)
-    _report_forge_writes(  # 6.7
-        _forge_writes(client, owner_repo, _find(dispatched, batch.id), item.id), batch
-    )
-    console.print(f"dispatched batch {batch.id}", markup=False)
+    """`fr.triage.batch_dispatch.dispatch_batch`, through this module's ports (the verb's
+    body, `batch adopt`'s siblings and the tests all reach it by this name)."""
+    _dispatch_batch(target, facts, judgements, batch, ports=command_ports(), **kwargs)
 
 
 # --------------------------------------------------------------- adopt (2026-10-06)
@@ -3800,13 +3261,13 @@ def _mod() -> Any:
 def _late(*path: str) -> Callable[..., Any]:
     """A call of `<this module>.<path>`, each attribute looked up at call time (R2)."""
 
-    def call(*args: Any, **kwargs: Any) -> Any:
+    def _port_call(*args: Any, **kwargs: Any) -> Any:
         target = _mod()
         for name in path:
             target = getattr(target, name)
         return target(*args, **kwargs)
 
-    return call
+    return _port_call
 
 
 def _page(module: str, name: str) -> Callable[..., Any]:
@@ -3854,6 +3315,7 @@ def command_ports() -> DriverPorts:
         make_checkout=_late("make_checkout"),
         open_checkout=_late("_open_checkout"),
         checkout_refusal=_late("_checkout_refusal"),
+        fresh_config=_late("_fresh_config"),
         load_runner=_late("load_runner"),
         work_item=_late("work_item"),
         session_supports=cast("SessionSupports", _late("session_supports")),  # overloaded TypeIs
@@ -3878,7 +3340,6 @@ def command_ports() -> DriverPorts:
         installed_version=_late("_installed_version"),
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
-        dispatch_batch=_late("dispatch_batch"),
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),
@@ -3896,6 +3357,7 @@ def command_ports() -> DriverPorts:
         emit=_late("_emit"),
         log=_late("_log"),
         err_console=_late("err_console", "print"),
+        console=_late("console", "print"),
         fail=_late("_fail"),
         capture_console=_late("console", "capture"),
     )

@@ -40,7 +40,9 @@ BUDGETS: dict[str, int] = {
     # 4107 (#1520 step 4): the execute, recovery and queue sections and the class left for
     # triage/wave_driver{,_execute,_recovery,_queue,_items}.py; the module is 4087 lines,
     # +20 headroom.
-    f"{SRC}commands/triage_batch_cmd.py": 4107,
+    # 3569 (#1520 step 5): dispatch_batch and the preflight it shares left for
+    # triage/batch_{dispatch,preflight}.py; the module is 3549 lines, +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 3569,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,

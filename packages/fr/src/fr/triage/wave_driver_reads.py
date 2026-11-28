@@ -6,17 +6,15 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from rich.markup import escape
 
 from fr.ghclient import GhClient
 from fr.hostclient import FORGE_ERRORS
-from fr.models import default_models_path, load_models, repo_models_path, resolved_config
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import ApprovalVerdict, PatchIdOf, settle_entry_approval
 from fr.triage.batch import (
@@ -43,6 +41,8 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_export import export_branch, export_target, export_wave_of
 from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
+from fr.triage.batch_preflight import _orchestrator as _orchestrator
+from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
@@ -120,28 +120,6 @@ def _viewed(pr: LivePr, view: Mapping[str, Any]) -> LivePr:
 def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
     """The reader for a repo whose clone cannot be read: every approval by `reaches`."""
     return None
-
-
-def _orchestrator(repo_root: Path | None) -> Callable[[str], str | None]:
-    """The `resolve_launch` orchestrator rung (spec 2026-09-27-triage-batch-launch
-    §A): the ORCHESTRATOR tier binding for a harness, repo-over-user, read from
-    *repo_root*'s own `docs/superpowers/models.yaml` (the checkout the run will
-    work in, not the dispatcher's cwd) when one is known."""
-    repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
-    user_cfg = load_models(default_models_path())
-    config = resolved_config(repo_cfg=repo_cfg, user_cfg=user_cfg)
-
-    def resolve(harness: str) -> str | None:
-        return config.get(harness, {}).get("orchestrator")
-
-    return resolve
-
-
-def _with_runner(batch: Batch, to: str | None) -> Batch:
-    """*batch* with `--to` as its launch runner, when given."""
-    if not to:
-        return batch
-    return batch.model_copy(update={"launch": batch.launch.model_copy(update={"runner": to})})
 
 
 class ReadsMixin(DriverState):

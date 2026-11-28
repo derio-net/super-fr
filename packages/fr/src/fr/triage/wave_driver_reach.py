@@ -10,16 +10,25 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 from rich.markup import escape
 
 from fr.ghclient import BaseRules, GhClient
 from fr.hostclient import FORGE_ERRORS
 from fr.settings.remote import RepoPolicy
-from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH, check_config_fresh
+from fr.triage.batch_dispatch import (
+    TRIAGE_CONFIG_PATH,
+    check_config_fresh,
+)
+from fr.triage.batch_dispatch import (
+    ForgeReadError as ForgeReadError,  # defined with dispatch_batch, which raises it
+)
+from fr.triage.batch_dispatch import (
+    RunnerDispatchError as RunnerDispatchError,
+)
 from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
+from fr.triage.batch_preflight import _host_of as _host_of
 from fr.triage.cursor import answer_at
 from fr.triage.drive_errors import classify
 from fr.triage.driver import Mailbox
@@ -52,19 +61,6 @@ class LeaseTerms:
     generation: int = 0
 
 
-class ForgeReadError(Exception):
-    """A read a drive pass depends on failed or timed out (gh#910): the forge's, the
-    clone's fetch, `.fr/triage.yaml` on the default branch (gh#921, gh#998), or the state
-    repo's visibility, which the lease and the pass's save read (gh#1134). Loop
-    mode ends the pass as the transient `forge-read` (batch-train-truth R3: the backoff
-    doubles from `--interval`, a rate limit keeps its budget wait); `--once` and plan mode
-    exit with *code*, as before."""
-
-    def __init__(self, message: str, *, code: int) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 class DefaultBranchUnknown(ForgeReadError):  # noqa: N818 - the spec's name (R13)
     """*repo*'s clone cannot name its default branch because origin cannot answer: the
     fetch, or `checkout.default_branch()`, failed (merge-truth R13, gh#1176). Raised
@@ -75,14 +71,6 @@ class DefaultBranchUnknown(ForgeReadError):  # noqa: N818 - the spec's name (R13
     def __init__(self, repo: str, cause: object) -> None:
         super().__init__(f"{repo} default branch unknown ({cause})", code=2)
         self.repo = repo
-
-
-def _host_of(facts: Facts, owner_repo: str) -> str:
-    """The forge host of *owner_repo*, from any collected issue URL there."""
-    for i in facts.issues:
-        if i.repo == owner_repo and (host := urlparse(i.url).hostname):
-            return host
-    return "github.com"
 
 
 def _config_fresh(
@@ -135,12 +123,6 @@ def _triage_on_origin(
         raise TriageError(f"{TRIAGE_CONFIG_PATH} cannot be read: {exc}") from exc
     carried = collected is not None and bool(collected.model_fields_set & set(GUARDED_TRIAGE_KEYS))
     return text, not carried
-
-
-class RunnerDispatchError(Exception):
-    """A runner's `dispatch` raised, so nothing started and nothing was written
-    (gh#931). `batch dispatch` exits 1 with it; the driver reports it once per cause
-    and dispatches again on a later pass, as it does a refused merge (rg-4)."""
 
 
 SINGLE_PASS_RESUME = "run the looping command the notice names, or add --single-pass"

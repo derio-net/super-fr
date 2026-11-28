@@ -47,6 +47,8 @@ from fr.triage.batch_drive import (
     queue_landed_by_repo,
 )
 from fr.triage.batch_drive_types import LivePr
+from fr.triage.batch_preflight import _find as _find
+from fr.triage.batch_preflight import _replace as _replace
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
@@ -64,18 +66,6 @@ from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverPorts, DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
 from fr.triage.wave_queue import queue_landed
-
-
-def _replace(batches: list[Batch], new: Batch) -> list[Batch]:
-    return [new if b.id == new.id else b for b in batches]
-
-
-def _find(ports: DriverPorts, batches: list[Batch], batch_id: str) -> Batch:
-    wanted = batch_id.lower()
-    for b in batches:
-        if b.id == wanted:
-            return b
-    ports.fail(f"no batch {batch_id!r} in judgements.yaml")
 
 
 def _chosen(ports: DriverPorts, batches: list[Batch], named: list[str] | None) -> list[Batch]:

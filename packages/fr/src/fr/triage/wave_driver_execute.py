@@ -22,7 +22,7 @@ from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
 from fr.triage.approval import ensure_approval_label, facts_without_label, settle_approvals
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
-from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH
+from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
 from fr.triage.batch_drive import (
     EXPORT_KINDS,
     Snapshot,
@@ -653,7 +653,7 @@ class ExecuteMixin(DriverState):
         try:
             # dispatch_batch's own plan: one line per action here
             with self.ports.capture_console():
-                self.ports.dispatch_batch(
+                dispatch_batch(
                     self.target,
                     facts,
                     judgements,
@@ -665,6 +665,7 @@ class ExecuteMixin(DriverState):
                     driver=self.adapter,
                     load=self.runner,
                     label_seen=self._label_seen,
+                    ports=self.ports,
                 )
         except RunnerDispatchError as exc:
             return self._dispatch_failed(batch, str(exc), exc.__cause__), False, in_flight
