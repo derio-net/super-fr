@@ -43,8 +43,8 @@
       "column": "running",
       "column_since": "2026-11-28T18:33:32.627077Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-11-28T18:33:32.627077Z",
+      "wait": "you",
+      "wait_since": "2026-11-28T18:38:19.718142Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -60,16 +60,33 @@
           "start": "2026-11-28T17:44:07.462352Z",
           "end": "2026-11-28T18:33:32.627077Z",
           "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-28T18:33:32.627077Z",
+          "end": "2026-11-28T18:38:19.718142Z",
+          "first_seen": false
         }
       ],
       "truncated": false
     },
+    "s1-followups": {
+      "column": "pr-open",
+      "column_since": "2026-11-28T13:42:47.572419Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-11-28T13:42:47.572419Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "arch-plan-ops-record": {
-      "column": "needs-developer",
-      "column_since": "2026-11-28T17:58:04.753227Z",
+      "column": "pr-open",
+      "column_since": "2026-11-28T18:38:19.718142Z",
       "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-11-28T17:58:04.753227Z",
+      "wait": "agent",
+      "wait_since": "2026-11-28T18:38:19.718142Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -99,18 +116,15 @@
           "start": "2026-11-28T17:53:53.225335Z",
           "end": "2026-11-28T17:58:04.753227Z",
           "first_seen": false
+        },
+        {
+          "column": "needs-developer",
+          "wait": "you",
+          "start": "2026-11-28T17:58:04.753227Z",
+          "end": "2026-11-28T18:38:19.718142Z",
+          "first_seen": false
         }
       ],
-      "truncated": false
-    },
-    "s1-followups": {
-      "column": "pr-open",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
       "truncated": false
     },
     "s2-alacarte-settings": {
