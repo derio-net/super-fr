@@ -1,0 +1,68 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: brainstorm
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: operator-brief
+    title: "Batch arch-triage-ports: #1520, the triage driver takes every command-layer effect through one ports object, then moves into fr/triage as mixins"
+    body: |
+      Batch `arch-triage-ports` of derio-net/super-fr, one PR. Member: derio-net/super-fr#1520,
+      "Triage driver takes every command-layer effect through one ports object, then moves into
+      fr/triage as mixins". Refactor slice (b) from the #1318 architecture review (section 6.2);
+      P3, no behaviour change. Steps the issue carries: (1) a frozen DriverPorts filled by
+      build_driver, nothing moves; (2) export mixin; (3) reads mixin; (4) executor mixin,
+      preserving one_pass's lease/pass/save_pass order, the --yes/plan split, pass_exit codes
+      0/1/3 and the claim holds; (5) dispatch_batch and its preflight to
+      fr/triage/batch_dispatch.py; (6) adopt_batch to fr/triage/batch_adopt.py. Replace and
+      recovery stay in the command module. Preservation contract: driver tests' output and
+      effect assertions pass unchanged; one new test builds a driver with explicit ports and
+      runs a pass with no monkeypatch. Guards: an AST check that moved modules import nothing
+      from fr.commands or fr_dispatch; _SOFT_POINTS unchanged; lower the budget at each move.
+      Delivery rules: branch feat/batch-arch-triage-ports, draft PR with `Closes
+      derio-net/super-fr#1520`, no member issue as a phase tracking_issue, the wave driver owns
+      mergeability and CI.
+  - kind: decision
+    id: scope-all-six-steps
+    title: This PR carries all six steps of #1520
+    body: Operator chose all six steps in one PR (one phase per step), closing #1520 at merge; over steps 1-4 only, or ports plus export only.
+  - kind: decision
+    id: tests-composition-root
+    title: build_driver is the composition root; existing patches keep working
+    body: Operator chose the composition root - triage_batch_cmd.command_ports() fills each port from the command module's names (looked up at call time), so the ~250 existing patches keep working; the 30 direct _Driver constructions use a test helper; one new test runs a pass on explicit ports with no monkeypatch. Over migrating every driver test to explicit ports.
+  - kind: decision
+    id: split-by-section
+    title: Split the driver by section, each module at most about 1000 lines
+    body: Operator chose one mixin module per section group (reach+lease, snapshot in two halves, execute, recovery, wave queue, export), each at most 1000 lines, over the issue's three mixins (the executor would be ~2400 lines).
+  - kind: decision
+    id: verification-as-siblings
+    title: Verification strategy none, gate developer, three rows with verify none
+    body: Operator accepted the sibling #1318 slices' pattern - strategy none, gate developer, settle.conflicts/settle.ci report (the wave driver owns them), three acceptance rows with verify none, no Test Plan.
+  - kind: lens
+    lens: tests
+    title: A pure refactor's only proof is that the existing driver tests still exercise the moved code, unchanged
+resolves: []
+acceptance:
+  - id: triage-driver-behaviour-preserved
+    capability: triage wave driver
+    acceptance: After the wave driver, dispatch and adopt code moves into fr/triage, every driver pass, dispatch and adopt prints the same output, makes the same forge, git, runner and state effects and exits with the same codes as before, and a driver built from explicit ports runs a pass with no patching
+    origin: [spec:2026-11-28-arch-triage-ports#R2, spec:2026-11-28-arch-triage-ports#R9, spec:2026-11-28-arch-triage-ports#R10]
+    status: not-implemented
+    verify: none
+  - id: triage-driver-layering
+    capability: triage engine layering
+    acceptance: The moved wave driver modules under fr/triage import no command module and no fr_dispatch, and CI fails a planted import of either
+    origin: [spec:2026-11-28-arch-triage-ports#R6, spec:2026-11-28-arch-triage-ports#R8]
+    status: not-implemented
+    verify: none
+  - id: triage-driver-in-fr-triage
+    capability: triage engine layering
+    acceptance: The wave driver, dispatch_batch and adopt_batch live in fr/triage modules of at most 1000 lines each that importers and tests use directly, and triage_batch_cmd.py's line budget falls with each move
+    origin: [spec:2026-11-28-arch-triage-ports#R1, spec:2026-11-28-arch-triage-ports#R3, spec:2026-11-28-arch-triage-ports#R4, spec:2026-11-28-arch-triage-ports#R5, spec:2026-11-28-arch-triage-ports#R7, spec:2026-11-28-arch-triage-ports#R11, spec:2026-11-28-arch-triage-ports#R12]
+    status: not-implemented
+    verify: none
+emitted:
+  spec: docs/superpowers/specs/2026-11-28-arch-triage-ports-design.md
+evidence: {}
