@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: docs/superpowers/specs/2026-11-28-retire-plan-ops-tick-design.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-11-28T17:53:13+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-11-28T17:53:13+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: c58ce932-9026-4d51-8395-ddb8c3af33c3
   plan:
     state: pending
   plan-review:
