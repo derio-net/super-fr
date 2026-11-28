@@ -207,3 +207,11 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-s1-followups-p4 created=2026-11-28T08:22:25+00:00 -->
 ### phase-split-2026-11-28-s1-followups-p4 · decision · ask: #1700 test sites and #1701 repos home, plus the scenarios and docs that need phases 1-3 (R10, R14-R17)
+
+<!-- fr:journal kind=owed scope=spec id=s1-remove-transition-code created=2026-11-28T21:02:53+00:00 -->
+### s1-remove-transition-code · owed · Remove the dormant S1 transition code once a 9.2 final has shipped
+
+what: remove the dormant S1 transition code once a 9.2 final has shipped (the readers' pre-9.2 branches in fr.config, the quiet and stealth old-switch reads, the shell library, marker.ts and validate-plans.sh old-form branches, fr settings sync and the old-copy writers, the per-kind FR_SHIPPED_*_DIR variables, the version sources R7 added, fr.config.transition and fr.config.movers once nothing reads an old form, and the tests of the pre-9.2 side: s1_open, --fr-ended and the open branches of the config-homes and s1-followups scenarios)
+why: after fr 9.2 the old forms are refused, so this code and its tests only carry weight for a release that no longer ships (spec 2026-11-28-s1-followups R17)
+how: file a removal PR once a 9.2 final has been released; delete each reader branch the ended side already skips, and keep the movers only if a migration still reads an old form
+owed_key: issue:derio-net/super-fr#1698
