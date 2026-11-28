@@ -170,3 +170,10 @@ Evidence: Walk drive-herdr-sessions-live (2026-11-28T12:36Z, recorded by #1784):
 Step: After each archive PR merges, the batch's and close-out's tabs close on the next pass, and the emptied wave workspace closes; a tab still working is left, and closed by a later pass or a later drive.
 
 Evidence: Walk drive-herdr-sessions-live (2026-11-28T12:36Z): waves 22-25 finished and their workspaces are gone, and no finished wave's tab remains open. Operator attestation 2026-11-28 (asked in this session) for the still-working-tab case: such a tab is left, then closed by a later pass.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:12:45+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: `--keep-sessions` on a further drive leaves finished tabs open.
+
+Evidence: Operator attestation 2026-11-28 (asked in this session): --keep-sessions on a further drive left the finished tabs open. On the operator's word; not walked by this session, because walking it needs a second drive on the live host.
