@@ -18,8 +18,9 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.isolation.types import IsolationError
-from fr.triage import wave_driver_snapshot
+from fr.triage import batch_adopt, wave_driver_snapshot
 from fr.triage.batch import of_dispatch
+from fr.triage.batch_dispatch import NO_APPROVAL_LINE
 from fr.triage.gitseam import GitError
 from fr.triage.model import DispatchEvent, PullRequest, load_judgements
 from fr_dispatch.protocols import AdoptTarget
@@ -207,7 +208,7 @@ def checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gh: FakeGhClient) 
 @pytest.fixture
 def rename(monkeypatch: pytest.MonkeyPatch, checkout: AdoptCheckout) -> FakeRename:
     fake = FakeRename(checkout)
-    monkeypatch.setattr(triage_batch_cmd, "rename_branch", fake)
+    monkeypatch.setattr(batch_adopt, "rename_branch", fake)  # R9: the moved body reads it here
     return fake
 
 
@@ -293,6 +294,9 @@ def test_an_unknown_batch_is_refused(world: Any) -> None:
 def test_a_merged_batch_is_refused(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "merged")
     monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "merged")  # R9
+    monkeypatch.setattr(
+        batch_adopt, "derive_batch_stage", lambda b, f: "merged"
+    )  # R9, #1520 step 6
     _refused(*world, *_args("--yes"), match="is merged")
 
 
@@ -693,7 +697,7 @@ def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
         f"never push {OLD} again.",
         "The PR is now #101 (https://x/101); the earlier one was closed as superseded.",
         "Reserved version for this batch: 4.22.0.",
-        triage_batch_cmd.NO_APPROVAL_LINE,
+        NO_APPROVAL_LINE,
         *HOLD_LINES,
     ]
     assert "driven" not in text
@@ -774,6 +778,9 @@ def test_an_obsolete_batch_is_refused_with_its_cancel_command(
     """T3: every member closed; adopt names why and how to retire it."""
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "obsolete")
     monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "obsolete")  # R9
+    monkeypatch.setattr(
+        batch_adopt, "derive_batch_stage", lambda b, f: "obsolete"
+    )  # R9, #1520 step 6
     tmp_path = world[0]
     code, out = _adopt(tmp_path, *_args("--yes"))
     flat = " ".join(out.split())

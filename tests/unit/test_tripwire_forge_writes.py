@@ -66,7 +66,7 @@ GATED: dict[str, str] = {
         "_tracking_gate: require_forge(labels), require_forge(comments) on the batch's clone",
     "fr/src/fr/triage/batch_dispatch.py::_forge_writes":
         "callers dispatch_batch / adopt_batch run _tracking_gate (labels, comments) first",
-    "fr/src/fr/commands/triage_batch_cmd.py::adopt_batch._comment":
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._comment":
         "adopt_batch runs _tracking_gate (labels, comments) before any forge call",
     "fr/src/fr/triage/queue_comment.py::upsert":
         "queue_comment.sync(allowed=...): the driver's _queue_comments returns before any "
@@ -149,7 +149,7 @@ GATED: dict[str, str] = {
         "where the forge guard admits create_pr alone); never an issue, label or comment",
     "fr/src/fr/triage/wave_driver_export.py::ExportMixin._export":
         "the triage driver's state export: R12's internal pusher, refused under push: ask by R5",
-    "fr/src/fr/commands/triage_batch_cmd.py::adopt_batch._create":
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._create":
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
     "fr/src/fr/triage/batch_closeout.py::execute":
         "the batch close-out PR: the triage driver's, R5 refuses push: ask for a driven scope",

@@ -64,6 +64,7 @@ def test_the_driver_modules_import_no_command_layer() -> None:
     assert TRIAGE_DIR / "operator_entries.py" in modules
     assert TRIAGE_DIR / "batch_preflight.py" in modules  # #1520 step 5: the shared preflight
     assert TRIAGE_DIR / "batch_dispatch.py" in modules
+    assert TRIAGE_DIR / "batch_adopt.py" in modules  # #1520 step 6: `batch adopt`
     found = [
         (module.name, name)
         for module in modules

@@ -471,4 +471,5 @@ class DriverPorts:
     err_console: Callable[..., None]  # `err_console.print`
     console: Callable[..., None]  # `console.print`: the verbs' own output (#1520 step 5)
     fail: Callable[..., NoReturn]  # `triage_cmd.fail`: print the error and exit (R5)
+    is_refusal: Callable[[BaseException], bool]  # a `typer.Exit`: the command layer's refusal (R5)
     capture_console: Callable[[], AbstractContextManager[Any]]  # `console.capture()`
