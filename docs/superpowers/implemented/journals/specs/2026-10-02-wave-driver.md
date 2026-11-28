@@ -312,3 +312,10 @@ Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #8
 Step: `fr triage batch drive --once` (no `--yes`) on this repo's judgements prints the plan the scratchpad script followed on 2026-10-02.
 
 Evidence: Operator attestation 2026-11-28 (asked in this session): the driver's drive --once plan was checked against the 2026-10-02 scratchpad script's plan. On the operator's word; the script no longer exists, so this session could not re-run the comparison.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-16 created=2026-11-28T19:12:34+00:00 -->
+### test-plan-step-16 · discovery · Test Plan step 16: ran
+
+Step: A real wave of two small debug batches is driven from dispatch to archive without a hand step, with the PRs readied by the operator.
+
+Evidence: Walk wave-driven-live (at 2026-11-17, recorded by #1784): wave 18's four batches were dispatched by the driver, ran to post_merge and closed out through merged close-out PRs #1526, #1528, #1530 and #1537, with no conflict or hand-back event. The operator confirmed that no hand step was taken beyond readying and approving.
