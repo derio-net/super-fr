@@ -156,3 +156,10 @@ R1 reworded: created when no workspace carries the label, reused while one does,
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-10-05-drive-herdr-sessions-p2 created=2026-10-05T11:59:22+00:00 -->
 ### phase-split-2026-10-05-drive-herdr-sessions-p2 · decision · ask: phase 2 serves #918 (closing finished sessions, R6-R10), an ask of its own beside #919
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:40+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: Inside herdr, drive two small batches in different waves (`--yes`, default prefix): each opens in `drive-wave-<n>`, created on first dispatch; the close-out of each opens beside its batch.
+
+Evidence: Walk drive-herdr-sessions-live (2026-11-28T12:36Z, recorded by #1784): each wave got its own drive-wave-<n> herdr workspace (waves 22, 24, 25, 26), and its tabs are exactly that wave's batches and close-outs (herdr workspace and tab lists, read-only).
