@@ -261,3 +261,28 @@ the move is itself the refactor: the sections moved verbatim; the plan's REFACTO
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 the move is itself the refactor: both halves moved verbatim, and the cleanup is P3.T3's
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-28T21:32:28+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · The _reads fixture (tests/unit/test_triage_batch_closeout_cmd.py:48) patched closeout_read on triage_batch_cmd only, while the moved SnapshotMixin reads it at wave_driver_snapshot.py:465 (phase 3)
+
+A silent R9 miss for any _reads test reaching merged-batch narrowing; none does today.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-28T21:32:28+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · _find was duplicated: a _fail-based copy in triage_batch_cmd.py:712 beside the ports-based one in wave_driver_snapshot.py:69 (phase 3)
+
+A later edit to one can drift from the other.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-28T21:32:28+00:00 phase=3 -->
+### review-p3 · review · phase 3 code review: 2 findings, both in scope, fixed (phase 3)
+
+Independent reviewer: the move is faithful (AST-identical apart from the documented ports/fail plumbing and WorkItem annotations becoming Any); refusals keep text, stream and typer.Exit; every R9 second patch checked by AST; DriverState complete for mypy; tripwires widened. p3-r1 and p3-r2 are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-28T21:32:28+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: The _reads fixture (tests/unit/test_triage_batch_closeout_cmd.py:48) patched closeout_read on triage_batch_cmd only, while the moved SnapshotMixin reads it at wave_driver_snapshot.py:465 (phase 3)
+
+_reads now patches closeout_read on both triage_batch_cmd and fr.triage.wave_driver_snapshot, as the inline sites at :226 and :343 already did.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-28T21:32:28+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: _find was duplicated: a _fail-based copy in triage_batch_cmd.py:712 beside the ports-based one in wave_driver_snapshot.py:69 (phase 3)
+
+The command module's _find is a two-line delegate to wave_driver_snapshot._find(command_ports(), ...): one body, the same refusal path (ports.fail is the late-bound _fail), and test_triage_batch_drive_cmd.py:2794's patch of triage_batch_cmd._find still works.
