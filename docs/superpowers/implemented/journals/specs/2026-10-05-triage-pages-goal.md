@@ -422,3 +422,10 @@ Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #9
 Step: `uv run fr triage state import --from docs/triage --repo derio-net/super-fr`. Then run the four renders and open each page: one goal line, no section on two pages, and the 2026-10-02 fragments on the history page.
 
 Evidence: Walked 2026-11-28 by this session in a scratch state directory, never the live driver's: fr triage state import --from docs/triage --repo derio-net/super-fr --dir <scratch> copied 45 files. Then every page rendered (backlog, issues, batches, history, architecture, origins; the four 2026-10-05 pages are six since spec 2026-11-18-triage-pages-ux). Each page has exactly one goal line; no h2 section appears on two pages; history.html inlines all three 2026-10-02 fragments (history-2026-10-02, origins-2026-10-02, closing-order).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-20 created=2026-11-28T19:12:53+00:00 -->
+### test-plan-step-20 · discovery · Test Plan step 20: ran
+
+Step: On the next finished wave, the driver opens `chore/triage-state-wave-<N>` and merges it once green. The files on main then equal the cache as of the export commit (`git show` of that commit against a copy taken when it was made), except for the `exports:` entry. The driver records that entry after the commit, so it is never in the exported copy.
+
+Evidence: Walk drive-exports-finished-wave-live (2026-11-25, recorded by #1784): when wave 23 finished, the driver opened export PR #1685 (export commit 95ff894e31fa, branch chore/triage-state-<scope>-wave-23) and landed it through the wave merge queue. Byte check, done by this session 2026-11-28 against the state ref's history: the last state commit before the export (deecffc0) differs from the exported judgements.yaml only by a queue_cleared event stamped 10:16:03Z, 6 s before the export. The first one after it (541b7240) differs only by the exports: entry recorded at 10:16:16Z. The exported snapshot file is identical.
