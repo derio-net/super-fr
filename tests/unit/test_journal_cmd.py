@@ -791,7 +791,7 @@ class TestCheckRequireReviews:
         exactly as it did before the flag existed, even for a phase the plan
         claims is done with no review entry naming it — the assertion a later
         refactor is most likely to break silently."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -807,7 +807,7 @@ class TestCheckRequireReviews:
     ) -> None:
         """P2.T2.S1(a): a locally-complete agentic phase with no `review`
         entry naming it fails, and the message names the phase number."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -827,7 +827,7 @@ class TestCheckRequireReviews:
     ) -> None:
         """P2.T2.S1(b): the same phase, now with a `kind=review phase=1`
         entry recorded, passes."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -863,7 +863,9 @@ class TestCheckRequireReviews:
         completion predicate, and why it matters"). This is the one test that
         distinguishes all three candidate predicates.
         """
-        from fr.plan_ops import PhaseSpec, TaskSpec, tick
+        from fr.plan_ops import PhaseSpec, TaskSpec
+
+        from tests.plan_state import tick
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -901,7 +903,9 @@ class TestCheckRequireReviews:
         review is not owed one, and an unrelated failing agentic phase's
         message names the manual exemption (spec D4) so a reader is not left
         wondering why the manual phase is missing from the list."""
-        from fr.plan_ops import PhaseSpec, complete_phase
+        from fr.plan_ops import PhaseSpec
+
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -1021,7 +1025,7 @@ class TestCheckRequireReviews:
         """P2.T2.S1(f): a journal with both an open finding and an unreviewed
         phase fails on both, and the open-findings line keeps its exact
         pre-existing wording, because things grep it."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -1053,7 +1057,7 @@ class TestCheckRequireReviews:
         spec's Background condemns: satisfaction and violation looking the
         same. Refuse instead, per §B's fail-closed rule.
         """
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -1088,7 +1092,7 @@ class TestCheckRequireReviews:
         (mutation-verified), i.e. it asserted nothing. conftest names this
         override as the supported escape.
         """
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         monkeypatch.setenv("COLUMNS", "80")
         root = _init_repo(tmp_path)
@@ -1121,7 +1125,7 @@ class TestCheckRequireReviews:
         `_meta.yaml` is read INSIDE it and surfaces as `PlanSchemaError`. The
         first version of this test broke `_meta.yaml` and so exercised the very
         arm it was written to pin nothing about."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
@@ -1146,7 +1150,7 @@ class TestCheckRequireReviews:
         """P2.T2.S1(g): a finding closed by `fr journal resolve` must not
         resurface — the new gate must not have bypassed `open_finding_ids`'
         fold to get its answer."""
-        from fr.plan_ops import complete_phase
+        from tests.plan_state import complete_phase
 
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)

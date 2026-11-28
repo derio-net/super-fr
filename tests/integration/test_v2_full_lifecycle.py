@@ -28,9 +28,10 @@ def test_full_lifecycle_create_apply_tick_complete(tmp_repo, monkeypatch):
     from fr.apply import apply
     from fr.diff import IssueCreate, RepoLabelEnsure, diff
     from fr.observe import observe
-    from fr.plan_ops import PhaseSpec, complete_phase, create, tick
+    from fr.plan_ops import PhaseSpec, create
     from fr.render import render
 
+    from tests.plan_state import complete_phase, tick
     from tests.unit.fakes import FakeGhClient
 
     # 1. CREATE the plan
@@ -112,9 +113,10 @@ def test_full_lifecycle_manual_phase(tmp_repo):
     from fr.apply import apply
     from fr.diff import diff
     from fr.observe import observe
-    from fr.plan_ops import PhaseSpec, complete_phase, create
+    from fr.plan_ops import PhaseSpec, create
     from fr.render import render
 
+    from tests.plan_state import complete_phase
     from tests.unit.fakes import FakeGhClient
 
     create(
