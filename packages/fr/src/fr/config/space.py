@@ -87,10 +87,10 @@ def in_space(path: str) -> bool:
     return path.removeprefix("./").startswith(f"{SPACE_DIR}/")
 
 
-FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>()]|$)")
+FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>(){{}},:]|$)")
 """A `.fr` path segment in a string already folded by `_fold` (lower case, no quotes or
-backslashes): `.fr` ending in `/`, whitespace, a shell operator or the end, after the start or
-a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`, `--opt=.fr/x` and `<.fr/x`
+backslashes): `.fr` ending in `/`, whitespace, a shell operator, `:`, `,`, `}` or the end,
+after the start or a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`, `--opt=.fr/x` and `<.fr/x`
 match; `my.fr/x` and `.fr-isolation` do not. The one pattern the walk argv guard and the
 `kind: cli` step guard share (spec 2026-11-28-s1-followups R11, R12)."""
 
@@ -135,12 +135,19 @@ def config_relpath(element: str, root: Path) -> str | None:
     path = Path(element)
     try:
         resolved = (path if path.is_absolute() else base / path).resolve(strict=False)
-        parts = resolved.relative_to(base).parts
-    except ValueError, OSError, RuntimeError:
+    except OSError, RuntimeError:
         return None
-    if not parts or parts[0].lower() != SPACE_DIR:
-        return None
-    return "/".join((SPACE_DIR, *parts[1:]))
+    # Where the configuration lives: the product's `.fr` under repo, and under quiet and
+    # stealth also the configuration checkout's own (a link from the product into it reads
+    # the unreviewed checkout, not the tip).
+    for anchor in (base, config_space(root).dir.resolve().parent):
+        try:
+            parts = resolved.relative_to(anchor).parts
+        except ValueError:
+            continue
+        if parts and parts[0].lower() == SPACE_DIR:
+            return "/".join((SPACE_DIR, *parts[1:]))
+    return None
 
 
 def _below(name: str) -> str:

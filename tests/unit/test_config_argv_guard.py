@@ -420,3 +420,93 @@ def test_the_config_directory_itself_runs_from_the_exported_tip(
     )
     ran = log.read_text().strip()
     assert ran.endswith("/.fr") and "fr-config-tip-" in ran
+
+
+# --- review p3-r1, p3-r2, p3-r3 ---------------------------------------------------------------
+
+
+def _row_walk(root: Path, tmp_path: Path, scenario: str, forge: object | None = None) -> Path:
+    """Walk one row whose scenario file is *scenario* under the default scenario template;
+    returns the sentinel the install touches."""
+    from types import SimpleNamespace
+
+    from fr.verification.model import StrategyManifest
+
+    from tests.unit.test_config_protection_executors import INSTALL
+
+    installed = tmp_path / "installed"
+    (root / "install.sh").write_text(INSTALL.format(sentinel=installed))
+    (root / "install.sh").chmod(0o755)
+    manifest = StrategyManifest.model_validate(
+        {
+            "verification": "candidate", "schema": 1, "when": "pre-merge", "driver": "agent",
+            "install": ["./install.sh", "{prefix}"], "source": "worktree",
+        }
+    )  # fmt: skip
+    row = SimpleNamespace(id="r1", scenario=scenario)
+    _walk(root, forge=forge, manifest=manifest, rows=(row,))
+    return installed
+
+
+def test_a_row_scenario_holding_a_config_segment_is_refused_before_the_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification.walk import WalkError
+
+    root = _quiet_with_config(tmp_path, {".fr/x": "x\n"})
+    (root / "sub" / ".fr").mkdir(parents=True)
+    (root / "sub" / ".fr" / "s.sh").write_text("#!/bin/sh\n")
+    _enforced(monkeypatch)
+    with pytest.raises(WalkError, match="sub/.fr/s.sh"):
+        _row_walk(root, tmp_path, "sub/.fr/s.sh", forge=_Rules())
+    assert not (tmp_path / "installed").exists()
+
+
+def test_a_row_scenario_resolving_into_the_config_space_asks_protection_before_the_install(
+    tmp_path: Path,
+) -> None:
+    from fr.verification.walk import WalkError
+
+    root = _quiet_with_config(tmp_path, {".fr/s.sh": "#!/bin/sh\n"})
+    (root / "link").symlink_to(".fr")
+    with pytest.raises(WalkError, match=FIX_TEXT):
+        _row_walk(root, tmp_path, "link/s.sh")  # a local origin: not enforced
+    assert not (tmp_path / "installed").exists()
+
+
+FIX_TEXT = "protect fr-config with a ruleset requiring pull requests"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["PATH=.fr:$PATH tool", "PATH=.fr:/usr/bin", "{a,.fr}/x", "a,.fr,b"],
+)
+def test_the_segment_ends_at_a_colon_comma_or_brace(text: str) -> None:
+    from fr.config.space import holds_segment
+
+    assert holds_segment(text)
+
+
+def test_a_lookalike_before_a_colon_is_no_segment() -> None:
+    from fr.config.space import holds_segment
+
+    assert not holds_segment("my.fr:x") and not holds_segment("a.fr,b")
+
+
+def test_an_element_through_a_link_into_the_fr_config_worktree_is_mapped_to_the_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "scen.log"
+    root = _quiet_with_config(tmp_path, {".fr/scen.sh": SCEN.format(log=log)})
+    (root / "alias").symlink_to(quiet_checkout(root) / ".fr")
+    _enforced(monkeypatch)
+    _walk_scenario(root, tmp_path, ["sh", "alias/scen.sh"], forge=_Rules())
+    assert "fr-config-tip-" in log.read_text()
+
+
+def test_config_relpath_maps_the_config_checkouts_own_path(tmp_path: Path) -> None:
+    from fr.config.space import config_relpath
+
+    root = _quiet_with_config(tmp_path, {".fr/scen.sh": "x\n"})
+    where = quiet_checkout(root) / ".fr" / "scen.sh"
+    assert config_relpath(str(where), root) == ".fr/scen.sh"

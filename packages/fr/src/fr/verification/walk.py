@@ -371,7 +371,9 @@ def _repo_values(repo_root: Path) -> dict[str, str]:
     return {"repo": str(repo_root), "worktree": str(repo_root), "source": str(repo_root)}
 
 
-def _guard_elements(repo_root: Path, manifest: StrategyManifest) -> list[str]:
+def _guard_elements(
+    repo_root: Path, manifest: StrategyManifest, rows: Sequence[Row] = ()
+) -> list[str]:
     """The configuration-space paths among every element of the install and scenario argv
     (spec 2026-11-28-s1-followups R11), and a `WalkError` for any other element holding a
     `.fr/` segment: only a whole path can run from the exported tip. Under `repo` nothing is
@@ -381,8 +383,16 @@ def _guard_elements(repo_root: Path, manifest: StrategyManifest) -> list[str]:
     if config_space(repo_root).placement == _REPO:
         return []
     found: list[str] = []
-    for template in (manifest.install, manifest.scenario):
-        for element in render_argv(template or (), _repo_values(repo_root)):
+    # The install once, and the scenario once per row with that row's own path rendered in
+    # (p3-r1): a scenario file in or through the configuration space is judged before the
+    # install runs.
+    scenarios = [str(repo_root / r.scenario) for r in rows if r.scenario] or [""]
+    renders = [render_argv(manifest.install or (), _repo_values(repo_root))]
+    for scenario in scenarios:
+        values = {**_repo_values(repo_root), "scenario": scenario}
+        renders.append(render_argv(manifest.scenario or ("{scenario}",), values))
+    for argv in renders:
+        for element in argv:
             rel = config_relpath(element, repo_root)
             if rel is not None:
                 found.append(rel)
@@ -399,14 +409,16 @@ def _segment_error(element: str) -> WalkError:
     )
 
 
-def _protected(repo_root: Path, manifest: StrategyManifest, forge: object | None) -> None:
+def _protected(
+    repo_root: Path, manifest: StrategyManifest, forge: object | None, rows: Sequence[Row] = ()
+) -> None:
     """Spec 2026-11-19-event-driven-a-la-carte R7, 2026-11-28-s1-followups R11: under quiet
     and stealth a program or file the install or scenario template reads from the
     configuration branch (`.fr/candidate-install`, any element) runs only when the forge
     enforces a pull-request rule on that branch, and only as its freshly fetched tip has it
     (review p3-r2, `protection.export_checked`); *forge* is the client to ask (None: the
     repo's own). Asked before anything runs, so a refusal leaves nothing half done."""
-    in_config = _guard_elements(repo_root, manifest)
+    in_config = _guard_elements(repo_root, manifest, rows)
     if in_config:
         _program(in_config[0], repo_root, forge, "run the candidate install")
 
@@ -458,7 +470,7 @@ def run_walk(
     from fr.verification.resolve import strategy_identity
 
     base = dict(os.environ if env is None else env)
-    _protected(repo_root, manifest, forge)
+    _protected(repo_root, manifest, forge, rows)
     _contract(repo_root, manifest)
     manifest_source, manifest_sha256 = strategy_identity(manifest.verification, repo_root)
     if manifest.source == "prerelease":
