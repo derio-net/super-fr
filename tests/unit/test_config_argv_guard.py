@@ -351,7 +351,8 @@ def test_a_cli_step_naming_a_config_path_runs_under_repo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     code, out, sentinel = _advance_cli(
-        tmp_path, monkeypatch, "touch {sentinel} --opt=.fr/x", quiet=False
+        # GNU touch refuses an unknown long option, so the `.fr` path rides on `echo`.
+        tmp_path, monkeypatch, "touch {sentinel}; echo --opt=.fr/x", quiet=False
     )
     assert code == 0 or sentinel.exists(), out
     assert sentinel.exists()
