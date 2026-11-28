@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: docs/superpowers/specs/2026-11-28-arch-triage-ports-design.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-11-28T19:06:01+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-11-28T19:06:01+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: 0644ed88-89fa-45ca-97c9-77f46106cd0b
   plan:
     state: pending
   plan-review:
