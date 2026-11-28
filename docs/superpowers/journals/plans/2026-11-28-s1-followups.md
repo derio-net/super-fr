@@ -375,3 +375,82 @@ c730827fc: `config_relpath` also judges the resolved path against the config che
 (`config_space(root).dir`) and maps a match to `.fr/<rest>` on the tip. Red first:
 test_an_element_through_a_link_into_the_fr_config_worktree_is_mapped_to_the_tip,
 test_config_relpath_maps_the_config_checkouts_own_path. Fast tier after: 20206 passed, 0 failed.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-tripwire-green-on-arrival created=2026-11-28T22:08:49+00:00 phase=4 -->
+### p4-tripwire-green-on-arrival · discovery · The R14 tripwire was green the moment it landed, so it was proven red on a planted violation (phase 4)
+
+Phase 1 (p1-fr-ended-option) had already moved every per-kind FR_SHIPPED_*_DIR test site
+to tests/unit/shipped_env.defaults_root, so P4.T2.S2 had nothing left to move. The plan's
+"fails today, listing the ~20 files" no longer held. tests/unit/test_tripwire_shipped_env.py
+was seen red by appending `os.environ["FR_SHIPPED_LENSES_DIR"] = "x"` to
+tests/unit/test_run_evidence_walk.py (the failure named the file and line), then green once
+the plant was removed. The allowlist holds the three files the plan names plus the tripwire
+itself (its own test strings name the variables); the transcript fixture directory is exempt.
+A `NAME=` inside a Python string (test_run_evidence_walk's refused walk argv) is not an
+assignment: the shell-inline form counts only in .sh files.
+
+<!-- fr:journal kind=decision scope=plan id=p4-config-homes-ended-side created=2026-11-28T22:08:49+00:00 phase=4 -->
+### p4-config-homes-ended-side · decision · config-homes.sh asserts its candidate's gate side; the ended run is a second test (phase 4)
+
+config-homes.sh reads FR_OLD_PATHS_ENDED from `fr settings paths --shell` and takes the
+pre-9.2 behaviour when 0 and the refusal when 1: a per-kind variable is refused (exit 2,
+naming FR_SHIPPED_DEFAULTS_DIR), an old-only quiet switch refuses `fr isolation up` naming
+the migration (so the ended side runs the explicit `fr migrate artifacts --yes` first, a
+mover, then continues), and after a direct push to fr-config readers read the new switch
+alone and `fr settings sync` exits 2. tests/conftest.py drops an inherited FR_OLD_PATHS
+from every test, so `_scenario` takes extra env and `test_config_homes_past_the_gate`
+runs the same script with FR_OLD_PATHS=refuse. Both sides pass (open: test_config_homes;
+ended: test_config_homes_past_the_gate and a direct run).
+
+<!-- fr:journal kind=decision scope=plan id=p4-s1-followups-scenario created=2026-11-28T22:08:49+00:00 phase=4 -->
+### p4-s1-followups-scenario · decision · s1-followups.sh forces the ended side and covers the four rows (phase 4)
+
+tests/scenarios/s1-followups.sh exports FR_OLD_PATHS=refuse and asserts FR_OLD_PATHS_ENDED=1.
+It covers, against the installed candidate: an old models file and an old profiles file
+refused naming the new home and the migration, a per-kind variable refused for each of the
+three kinds, the migration still moving them; under quiet an old-only switch refused naming
+the migration and no `settings sync`, the migration leaving fr:settings.yaml byte for byte,
+`settings init --quiet` writing fr-config and no `fr` branch, `settings sync` exit 2; the
+candidate's hook library denying an edit only the old allowlist allowed, allowing one
+.fr/isolation-allow names, keeping an old-switch-only repo gated; validate-plans.sh ignoring
+the old plan-config and naming the migration; under quiet with the captured enforced rules, a
+walk running a `.fr/` scenario helper from the fetched tip (fr-config-tip-* path, never the
+checkout) and `fr run advance` refusing a cli step naming `.fr/`. Stealth is covered by unit
+tests only. The acceptance rows moved to `ci` with the unit and integration refs.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-owed-key-issue created=2026-11-28T22:08:49+00:00 phase=4 -->
+### p4-owed-key-issue · discovery · The R17 owed entry is keyed on issue derio-net/super-fr#1698 (phase 4)
+
+`fr journal add --kind owed` needs an `owed_key` body line (what/why/how/owed_key). The
+spec says the entry is filed at deliver, and no Test Plan step or row owes the removal, so
+the key is the batch's docs-and-scenarios issue (precedent: s1-refuse-old-paths, #1653, in
+the S1 plan journal). The entry is s1-remove-transition-code in the spec journal, committed
+as b102159. Retarget its key at deliver if the filed issue differs.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-docs-claims created=2026-11-28T22:08:49+00:00 phase=4 -->
+### p4-docs-claims · discovery · Pages edited for the 9.2 end, with their writing-standard result (phase 4)
+
+Edited: plugins/super-fr/rules/fr-isolation-required.md (and the generated OpenCode and Hermes
+copies, plus the hand-kept .claude/rules mirror), AGENTS.md (fr/config and shipped-defaults
+paragraphs), docs/explainers/fr-isolation.md, docs/reference/{hermes,dispatch-lifecycle,
+workflow-shapes}.md, docs/verification-strategies.md. Stamp-only: install.md, review-lenses.md,
+fr-progress.md, fr-exit-gates.md. `fr docs check --base origin/main` exits 0 (33 pages
+current). scripts/check-writing-standards.sh against the pinned blog-craft: WRITING STANDARD
+OK, warnings only (none new on a line this phase added that the checker rates a FAIL).
+A review stamp may not hold a colon followed by a space: it makes the front matter unreadable
+YAML (the page falls out of README's link table until fixed).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-11-28T22:08:49+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+default_manifest() replaced one constant and one call site; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-11-28T22:08:49+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+the per-kind sites had already moved to tests/unit/shipped_env.defaults_root in phase 1, so there was no duplicated tmp-tree builder to extract
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t4 created=2026-11-28T22:08:49+00:00 phase=4 -->
+### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
+
+documentation and one owed entry; no code to simplify
