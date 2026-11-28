@@ -13700,6 +13700,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-28T18:07:39.204630Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -15447,6 +15454,11 @@ batches:
     head: f296e85200e647ac8883484022485ae3c8a6931b
     voided_at: ef7c13d47de09d81df64cbe2340462e1b1a0df4f
     patch_id: 0d8b526b373579236e39a174ffd570c7d1464016
+  - kind: approval
+    at: '2026-11-28T18:06:54.509259Z'
+    pr: 1771
+    head: 4a91a1828140dcd99211cc3711bc9a81a1172908
+    patch_id: 9784b522297c464e05cdf81349e38a761df4291d
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
