@@ -171,3 +171,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-28-arch-triage-ports-p1 created=2026-11-28T19:19:11+00:00 -->
 ### tier-2026-11-28-arch-triage-ports-p1 · decision · hard: phase 1 rewires every effect read of the 3,835-line driver that every wave pass relies on, and decides which names are ports
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p2 created=2026-11-28T19:19:14+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p2 · decision · review-size: the export mixin move is reviewed on its own (#1520 step 2)
