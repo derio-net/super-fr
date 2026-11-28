@@ -1,0 +1,50 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: review-phase
+item: phase/5
+outcome: done
+journal:
+  - kind: finding
+    id: p5-r1
+    phase: 5
+    review_scope: in
+    title: No test pins the exit-cause fix (`_port_call` in FAIL_HELPERS by string match only)
+    body: |
+      `drive_errors.FAIL_HELPERS` names the command module's port forwarder `_port_call` by string. The
+      boundary tests use stand-in functions, so renaming or reverting it would bring `exit:call` back
+      with every test still green.
+  - kind: finding
+    id: p5-r2
+    phase: 5
+    review_scope: in
+    title: batch_dispatch._record_missing calls module-level _probe instead of ports.probe
+    body: |
+      Before the move, `--repair`'s record-missing path looked `_probe` up on the command module, so a
+      patch of `triage_batch_cmd._probe` reached it. The direct call no longer does (an R9 hazard).
+  - kind: review
+    id: review-p5
+    phase: 5
+    title: Phase 5 review — move is AST-identical modulo ports; two in-scope findings
+    body: |
+      Reviewer AST-diffed every function that moved into batch_dispatch and batch_preflight. The only
+      changes are the ports routing, plus `batch_item_id` through `ports.work_item`, which a test
+      pins as equal. R9 second patches are present. The re-exports form no cycle and each name is
+      defined once. Layering holds and the budget drops 4107→3569. Two findings, both fixed.
+resolves:
+  - id: p5-r1
+    state: fixed
+    body: |
+      tests/unit/test_triage_driver_ports.py gains two tests. One has the moved `_find` refuse through
+      `command_ports().fail` and asserts the cause is `exit:_find`. The other asserts the forwarder's
+      `__name__` is in FAIL_HELPERS. Both failed with `_port_call` dropped from FAIL_HELPERS and pass
+      with it restored.
+  - id: p5-r2
+    state: fixed
+    body: |
+      `_record_missing` now calls `ports.probe(owner_repo, batch, launch)`, which is wired to the
+      command module's `_probe`, as the code did before the move. The unused import is gone. ruff,
+      mypy, and the replace/verbs/left-scope/boundary/ports/budget tests pass (194 passed).
+evidence:
+  review: review-p5
+  reviewer: ab882e6bb9f84438d
+  model: claude-opus-5-5
