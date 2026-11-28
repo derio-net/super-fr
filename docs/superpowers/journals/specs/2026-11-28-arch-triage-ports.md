@@ -174,3 +174,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p2 created=2026-11-28T19:19:14+00:00 -->
 ### phase-split-2026-11-28-arch-triage-ports-p2 · decision · review-size: the export mixin move is reviewed on its own (#1520 step 2)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-28-arch-triage-ports-p3 created=2026-11-28T19:19:16+00:00 -->
+### phase-split-2026-11-28-arch-triage-ports-p3 · decision · review-size: the reach, lease and snapshot reads, about 1,300 lines moved (#1520 step 3)
