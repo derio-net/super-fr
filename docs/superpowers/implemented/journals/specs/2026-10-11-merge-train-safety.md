@@ -286,3 +286,10 @@ ask: release identity, protection script and runbook (#1062 pieces 1-2)
 ### tier-2026-10-11-merge-train-safety-p1 · decision · hard: changes the merge gate every fr merge path relies on and moves two schemas
 
 Phase 1 changes merge_ready/merge_one (the gate every merge path relies on), facts schema 8 to 9 and judgements schema 8 to 9.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:55+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **Operator:** generate a `derio-fr-automation` private key in the GitHub UI and run `gh secret set FR_AUTOMATION_APP_KEY -R derio-net/super-fr < <key.pem>`.
+
+Evidence: The release app's private key exists: FR_AUTOMATION_APP_KEY is set in the release environment (2026-11-22) and FR_AUTOMATION_APP_ID=5872677 (gh secret/variable list, 2026-11-28). Spec 2026-11-21-release-app-hardening replaced derio-fr-automation with the repo-only super-fr-release app. Releases v9.0.0 and v9.1.0-rc.10 were pushed with that key (walk release-pushes-as-app).
