@@ -153,3 +153,18 @@ Pre-existing direct clock read; this refactor preserves behaviour and does not c
 ### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: operator_entries' driver functions are outside the drive-pass boundary tripwire, whose ports.fail check would not match driver.ports.fail (phase 1)
 
 operator_entries.py was never in the boundary tripwire's SOURCES; widening that guard to it is separate work this change did not cause.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-no-r9-patches created=2026-11-28T20:45:57+00:00 phase=2 -->
+### p2-no-r9-patches · discovery · no test patched a name the moved export methods read from their own module (phase 2)
+
+Checked every setattr/patch of the names the moved methods use (export_state, stop_on, clear_drift_stop, record_stop, archive_conflict_brief, closeout_event and the rest) on triage_batch_cmd and elsewhere. None reaches the moved code (the one closeout_event patch, test_triage_batch_drive_cmd.py, drives _closeout_hand_back, which did not move), so no test needed a second patch on fr.triage.wave_driver_export. Tests changed: test_tripwire_forge_writes (re-key _export), test_tripwire_drive_pass_boundary (reads wave_driver*.py, guards ExportMixin), test_triage_driver_layering (ExportMixin check), test_tripwire_module_budget (8460 to 8172).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-export-mixin-subclasses-driverstate created=2026-11-28T20:45:57+00:00 phase=2 -->
+### p2-export-mixin-subclasses-driverstate · discovery · ExportMixin subclasses the DriverState protocol so mypy checks it alone (phase 2)
+
+DriverState now declares ports, scope, target, scope_args, adapter, failed_write, reported, the two export counters and the nine _Driver methods the export section calls. The mixin inherits it explicitly; later mixins do the same. The helpers _ignored_note, _ignored_count and _covers moved too (no printing or refusing, so no port was added).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-28T20:45:57+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the move is itself the refactor: the sections moved verbatim and the plan's REFACTOR task is P2.T2
