@@ -14,6 +14,7 @@ rows:
     origin:
     - spec:2026-11-29-batch-gitea-ci#R1
     - spec:2026-11-29-batch-gitea-ci#R2
+    - spec:2026-11-29-batch-gitea-ci#R10
     levels: {}
     status: not-implemented
     notes: ''
