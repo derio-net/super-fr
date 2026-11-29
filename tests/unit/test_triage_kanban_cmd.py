@@ -25,6 +25,7 @@ from fr.triage.drive_lock import LOCK_GRACE
 from fr.triage.errors import ForgeError
 from fr.triage.model import Scope, load_facts, load_judgements
 from fr.triage.scope_config import ScopeConfig, publish_board
+from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (
@@ -1048,6 +1049,7 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
         scope=None, target=tmp_path, scope_args=[], workspace_prefix="p",
         adapter=SimpleNamespace(kind="host"), runner=None, _ci={},
         checkout_paths=checkouts, board_failures=set(), publish_failures=set(),
+        ports=triage_batch_cmd.command_ports(),
     )  # fmt: skip
-    triage_batch_cmd._Driver._write_board(driver)  # type: ignore[arg-type]
+    WaveDriver._write_board(driver)  # type: ignore[arg-type]
     assert seen["checkouts"] is checkouts

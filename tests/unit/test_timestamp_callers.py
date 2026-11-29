@@ -1,6 +1,6 @@
 """Each caller of a shared timestamp reader keeps its own rule for an awkward stamp.
 
-`collect._created_since` counts an unknown creation as yes, `triage_batch_cmd._pr_time`
+`collect._created_since` counts an unknown creation as yes, `batch_adopt._pr_time`
 gives None for one, and `backfill._worth_reading` reads a naive `captured_at` as UTC and
 an unreadable one as worth reading (spec 2026-11-27-arch-shared-helpers R7, R8).
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as _dt
 
 import pytest
-from fr.commands.triage_batch_cmd import _pr_time
+from fr.triage.batch_adopt import _pr_time
 from fr.triage.collect import _created_since
 from fr.triage.model import PullRequest
 

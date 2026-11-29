@@ -18,6 +18,7 @@ from fr.cli import app
 from fr.commands import triage_batch_cmd, triage_cmd
 from fr.gh import GhError
 from fr.triage.lease import load_lease
+from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
@@ -141,7 +142,7 @@ def test_a_loop_pushes_next_pass_the_state_a_skipped_save_left(
     # pass 1: only its save_pass cannot read the visibility; pass 2 reads.
     client = Scripted([])
     _use(monkeypatch, client)
-    real_save = triage_batch_cmd._Driver.save_pass
+    real_save = WaveDriver.save_pass
     saves: list[int] = []
 
     def save_pass(self: Any) -> None:
@@ -152,7 +153,7 @@ def test_a_loop_pushes_next_pass_the_state_a_skipped_save_left(
         finally:
             client.default = "private"
 
-    monkeypatch.setattr(triage_batch_cmd._Driver, "save_pass", save_pass)
+    monkeypatch.setattr(WaveDriver, "save_pass", save_pass)
     state = _leased_state(tmp_path, world)
     seen: list[dict[str, Any]] = []
 

@@ -74,3 +74,7 @@ def test_every_action_a_template_names_has_a_pin() -> None:
         )
         for m in re.finditer(r"uses: (\S+?)@", text):
             assert (m.group(1), ci) in ACTION_PINS
+
+
+def test_gitea_pins_no_upload_artifact() -> None:
+    assert ("actions/upload-artifact", "gitea-actions") not in ACTION_PINS

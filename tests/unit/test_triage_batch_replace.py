@@ -292,11 +292,18 @@ def test_prepared_before_attempt_write_can_be_reconciled_without_input(env, monk
 def test_dispatch_repair_selects_real_dispatch_after_audit(env, monkeypatch):
     assert invoke(env, "--model", "new", "--reason", "change", "--yes").exit_code == 0
     j = load_judgements(env[0] / "judgements.yaml")
+    from fr.triage import batch_dispatch
+
     monkeypatch.setattr(cmd, "_tracking_gate", lambda *a, **k: None)
     monkeypatch.setattr(cmd, "claim_env", lambda *a: None)
     monkeypatch.setattr(cmd, "_refuse_held", lambda *a: None)
+    # R9 (#1520 step 5): dispatch_batch now reads these from its own module
+    monkeypatch.setattr(batch_dispatch, "_tracking_gate", lambda *a, **k: None)
+    monkeypatch.setattr(batch_dispatch, "_refuse_held", lambda *a: None)
     seen = []
-    monkeypatch.setattr(cmd, "_repair", lambda b, *a, **k: seen.append(last_dispatch(b)))
+    monkeypatch.setattr(
+        batch_dispatch, "_repair", lambda ports, b, *a, **k: seen.append(last_dispatch(b))
+    )
     from tests.unit.test_triage_batch_dispatch import _facts
 
     cmd.dispatch_batch(env[0], _facts(), j, j.batches[0], repair=True)

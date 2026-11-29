@@ -341,6 +341,8 @@ _CALLS: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {
     ),
     "close_pr": ((REPO, 1), {}),
     "delete_branch": ((REPO, "feat/old"), {}),
+    "label_events": ((REPO, 1), {}),
+    "repo_permission": ((REPO, "octocat"), {}),
 }
 
 
@@ -382,6 +384,7 @@ def test_the_protocol_declares_every_batch_operation() -> None:
 _BATCH_GLOBS = (
     "packages/fr/src/fr/triage/batch*.py",
     "packages/fr/src/fr/triage/queue_exec.py",  # the wave merge queue's executor
+    "packages/fr/src/fr/triage/wave_driver*.py",  # the wave driver (#1520 R8)
     "packages/fr/src/fr/commands/triage_batch*.py",
 )
 _FORGE_CLIS = (
@@ -423,7 +426,7 @@ def _batch_modules() -> list[Path]:
 def test_the_batch_globs_find_every_batch_module() -> None:
     names = {p.name for p in _batch_modules()}
     assert {"batch.py", "batch_dispatch.py", "batch_merge.py", "triage_batch_cmd.py",
-            "queue_exec.py"} <= names  # fmt: skip
+            "queue_exec.py", "wave_driver_export.py"} <= names  # fmt: skip
     assert "gitseam.py" not in names
 
 
@@ -497,8 +500,9 @@ def test_the_batch_tripwire_catches_each_forbidden_import(tmp_path: Path, source
 
 # What a batch module may take from the git seam: the two classes whose
 # methods are the declared git operations, and the error they raise. The
-# seam's command runners (`_run`, `git`, `git_ok`, `run_declared`) would let a
-# batch module run ANY command through the one module allowed subprocess.
+# seam's command runners (`_run`, `git`, `git_ok`, `_run_isolated`, and the retired
+# `run_declared`) would let a batch module run ANY command through the one module allowed
+# subprocess.
 _SEAM = "fr.triage.gitseam"
 # The push refusals are errors too: the queue's executor tells a lost lease, a server
 # without `--atomic` and a protection refusal apart (spec 2026-11-19-wave-merge-queue R10).
@@ -506,7 +510,7 @@ _SEAM_ALLOWED = frozenset(
     {"Checkout", "Worktree", "GitError", "LeaseLostError", "AtomicUnsupportedError",
      "PushRefusedError", "TransientPushError"}
 )  # fmt: skip
-_SEAM_RUNNERS = frozenset({"_run", "git", "git_ok", "run_declared"})
+_SEAM_RUNNERS = frozenset({"_run", "_run_isolated", "git", "git_ok", "run_declared"})
 
 
 def _seam_breaches(source: str) -> list[str]:
@@ -537,8 +541,9 @@ def test_batch_modules_reach_git_only_through_the_declared_worktree_methods(path
 @pytest.mark.parametrize(
     "source",
     [
-        "from fr.triage.gitseam import run_declared",
+        "from fr.triage.gitseam import run_contained",
         "from fr.triage.gitseam import _run",
+        "from fr.triage.gitseam import run_mirror",
         "from fr.triage.gitseam import git, git_ok",
         "from fr.triage import gitseam",
         "import fr.triage.gitseam",
@@ -554,6 +559,6 @@ def test_the_seam_tripwire_fires_on_each_way_around_it(source: str) -> None:
 def test_the_seam_tripwire_admits_the_declared_surface() -> None:
     source = (
         "from fr.triage.gitseam import Checkout, GitError, Worktree\n"
-        "def f(wt):\n    wt.merge('origin/main')\n    wt.run('uv lock')\n"
+        "def f(wt):\n    wt.merge('origin/main')\n    wt.stage(['uv.lock'])\n"
     )
     assert _seam_breaches(source) == []

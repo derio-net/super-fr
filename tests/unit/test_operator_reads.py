@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.commands.triage_batch_cmd import command_ports
 from fr.commands.triage_cmd import _scope
 from fr.triage.model import (
     ApprovalEvent,
@@ -25,6 +26,8 @@ from fr.triage.model import (
 )
 from fr.triage.operator_entries import PREAPPROVAL_MARKER, operator_reads
 from fr.triage.scope_config import scope_id
+
+from tests.unit.fakes import TrustAnswers
 
 REPO = "derio-net/super-fr"
 H1, H2 = "1" * 40, "2" * 40
@@ -41,7 +44,7 @@ def _pr(number: int, head_ref: str, *, author: str = "operator", cross: bool = F
     )  # fmt: skip
 
 
-class Forge:
+class Forge(TrustAnswers):
     def __init__(self) -> None:
         self.views: dict[int, dict[str, Any]] = {}
         self.required: dict[int, list[dict[str, Any]]] = {}
@@ -90,6 +93,7 @@ class Clone:
 class Driver:
     def __init__(self, target: Path, forge: Forge, *, yes: bool = True) -> None:
         self.target, self.forge, self.yes = target, forge, yes
+        self.ports = command_ports()  # the clock, printer and writers (R6)
         self.scope = _scope(REPO, None)
         self.scope_args = ("--repo", REPO)
         self.patch_ids: dict[tuple[int, str], str | None] = {}
@@ -97,6 +101,11 @@ class Driver:
 
     def client(self, facts: Any, repo: str) -> Forge:
         return self.forge
+
+    def trust(self, facts: Any, repo: str) -> Any:
+        from fr.triage.label_trust import TrustReader
+
+        return TrustReader(self.forge, repo)
 
     def _ci_none(self, repo: str) -> bool:
         return False
@@ -289,6 +298,28 @@ def test_preapproval_labels_and_comments_with_head_and_patch_id(tmp_path: Path) 
     (event,) = _approvals(tmp_path)  # settled in the same pass, at that head and patch-id
     assert event.head == H1 and event.patch_id == "pid-1111"
     assert out["queue_operator"][REPO][0][0].number == 10
+
+
+def test_preapproval_needs_the_drivers_own_login_to_hold_write(tmp_path: Path) -> None:
+    """Spec 2026-11-29-release-app-hardening-2 R1: the label fr adds is its own login's, and
+    passes the same check as anyone's: admin records it, read refuses with the line."""
+    forge = Forge()
+    forge.view(10)
+    judgements = _state(tmp_path, _request(10, preapproved=True))
+    out = _read(Driver(tmp_path, forge), _facts(_pr(10, "fix/10")), judgements)
+    assert ("labels", (10, ["approved-fr"], [])) in forge.writes
+    assert out["queue_operator"][REPO][0][0].number == 10
+
+    forge = Forge()
+    forge.view(10)
+    forge.trust_perms = {"operator": "read"}
+    (tmp_path / "read").mkdir()
+    driver = Driver(tmp_path / "read", forge)
+    judgements = _state(tmp_path / "read", _request(10, preapproved=True))
+    out = _read(driver, _facts(_pr(10, "fix/10")), judgements)
+    assert forge.writes == [] and REPO not in out["queue_operator"]
+    assert any("not preapproved" in w and "operator holds read permission" in w
+               and "removes the label and adds it again" in w for w in driver.warned)  # fmt: skip
 
 
 def test_preapproval_needs_an_allowed_adder_at_use_time(tmp_path: Path) -> None:

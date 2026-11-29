@@ -27,6 +27,7 @@ one stderr line naming the ignored files (R4).
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,6 +85,93 @@ def rel(name: str) -> str:
 def in_space(path: str) -> bool:
     """Whether the repo-relative *path* names a configuration file (`.fr/<file>`)."""
     return path.removeprefix("./").startswith(f"{SPACE_DIR}/")
+
+
+FR_SEGMENT: Final = re.compile(rf"(^|[^a-z0-9_.-]){re.escape(SPACE_DIR)}(?=/|\s|[;&|<>(){{}},:]|$)")
+"""A `.fr` path segment in a string already folded by `_fold` (lower case, no quotes or
+backslashes): `.fr` ending in `/`, whitespace, a shell operator, `:`, `,`, `{`, `}` or the end,
+after the start or a character a name cannot hold. `sh .fr/x`, `cd .fr && x`, `a;.fr/x`,
+`--opt=.fr/x` and `<.fr/x`
+match; `my.fr/x` and `.fr-isolation` do not. The one pattern the walk argv guard and the
+`kind: cli` step guard share (spec 2026-11-28-s1-followups R11, R12)."""
+
+
+def _fold(text: str) -> str:
+    """*text* as a shell reads a path out of it: quotes and backslashes dropped, case folded
+    (macOS volumes ignore case), so `".fr"/x`, `'.fr'/x`, `.\\fr/x` and `.FR/x` all say `.fr/x`."""
+    return re.sub(r"['\"\\]", "", text).lower()
+
+
+def holds_segment(text: str) -> bool:
+    """Whether *text* holds a `.fr` path segment (`FR_SEGMENT`, after `_fold`)."""
+    return FR_SEGMENT.search(_fold(text)) is not None
+
+
+_WORD_STOPS: Final = ";&|<>(){},"
+
+
+def segment_excerpt(text: str) -> str | None:
+    """The part of *text*, as it was written, around the first `.fr` segment (`FR_SEGMENT`):
+    from the start of the word that holds it to the end of that word, or the original
+    spelling of what `_fold` read as `.fr/x` (`'.FR'/x`)."""
+    keep = [i for i, ch in enumerate(text) if ch not in "'\"\\"]
+    folded = "".join(text[i].lower() for i in keep)
+    match = FR_SEGMENT.search(folded)
+    if match is None or not keep:
+        return None
+    start = keep[match.end(1)]
+    stop = keep[min(match.end() - 1, len(keep) - 1)] + 1
+    while start > 0 and not text[start - 1].isspace() and text[start - 1] not in _WORD_STOPS:
+        start -= 1
+    while stop < len(text) and not text[stop].isspace() and text[stop] not in _WORD_STOPS:
+        stop += 1
+    return text[start:stop]
+
+
+def cli_step_refusal(root: Path, step_id: str, command: str) -> str | None:
+    """Why a `kind: cli` step's rendered *command* may not run, else None (spec
+    2026-11-28-s1-followups R12): under quiet and stealth a shell command holding a `.fr/`
+    path segment cannot be pointed at the reviewed tip, so it is refused before it runs.
+    Under `repo` nothing is refused."""
+    if not holds_segment(command) or config_space(root).placement == _REPO:
+        return None
+    excerpt = segment_excerpt(command) or f"{SPACE_DIR}/"
+    return (
+        f"{step_id}: the command holds `{excerpt}` (a `{SPACE_DIR}/` path), and a shell "
+        "command cannot be "
+        "pointed at the reviewed tip of the configuration branch, so fr will not run it "
+        "under quiet or stealth; call a program that fr runs from the tip (a walk argv "
+        "element) or move the file out of the configuration space"
+    )
+
+
+def config_relpath(element: str, root: Path) -> str | None:
+    """*element* as a configuration-space path (`.fr/<file>`, or `.fr` for the directory
+    itself), when it resolves into the configuration space: judged by where it resolves
+    against *root* (symlinks followed, `..` folded), its first component's case folded, so
+    `link/x` (link -> `.fr`), `a/../.fr/x`, `.FR/x` and an absolute path under *root* all
+    count. None for any other element (including one that only holds a `.fr/` segment,
+    `--opt=.fr/x`). The first component's case is always folded, on a case-sensitive
+    filesystem too: that only ever sends more elements to the reviewed tip."""
+    if not element:
+        return None
+    base = Path(root).resolve()
+    path = Path(element)
+    try:
+        resolved = (path if path.is_absolute() else base / path).resolve(strict=False)
+    except OSError, RuntimeError:
+        return None
+    # Where the configuration lives: the product's `.fr` under repo, and under quiet and
+    # stealth also the configuration checkout's own (a link from the product into it reads
+    # the unreviewed checkout, not the tip).
+    for anchor in (base, config_space(root).dir.resolve().parent):
+        try:
+            parts = resolved.relative_to(anchor).parts
+        except ValueError:
+            continue
+        if parts and parts[0].lower() == SPACE_DIR:
+            return "/".join((SPACE_DIR, *parts[1:]))
+    return None
 
 
 def _below(name: str) -> str:
@@ -276,10 +364,12 @@ def write_settings(space: ConfigSpace, text: str, *, message: str) -> str | None
     Under `repo` it writes `.fr/settings.yaml` in the product working tree (committing is
     the operator's). Under `quiet` and `stealth` it commits and pushes the configuration
     branch's file first (`.fr/settings.yaml` on `fr-config`, `<target-dir>/.fr/settings.yaml`
-    on `<branch>-config`), then the same bytes at the old path (the root `settings.yaml`
-    on `fr`, `<target-dir>/settings.yaml` on `<branch>`), so an fr below S1 and older hooks
-    still read the placement. The legacy copy ends at the release R14's owed entry
-    `s1-refuse-old-paths` names.
+    on `<branch>-config`), then, before fr 9.2 only, the same bytes at the old path (the
+    root `settings.yaml` on `fr`, `<target-dir>/settings.yaml` on `<branch>`), so an fr
+    below S1 and older hooks still read the placement. Past the end of S1's transition
+    (`fr.config.transition.keeps_old_copy`) only the configuration branch's file is
+    written, and the old copy is never rewritten or deleted (spec 2026-11-28-s1-followups
+    R4).
 
     That is the creation (and a retry that only lands the legacy copy). A change to a
     configuration branch that already exists is reviewed (spec §B, plan decision
@@ -397,7 +487,7 @@ def forge_ref(client: object, repo: str) -> str | None:
     return None if found is None else CONFIG_BRANCH
 
 
-# --- the transition (R13): old paths read with a notice --------------------------------------
+# --- the transition (R13): old paths read with a notice, refused from fr 9.2 ---------------
 
 LEGACY_PROFILES: Final = ".devcontainer/fr-profiles.yaml"
 """Where `.fr/profiles.yaml` lived before S1 (R9)."""
@@ -407,12 +497,21 @@ _OLD_NOTICED: set[str] = set()
 """Old paths this process has already named (R13: one notice per command)."""
 
 
-def legacy(new: Path, old: Path) -> Path:
-    """The path a reader reads (R13): *new* when it exists or *old* does not; otherwise
-    *old*, after one stderr notice per process naming `fr migrate artifacts --yes`. The
-    refusal of old paths is the release `s1-refuse-old-paths` (R14) names."""
+def legacy(new: Path, old: Path, *, mover: bool = False) -> Path:
+    """The path a reader reads: *new* when it exists or *old* does not. Otherwise, while
+    S1's transition lasts (before fr 9.2, `fr.config.transition.refusing`), *old*, after one
+    stderr notice per process naming `fr migrate artifacts --yes` (S1 R13); once it has
+    ended, a reader is refused with `transition.old_path_refusal` (exit 2, spec
+    2026-11-28-s1-followups R2). A *mover* (R3) gets *old* on both sides of the gate, with
+    the notice only before it."""
+    from fr.config import transition
+
     if new.exists() or not old.exists():
         return new
+    if transition.refusing():
+        if mover or transition.is_moving():
+            return old
+        raise transition.old_path_refusal(old, new)
     key = str(old)
     if key not in _OLD_NOTICED:
         _OLD_NOTICED.add(key)
@@ -423,7 +522,8 @@ def legacy(new: Path, old: Path) -> Path:
 def located(root: Path, kind: str) -> Path:
     """Where configuration kind *kind* is read for the product checkout *root*: a
     `fr.artifacts.paths.CONFIG_KINDS` row or `profiles`, in the configuration space (R9),
-    or at its old path in the product checkout while only that one exists (R13).
+    or at its old path in the product checkout while only that one exists (R13), which
+    past the end of the transition is refused instead (`legacy`).
 
     Under quiet and stealth the old path is decided by the configuration branch's FETCHED
     tip, never by the worktree (review p4-r2, plan decision p4-legacy-by-tip): while that
@@ -431,27 +531,43 @@ def located(root: Path, kind: str) -> Path:
     feature branch cannot shadow the space; only while it does not may an old file be
     read, and only when its bytes are the product default branch's committed ones (an
     old directory's executable members are degraded by `fr.config.degraded`)."""
-    from fr.artifacts.paths import LEGACY_CONFIG, config_kind_path
+    return _locate(Path(root), kind, mover=False)
 
+
+def old_path(root: Path, kind: str) -> Path | None:
+    """The old file of *kind* a MOVER reads (`fr repos sync`, `fr repair`; spec
+    2026-11-28-s1-followups R3): the path `located` would read or refuse at its old
+    location, or None when the new one is read. It never refuses."""
     root = Path(root)
+    found = _locate(root, kind, mover=True)
+    return None if found == _new_path(root, kind, config_space(root)) else found
+
+
+def _new_path(root: Path, kind: str, current: ConfigSpace) -> Path:
+    from fr.artifacts.paths import config_kind_path
+
+    return current.file(PROFILES) if kind == "profiles" else config_kind_path(root, kind)
+
+
+def _locate(root: Path, kind: str, *, mover: bool) -> Path:
+    from fr.artifacts.paths import LEGACY_CONFIG
+
     current = config_space(root)
-    if kind == "profiles":
-        new, old = current.file(PROFILES), root / LEGACY_PROFILES
-    else:
-        new, old = config_kind_path(root, kind), root / LEGACY_CONFIG[kind]
+    new = _new_path(root, kind, current)
+    old = root / (LEGACY_PROFILES if kind == "profiles" else LEGACY_CONFIG[kind])
     if link_problem(root, old) is not None:
         if old.exists() or old.is_symlink():
             _old_ignored(old, f"{link_problem(root, old)}: fr never follows a link there")
         return new
     if current.placement == _REPO or not (old.exists() or old.is_symlink()):
-        return legacy(new, old)
+        return legacy(new, old, mover=mover)
     if not _holds_anything(old):  # emptied by the migration: nothing to read or ignore
         return new
     if branch_fetched(current):
         _old_ignored(old, f"{current.ref} exists, so its {SPACE_DIR}/ is read (R4)")
         return new
     if old.is_dir():
-        return legacy(new, old)
+        return legacy(new, old, mover=mover)
     if old.is_symlink() or not _committed_default(current, old):
         _old_ignored(
             old,
@@ -459,7 +575,7 @@ def located(root: Path, kind: str) -> Path:
             "it committed",
         )
         return new
-    return legacy(new, old)
+    return legacy(new, old, mover=mover)
 
 
 def _holds_anything(old: Path) -> bool:

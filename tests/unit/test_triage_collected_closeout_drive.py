@@ -24,6 +24,7 @@ from fr.triage.batch_drive import (
     drive_pass,
 )
 from fr.triage.model import CollectedCloseout, load_judgements
+from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.test_triage_batch_closeout_cmd import _landed as _world_landed
 from tests.unit.test_triage_batch_dispatch import FakeRunner
@@ -792,12 +793,11 @@ def test_gh1569_the_driver_reports_the_wait_and_starts_no_session(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
-    from fr.commands import triage_batch_cmd
 
     _world_landed(world, tmp_path, "b1")
     checkout.released = True
     stale = "docs/superpowers/runs/r.yaml"
-    monkeypatch.setattr(triage_batch_cmd._Driver, "_closeout_waits",
+    monkeypatch.setattr(WaveDriver, "_closeout_waits",
                         lambda self, due, repos: {REPO: stale})  # fmt: skip
 
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -807,7 +807,7 @@ def test_gh1569_the_driver_reports_the_wait_and_starts_no_session(
     assert not any(e.kind == "closeout_hold"
                    for b in load_judgements(tmp_path / "judgements.yaml").batches
                    for e in b.events)  # fmt: skip
-    monkeypatch.setattr(triage_batch_cmd._Driver, "_closeout_waits", lambda self, due, repos: {})
+    monkeypatch.setattr(WaveDriver, "_closeout_waits", lambda self, due, repos: {})
     code, out = _drive(tmp_path, "--once", "--yes")  # the release migrated it
     (item,) = runner.dispatched
     assert item.id == CMD_ITEM

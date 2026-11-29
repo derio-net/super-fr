@@ -18,13 +18,13 @@ from fr.triage.ledger import Cursors, LedgerRead, gated_rows_at, read_cursors
 from fr.triage.model import Facts, Judgements
 
 if TYPE_CHECKING:
-    from fr.commands.triage_batch_cmd import _Driver
+    from fr.triage.wave_driver import WaveDriver
 
 RepoRead = tuple[Checkout, str, Cursors] | TriageError
 """One repo's clone, its default branch's tip and every cursor there; or why not."""
 
 
-def _repo_read(driver: _Driver, repo: str) -> RepoRead:
+def _repo_read(driver: WaveDriver, repo: str) -> RepoRead:
     """*repo*'s cursors at `origin/<default>`, read once per pass for all its loose PRs. A
     repo with no clone of its own (no `--checkout` for it, or one whose origin is another
     repo) is a reason, never a read of another clone and never the pass's end."""
@@ -41,7 +41,7 @@ def _repo_read(driver: _Driver, repo: str) -> RepoRead:
         return exc
 
 
-def _read(driver: _Driver, loose: LooseLedger, reads: dict[str, RepoRead]) -> LedgerRead | None:
+def _read(driver: WaveDriver, loose: LooseLedger, reads: dict[str, RepoRead]) -> LedgerRead | None:
     """*loose*'s gated rows through the one cursor that delivered it (R5); None when they
     cannot be read (R6). A repo-level failure (no clone, a failed fetch) is reported once
     per repo and cause; a PR's own (two runs on its branch, a cursor recording another PR,
@@ -72,7 +72,7 @@ def _read(driver: _Driver, loose: LooseLedger, reads: dict[str, RepoRead]) -> Le
 
 
 def loose_ledgers(
-    driver: _Driver, facts: Facts, judgements: Judgements, unread: Container[str]
+    driver: WaveDriver, facts: Facts, judgements: Judgements, unread: Container[str]
 ) -> tuple[LooseLedger, ...]:
     """Each loose gated PR of a repo the pass read, with its rows when the default branch can
     say (None otherwise: nothing is planned from an unknown). A drive narrowed with `--batch`
@@ -100,7 +100,7 @@ def loose_ledgers(
 
 
 def act_loose(
-    driver: _Driver, action: Action, facts: Facts, in_flight: int
+    driver: WaveDriver, action: Action, facts: Facts, in_flight: int
 ) -> tuple[str, bool, int]:
     """R4: a loose PR's `awaiting-live` or `gate-pass` (`batch == ""`, `repo` set) runs the
     writer a batch's does. No claim holds it: `_held_now` holds only batch ids."""
