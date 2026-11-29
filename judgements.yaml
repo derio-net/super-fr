@@ -16629,6 +16629,15 @@ batches:
   rationale: 'Tier 2: S2''s git.push setting is ignored by placement move (#1770) and four other writers
     (#1769).'
   wave: 28
+- id: closeout-across-release
+  title: Close-out works across a release, from the base clone, and for a debug run
+  ids:
+  - super-fr#1711
+  - super-fr#1761
+  - super-fr#1753
+  rationale: 'Tier 3: three ways a close-out is refused or half-done (version bump read as missing work,
+    base-clone steps disagree, debug cursor never archived).'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
