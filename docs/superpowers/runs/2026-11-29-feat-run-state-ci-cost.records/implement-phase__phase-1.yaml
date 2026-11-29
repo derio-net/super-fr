@@ -1,0 +1,59 @@
+schema_version: 12
+run: 2026-11-29-feat-run-state-ci-cost
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T1.S4, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3]
+refactor:
+  P1.T1: "the fixture cases were already one parametrised (fixture, branch, expected) table; nothing else to clean"
+  P1.T2: "the lane constants already sit together (FULL, LIGHT, LANDED, DEFERRED); nothing moved"
+  P1.T3: "the repeated `!= 'landed' && != 'deferred'` job conditions stay: GitHub expressions have no reuse, and the workflow-shape tests pin each one"
+journal:
+  - kind: discovery
+    id: p1-smoke-baseline
+    phase: 1
+    title: "Baseline CI on PR #1807 was green before any ci.yml change"
+    body: |
+      `gh pr checks 1807` before phase 1: every check passed or was skipped by its lane
+      (light), ci-ok passed in run https://github.com/derio-net/super-fr/actions/runs/46284349276/job/141418856432 .
+      `tests/unit/test_ci_lane.py` passed locally (100 tests).
+  - kind: discovery
+    id: p1-ruff-strips-except-tuple
+    phase: 1
+    title: "ruff format (target py314) unparenthesises `except A, B:`, which the runner's python3 cannot parse"
+    body: |
+      `scripts/ci_lane.py` must parse as Python 3.10 (`test_the_script_parses_on_the_runners_older_python`),
+      but ruff's py314 target rewrites `except (A, B):` to the 3.14-only `except A, B:`. Each
+      except clause in the new code takes one class, as the existing `landed_lane` already does.
+  - kind: discovery
+    id: p1-pr-payload-captured
+    phase: 1
+    title: "The deferred-lane PR fixture is a capture of this repo's own draft PR"
+    body: |
+      `tests/fixtures/ci_lane/pull_request_draft.json` is `gh api repos/derio-net/super-fr/pulls/1807`
+      projected with jq (2026-11-29, a same-repo draft with no labels); the labelled, fork and
+      ready cases derive from it by changing one field (fixture README says so).
+  - kind: discovery
+    id: p1-deferred-from-next-push
+    phase: 1
+    title: "From the next push, PR #1807's own CI defers until it carries ci:run"
+    body: |
+      PR #1807 is a same-repo draft without the `ci:run` label, so once this branch is pushed
+      its runs take the deferred lane and ci-ok does not pass. Expected: the phases use the
+      fast tier, and fr's request (phase 2/3) or the label lifts it. actionlint is not on PATH
+      here, so it was not run; the workflow-shape and hygiene tests pass.
+  - kind: discovery
+    id: p1-fast-tier
+    phase: 1
+    title: "Fast tier: 3 failed, 10225 passed, 118 skipped (76 min on a loaded host); the 3 were exact pins, fixed"
+    body: |
+      `uv run pytest --fr-scope origin/main -n 2 -q --no-cov` selected ~10k tests (the `.fr/`
+      change selects every own_artifacts test). Its three failures were exact-value pins this
+      phase moves on purpose: docs-check's and site-build's `if` (now also skip `deferred`) in
+      `test_docs_currency_flows.py` / `test_pages_workflow.py`, and `.fr/ci.yaml`'s whole
+      mapping in `test_run_ci_evidence.py` (now holds `request_label`). The pins were updated
+      in one test-only commit and those three files rerun green (68 passed); the whole fast
+      tier was not rerun after that commit (76 min). ruff check and ruff format over
+      packages/, tests/, scripts/ are clean.
+resolves: []
+evidence: {}
