@@ -17,9 +17,13 @@ rows:
     - spec:2026-11-29-closeout-across-release#R1
     - spec:2026-11-29-closeout-across-release#R2
     - spec:2026-11-29-closeout-across-release#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_landing_base_merges.py#test_a_merge_of_the_base_is_not_the_branchs_own_change
+    status: ci
+    notes: 'the merge-aware fork: tests/unit/test_landing_base_merges.py builds the
+      #1711 shape, side-topic and earlier-landing reverts in real git, run in CI''s
+      test job'
   - id: archive-branch-planless-run
     capability: close-out
     acceptance: fr archive --branch moves a delivered debug run's cursor and usage file,
