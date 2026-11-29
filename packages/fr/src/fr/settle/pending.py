@@ -3,9 +3,15 @@
 
 One JSON file per repository, `$HOME/.cache/fr/settle/<owner--repo>.json`, holding
 `{"<branch>": {"head": <sha>, "since": <ISO UTC>}}`. It lives in the host cache, never
-in the repository. An unreadable or malformed file reads as empty and is rewritten.
-A cache that cannot be written (a read-only or full HOME) is warned about once on
-stderr and costs only the cap: `note` returns 0 and `clear` does nothing (review p3-r5).
+in the repository. A malformed entry is dropped and the good ones kept; an unreadable
+or malformed file reads as empty and is rewritten. Either discard prints one warning on
+stderr naming the file (lens l-errors-r2). A cache that cannot be written (a read-only
+or full HOME) is warned about once on stderr and costs only the cap: `note` returns 0
+and `clear` does nothing (review p3-r5).
+
+The read-modify-write is not locked: two `fr pr settle` runs on one repository at once
+can lose one's update (a branch's first-pending record, or its clearing). The cap is
+advisory, so a lost update only moves when it fires; it never changes a verdict.
 """
 
 from __future__ import annotations
@@ -28,12 +34,20 @@ def _path(repo: str) -> Path:
     return Path.home() / ".cache" / "fr" / "settle" / f"{repo.replace('/', '--')}.json"
 
 
+def _discarded(path: Path, what: str) -> None:
+    print(f"fr pr settle: warning: {path}: {what} discarded", file=sys.stderr)
+
+
 def _read(path: Path) -> dict[str, dict[str, str]]:
     try:
         data = json.loads(path.read_text())
+    except FileNotFoundError, NotADirectoryError:
+        return {}  # no file to discard (the write that follows reports a blocked path)
     except OSError, ValueError:
+        _discarded(path, "unreadable or malformed cache")
         return {}
     if not isinstance(data, dict):
+        _discarded(path, "malformed cache (not an object)")
         return {}
     good: dict[str, dict[str, str]] = {}
     for branch, entry in data.items():
@@ -44,8 +58,9 @@ def _read(path: Path) -> dict[str, dict[str, str]]:
             and _since(entry["since"]) is not None
         ):
             good[branch] = {"head": entry["head"], "since": entry["since"]}
-    if len(good) != len(data):
-        return {}
+    dropped = sorted(str(b) for b in data if b not in good)
+    if dropped:
+        _discarded(path, f"malformed entr{'y' if len(dropped) == 1 else 'ies'} {', '.join(dropped)}")
     return good
 
 

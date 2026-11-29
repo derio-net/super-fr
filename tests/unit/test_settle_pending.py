@@ -71,6 +71,48 @@ def test_a_corrupt_cache_reads_as_empty_and_is_rewritten(home: Path, text: str) 
     }
 
 
+def test_a_malformed_entry_drops_alone_and_warns_naming_the_file(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Lens l-errors-r2 / l-tests-r4: one bad entry never empties the whole cache."""
+    _file(home).parent.mkdir(parents=True)
+    _file(home).write_text(
+        json.dumps(
+            {
+                "feat/y": {"head": "def", "since": T0.isoformat()},
+                "feat/x": {"head": 1},
+            }
+        )
+    )
+
+    assert pending.note("o/r", "feat/x", "abc", now=T0 + timedelta(minutes=5)) == 0
+
+    data = json.loads(_file(home).read_text())
+    assert data["feat/y"] == {"head": "def", "since": T0.isoformat()}
+    assert data["feat/x"]["head"] == "abc"
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "warning" in err and str(_file(home)) in err
+
+
+def test_a_wholly_corrupt_cache_warns_naming_the_file(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _file(home).parent.mkdir(parents=True)
+    _file(home).write_text("{not json")
+
+    pending.note("o/r", "feat/x", "abc", now=T0)
+
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "warning" in err and str(_file(home)) in err
+
+
+def test_a_missing_cache_reads_as_empty_without_a_warning(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pending.note("o/r", "feat/x", "abc", now=T0)
+    assert capsys.readouterr().err == ""
+
+
 def test_the_write_is_atomic(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[Path] = []
     real = pending.write_text_atomic
