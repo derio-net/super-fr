@@ -28,7 +28,7 @@ def _path(repo: str) -> Path:
 def _read(path: Path) -> dict[str, dict[str, str]]:
     try:
         data = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(data, dict):
         return {}

@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-
 from fr.settle import pending
 
 T0 = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)

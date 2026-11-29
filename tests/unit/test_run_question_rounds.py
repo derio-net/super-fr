@@ -626,6 +626,119 @@ def test_the_verdict_table(
         assert "--no-questions" not in got
 
 
+# --- answer-reopened-scope (spec 2026-11-29-batch-ci-evidence-truth R15, R16) ---
+
+_OFFERED = (("Which store?", ("A", "B", "C")), ("How wide?", ("Narrow", "Wide")))
+
+
+def _answered(
+    pairs: tuple[tuple[str, str], ...] | None,
+    labels: tuple[tuple[str, tuple[str, ...]], ...] | None = _OFFERED,
+) -> list[Any]:
+    from fr.run.telemetry import Round
+
+    first = Round(question_texts=("Which store?", "How wide?"), answer_pairs=pairs,
+                  option_labels=labels)  # fmt: skip
+    return [first, _round("q")]
+
+
+def _reopened(reason: str) -> Any:
+    from fr.record.model import QuestionRounds
+
+    return QuestionRounds(rounds=2, trigger="answer-reopened-scope", reason=reason)
+
+
+@pytest.mark.parametrize(
+    ("pairs", "reason", "refusal"),
+    [
+        # A free-text answer to question 2, and the reason names it.
+        ((("Which store?", "A"), ("How wide?", "wide, and for every repo")), "question 2", None),
+        ((("Which store?", "A"), ("How wide?", "Wide")), "question 2", "design-risk"),
+        # A Claude Code multi-select is the offered labels joined by `, `.
+        ((("Which store?", "A, B"), ("How wide?", "Wide")), "question 1", "no round-1 answer"),
+        # OpenCode stores a several-option answer as its JSON list text.
+        ((("Which store?", '["A", "B"]'), ("How wide?", "Wide")), "question 1", "free text"),
+        ((("Which store?", '["A", "Z"]'), ("How wide?", "Wide")), "Question 1 reopened", None),
+        # The reason names no free-text question.
+        ((("Which store?", "A"), ("How wide?", "something else")), "question 1", "question 2"),
+        ((("Which store?", "A"), ("How wide?", "something else")), "question 21", "question 2"),
+    ],
+)
+def test_answer_reopened_scope_needs_a_free_text_answer_its_reason_names(
+    pairs: tuple[tuple[str, str], ...], reason: str, refusal: str | None
+) -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(_answered(pairs), _reopened(reason))
+    if refusal is None:
+        assert got is None
+    else:
+        assert got is not None and refusal in got
+
+
+def test_offered_answers_only_name_the_two_other_triggers() -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(
+        _answered((("Which store?", "A"), ("How wide?", "Wide"))), _reopened("question 1")
+    )
+    assert got is not None and "design-risk" in got and "operator-request" in got
+
+
+@pytest.mark.parametrize(
+    ("pairs", "labels"),
+    [(None, _OFFERED), ((("Which store?", "A"),), None), (None, None)],
+)
+def test_unreadable_options_leave_the_trigger_claimed(
+    pairs: tuple[tuple[str, str], ...] | None,
+    labels: tuple[tuple[str, tuple[str, ...]], ...] | None,
+) -> None:
+    from fr.run.provenance import question_rounds_claimed, question_rounds_refusal
+
+    rounds = _answered(pairs, labels)
+    assert question_rounds_refusal(rounds, _reopened("no position named")) is None
+    assert question_rounds_claimed(rounds, _reopened("x")) is True
+
+
+def test_a_readable_reopened_scope_or_another_trigger_is_not_claimed() -> None:
+    from fr.record.model import QuestionRounds
+    from fr.run.provenance import question_rounds_claimed
+
+    readable = _answered((("Which store?", "A"), ("How wide?", "free")))
+    assert question_rounds_claimed(readable, _reopened("question 2")) is False
+    other = QuestionRounds(**ROUND_TWO)
+    assert question_rounds_claimed(_answered(None, None), other) is False
+
+
+def test_the_count_mismatch_fix_names_all_three_triggers() -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal([_round("q"), _round("q")], None)
+    assert got is not None
+    assert "design-risk|operator-request|answer-reopened-scope" in got
+
+
+def test_a_claimed_round_two_says_so_in_the_spec_journal(tmp_path: Path) -> None:
+    from fr.run import provenance
+
+    queued: list[tuple[str, str]] = []
+    token = provenance.GATE_DECISIONS.set([])
+    try:
+        provenance.record_round_two(
+            tmp_path, "brainstorm", _reopened("q2 changed it"), SPEC, claimed=True
+        )
+        queued = [(e.id, e.body) for _p, _s, e in provenance.GATE_DECISIONS.get() or []]
+    finally:
+        provenance.GATE_DECISIONS.reset(token)
+    assert queued == [
+        (
+            "gate-question-rounds-brainstorm",
+            "Trigger: answer-reopened-scope — claimed (fr cannot read the offered options). "
+            "q2 changed it",
+        )
+    ]
+
+
 # --- gh#761: a STANDALONE brainstorm is interactive, one question per turn ---
 
 

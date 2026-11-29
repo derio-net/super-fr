@@ -41,7 +41,9 @@ itself in `fr.run.unobserved`. No `typer`, no console.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -333,7 +335,7 @@ def question_rounds_refusal(
         plural = "round" if n == 1 else "rounds"
         fix = (
             "Declare the second round: `questions: {rounds: 2, trigger: "
-            'design-risk|operator-request, reason: "…"}` in the record, or '
+            'design-risk|operator-request|answer-reopened-scope, reason: "…"}` in the record, or '
             '`--question-rounds 2 --round-two-trigger … --round-two-reason "…"`.'
             if n == 2
             else "The transcript shows only one round: drop the `questions: {rounds: 2, …}` "
@@ -358,7 +360,65 @@ def question_rounds_refusal(
             "says `a 2nd round may follow`. A design-risk second round is announced in round 1, "
             "before the operator answers it."
         )
+    if (
+        questions is not None
+        and questions.rounds == 2
+        and questions.trigger == REOPENED
+        and not question_rounds_claimed(rounds, questions)
+    ):
+        return _reopened_refusal(rounds[0], questions.reason or "")
     return None
+
+
+REOPENED = "answer-reopened-scope"
+"""The round-2 trigger a round-1 ANSWER earns (spec 2026-11-29-batch-ci-evidence-truth
+R14-R16): a free-text answer, not a forecast, reopened the scope."""
+
+
+def question_rounds_claimed(rounds: Sequence[Round], questions: QuestionRounds | None) -> bool:
+    """Is an `answer-reopened-scope` declaration taken as claimed (R16): fr cannot pair
+    round 1's answers with the options its questions offered?"""
+    if questions is None or questions.trigger != REOPENED:
+        return False
+    first = rounds[0] if rounds else None
+    return first is None or first.answer_pairs is None or first.option_labels is None
+
+
+def _offered(answer: str, labels: tuple[str, ...]) -> bool:
+    """Is `answer` one offered label, or a multi-select of them: Claude Code's `, `-joined
+    form, or OpenCode's JSON list text (`fr.run.observed._answer_pairs`)?"""
+    if answer in labels:
+        return True
+    try:
+        chosen = json.loads(answer)
+    except ValueError:
+        chosen = None
+    if isinstance(chosen, list):
+        return all(isinstance(c, str) and c in labels for c in chosen)
+    return all(part in labels for part in answer.split(", "))
+
+
+def _reopened_refusal(first: Round, reason: str) -> str | None:
+    """R15: at least one round-1 answer is free text, and the reason names one of them
+    by its 1-based position, `question <i>`."""
+    answers = dict(first.answer_pairs or ())
+    free = [
+        i
+        for i, (text, labels) in enumerate(first.option_labels or (), start=1)
+        if text in answers and not _offered(answers[text], labels)
+    ]
+    if not free:
+        return (
+            "no round-1 answer was free text, so no answer reopened the scope: use "
+            "design-risk or operator-request."
+        )
+    if any(re.search(rf"\bquestion {i}\b", reason, re.IGNORECASE) for i in free):
+        return None
+    named = ", ".join(f"`question {i}`" for i in free)
+    return (
+        "an answer-reopened-scope reason names the free-text round-1 answer that reopened "
+        f"the scope by its position: {named}."
+    )
 
 
 # gh#690: a gate DECIDES in `gate_provenance` but its spec-journal decision
@@ -571,7 +631,13 @@ def gate_provenance(
             raise RunRefusal(
                 (Say(f"{step_id}: {refusal}", markup=False, soft_wrap=True, style="red"),)
             )
-        record_round_two(repo_root, step_id, questions, spec_for_reason)
+        record_round_two(
+            repo_root,
+            step_id,
+            questions,
+            spec_for_reason,
+            claimed=question_rounds_claimed(rounds, questions),
+        )
         return "operator"
     if observed is False and not no_questions:
         raise RunRefusal(
@@ -624,7 +690,13 @@ def gate_provenance(
     # it says so on the record (§5.B.7, p2-r28); `advance` already printed the
     # degradation notice there, which is no reason to be quiet now.
     note_unobserved("operator-gate")
-    record_round_two(repo_root, step_id, questions, spec_for_reason)
+    record_round_two(
+        repo_root,
+        step_id,
+        questions,
+        spec_for_reason,
+        claimed=question_rounds_claimed([], questions),
+    )
     # p2-r2: only `rounds: 2` writes anything (`record_round_two`); `rounds: 1`
     # is the default and is merely accepted.
     if questions is None:
@@ -647,20 +719,29 @@ def gate_provenance(
 
 
 def record_round_two(
-    repo_root: Path, step_id: str, questions: QuestionRounds | None, spec: str | None
+    repo_root: Path,
+    step_id: str,
+    questions: QuestionRounds | None,
+    spec: str | None,
+    *,
+    claimed: bool = False,
 ) -> None:
     """A cleared gate that took two question rounds says so on the spec journal
     (spec 2026-09-26 §3.C) — where the PR body reads it. `rounds: 1` is the
-    default and writes nothing."""
+    default and writes nothing. `claimed`: fr could not check the trigger against
+    the offered options (spec 2026-11-29-batch-ci-evidence-truth R16), and says so."""
     if questions is None or questions.rounds != 2:
         return
     assert spec is not None  # refused before observation otherwise
+    trigger = str(questions.trigger)
+    if claimed:
+        trigger += " — claimed (fr cannot read the offered options)"
     queue_gate_decision(
         repo_root,
         spec,
         f"gate-question-rounds-{step_id}",
         title=f"Operator gate `{step_id}` took two question rounds",
-        body=f"Trigger: {questions.trigger}. {questions.reason}",
+        body=f"Trigger: {trigger}. {questions.reason}",
     )
 
 

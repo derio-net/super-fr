@@ -2604,8 +2604,10 @@ def resolve_cmd(
     round_two_trigger: str | None = typer.Option(
         None,
         "--round-two-trigger",
-        help="design-risk | operator-request — why a second round was asked "
-        "(with --question-rounds 2). A design-risk round 1 must announce `a 2nd round may follow`.",
+        help="design-risk | operator-request | answer-reopened-scope — why a second round was "
+        "asked (with --question-rounds 2). A design-risk round 1 must announce `a 2nd round may "
+        "follow`; answer-reopened-scope needs a free-text round-1 answer its reason names as "
+        "`question <i>`.",
     ),
     round_two_reason: str | None = typer.Option(
         None,

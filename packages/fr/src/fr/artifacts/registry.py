@@ -645,8 +645,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `2026-11-04-repo-feature-settings-design` R16, R19, §5), migration
             # `fr.artifacts.record_amendments`, stamp only; 11 -> 12 for the
             # `lens` journal item (spec `2026-11-12-review-lenses-design` §3.B,
-            # R4), migration `fr.artifacts.record_lens`, stamp only.
-            current_version=12,
+            # R4), migration `fr.artifacts.record_lens`, stamp only; 12 -> 13 for
+            # the `answer-reopened-scope` round-2 trigger (spec
+            # `2026-11-29-batch-ci-evidence-truth-design` R14, Design E), migration
+            # `fr.artifacts.record_reopened`, stamp only.
+            current_version=13,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             stamp="`schema_version` in the record yaml",
             read_stamp=_read_yaml_stamp,

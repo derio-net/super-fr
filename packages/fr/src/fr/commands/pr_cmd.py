@@ -254,7 +254,7 @@ def settle_cmd(
     from fr.settle import poll
     from fr.settle.evaluate import evaluate, managed_verdict
     from fr.settle.managed import driver_managed
-    from fr.settle.model import EXIT_PENDING, EXIT_REFUSED, SettlePending, SettleRefused, Verdict
+    from fr.settle.model import EXIT_PENDING, EXIT_REFUSED, SettlePending, SettleRefused
     from fr.settle.read import forge_repo, no_forge_verdict, read_verdict
 
     def _out(verdict: Verdict) -> None:
