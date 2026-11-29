@@ -1,0 +1,118 @@
+schema_version: 13
+run: 2026-11-29-feat-batch-ci-evidence-truth
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  review_scope: in
+  title: 01-fr-goal.md:1199 and fr-debugging.md:171 say the 45-minute settle cap is for CI pending, but
+    it caps any pending concern, counted from settle's first pending result on that head
+  body: 01-fr-goal.md:1199 and fr-debugging.md:171 say the 45-minute settle cap is for CI pending, but
+    it caps any pending concern, counted from settle's first pending result on that head
+- kind: finding
+  id: l-errors-r1
+  global: true
+  review_scope: in
+  title: a gate that finished red while its Actions run is still going is reported 'no check reported
+    yet'
+  body: a gate that finished red while its Actions run is still going is reported 'no check reported yet'
+- kind: finding
+  id: l-errors-r2
+  global: true
+  review_scope: in
+  title: 'settle pending cache: one bad entry or a corrupt file empties the whole cache silently'
+  body: 'settle pending cache: one bad entry or a corrupt file empties the whole cache silently'
+- kind: finding
+  id: l-errors-r3
+  global: true
+  review_scope: in
+  title: 'settle pending cache: a failed clear warns ''no pending cap applies'' but leaves the old record'
+  body: 'settle pending cache: a failed clear warns ''no pending cap applies'' but leaves the old record'
+- kind: finding
+  id: l-errors-r4
+  global: true
+  review_scope: in
+  title: _question_options turns missing/non-list options into 'offered nothing', so answer-reopened-scope
+    passes as verified instead of claimed
+  body: _question_options turns missing/non-list options into 'offered nothing', so answer-reopened-scope
+    passes as verified instead of claimed
+- kind: finding
+  id: l-tests-r1
+  global: true
+  review_scope: in
+  title: 'answer-reopened-scope has no end-to-end resolve test: the flag form and gate_provenance''s claimed=
+    wiring are untested'
+  body: 'answer-reopened-scope has no end-to-end resolve test: the flag form and gate_provenance''s claimed=
+    wiring are untested'
+- kind: finding
+  id: l-tests-r2
+  global: true
+  review_scope: in
+  title: run_status mapping for a queued or in-progress Actions run is not pinned
+  body: run_status mapping for a queued or in-progress Actions run is not pinned
+- kind: finding
+  id: l-tests-r3
+  global: true
+  review_scope: in
+  title: 'settle cap: the 45-minute boundary, refusals keeping the record and a conflict concern in the
+    message are untested'
+  body: 'settle cap: the 45-minute boundary, refusals keeping the record and a conflict concern in the
+    message are untested'
+- kind: finding
+  id: l-tests-r4
+  global: true
+  review_scope: in
+  title: one malformed branch entry in the settle cache drops every branch's record, and no test pins
+    whether that is intended
+  body: one malformed branch entry in the settle cache drops every branch's record, and no test pins whether
+    that is intended
+- kind: review
+  id: lens-review
+  global: true
+  title: 'Lens review (docs-accuracy, errors, tests) of the whole feature: 9 in-scope findings, all fixed'
+  body: 'Three reviewers, one per lens, over git diff 26cb07f63..HEAD with the shape file (no contradiction
+    found). docs-accuracy: the settle cap wording. errors: a red gate shown as unreported, the settle
+    cache''s silent resets and stale record, unreadable options failing open. tests: no end-to-end trigger
+    resolve, run_status unpinned, cap boundary/refusal/conflict cases, the cache''s partial-corruption
+    behaviour. Fixes 0327fd16b, 4945b3a9d, 83899142c, 36f763925, 1d0147244, 37612d407, 722eef3de, 6a66466bc,
+    3dddaad9c.'
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: '0327fd16b: both pages say the PR stays pending (CI or mergeability) on one commit, 45 minutes
+    counted from the first pending report.'
+- id: l-errors-r1
+  state: fixed
+  body: '4945b3a9d: the waiting message names the red gate and its url, waiting for its run to conclude;
+    test_a_failed_gate_whose_run_is_still_going_is_pending asserts the text.'
+- id: l-errors-r2
+  state: fixed
+  body: '83899142c: only malformed entries drop, one stderr warning names the file, docstring states the
+    unlocked update race; three tests in test_settle_pending.py.'
+- id: l-errors-r3
+  state: fixed
+  body: '36f763925: the clear-path warning names the file and says a stale record may remain there to
+    delete; test_clear_with_a_failing_write_warns_and_is_a_no_op.'
+- id: l-errors-r4
+  state: fixed
+  body: '1d0147244: missing or non-list options give None (claimed) on both readers; three tests in test_answer_pairs.py.'
+- id: l-tests-r1
+  state: fixed
+  body: '37612d407: two brainstorm-resolve tests, by flags with a free-text answer and by record with
+    unreadable options (claimed).'
+- id: l-tests-r2
+  state: fixed
+  body: '722eef3de: test_check_record_carries_a_live_workflow_runs_status for in_progress and queued.'
+- id: l-tests-r3
+  state: fixed
+  body: '6a66466bc: test_exactly_45_minutes_pending_still_exits_75, test_a_refused_settle_leaves_the_cache_bytes_unchanged,
+    test_a_cap_on_pending_conflicts_names_them.'
+- id: l-tests-r4
+  state: fixed
+  body: '83899142c: decided keep good entries; test_a_malformed_entry_drops_alone_and_warns_naming_the_file
+    pins it.'
+evidence:
+  review: lens-review
+  reviewer: docs-accuracy=a8b6179cf2ab37344,errors=ac386241af11fb224,tests=a49e976ceefa873f5
