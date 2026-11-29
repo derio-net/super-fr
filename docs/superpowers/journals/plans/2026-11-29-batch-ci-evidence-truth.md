@@ -188,3 +188,63 @@ one optional Round field and one reader beside _question_texts, threaded through
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 one verdict row with two small helpers, a stamp-only hop mirroring record_lens; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-29T21:36:11+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · guard_v12_record chains guard_v11_record's lens refusal, so a valid v12 record carrying a lens journal item is refused and stranded at 12 (phase 3)
+
+guard_v12_record chains guard_v11_record's lens refusal, so a valid v12 record carrying a lens journal item is refused and stranded at 12
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-29T21:36:11+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · _foreign_block silently skips an unnamed real reviewer whose block uses another review's grammar; no warning and the wiring is untested (phase 3)
+
+_foreign_block silently skips an unnamed real reviewer whose block uses another review's grammar; no warning and the wiring is untested
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-29T21:36:11+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · _offered treats a multi-select of labels containing ', ' and an empty answer as free text, wrongly accepting answer-reopened-scope (phase 3)
+
+_offered treats a multi-select of labels containing ', ' and an empty answer as free text, wrongly accepting answer-reopened-scope
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-11-29T21:36:11+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · no test that question <i> positions run across several question calls of one round (phase 3)
+
+no test that question <i> positions run across several question calls of one round
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-11-29T21:36:11+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · an OSError writing the settle pending cache propagates and crashes fr pr settle, even on an exit-0 verdict (phase 3)
+
+an OSError writing the settle pending cache propagates and crashes fr pr settle, even on an exit-0 verdict
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-29T21:36:11+00:00 phase=3 -->
+### review-p3 · review · phase 3 code review: 5 findings, all in scope, all fixed (phase 3)
+
+Independent reviewer over d5d4b1f30..HEAD (phase 3 plus f069ed057) against R11-R17 and Designs D/E; R11-R13, R14-R17 and the record 12->13 versioning verified, 579 targeted tests run. Fixes 7d2bd0d15, a776c8276, 1d07bf6f5, b04ae9d2d, dbdf03b92 (334 targeted tests green).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: guard_v12_record chains guard_v11_record's lens refusal, so a valid v12 record carrying a lens journal item is refused and stranded at 12 (phase 3)
+
+7d2bd0d15: guard_v12_record calls guard_v10_record then only the new-trigger refusal; test_record_reopened.py::test_a_v12_record_carrying_a_lens_item_is_stamped.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: _foreign_block silently skips an unnamed real reviewer whose block uses another review's grammar; no warning and the wiring is untested (phase 3)
+
+a776c8276: the skip warns naming the child; test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned and test_without_the_skip_the_foreign_child_would_refuse.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: _offered treats a multi-select of labels containing ', ' and an empty answer as free text, wrongly accepting answer-reopened-scope (phase 3)
+
+1d07bf6f5: label-by-label cover (_covered); blank answers not free text; test_a_multi_select_of_labels_holding_commas_reads_as_offered, test_an_empty_answer_is_not_free_text.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: no test that question <i> positions run across several question calls of one round (phase 3)
+
+b04ae9d2d: positions were right; test_the_second_calls_questions_number_on_from_the_first_call through answered_rounds_in.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: an OSError writing the settle pending cache propagates and crashes fr pr settle, even on an exit-0 verdict (phase 3)
+
+dbdf03b92: _write catches OSError, warns once, applies no cap; test_note_with_an_uncreatable_cache_warns_and_applies_no_cap, test_clear_with_a_failing_write_warns_and_is_a_no_op.
+
+<!-- fr:journal kind=finding scope=plan id=p3-opencode-spec-review-test-owes-a-return-resolved created=2026-11-29T21:36:11+00:00 phase=3 state=fixed resolves=p3-opencode-spec-review-test-owes-a-return -->
+### p3-opencode-spec-review-test-owes-a-return-resolved · finding [fixed] · resolves p3-opencode-spec-review-test-owes-a-return: test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer fails since phase 2's returned-block check (phase 3)
+
+f069ed057: the OpenCode fixture's named spec reviewer is given the `none` block R8 now owes (via _set_return), and an unnamed child whose block is in another review's grammar (the fixture's phase reviewer) is skipped rather than refused (warned since a776c8276).
