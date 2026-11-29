@@ -13,7 +13,7 @@ covers:
   - plugins/super-fr/skills/fr-debugging/SKILL.md
   - packages/fr/src/fr/journal/**
   - packages/fr/src/fr/commands/journal_cmd.py
-reviewed: 2026-11-29 fr checks the reviewer's returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
+reviewed: 2026-11-29 fr pr settle exits 2 after 45 minutes pending on one head (batch-ci-evidence-truth R11-R13); 2026-11-29 fr checks the reviewer's returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
 ---
 
 ## Why is "just try something" the expensive path?
@@ -168,7 +168,8 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    agent fixes the PR. A conflict is fixed by merging `origin/<base>` into the branch,
    never by rebase or force-push. A red check is fixed by an ordinary commit. The agent
    pushes with `fr push` and runs the command again. After three fix rounds it stops and
-   reports. To relax a concern for this fix, add a debug-journal decision named
+   reports. If CI stays pending on one commit for more than 45 minutes, the command exits
+   2, and the agent stops and reports the PR as blocked on what it names. To relax a concern for this fix, add a debug-journal decision named
    `settle-conflicts` or `settle-ci`, with the mode as its title and the reason as its body.
    Then push it with `fr push`, because a journal entry is a local commit.
    Keep one debug journal on the branch: with two, the command cannot tell which one holds
