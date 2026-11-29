@@ -16599,6 +16599,13 @@ batches:
   - super-fr#1763
   rationale: 'Tier 2: a restart reported ok left a batch pane showing another session (seen live 2026-11-28).'
   wave: 28
+- id: opencode-child-guard
+  title: 'OpenCode plugin: child sessions are gated by their parent''s pipeline sentinel'
+  ids:
+  - super-fr#1591
+  rationale: 'Tier 2: the shell and push guards return early with no sentinel for the child''s session
+    id, so a child session is never gated.'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
