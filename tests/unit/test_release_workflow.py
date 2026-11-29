@@ -215,15 +215,6 @@ def test_checks_out_full_history_and_runs_release_py_with_a_token() -> None:
         assert "${{" not in str(step.get("run", "")), step.get("name")
 
 
-def test_header_states_both_token_modes_and_the_bypass_actor() -> None:
-    header = " ".join(WORKFLOW.read_text().split("\non:", 1)[0].replace("#", " ").split())
-    assert "GITHUB_TOKEN" in header
-    assert "no CI" in header  # fallback mode: a GITHUB_TOKEN push triggers nothing
-    assert "bypass actor" in header
-    assert "FR_AUTOMATION_APP_ID" in header
-    assert "no-op" in header  # app mode: CI runs and release.yml re-runs as a no-op
-
-
 def _app_token_steps() -> list[dict[str, Any]]:
     return [s for s in _steps() if s.get("id") == "app-token"]
 
@@ -239,8 +230,12 @@ def test_app_token_step_is_conditional_and_pinned_to_a_sha() -> None:
         assert step["with"]["private-key"] == "${{ secrets.FR_AUTOMATION_APP_KEY }}"
 
 
-def test_app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only() -> None:
-    for step in _app_token_steps():
+def _app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only(
+    jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = [s for j in jobs.values() for s in j["steps"] if s.get("id") == "app-token"]
+    assert steps
+    for step in steps:
         w = step["with"]
         assert w["permission-contents"] == "write"
         assert w["permission-issues"] == "write"
@@ -252,14 +247,23 @@ def test_app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only() 
         }
 
 
-def test_checkout_persists_no_credential() -> None:
+def test_app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only() -> None:
+    _app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only(_jobs())
+
+
+def _every_checkout_persists_no_credential(jobs: dict[str, dict[str, Any]]) -> None:
     """Every job's checkout, not the first one `next()` finds (spec 2026-11-01 §E2). The
     hold relay checks nothing out."""
-    assert not any("checkout" in str(s.get("uses", "")) for s in _job_steps("hold-relay"))
-    for name in _jobs():
+    assert not any("checkout" in str(s.get("uses", "")) for s in jobs["hold-relay"]["steps"])
+    for name, job in jobs.items():
         if name == "hold-relay":
             continue
-        assert _checkout(name)["with"]["persist-credentials"] is False, name
+        (checkout,) = [s for s in job["steps"] if _uses(s, "actions/checkout")]
+        assert checkout["with"]["persist-credentials"] is False, name
+
+
+def test_checkout_persists_no_credential() -> None:
+    _every_checkout_persists_no_credential(_jobs())
 
 
 def test_checkout_and_release_step_take_the_app_token_or_the_default() -> None:
@@ -270,17 +274,21 @@ def test_checkout_and_release_step_take_the_app_token_or_the_default() -> None:
         assert run["env"]["GH_TOKEN"] == APP_OR_DEFAULT, name
 
 
-def test_the_staged_suite_jobs_hold_no_token(  # R9
-) -> None:
+def _the_staged_suite_jobs_hold_no_token(jobs: dict[str, dict[str, Any]]) -> None:
     for name in CREDENTIAL_FREE_JOBS:
-        job = _jobs()[name]
+        job = jobs[name]
         assert job["permissions"] == {"contents": "read"}, name
         assert not any(_uses(s, "actions/create-github-app-token") for s in job["steps"]), name
-        assert "token" not in _checkout(name)["with"], name
+        (checkout,) = [s for s in job["steps"] if _uses(s, "actions/checkout")]
+        assert "token" not in checkout["with"], name
         envs = [job.get("env") or {}] + [s.get("env") or {} for s in job["steps"]]
         for env in envs:
             assert not {"GH_TOKEN", "FR_RELEASE_STATUS_TOKEN"} & set(env), name
             assert not any("token" in str(v) for v in env.values()), name
+
+
+def test_the_staged_suite_jobs_hold_no_token() -> None:  # R9
+    _the_staged_suite_jobs_hold_no_token(_jobs())
 
 
 def test_the_release_is_a_guarded_six_job_graph_gated_on_prepares_cut() -> None:
@@ -370,13 +378,6 @@ def test_auto_tag_workflow_is_gone() -> None:
     assert not (REPO / ".github" / "workflows" / "auto-tag.yml").exists()
 
 
-def test_p7_r4_header_says_the_status_token_is_the_write_capable_workflow_token() -> None:
-    header = " ".join(WORKFLOW.read_text().split("\non:", 1)[0].replace("#", " ").split())
-    assert "FR_RELEASE_STATUS_TOKEN is the workflow's github.token" in header
-    assert "contents and issues write" in header
-    assert "never fr or repo code" in header
-
-
 def test_p3_r7_only_prepare_holds_the_status_token_and_the_dispatch_input() -> None:
     """Least privilege: `publish` pushes, tags and releases, so it holds GH_TOKEN and
     nothing else; the forge read and the override are `prepare`'s alone (the override
@@ -416,9 +417,15 @@ def _declares_release_environment(job: dict[str, Any]) -> bool:
     return name == "release"
 
 
-def test_r1_exactly_prepare_and_publish_declare_the_release_environment() -> None:
-    declaring = {name for name, job in _jobs().items() if _declares_release_environment(job)}
+def _exactly_prepare_and_publish_declare_the_release_environment(
+    jobs: dict[str, dict[str, Any]],
+) -> None:
+    declaring = {name for name, job in jobs.items() if _declares_release_environment(job)}
     assert declaring == {"prepare", "publish"}
+
+
+def test_r1_exactly_prepare_and_publish_declare_the_release_environment() -> None:
+    _exactly_prepare_and_publish_declare_the_release_environment(_jobs())
 
 
 def test_r1_no_other_workflow_job_declares_the_environment_or_names_the_key() -> None:
@@ -432,13 +439,6 @@ def test_r1_no_other_workflow_job_declares_the_environment_or_names_the_key() ->
             if _declares_release_environment(job) or "FR_AUTOMATION_APP_KEY" in yaml.safe_dump(job):
                 offenders.append(f"{path.name}:{name}")
     assert offenders == []
-
-
-def test_r2_header_names_the_environment_secret_and_the_setup_script() -> None:
-    header = " ".join(WORKFLOW.read_text().split("\non:", 1)[0].replace("#", " ").split())
-    assert "release environment" in header
-    assert "scripts/setup-release-app.sh" in header
-    assert "configure-main-protection" not in header
 
 
 # --- the release guard (spec 2026-11-29-release-app-hardening-2 R7-R9) --------------
@@ -497,3 +497,68 @@ def test_prepare_needs_the_guard_and_every_environment_job_reaches_it() -> None:
     jobs = _jobs()
     assert "guard" in _needs(jobs["prepare"])
     _every_environment_job_depends_on_guard(jobs)
+
+
+# --- every claim the header makes is held by the workflow it heads (R11) ------------
+
+
+def _header() -> str:
+    return " ".join(WORKFLOW.read_text().split("\non:", 1)[0].replace("#", " ").split())
+
+
+def _guard_holds(jobs: dict[str, dict[str, Any]]) -> None:
+    _guard_is_secretless_and_environmentless(jobs)
+    _every_environment_job_depends_on_guard(jobs)
+
+
+# (header phrase, the structural check over the parsed jobs that proves it; None for a
+# phrase that is wording alone: a mode, a token's name, what a push triggers)
+HEADER_CLAIMS: list[tuple[str, Any]] = [
+    (
+        "Only `prepare` and `publish` name that environment",
+        _exactly_prepare_and_publish_declare_the_release_environment,
+    ),
+    (
+        "The `release` environment is required in both modes",
+        _exactly_prepare_and_publish_declare_the_release_environment,
+    ),
+    (
+        "with contents and issues write only",
+        _app_token_is_scoped_to_this_repo_with_contents_and_issues_write_only,
+    ),
+    ("checkout persists none", _every_checkout_persists_no_credential),
+    ("the jobs that run the staged suite never receive it", _the_staged_suite_jobs_hold_no_token),
+    ("The `guard` job runs before them, holds no secret and names no environment", _guard_holds),
+    ("GITHUB_TOKEN", None),
+    ("no CI", None),  # fallback mode: a GITHUB_TOKEN push triggers nothing
+    ("bypass actor", None),
+    ("FR_AUTOMATION_APP_ID", None),
+    ("no-op", None),  # app mode: CI runs and release.yml re-runs as a no-op
+    ("FR_RELEASE_STATUS_TOKEN is the workflow's github.token", None),
+    ("never fr or repo code", None),
+    ("scripts/setup-release-app.sh", None),
+]
+
+
+@pytest.mark.parametrize(("phrase", "check"), HEADER_CLAIMS, ids=[c[0] for c in HEADER_CLAIMS])
+def test_each_header_claim_holds_in_the_workflow(phrase: str, check: Any) -> None:
+    assert phrase in _header()
+    if check is not None:
+        check(_jobs())
+
+
+def test_the_header_does_not_name_a_retired_script() -> None:
+    assert "configure-main-protection" not in _header()
+
+
+def test_a_third_job_naming_the_environment_fails_the_header_row_that_claims_two() -> None:
+    jobs = _jobs()
+    jobs["extra"] = {"environment": "release", "needs": ["prepare"], "steps": []}
+    row = dict(HEADER_CLAIMS)["Only `prepare` and `publish` name that environment"]
+    with pytest.raises(AssertionError):
+        row(jobs)
+    # and a job that names it without reaching the guard fails the guard row
+    jobs = _jobs()
+    jobs["extra"] = {"environment": "release", "steps": []}
+    with pytest.raises(AssertionError):
+        _guard_holds(jobs)
