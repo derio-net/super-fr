@@ -1,0 +1,71 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-closeout-across-release
+repo: derio-net/super-fr
+rows:
+  - id: closeout-fork-ignores-base-merges
+    capability: close-out
+    acceptance: verify-merge (workspace up or reaped), isolation down and archive --branch
+      agree that a branch which merged its base and then landed is present on the base,
+      even after a release rewrote a line the branch got only by that merge; a change
+      of the branch's own that is not on the base still reads missing
+    origin:
+    - spec:2026-11-29-closeout-across-release#R1
+    - spec:2026-11-29-closeout-across-release#R2
+    - spec:2026-11-29-closeout-across-release#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: archive-branch-planless-run
+    capability: close-out
+    acceptance: fr archive --branch moves a delivered debug run's cursor and usage file,
+      which follow no plan, when the cursor's branch is the one archived
+    origin:
+    - spec:2026-11-29-closeout-across-release#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: closeout-outcome-in-workspace
+    capability: close-out
+    acceptance: Under placement repo the close-out brief has the operator record Test
+      Plan outcomes inside the housekeeping workspace, and closeout outcome refuses
+      on the default branch before writing, naming the workspace to bring up
+    origin:
+    - spec:2026-11-29-closeout-across-release#R5
+    - spec:2026-11-29-closeout-across-release#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: closeout-ran-discharges-owed
+    capability: close-out
+    acceptance: Recording a step as ran or n/a over its owed outcome discharges the
+      owed entry and closes (or prints the Closes line for) its fr:owed issue, and the
+      owed issue names that command
+    origin:
+    - spec:2026-11-29-closeout-across-release#R7
+    - spec:2026-11-29-closeout-across-release#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: closeout-ran-prints-row-walks
+    capability: close-out
+    acceptance: After a ran outcome on steps naming no rows, fr prints a set-status
+      walk command for each walk-owed row citing the spec
+    origin:
+    - spec:2026-11-29-closeout-across-release#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: migration-carry-line
+    capability: artifact-migration
+    acceptance: The stale-artifact refusal tells the operator to run fr migrate artifacts
+      --yes in the new workspace rather than promising that any next command migrates
+    origin:
+    - spec:2026-11-29-closeout-across-release#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
