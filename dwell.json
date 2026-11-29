@@ -132,12 +132,37 @@
       ],
       "truncated": false
     },
-    "tester-gate-walker": {
+    "ci-evidence-truth": {
       "column": "running",
       "column_since": "2026-11-29T04:33:45.388845Z",
       "column_first_seen": false,
       "wait": "you",
       "wait_since": "2026-11-29T04:38:47.266749Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-29T04:33:45.388845Z",
+          "end": "2026-11-29T04:38:47.266749Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "tester-gate-walker": {
+      "column": "pr-open",
+      "column_since": "2026-11-29T18:44:05.513015Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-29T18:44:05.513015Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -160,30 +185,12 @@
           "start": "2026-11-29T04:33:45.388845Z",
           "end": "2026-11-29T04:38:47.266749Z",
           "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "ci-evidence-truth": {
-      "column": "running",
-      "column_since": "2026-11-29T04:33:45.388845Z",
-      "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-11-29T04:38:47.266749Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-11-29T00:39:02.134294Z",
-          "end": "2026-11-29T04:33:45.388845Z",
-          "first_seen": true
         },
         {
           "column": "running",
-          "wait": "agent",
-          "start": "2026-11-29T04:33:45.388845Z",
-          "end": "2026-11-29T04:38:47.266749Z",
+          "wait": "you",
+          "start": "2026-11-29T04:38:47.266749Z",
+          "end": "2026-11-29T18:44:05.513015Z",
           "first_seen": false
         }
       ],
