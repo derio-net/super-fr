@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-29-feat-batch-ci-evidence-truth
+captures:
+- host: h-2b13994e
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-29T19:08:27+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: fe34e036-9606-41d0-a7d7-7b059ff3d8d2
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 94
+        cache_write: 372769
+        cache_read: 7559598
+        output: 30869
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 22
+      other:
+        usd: null
+        turns: 10
+      paperwork:
+        usd: null
+        turns: 11
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 109793
+        cache_read: 142487
+        output: 468
+      brainstorm:
+        usd: null
+        turns: 41
+        input: 88
+        cache_write: 262976
+        cache_read: 7417111
+        output: 30401
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 109793
+          cache_read: 142487
+          output: 468
+        brainstorm:
+          usd: null
+          turns: 41
+          input: 88
+          cache_write: 262976
+          cache_read: 7417111
+          output: 30401
