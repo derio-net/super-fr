@@ -165,3 +165,15 @@ def test_the_feature_target_has_no_rule() -> None:
 
     with pytest.raises(ValueError, match="lens"):
         review_findings_rule_for(EvidenceTarget("plan", None, feature=True))
+
+
+def test_a_block_in_another_reviews_grammar_is_foreign() -> None:
+    """Phase 3 review: an unnamed child's phase block reviewed a phase, not this spec
+    review; a block malformed in every grammar is not foreign (it is refused)."""
+    from fr.run.evidence.review import _foreign_block
+    from fr.run.review_return import FINDING_ID_RE, SPEC_FINDING_ID_RE
+
+    phase_block = "x\n\n```review-findings\np2a-r1 | in | y\n```"
+    assert _foreign_block(phase_block, SPEC_FINDING_ID_RE)
+    assert not _foreign_block(phase_block, FINDING_ID_RE)
+    assert not _foreign_block("```review-findings\nzz | in | y\n```", SPEC_FINDING_ID_RE)

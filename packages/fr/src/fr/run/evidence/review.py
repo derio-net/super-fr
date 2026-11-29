@@ -13,6 +13,7 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn
@@ -270,6 +271,10 @@ def check_returned_findings(
         try:
             rows = parse_review_findings(d.returned, id_re=id_re, id_hint=id_hint)
         except ReviewFindingsBlockError as e:
+            # An unnamed child whose block is well-formed in ANOTHER target's grammar
+            # reviewed something else (a phase, the fix, the spec): not this review's.
+            if not named and _foreign_block(d.returned, id_re):
+                continue
             problems.append(f"{d.agent_id}: {e}")
             continue
         if rows is None:
@@ -348,6 +353,28 @@ def _journaled_findings(
         if e.phase is None and created is not None and created >= floor:
             kept[e.id] = e
     return kept
+
+
+def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
+    """Whether *text*'s block parses under a review grammar other than *own* (phase,
+    debug, spec): the return of a reviewer of another target."""
+    from fr.run.review_return import (
+        DEBUG_FINDING_ID_RE,
+        FINDING_ID_RE,
+        SPEC_FINDING_ID_RE,
+        ReviewFindingsBlockError,
+        parse_review_findings,
+    )
+
+    for grammar in (FINDING_ID_RE, DEBUG_FINDING_ID_RE, SPEC_FINDING_ID_RE):
+        if grammar is own:
+            continue
+        try:
+            if parse_review_findings(text, id_re=grammar):
+                return True
+        except ReviewFindingsBlockError:
+            continue
+    return False
 
 
 def dispatches_since(since: str | None) -> list[ChildDispatch] | None:
