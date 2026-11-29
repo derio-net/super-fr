@@ -622,3 +622,71 @@ def test_a_code_change_then_its_revert_breaks_the_walk_at_the_change(tmp_path: P
         verify_ci(repo, client)
 
     assert ("commit_checks", {"repo": REPO, "sha": tested}) not in client.calls
+
+
+# --- batch-ci-evidence-truth R1-R4: a cancelled run's check is superseded ---
+
+
+def _bookkept(tmp_path: Path, gate: dict[str, Any]) -> tuple[Path, FakeGhClient, str, str]:
+    """A tested commit whose `ci-ok` is *gate* (DERIVED from the captured green head), then
+    a bookkeeping commit on the same code tree as HEAD. Returns `(repo, client, tested, head)`."""
+    repo, client, tested = _world(tmp_path)
+    client.commit_checks_by_sha[(REPO, tested)] = _with("green-head", "ci-ok", **gate)
+    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
+    head = _commit(repo, "chore(fr): run r1 — resolve")
+    _git(repo, "push", "-q", "origin", BRANCH)
+    return repo, client, tested, head
+
+
+_CANCELLED = {"conclusion": "failure", "run_conclusion": "cancelled"}
+
+
+def test_head_still_running_holds_pending_over_a_cancelled_parent(tmp_path: Path) -> None:
+    repo, client, _tested, head = _bookkept(tmp_path, _CANCELLED)
+    shard = {**_captured("pending")[0], "status": "in_progress", "conclusion": ""}
+    shard.update(name="shard-1")
+    client.commit_checks_by_sha[(REPO, head)] = [shard]
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client)
+
+    assert head in str(exc.value) and "shard-1" in str(exc.value)
+
+
+def test_head_without_checks_waits_while_fresh_over_a_cancelled_parent(tmp_path: Path) -> None:
+    repo, client, _tested, _head = _bookkept(tmp_path, _CANCELLED)
+    at = _committed_at(repo)
+
+    with pytest.raises(CiPending):
+        verify_ci(repo, client, now=lambda: at + 60)
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, now=lambda: at + 20 * 60)
+    assert "ci-ok" in str(exc.value) and "cancelled" in str(exc.value)
+    assert "re-run" in str(exc.value)
+
+
+def test_a_gate_that_failed_in_a_failed_run_is_still_failed(tmp_path: Path) -> None:
+    repo, client, _tested, _head = _bookkept(
+        tmp_path, {"conclusion": "failure", "run_conclusion": "failure"}
+    )
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, now=lambda: _committed_at(repo) + 60)
+
+    assert "did not succeed" in str(exc.value)
+
+
+def test_a_green_gate_in_a_cancelled_run_is_accepted(tmp_path: Path) -> None:
+    repo, client, tested, _head = _bookkept(
+        tmp_path, {"conclusion": "success", "run_conclusion": "cancelled"}
+    )
+
+    assert verify_ci(repo, client).startswith(f"ci:{tested}+")
+
+
+def test_heads_own_green_gate_is_still_accepted(tmp_path: Path) -> None:
+    repo, client, tested, head = _bookkept(tmp_path, _CANCELLED)
+    client.commit_checks_by_sha[(REPO, head)] = _captured("green-head")
+
+    assert verify_ci(repo, client).startswith(f"ci:{head}+")
