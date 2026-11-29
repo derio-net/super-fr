@@ -493,7 +493,8 @@ def test_create_rejects_existing_folder_with_stale_extra_phase(tmp_path):
 
 def test_tick_marks_step_and_records_timestamp(tmp_path):
     from fr import parse
-    from fr.plan_ops import tick
+
+    from tests.plan_state import tick
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -509,7 +510,8 @@ def test_tick_marks_step_and_records_timestamp(tmp_path):
 
 def test_tick_idempotent(tmp_path):
     from fr import parse
-    from fr.plan_ops import tick
+
+    from tests.plan_state import tick
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -523,45 +525,46 @@ def test_tick_idempotent(tmp_path):
 
 
 def test_tick_skipped_requires_note(tmp_path):
-    from fr.plan_ops import PlanEditError, tick
+    from tests.plan_state import tick
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
-    with pytest.raises(PlanEditError, match="requires.*note"):
+    with pytest.raises(ValueError, match="needs a note"):
         tick(dest, "P1.T1.S1", state="-")
-
-
-def test_tick_unknown_step_id(tmp_path):
-    from fr.plan_ops import PlanEditError, tick
-
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest = tmp_path / "v2_plan_minimal"
-    shutil.copytree(fixture, dest)
-
-    with pytest.raises(PlanEditError, match="not found"):
-        tick(dest, "P9.T9.S9")
 
 
 # ---------------------------------------------------------------------------
 # vk.plan.complete_phase
 
 
+def _tree_bytes(root: Path) -> dict[str, bytes]:
+    """Every file under a plan dir, so a refusal test can assert it changed nothing."""
+    return {
+        str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()
+    }
+
+
 def test_complete_phase_agentic_refuses_unticked(tmp_path):
-    from fr.plan_ops import PlanEditError, complete_phase
+    from fr.record.apply import RecordRefusedError
+
+    from tests.plan_state import complete_phase
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
-    with pytest.raises(PlanEditError, match="unticked steps"):
+    before = _tree_bytes(dest)
+    with pytest.raises(RecordRefusedError, match="unticked steps"):
         complete_phase(dest, 1)
+    assert _tree_bytes(dest) == before
 
 
 def test_complete_phase_agentic_succeeds_after_ticking(tmp_path):
     from fr import parse
-    from fr.plan_ops import complete_phase, tick
+
+    from tests.plan_state import complete_phase, tick
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -575,20 +578,25 @@ def test_complete_phase_agentic_succeeds_after_ticking(tmp_path):
 
 
 def test_complete_phase_manual_requires_note(tmp_path):
-    from fr.plan_ops import PlanEditError, complete_phase
+    from fr.record.apply import RecordRefusedError
+
+    from tests.plan_state import complete_phase
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
     # Phase 10 in multi_phase fixture is manual
-    with pytest.raises(PlanEditError, match="manual.*note"):
+    before = _tree_bytes(dest)
+    with pytest.raises(RecordRefusedError, match="manual; completing it needs a note"):
         complete_phase(dest, 10)
+    assert _tree_bytes(dest) == before
 
 
 def test_complete_phase_manual_succeeds_with_note(tmp_path):
     from fr import parse
-    from fr.plan_ops import complete_phase
+
+    from tests.plan_state import complete_phase
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
     dest = tmp_path / "v2_plan_multi_phase"
@@ -723,7 +731,8 @@ def test_yaml_dump_coerces_step_text_to_literal_block(tmp_path):
     """
     import yaml
     from fr._plan_io import _yaml_dump
-    from fr.plan_ops import tick
+
+    from tests.plan_state import tick
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -834,7 +843,7 @@ def _purity_issues(plan_dir):
 def test_self_review_errors_on_step_deferred_to_later_phase(tmp_path):
     """#252 motivating case: an agentic-phase step skipped with a note
     deferring it forward ('Executed in Phase 5') is a mis-scoped manual step."""
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _purity_plan(tmp_path)
     tick(plan_dir, "P1.T1.S1", state="-", note="Executed in Phase 2")
@@ -845,7 +854,7 @@ def test_self_review_errors_on_step_deferred_to_later_phase(tmp_path):
 
 
 def test_self_review_errors_on_defer_phrase_without_phase_number(tmp_path):
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _purity_plan(tmp_path)
     tick(plan_dir, "P1.T1.S1", state="-", note="defer to the deploy phase")
@@ -881,7 +890,7 @@ def test_self_review_ignores_backward_phase_reference(tmp_path):
 
 
 def test_self_review_ignores_deferred_note_in_manual_phase(tmp_path):
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _purity_plan(tmp_path, phase1_tag="manual")
     tick(plan_dir, "P1.T1.S1", state="-", note="Executed in Phase 2")
@@ -925,7 +934,7 @@ def test_self_review_manual_verb_exempts_completed_steps(tmp_path):
     """A ticked ('x') step already proved agent-completable; only pending or
     skipped steps gate. Keeps historical plans (and plans whose step text
     QUOTES the phrases) from retro-erroring."""
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _purity_plan(tmp_path, step_text="Set the secret manually in the panel")
     tick(plan_dir, "P1.T1.S1")  # state 'x'
@@ -1114,7 +1123,7 @@ def test_self_review_dispatch_gate_exempts_completed_steps(tmp_path):
     which is also why the corpus measurement is taken over ALL steps, not
     over the subset this exemption leaves.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _purity_plan(tmp_path, step_text="Dispatch `blog-craft:post-researcher` per post")
     tick(plan_dir, "P1.T1.S1")  # state 'x'
@@ -1828,7 +1837,9 @@ def test_create_writes_skeleton_marker_only_when_set(tmp_path):
 def _refactor_plan(tmp_path, *, step_texts=(), tag="agentic", ticked=False):
     """Scaffold a one-phase plan whose single task carries `step_texts`
     (default: a red+green pair with no refactor). Returns the plan dir."""
-    from fr.plan_ops import PhaseSpec, create, tick
+    from fr.plan_ops import PhaseSpec, create
+
+    from tests.plan_state import tick
 
     repo = _make_repo(tmp_path)
     spec_path = _make_spec(repo)

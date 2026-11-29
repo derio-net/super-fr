@@ -123,8 +123,6 @@ def test_plan_ops_reexports_the_moved_names(name: str, home: str) -> None:
         "PhaseSpec",
         "rewrite_phase_text",
         "create",
-        "tick",
-        "complete_phase",
         "set_tracking_issue",
         "clear_tracking_issue",
     ],
