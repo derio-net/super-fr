@@ -161,40 +161,7 @@ resolves:
 - id: s-r19
   state: out-of-scope
   body: 'Out of scope: none is a run-state push; named in Out of scope.'
-acceptance:
-- row: state-pushes-untriggered
-  op: reword
-  why: spec-review renumbered the requirements
-  origin:
-  - spec:2026-11-29-run-state-ci-cost#R1
-- row: ci-deferred-drafts
-  op: reword
-  why: spec-review renumbered the requirements
-  origin:
-  - spec:2026-11-29-run-state-ci-cost#R2
-  - spec:2026-11-29-run-state-ci-cost#R3
-  - spec:2026-11-29-run-state-ci-cost#R4
-  - spec:2026-11-29-run-state-ci-cost#R5
-  - spec:2026-11-29-run-state-ci-cost#R16
-  - spec:2026-11-29-run-state-ci-cost#R17
-- row: ci-request-on-demand
-  op: reword
-  why: spec-review renumbered the requirements
-  origin:
-  - spec:2026-11-29-run-state-ci-cost#R6
-  - spec:2026-11-29-run-state-ci-cost#R7
-  - spec:2026-11-29-run-state-ci-cost#R8
-  - spec:2026-11-29-run-state-ci-cost#R9
-  - spec:2026-11-29-run-state-ci-cost#R10
-- row: ci-bookkeeping-lane
-  op: reword
-  why: spec-review renumbered the requirements
-  origin:
-  - spec:2026-11-29-run-state-ci-cost#R11
-  - spec:2026-11-29-run-state-ci-cost#R12
-  - spec:2026-11-29-run-state-ci-cost#R13
-  - spec:2026-11-29-run-state-ci-cost#R14
-  - spec:2026-11-29-run-state-ci-cost#R15
+acceptance: []
 evidence:
   review: spec-review
   reviewer: a9a31cb76fa133d9a
