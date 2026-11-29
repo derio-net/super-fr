@@ -73,7 +73,11 @@ def test_a_missing_environment_is_refused_naming_the_setup_script() -> None:
 
 @pytest.mark.parametrize(
     "policy",
-    [None, {"protected_branches": True, "custom_branch_policies": False}],
+    [
+        None,
+        {"protected_branches": True, "custom_branch_policies": False},
+        {"protected_branches": True, "custom_branch_policies": True},  # l-tests-r1
+    ],
 )
 def test_an_environment_not_limited_to_custom_branches_is_refused(policy: Any) -> None:
     env = {**GOOD_ENV, "deployment_branch_policy": policy}
@@ -81,10 +85,75 @@ def test_an_environment_not_limited_to_custom_branches_is_refused(policy: Any) -
     assert verdict is not None and "scripts/setup-release-app.sh" in verdict
 
 
-def test_an_environment_admins_can_bypass_is_refused() -> None:
-    env = {**GOOD_ENV, "can_admins_bypass": True}
+@pytest.mark.parametrize("bypass", [True, None, "absent"])
+def test_an_environment_admins_can_bypass_is_refused(bypass: Any) -> None:
+    """l-tests-r1: only an explicit `false` passes; `true`, `null` and a missing key refuse."""
+    env = {k: v for k, v in GOOD_ENV.items() if k != "can_admins_bypass"}
+    if bypass != "absent":
+        env["can_admins_bypass"] = bypass
     verdict = guard.decide(MAIN, REPO, _reader(env=(200, env)))
     assert verdict is not None and "bypass" in verdict
+
+
+# ---------------------------------------------- the real reader (lens l-tests-r2)
+
+
+def _gh(monkeypatch: pytest.MonkeyPatch, stdout: str, *, code: int = 0,
+        stderr: str = "") -> list[list[str]]:  # fmt: skip
+    """`subprocess.run` answering *stdout* for `gh api --include`; the argv recorded."""
+    import subprocess
+
+    seen: list[list[str]] = []
+
+    def run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(list(argv))
+        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr=stderr)
+
+    monkeypatch.setattr(guard.subprocess, "run", run)
+    return seen
+
+
+@pytest.mark.parametrize("nl", ["\r\n", "\n"], ids=["crlf", "lf"])
+def test_gh_read_parses_the_status_and_body_with_either_line_ending(
+    monkeypatch: pytest.MonkeyPatch, nl: str
+) -> None:
+    out = nl.join(["HTTP/2.0 200 OK", "Content-Type: application/json", "", '{"name": "release"}'])
+    seen = _gh(monkeypatch, out)
+    assert guard.gh_read(ENV_PATH) == (200, {"name": "release"})
+    assert seen == [["gh", "api", "--include", ENV_PATH]]
+
+
+def test_gh_read_a_404_with_a_json_body_reads_as_a_missing_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = 'HTTP/2.0 404 Not Found\r\nContent-Type: application/json\r\n\r\n{"message":"Not Found"}'
+    _gh(monkeypatch, out, code=1, stderr="gh: Not Found (HTTP 404)")
+    assert guard.gh_read(ENV_PATH) == (404, {"message": "Not Found"})
+    verdict = guard.decide(MAIN, REPO, guard.gh_read)
+    assert verdict is not None and "does not exist" in verdict
+
+
+def test_gh_read_a_200_with_no_body_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    _gh(monkeypatch, "HTTP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n")
+    assert guard.gh_read(ENV_PATH) == (200, None)
+    _gh(monkeypatch, "HTTP/2.0 200 OK\r\nContent-Length: 0")  # no blank line at all
+    assert guard.gh_read(ENV_PATH) == (200, None)
+    assert guard.decide(MAIN, REPO, guard.gh_read) is not None  # no body: refused
+
+
+@pytest.mark.parametrize(
+    ("stdout", "code"),
+    [("", 0), ('{"name": "release"}', 0), ("", 1), ("gh: could not connect", 4)],
+    ids=["empty", "no-status-line", "non-zero-empty", "non-zero-text"],
+)
+def test_gh_read_with_no_status_line_raises_and_the_guard_refuses(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, code: int
+) -> None:
+    _gh(monkeypatch, stdout, code=code, stderr="error connecting to api.github.com")
+    with pytest.raises(RuntimeError, match="no HTTP status"):
+        guard.gh_read(ENV_PATH)
+    verdict = guard.decide(MAIN, REPO, guard.gh_read)
+    assert verdict is not None and f"could not read {ENV_PATH}" in verdict
 
 
 @pytest.mark.parametrize(
