@@ -467,12 +467,11 @@ def _flat_finding(fid: str, scope: str, **extra: object) -> list[dict[str, objec
 
 
 def _at_the_debug_review(tmp_path: Path, root: Path) -> tuple[Path, Path, str]:
-    from tests.unit.test_run_cli import _repo, _write_shape
-    from tests.unit.test_run_evidence_separate_context import _run
-
     from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 
     from tests.unit.requirements_support import now
+    from tests.unit.test_run_cli import _repo, _write_shape
+    from tests.unit.test_run_evidence_separate_context import _run
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
