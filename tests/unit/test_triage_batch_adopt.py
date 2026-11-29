@@ -18,7 +18,9 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.isolation.types import IsolationError
+from fr.triage import batch_adopt, wave_driver_snapshot
 from fr.triage.batch import of_dispatch
+from fr.triage.batch_dispatch import NO_APPROVAL_LINE
 from fr.triage.gitseam import GitError
 from fr.triage.model import DispatchEvent, PullRequest, load_judgements
 from fr_dispatch.protocols import AdoptTarget
@@ -206,7 +208,7 @@ def checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, gh: FakeGhClient) 
 @pytest.fixture
 def rename(monkeypatch: pytest.MonkeyPatch, checkout: AdoptCheckout) -> FakeRename:
     fake = FakeRename(checkout)
-    monkeypatch.setattr(triage_batch_cmd, "rename_branch", fake)
+    monkeypatch.setattr(batch_adopt, "rename_branch", fake)  # R9: the moved body reads it here
     return fake
 
 
@@ -291,6 +293,10 @@ def test_an_unknown_batch_is_refused(world: Any) -> None:
 
 def test_a_merged_batch_is_refused(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "merged")
+    monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "merged")  # R9
+    monkeypatch.setattr(
+        batch_adopt, "derive_batch_stage", lambda b, f: "merged"
+    )  # R9, #1520 step 6
     _refused(*world, *_args("--yes"), match="is merged")
 
 
@@ -677,13 +683,13 @@ def _batch_for_message(tmp_path: Path) -> Any:
 
 def test_adopt_message_names_the_batch_id(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    text = triage_batch_cmd.adopt_message(batch, ITEM, OLD, NEW, None, None)
+    text = batch_adopt.adopt_message(batch, ITEM, OLD, NEW, None, None)
     assert batch.id in text
 
 
 def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    text = triage_batch_cmd.adopt_message(batch, ITEM, OLD, NEW, "#101 (https://x/101)", "4.22.0")
+    text = batch_adopt.adopt_message(batch, ITEM, OLD, NEW, "#101 (https://x/101)", "4.22.0")
     assert text.splitlines() == [
         f"fr triage batch adopt: this session is now tracked as batch {batch.id} ({ITEM}).",
         f"Your branch {OLD} was renamed to {NEW}; push to it from now on with "
@@ -691,7 +697,7 @@ def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
         f"never push {OLD} again.",
         "The PR is now #101 (https://x/101); the earlier one was closed as superseded.",
         "Reserved version for this batch: 4.22.0.",
-        triage_batch_cmd.NO_APPROVAL_LINE,
+        NO_APPROVAL_LINE,
         *HOLD_LINES,
     ]
     assert "driven" not in text
@@ -699,10 +705,10 @@ def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
 
 def test_the_kept_branch_line_and_no_hold_omits_the_block(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    held = triage_batch_cmd.adopt_message(batch, ITEM, NEW, NEW, None, None)
+    held = batch_adopt.adopt_message(batch, ITEM, NEW, NEW, None, None)
     assert f"Your branch is {NEW}; keep pushing to it." in held.splitlines()
     assert held.splitlines()[-3:] == HOLD_LINES
-    free = triage_batch_cmd.adopt_message(batch, ITEM, NEW, NEW, None, None, hold=False)
+    free = batch_adopt.adopt_message(batch, ITEM, NEW, NEW, None, None, hold=False)
     assert "HOLD" not in free and free == "\n".join(held.splitlines()[:-3])
 
 
@@ -771,6 +777,10 @@ def test_an_obsolete_batch_is_refused_with_its_cancel_command(
 ) -> None:
     """T3: every member closed; adopt names why and how to retire it."""
     monkeypatch.setattr(triage_batch_cmd, "derive_batch_stage", lambda b, f: "obsolete")
+    monkeypatch.setattr(wave_driver_snapshot, "derive_batch_stage", lambda b, f: "obsolete")  # R9
+    monkeypatch.setattr(
+        batch_adopt, "derive_batch_stage", lambda b, f: "obsolete"
+    )  # R9, #1520 step 6
     tmp_path = world[0]
     code, out = _adopt(tmp_path, *_args("--yes"))
     flat = " ".join(out.split())

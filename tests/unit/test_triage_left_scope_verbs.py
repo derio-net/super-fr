@@ -11,6 +11,7 @@ import pytest
 import yaml
 from fr.cli import app
 from fr.commands import triage_batch_cmd
+from fr.triage import batch_adopt, batch_dispatch
 from fr.triage.model import Facts, Truncation, load_judgements
 from typer.testing import CliRunner
 
@@ -65,6 +66,10 @@ def no_forge(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     for name in ("make_checkout", "_open_checkout", "_tracking_gate"):
         if hasattr(triage_batch_cmd, name):
             monkeypatch.setattr(triage_batch_cmd, name, no_clone)
+    # R9 (#1520 step 5): `dispatch_batch` reads its gate from its own module
+    monkeypatch.setattr(batch_dispatch, "_tracking_gate", no_clone)
+    # R9 (#1520 step 6): `adopt_batch` reads its gate from its own module
+    monkeypatch.setattr(batch_adopt, "_tracking_gate", no_clone)
     return calls
 
 

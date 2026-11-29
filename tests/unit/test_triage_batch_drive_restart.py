@@ -31,6 +31,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     sleeps_fixture,
     world_fixture,
 )
+from tests.unit.triage_driver_helpers import make_driver
 
 
 @pytest.fixture
@@ -222,7 +223,7 @@ def test_the_restart_happens_before_the_exec_restart(
 
 
 def _driver(tmp_path: Path, **kw: Any) -> Any:
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=kw.get("named"),
         checkouts={REPO.lower(): None},
         max_inflight=4, yes=True,

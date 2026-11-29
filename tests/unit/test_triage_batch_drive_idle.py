@@ -30,6 +30,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     sleeps_fixture,
     world_fixture,
 )
+from tests.unit.triage_driver_helpers import make_driver
 
 BATCH_ITEM = f"{REPO}/run/batch-b1"
 CLOSEOUT_ITEM = f"{REPO}/run/closeout-b1"
@@ -64,7 +65,7 @@ def _dispatched(world: World, tmp_path: Path, *, pr: bool = False) -> None:
 
 
 def _driver(tmp_path: Path) -> Any:
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=4, yes=True, scope_args=["--repo", REPO, "--dir", str(tmp_path)],
     )  # fmt: skip

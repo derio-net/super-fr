@@ -64,17 +64,17 @@ GATED: dict[str, str] = {
         "remote_policy(client, repo).first_block(labels, comments) before the first write",
     "fr/src/fr/commands/triage_batch_cmd.py::batch_cancel_command":
         "_tracking_gate: require_forge(labels), require_forge(comments) on the batch's clone",
-    "fr/src/fr/commands/triage_batch_cmd.py::_forge_writes":
+    "fr/src/fr/triage/batch_dispatch.py::_forge_writes":
         "callers dispatch_batch / adopt_batch run _tracking_gate (labels, comments) first",
-    "fr/src/fr/commands/triage_batch_cmd.py::adopt_batch._comment":
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._comment":
         "adopt_batch runs _tracking_gate (labels, comments) before any forge call",
     "fr/src/fr/triage/queue_comment.py::upsert":
         "queue_comment.sync(allowed=...): the driver's _queue_comments returns before any "
-        "write unless _Driver.forge_off(comments) is None",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._label_awaiting":
-        "_Driver.forge_off(labels): the checkout's policy, else the forge-read policy",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._collected_merged":
-        "_Driver.forge_off(labels) on the marker's repo",
+        "write unless WaveDriver.forge_off(comments) is None",
+    "fr/src/fr/triage/wave_driver_execute.py::ExecuteMixin._label_awaiting":
+        "WaveDriver.forge_off(labels): the checkout's policy, else the forge-read policy",
+    "fr/src/fr/triage/wave_driver_queue.py::QueueMixin._collected_merged":
+        "WaveDriver.forge_off(labels) on the marker's repo",
     "fr/src/fr/triage/driver_failures.py::file_failures.create":
         "file_failures: the target's RepoPolicy.block(issues), allows(labels) first",
     "fr/src/fr/triage/driver_failures.py::file_failures.comment":
@@ -109,7 +109,7 @@ GATED: dict[str, str] = {
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::pass_gate":
         "callers: gate_cmd._forge_policy (ledger_block labels refuses, comments decides "
-        "`comment=`); _Driver._pass_gate (_Driver.ledger_off labels, comments)",
+        "`comment=`); ExecuteMixin._pass_gate (WaveDriver.ledger_off labels, comments)",
     "fr/src/fr/gatebackfill/apply.py::_Writer._ensure":
         "gate_cmd.backfill_command: ledger_block(labels) refuses before apply_plan",
     "fr/src/fr/gatebackfill/apply.py::_Writer.pr_label":
@@ -128,13 +128,13 @@ GATED: dict[str, str] = {
         "backfill_command: apply_plan(issues=forge_allows(issues))",
     "fr/src/fr/gatebackfill/close.py::_close_owned":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     "fr/src/fr/gatebackfill/close.py::_keep_owned":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     "fr/src/fr/gatebackfill/close.py::_keep_adopted":
         "callers: close_gate_trackers <- gate_cmd.pass_command (trackers_off: forge block "
-        "issues, comments); _Driver._pass_gate (_Driver.forge_off issues, comments)",
+        "issues, comments); ExecuteMixin._pass_gate (WaveDriver.forge_off issues, comments)",
     # -- a repo fr has no checkout of: fr.settings.remote ----------------------------------
     "fr/src/fr/tracker/github.py::GithubTracker.transition":
         "_require_quiet_ok: client_policy(labels[, issues])",
@@ -147,9 +147,9 @@ GATED: dict[str, str] = {
         "a change to an existing configuration branch (spec 2026-11-19 §B): the reviewed "
         "path itself, a PR into fr-config / <branch>-config (stealth: on the tracking repo, "
         "where the forge guard admits create_pr alone); never an issue, label or comment",
-    "fr/src/fr/commands/triage_batch_cmd.py::_Driver._export":
+    "fr/src/fr/triage/wave_driver_export.py::ExportMixin._export":
         "the triage driver's state export: R12's internal pusher, refused under push: ask by R5",
-    "fr/src/fr/commands/triage_batch_cmd.py::adopt_batch._create":
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._create":
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
     "fr/src/fr/triage/batch_closeout.py::execute":
         "the batch close-out PR: the triage driver's, R5 refuses push: ask for a driven scope",

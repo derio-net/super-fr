@@ -254,7 +254,7 @@ def test_a_loose_pr_in_a_repo_with_no_clone_is_reported_and_the_pass_goes_on(
 # ----------------------------------------- loose_ledgers over a real default branch (R5)
 
 
-class _Driver:
+class _LooseDriver:
     """The driver surface `loose_ledgers` reads, over a real clone."""
 
     named = False
@@ -287,7 +287,7 @@ def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any
         REPO, 9, "feat/batch-b1", GateLedger(pr=9, labels=frozenset({"gate:tester"}))
     )
     monkeypatch.setattr(triage_drive_loose.pr_gates, "loose_prs", lambda facts, batches: [loose])
-    driver = _Driver(checkout)
+    driver = _LooseDriver(checkout)
     got = triage_drive_loose.loose_ledgers(driver, None, _Judgements(), ())  # type: ignore[arg-type]
     (only,) = got
     return only.ledger.rows, driver.reported
@@ -443,7 +443,7 @@ def test_r4_labels_off_writes_no_gate_pass_for_a_loose_pr(
 def test_a_repo_failure_is_reported_once_per_repo_and_a_pr_failure_names_its_repo() -> None:
     from fr.triage.batch_drive_types import GateLedger, LooseLedger
 
-    driver = _Driver(None)
+    driver = _LooseDriver(None)
     keys: list[str] = []
     driver._report_once = lambda key, message: keys.append(key) or True  # type: ignore[method-assign]
     reads: dict[str, Any] = {"a/one": TriageError("no fetch"), "b/two": TriageError("no fetch")}
