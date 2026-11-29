@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-29-feat-batch-release-app-hardening-2
+captures:
+- host: h-750020f4
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-29T19:03:40+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 9564a5e0-406f-4855-9eae-502977e96942
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 78
+        cache_write: 195876
+        cache_read: 6483234
+        output: 31863
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 18
+      other:
+        usd: null
+        turns: 8
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 109312
+        cache_read: 139187
+        output: 532
+      brainstorm:
+        usd: null
+        turns: 34
+        input: 74
+        cache_write: 86564
+        cache_read: 6344047
+        output: 31331
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 109312
+          cache_read: 139187
+          output: 532
+        brainstorm:
+          usd: null
+          turns: 34
+          input: 74
+          cache_write: 86564
+          cache_read: 6344047
+          output: 31331

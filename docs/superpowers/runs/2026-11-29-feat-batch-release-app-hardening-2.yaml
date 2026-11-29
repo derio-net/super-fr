@@ -3,11 +3,14 @@ run: 2026-11-29-feat-batch-release-app-hardening-2
 workflow: fr-goal@1
 branch: feat/batch-release-app-hardening-2
 started: '2026-11-29T02:18:34+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-11-29T02:18:51+00:00'
+    state: done
+    at: '2026-11-29T19:03:33+00:00'
+    answered_by: operator
+    emitted:
+      spec: docs/superpowers/specs/2026-11-29-release-app-hardening-2-design.md
   spec-review:
     state: pending
   plan:
