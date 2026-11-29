@@ -101,8 +101,9 @@ rows:
     - spec:2026-11-29-epics-architect#R24
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
+    scenario: tests/scenarios/epics.sh
   - id: epic-forge-live
     capability: Epics
     acceptance: On a real forge, publishing the first epic renders its index into the
