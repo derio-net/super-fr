@@ -217,3 +217,6 @@ row_kinds:
 run_gate: none
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-batch-ci-evidence-truth-p2 created=2026-11-29T19:22:09+00:00 -->
+### phase-split-2026-11-29-batch-ci-evidence-truth-p2 · decision · ask: #1692 (R8-R10), the review-evidence gate and the spec reviewer agent, reviewable on its own
