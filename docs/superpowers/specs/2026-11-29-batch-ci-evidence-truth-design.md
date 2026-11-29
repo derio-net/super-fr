@@ -293,3 +293,9 @@ minutes", `plugins/super-fr/skills/fr-goal/SKILL.md` §5), not `NO_CI_WAIT_SECON
 minutes, which R3 uses); the cache path and its format (Design D); the
 `s<k>` grammar, taken from the spec reviewer's existing ids; and the free-text rule's
 handling of multi-select answers (Design E).
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-29-batch-ci-evidence-truth | `derio-net/super-fr` | `2026-11-29-batch-ci-evidence-truth` | — |
