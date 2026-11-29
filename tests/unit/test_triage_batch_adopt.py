@@ -683,13 +683,13 @@ def _batch_for_message(tmp_path: Path) -> Any:
 
 def test_adopt_message_names_the_batch_id(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    text = triage_batch_cmd.adopt_message(batch, ITEM, OLD, NEW, None, None)
+    text = batch_adopt.adopt_message(batch, ITEM, OLD, NEW, None, None)
     assert batch.id in text
 
 
 def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    text = triage_batch_cmd.adopt_message(batch, ITEM, OLD, NEW, "#101 (https://x/101)", "4.22.0")
+    text = batch_adopt.adopt_message(batch, ITEM, OLD, NEW, "#101 (https://x/101)", "4.22.0")
     assert text.splitlines() == [
         f"fr triage batch adopt: this session is now tracked as batch {batch.id} ({ITEM}).",
         f"Your branch {OLD} was renamed to {NEW}; push to it from now on with "
@@ -705,10 +705,10 @@ def test_the_held_message_pins_every_line(tmp_path: Path) -> None:
 
 def test_the_kept_branch_line_and_no_hold_omits_the_block(tmp_path: Path) -> None:
     batch = _batch_for_message(tmp_path)
-    held = triage_batch_cmd.adopt_message(batch, ITEM, NEW, NEW, None, None)
+    held = batch_adopt.adopt_message(batch, ITEM, NEW, NEW, None, None)
     assert f"Your branch is {NEW}; keep pushing to it." in held.splitlines()
     assert held.splitlines()[-3:] == HOLD_LINES
-    free = triage_batch_cmd.adopt_message(batch, ITEM, NEW, NEW, None, None, hold=False)
+    free = batch_adopt.adopt_message(batch, ITEM, NEW, NEW, None, None, hold=False)
     assert "HOLD" not in free and free == "\n".join(held.splitlines()[:-3])
 
 

@@ -231,8 +231,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     and `batch_adopt.py` (`adopt_batch` and its helpers) take `ports` the same way: a helper
     that refuses or prints takes `ports` first (`ports.fail`, `ports.say`), and
     `_run_adopt_steps` tells a refusal apart with `ports.is_refusal`. None of these modules
-    imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each stays
-    under 1,000 lines: `tests/unit/test_triage_driver_layering.py` enforces both. The drive-pass
+    imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each but
+    `operator_entries.py` stays under 1,000 lines: `tests/unit/test_triage_driver_layering.py`
+    enforces both. The drive-pass
     boundary tripwire reads `wave_driver.py` and every `wave_driver_*.py` module, and the forge
     ban and git-seam tripwires glob `batch*.py`, so the moved code stays under them. The
     command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`

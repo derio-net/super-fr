@@ -43,8 +43,9 @@ BUDGETS: dict[str, int] = {
     # 3569 (#1520 step 5): dispatch_batch and the preflight it shares left for
     # triage/batch_{dispatch,preflight}.py; the module is 3549 lines, +20 headroom.
     # 2952 (#1520 step 6): adopt_batch and its helpers left for triage/batch_adopt.py; the
-    # module is 2932 lines, +20 headroom.
-    f"{SRC}commands/triage_batch_cmd.py": 2952,
+    # module is 2932 lines, +20 headroom. 2979 (#1520 review p6-r3): the dispatch and adopt
+    # delegates spell out their keywords so mypy checks every call; 2959 lines, +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 2979,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,

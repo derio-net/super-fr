@@ -152,12 +152,9 @@ from fr.triage.batch import (
     withdrawal_body,
     withdrawn_already,
 )
-from fr.triage.batch_adopt import HOLD_LINES as HOLD_LINES
 from fr.triage.batch_adopt import _adopter as _adopter
-from fr.triage.batch_adopt import _pr_time as _pr_time
 from fr.triage.batch_adopt import _untrusted as _untrusted
 from fr.triage.batch_adopt import adopt_batch as _adopt_batch
-from fr.triage.batch_adopt import adopt_message as adopt_message
 from fr.triage.batch_dispatch import (
     LIVE_STAGES,
 )
@@ -1617,11 +1614,31 @@ def batch_dispatch_command(
 
 
 def dispatch_batch(
-    target: Path, facts: Facts, judgements: Judgements, batch: Batch, **kwargs: Any
+    target: Path,
+    facts: Facts,
+    judgements: Judgements,
+    batch: Batch,
+    *,
+    to: str | None = None,
+    checkout_path: Path | None = None,
+    repair: bool = False,
+    handle: str | None = None,
+    reserved_version: str | None = None,
+    yes: bool = False,
+    group: str | None = None,
+    read_errors: bool = False,
+    driver: Driver = HOST,
+    load: Callable[[str], Any] | None = None,
+    label_seen: set[str] | None = None,
 ) -> None:
     """`fr.triage.batch_dispatch.dispatch_batch`, through this module's ports (the verb's
     body, `batch adopt`'s siblings and the tests all reach it by this name)."""
-    _dispatch_batch(target, facts, judgements, batch, ports=command_ports(), **kwargs)
+    _dispatch_batch(
+        target, facts, judgements, batch, to=to, checkout_path=checkout_path, repair=repair,
+        handle=handle, reserved_version=reserved_version, yes=yes, group=group,
+        read_errors=read_errors, driver=driver, load=load, label_seen=label_seen,
+        ports=command_ports(),
+    )  # fmt: skip
 
 
 # --------------------------------------------------------------- adopt (2026-10-06)
@@ -1636,11 +1653,21 @@ def adopt_batch(
     facts: Facts,
     judgements: Judgements,
     batch: Batch,
-    **kwargs: Any,
+    *,
+    tab: str,
+    branch: str,
+    to: str | None = None,
+    checkout_path: Path | None = None,
+    yes: bool = False,
+    driver: Driver = HOST,
+    hold: bool = True,
 ) -> None:
     """`fr.triage.batch_adopt.adopt_batch`, through this module's ports (the verb and the
     tests reach it by this name)."""
-    _adopt_batch(target, facts, judgements, batch, ports=command_ports(), **kwargs)
+    _adopt_batch(
+        target, facts, judgements, batch, tab=tab, branch=branch, to=to,
+        checkout_path=checkout_path, yes=yes, driver=driver, hold=hold, ports=command_ports(),
+    )  # fmt: skip
 
 
 def _scope_driver(

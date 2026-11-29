@@ -133,7 +133,7 @@ def _inputs() -> tuple[Batch, Judgements, Facts]:
 
 def test_every_brief_renderer_carries_the_line() -> None:
     import fr.cli  # noqa: F401 — the command modules import in the CLI's order (a cycle otherwise)
-    from fr.commands.triage_batch_cmd import adopt_message
+    from fr.triage.batch_adopt import adopt_message
 
     batch, judgements, facts = _inputs()
     briefs = {
