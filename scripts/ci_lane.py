@@ -8,13 +8,17 @@
 - `light` (R15, R16): a pull request whose diff changes nothing installable
   (`installable.is_installable`), nothing under `tests/` and nothing under `.github/`.
   The scoped tests run instead of the shards.
+- `deferred` (spec 2026-11-29-run-state-ci-cost R3): a pull request from this repository
+  that is a draft and does not carry the request label `.fr/ci.yaml` declares. The PR is
+  read live from the forge, so a re-run sees the label; a failed read never defers.
+  Only the `defer` job runs, and it cancels the run.
 - `full`: everything else, and every answer this script cannot reach for sure.
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
 
 Subcommands:
 
-    ci_lane.py classify --base <ref>                      (pull_request)
+    ci_lane.py classify --base <ref> [--pr <n> --repo <o/r>] (pull_request)
     ci_lane.py landed --sha <sha> --run <id> --repo <o/r> (push to main)
     ci_lane.py verdict                                    (ci-ok; reads LANE, NEEDS)
 
@@ -28,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -41,6 +46,7 @@ from installable import is_installable  # noqa: E402
 FULL = "full"
 LIGHT = "light"
 LANDED = "landed"
+DEFERRED = "deferred"
 
 # Paths outside the installable set that still change what the suite tests or how
 # CI runs it (R15): a light lane over them would skip the very tests they change.
@@ -101,6 +107,83 @@ def _fallback(cause: str) -> str:
     as a lane that was chosen (lens review l-errors-r1)."""
     print(f"ci_lane: {cause}; taking the full lane", file=sys.stderr)
     return FULL
+
+
+# R6. A top-level `request_label: <scalar>` line of `.fr/ci.yaml`, read without PyYAML (the
+# runner's python3 has none): double-quoted, single-quoted or plain, then an optional comment.
+_REQUEST_LABEL = re.compile(
+    r"""^request_label:[ \t]*(?:"([^"\\]*)"|'([^']*)'|([^\s#"'\[\]{}&*!|>%@`,][^#]*?))?"""
+    r"[ \t]*(?:#.*)?$"
+)
+
+
+def request_label(checkout: Path) -> str | None:
+    """The request label `.fr/ci.yaml` declares at *checkout*, or None when the file, the
+    key or a plain non-empty scalar value is missing (R6)."""
+    try:
+        text = (checkout / ".fr" / "ci.yaml").read_text("utf-8")
+    except OSError:
+        return None
+    except UnicodeDecodeError:  # one class per clause: ruff would unparenthesise a tuple
+        return None
+    for line in text.splitlines():
+        if not line.startswith("request_label:"):
+            continue
+        match = _REQUEST_LABEL.match(line)
+        if match is None:
+            return None
+        value = next((g for g in match.groups() if g is not None), "").strip()
+        return value or None
+    return None
+
+
+def deferred_lane(pr_json: object, request_label: str | None, base_repo: str) -> bool:
+    """Whether a pull request run defers (R3): *pr_json* (`GET repos/{o}/{r}/pulls/{n}`) is
+    a draft whose head repository is *base_repo* and whose labels do not hold the declared
+    *request_label*. Any other shape, a fork and an undeclared label never defer."""
+    if not isinstance(pr_json, dict) or not isinstance(request_label, str) or not request_label:
+        return False
+    if pr_json.get("draft") is not True:
+        return False
+    head = pr_json.get("head")
+    repo = head.get("repo") if isinstance(head, dict) else None
+    if not isinstance(repo, dict) or repo.get("full_name") != base_repo:
+        return False
+    labels = pr_json.get("labels")
+    if not isinstance(labels, list):
+        return False
+    names = {label.get("name") for label in labels if isinstance(label, dict)}
+    return request_label not in names
+
+
+def pr_deferred(checkout: Path, pr: str, repo: str, *, runner: Runner) -> bool:
+    """Read the PR live and decide `deferred_lane`; a checkout with no request label reads
+    nothing, and a read that fails or does not parse does not defer (a skip needs proof)."""
+    label = request_label(checkout)
+    if label is None:
+        return False
+    try:
+        proc = runner(
+            ["gh", "api", f"repos/{repo}/pulls/{pr}"], capture_output=True, text=True, check=False
+        )
+    except OSError as exc:
+        print(f"ci_lane: gh could not run: {exc}; not deferring", file=sys.stderr)
+        return False
+    if proc.returncode != 0:
+        print(
+            f"ci_lane: gh api exit {proc.returncode} reading PR {pr}; not deferring",
+            file=sys.stderr,
+        )
+        return False
+    try:
+        payload = json.loads(proc.stdout)
+    except ValueError:
+        print(f"ci_lane: PR {pr} read returned no JSON; not deferring", file=sys.stderr)
+        return False
+    except TypeError:
+        print(f"ci_lane: PR {pr} read returned no JSON; not deferring", file=sys.stderr)
+        return False
+    return deferred_lane(payload, label, repo)
 
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
@@ -238,6 +321,8 @@ def main(
     sub = parser.add_subparsers(dest="command", required=True)
     classify = sub.add_parser("classify", help="the lane of a pull request")
     classify.add_argument("--base", required=True)
+    classify.add_argument("--pr", help="the PR number, read live to decide `deferred`")
+    classify.add_argument("--repo", help="the base repository, <owner>/<repo>")
     landed = sub.add_parser("landed", help="whether a push to main already landed green")
     landed.add_argument("--sha", required=True)
     landed.add_argument("--run", required=True)
@@ -247,6 +332,13 @@ def main(
     environ: Mapping[str, Any] = os.environ if env is None else env
 
     if args.command == "classify":
+        if (
+            args.pr
+            and args.repo
+            and pr_deferred(cwd or Path.cwd(), args.pr, args.repo, runner=runner)
+        ):
+            _emit({"lane": DEFERRED}, environ)
+            return 0
         _emit({"lane": pull_request_lane(args.base, cwd=cwd, env=env)}, environ)
         return 0
     if args.command == "landed":
