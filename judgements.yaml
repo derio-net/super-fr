@@ -14910,6 +14910,14 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: claims_released
+    at: '2026-11-29T02:16:23.751386Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16573,6 +16581,12 @@ batches:
   - super-fr#1604
   - super-fr#1607
   wave: 27
+  events:
+  - kind: dispatch
+    at: '2026-11-29T02:14:49.970686Z'
+    runner: herdr
+    handle: w43:p4
+    branch: feat/batch-release-app-hardening-2
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -16703,6 +16717,13 @@ batches:
     patch_id: 2c189d8d0315fbcf0c711d183a0c390ce7269335
   - kind: post_merge
     at: '2026-11-29T02:03:44.041480Z'
+  - kind: claims_released
+    at: '2026-11-29T02:16:23.751386Z'
+    keys:
+    - super-fr#1698
+    - super-fr#1699
+    - super-fr#1700
+    - super-fr#1701
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
