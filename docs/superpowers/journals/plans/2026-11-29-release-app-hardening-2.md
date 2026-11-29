@@ -368,3 +368,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1814.
 ### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1815] · resolves l-security-r2: A first approved-fr is recorded at the live head, not the head the trusted adder labelled
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1815.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved-2 created=2026-11-29T21:21:17+00:00 state=open resolves=p2-r6 tracked_by=derio-net/super-fr#1813 -->
+### p2-r6-resolved-2 · finding [deferred → derio-net/super-fr#1813] · resolves p2-r6: Version commands share the operator's UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR
+
+the same uv cache sharing as spec-review s-r12, filed as #1813
