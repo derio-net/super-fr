@@ -1,0 +1,179 @@
+"""A merge of the base is not the branch's own work (spec
+2026-11-29-closeout-across-release R1-R3, #1711).
+
+Real git in `tmp_path`: the fork point is a question about commit topology,
+and only git answers it. Each fixture builds the shape it names and its RED
+step reproduced the bug it guards against before the fix.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from fr.isolation.landing import branch_changes_present
+from fr.isolation.runner import subprocess_runner
+
+
+def _git(repo: Path, *args: str) -> str:
+    res = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.strip()
+
+
+def _commit(repo: Path, msg: str, files: dict[str, str]) -> str:
+    """Write each `name: content` and commit; the new commit's sha."""
+    for name, content in files.items():
+        (repo / name).write_text(content)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", msg)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _merge(repo: Path, into: str, what: str, msg: str) -> str:
+    """A real merge commit of `what` into `into` (first parent `into`)."""
+    _git(repo, "checkout", "-q", into)
+    _git(repo, "merge", "-q", "--no-ff", "-m", msg, what)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _project(version: str, setting: str = "old") -> dict[str, str]:
+    """`project.txt`: a version line the base's releases rewrite, and a setting
+    the branch edits, far enough apart that a merge of both never conflicts.
+    The branch's own edit makes its merged blob one the base never held, as
+    #1711's `pyproject.toml` was, so only line containment can judge it."""
+    filler = "".join(f"filler {n}\n" for n in range(5))
+    return {"project.txt": f"version={version}\n{filler}setting={setting}\n"}
+
+
+def _init(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    files = {**_project("rc7"), "a.txt": "orig\n", "x.txt": "orig\n"}
+    return repo, _commit(repo, "S: base", files)
+
+
+@dataclass(frozen=True)
+class Topology:
+    repo: Path
+    start: str  # S: where fr cut the branch
+    tip: str  # T: the local branch tip
+    head: str  # H: the PR head that landed (a later merge of the base into T)
+
+
+def _issue_1711(tmp_path: Path) -> Topology:
+    """The spec's Design-shape topology, the #1711 shape.
+
+    base (first-parent):  S ── B1 ── B2 ─────────── L ── R (release)
+                           \\     \\      \\          /
+    branch:                 A ── M1=T ── H ────────╯
+
+    L reaches T only through its second parent, so the first-parent landing
+    walk from T ends at T and the fork falls back to `start` = S, whose diff to
+    T carries B1's `version=rc7b`: gone from the base after R.
+    """
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A: the branch's own change", {**_project("rc7", "new"), "a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B1: base moves", _project("rc7b"))
+    tip = _merge(repo, "feature", "main", "M1: merge main into feature")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B2: base moves again", _project("rc8"))
+    _git(repo, "checkout", "-q", "-b", "pr-head", tip)
+    head = _merge(repo, "pr-head", "main", "H: merge main into the PR head")
+    _merge(repo, "main", "pr-head", "L: land the PR")
+    _commit(repo, "R: release", _project("final", "new"))
+    return Topology(repo, s, tip, head)
+
+
+def test_a_merge_of_the_base_is_not_the_branchs_own_change(tmp_path: Path) -> None:
+    t = _issue_1711(tmp_path)
+    res = branch_changes_present(subprocess_runner, t.repo, t.tip, "main", start=t.start)
+    assert res.missing == []
+    assert res.changes_present
+
+
+def _verdict(repo: Path, tip: str, start: str) -> list[str]:
+    return branch_changes_present(subprocess_runner, repo, tip, "main", start=start).missing
+
+
+def test_a_merged_side_topic_reverted_on_the_base_still_reads_missing(tmp_path: Path) -> None:
+    """R2: a side topic X, merged into the branch, is the branch's own work.
+
+    X forks from S itself, so `merge-base(X, M^1)` IS the fork: only the
+    first-parent test (X is not on the base's own line) keeps it from being
+    taken for a merge of the base, whose diff would no longer hold `x.txt`."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "side")
+    _commit(repo, "X: a side topic", {"x.txt": "side\n"})
+    _git(repo, "checkout", "-q", "-b", "feature", s)
+    _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
+    tip = _merge(repo, "feature", "side", "M1: merge the side topic")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "revert the side topic", {"x.txt": "orig\n"})
+    assert _verdict(repo, tip, s) == ["x.txt"]
+
+
+def test_an_earlier_landing_reverted_still_reads_missing(tmp_path: Path) -> None:
+    """R2: a base commit B that already holds an earlier landing of the branch.
+
+    B is on the base's first-parent line, so only the merge-base test
+    (`merge-base(B, M^1)` = A, newer than the fork S) keeps it from being the
+    fork, whose diff would hold `b.txt` alone and miss the reverted `a.txt`.
+    The second landing goes through a PR head that merged the base again, as
+    in #1711, so the landing walk ends at the tip and the fork starts at S."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")  # the first landing
+    _commit(repo, "B: base moves", _project("rc7b"))
+    _merge(repo, "feature", "main", "M1: merge main into feature")
+    tip = _commit(repo, "C: more of the branch", {"b.txt": "more\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B': base moves again", {"other.txt": "other\n"})
+    _git(repo, "checkout", "-q", "-b", "pr-head", tip)
+    _merge(repo, "pr-head", "main", "H: merge main into the PR head")
+    _merge(repo, "main", "pr-head", "L2: the second landing")
+    _commit(repo, "revert the first landing", {"a.txt": "orig\n"})
+    assert _verdict(repo, tip, s) == ["a.txt"]
+
+
+def test_a_fast_forward_without_base_merges_keeps_start(tmp_path: Path) -> None:
+    """#757 unchanged: no merge on the branch, so the fork stays `start`."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    tip = _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "revert it", {"a.txt": "orig\n"})
+    assert _verdict(repo, tip, s) == ["a.txt"]
+
+
+def test_several_base_merges_move_the_fork_to_the_newest(tmp_path: Path) -> None:
+    """R1: each merge of the base moves the fork, oldest first, so the fork is
+    B2 and not B1 (whose diff to T would still carry B2's `version=rc8`)."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A: the branch's own change", {**_project("rc7", "new"), "a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B1", _project("rc7b"))
+    _merge(repo, "feature", "main", "M1: merge main")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B2", _project("rc8"))
+    tip = _merge(repo, "feature", "main", "M2: merge main again")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B3", _project("rc9"))
+    _git(repo, "checkout", "-q", "-b", "pr-head", tip)
+    _merge(repo, "pr-head", "main", "H: merge main into the PR head")
+    _merge(repo, "main", "pr-head", "L: land the PR")
+    _commit(repo, "R: release", _project("final", "new"))
+    assert _verdict(repo, tip, s) == []
