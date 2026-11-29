@@ -1444,7 +1444,11 @@ def test_the_adopt_command_prints_the_read_failure_on_stderr(
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: _RaisingForge())
     cli = CliRunner()
 
-    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SHIPPED_WORKFLOWS_DIR": str(shipped)}
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(repo),
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
     result = cli.invoke(
         app,
         [
@@ -1480,7 +1484,11 @@ def test_migrate_adoption_prints_the_read_failure_on_stderr(
 
     monkeypatch.setattr("fr.run.adopt.adopt_run", adopting)
     cli = CliRunner()
-    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SHIPPED_WORKFLOWS_DIR": str(shipped)}
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(repo),
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
 
     result = cli.invoke(app, ["migrate", "artifacts", "--yes", "--adopt"], env=env)
 
