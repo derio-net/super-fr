@@ -722,3 +722,13 @@ Fixed on this branch: _BATCH_GLOBS in tests/unit/test_forge_adapter_batch_ops.py
 ### p1-r5-resolved-2 · finding [fixed] · resolves p1-r5: _find refuses through _fail and _config_fresh prints through err_console, but the spec called both pure; R5 must give them ports
 
 Fixed on this branch: R5 was amended and both helpers now take ports — batch_preflight._find(ports, ...) refuses through ports.fail and wave_driver_reach._config_fresh(ports, ...) prints through ports.err_console.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved-2 created=2026-11-29T00:42:15+00:00 phase=1 state=open resolves=p1-r6 tracked_by=https://github.com/derio-net/super-fr/issues/1801 -->
+### p1-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1801] · resolves p1-r6: _post_merge's also-branch reads datetime.now(UTC) directly instead of the clock port (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1801.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved-2 created=2026-11-29T00:42:15+00:00 phase=1 state=open resolves=p1-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1802 -->
+### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1802] · resolves p1-r7: operator_entries' driver functions are outside the drive-pass boundary tripwire, whose ports.fail check would not match driver.ports.fail (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1802.
