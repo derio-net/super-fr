@@ -16577,6 +16577,22 @@ batches:
     at: '2026-11-28T18:33:29.507013Z'
     keys:
     - super-fr#1764
+- id: gate-blockers-shared
+  title: 'One gate-blocker check: the driver''s auto-pass, a hand-added devops label and quiet/stealth
+    walks all go through gate_blockers'
+  ids:
+  - super-fr#1794
+  - super-fr#1779
+  - super-fr#1778
+  - super-fr#1777
+  - super-fr#1780
+  - super-fr#1774
+  - super-fr#1775
+  rationale: 'Tier 2: three routes pass a tester or devops gate that the explicit route refuses (#1794
+    seen live on #1050). Same modules (batch_drive _gate_actions, ops/gate.py), so one run.'
+  wave: 28
+  after:
+  - tester-gate-walker
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
