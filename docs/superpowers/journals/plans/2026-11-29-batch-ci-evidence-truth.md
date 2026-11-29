@@ -85,3 +85,41 @@ After the p1-r3 fix the branch is live again: an unfinished commit status no lon
 ### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: triage/queue_exec.py:886's own _superseded still reads a ci-ok failure in a cancelled run as failed (phase 1)
 
 Not caused by this change: fr.triage.queue_exec keeps its own _superseded over commit_checks; the spec scopes R2 to fr.run.ci_evidence. The new run_conclusion/run_status fields make the same fix there a small follow-up.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-spec-review-tests-owe-a-return created=2026-11-29T20:21:22+00:00 phase=2 -->
+### p2-spec-review-tests-owe-a-return · discovery · an existing spec-review happy-path test now owes the reviewer's returned block (phase 2)
+
+test_run_evidence_separate_context.py's spec-review happy path dispatched a reviewer with no
+readable return, which R9 now notes as unobserved=reviewer-return; the test now appends the
+reviewer's `none` block so its exact evidence pin still holds. Other spec-review and
+fr-debugging shape tests run with no readable transcript and pass with the unobserved warning.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-historical-flat-review-moot created=2026-11-29T20:21:22+00:00 phase=2 -->
+### p2-historical-flat-review-moot · discovery · a historical flat review is refused before the returned-block check (phase 2)
+
+reviewer=historical is refused on any flat unit (refuse_unboundable_historical), so the
+"historical review is not checked" case is only reachable on a phase target; findings_witness
+still skips the check whenever the reviewer is historical.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-acceptance-row-not-moved created=2026-11-29T20:21:22+00:00 phase=2 -->
+### p2-acceptance-row-not-moved · discovery · review-block-every-reviewer is still not-implemented in the feature fragment (phase 2)
+
+Phase 2 adds the CI tests for R8-R10 (tests/unit/test_run_review_return_resolve.py,
+test_run_review_return.py, test_run_cli.py, test_spec_reviewer_agent.py), but the row's status
+and levels were not moved here (phase 1 left its rows as well); the orchestrator should set it
+to ci with those level refs before deliver.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-29T20:21:22+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+two regexes and a pure rule function added beside the phase rule; the phase text is reused unchanged, nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-29T20:21:22+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the journaled-set filter moved into its own helper (_journaled_findings) during green; nothing further to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-11-29T20:21:22+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+one conditional brief key spread from an existing helper; nothing to clean
