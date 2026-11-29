@@ -6,11 +6,19 @@ the merge itself (spec 2026-10-22-fr-ops R14, `PRE_MERGE_HOLD_GATES`): the DevOp
 stage owns that merge. The other four are recorded but never hold anything. A
 workflow step's `gate: operator` is a different thing (a step gate) and is not in
 this vocabulary.
+
+A post-merge gate exists as one or more gate instances (spec 2026-11-29-tester-gate-walker
+R1-R3): the unscoped `<gate>` and `<gate>@<env>` for each environment a spec's
+`## Verification` declares. This module owns the instance grammar (`GateInstance.parse`
+and `str`), the environment grammar (`ENV_RE`, `parse_envs`) and the one instance order
+(`instance_order`).
 """
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+import re
+from dataclasses import dataclass
+from typing import Literal, cast, get_args
 
 Gate = Literal["developer", "reviewer", "tester", "devops", "owner", "security"]
 
@@ -24,3 +32,58 @@ TAG_ALTERNATION = "|".join(get_args(PostMergeGate))
 PRE_MERGE_HOLD_GATES: frozenset[str] = frozenset({"devops"})
 """Gates that also hold the merge: the triage merge path refuses a PR carrying
 `gate:<g>` without `gate:<g>-passed` (R14). A forge-UI merge is not blocked."""
+
+ENV_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
+"""An environment name: at most 31 characters, so `gate:devops@<env>-passed` fits
+GitHub's 50-character label limit (R1)."""
+
+
+@dataclass(frozen=True)
+class GateInstance:
+    """A post-merge gate, unscoped (`env` None) or scoped to one environment (R2)."""
+
+    gate: PostMergeGate
+    env: str | None = None
+
+    @classmethod
+    def parse(cls, text: str) -> GateInstance:
+        """`tester` or `devops@prod`; ValueError naming `text` for anything else."""
+        gate, sep, env = text.partition("@")
+        if gate not in POST_MERGE_GATES or (sep and ENV_RE.fullmatch(env) is None):
+            raise ValueError(
+                f"{text!r} is not a gate instance: expected `<gate>` or `<gate>@<env>` with a "
+                f"gate of {sorted(POST_MERGE_GATES)} and an env matching `{ENV_RE.pattern}`"
+            )
+        return cls(cast(PostMergeGate, gate), env if sep else None)
+
+    def __str__(self) -> str:
+        return self.gate if self.env is None else f"{self.gate}@{self.env}"
+
+    @property
+    def base(self) -> PostMergeGate:
+        return self.gate
+
+
+def parse_envs(value: str) -> tuple[str, ...]:
+    """The comma-separated environment names of an `environments:` line, in order;
+    ValueError for an empty list, a malformed name or a repeated one (R1)."""
+    names = [part.strip() for part in value.split(",")]
+    seen: list[str] = []
+    for name in names:
+        if ENV_RE.fullmatch(name) is None:
+            raise ValueError(
+                f"{name!r} is not an environment name (`{ENV_RE.pattern}`, at most 31 characters)"
+            )
+        if name in seen:
+            raise ValueError(f"environment {name!r} is named more than once")
+        seen.append(name)
+    return tuple(seen)
+
+
+def instance_order(envs: tuple[str, ...]) -> tuple[GateInstance, ...]:
+    """The one instance order (R3): unscoped devops, unscoped tester, then per declared
+    environment in order its devops and then its tester instance."""
+    out = [GateInstance("devops"), GateInstance("tester")]
+    for env in envs:
+        out += [GateInstance("devops", env), GateInstance("tester", env)]
+    return tuple(out)
