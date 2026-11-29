@@ -136,84 +136,84 @@ acceptance:
   capability: Epics
   acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed one and treats it like every other artifact kind under each placement.'
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R1
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R2
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R3
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R4
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R1
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R2
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R3
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R4
   status: not-implemented
   verify: candidate
 - id: epic-decisions-journal
   capability: Epics
   acceptance: Every decision in an epic is backed by an operator-answered entry in the epic's journal, and a changed decision appends an entry instead of rewriting one.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R5
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R6
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R7
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R5
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R6
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R7
   status: not-implemented
   verify: candidate
 - id: epic-spec-link
   capability: Epics
   acceptance: A feature spec names the epic sub-feature it builds and cites its decisions; fr refuses a reference that does not resolve and refuses to start a sub-feature whose needs are open.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R8
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R9
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R10
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R8
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R9
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R10
   status: not-implemented
   verify: candidate
 - id: epic-issue-index
   capability: Epics
   acceptance: The epic issue shows an index fr renders from the epic file, fr reports each sub-feature's state without storing it, and fr refuses an index that has drifted.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R11
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R26
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R11
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R26
   status: not-implemented
   verify: candidate
 - id: epic-sub-issues
   capability: Epics
   acceptance: Each sub-feature's issue is created as a native sub-issue of the epic issue, and fr refuses an epic whose sub-feature issue is not one.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R14
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R14
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
   status: not-implemented
   verify: candidate
 - id: epic-close-invariant
   capability: Epics
   acceptance: fr never closes an issue that has open sub-issues, never takes an epic issue as a deliverable, and archives an epic only when every sub-feature is delivered.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R16
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R17
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R19
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R16
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R17
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R19
   status: not-implemented
   verify: candidate
 - id: epic-triage
   capability: Triage
   acceptance: Triage shows an epic as a feature group whose members come from the forge, reports epics and parents in the wrong state, and refuses a batch schedule that contradicts an epic's order.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R18
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R20
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R21
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R18
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R20
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R21
   status: not-implemented
   verify: candidate
 - id: epic-wayfinding-skill
   capability: Epics
   acceptance: On every supported harness the operator can chart an epic with fr-wayfinding and each sub-feature is handed to fr-brainstorming in dependency order; a brainstorm that is epic-sized hands off to it.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R22
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R23
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R24
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R22
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R23
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R24
   status: not-implemented
   verify: candidate
 - id: epic-forge-live
   capability: Epics
   acceptance: On a real forge, publishing the first epic renders its index into the epic issue without touching the rest of the body, and the check passes against the live sub-issue links.
   origin:
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
-  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R25
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
+  - super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R25
   status: not-implemented
   verify: live
 emitted:
