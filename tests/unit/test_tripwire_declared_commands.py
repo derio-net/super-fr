@@ -64,29 +64,71 @@ def gitseam_function_breaches(source: str) -> list[str]:
     return out
 
 
-def declared_command_breaches(source: str) -> list[str]:
-    """(d) in queue_exec.py `set_`, `relock` or `mirrors` reaches only the contained
-    runners: any other call that takes one as an argument is a breach."""
+# (d) A read of a declared command (`.set_`, `.relock`, `.mirrors`, or one named to
+# `getattr`) is allowed only in the functions that hand it to a contained runner, or test it
+# for presence: (module, enclosing function). `model.py` only defines the fields.
+_ALLOWED_READS = {
+    ("batch_merge.py", "unresolvable"),
+    ("queue_exec.py", "_apply_slot"),
+    ("queue_exec.py", "_regenerate"),
+    ("queue_exec.py", "_resolve"),
+    ("queue_exec.py", "_combine"),
+    ("queue_exec.py", "_build"),
+    ("queue_exec.py", "_run_version"),
+}
+
+
+def declared_command_breaches(source: str, name: str = "queue_exec.py") -> list[str]:
+    """(d) in every `fr.triage` module a read of `set_`, `relock` or `mirrors` outside
+    `_ALLOWED_READS` is a breach, and so is a call that takes one as an argument to anything
+    but a contained runner (`_CONTAINED`); a `getattr` with the name as a literal is a read."""
     out: list[str] = []
-    for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.Call):
-            continue
-        callee = node.func
-        name = callee.attr if isinstance(callee, ast.Attribute) else getattr(callee, "id", "")
-        args = [*node.args, *(k.value for k in node.keywords)]
-        for arg in args:
-            if isinstance(arg, ast.Attribute) and arg.attr in _DECLARED and name not in _CONTAINED:
-                out.append(f"{arg.attr} is passed to {name}")
+
+    def walk(node: ast.AST, funcs: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = funcs
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                inner = (*funcs, child.name)
+            attr = None
+            if isinstance(child, ast.Attribute) and child.attr in _DECLARED:
+                attr = child.attr
+            elif (
+                isinstance(child, ast.Call)
+                and isinstance(child.func, ast.Name)
+                and child.func.id == "getattr"
+                and len(child.args) >= 2
+                and isinstance(child.args[1], ast.Constant)
+                and child.args[1].value in _DECLARED
+            ):
+                attr = str(child.args[1].value)
+            if (
+                attr is not None
+                and name != "model.py"
+                and not any((name, f) in _ALLOWED_READS for f in inner)
+            ):
+                where = inner[-1] if inner else "<module>"
+                out.append(f"{name}:{where} reads {attr}")
+            if isinstance(child, ast.Call):
+                callee = child.func
+                called = (
+                    callee.attr if isinstance(callee, ast.Attribute) else getattr(callee, "id", "")
+                )
+                for arg in [*child.args, *(k.value for k in child.keywords)]:
+                    if (
+                        isinstance(arg, ast.Attribute)
+                        and arg.attr in _DECLARED
+                        and called not in _CONTAINED
+                    ):
+                        out.append(f"{name}: {arg.attr} is passed to {called}")
+            walk(child, inner)
+
+    walk(ast.parse(source), ())
     return out
 
 
-# The module's git/process plumbing that predates the contained runners and is pinned by
-# `tests/unit/test_forge_adapter_batch_ops.py`; a new name here needs the same argument.
-_GIT_PLUMBING = {
-    n.name
-    for n in _funcs(ast.parse((TRIAGE / "gitseam.py").read_text(encoding="utf-8")))
-    if _uses_subprocess(n) and n.name not in _ALLOWED_SUBPROCESS_FUNCS
-}
+# The seam's own git plumbing that calls `subprocess` besides the runners: pinned as a
+# literal, so a new function that does fails (b) until it is named here and argued for.
+_GIT_PLUMBING = {"git_ok"}
 
 
 @pytest.mark.parametrize("path", _modules(), ids=lambda p: str(p.relative_to(TRIAGE)))
@@ -100,8 +142,19 @@ def test_the_seams_subprocess_callers_are_the_known_runners() -> None:
     assert _ALLOWED_SUBPROCESS_FUNCS >= {"run_mirror", "run_contained"}
 
 
-def test_the_declared_commands_reach_only_the_contained_runners() -> None:
-    assert declared_command_breaches((TRIAGE / "queue_exec.py").read_text(encoding="utf-8")) == []
+@pytest.mark.parametrize("path", _modules(), ids=lambda p: str(p.relative_to(TRIAGE)))
+def test_the_declared_commands_reach_only_the_contained_runners(path: Path) -> None:
+    assert declared_command_breaches(path.read_text(encoding="utf-8"), path.name) == []
+
+
+def test_the_pinned_plumbing_is_what_gitseam_holds() -> None:
+    tree = ast.parse((TRIAGE / "gitseam.py").read_text(encoding="utf-8"))
+    held = {
+        f.name
+        for f in _funcs(tree)
+        if _uses_subprocess(f) and f.name not in _ALLOWED_SUBPROCESS_FUNCS
+    }
+    assert held == _GIT_PLUMBING
 
 
 def test_the_contained_runners_exist() -> None:
@@ -133,4 +186,15 @@ def test_rule_d_fires_when_a_declared_command_goes_elsewhere() -> None:
     assert declared_command_breaches("def f(wt, v):\n    wt.run_fr(v.relock)\n") != []
     assert declared_command_breaches("def f(wt, v):\n    shell(v.set_)\n") != []
     assert declared_command_breaches("def f(wt, r):\n    wt.other(r.mirrors)\n") != []
-    assert declared_command_breaches("def f(wt, v):\n    wt.run_contained(v.relock, 1)\n") == []
+    assert (
+        declared_command_breaches("def _run_version(wt, v):\n    wt.run_contained(v.relock, 1)\n")
+        == []
+    )
+
+
+def test_rule_d_fires_on_an_alias_a_getattr_and_another_module() -> None:
+    alias = "def f(wt, v):\n    cmd = v.relock\n    wt.run_fr(cmd)\n"
+    assert declared_command_breaches(alias) != []
+    assert declared_command_breaches('def f(v):\n    return getattr(v, "relock")\n') != []
+    assert declared_command_breaches("def f(v):\n    return v.set_\n", "other.py") != []
+    assert declared_command_breaches("def _apply_slot(v):\n    return v.set_\n") == []
