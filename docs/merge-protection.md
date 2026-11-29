@@ -7,7 +7,7 @@ covers:
   - scripts/setup-release-app.sh
   - .github/workflows/release.yml
   - packages/fr/src/fr/triage/intake.py
-reviewed: 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -56,11 +56,26 @@ When the variable is not set, it falls back to `GITHUB_TOKEN`. That is why a rep
 has not adopted the app continues to work.
 
 The `prepare` and `publish` jobs declare `environment: release` in both modes. Only the
-app-token step depends on the variable. So when a repo has a `release` environment
-that allows only `main`, these jobs run only on `main`, in `GITHUB_TOKEN` mode too. A
-`workflow_dispatch` from another branch fails at job start. When a repo has no `release`
-environment, GitHub creates one on the first run, with no branch policy. Run the setup
-script to give it the policy.
+app-token step depends on the variable. So in `GITHUB_TOKEN` mode too, these jobs run
+only on `main`, and only when the repo has a `release` environment that allows `main`
+alone. The environment is required in both modes.
+
+A job that names an environment that does not exist makes GitHub create it, with no
+branch policy. To stop that, the `guard` job runs first. It holds no secret and names
+no environment. It runs `scripts/release_guard.py`, and `prepare` needs it, so `publish`
+needs it too. The guard checks these things, in this order, and stops at the first that fails:
+
+1. The ref is `refs/heads/main`. It reads nothing for this check. A `workflow_dispatch`
+   from another branch stops here, and the message names the ref.
+2. The `release` environment exists.
+3. Its branch policy is custom branches, not protected branches.
+4. Admins cannot bypass it.
+5. It has exactly one deployment branch policy, the branch `main`.
+
+When a check fails, or the guard cannot read the environment, the job prints one line
+that starts with `refusing:` and the workflow stops before any job reaches the key.
+To fix it, run `scripts/setup-release-app.sh`. Its `env` step creates the environment and sets the policy.
+The guard reads with the workflow token, which has `actions: read` for this job.
 
 ## Security model
 
@@ -141,7 +156,7 @@ If you decline an optional cleanup, the script goes on.
     The script then does these steps:
     - It checks the app installation and its permissions.
     - It creates the `release` environment with a main-only branch policy.
-    - When no environment secret exists (or with `--rotate-key`), it asks for the `.pem` path. It proves the key belongs to the app, and that the app reaches only this repo. It stores the key as the environment secret.
+    - When no environment secret exists (or with `--rotate-key`), it asks for the `.pem` path. It proves the key belongs to the app (`GET /app`). Then it asks you to confirm, with default no, before it mints an installation token. The prompt names the installation and says the token is revoked at once. With the token, it checks that the app reaches only this repo. A declined or unanswered prompt stops the script with nothing stored. It stores the key as the environment secret.
     - When the variable is not set, it waits to set it until main's `release.yml` declares the environment.
     - It removes the app's bypass from `protect main`. When `protect main` still holds the old `ci-ok` rule, it keeps the bypass there and leaves the move to the require step (step 7).
     - It creates `protect release tags`.
@@ -201,6 +216,7 @@ Copy the pieces that the repo needs:
   driver tests each combination there. A forge `merge_group` is not used;
 - the `app-token` step and the `steps.app-token.outputs.token || github.token` expression
   from `release.yml`, and `environment: release` on the two jobs that use them;
+- the `guard` job and `scripts/release_guard.py`, so a missing environment is refused and not created;
 - the script, whose app slug, variable name, secret name and ruleset names are
   constants at the top.
 

@@ -531,7 +531,7 @@ def test_the_key_is_proved_then_stored_from_stdin_and_never_leaks(
     _no_secret_state(sandbox)
     key = sandbox / "app.pem"
     shutil.copy(key_pem, key)
-    r = run(sandbox, stdin=answers(str(key), "y", "n"))
+    r = run(sandbox, stdin=answers(str(key), "y", "y", "n"))
     assert r.returncode == 0, r.stderr
     # stored as the environment secret, the file untouched (offer declined), digest of the bytes
     assert "secret set FR_AUTOMATION_APP_KEY --env release --repo o/r" in calls(sandbox)
@@ -594,7 +594,7 @@ def test_the_key_file_is_deleted_when_the_offer_is_accepted(sandbox: Path, key_p
     _no_secret_state(sandbox)
     key = sandbox / "app.pem"
     shutil.copy(key_pem, key)
-    r = run(sandbox, stdin=answers(str(key), "y", "y"))
+    r = run(sandbox, stdin=answers(str(key), "y", "y", "y"))
     assert r.returncode == 0, r.stderr
     assert not key.exists()
 
@@ -611,7 +611,7 @@ def test_a_non_pem_file_is_refused_before_any_curl_call(sandbox: Path) -> None:
 
 def test_no_curl_argv_holds_a_credential(sandbox: Path, key_pem: Path) -> None:
     _no_secret_state(sandbox)
-    run(sandbox, stdin=answers(str(key_pem), "y", "n"))
+    run(sandbox, stdin=answers(str(key_pem), "y", "y", "n"))
     argv = (sandbox / "stub" / "curl_calls.log").read_text()
     assert "Authorization" not in argv and "eyJ" not in argv and TOKEN not in argv
     assert "-H @/dev/fd/" in argv
@@ -661,7 +661,7 @@ def test_a_wrong_repository_list_refuses_stores_nothing_and_revokes(
 
 def test_a_declined_secret_write_revokes_the_token_and_stops(sandbox: Path, key_pem: Path) -> None:
     _no_secret_state(sandbox)
-    r = run(sandbox, stdin=answers(str(key_pem), "n"))
+    r = run(sandbox, stdin=answers(str(key_pem), "y", "n"))
     assert r.returncode != 0
     assert not any(c.startswith("secret set") for c in calls(sandbox))
     assert (sandbox / "stub" / "revoked.log").exists()
@@ -679,7 +679,7 @@ def test_an_existing_environment_secret_is_ok_and_points_at_the_installation_to_
 def test_rotate_key_replaces_the_secret_and_proves_the_repo_list(
     sandbox: Path, key_pem: Path
 ) -> None:
-    r = run(sandbox, "--rotate-key", stdin=answers(str(key_pem), "y", "n"))
+    r = run(sandbox, "--rotate-key", stdin=answers(str(key_pem), "y", "y", "n"))
     assert r.returncode == 0, r.stderr
     assert "secret set FR_AUTOMATION_APP_KEY --env release --repo o/r" in calls(sandbox)
     assert (sandbox / "stub" / "revoked.log").exists()
@@ -718,7 +718,7 @@ def test_the_half_done_state_is_named_and_the_unset_is_offered(sandbox: Path) ->
 def test_accepting_the_unset_offer_deletes_the_variable(sandbox: Path, key_pem: Path) -> None:
     _j(sandbox, "secrets_env.json", [])
     (sandbox / "stub" / "release_yml.txt").write_text("jobs: {}\n")
-    r = run(sandbox, stdin=answers("y", str(key_pem), "y", "n"))
+    r = run(sandbox, stdin=answers("y", str(key_pem), "y", "y", "n"))
     assert r.returncode == 0, r.stderr
     assert "variable delete FR_AUTOMATION_APP_ID --repo o/r" in calls(sandbox)
     assert _read(sandbox, "variables.json") == []
@@ -728,7 +728,7 @@ def test_declining_the_unset_offer_keeps_the_variable_and_continues(
     sandbox: Path, key_pem: Path
 ) -> None:
     _j(sandbox, "secrets_env.json", [])
-    r = run(sandbox, stdin=answers("n", str(key_pem), "y", "n"))
+    r = run(sandbox, stdin=answers("n", str(key_pem), "y", "y", "n"))
     assert r.returncode == 0, r.stderr
     assert not any(c.startswith("variable delete") for c in calls(sandbox))
     assert "secret set FR_AUTOMATION_APP_KEY --env release --repo o/r" in calls(sandbox)
@@ -744,7 +744,7 @@ def test_the_variable_is_never_set_without_the_environment_secret(sandbox: Path)
 def test_a_declined_key_store_never_sets_the_variable(sandbox: Path, key_pem: Path) -> None:
     _j(sandbox, "secrets_env.json", [])
     _j(sandbox, "variables.json", [])
-    r = run(sandbox, stdin=answers(str(key_pem), "n"))
+    r = run(sandbox, stdin=answers(str(key_pem), "y", "n"))
     assert r.returncode != 0
     assert not any(c.startswith(("secret set", "variable set")) for c in calls(sandbox))
 
@@ -1030,6 +1030,7 @@ def test_the_end_to_end_order_and_an_idempotent_rerun(sandbox: Path, key_pem: Pa
             "y",  # PUT environment
             "y",  # POST main policy
             str(key_pem),
+            "y",  # mint the installation token
             "y",  # gh secret set
             "n",  # keep the file
             "y",  # variable set
@@ -1070,7 +1071,7 @@ def test_the_refusal_names_github_s_message_and_never_a_token(sandbox: Path, key
 def test_a_failed_revoke_is_reported(sandbox: Path, key_pem: Path) -> None:
     _no_secret_state(sandbox)
     (sandbox / "stub" / "revoke_status").write_text("500")
-    r = run(sandbox, stdin=answers(str(key_pem), "y", "n"))
+    r = run(sandbox, stdin=answers(str(key_pem), "y", "y", "n"))
     assert "revoking the installation token answered HTTP 500" in r.stderr
     assert TOKEN not in r.stdout + r.stderr
 
@@ -1248,7 +1249,7 @@ def test_a_signal_mid_run_revokes_the_token_and_removes_the_temp_dir(
         start_new_session=True,
     )
     assert p.stdin is not None
-    p.stdin.write(f"{key_pem}\n")
+    p.stdin.write(f"{key_pem}\ny\n")
     p.stdin.flush()
     log = sandbox / "stub" / "curl_calls.log"
     deadline = time.monotonic() + 30
@@ -1270,3 +1271,113 @@ def test_a_signal_mid_run_revokes_the_token_and_removes_the_temp_dir(
     assert (sandbox / "stub" / "revoked.log").exists()
     assert list((sandbox / "tmp").iterdir()) == []
     assert not any(c.startswith("secret set") for c in calls(sandbox))
+
+
+# --- confirm before minting (spec 2026-11-29-release-app-hardening-2 R10) ---
+
+
+def _asks_and_mints(sandbox: Path) -> tuple[list[str], list[str]]:
+    gets = [x for x in (sandbox / "stub" / "auth.log").read_text().splitlines()]
+    return (
+        [x for x in gets if x.startswith("GET https://api.github.com/app ")],
+        [x for x in gets if x.startswith("POST ") and "access_tokens" in x],
+    )
+
+
+def test_declining_the_mint_prompt_stops_with_nothing_minted_or_stored(
+    sandbox: Path, key_pem: Path
+) -> None:
+    _no_secret_state(sandbox)
+    for tail in (("n",), ()):  # an answer of n, and stdin closed
+        r = run(sandbox, stdin=answers(str(key_pem), *tail))
+        assert r.returncode != 0
+        assert "refusing:" in r.stderr and "nothing stored" in r.stderr
+        gets, posts = _asks_and_mints(sandbox)
+        assert len(gets) >= 1 and posts == []
+        assert not [c for c in calls(sandbox) if c.startswith("secret set")]
+        assert not (sandbox / "stub" / "revoked.log").exists()
+
+
+def test_accepting_the_mint_prompt_mints_lists_revokes_and_stores(
+    sandbox: Path, key_pem: Path
+) -> None:
+    _no_secret_state(sandbox)
+    r = run(sandbox, stdin=answers(str(key_pem), "y", "y", "n"))
+    assert r.returncode == 0, r.stderr
+    _, posts = _asks_and_mints(sandbox)
+    assert len(posts) == 1
+    assert (sandbox / "stub" / "revoked.log").read_text().strip() == "revoked"
+    assert "secret set FR_AUTOMATION_APP_KEY --env release --repo o/r" in calls(sandbox)
+
+
+def test_the_prompt_names_the_installation_and_says_the_token_is_revoked_at_once(
+    sandbox: Path, key_pem: Path
+) -> None:
+    _no_secret_state(sandbox)
+    r = run(sandbox, stdin=answers(str(key_pem), "n"))
+    assert "installation 55" in r.stdout
+    assert "revoked at once" in r.stdout
+    assert "continue? [y/N]" in r.stdout
+
+
+def test_the_prompt_comes_after_get_app_and_the_mint_signs_a_fresh_jwt(
+    sandbox: Path, key_pem: Path
+) -> None:
+    """No JWT is held while the prompt waits: GET /app, the prompt, a slow answer, then a
+    second signing for the POST alone (RS256 is deterministic, so equal means reused)."""
+    import select
+    import time
+
+    _no_secret_state(sandbox)
+    env = {
+        "PATH": f"{sandbox / 'bin'}:{os.environ['PATH']}",
+        "STUB_DIR": str(sandbox / "stub"),
+        "STUB_SHA": SHA,
+        "HOME": str(sandbox),
+        "TMPDIR": str(sandbox / "tmp"),
+    }
+    proc = subprocess.Popen(
+        ["bash", str(SCRIPT), "--repo", "o/r"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    assert proc.stdin and proc.stdout
+    try:
+        proc.stdin.write(f"{key_pem}\n")
+        proc.stdin.flush()
+        seen = ""
+        deadline = time.monotonic() + 30
+        while "continue? [y/N]" not in seen and time.monotonic() < deadline:
+            if select.select([proc.stdout], [], [], 0.2)[0]:
+                chunk = os.read(proc.stdout.fileno(), 4096).decode()
+                if not chunk:
+                    break
+                seen += chunk
+        assert "continue? [y/N]" in seen
+        gets, posts = _asks_and_mints(sandbox)
+        assert len(gets) == 1 and posts == []  # proven before the prompt, minted not yet
+        time.sleep(1.2)  # a slow answer: the second JWT's iat must differ
+        proc.stdin.write("y\ny\nn\n")
+        proc.stdin.flush()
+        proc.stdin.close()
+        proc.wait(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe:
+                pipe.close()
+    gets, posts = _asks_and_mints(sandbox)
+    assert len(posts) == 1
+    assert gets[0].split("Bearer ", 1)[1] != posts[0].split("Bearer ", 1)[1]
+
+
+def test_dry_run_still_mints_nothing(sandbox: Path) -> None:
+    _no_secret_state(sandbox)
+    r = run(sandbox, "--dry-run")
+    assert r.returncode == 0, r.stderr
+    assert not (sandbox / "stub" / "auth.log").exists()
