@@ -73,7 +73,7 @@ needs it too. The guard checks these things, in this order, and stops at the fir
 5. It has exactly one deployment branch policy, the branch `main`.
 
 When a check fails, or the guard cannot read the environment, the job prints one line
-that starts with `refusing:` and the workflow stops before any job reaches the key.
+that starts with `refusing:`. The workflow then stops before any job reaches the key.
 To fix it, run `scripts/setup-release-app.sh`. Its `env` step creates the environment and sets the policy.
 The guard reads with the workflow token, which has `actions: read` for this job.
 
