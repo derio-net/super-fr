@@ -1,0 +1,54 @@
+schema_version: 13
+run: 2026-11-29-feat-batch-ci-evidence-truth
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T3.S2, P3.T4.S1, P3.T4.S2, P3.T4.S3]
+refactor:
+  P3.T1: "one new module of three small functions written to the spec's shape; nothing to clean"
+  P3.T2: "one helper beside settle_cmd and one call after the verdict; nothing to clean"
+  P3.T3: "one optional Round field and one reader beside _question_texts, threaded through the shared round rule; nothing to clean"
+  P3.T4: "one verdict row with two small helpers, a stamp-only hop mirroring record_lens; nothing to clean"
+journal:
+  - kind: discovery
+    id: p3-round-repr-captures
+    title: two run_verdict provenance captures hold a Round repr/JSON, so the new option_labels field moved them
+    body: >-
+      tests/fixtures/run_verdict/provenance/observed_gate_rounds-read.json and
+      derive_gate_answer-observed.json print a Round; each gained `option_labels=None` /
+      `"option_labels": null`, and question_rounds_refusal-undeclared-two.json gained the third
+      trigger in the count-mismatch fix text (Design E). No other output moved.
+    phase: 3
+  - kind: discovery
+    id: p3-migrate-found-no-live-record
+    title: fr migrate artifacts --yes found nothing to restamp after the record kind moved to 13
+    body: >-
+      The run had no live step record on disk when the kind moved (phase 2's records were
+      applied and deleted), so the migration reported every artifact current and made no
+      commit; this record is written at 13 directly. The 12 -> 13 hop is covered by
+      tests/unit/test_record_reopened.py instead.
+    phase: 3
+  - kind: discovery
+    id: p3-claimed-covers-unobserved-gate
+    title: answer-reopened-scope is marked claimed on both unreadable paths
+    body: >-
+      record_round_two takes `claimed`, true when round 1 has no answer pairs or no offered
+      labels (an observed transcript fr cannot pair) and when the gate is unobserved at all;
+      the spec-journal decision body then reads `Trigger: answer-reopened-scope — claimed (fr
+      cannot read the offered options).` (R16).
+    phase: 3
+  - kind: finding
+    id: p3-opencode-spec-review-test-owes-a-return
+    title: test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer fails since phase 2's returned-block check
+    body: >-
+      tests/unit/test_run_observed_resolve_opencode.py::test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer
+      exits 2: "reviewer ses_rev returned no review-findings block" and "ses_gen1:
+      review-findings block id 'p2a-r1' is not the brief's s<k>". Phase 3 touches no review
+      code or this test (last changed in #1519); it is the OpenCode twin of phase 2's
+      discovery p2-spec-review-tests-owe-a-return: its fixture reviewer return needs a
+      `review-findings` block with s<k> ids.
+    state: open
+    review_scope: in
+    phase: 3
+resolves: []
+evidence: {}
