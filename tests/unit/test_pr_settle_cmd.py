@@ -832,6 +832,69 @@ def test_a_transient_forge_failure_leaves_the_record(
     assert _cache().read_text() == before
 
 
+def test_exactly_45_minutes_pending_still_exits_75(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r3 (a): R11's cap fires only MORE than 45 minutes after the first."""
+    _at(monkeypatch, 0)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+    _at(monkeypatch, 45)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+    _at(monkeypatch, 45 + 1 / 60)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 2
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    ["settle", "settings"],
+)
+def test_a_refused_settle_leaves_the_cache_bytes_unchanged(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, refusal: str
+) -> None:
+    """Lens l-tests-r3 (b): an exit-2 refusal neither records nor clears a pending."""
+    from fr.settings import SettingsError
+    from fr.settle.model import SettleRefused
+
+    _at(monkeypatch, 0)
+    _run(monkeypatch, Forge(checks=_PENDING))
+    before = _cache().read_bytes()
+    exc = SettleRefused("refused here") if refusal == "settle" else SettingsError("bad settings")
+
+    def refuse(*_a: Any, **_k: Any) -> Any:
+        raise exc
+
+    monkeypatch.setattr("fr.settle.read.read_verdict", refuse)
+    _at(monkeypatch, 60)
+    result = _run(monkeypatch, Forge(checks=_PENDING))
+
+    assert result.exit_code == 2, result.output
+    assert _cache().read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("checks", "named"),
+    [
+        ([{"name": "ci-ok", "bucket": "pass"}], ["conflicts unknown"]),
+        (_PENDING, ["conflicts unknown", "ci pending"]),
+    ],
+    ids=["conflicts", "both"],
+)
+def test_a_cap_on_pending_conflicts_names_them(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, checks: list[dict[str, Any]], named: list[str]
+) -> None:
+    """Lens l-tests-r3 (c): the cap names every pending concern, conflicts included."""
+    view = {**_view("c" * 40), "mergeable": "UNKNOWN", "merge_state": "UNKNOWN"}
+    _at(monkeypatch, 0)
+    assert _run(monkeypatch, Forge(checks=checks, view=view)).exit_code == 75
+    _at(monkeypatch, 46)
+    result = _run(monkeypatch, Forge(checks=checks, view=view))
+
+    assert result.exit_code == 2, result.output
+    out = " ".join(result.output.split())
+    for concern in named:
+        assert concern in out, out
+
+
 def test_fix_rules_say_the_cap_is_no_fix_round() -> None:
     from fr.settle.instructions import FIX_RULES
 
