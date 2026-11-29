@@ -1,0 +1,112 @@
+schema_version: 12
+run: 2026-11-29-feat-queue-gaps-1677
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  title: Same-pass trial conflicts on one path are ejected wait-behind and never re-enter
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s2
+  title: The trial's tip and the hand-back's onto are computed by different functions
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s3
+  title: A stable partition after _by_readiness breaks close-out last
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s4
+  title: trial_wanted needs planner state; batch_drive.py is touched
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s5
+  title: The one matcher changes plan_overlap's rule
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s6
+  title: The authority tripwire cannot tell queue-request judging from PR-author trust
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s7
+  title: QueueAuthority cannot decide without facts and a per-repo client
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s8
+  title: _eject's gap is the ref of a never-built non-batch entry
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s9
+  title: The plan read reaches modules the shape omits
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s10
+  title: The fr-wave-driver explainer is made stale
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s11
+  title: R6's eject detail drops the paths
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: finding
+  id: s12
+  title: Sequencing issue numbers and the unverifiable batch
+  body: Independent spec review (fr-spec-reviewer).
+  review_scope: in
+- kind: lens
+  lens: tests
+  title: trial and ordering paths hinge on same-pass interactions that need targeted planner tests
+- kind: lens
+  lens: errors
+  title: trial git failures, unread plans and unread files fall back and must warn once
+resolves:
+- id: s1
+  state: fixed
+  body: "R7 added: a trial conflict sharing a path with an earlier conflict this pass is not ejected and keeps its place; \xA7C step 4."
+- id: s2
+  state: fixed
+  body: "R5/R6 now trial onto the pass's stack target (aimed) and use a result only while head and target are unchanged; \xA7C steps 1 and 3."
+- id: s3
+  state: fixed
+  body: "\xA7B puts the overlap group into the sort key after c.last; R3 says the close-out is last whatever it shares; test named in Verification."
+- id: s4
+  state: fixed
+  body: "Trials are now a planner action (queue-trial) run through a port and used next pass; batch_drive.py is in the Design shape; \xA7F names the held-module lines and states the window is entries[:depth] before landing."
+- id: s5
+  state: fixed
+  body: R2 names the rule exactly (equality, same_file only with a cited side, plan_overlap's glob rule incl. **/ and * ? only); new path_match module avoids the import cycle; plan_overlap's reports stay identical.
+- id: s6
+  state: fixed
+  body: R9 scopes the port to the recorded identity and the R13 adder check; PR-author trust stays; the tripwire checks no viewer_login in the two modules and no adder-vs-allowed_authors comparison in _preapprove; is_operator is asked inside _preapprove at the same place and order (R10).
+- id: s7
+  state: fixed
+  body: requester(repo) uses the repo's client; is_operator(adder, repo, facts) takes the pass's facts; the authority holds none.
+- id: s8
+  state: fixed
+  body: "R5 restricts trials to batch entries; Out of scope says why; the wrong _eject line is gone from \xA7C and the shape."
+- id: s9
+  state: fixed
+  body: "\xA7A gives the plans map keyed by batch id through every surface, names the CLI-verb and dispatch read paths, and batch_dispatch.py and triage_batch_cmd.py are in the shape."
+- id: s10
+  state: fixed
+  body: "\xA7G and the shape name docs/explainers/fr-wave-driver.md and the fr-triage.md stamp."
+- id: s11
+  state: fixed
+  body: 'R6 now: the detail names the paths and adds the trial note.'
+- id: s12
+  state: fixed
+  body: "\xA7E names #1520 under #1318 and says the plan confirms queue-followups-2 against the live state."
+acceptance: []
+evidence:
+  review: spec-review-1
+  reviewer: fr-spec-reviewer
