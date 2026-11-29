@@ -463,10 +463,39 @@ def _reaches(jobs: dict[str, dict[str, Any]], name: str, target: str) -> bool:
     return False
 
 
+# The contexts a guard expression may read. `secrets` (and `vars`, where the app id lives) is
+# not one, so a secret reaches the guard by no spelling: `secrets.X`, `secrets['X']`,
+# `toJSON(secrets)` or a `secrets: inherit` key (p3-r1).
+_GUARD_CONTEXTS = frozenset({"github", "inputs", "env", "steps", "runner", "job", "needs"})
+_EXPR = re.compile(r"\$\{\{(.*?)\}\}", re.S)
+_IDENT = re.compile(r"(?<![.\w-])([A-Za-z_][\w-]*)(?![\w-])(?!\s*\()")
+
+
+def _strings(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        return [s for k, v in node.items() for s in (*_strings(k), *_strings(v))]
+    if isinstance(node, list):
+        return [s for v in node for s in _strings(v)]
+    return [node] if isinstance(node, str) else []
+
+
+def _contexts_read(job: dict[str, Any]) -> set[str]:
+    exprs = [e for s in _strings(job) for e in _EXPR.findall(s)]
+    if isinstance(job.get("if"), str) and "${{" not in job["if"]:
+        exprs.append(job["if"])  # a bare `if:` is an expression
+    names: set[str] = set()
+    for expr in exprs:
+        bare = re.sub(r"'(?:[^']|'')*'", "''", expr)  # drop string literals
+        names |= set(_IDENT.findall(bare)) - {"true", "false", "null"}
+    return names
+
+
 def _guard_is_secretless_and_environmentless(jobs: dict[str, dict[str, Any]]) -> None:
     guard = jobs["guard"]
     assert "environment" not in guard
-    assert "secrets." not in yaml.safe_dump(guard)
+    assert "secrets" not in _strings(guard), "a `secrets:` key (inherit) passes secrets in"
+    assert _contexts_read(guard) <= _GUARD_CONTEXTS, _contexts_read(guard) - _GUARD_CONTEXTS
+    assert "FR_AUTOMATION_APP_KEY" not in yaml.safe_dump(guard)
     assert guard["permissions"] == {"contents": "read", "actions": "read"}
     assert guard["timeout-minutes"] == 5
     assert guard["if"] == jobs["prepare"]["if"]
@@ -481,6 +510,23 @@ def _every_environment_job_depends_on_guard(jobs: dict[str, dict[str, Any]]) -> 
 
 def test_the_guard_job_holds_no_secret_and_no_environment() -> None:
     _guard_is_secretless_and_environmentless(_jobs())
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        {"env": {"K": "${{ secrets.FR_AUTOMATION_APP_KEY }}"}},
+        {"env": {"K": "${{ secrets['ANY'] }}"}},
+        {"env": {"K": "${{ toJSON(secrets) }}"}},
+        {"env": {"K": "${{ vars.FR_AUTOMATION_APP_ID }}"}},
+        {"secrets": "inherit"},
+    ],
+)
+def test_a_secret_reaching_the_guard_by_any_spelling_fails_the_check(leak: dict[str, Any]) -> None:
+    jobs = _jobs()
+    jobs["guard"] = {**jobs["guard"], **leak}
+    with pytest.raises(AssertionError):
+        _guard_is_secretless_and_environmentless(jobs)
 
 
 def test_the_guard_checkout_persists_no_credential_and_runs_the_script() -> None:
