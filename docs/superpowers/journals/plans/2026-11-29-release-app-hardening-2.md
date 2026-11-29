@@ -112,3 +112,28 @@ b607281ce: queue_label_untrusted judges a label already on the PR; an untrusted 
 ### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: The facts-only board (lanes.py, views.fact_approvals) shows an unrecorded First as approved (phase 1)
 
 display-only and older than this change: the facts-only board reads no forge by design; filed as a follow-up at deliver
+
+<!-- fr:journal kind=discovery scope=plan id=p2-version-tests-live-in-integration created=2026-11-29T20:43:14+00:00 phase=2 -->
+### p2-version-tests-live-in-integration · discovery · The real-git version fixture is tests/integration/queue_git.py, not test_queue_exec.py (phase 2)
+
+The plan names tests/unit/test_queue_exec.py's real-git fixture; the fixture with a version: block (World, setv.py, relock) is in tests/integration/queue_git.py and its build tests in tests/integration/test_queue_build.py, so the T2 tests live there.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-seam-runners-names created=2026-11-29T20:43:14+00:00 phase=2 -->
+### p2-seam-runners-names · discovery · The seam tripwire's runner list keeps run_declared (retired) and adds _run_isolated, not run_contained (phase 2)
+
+Worktree.run_contained is the declared method every batch module legitimately calls, and the tripwire flags any attribute named in _SEAM_RUNNERS, so run_contained cannot be listed. Importing the module-level run_contained or run_mirror is still refused by the allow-list of importable names.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-relock-build-output-now-hands-back created=2026-11-29T20:43:14+00:00 phase=2 -->
+### p2-relock-build-output-now-hands-back · discovery · A relock that leaves untracked build output now hands the entry back (phase 2)
+
+r3-f7 only staged version files and ignored other output; under R5 any change outside version.files and lockfiles is refused, so test_the_version_update_commits_no_untracked_build_output became test_a_relock_that_writes_a_path_outside_the_version_files_hands_the_entry_back. Ignored paths (.venv, __pycache__) are still not changes.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-29T20:43:14+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+run_mirror and run_contained share one private helper (_run_isolated) from the start; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-11-29T20:43:14+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the tripwire and docstring are new, small and already minimal; nothing to clean
