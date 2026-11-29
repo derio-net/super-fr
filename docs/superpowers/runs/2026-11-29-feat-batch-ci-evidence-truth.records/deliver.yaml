@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-11-29-feat-batch-ci-evidence-truth
+step: deliver
+outcome: done
+acceptance: []
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/1811
+evidence:
+  tests: ci
+  walk: none
