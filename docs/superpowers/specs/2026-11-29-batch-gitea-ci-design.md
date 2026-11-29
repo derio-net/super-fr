@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Gitea CI scaffold blockers
 

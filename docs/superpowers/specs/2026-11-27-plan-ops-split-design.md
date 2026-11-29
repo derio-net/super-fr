@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Split plan_ops.py: self-review, the spec table, the refactor-gate read and rework
 

@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # fr tester gate: an interactive, idempotent walker for the tester gate, with environment-scoped gates
 
