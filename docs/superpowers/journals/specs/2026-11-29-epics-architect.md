@@ -91,3 +91,208 @@ Asked the standing verification question. Answer: candidate, plus one post-merge
 ### q6-decisions · decision · A decision is a journal entry first; the file follows
 
 Asked how D<n> change after writing. Answer: each decision is an operator-answered journal entry, the file row names it, a change appends a superseding entry and edits the row in the same commit.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R16's mechanism was false: closing_ref has one caller; two writers spell Closes themselves
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · R18 named facts schema 9; facts are at 22
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · R20 was silent on Feature.epic in a file stamped below 15
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · R25 edited an archived spec
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R25's imported decisions would claim operator answers
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · supersede and withdraw had no carrier in the journal grammar
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · R5's reason was wrong and the Design shape missed the scope's other homes
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · R9's cross-file checks did not fit a one-file validator; the previous-release test was unspecified
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · An epic is edited by many branches, which quiet and stealth feature roots cannot hold
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · The drift check had no stated reference and an unmerged publish is not undone
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · R21 had undefined cases and trusted any issue body
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · R16 guarded closing lines only while fr also closes issues directly
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · Epics without issues left R10, R11 and R19 undefined
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · The skill no longer filed the triage feature the brief asked for
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · R26 had no Test Plan line; create and render had no behaviour; smaller mismatches
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s16 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s16 · finding [open] (reviewer: in scope) · Too large for one plan; R21 went past the brief
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=finding scope=spec id=s17 created=2026-11-29T01:24:51+00:00 state=open review_scope=in -->
+### s17 · finding [open] (reviewer: in scope) · R18 did not bound the cost of reading sub-issues
+
+Raised by the independent spec reviewer; see the review entry.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-29T01:24:51+00:00 -->
+### spec-review · review · independent spec review: 17 findings, all in scope, all fixed in the spec
+
+Checked the spec against the recorded decisions, the code it names, the repo rules and itself. Verified the Background's code references. Not verified: the forge's sub-issue routes (no network read).
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R16's mechanism was false: closing_ref has one caller; two writers spell Closes themselves
+
+R16, Background and Design E rewritten: each writer gets the parent fact where it already gets its facts; closing_ref unchanged; the close-out trust rule follows.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: R18 named facts schema 9; facts are at 22
+
+R18, the Design shape and the Test Plan say 23, and R18 states how a file below 23 reads.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: R20 was silent on Feature.epic in a file stamped below 15
+
+R20 refuses it naming schema 15, names the key's form, and says what an uncollected epic renders.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: R25 edited an archived spec
+
+R25 and R9 leave the archived S1 spec alone; status scans live and archived specs.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R25's imported decisions would claim operator answers
+
+R5 and R6 add the `imported=` token; R25 uses it.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: supersede and withdraw had no carrier in the journal grammar
+
+R5 adds `supersedes=`; R6 and R7 use it; Design B names `decided_by`.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: R5's reason was wrong and the Design shape missed the scope's other homes
+
+Design B states the real reason (closed JournalScope); the shape adds journal_cmd.py and artifacts/__init__.py and says ops/trust.py is unchanged.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: R9's cross-file checks did not fit a one-file validator; the previous-release test was unspecified
+
+Cross-file checks moved to `fr epic check` (R3, R9); the test pins the three readers.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: An epic is edited by many branches, which quiet and stealth feature roots cannot hold
+
+R1 limits the feature to the repo placement; the verbs refuse elsewhere; out of scope lists it.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: The drift check had no stated reference and an unmerged publish is not undone
+
+R13 accepts the checkout's or the default ref's render; R12 states there is no undo; R22 republishes after a review edit.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: R21 had undefined cases and trusted any issue body
+
+R21 is now a board warning; R18 takes an index only from an author the intake gate trusts.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: R16 guarded closing lines only while fr also closes issues directly
+
+R16 adds a refusal in the GitHub clients' edit_issue_state.
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: Epics without issues left R10, R11 and R19 undefined
+
+R10 defines delivered without an issue; R19 uses it; R11 prints four facts instead of one ladder state.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: The skill no longer filed the triage feature the brief asked for
+
+R22 ends by adding or printing the Feature entry.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: R26 had no Test Plan line; create and render had no behaviour; smaller mismatches
+
+R26 defines both verbs and check's slug; Test Plan lines added for R26 and R25; link_parent dropped from the shape.
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s16 -->
+### s16-resolved · finding [fixed] · resolves s16: Too large for one plan; R21 went past the brief
+
+Design H names four plans in order; R21 reduced to a warning.
+
+<!-- fr:journal kind=finding scope=spec id=s17-resolved created=2026-11-29T01:24:51+00:00 state=fixed resolves=s17 -->
+### s17-resolved · finding [fixed] · resolves s17: R18 did not bound the cost of reading sub-issues
+
+R18 requires reading children only for issues the list read marks as parents.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-29T01:25:04+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  epic-artifact-kind: developer
+  epic-close-invariant: developer
+  epic-decisions-journal: developer
+  epic-forge-live: tester
+  epic-issue-index: developer
+  epic-spec-link: developer
+  epic-sub-issues: developer
+  epic-triage: developer
+  epic-wayfinding-skill: developer
+row_kinds:
+  epic-artifact-kind: candidate
+  epic-close-invariant: candidate
+  epic-decisions-journal: candidate
+  epic-forge-live: live
+  epic-issue-index: candidate
+  epic-spec-link: candidate
+  epic-sub-issues: candidate
+  epic-triage: candidate
+  epic-wayfinding-skill: candidate
+run_gate: developer
+run_kind: candidate
+```

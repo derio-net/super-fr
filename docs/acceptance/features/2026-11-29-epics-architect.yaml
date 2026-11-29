@@ -124,3 +124,17 @@ rows:
     status: not-implemented
     notes: ''
     verify: candidate
+amendments:
+  - row: epic-triage
+    op: reword
+    base: 0
+    acceptance: Triage shows an epic as a feature group whose members come from the
+      forge, reports epics and parents in the wrong state, and warns when a batch is
+      scheduled ahead of an epic's order.
+    why: 'review s11, s16: the batch refusal became a board warning'
+  - row: epic-artifact-kind
+    op: reword
+    base: 0
+    acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed
+      one and treats it like every other artifact kind.'
+    why: 'review s9: the feature serves the repo placement only'
