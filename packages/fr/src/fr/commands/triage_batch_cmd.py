@@ -158,7 +158,6 @@ from fr.triage.batch_adopt import adopt_batch as _adopt_batch
 from fr.triage.batch_dispatch import (
     LIVE_STAGES,
 )
-from fr.triage.batch_dispatch import _forge_writes as _forge_writes_of
 from fr.triage.batch_dispatch import _reservation as _reservation_of
 from fr.triage.batch_dispatch import dispatch_batch as _dispatch_batch
 from fr.triage.batch_drive import (
@@ -176,7 +175,6 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.batch_preflight import _with_event as _with_event
 from fr.triage.checkouts import checkout_map
 from fr.triage.claim_sync import (
     ClaimEnv,
@@ -1234,11 +1232,6 @@ def _fresh_config(
 ) -> str:
     """`fr.triage.wave_driver_reach._fresh_config`, through this module's ports."""
     return _fresh_config_of(command_ports(), checkout, facts, owner_repo, hold_unknown=hold_unknown)
-
-
-def _forge_writes(client: GhClient, owner_repo: str, batch: Batch, item_id: str) -> list[str]:
-    """`fr.triage.batch_dispatch._forge_writes`, through this module's ports."""
-    return _forge_writes_of(command_ports(), client, owner_repo, batch, item_id)
 
 
 def _probe(owner_repo: str, batch: Batch, launch: Launch) -> Any:
