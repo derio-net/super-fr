@@ -20512,6 +20512,13 @@ queues:
     entries:
     - batch: arch-triage-ports
     - batch: gitea-ci
+  - kind: approval
+    at: '2026-11-29T22:07:01.130381Z'
+    entry:
+      pr: 1804
+      kind: operator
+    head: 93c9800b868331cff32effbd42b4e5471147d3c0
+    patch_id: 48dcbb967783d826d5f7b3e206e15e1b898e0b1f
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
@@ -20649,5 +20656,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1804
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-11-29T22:07:05.866295Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1810
   by: YiannisDermitzakis
   preapproved: true
