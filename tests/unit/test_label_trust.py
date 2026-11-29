@@ -163,3 +163,30 @@ def test_a_newest_unlabeled_event_is_unread() -> None:
     got = label_trusted(TrustReader(client, REPO), 7, LABEL)
     assert isinstance(got, Unread) and "removed it" in got.why
     assert client.perm_reads == []
+
+
+def test_the_newest_event_wins_wherever_it_sits_in_the_list() -> None:
+    """Lens l-tests-r4: newest by `created_at`, not by position."""
+    events = [
+        _ev("labeled", LABEL, "bob", "2026-11-29T03:00:00Z"),
+        _ev("labeled", LABEL, "alice", "2026-11-29T01:00:00Z"),
+        _ev("unlabeled", LABEL, "alice", "2026-11-29T02:00:00Z"),
+    ]
+    assert label_adder(events, LABEL) == "bob"
+    # and an older add listed after a newer removal does not count
+    removed = [
+        _ev("unlabeled", LABEL, "alice", "2026-11-29T05:00:00Z"),
+        _ev("labeled", LABEL, "bob", "2026-11-29T04:00:00Z"),
+    ]
+    assert label_adder(removed, LABEL) is None
+
+
+def test_on_equal_timestamps_the_later_list_entry_wins() -> None:
+    """Lens l-tests-r4: the documented tie rule, list order."""
+    at = "2026-11-29T01:00:00Z"
+    assert label_adder([_ev("labeled", LABEL, "a", at), _ev("labeled", LABEL, "b", at)],
+                       LABEL) == "b"  # fmt: skip
+    assert label_adder([_ev("labeled", LABEL, "a", at), _ev("unlabeled", LABEL, "a", at)],
+                       LABEL) is None  # fmt: skip
+    assert label_adder([_ev("unlabeled", LABEL, "a", at), _ev("labeled", LABEL, "b", at)],
+                       LABEL) == "b"  # fmt: skip
