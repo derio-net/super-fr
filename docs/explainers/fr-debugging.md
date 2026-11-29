@@ -168,9 +168,11 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    agent fixes the PR. A conflict is fixed by merging `origin/<base>` into the branch,
    never by rebase or force-push. A red check is fixed by an ordinary commit. The agent
    pushes with `fr push` and runs the command again. After three fix rounds it stops and
-   reports. If CI stays pending on one commit for more than 45 minutes, the command exits
-   2, and the agent stops and reports the PR as blocked on what it names. To relax a concern for this fix, add a debug-journal decision named
-   `settle-conflicts` or `settle-ci`, with the mode as its title and the reason as its body.
+   reports. The PR can stay pending on one commit: CI has not finished, or GitHub has
+   not said whether it merges cleanly. After 45 minutes of that, counted from the first
+   time the command reported it pending, the command exits 2, and the agent stops and
+   reports the PR as blocked on what it names. To relax a concern for this fix, add a
+   debug-journal decision named `settle-conflicts` or `settle-ci`, with the mode as its title and the reason as its body.
    Then push it with `fr push`, because a journal entry is a local commit.
    Keep one debug journal on the branch: with two, the command cannot tell which one holds
    the override, so it warns and the repo setting applies.

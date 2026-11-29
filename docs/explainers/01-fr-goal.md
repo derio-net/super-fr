@@ -1196,8 +1196,9 @@ and runs the command again. After three fix rounds it stops and reports to you. 
 the `deliver` resolve has pushed, the agent runs the same loop once more and reports
 what it said. A fix at that point is a commit after `deliver`. If the command exits 2, it
 names what to fix, such as a missing pull request. That fix does not count as a round.
-If CI stays pending on the same commit for more than 45 minutes, the command exits 2
-instead. The agent then stops and reports the pull request as blocked on what the
+The pull request can stay pending on the same commit: CI has not finished, or GitHub
+has not yet said whether it merges cleanly. After 45 minutes of that, counted from the
+first time the command reported it pending, the command exits 2 instead. The agent then stops and reports the pull request as blocked on what the
 command names. That is not a fix round either.
 If the run's pull request has merged already and no other is open, there is nothing to
 settle, and the command exits 0 and says so. A closed one is refused: reopen it, or open
