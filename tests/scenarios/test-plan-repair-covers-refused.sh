@@ -13,7 +13,7 @@ mkdir -p "$specs"
 
 # mkspec <name> <heading> <sibling>: one spec, two steps under the heading, a sibling after it.
 mkspec() {
-  printf '# Widget\n\n## Requirements\n\nR1.\n\n%s\n\n1. Run it.\n2. Watch it.\n\n%s\n\n- not a step\n\n## Plans\n' \
+  printf -- '---\nfr_schema: 2\n---\n# Widget\n\n## Requirements\n\nR1.\n\n%s\n\n1. Run it.\n2. Watch it.\n\n%s\n\n- not a step\n\n## Plans\n' \
     "$2" "$3" > "$specs/2026-11-08-$1-design.md"
 }
 mkspec h1 '# 6. Test Plan' '## Notes'
