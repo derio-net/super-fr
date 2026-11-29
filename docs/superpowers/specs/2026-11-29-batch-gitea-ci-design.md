@@ -1,3 +1,6 @@
+---
+fr_schema: 2
+---
 # Gitea CI scaffold blockers
 
 Issues: derio-net/super-fr#1690, derio-net/super-fr#1590 (triage batch `gitea-ci`).
@@ -46,37 +49,18 @@ Two defects stop the scaffolded acceptance CI on a Gitea repo.
 
 ## Requirements
 
-R1. The Gitea template's `matrix` job has no report build step and no artifact upload
-    step. Its header comment no longer says that the report is uploaded. The GitHub and
-    GitLab templates do not change.
-R2. `ACTION_PINS` has no `actions/upload-artifact` entry for `gitea-actions`. Every
-    action that the Gitea template still uses stays pinned by commit.
-R3. In CI (the one `in_ci()` answer), `fr.git.remote_default_ref` has a third source,
-    the CI's named default branch. It comes after `<remote>/HEAD` and before the
-    well-known names. Two pairs are read, in this order: `CI_DEFAULT_BRANCH` for the
-    checkout at `CI_PROJECT_DIR`; then the string `repository.default_branch` in the JSON
-    file that `GITHUB_EVENT_PATH` names, for the checkout at `GITHUB_WORKSPACE`. A pair
-    whose name is empty or absent is skipped.
-R4. fr uses a pair's name only for the repository the CI checked out: the toplevel of the
-    root it is asked about must equal the pair's directory (both resolved). It uses the
-    name only when `refs/remotes/<remote>/<name>` exists. Otherwise the resolver goes on
-    to the well-known names, as before.
-R5. A missing, unreadable or malformed event file, a missing, empty or non-string value,
-    an unset or different checkout directory, or a name that is not a plain branch name
-    gives no name. A plain branch name passes `git check-ref-format --branch` with exit 0,
-    prints back exactly the input (so `@{-1}` is refused, not expanded), and does not
-    start with `-`. None of these raises or refuses.
-R6. Outside CI, fr does not read the CI's name, and the resolver's answers do not change.
-R7. A cached answer (`fr.git_cache`) that came from the CI's name is invalidated when
-    that remote-tracking ref changes, the same as an answer from the other sources.
-R8. The acceptance check's message about a missing default ref (`amend.py:328-333`) also
-    names the CI's default branch as a source it tried.
-R9. The "is this CI?" answer (`CI_ENV_VARS` and `in_ci`) moves to a leaf module that
-    imports no other fr module. `fr.artifacts.trigger` re-exports both names, so there
-    stays one definition, and `fr.git` gains no dependency on the CLI-entry gate.
-R10. `fr acceptance init --refresh-ci` also recognises a GitHub or Gitea
-    `acceptance-report` file by an `fr acceptance check` step, so a Gitea file scaffolded
-    without the debt job is rewritten, not reported `foreign`.
+| ID | Requirement |
+|----|-------------|
+| R1 | The Gitea template's `matrix` job has no report build step and no artifact upload step. Its header comment no longer says that the report is uploaded. The GitHub and GitLab templates do not change. |
+| R2 | `ACTION_PINS` has no `actions/upload-artifact` entry for `gitea-actions`. Every action that the Gitea template still uses stays pinned by commit. |
+| R3 | In CI (the one `in_ci()` answer), `fr.git.remote_default_ref` has a third source, the CI's named default branch. It comes after `<remote>/HEAD` and before the well-known names. Two pairs are read, in this order: `CI_DEFAULT_BRANCH` for the checkout at `CI_PROJECT_DIR`; then the string `repository.default_branch` in the JSON file that `GITHUB_EVENT_PATH` names, for the checkout at `GITHUB_WORKSPACE`. A pair whose name is empty or absent is skipped. |
+| R4 | fr uses a pair's name only for the repository the CI checked out: the toplevel of the root it is asked about must equal the pair's directory (both resolved). It uses the name only when `refs/remotes/<remote>/<name>` exists. Otherwise the resolver goes on to the well-known names, as before. |
+| R5 | A missing, unreadable or malformed event file, a missing, empty or non-string value, an unset or different checkout directory, or a name that is not a plain branch name gives no name. A plain branch name passes `git check-ref-format --branch` with exit 0, prints back exactly the input (so `@{-1}` is refused, not expanded), and does not start with `-`. None of these raises or refuses. |
+| R6 | Outside CI, fr does not read the CI's name, and the resolver's answers do not change. |
+| R7 | A cached answer (`fr.git_cache`) that came from the CI's name is invalidated when that remote-tracking ref changes, the same as an answer from the other sources. |
+| R8 | The acceptance check's message about a missing default ref (`amend.py:328-333`) also names the CI's default branch as a source it tried. |
+| R9 | The "is this CI?" answer (`CI_ENV_VARS` and `in_ci`) moves to a leaf module that imports no other fr module. `fr.artifacts.trigger` re-exports both names, so there stays one definition, and `fr.git` gains no dependency on the CLI-entry gate. |
+| R10 | `fr acceptance init --refresh-ci` also recognises a GitHub or Gitea `acceptance-report` file by an `fr acceptance check` step, so a Gitea file scaffolded without the debt job is rewritten, not reported `foreign`. |
 
 ## Design
 
