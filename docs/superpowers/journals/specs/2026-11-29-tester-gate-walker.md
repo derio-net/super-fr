@@ -282,3 +282,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p3 created=2026-11-29T18:54:37+00:00 -->
 ### phase-split-2026-11-29-tester-gate-walker-p3 · decision · ask: the DevOps stage per instance, its hand-off and the shared evidence branch (R7, R8, R8a)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p4 created=2026-11-29T18:54:39+00:00 -->
+### phase-split-2026-11-29-tester-gate-walker-p4 · decision · ask: the fr tester gate walker itself (R9-R17, R22)
