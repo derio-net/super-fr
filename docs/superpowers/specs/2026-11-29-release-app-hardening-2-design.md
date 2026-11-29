@@ -285,3 +285,9 @@ close-out until it is walked.
 2. post-merge — operator-driven: open the first `release.yml` run on `main` after this merges
    (the merge's own push starts one): its `guard` job is green, so the environment read
    works with the workflow token, and `prepare` ran (row `release-guard-live`).
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-29-release-app-hardening-2 | `derio-net/super-fr` | `2026-11-29-release-app-hardening-2` | — |
