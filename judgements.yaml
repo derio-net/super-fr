@@ -16128,6 +16128,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T21:56:06.266183Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-29T21:56:09.789041Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -17975,6 +17990,13 @@ batches:
     - tests/unit/test_tripwire_module_budget.py
     delivered: session
     handle: derio-net/super-fr/run/batch-release-app-hardening-2
+  - kind: red_handback
+    at: '2026-11-29T21:56:02.472153Z'
+    pr: 1810
+    head: 9788e136cc3ba9f65a5bc5a823db9bc21f517133
+    checks:
+    - 3 failing check(s)
+    delivered: none
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
