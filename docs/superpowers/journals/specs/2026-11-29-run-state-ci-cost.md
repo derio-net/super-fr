@@ -50,3 +50,29 @@ Scope: write the spec only. Do not plan or implement.
 - Deliver the spec as a draft PR and report its number.
 - Put your question round to the operator with your question tool.
 - Redact third-party identities.
+
+<!-- fr:journal kind=decision scope=spec id=approach created=2026-11-29T16:14:30+00:00 decided_by=operator -->
+### approach · decision · Defer draft PR CI until deliver (request label ci:run), plus a bookkeeping lane after
+
+The operator asked whether GitHub Actions can start CI only on demand while still
+requiring green CI before merge. Answered: yes, provided a deferred run leaves the
+required check cancelled or missing, never skipped (ci-economy R2). The operator then chose
+"Deferred drafts + lane" over: bookkeeping lane only; a state ref beside the PR branch;
+run state off the product branch under repo; per-step push off under repo.
+Consequence: run state stays on the PR branch; no reader of the cursor moves.
+
+<!-- fr:journal kind=decision scope=spec id=state-ref-namespace created=2026-11-29T16:14:30+00:00 decided_by=operator -->
+### state-ref-namespace · decision · No state ref: the namespace question is moot
+
+The operator answered "Not applicable" once deferral was chosen over a state ref.
+
+<!-- fr:journal kind=decision scope=spec id=verification created=2026-11-29T16:14:30+00:00 decided_by=operator -->
+### verification · decision · strategy none, live post-merge rows for the GitHub-only behaviour, gate tester
+
+The operator chose the recommended option, the same shape as ci-economy.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-11-29T16:14:30+00:00 lens=security step=brainstorm -->
+### lens-security-1 · lens · ci-ok gains actions: write and classify reads the forge from PR code; check token scope and fork handling
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-29T16:14:30+00:00 lens=errors step=brainstorm -->
+### lens-errors-1 · lens · every forge read in classify and request_ci must fail toward running CI, never toward a pass

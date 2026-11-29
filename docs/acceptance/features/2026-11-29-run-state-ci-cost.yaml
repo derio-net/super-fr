@@ -1,0 +1,65 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-run-state-ci-cost
+repo: derio-net/super-fr
+rows:
+  - id: state-pushes-untriggered
+    capability: CI cost of run state
+    acceptance: Under quiet and stealth, fr's run-state pushes land on refs no workflow
+      of the repo triggers on, and a tripwire fails any workflow whose push trigger
+      would match them.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: ci-deferred-drafts
+    capability: CI cost of run state
+    acceptance: A push to a same-repo draft PR without the request label runs no CI
+      beyond the classifier, and leaves ci-ok cancelled, so the PR cannot merge and
+      every fr reader reads it pending.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R2
+    - spec:2026-11-29-run-state-ci-cost#R3
+    - spec:2026-11-29-run-state-ci-cost#R4
+    - spec:2026-11-29-run-state-ci-cost#R5
+    - spec:2026-11-29-run-state-ci-cost#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: ci-request-on-demand
+    capability: CI cost of run state
+    acceptance: fr requests CI on a PR (adds the declared request label, re-runs a deferred
+      run) when a run reaches deliver, when its CI witness finds the head deferred,
+      and on fr pr request-ci, and writes nothing where labels are off, under stealth
+      or off GitHub.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R6
+    - spec:2026-11-29-run-state-ci-cost#R7
+    - spec:2026-11-29-run-state-ci-cost#R8
+    - spec:2026-11-29-run-state-ci-cost#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: ci-bookkeeping-lane
+    capability: CI cost of run state
+    acceptance: A PR push whose tested code tree equals the one a green full or light
+      run of the same PR tested runs only the artifact checks and the own-artifacts
+      tests, and its green ci-ok is valid tests ci evidence.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R10
+    - spec:2026-11-29-run-state-ci-cost#R11
+    - spec:2026-11-29-run-state-ci-cost#R12
+    - spec:2026-11-29-run-state-ci-cost#R13
+    - spec:2026-11-29-run-state-ci-cost#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live

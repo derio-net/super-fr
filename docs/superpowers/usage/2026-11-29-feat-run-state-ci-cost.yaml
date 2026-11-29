@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-29-feat-run-state-ci-cost
+captures:
+- host: h-0ba03c0d
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-29T16:14:31+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 62
+        cache_write: 341162
+        cache_read: 4595073
+        output: 44034
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 13
+      other:
+        usd: null
+        turns: 7
+      paperwork:
+        usd: null
+        turns: 12
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 91323
+        cache_read: 256278
+        output: 570
+      brainstorm:
+        usd: null
+        turns: 27
+        input: 54
+        cache_write: 249839
+        cache_read: 4338795
+        output: 43464
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 91323
+          cache_read: 256278
+          output: 570
+        brainstorm:
+          usd: null
+          turns: 27
+          input: 54
+          cache_write: 249839
+          cache_read: 4338795
+          output: 43464
