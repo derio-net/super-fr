@@ -61,8 +61,9 @@ rows:
     - spec:2026-11-29-epics-architect#R26
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
+    scenario: tests/scenarios/epics.sh
   - id: epic-sub-issues
     capability: Epics
     acceptance: Each sub-feature's issue is created as a native sub-issue of the epic
