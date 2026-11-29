@@ -16621,6 +16621,14 @@ batches:
   wave: 28
   after:
   - arch-triage-ports
+- id: push-settings-gate
+  title: Every product-repo writer reads git.push and git.pr, placement move first
+  ids:
+  - super-fr#1770
+  - super-fr#1769
+  rationale: 'Tier 2: S2''s git.push setting is ignored by placement move (#1770) and four other writers
+    (#1769).'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
