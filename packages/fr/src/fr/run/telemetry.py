@@ -806,7 +806,10 @@ def _question_texts(tool_input: object) -> list[str]:
 def _question_options(tool_input: object) -> OfferedLabels | None:
     """(question, offered labels) for each question of one question call's input:
     `options[]` items that are a `{label: ...}` object or a bare string. `None` when
-    the input holds no `questions` list, so fr cannot say what was offered."""
+    the input holds no `questions` list, or when any question's `options` is missing
+    or not a list, so fr cannot say what was offered: an unreadable `options` is not
+    "offered nothing", which would read every answer as free text (lens l-errors-r4).
+    Only a real empty list offers `()`."""
     questions = tool_input.get("questions") if isinstance(tool_input, Mapping) else None
     if not isinstance(questions, list):
         return None
@@ -816,9 +819,10 @@ def _question_options(tool_input: object) -> OfferedLabels | None:
         if not isinstance(text, str):
             continue
         options = question.get("options")
+        if not isinstance(options, list):
+            return None
         labels = (
-            option.get("label") if isinstance(option, Mapping) else option
-            for option in (options if isinstance(options, list) else ())
+            option.get("label") if isinstance(option, Mapping) else option for option in options
         )
         found.append((text, tuple(label for label in labels if isinstance(label, str))))
     return found
