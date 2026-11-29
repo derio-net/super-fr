@@ -1,0 +1,221 @@
+schema_version: 12
+run: 2026-11-29-feat-epics-architect
+step: brainstorm
+outcome: done
+journal:
+- kind: discovery
+  input: true
+  id: brief
+  title: 'Operator brief: issue 1658 and the request'
+  body: 'Operator request (2026-11-29): Specify derio-net/super-fr#1658: epics as a first-class fr artifact, plus an Architect skill that writes them. A registered, versioned artifact kind with an `epic` journal scope; say how an epic relates to triage feature groups and to waves, and whether an epic replaces the issue body or links to it; harness-neutral skill prose. Scope: the spec only, delivered as a draft PR.
+
+
+    ## Issue: Epics as a first-class fr artifact, and an Architect skill that writes them (fr-wayfinding / fr-architect / fr-design)
+
+
+    Part of epic #1652: the epic''s **Architect** station needs its own skill and its own artifact.
+
+
+    ## Problem
+
+    fr has features (one spec → one plan → one PR) but no **epics**. Designing #1652 exposed the gap twice:
+
+    - The epic''s architecture (vocabulary, decisions D0–D15, the order of S1–S4) was first written as "Part I" of the S1 *spec*, a spec carrying the design of other specs. That was a workaround; it was removed, and the architecture now lives in #1652''s body.
+
+    - Splitting work loses the children (#1657): nothing in fr records that a set of features belongs to one design.
+
+    - `fr-brainstorming` is a feature skill (one spec, requirements, acceptance rows). Running it on an epic forces either a giant spec or the workaround above.
+
+
+    ## Proposal
+
+    1. **An `epic` artifact kind** — e.g. `docs/superpowers/epics/<slug>.md`, placement-bound like specs, with an `epic` journal scope. Sections: brief, vocabulary, decisions (`D<n>`, each an operator answer), sub-features (slug, issue, needs, status), non-goals. A registered, versioned kind with a structure validator.
+
+    2. **Structural links:** every sub-feature names an issue that is a native sub-issue of the epic''s issue (#1657); a feature spec born from an epic names it (`Epic: <slug>`) and the decisions it implements; the epic''s triage `Feature` groups them.
+
+    3. **An Architect skill** that writes epics: explores the codebase, asks the decision questions, writes the epic, files the epic issue, sub-issues and triage feature, then hands each sub-feature to `fr-brainstorming` in dependency order. `fr-brainstorming` stays reserved for features and hands off to the Architect when a brainstorm turns out to be epic-sized (several independent subsystems).
+
+    4. **As a workflow** (S3): an epic-shaped workflow whose steps declare the Architect station, so under `staffing: stations` (S4) an Architect session owns it.
+
+
+    ## Prior art: Matt Pocock''s `/wayfinder` (MIT)
+
+    `mattpocock/skills`, `skills/engineering/wayfinder/SKILL.md`: "Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time." The **map** is one issue labelled `wayfinder:map` and is the canonical artifact; its **decision tickets** are child issues, each one question sized to one agent session; the map body is an index (*Destination*, *Notes*, *Decisions so far*, *Not yet specified*, *Out of scope*), never a store. It plans by default (decisions, not deliverables) and hands off when the way is clear.
+
+
+    That is what #1652 did by hand (epic issue + sub-issues), so the Architect skill should **wrap or copy `/wayfinder`** rather than invent one (#1659 decides wrap vs copy). Open design point: whether fr''s epic artifact is a file under `docs/superpowers/epics/` or the map issue itself plus an `epic` journal, as wayfinder makes the tracker canonical. Decision tickets map onto fr''s `D<n>` decisions; the destination of each sub-feature is a spec handed to `fr-brainstorming`.
+
+
+    ## Name (open)
+
+    Candidates: `fr-wayfinding`, `fr-architect`, `fr-design`.
+
+    - `fr-wayfinding` reads as an activity, like `fr-brainstorming` and `fr-debugging`, and is the operator''s own word for the Architect''s work; the station stays "Architect".
+
+    - `fr-architect` names the role, matching the S4 station; skills today are named for activities, not roles.
+
+    - `fr-design` collides with every spec''s `-design.md` suffix.
+
+    Recommendation: `fr-wayfinding` (skill = activity, station = role), wrapping `/wayfinder`. The operator decides.
+
+
+    ## First use
+
+    Once it exists, #1652''s architecture section becomes the first epic file, and #1653–#1656 are linked to it.
+
+
+
+
+    ## Comment
+
+
+    ## Invariant: an epic carries no deliverable and closes only with its last child
+
+
+    The repo has exactly three issues with sub-issues today: #1189, #1318 and #1652. One already breaks the invariant: **#1189** was both an ask of its own and the umbrella of the 2026-10-13 audit''s follow-ups; PR #1195 delivered the ask and its `Closes #1189` closed the umbrella "completed" on 2026-10-14, while #1191–#1194 are still open. That is the failure #1189 itself reported ("asks narrowed, issue closed anyway"), one level up.
+
+
+    Wayfinder avoids it by construction (the map is an index, never a deliverable). For fr:
+
+    - An epic issue holds no deliverable of its own; an ask found while charting it becomes a child.
+
+    - fr refuses to write `Closes #N` (PR body, batch dispatch, close-out) when #N has open sub-issues, and says to use `Refs #N` or close the children first.
+
+    - The epic closes when its last child closes (by the close-out that closes that child, or a check in `fr triage check`''s sets: "epic closed with open children" / "epic whose children are all closed").
+
+
+
+    ## Comment
+
+
+    Prior art on Pocock''s skills already exists on a parked branch, `claude/intelligent-mendel-98jjtr` (2026-10-10). It holds two things:
+
+
+    - **Design spec:** [`2026-10-10-pocock-workflows-design.md`](https://github.com/derio-net/super-fr/blob/6a32cb39c/docs/superpowers/specs/2026-10-10-pocock-workflows-design.md) — Matt Pocock''s skills as fr-tracked workflow shapes (draft; the run stopped at spec-review). It covers how fr would drive the `disable-model-invocation` orchestrating skills and the stage mapping. It reads `mattpocock/skills` at commit `49dd158` (v1.3.1) and predates `/wayfinder` landing in this discussion.
+
+    - **Companion page, "fr meets Pocock":** [`2026-10-10-pocock-workflows-companion.html`](https://github.com/derio-net/super-fr/blob/6a32cb39c/docs/superpowers/specs/2026-10-10-pocock-workflows-companion.html) — a stage-by-stage comparison (compatible / opposite in spirit / enhancing). It was a Claude artifact, now committed beside the spec. It is a standalone HTML page, so download it to view it rather than reading the blob page.
+
+
+    Relevance here: the spec''s finding that Matt''s orchestrating skills (`wayfinder` is on its list) cannot be invoked by an agent bears directly on the wrap-vs-copy question (#1659). The comparison''s central point, that fr''s refusals and journals can sit under Pocock''s checkpoints, applies to the Architect station too.
+
+
+    Branch: https://github.com/derio-net/super-fr/tree/claude/intelligent-mendel-98jjtr. No PR is open for it.'
+- kind: decision
+  id: q1-name
+  title: The skill is fr-wayfinding
+  body: 'Asked: fr-wayfinding, fr-architect or fr-design. Answer: fr-wayfinding. The station stays Architect.'
+  answered_by: operator
+- kind: decision
+  id: q2-home
+  title: The epic file is the record; the issue body is a rendered index
+  body: 'Asked: file with rendered index, file with a link only, or the issue body as the record. Answer: file; issue is an index fr renders between markers.'
+  answered_by: operator
+- kind: decision
+  id: q3-scope
+  title: Sub-issues, the close invariant, the triage feature group and the 1652 conversion are in scope
+  body: 'Asked which of four additions belong in this feature. Answer: all four: native sub-issues, the close invariant, the triage feature group, converting #1652.'
+  answered_by: operator
+- kind: decision
+  id: q4-wayfinder
+  title: The skill is fr-native and credits wayfinder
+  body: 'Asked: fr-native with credit, a vendored copy, or a wrapper. Answer: fr-native, credited; no upstream dependency. #1659 keeps the general wrap-or-copy question.'
+  answered_by: operator
+- kind: decision
+  id: q5-verification
+  title: Verification is candidate with one live row
+  body: 'Asked the standing verification question. Answer: candidate, plus one post-merge live row for native sub-issues and the rendered index on a real forge, gate tester.'
+  answered_by: operator
+- kind: decision
+  id: q6-decisions
+  title: A decision is a journal entry first; the file follows
+  body: 'Asked how D<n> change after writing. Answer: each decision is an operator-answered journal entry, the file row names it, a change appends a superseding entry and edits the row in the same commit.'
+  answered_by: operator
+resolves: []
+acceptance:
+- id: epic-artifact-kind
+  capability: Epics
+  acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed one and treats it like every other artifact kind under each placement.'
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R1
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R2
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R3
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R4
+  status: not-implemented
+  verify: candidate
+- id: epic-decisions-journal
+  capability: Epics
+  acceptance: Every decision in an epic is backed by an operator-answered entry in the epic's journal, and a changed decision appends an entry instead of rewriting one.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R5
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R6
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R7
+  status: not-implemented
+  verify: candidate
+- id: epic-spec-link
+  capability: Epics
+  acceptance: A feature spec names the epic sub-feature it builds and cites its decisions; fr refuses a reference that does not resolve and refuses to start a sub-feature whose needs are open.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R8
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R9
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R10
+  status: not-implemented
+  verify: candidate
+- id: epic-issue-index
+  capability: Epics
+  acceptance: The epic issue shows an index fr renders from the epic file, fr reports each sub-feature's state without storing it, and fr refuses an index that has drifted.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R11
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R26
+  status: not-implemented
+  verify: candidate
+- id: epic-sub-issues
+  capability: Epics
+  acceptance: Each sub-feature's issue is created as a native sub-issue of the epic issue, and fr refuses an epic whose sub-feature issue is not one.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R14
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
+  status: not-implemented
+  verify: candidate
+- id: epic-close-invariant
+  capability: Epics
+  acceptance: fr never closes an issue that has open sub-issues, never takes an epic issue as a deliverable, and archives an epic only when every sub-feature is delivered.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R16
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R17
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R19
+  status: not-implemented
+  verify: candidate
+- id: epic-triage
+  capability: Triage
+  acceptance: Triage shows an epic as a feature group whose members come from the forge, reports epics and parents in the wrong state, and refuses a batch schedule that contradicts an epic's order.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R18
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R20
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R21
+  status: not-implemented
+  verify: candidate
+- id: epic-wayfinding-skill
+  capability: Epics
+  acceptance: On every supported harness the operator can chart an epic with fr-wayfinding and each sub-feature is handed to fr-brainstorming in dependency order; a brainstorm that is epic-sized hands off to it.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R22
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R23
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R24
+  status: not-implemented
+  verify: candidate
+- id: epic-forge-live
+  capability: Epics
+  acceptance: On a real forge, publishing the first epic renders its index into the epic issue without touching the rest of the body, and the check passes against the live sub-issue links.
+  origin:
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R12
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R13
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R15
+  - derio-net/super-fr:docs/superpowers/specs/2026-11-29-epics-architect-design.md#R25
+  status: not-implemented
+  verify: live
+emitted:
+  spec: docs/superpowers/specs/2026-11-29-epics-architect-design.md
+evidence: {}
