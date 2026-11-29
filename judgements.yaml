@@ -14918,6 +14918,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T02:29:35.836538Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16620,6 +16627,11 @@ batches:
     head: d5a557156c409512d79863323a594666da805ca0
     voided_at: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
     patch_id: d2fb01d9198ba2bf08e19c05fdeb6b9a67f2e939
+  - kind: approval
+    at: '2026-11-29T02:24:59.759826Z'
+    pr: 1797
+    head: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
+    patch_id: d9394e931f20e894133edeff24dd7339b97707e9
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
