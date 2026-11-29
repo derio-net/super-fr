@@ -361,7 +361,7 @@ def settle_approvals(
                 verdict = Approved(head)
         elif (
             isinstance(verdict, First)
-            and (why := _untrusted_label(trust, number, APPROVED_FR.name)) is not None
+            and (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None
         ):
             if (repo, number, f"trust:{head}") not in said:
                 said.add((repo, number, f"trust:{head}"))
@@ -486,7 +486,7 @@ def settle_entry_approval(
     verdict, patch_id = judge_approval(as_batch, number, head, view.get("labels"), patch_id_of)
     if isinstance(verdict, First):
         trust = TrustReader(client, repo) if trust is None else trust
-        if (why := _untrusted_label(trust, number, APPROVED_FR.name)) is not None:
+        if (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None:
             say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {why}")
             return Unlabelled(), None
         if dry_run:
@@ -579,7 +579,7 @@ def marker_writer(trust: TrustReader) -> Writer:
     return lambda login: author_trusted(trust, login)
 
 
-def _untrusted_label(trust: TrustReader, number: int, label: str) -> str | None:
+def untrusted_label(trust: TrustReader, number: int, label: str) -> str | None:
     """None when *label*'s adder on PR #*number* holds write permission; else why not."""
     verdict = label_trusted(trust, number, label)
     if isinstance(verdict, Trusted):
@@ -704,7 +704,7 @@ def settle_release(
             f"{m_head[:12]}: not released; run `fr ops gate` again")  # fmt: skip
         return False
     trust = TrustReader(client, repo) if trust is None else trust
-    if (why := _untrusted_label(trust, number, QUEUE_RELEASE.name)) is not None:
+    if (why := untrusted_label(trust, number, QUEUE_RELEASE.name)) is not None:
         say(f"release of {entry_key(entry)} not recorded: {why}")
         return False
     if dry_run:
@@ -742,7 +742,7 @@ def settle_postmerge_done(
             "from the DevOps stage by a write-permission author: the barrier stays; run "
             "`fr ops gate` for its run")  # fmt: skip
         return False
-    if (why := _untrusted_label(trust, number, QUEUE_POSTMERGE_DONE.name)) is not None:
+    if (why := untrusted_label(trust, number, QUEUE_POSTMERGE_DONE.name)) is not None:
         say(f"post-merge ops of {entry_key(entry)} not recorded as done: {why}")
         return False
     if dry_run:
