@@ -353,7 +353,7 @@ gate: epic-forge-live=tester
 - post-merge — tester: on this repo with the released build, `fr epic publish
   event-driven-a-la-carte --yes` renders the index into #1652 and keeps the text outside the
   markers; `fr epic check` passes against the live forge, including the sub-issue links of #1653
-  to #1656; `fr triage collect` then shows the epic in the facts (row `epic-forge-live`).
+  to #1656; `fr triage collect` then shows the epic in the facts (rows: epic-forge-live).
 
 ## Out of scope
 
