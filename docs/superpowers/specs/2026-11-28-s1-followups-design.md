@@ -1,3 +1,6 @@
+---
+fr_schema: 2
+---
 # S1 follow-ups: the end of the transition, configuration argv from the tip, test sites, the repos home
 
 Batch `s1-followups` (super-fr#1698, #1699, #1700, #1701): the leftovers S1 (spec
@@ -66,103 +69,25 @@ is evaluated at import; `commands/repos_cmd.py:43-47` uses it when `FR_REPOS_MAN
 
 ## Requirements
 
-R1. One Python definition decides whether the transition has ended: `fr.config.transition.refusing()`,
-true when fr's own release line (major, minor) is at or above `9.2`, or when the environment sets
-`FR_OLD_PATHS=refuse` (an operator ending the transition early). No setting or variable keeps the
-transition open past 9.2. Every Python reader below asks it; the shell and TypeScript readers apply
-the same rule to their own release version (R7).
-
-R2. When the transition has ended, a reader that finds a configuration file only at its old path
-(every `fr.artifacts.paths.CONFIG_KINDS` kind and the profile declarations, under every placement)
-refuses: exit 2, naming the old path, the new path and `fr migrate artifacts --yes`. Under quiet and
-stealth the old committed file that the configuration branch's absence let a reader read is refused
-the same way. Before the end the readers behave exactly as S1 left them.
-
-R3. The movers read and move the old forms at every version, so the refusal never strands a repo:
-`fr migrate artifacts` (including its reads of the old switch), `fr settings init --quiet` creating
-`fr-config` from the old switch, `fr repos sync` moving the old plan-config, and `fr repair`.
-
-R4. When the transition has ended, under quiet and stealth: fr writes only the new settings file
-(`fr-config:.fr/settings.yaml`, `<branch>-config:<target-dir>/.fr/settings.yaml`), never the old
-copy; the switch readers (`quiet._read`, `fr.settings.load._stealth`) do not read the old copy; no
-refusal about the old copy fires (differing, lagging, absent or half-written), and no message names
-`fr settings sync`; a repo whose switch exists only at the old location is refused naming
-`fr migrate artifacts --yes`. fr never deletes or rewrites the old copy. Docstrings and stderr text
-that promise the old copy is kept in step say so only for the pre-9.2 side.
-
-R5. When the transition has ended, `fr settings sync` exits 2 saying fr no longer keeps an old
-settings copy, so there is nothing to sync. It stays listed in `fr settings --help`, with a help
-line that is the same on both sides of the gate and says it is retired in fr 9.2, so the generated
-CLI tree does not change when the version crosses the gate.
-
-R6. When the transition has ended, a set `FR_SHIPPED_WORKFLOWS_DIR`, `FR_SHIPPED_VERIFICATIONS_DIR`
-or `FR_SHIPPED_LENSES_DIR` makes the command that resolves that kind exit 2, through that kind's own
-error type, naming the variable and `FR_SHIPPED_DEFAULTS_DIR/<kind>/` as its replacement. No message
-offers a per-kind variable on either side of the gate.
-
-R7. When the transition has ended, the shell and TypeScript readers stop reading old forms: the edit
-gate on Claude Code and Hermes (`fr-isolation-decision.sh`) and on OpenCode (`marker.ts`) no longer
-reads the old `.fr-isolation-allow`, takes no placement from the old switch `origin/fr:settings.yaml`,
-and adds no note about two differing switches; `validate-plans.sh` no longer reads the old
-`docs/superpowers/plan-config.yaml`. Each decides the end from its own release version, read from a
-version source that sits beside it in every delivered location: the plugin's `plugin.json` for the
-Claude Code hooks, a `VERSION` file that `fr hermes install` writes beside the Hermes hook tree and
-that `scripts/deliver-opencode-plugin.sh` writes into the delivered OpenCode plugin, and, for
-`validate-plans.sh`, the `FR_OLD_PATHS_ENDED` key that `fr settings paths --shell` gains (R1's answer);
-each also honours `FR_OLD_PATHS=refuse`. A version source that cannot be read counts as ended. The
-hooks print nothing about it; `validate-plans.sh` prints one line naming `fr migrate artifacts --yes`
-when it ignores an old file. The `.fr-isolation-allow` name stays protected from an allowlist exemption.
-
-R8. When the transition has ended, a repo whose quiet switch exists only at the old location still
-counts as fr-enabled to the edit gate (base-clone edits stay gated), but it is never taken as quiet
-placement and its `fr`/`fr-config` worktrees are never write targets: the gate fails closed.
-
-R9. The gate's `9.2` is written once per language (Python `fr.config.transition`, the shell library,
-TypeScript `marker.ts`), and a test fails when they disagree, and when, while S1's change fragment is
-still pending, `9.2` is not the minor line after the release that fragment will be in.
-
-R10. A release that moves fr's version into 9.2 turns no test red. Every test of transition behaviour
-states which side of the gate it tests: in-process Python tests force a side (monkeypatching
-`refusing` or `fr.__version__`); shell and TypeScript tests force a side by the version source they
-read (a fixture version file or plugin directory); subprocess and scenario tests force the ended side
-with `FR_OLD_PATHS=refuse` and run a pre-9.2 side only while their fr is below 9.2, skipping it
-otherwise. `tests/scenarios/config-homes.sh` asserts the side of the gate its installed candidate is
-on. A test renders the generated CLI tree with the version forced into 9.2 and finds it unchanged.
-
-R11. Under quiet and stealth, every element of a rendered walk argv (install or scenario) that is a
-path in the configuration space, relative or absolute under the repo or worktree root, runs from the
-exported, fetched, protected tip, as `argv[0]` already does; an element is judged by where it
-resolves (symlinks followed, and case folded, since a macOS volume ignores case), and the `.fr`
-directory itself counts as in the space; an element that holds a `.fr` path segment in any other
-form (`--x=.fr/y`) is refused before anything runs. Under `repo` nothing changes.
-
-R12. Under quiet and stealth, a `kind: cli` step whose rendered `run:` holds a `.fr` path segment
-anywhere in the string (matched case-insensitively, with quotes and backslashes ignored, and also
-before whitespace, a shell operator or the end of the string: `cd .fr && x`, `".fr"/x`, `sh .FR/x`) is refused before it runs: exit 2, naming the step and the segment, saying a
-shell command cannot be pointed at the reviewed tip. Under `repo` nothing changes.
-
-R13. Tests pin S1's whole-manifest guard: under quiet or stealth a repo workflow shape and a repo
-strategy are taken from the fetched tip when the configuration branch is enforced (even when the
-checkout's copy differs), and the shipped one is used when it is not.
-
-R14. Only the tests of the per-kind variables themselves set `FR_SHIPPED_WORKFLOWS_DIR`,
-`FR_SHIPPED_VERIFICATIONS_DIR` or `FR_SHIPPED_LENSES_DIR`: `tests/unit/test_shipped_defaults_resolve.py`,
-`tests/scenarios/config-homes.sh` and `tests/scenarios/s1-followups.sh`; every other test uses
-`FR_SHIPPED_DEFAULTS_DIR`. "Sets" means an assignment, export, `setenv` or an environment-mapping key;
-`unset` and `delenv` are hygiene and are allowed anywhere. A tripwire test enforces it; the captured
-transcript `tests/fixtures/transcripts/claude-code-session.jsonl` is data and is exempt.
-
-R15. `fr repos sync`'s default manifest is `$HOME/.config/fr/repos.yaml` as `HOME` is when the
-command runs, not when `fr.repos` was imported; `FR_REPOS_MANIFEST` still wins.
-
-R16. The rules and pages that describe the transition (`plugins/super-fr/rules/fr-isolation-required.md`,
-its repo mirror `.claude/rules/fr-isolation-required.md`, `AGENTS.md`, and every `.fr/docs.yaml` page
-that names an old path, `fr settings sync` or a per-kind variable) say it ends in fr 9.2 and what
-refuses then.
-
-R17. The dormant transition code (the readers' pre-9.2 branches, `fr settings sync`, the old-copy
-writers, the per-kind variables, the version sources R7 adds) is owed removal once a 9.2 final has
-shipped: an `owed` spec-journal entry records it, filed at deliver.
+| ID | Requirement |
+|----|-------------|
+| R1 | One Python definition decides whether the transition has ended: `fr.config.transition.refusing()`, true when fr's own release line (major, minor) is at or above `9.2`, or when the environment sets `FR_OLD_PATHS=refuse` (an operator ending the transition early). No setting or variable keeps the transition open past 9.2. Every Python reader below asks it; the shell and TypeScript readers apply the same rule to their own release version (R7). |
+| R2 | When the transition has ended, a reader that finds a configuration file only at its old path (every `fr.artifacts.paths.CONFIG_KINDS` kind and the profile declarations, under every placement) refuses: exit 2, naming the old path, the new path and `fr migrate artifacts --yes`. Under quiet and stealth the old committed file that the configuration branch's absence let a reader read is refused the same way. Before the end the readers behave exactly as S1 left them. |
+| R3 | The movers read and move the old forms at every version, so the refusal never strands a repo: `fr migrate artifacts` (including its reads of the old switch), `fr settings init --quiet` creating `fr-config` from the old switch, `fr repos sync` moving the old plan-config, and `fr repair`. |
+| R4 | When the transition has ended, under quiet and stealth: fr writes only the new settings file (`fr-config:.fr/settings.yaml`, `<branch>-config:<target-dir>/.fr/settings.yaml`), never the old copy; the switch readers (`quiet._read`, `fr.settings.load._stealth`) do not read the old copy; no refusal about the old copy fires (differing, lagging, absent or half-written), and no message names `fr settings sync`; a repo whose switch exists only at the old location is refused naming `fr migrate artifacts --yes`. fr never deletes or rewrites the old copy. Docstrings and stderr text that promise the old copy is kept in step say so only for the pre-9.2 side. |
+| R5 | When the transition has ended, `fr settings sync` exits 2 saying fr no longer keeps an old settings copy, so there is nothing to sync. It stays listed in `fr settings --help`, with a help line that is the same on both sides of the gate and says it is retired in fr 9.2, so the generated CLI tree does not change when the version crosses the gate. |
+| R6 | When the transition has ended, a set `FR_SHIPPED_WORKFLOWS_DIR`, `FR_SHIPPED_VERIFICATIONS_DIR` or `FR_SHIPPED_LENSES_DIR` makes the command that resolves that kind exit 2, through that kind's own error type, naming the variable and `FR_SHIPPED_DEFAULTS_DIR/<kind>/` as its replacement. No message offers a per-kind variable on either side of the gate. |
+| R7 | When the transition has ended, the shell and TypeScript readers stop reading old forms: the edit gate on Claude Code and Hermes (`fr-isolation-decision.sh`) and on OpenCode (`marker.ts`) no longer reads the old `.fr-isolation-allow`, takes no placement from the old switch `origin/fr:settings.yaml`, and adds no note about two differing switches; `validate-plans.sh` no longer reads the old `docs/superpowers/plan-config.yaml`. Each decides the end from its own release version, read from a version source that sits beside it in every delivered location: the plugin's `plugin.json` for the Claude Code hooks, a `VERSION` file that `fr hermes install` writes beside the Hermes hook tree and that `scripts/deliver-opencode-plugin.sh` writes into the delivered OpenCode plugin, and, for `validate-plans.sh`, the `FR_OLD_PATHS_ENDED` key that `fr settings paths --shell` gains (R1's answer); each also honours `FR_OLD_PATHS=refuse`. A version source that cannot be read counts as ended. The hooks print nothing about it; `validate-plans.sh` prints one line naming `fr migrate artifacts --yes` when it ignores an old file. The `.fr-isolation-allow` name stays protected from an allowlist exemption. |
+| R8 | When the transition has ended, a repo whose quiet switch exists only at the old location still counts as fr-enabled to the edit gate (base-clone edits stay gated), but it is never taken as quiet placement and its `fr`/`fr-config` worktrees are never write targets: the gate fails closed. |
+| R9 | The gate's `9.2` is written once per language (Python `fr.config.transition`, the shell library, TypeScript `marker.ts`), and a test fails when they disagree, and when, while S1's change fragment is still pending, `9.2` is not the minor line after the release that fragment will be in. |
+| R10 | A release that moves fr's version into 9.2 turns no test red. Every test of transition behaviour states which side of the gate it tests: in-process Python tests force a side (monkeypatching `refusing` or `fr.__version__`); shell and TypeScript tests force a side by the version source they read (a fixture version file or plugin directory); subprocess and scenario tests force the ended side with `FR_OLD_PATHS=refuse` and run a pre-9.2 side only while their fr is below 9.2, skipping it otherwise. `tests/scenarios/config-homes.sh` asserts the side of the gate its installed candidate is on. A test renders the generated CLI tree with the version forced into 9.2 and finds it unchanged. |
+| R11 | Under quiet and stealth, every element of a rendered walk argv (install or scenario) that is a path in the configuration space, relative or absolute under the repo or worktree root, runs from the exported, fetched, protected tip, as `argv[0]` already does; an element is judged by where it resolves (symlinks followed, and case folded, since a macOS volume ignores case), and the `.fr` directory itself counts as in the space; an element that holds a `.fr` path segment in any other form (`--x=.fr/y`) is refused before anything runs. Under `repo` nothing changes. |
+| R12 | Under quiet and stealth, a `kind: cli` step whose rendered `run:` holds a `.fr` path segment anywhere in the string (matched case-insensitively, with quotes and backslashes ignored, and also before whitespace, a shell operator or the end of the string: `cd .fr && x`, `".fr"/x`, `sh .FR/x`) is refused before it runs: exit 2, naming the step and the segment, saying a shell command cannot be pointed at the reviewed tip. Under `repo` nothing changes. |
+| R13 | Tests pin S1's whole-manifest guard: under quiet or stealth a repo workflow shape and a repo strategy are taken from the fetched tip when the configuration branch is enforced (even when the checkout's copy differs), and the shipped one is used when it is not. |
+| R14 | Only the tests of the per-kind variables themselves set `FR_SHIPPED_WORKFLOWS_DIR`, `FR_SHIPPED_VERIFICATIONS_DIR` or `FR_SHIPPED_LENSES_DIR`: `tests/unit/test_shipped_defaults_resolve.py`, `tests/scenarios/config-homes.sh` and `tests/scenarios/s1-followups.sh`; every other test uses `FR_SHIPPED_DEFAULTS_DIR`. "Sets" means an assignment, export, `setenv` or an environment-mapping key; `unset` and `delenv` are hygiene and are allowed anywhere. A tripwire test enforces it; the captured transcript `tests/fixtures/transcripts/claude-code-session.jsonl` is data and is exempt. |
+| R15 | `fr repos sync`'s default manifest is `$HOME/.config/fr/repos.yaml` as `HOME` is when the command runs, not when `fr.repos` was imported; `FR_REPOS_MANIFEST` still wins. |
+| R16 | The rules and pages that describe the transition (`plugins/super-fr/rules/fr-isolation-required.md`, its repo mirror `.claude/rules/fr-isolation-required.md`, `AGENTS.md`, and every `.fr/docs.yaml` page that names an old path, `fr settings sync` or a per-kind variable) say it ends in fr 9.2 and what refuses then. |
+| R17 | The dormant transition code (the readers' pre-9.2 branches, `fr settings sync`, the old-copy writers, the per-kind variables, the version sources R7 adds) is owed removal once a 9.2 final has shipped: an `owed` spec-journal entry records it, filed at deliver. |
 
 ## Design
 
