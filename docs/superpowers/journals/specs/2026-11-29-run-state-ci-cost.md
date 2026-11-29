@@ -294,3 +294,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-run-state-ci-cost-p2 created=2026-11-29T22:04:30+00:00 -->
 ### phase-split-2026-11-29-run-state-ci-cost-p2 · decision · ask: the bookkeeping lane (R11-R15) is its own ask, reviewable apart from deferral
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-run-state-ci-cost-p3 created=2026-11-29T22:04:32+00:00 -->
+### phase-split-2026-11-29-run-state-ci-cost-p3 · decision · ask: fr's CI request (R6-R10) and its docs (R18) are their own ask, fr-side not workflow-side
