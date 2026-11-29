@@ -86,6 +86,7 @@ from fr.artifacts.runner import (
 from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
 from fr.ci_env import ci_truthy
 from fr.ci_env import in_ci as in_ci
+from fr.config.movers import mover as _mover
 from fr.isolation.marker import valid_workspace
 
 # --- what is exempt ------------------------------------------------------
@@ -430,6 +431,7 @@ def _refuse_drift(root: Path, emit: Callable[[str], None]) -> None:
         )
 
 
+@_mover
 def ensure_artifacts_current(
     *,
     argv: Sequence[str] | None = None,

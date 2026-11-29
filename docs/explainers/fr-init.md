@@ -12,7 +12,7 @@ covers:
   - plugins/super-fr/skills/fr-init/SKILL.md
   - packages/fr/src/fr/commands/init_cmd.py
   - packages/fr/src/fr/commands/services_cmd.py
-reviewed: 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
+reviewed: 2026-11-28 before fr 9.2 scaffold still adds to the old declarations file and from 9.2 it refuses and names the migration (S1 follow-ups R2); 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
 ---
 
 ## Why is the profile the contract?
@@ -48,11 +48,12 @@ fr init scaffold --repo . --profile admin --purpose "deploys and forge writes" \
 ```
 
 The first call writes `.devcontainer/dev/devcontainer.json`, adds the profile to
-`.fr/profiles.yaml`, marks it the default, and commits both. A repo that has not migrated
-yet keeps its declarations in `.devcontainer/fr-profiles.yaml`; scaffold adds to that file
-until `fr migrate artifacts --yes` moves it. Under the quiet and stealth placements the
+`.fr/profiles.yaml`, marks it the default, and commits both. Before fr 9.2, a repo that has not migrated
+yet keeps its declarations in `.devcontainer/fr-profiles.yaml`, and scaffold adds to that file
+until `fr migrate artifacts --yes` moves it. From fr 9.2, scaffold refuses to work with
+that old file. It tells you to run `fr migrate artifacts --yes` first. Under the quiet and stealth placements the
 declarations live on the configuration branch, where a change is a pull request. Under
-quiet, scaffold writes the old path until that branch holds the declarations. Then it
+quiet, before fr 9.2, scaffold writes the old path until that branch holds the declarations. Then it
 refuses and tells you to add the profile to `.fr/profiles.yaml` on that branch by a pull
 request. Under stealth, scaffold refuses before it writes anything (see below). The second adds
 a profile that expects two secret names. For each secret, scaffold writes a commented

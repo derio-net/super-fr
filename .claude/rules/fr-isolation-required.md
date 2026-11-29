@@ -58,13 +58,20 @@ binding adds the workspace to the session's pipeline sentinel, and the guard
 heals (retires) a sentinel only once every workspace it lists is gone, so a
 session that never bound stays armed after its workspace is reaped.
 
+**The transition ends in fr 9.2.** From the 9.2 release (or earlier with
+`FR_OLD_PATHS=refuse`) the gate no longer reads the old allowlist `.fr-isolation-allow`,
+takes no placement from the old switch `origin/fr:settings.yaml`, and says nothing about two
+differing switches or `fr settings sync`. A repo with only the old switch stays fr-enabled
+(its base clone stays gated) but is never quiet, so its worktrees are no write targets.
+`fr migrate artifacts --yes` moves the old forms at every version.
+
 To work here:
 
 - Enter isolation — `fr isolation up --branch <branch>` (or run fr-goal /
   fr-brainstorming / fr-debugging) and edit in the worktree.
 - For base-clone paths that are operator-managed (data, caches, memory), list
-  them in `.fr/isolation-allow` (`.fr-isolation-allow` at the root while it is
-  absent; `*` spans `/`). No line exempts either allowlist file or
+  them in `.fr/isolation-allow` (before fr 9.2, `.fr-isolation-allow` at the root while
+  it is absent; from 9.2 it is not read; `*` spans `/`). No line exempts either allowlist file or
   the `.fr-isolation` marker, under any name.
 - For a deliberate one-off base edit, set `FR_BASE_OK=1`.
 

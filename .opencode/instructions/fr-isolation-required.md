@@ -83,15 +83,28 @@ pipeline skill ran this session.
    branch's executable configuration only while the forge enforces a
    pull-request rule on it. Ask `fr settings paths --shell` for the directories
    (`FR_SPECS_DIR`, `FR_PLANS_DIR`, …).
-5. Path matches a glob in `.fr/isolation-allow` (`.fr-isolation-allow` while it is
-   absent; below) → allow. Neither allowlist file nor the `.fr-isolation` marker is
+5. Path matches a glob in `.fr/isolation-allow` (before fr 9.2, `.fr-isolation-allow`
+   while it is absent; below) → allow. Neither allowlist file nor the `.fr-isolation` marker is
    ever exempted by one, whatever name (case, link, non-ASCII spelling) reaches it.
-6. Otherwise → **deny** with a message naming the three ways forward. When the
-   repo's two quiet switches (`origin/fr-config:.fr/settings.yaml` and the older
+6. Otherwise → **deny** with a message naming the three ways forward. Before fr 9.2,
+   when the repo's two quiet switches (`origin/fr-config:.fr/settings.yaml` and the older
    `origin/fr:settings.yaml`) differ, it also says so and names `fr settings sync`
    (a preview of the move, first) and `fr settings sync --yes --expect <tip>`, which
    writes the old copy from the previewed tip only:
    neither the hooks nor any fr reader write it on their own.
+
+**The transition ends in fr 9.2** (spec `2026-11-28-s1-followups`). From the 9.2 release
+(every 9.2 pre-release too, or earlier with `FR_OLD_PATHS=refuse`) the gate stops reading
+the old forms: step 5 reads only `.fr/isolation-allow`; step 4's quiet placement comes
+only from `origin/fr-config:.fr/settings.yaml`; and step 6 adds no note about two
+differing switches and names no `fr settings sync`. A repo whose quiet switch exists only
+at the old location `origin/fr:settings.yaml` is still fr-enabled, so its base clone stays
+gated, but it is never taken as quiet and none of its worktrees is a write target
+(step 4): the gate fails closed. Each reader decides the end from its own release, read
+beside it (`.claude-plugin/plugin.json` for the Claude Code hooks, a `VERSION` file that
+`fr hermes install` writes for the Hermes hooks and that the OpenCode plugin ships with);
+a version that cannot be read counts as ended. `fr migrate artifacts --yes` moves the old
+forms at every version.
 
 One dependency failure is fail-**open**, and it is the only one: when `git`
 itself cannot be resolved (nothing on `PATH`, nothing in
@@ -180,8 +193,8 @@ that the workspace is a genuine isolation, per the checks above.
 - **Enter isolation** — `fr isolation up --branch <branch>` (or run fr-goal /
   fr-brainstorming / fr-debugging), then edit in the worktree. The right answer
   almost always.
-- **`.fr/isolation-allow`** (the older `.fr-isolation-allow` at the repo root is read
-  only while it is absent) — a globlist in the working tree, never read from a ref,
+- **`.fr/isolation-allow`** (before fr 9.2, the older `.fr-isolation-allow` at the repo
+  root is read only while it is absent; from 9.2 it is not read) — a globlist in the working tree, never read from a ref,
   for operator-managed paths that legitimately live in the base clone (data, caches,
   memory). Matched against the file's repo-relative path; `*` spans `/`. No line
   exempts either allowlist file or the `.fr-isolation` marker (by name, by file
