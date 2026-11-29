@@ -278,13 +278,13 @@ close-out until it is walked.
 
 ## Test Plan
 
-1. [tester] post-merge — operator-driven: cut a branch from `main` after this merges, run
+1. [tester] (rows: release-guard-live) post-merge — operator-driven: cut a branch from `main` after this merges, run
    `gh workflow run release.yml --ref <that branch>`
    and open the run: the `guard` job fails with a `refusing:` line naming the ref, and
-   `prepare` and `publish` are skipped, never started (rows: release-guard-live).
-2. [tester] post-merge — operator-driven: open the first `release.yml` run on `main` after this merges
+   `prepare` and `publish` are skipped, never started.
+2. [tester] (rows: release-guard-live) post-merge — operator-driven: open the first `release.yml` run on `main` after this merges
    (the merge's own push starts one): its `guard` job is green, so the environment read
-   works with the workflow token, and `prepare` ran (rows: release-guard-live).
+   works with the workflow token, and `prepare` ran.
 
 ## Implementation Plans
 
