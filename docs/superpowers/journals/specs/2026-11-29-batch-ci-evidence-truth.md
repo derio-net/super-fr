@@ -226,3 +226,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-batch-ci-evidence-truth-p2 created=2026-11-29T19:22:15+00:00 -->
 ### tier-2026-11-29-batch-ci-evidence-truth-p2 · decision · hard: changes the review-findings evidence gate every review resolve relies on, plus an agents-kind move
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-batch-ci-evidence-truth-p3 created=2026-11-29T19:22:19+00:00 -->
+### tier-2026-11-29-batch-ci-evidence-truth-p3 · decision · hard: a record-kind 12 -> 13 migration every run writes, and a verdict-deciding cap
