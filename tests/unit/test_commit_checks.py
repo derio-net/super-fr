@@ -99,6 +99,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "conclusion": "success",
         "url": records["ci-ok"]["url"],
         "base_sha": BASE,
+        "run_conclusion": "success",
     }
     assert records["ci-ok"]["url"].startswith("https://github.com/derio-net/super-fr/actions/runs/")
     assert records["matrix"]["workflow"] == "acceptance-report"
@@ -168,6 +169,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "conclusion": "success",
         "url": "https://ci.example.invalid/2",
         "base_sha": "",
+        "run_conclusion": "",
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -303,3 +305,36 @@ def test_glab_and_tea_refuse_the_ci_evidence_reads(client: Any, op: str, call: A
     with pytest.raises(UnsupportedForgeOperation) as exc:
         call(client)
     assert exc.value.op == op
+
+
+# ---- batch-ci-evidence-truth Design A: the Actions run's own conclusion ----
+
+
+def test_check_record_carries_its_workflow_runs_conclusion() -> None:
+    """A check run in a suite whose Actions run was cancelled carries
+    `run_conclusion == "cancelled"`; a status context and a check run in no listed
+    suite carry ""."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "check_suite": {"id": 7},
+        },
+        {
+            "name": "other",
+            "status": "completed",
+            "conclusion": "success",
+            "check_suite": {"id": 99},
+        },
+    ]
+    statuses = [{"context": "ci/external", "state": "success", "target_url": ""}]
+    actions = [{"name": "CI", "check_suite_id": 7, "conclusion": "cancelled"}]
+
+    records = {r["name"]: r for r in _commit_check_records(runs, statuses, actions, "abc")}
+
+    assert records["ci-ok"]["run_conclusion"] == "cancelled"
+    assert records["other"]["run_conclusion"] == ""
+    assert records["ci/external"]["run_conclusion"] == ""

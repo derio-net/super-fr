@@ -352,7 +352,10 @@ def _commit_check_records(
     unfinished); a commit status maps `pending` to status `pending`, any other
     state to status `completed` with that state as its conclusion. `base_sha` is
     the PR's base sha as the check run (else its suite's Actions run) reports
-    it — "" for a status context, or where GitHub names no PR."""
+    it — "" for a status context, or where GitHub names no PR. `run_conclusion` is
+    the lower-case conclusion of the Actions run of the check run's suite ("" for a
+    status context, a suite with no listed run, or a run still going): a check that
+    failed inside a run GitHub cancelled is superseded, not failed."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -360,6 +363,9 @@ def _commit_check_records(
     source = {id(e): src for e, src in zip(entries, [*runs, *sts], strict=True)}
     suite_base = {
         r.get("check_suite_id"): _pr_base_sha(r.get("pull_requests"), sha) for r in actions
+    }
+    suite_conclusion = {
+        r.get("check_suite_id"): str(r.get("conclusion") or "").lower() for r in actions
     }
     out: list[dict[str, Any]] = []
     for entry in _latest_runs(entries):
@@ -375,6 +381,7 @@ def _commit_check_records(
                     "conclusion": state if done else "",
                     "url": entry["targetUrl"],
                     "base_sha": "",
+                    "run_conclusion": "",
                 }
             )
             continue
@@ -388,6 +395,7 @@ def _commit_check_records(
                 "url": str(src.get("html_url") or src.get("details_url") or ""),
                 "base_sha": _pr_base_sha(src.get("pull_requests"), sha)
                 or suite_base.get(suite, ""),
+                "run_conclusion": suite_conclusion.get(suite, ""),
             }
         )
     return out
