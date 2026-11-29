@@ -116,3 +116,163 @@ Round 2 Q2, answered by the operator: as `fr ops trust`, show every probe once, 
 ### gate-question-rounds-brainstorm · decision · Operator gate `brainstorm` took two question rounds
 
 Trigger: design-risk. Round 1 answers chose the full probe set and said the devops/tester order depends on environments (ops@staging, tester@staging, ops@prod, tester@prod); fr has no environment concept, so round 2 settled how far environments go and how probes get consent.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · The last walker's archive cannot see the other walker's outcomes on a second unmerged branch
+
+R8/R11/R16 put devops outcomes on chore/ops-<slug> and tester outcomes on chore/archive-<slug>; fr archive holds until every step has an outcome (run/closeout.py:232-233), and both PRs edit the same spec journal.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · The wave driver's automatic gate pass skips R6's order refusal
+
+pr_gates.py:44-56 and wave_driver_execute.py:701-713 pass through fr.verification.labels.pass_gate, not fr gate pass.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · The order check needs the declared environments, which labels do not carry
+
+instance_order needs the spec's environments; gate_cmd.py:171-182 passes the tester path with no checkout.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · The list of gate-ledger and gate-name readers is incomplete
+
+triage/ledger.py, pr_gates.py:45-49, gatebackfill/candidates.py, trackers.py, close.py, ops/gate.py:1637/1647/1752, exit.py:63-64/85, triage_batch_cmd.py:2015 were missing.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · Op promotion adds an unscoped devops instance even when every op is env-scoped
+
+exit.py:132-142 _promote adds devops whenever the plan has an op.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · The untagged-step rule differed from the code and was undefined under an env-scoped run gate
+
+testplan.py:16-24 prefers devops when the exit holds it.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · Per-instance stages left label predicates and the queue barrier unspecified
+
+gate.py:1740-1752, 1103-1114, 1626-1664, 1784/1849.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · A step the PR head recorded as ran needs --supersede
+
+closeout_cmd.py:155-157 refuses any recorded step without --supersede.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · The probe trust fingerprint was weaker than ops trust and its store could collide
+
+trust.py:44-49,135-152 (CODE_KEY), 250-261 (dirty_paths), 308-317 (repo_key).
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · An unreadable walker state file was unspecified
+
+gate.py:313-318 turns corrupt JSON into {}.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · A tester housekeeping PR that does not archive might never be admitted to the queue
+
+operator_entries.py:83 admits chore/ops- heads; batch_drive.py:1028-1036 attributes chore/archive-* PRs that change the run file or plan journal.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-11-29T18:49:18+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · The Design shape left out modules the Design requires
+
+plan_review/checks.py, cli.py and the s2/s4 modules were absent.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-29T18:49:18+00:00 -->
+### spec-review · review · independent spec review: 12 findings, all in scope, all fixed
+
+fr-spec-reviewer checked the spec against the eight operator decisions (each honoured) and the code it names; 12 findings (s1-s12), all in scope, each fixed in the spec.
+
+<!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-11-29T18:49:18+00:00 lens=simplicity step=spec-review -->
+### lens-simplicity-1 · lens · environment-scoped instances touch about 25 readers and two walkers that hand off; check for a smaller cut that still meets q-environments
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: The last walker's archive cannot see the other walker's outcomes on a second unmerged branch
+
+R8, R8a, R11: one evidence branch per run (the ops branch when any devops instance exists, else chore/archive-<slug>), one shared push lease, the last walker archives and opens the one PR; the -<k> suffix is gone.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: The wave driver's automatic gate pass skips R6's order refusal
+
+R6 puts the order check in pass_gate, the one path; both modules are in the reader list and the shape.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: The order check needs the declared environments, which labels do not carry
+
+R6a: environments read from the run's spec at the default ref; an env-scoped label with no run or unreadable spec is refused.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: The list of gate-ledger and gate-name readers is incomplete
+
+Background list, R5 and the Design shape now name every one, with the base-gate or equal-instance rule.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: Op promotion adds an unscoped devops instance even when every op is env-scoped
+
+R2a: promotion adds devops@<env> per op env and unscoped devops only for ops with no env.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: The untagged-step rule differed from the code and was undefined under an env-scoped run gate
+
+Background restates the code's rule; R2 keeps it without environments and refuses untagged steps when environments are declared.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: Per-instance stages left label predicates and the queue barrier unspecified
+
+R7 and the Design: stage 6 reads gate:<instance>-passed, postmerge-done after the first devops instance, stage 7 auto-pass per tester instance, a GateResult.handoff distinct from waiting.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: A step the PR head recorded as ran needs --supersede
+
+R12 and walker stage 4: --supersede whenever the step has any outcome.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: The probe trust fingerprint was weaker than ops trust and its store could collide
+
+R21 and the Design: the same fingerprint with the code tree and dirty refusal, under its own root FR_TESTER_TRUST_DIR.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: An unreadable walker state file was unspecified
+
+R17: an unreadable state file or missing snapshot refuses, exit 2, naming the file and --reset-step; R20 states the timeout result.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: A tester housekeeping PR that does not archive might never be admitted to the queue
+
+With one evidence branch (s1): devops runs land on the admitted chore/ops- branch; tester-only runs always archive, so their PR is attributed. Stated in the Design.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-11-29T18:49:18+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: The Design shape left out modules the Design requires
+
+Added to the Design shape.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-29T18:49:20+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  tgw-answers: tester
+  tgw-gate-instances: tester
+  tgw-gate-pass-order: tester
+  tgw-handoffs: tester
+  tgw-ledger-instances: tester
+  tgw-live-walk: tester
+  tgw-ops-gate-per-env: tester
+  tgw-probe-trust: tester
+  tgw-probes: tester
+  tgw-walker: tester
+row_kinds:
+  tgw-answers: candidate
+  tgw-gate-instances: candidate
+  tgw-gate-pass-order: candidate
+  tgw-handoffs: candidate
+  tgw-ledger-instances: candidate
+  tgw-live-walk: live
+  tgw-ops-gate-per-env: candidate
+  tgw-probe-trust: candidate
+  tgw-probes: candidate
+  tgw-walker: candidate
+run_gate: tester
+run_kind: candidate
+```
