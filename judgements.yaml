@@ -1,5 +1,5 @@
 schema: 14
-ranked_at: 2026-11-28
+ranked_at: 2026-11-29
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,431 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1800:
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`artifacts/trigger.py` `_SKIP_FALSY` duplicates `fr.ci_env.CI_FALSY`: two lists of falsy values
+      that can drift.'
+  super-fr#1799:
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`commit._default_branch` docstring still describes four sources and steps 1-2, though it now
+      delegates to the three-source resolver.'
+  super-fr#1783:
+    tier: 4
+    theme: spec-format
+    cx: M
+    severity: low
+    kind: feature
+    verified: false
+    delivery: delivers
+    delivery_note: 'Operator''s own draft, not a batch: requirements as a two-column table (spec kind 1
+      to 2) with a reader for all three shapes and its migration; 61 files. Not re-read against its spec
+      here.'
+    note: Moves the spec kind's version, so it conflicts with any batch touching specs; land between waves.
+  super-fr#1754:
+    tier: 4
+    theme: ci-hardening
+    cx: XS
+    severity: med
+    kind: defect
+    verified: false
+    delivery: unanchored
+    delivery_note: Dependabot bump of setup-uv and create-github-app-token. The second mints the release
+      app's token, so review the pinned SHA before merging.
+    note: 'Not a batch PR: the queue refuses it; operator merges by hand.'
+  super-fr#1738:
+    tier: 4
+    theme: triage-state
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    delivery: delivers
+    delivery_note: The driver's per-wave export of the triage state after wave 24; it lands between waves,
+      as the export entry does.
+  super-fr#1798:
+    tier: 1
+    theme: merge-gate
+    cx: L
+    severity: high
+    kind: feature
+    verified: true
+    detail: Every session shares the operator's forge identity, so a label from any session approves (`approval_verdict`
+      reads label + no live approval as `First`, `approval.py:140`). Push-after-approval is already voided
+      by patch-id pinning; what is left is the identity, the never-filed merge-gate design (signed approvals,
+      second identity, credential injection) and a tripwire for ready/merge instructions.
+    note: 'Needs a brainstorm before a batch: feature group, not a wave yet.'
+  super-fr#1795:
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: 's1-followups spec wording: R1''s ''nothing else compares a version'' reads as global while
+      R7/R8 add shell and TypeScript comparisons.'
+  super-fr#1794:
+    tier: 2
+    theme: tester-gate
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: 'The driver''s rows-walked auto-pass (`_gate_actions`, `batch_drive.py:1222`) passes a tester
+      gate that `fr gate pass --run` refuses for unrecorded Test Plan step outcomes. Seen live 2026-11-28
+      on #1050. The two routes must share `gate_blockers`.'
+    note: 'Original of #1776.'
+  super-fr#1776:
+    tier: 2
+    theme: tester-gate
+    cx: S
+    severity: high
+    kind: defect
+    verified: false
+    duplicate_of: super-fr#1794
+    detail: 'Same defect as #1794, raised by the ops-gate-truth phase reviewer: the rows-walked tester pass
+      bypasses `gate_blockers`.'
+  super-fr#1791:
+    tier: 4
+    theme: test-flake
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`test_tick_idempotent` compares `ticked_at` across two ticks in the same second, so a re-stamp
+      is invisible. Fix: move the clock between ticks.'
+  super-fr#1788:
+    tier: 4
+    theme: forge-trust
+    cx: S-M
+    severity: low
+    kind: defect
+    verified: false
+    detail: Comment adapters drop the author's account type, so a `pr_authors` entry written `x[bot]` matches
+      under GraphQL but not REST. Fails closed; fix carries `user.type`/`__typename` through both adapters.
+  super-fr#1787:
+    tier: 2
+    theme: triage-privacy
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`state export` checks the state repo''s visibility, not the repo it exports into, so a private
+      scope can export into a public repo.'
+  super-fr#1786:
+    tier: 2
+    theme: triage-privacy
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'Origins collect stores outside authors'' PR titles, which then ride the state ref: the leak
+      triage-privacy closed for issues, still open for origins.'
+  super-fr#1785:
+    tier: 4
+    theme: ci-economy
+    cx: S
+    severity: low
+    kind: feature
+    verified: false
+    detail: 'A lone queue entry whose combination tree equals its green PR merge ref is re-tested anyway:
+      one wasted CI cycle (~4 min) per such landing. Trust the green merge-ref run when trees match.'
+  super-fr#1780:
+    tier: 4
+    theme: ops-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: 'Docs say ''merge, never rebase'' the pushed ops branch (`fr-devops-gate` skill, `ops.md`) while
+      stage 3 still rebases it with a lease: the docs or stage 3 is wrong.'
+  super-fr#1779:
+    tier: 2
+    theme: ops-gate
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`_passed` (`ops/gate.py` ~1698) treats a bare `gate:devops-passed` label as stage 6 done with
+      no blocker check, so a hand-added label skips the head-free check.'
+  super-fr#1778:
+    tier: 2
+    theme: ops-gate
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'Under quiet/stealth `head_walks` skips every fragment (`ops/gate.py` ~1258): walks the feature
+      run wrote to the fr artifact branch before merge are never excluded, so the PR-controlled boundary
+      holds only under repo placement.'
+  super-fr#1777:
+    tier: 4
+    theme: ops-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`_say_done` catches only `DodError`/`StageFailed`; an unexpected exception after every stage
+      ran crashes the report. No concrete case traced.'
+  super-fr#1775:
+    tier: 4
+    theme: tester-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`read_cursors` drops malformed run cursors silently, and the tester auto-pass''s two-run check
+      now relies on it; a broken cursor should be reported.'
+  super-fr#1774:
+    tier: 4
+    theme: tester-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`lanes.py:82-84` hint says ''walk its gated rows'' for a gated PR with no run cursor, where
+      walking cannot pass it.'
+  super-fr#1773:
+    tier: 3
+    theme: acceptance-check
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: On a push to a branch behind main, `fr acceptance check` folds main's fragments but resolves
+      their refs against the branch tree, so every row another batch added fails. The PR run (merged with
+      main) passes, so it blocks only the push check.
+  super-fr#1772:
+    tier: 3
+    theme: wave-queue
+    cx: XS
+    severity: med
+    kind: defect
+    verified: false
+    detail: A single-repo driver started from the repo's own clone without `--checkout` holds every approved,
+      delivered batch PR as 'no clone'. The current clone should be the default checkout for a one-repo
+      scope.
+  super-fr#1770:
+    tier: 2
+    theme: alacarte-settings
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`fr placement move` pushes product-side branches to a stealth target without reading `git.push`,
+      the setting the S2 a-la-carte work introduced.'
+  super-fr#1769:
+    tier: 4
+    theme: alacarte-settings
+    cx: S-M
+    severity: low
+    kind: defect
+    verified: false
+    detail: 'Other product-repo writers (batch publish/create_pr, debt create_pr, the ops gate push) never
+      consult `git.push`/`git.pr`. Each needs an operator `--yes`, so lower risk than #1770.'
+  super-fr#1768:
+    tier: 2
+    theme: merge-gate
+    cx: M
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'Stealth''s only gate is a transcript approval, and any process that sets `FR_TRANSCRIPT_ROOT`
+      and the session id can supply it (`run/telemetry.py`). Same family as #1798: approval reachable by
+      the agent.'
+  super-fr#1767:
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`docs/explainers/01-fr-goal.md` still describes quiet/stealth settings as a root `settings.yaml`
+      on `origin/fr` or the tracking branch; S1 moved them to `fr-config`.'
+  super-fr#1766:
+    tier: 2
+    theme: redaction
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`debt/render.py` `redact` covers GitHub/GitLab token shapes and URL credentials only; Gitea
+      tokens and `Authorization` header values pass into public issue bodies.'
+  super-fr#1765:
+    tier: 4
+    theme: redaction
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`forge_body.py` `CONTROL` misses U+061C, zero-width U+200B-200D/U+2060/U+FEFF and U+2028/2029,
+      so hidden text survives into rendered forge bodies.'
+  super-fr#1763:
+    tier: 2
+    theme: herdr-restart
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: '`fr-herdr restart-idle` counted a pane ok that came back on a different Claude session (a stale
+      closeout, 784e65f5) while the batch''s own session (64e2d633) kept working in the background list.
+      The restart must verify the resumed session id, and skip a pane with background work.'
+    note: Seen live 2026-11-28; herdr still maps that pane to the wrong session.
+  super-fr#1761:
+    tier: 3
+    theme: closeout
+    cx: M
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'Following `fr pickup`''s close-out sequence from the base clone: `closeout outcome` writes
+      there then refuses to commit on main, the owed-issue discharge fails, and the acceptance row is not
+      moved. The four printed steps disagree about where they run (seen in a consumer repo).'
+  super-fr#1758:
+    tier: 4
+    theme: triage-intake
+    cx: S
+    severity: low
+    kind: feature
+    verified: false
+    detail: '`UNTRUSTED_RULE` (`batch_dispatch.py:146`) tells the session not to follow the block that IS
+      its task, so sessions ignore it. Reword it, and gate the issue reads fr does not see.'
+  super-fr#1757:
+    tier: 4
+    theme: silent-failures
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`Supervisor.on_refusal` swallows render failures with a bare `pass`.'
+  super-fr#1756:
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`docs/triage/README.md`''s export sentence is inaccurate (predates board-session-state).'
+  super-fr#1753:
+    tier: 3
+    theme: closeout
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`fr archive --branch` archives a run cursor only as a plan follower, so an fr-debugging run
+      (no plan) keeps its cursor and usage file live; only `--all` moves them. Seen live on #1751.'
+  super-fr#1752:
+    tier: 3
+    theme: run-evidence-gates
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'deliver''s `tests: ci` walks to an older same-tree commit whose run was cancelled by the session''s
+      own later push and reads it failing, instead of waiting on HEAD''s run (`run/ci_evidence.py` `_ci_sha`).
+      Seen live on #1749.'
+  super-fr#1748:
+    tier: 4
+    theme: ci-economy
+    cx: L
+    severity: low
+    kind: feature
+    verified: false
+    detail: 'Per-step run-state pushes (#1655''s direction) would multiply PR CI runs by step count. Keep
+      run state off the PR branch or add a bookkeeping lane. Design work: belongs with the epic, not a wave
+      yet.'
+  super-fr#1742:
+    tier: 2
+    theme: triage-state
+    cx: XS
+    severity: med
+    kind: defect
+    verified: false
+    detail: A targeted `fr triage state import` writes the state directory with no `drive.lock` check, so
+      it can race a running driver's writes (`triage_state_cmd.py:196-223`).
+  super-fr#1739:
+    tier: 4
+    theme: wave-queue
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`wave_overlap.py:75` compares `repo_name` case-sensitively, the #1695 bug in a sibling module.'
+  super-fr#1733:
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`plan_review/` is missing from the `write_text` guard list; it writes nothing today, so the
+      guard is latent.'
+  super-fr#1732:
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: '`spec_table`''s underscore names are imported by plan_ops, plan_rework and migrate: make them
+      public or move them.'
+  super-fr#1727:
+    tier: 4
+    theme: code-hygiene
+    cx: S
+    severity: low
+    kind: feature
+    verified: false
+    detail: Move `journal_entries` from `plan_review/journal.py` to `fr.journal` and use it for the four
+      hand-rolled journal reads (archive_followups, usage/compare, record/pr_body, triage/ledger).
+  super-fr#1725:
+    tier: 4
+    theme: code-hygiene
+    cx: S
+    severity: low
+    kind: defect
+    verified: false
+    detail: The `parse_as_utc` body-scan guard matches one exact body, so a re-added copy of the removed
+      readers passes; a broader heuristic finds three more naive-to-UTC readers needing a decision first.
+  super-fr#1724:
+    tier: 4
+    theme: code-hygiene
+    cx: '-'
+    severity: low
+    kind: parked
+    verified: false
+    detail: 'The AST layering guard cannot see dynamic imports or transitive typer imports: the approach''s
+      stated limit, as with `test_import_direction.py`. Parked: no fix short of runtime import tracing.'
+  super-fr#1719:
+    tier: 4
+    theme: test-flake
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: '`test_placement_move_and_drift` flakes in release shards: the fixture workspace has an uncommitted
+      acceptance fragment at the R27 check, so `placement move` refuses. Failed a release run once (passed
+      on re-run).'
+  super-fr#1711:
+    tier: 3
+    theme: closeout
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: 'A close-out across a release: `verify-merge`/`isolation down` read the release''s version bump
+      on a version-bearing surface as branch work missing from main, and refuse. Version surfaces (`scripts/version_surfaces.py`)
+      should be excluded from the comparison.'
   "super-fr#1764":
     tier: 2
     theme: "tester-gate"
@@ -14339,6 +14764,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T00:31:37.238083Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18008,5 +18440,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1793
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-11-29T00:31:44.008687Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1797
   by: YiannisDermitzakis
   preapproved: true
