@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/acceptance/**
   - packages/fr/src/fr/commands/acceptance_cmd.py
-reviewed: 2026-11-29 batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
+reviewed: 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
 ---
 
 # The acceptance matrix
@@ -142,6 +142,7 @@ Use `local` only in a repo with no CI (`fr services` shows `ci none`).
   (`local, stale: HEAD unreadable`). It is debt when the repo has CI
   (`local, promote to ci`). It is debt when fr cannot read the CI declaration
   (`local, ci unknown`). `fr acceptance check` shows each of these rows.
+A branch that is behind the default ref is checked only on the refs its own fragments hold: refs that came from newer default-ref history name paths its tree cannot have, so `check` skips them and prints one warning with the counts. Merge the default ref to check them.
 - To make a stale row current again, set it to `local` again and deliver.
 - With no CI, the `deliver` leftover refusal gives the `set-status --status local`
   command first.
