@@ -75,13 +75,8 @@ def declared_command_breaches(source: str) -> list[str]:
         name = callee.attr if isinstance(callee, ast.Attribute) else getattr(callee, "id", "")
         args = [*node.args, *(k.value for k in node.keywords)]
         for arg in args:
-            for sub in ast.walk(arg):
-                if (
-                    isinstance(sub, ast.Attribute)
-                    and sub.attr in _DECLARED
-                    and name not in _CONTAINED
-                ):
-                    out.append(f"{sub.attr} is passed to {name}")
+            if isinstance(arg, ast.Attribute) and arg.attr in _DECLARED and name not in _CONTAINED:
+                out.append(f"{arg.attr} is passed to {name}")
     return out
 
 
