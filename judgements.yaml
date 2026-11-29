@@ -14962,6 +14962,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T03:04:02.456022Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16352,6 +16359,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-28-feat-batch-triage-privacy
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750173Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-triage-privacy
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: ops-gate-truth
   title: 'Ops gate truth: no stale ops workspace; every gate walks the rows it verifies'
   ids:
@@ -16411,6 +16425,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-ops-gate-truth
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750224Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-ops-gate-truth
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: silent-failures
   title: 'Silent failures: errors that report success or lose their reason'
   ids:
@@ -16445,6 +16466,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-28-feat-batch-silent-failures
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750253Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-silent-failures
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: ci-hygiene
   title: CI hygiene sweep
   ids:
@@ -16483,6 +16511,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-ci-hygiene
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750280Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-ci-hygiene
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: arch-triage-leaves
   title: '#1318: split the wave-export and hand-back leaves out of triage/batch_drive.py'
   ids:
@@ -16515,6 +16550,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-arch-triage-leaves
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750305Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-triage-leaves
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: arch-run-verdict
   title: '#1318: run_cmd.py refuses through a typed verdict; its clusters move to fr/run'
   ids:
@@ -16545,6 +16587,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-arch-run-verdict
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750332Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-run-verdict
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: arch-isolation-gc
   title: '#1318: isolation/local.py garbage collection moves to a collaborator'
   ids:
@@ -16581,6 +16630,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-arch-isolation-gc
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750358Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-isolation-gc
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: arch-triage-ports
   title: '#1318: the triage driver takes every command-layer effect through one ports object'
   ids:
@@ -16721,6 +16777,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-28-feat-batch-s2-alacarte-settings
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750385Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-s2-alacarte-settings
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: board-session-state
   title: 'Batches page: session state, lane owners, time per column'
   ids:
@@ -16833,6 +16896,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-27-feat-batch-s1-followups
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750411Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-s1-followups
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
@@ -16883,6 +16953,13 @@ batches:
     handle: w3X:pD
     run: 2026-11-28-feat-batch-tester-gate-auto-pass
     archive: chore/closeout-2026-11-29-1
+  - kind: closeout
+    at: '2026-11-29T03:04:04.750438Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-tester-gate-auto-pass
+    archive: chore/closeout-2026-11-29-1
+    archived: 1806
 - id: gate-blockers-shared
   title: 'One gate-blocker check: the driver''s auto-pass, a hand-added devops label and quiet/stealth
     walks all go through gate_blockers'
@@ -18222,6 +18299,7 @@ closeouts:
   - s1-followups
   - tester-gate-auto-pass
   pr: 1806
+  merged: true
   head: 3ac0073ff3a74d69c68160a53cb76bff4f09182d
   members:
   - triage-privacy
@@ -19031,6 +19109,9 @@ queues:
     entries:
     - pr: 1806
       kind: closeout
+  - kind: queue_drain
+    at: '2026-11-29T03:03:56.378474Z'
+    main: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
