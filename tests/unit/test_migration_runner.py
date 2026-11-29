@@ -454,9 +454,14 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
 
     assert report.failed == ()
     for name, p in paths.items():
-        if name in ("run", "matrix", "journal"):
+        if name in ("run", "matrix", "journal", "spec"):
             continue  # stamped on purpose — see the block comment above
         assert _unchanged(p, frozen[name]), f"the runner wrote to a {name} artifact"
+    # The spec moved 1 -> 2 (spec 2026-11-26-spec-requirements-table R4): a spec
+    # with no `## Requirements` section is only stamped, its body untouched.
+    assert (
+        paths["spec"].read_text() == "---\nfr_schema: 2\n---\n# A spec\n\n## Implementation Plans\n"
+    )
     # The journal moved 1 -> 2 (spec 2026-10-11-debt-engine §E) and 2 -> 3
     # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B):
     # a stamp line is prepended, and nothing else of the body moves.
@@ -475,10 +480,12 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
 
 
 def test_the_shipped_registry_registers_nothing_for_the_version_one_kinds() -> None:
-    for name in (
-        "spec",
-    ):  # matrix moved off 1 (spec 2026-09-28-requirements-traceability-design.md §H);
-        # journal moved off 1 (spec 2026-10-11-debt-engine-design.md §E)
+    # matrix moved off 1 (spec 2026-09-28-requirements-traceability-design.md §H);
+    # journal moved off 1 (spec 2026-10-11-debt-engine-design.md §E); spec moved
+    # off 1 (spec 2026-11-26-spec-requirements-table R4).
+    for name, kind in ARTIFACT_KINDS.items():
+        if kind.current_version != 1:
+            continue
         assert MIGRATIONS.schema_migrations(name) == (), (
             f"{name} is at current_version=1; a schema migration for it would make the "
             f"runner stamp a live file whose model is extra='forbid'"
@@ -509,6 +516,7 @@ def test_the_run_kind_is_reachable_from_version_one() -> None:
 
 def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
     """The runner against super-fr itself: nothing archived, nothing closed-world.
+    The only live actions it may plan are plan repairs and the spec 1 -> 2 rewrite.
 
     Deliberately NOT an assertion on how many plans need migrating — 38 of the
     39 `<4.0.0` ceilings here are archived and excluded, so a count would be
@@ -520,8 +528,15 @@ def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
             # The one archive-reaching repair (spec 2026-11-12-remove-vk-compat R11).
             assert a.repair == "drop-vk-version", a
             continue
-        assert a.kind == "plan", f"nothing but plans has a migration in 4.0.0, got {a.kind}"
-        assert a.from_version is None, "the only 4.0.0 migration is a repair, not a schema bump"
+        if a.kind == "spec":
+            # A live spec merged from a branch cut before the spec kind moved 1 -> 2
+            # (spec 2026-11-26-spec-requirements-table R4) is due its rewrite until
+            # `fr migrate artifacts --yes` runs here. Safe: a spec has no closed-world
+            # model, and the rewrite round-trips its requirements (R5).
+            assert (a.from_version, a.to_version) == (1, 2), a
+            continue
+        assert a.kind == "plan", f"only plans and specs have a live migration, got {a.kind}"
+        assert a.from_version is None, "a plan's only live migration is a repair, not a bump"
 
 
 # --- review r4-f3 / r4-f4 / r4-f7 / r4-f8 --------------------------------
