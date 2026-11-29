@@ -1031,22 +1031,38 @@ def test_the_trust_reads_raise_any_other_failure(
         client.repo_permission(REPO, "octocat")
 
 
+@pytest.mark.parametrize("which", ["rest", "gh"])
 def test_label_events_pages_and_reads_a_deleted_actor_as_empty(
-    monkeypatch: pytest.MonkeyPatch,
+    which: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
-    client = RealGhRestClient(run=lambda argv: "[]")
+    """Both clients page the events route past page 1 (lens l-tests-r3): with a page size
+    of 2 the labeler of the second page is read, and a deleted actor reads as `""`."""
+    from fr import gh as _gh
+    from fr.real_ghclient import RealGhClient
+
     labeled = {"event": "labeled", "label": {"name": "x"}, "created_at": "t1"}
-    asked = _stub_pages(
-        client,
-        [
-            [{**labeled, "actor": {"login": "a"}}, {"event": "closed", "actor": None}],
-            [{**labeled, "actor": None, "created_at": "t2"}],
-        ],
-    )
+    pages = [
+        [{**labeled, "actor": {"login": "a"}}, {"event": "closed", "actor": None}],
+        [{**labeled, "actor": None, "created_at": "t2"},
+         {**labeled, "actor": {"login": "b"}, "created_at": "t3"}],
+        [],
+    ]  # fmt: skip
+    asked: list[str] = []
+
+    def run(argv: list[str]) -> str:
+        route = argv[-1]
+        asked.append(route)
+        page = int(route.rsplit("page=", 1)[1])
+        return json.dumps(pages[page - 1] if page <= len(pages) else [])
+
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
+    monkeypatch.setattr(RealGhClient, "PER_PAGE", 2)
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client: Any = RealGhRestClient(run=run) if which == "rest" else RealGhClient()
     got = client.label_events(REPO, 5)
     assert got == [
         {"event": "labeled", "label": "x", "actor": "a", "created_at": "t1"},
         {"event": "labeled", "label": "x", "actor": "", "created_at": "t2"},
+        {"event": "labeled", "label": "x", "actor": "b", "created_at": "t3"},
     ]
-    assert len(asked) == 2
+    assert asked == [f"{R}/issues/5/events?per_page=2&page={n}" for n in (1, 2, 3)]

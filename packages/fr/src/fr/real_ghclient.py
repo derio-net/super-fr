@@ -100,6 +100,8 @@ class RealGhClient:
     `GhError` instead — checked at call time, so building a client reads
     nothing (plan journal `p1-gh-host-trust-gate`)."""
 
+    PER_PAGE = 100  # the REST page size of the routes this client pages itself
+
     def __init__(self, host: str | None = None) -> None:
         self._host = host
 
@@ -392,11 +394,11 @@ class RealGhClient:
         page = 1
         while True:
             out = _gh._run_gh(
-                ["api", f"repos/{repo}/issues/{number}/events?per_page=100&page={page}"]
+                ["api", f"repos/{repo}/issues/{number}/events?per_page={self.PER_PAGE}&page={page}"]
             )
             items = json.loads(out) if out.strip() else []
             raw += items
-            if len(items) < 100:
+            if len(items) < self.PER_PAGE:
                 return label_event_records(raw)
             page += 1
 
