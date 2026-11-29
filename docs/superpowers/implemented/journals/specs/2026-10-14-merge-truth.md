@@ -261,3 +261,10 @@ owed_key: spec:2026-10-14-merge-truth#step1
 ### test-plan-step-1-resolved · finding [filed → derio-net/super-fr#1214] · resolves test-plan-step-1: Test Plan step 1 owed
 
 Filed at archive as derio-net/super-fr#1214; still owed until discharged.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1-2 created=2026-11-28T19:13:06+00:00 -->
+### test-plan-step-1-2 · discovery · Test Plan step 1: ran
+
+Step: post-merge — operator-driven: after release, run one `fr triage batch drive --yes` pass over derio-net/super-fr. Then `gh issue list --state closed --label fr:in-progress` and `gh issue list --state closed --label fr:claimed` list only issues another scope's claim holds (today, none). Archive PR #1146 has been handed to a close-out session or is listed under Needs you now as an archive conflict, and is not reported as "stopped again".
+
+Evidence: Walk triage-post-merge-truth-live (2026-11-28T12:37Z, recorded by #1784), after many releases with drive --yes passes running continuously: gh issue list --state closed --label fr:in-progress returned no issue, and archive PR #1146 merged 2026-10-13, so it is neither conflicting nor 'stopped again'. Re-read 19:30Z: the one closed fr:claimed/fr:in-progress issue, #1764, closed at 18:24Z when its own batch's PR #1771 landed through the queue. That batch still holds an in-flight slot awaiting its close-out, which releases the labels, so no claim is stuck.

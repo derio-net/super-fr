@@ -289,3 +289,143 @@ Prose and file moves; R15 depends on #969 merging.
 ### tier-2026-10-05-triage-pages-goal-p4 · decision · hard: phase 4 adds a forge write path and changes the driver's decision table, crash recovery and loop termination
 
 Every drive run relies on drive_pass and Summary.done; an error there strands waves or double-opens PRs.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **Fragments:** a fragment interleaved between two generated sections renders there. A mapping entry renders collapsed with its title. Today's refusals are unchanged (the existing architecture tests, now pointed at `fragments.py`). A moved name is a note, not a missing fragment. A board or origins fragment survives a re-render.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: **Board:** the section order (R2); the transitions table rows and the batch link (R3); the Tier column on wave tables (R4); cards render as `details` with `data-stage`; the filter is `hidden` in the HTML; finished waves leave the board; severity pills; a duplicate is listed in Parked and is not unplaced.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: **Architecture:** none of the moved sections renders; the summary's lines and its "where it hurts" ordering.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: **Origins:** schema 1 and 2 both load; `duplicate_of` without `duplicate` is refused; `introduced_in` on a regression is refused; `check`'s duplicate-outside set; the section order; links on the issue table.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: **History:** the timeline and finished waves render; batch links are absolute.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: **`finished_waves`:** cancelled, archived, unarchived and unwaved cases.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-7 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-7 · discovery · Test Plan step 7: ran
+
+Step: **Judgements:** severity and duplicate_of load on schemas 1–3; `exports` requires schema 4; the writer writes 4; `check`'s two new sets.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-8 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-8 · discovery · Test Plan step 8: ran
+
+Step: **State sync:** export and import file sets; facts and pages never copied; import skipping newer files and `--force`.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-9 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-9 · discovery · Test Plan step 9: ran
+
+Step: **`finished_waves` and preselection:** an `abandoned` batch is terminal; the board never preselects a finished wave (the case that used to raise `ValueError`); history preselects the highest finished wave.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-10 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-10 · discovery · Test Plan step 10: ran
+
+Step: **Since table:** `SnapshotDiff.transitions` matches the string groups, change for change; acceptance rows come from the moved rows.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-11 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-11 · discovery · Test Plan step 11: ran
+
+Step: **Origins schema split:** `origins-facts.json` stays schema 1, and `origins.yaml` loads 1 and 2.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-12 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-12 · discovery · Test Plan step 12: ran
+
+Step: **Driver (pure):** the step-3b table, row by row, including adopt, untrusted, pending, failing and closed; the group-scope and org-scope warnings; no action without config; `Summary.done` false while an export is owed.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-13 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-13 · discovery · Test Plan step 13: ran
+
+Step: **Driver (command):** `_export` against a temporary git repo with a fake `GhClient`: committed paths, branch name, the force push over a stale branch, the `pr: None` path, the recorded `Export`. `_export_merge` records `merged: true`, and a forge failure exits 1. A drive loop does not return `done` while an export PR is open.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-14 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-14 · discovery · Test Plan step 14: ran
+
+Step: **Writer:** `save_exports` replaces only `exports:` and restores the file on refusal.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-15 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-15 · discovery · Test Plan step 15: ran
+
+Step: **Forge adapter:** `pr_create` opens a ready PR through `gh`; GitLab and Gitea raise `UnsupportedForgeOperation`.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-16 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-16 · discovery · Test Plan step 16: ran
+
+Step: **Worktree:** `commit_paths` stages untracked files under the path and nothing else, and `push(force=True)` overwrites the remote branch.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-17 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-17 · discovery · Test Plan step 17: ran
+
+Step: **CLI end to end:** `fr triage history render`, `fr triage state export` and `fr triage state import` against a temporary state directory, including the printed copied and skipped lists. Each render command prints the moved-name note.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-18 created=2026-11-28T19:12:47+00:00 -->
+### test-plan-step-18 · discovery · Test Plan step 18: ran
+
+Step: **Collect:** a `duplicate_of` target in a collected repo is viewed.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #976's own CI, green at merge on head 47988527d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-19 created=2026-11-28T19:12:50+00:00 -->
+### test-plan-step-19 · discovery · Test Plan step 19: ran
+
+Step: `uv run fr triage state import --from docs/triage --repo derio-net/super-fr`. Then run the four renders and open each page: one goal line, no section on two pages, and the 2026-10-02 fragments on the history page.
+
+Evidence: Walked 2026-11-28 by this session in a scratch state directory, never the live driver's: fr triage state import --from docs/triage --repo derio-net/super-fr --dir <scratch> copied 45 files. Then every page rendered (backlog, issues, batches, history, architecture, origins; the four 2026-10-05 pages are six since spec 2026-11-18-triage-pages-ux). Each page has exactly one goal line; no h2 section appears on two pages; history.html inlines all three 2026-10-02 fragments (history-2026-10-02, origins-2026-10-02, closing-order).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-20 created=2026-11-28T19:12:53+00:00 -->
+### test-plan-step-20 · discovery · Test Plan step 20: ran
+
+Step: On the next finished wave, the driver opens `chore/triage-state-wave-<N>` and merges it once green. The files on main then equal the cache as of the export commit (`git show` of that commit against a copy taken when it was made), except for the `exports:` entry. The driver records that entry after the commit, so it is never in the exported copy.
+
+Evidence: Walk drive-exports-finished-wave-live (2026-11-25, recorded by #1784): when wave 23 finished, the driver opened export PR #1685 (export commit 95ff894e31fa, branch chore/triage-state-<scope>-wave-23) and landed it through the wave merge queue. Byte check, done by this session 2026-11-28 against the state ref's history: the last state commit before the export (deecffc0) differs from the exported judgements.yaml only by a queue_cleared event stamped 10:16:03Z, 6 s before the export. The first one after it (541b7240) differs only by the exports: entry recorded at 10:16:16Z. The exported snapshot file is identical.
