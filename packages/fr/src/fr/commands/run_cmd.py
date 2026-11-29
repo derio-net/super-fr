@@ -650,15 +650,17 @@ def _verified_evidence(
         slug, entries = review_journal
         findings_target = target
         # A historical review has no dispatch in this cursor, so no return to read.
-        returned_phase = target.phase if "reviewer" in step.evidence and not historical else None
+        # Every dispatched reviewer owes its block (spec 2026-11-29-batch-ci-evidence-truth
+        # R8) but the lens review's, which `_lenses_witness` checks under its own grammar.
+        checks_return = "reviewer" in step.evidence and not historical and not target.feature
 
         def findings_witness() -> str | None:
-            if returned_phase is not None:
+            if checks_return:
                 # R7: only a step that names a dispatched reviewer has a return
                 # that could owe a review-findings block.
                 with _refusals():
                     _check_returned_findings(
-                        key, entries, returned_phase, since, offered.get("reviewer"), warn=_say
+                        key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
             return _settle(_closed_findings_witness(key, slug, entries, findings_target))
 
