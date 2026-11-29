@@ -413,7 +413,10 @@ class RealGhClient:
             if _is_404(exc):
                 return "none"  # no such user: no permission
             raise
-        return permission_of(json.loads(out) if out.strip() else None, route)
+        perm = permission_of(json.loads(out) if out.strip() else None)
+        if perm is None:
+            raise _gh.GhError(f"GET {route}: no permission in the answer")
+        return perm
 
     @_hosted
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:

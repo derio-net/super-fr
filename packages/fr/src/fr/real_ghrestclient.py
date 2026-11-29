@@ -665,7 +665,10 @@ class RealGhRestClient:
             if not isinstance(exc, HostRefusedError) and _is_404(exc):
                 return "none"  # no such user: no permission
             raise
-        return permission_of(raw, route)
+        perm = permission_of(raw)
+        if perm is None:
+            raise GhError(f"GET {route}: no permission in the answer")
+        return perm
 
     def list_linked_prs(self, repo: str, issue_number: int) -> list[dict[str, Any]]:
         """PRs that close the issue: the PRs its timeline cross-references whose

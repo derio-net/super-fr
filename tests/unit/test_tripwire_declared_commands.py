@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.own_artifacts
+
 TRIAGE = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr" / "triage"
 # `_run` is the git runner; `_run_isolated` is the contained runners' shared helper.
 _ALLOWED_SUBPROCESS_FUNCS = {"_run", "_run_isolated", "run_mirror", "run_contained"}

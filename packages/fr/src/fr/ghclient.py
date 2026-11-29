@@ -49,15 +49,12 @@ def label_event_records(raw: Sequence[Any]) -> list[dict[str, Any]]:
     return out
 
 
-def permission_of(raw: Any, route: str) -> str:
-    """`.permission` of a `collaborators/<login>/permission` answer; a missing one is no
-    answer, so it raises (the trust rule fails closed on it)."""
-    from fr.gh import GhError
-
+def permission_of(raw: Any) -> str | None:
+    """`.permission` of a `collaborators/<login>/permission` answer, or None when it holds
+    none. A missing one is no answer: each GitHub backend raises its `GhError` on it, so the
+    trust rule fails closed (this protocol module never imports `fr.gh`)."""
     perm = raw.get("permission") if isinstance(raw, dict) else None
-    if not isinstance(perm, str) or not perm:
-        raise GhError(f"GET {route}: no permission in the answer")
-    return perm
+    return perm if isinstance(perm, str) and perm else None
 
 
 @dataclass(frozen=True)
