@@ -42,6 +42,15 @@ The fork for such a branch is the newest base commit it merged in. Diffing from 
 every change the branch made itself, because that commit does not hold them, and drops
 what came from the base.
 
+"A base commit" needs a sound test. Under R1's precondition the tip is an ancestor of the
+base, so every parent of every branch commit is an ancestor of the base, and an ancestry
+test cannot tell a merge of the base from a merge of a side topic, or from a merge of a
+base commit that already holds an earlier landing of this branch. Both of those carry the
+branch's own work. The test that tells them apart has two parts. The merged commit lies on
+the base's first-parent line. It also shares no history with the branch beyond the fork
+reached so far: its merge-base with the merge's first parent is that fork or older. (spec
+review s-r1)
+
 ### #1761: the close-out brief's steps disagree about where they run
 
 `fr pickup --run <id>` prints the close-out brief (`fr/run/closeout.py`). Under placement
@@ -78,13 +87,13 @@ branch landed (`_require_landed`), so the same rule applies there.
 
 | ID | Requirement |
 |----|-------------|
-| R1 | When a branch's fork point would be the recorded `start` (the tip is an ancestor of the base and the landing walk ends at the tip), and the branch's first-parent line between `start` and the tip holds merge commits whose non-first parents are on the base, the fork is the newest of those base commits. Changes that reached the branch only through a merge of the base are not judged as the branch's own. |
-| R2 | When those merged-in base commits do not form one line (none of them descends from all the others), the fork stays `start`, as it is today. A failed git call raises, as today. |
-| R3 | `verify-merge` with the workspace up, `verify-merge` after the workspace is reaped, `fr isolation down` and `fr archive --branch` give the same verdict for a branch that merged its base and then landed, including across a release that rewrote a line the branch got by that merge. A change the branch made itself that is not on the base still reads as missing. |
+| R1 | When a branch's fork point would be the recorded `start` (the tip is an ancestor of the base and the landing walk ends at the tip), fr walks the merges on the branch's first-parent line from `start` to the tip, oldest first, starting with fork = `start`. A merge's non-first parent `p` moves the fork to `p` when `p` is on the base's first-parent line and `merge-base(p, <merge>^1)` is the current fork or an ancestor of it. Changes that reached the branch only through such a merge of the base are not judged as the branch's own. |
+| R2 | A merged parent that fails either test (a side topic, or a base commit that holds an earlier landing of this branch) is never a fork. The walk keeps the fork it has reached. A failed git call raises, as today. |
+| R3 | `verify-merge` with the workspace up, `verify-merge` after the workspace is reaped, `fr isolation down` and `fr archive --branch` give the same verdict for a branch that merged its base and then landed, including across a release that rewrote a line the branch got by that merge. A change the branch made itself that is not on the base still reads as missing, including a change made in a merged side topic and a change from an earlier landing of the branch, each later reverted on the base. |
 | R4 | `fr archive --branch <b>` archives a run cursor (and with it the run's usage file, PR body render and shape file) that names no plan, when the cursor's `branch` is `<b>` and its `deliver` step is done. Otherwise it stays held, with a reason saying which condition failed. |
 | R5 | Under placement `repo`, the close-out brief brings up the housekeeping workspace (`fr isolation up --branch <housekeeping>`) directly after verify-merge, and puts the Test Plan and its `fr closeout outcome` commands after it, marked as run inside that workspace. Under quiet and stealth the brief is unchanged. |
-| R6 | Under placement `repo`, `fr closeout outcome` run with HEAD on the repository's default branch refuses, exit 2, before it writes anything. The refusal names the `fr isolation up --branch <housekeeping>` line to run: the run's housekeeping branch for `--run`, `chore/closeout-<spec-slug>` for `--spec`. |
-| R7 | `fr closeout outcome --ran` or `--na` with `--supersede`, on a step whose effective outcome is an `owed` entry, also resolves that owed entry `fixed` in the same commit, with the evidence or reason as the note. Its filed `fr:owed` issue is then closed, or its `Closes` line printed, exactly as `fr journal resolve` does for an owed entry. |
+| R6 | Under placement `repo`, `fr closeout outcome` refuses, exit 2, before it writes anything, when HEAD is on the repository's default branch or fr cannot tell whether it is. The refusal names the `fr isolation up --branch <housekeeping>` line to run: for `--run` the same housekeeping branch the run's close-out brief prints, for `--spec` `chore/closeout-<spec-slug>`. |
+| R7 | `fr closeout outcome --ran` or `--na` with `--supersede`, on a step whose effective outcome is an `owed` entry, also resolves that owed entry `fixed` in the same commit, with the evidence or reason as the note. Its filed `fr:owed` issue is then closed, or its `Closes` line printed, exactly as `fr journal resolve` does for an owed entry. A call that passes `--pr-head` (the DevOps stage) is unchanged: it supersedes the owed entry without resolving it. |
 | R8 | The `owed` entry `fr closeout outcome --owed` writes names, as its discharge command, `fr closeout outcome <selector> --step <n> --ran --evidence '<what it showed>' --supersede`, where the selector is the `--run`/`--spec` it was given. |
 | R9 | `fr closeout outcome --ran` on steps that name no rows prints, for each row citing the spec whose status is `walk-owed`, one `fr acceptance set-status` command that records a passing walk on it (`--walk`, `--harness`, `--model`, `--strategy`, `--status walked`, `--feature`, `--notes`). It moves no row itself. Under `acceptance: off` it prints nothing. |
 | R10 | The stale-artifact refusal's carry line no longer promises that any next command migrates. It names `fr migrate artifacts --yes` in the new workspace, or a command there that is not read-only. |
@@ -102,15 +111,20 @@ if ancestor.returncode == 0:
 
 `_past_base_merges(run, repo_root, start, branch, base_ref) -> str`:
 
-1. `git rev-list --first-parent --merges --parents <start>..<branch>`. Each line is a merge
-   and its parents. A failed call raises `IsolationError`.
-2. Each non-first parent `p` with `git merge-base --is-ancestor <p> <base_ref>` exit 0 is a
-   merged-in base commit. Exit 1 means not on the base and it is skipped. Any other exit
-   raises.
-3. No candidates: return `start`. Otherwise pick the candidate that every other candidate
-   is an ancestor of (`--is-ancestor`). If there is none (R2), return `start`.
+1. `git rev-list --first-parent --merges --parents --reverse <start>..<branch>`: each line
+   is a merge `M` and its parents, oldest first. `git rev-list --first-parent
+   <start>..<base_ref>` gives the base's first-parent line after `start`, as a set. A
+   failed call raises `IsolationError`.
+2. `fork = start`. For each `M`, oldest first, and each non-first parent `p` of `M`: when `p`
+   is in that set, and `git merge-base <p> <M>^1` is `fork` or
+   `git merge-base --is-ancestor <that> <fork>` exits 0, then `fork = p`. Exit 1 skips `p`.
+   Any other exit, or a failed `merge-base`, raises.
+3. Return `fork`.
 
-The newest merged-in base commit `P` is an ancestor of the tip. `diff P..tip` holds every
+A side topic's tip is not on the base's first-parent line, because it lands through this
+branch's merge and not onto the base itself. A base commit that already holds an earlier
+landing of this branch shares that landing with `M^1`, so their merge-base is newer than
+the fork. Neither becomes the fork (R2). The final fork `P` is an ancestor of the tip. `diff P..tip` holds every
 change the branch made itself, whether before or after that merge, because `P` does not
 hold them. It does not hold the base's changes up to `P`. One fork function serves
 `branch_changes_present`, `branch_changed_paths` and every caller, so verify-merge,
@@ -132,24 +146,31 @@ branch the same way.
 
 ### R5–R6: the brief and the outcome agree (`fr/run/closeout.py`, `commands/closeout_cmd.py`)
 
-`closeout_brief` under `placement is None` emits: the base-clone line, verify-merge, STOP,
+`branch_closeout_brief` (`closeout.py:261`, which `closeout_brief` delegates to) under
+`placement is None` emits: the base-clone line, verify-merge, STOP,
 then `fr isolation up --branch <housekeeping>` (the line moves up from below `fr status`),
 then the Test Plan block with "inside the new <housekeeping> workspace" in its lead line,
 then `awaiting_live`, out-of-scope, `fr status`, archive and the rest as before. The
 quiet/stealth path keeps its current order.
 
-`closeout outcome` resolves its root as today. Under placement `repo` (`run_checkout` left
-the root as the product checkout), when `fr.git.head_on_default_branch(root)` is true, it
-refuses before reading the Test Plan:
+`closeout outcome` resolves its root as today. Under placement `repo`
+(`fr.artifacts.paths.outside_repo(root) is None`, the test the brief itself uses, for
+`--run` and `--spec` alike), when `fr.git.default_branch_answer(root)` is `True` or `None`,
+it refuses before reading the Test Plan. `None` counts as the default branch, as it does
+for `fr archive` (super-fr#1486), because "off the default branch" here writes:
 
 ```
 refusing to record on <default>: the outcome must be committed with the close-out.
   fr isolation up --branch <housekeeping>   # then run this command again inside it
 ```
 
-The housekeeping name comes from the one place the brief takes it,
-`run.closeout._housekeeping_branch`. It is made public as `housekeeping_branch(run_root, run_id)`
-for `--run`. For `--spec` the name is `chore/closeout-<spec-slug>`.
+The housekeeping name for `--run` comes from a new function beside the brief's own helper,
+`run.closeout.run_housekeeping_branch(root, run_id) -> str`. It reads the run's cursor at
+`root` (live or archived, `archive._read_any_version`) and returns
+`_housekeeping_branch(state.branch, extras)`, with `extras` holding the cursor's emitted plan.
+That gives `chore/archive-<plan>` or `chore/closeout-<run-id>`, the same name the brief
+prints. For `--spec` the name `chore/closeout-<spec-slug>` is new: no helper produces it
+today.
 
 ### R7–R8: `--ran` discharges the owed entry
 
@@ -167,6 +188,10 @@ the discharge does not travel, `_close_owed_issue`, else `_close_at_merge`. That
 out of `journal_resolve` into one function, `discharge_filed(root, entries, entry, note)`, in
 `commands/journal_cmd.py`, and both commands call it.
 
+The discharge is skipped when `pr_head` is given. The DevOps stage (`fr ops gate`, `ops/gate.py:1228`)
+records outcomes from the ops workspace and captures `outcome`'s output, so a printed
+`Closes` line would reach no PR body. Its behaviour stays as `docs/ops.md` describes it.
+
 R8: the `how` line in the `--owed` branch becomes the `fr closeout outcome` command with the
 caller's own selector (`--run <id>` or `--spec <path>`).
 
@@ -178,8 +203,11 @@ rows, acceptance on), load the spec's rows (`load_spec_matrix`, `rows_citing`, a
 
 ```
 row <id> is walk-owed; if this step walked it, record it:
-  fr acceptance set-status --id <id> --feature <spec-slug> --walk '<evidence>' --harness <harness> --model <model> --strategy <row's effective strategy> --status walked --notes '<why it moved>'
+  fr acceptance set-status --id <id> --status walked --walk '<evidence>' --harness <harness> --model <model> --strategy <row's effective strategy> --walk-outcome pass --notes '<what the walk proved>' <feature flag>
 ```
+
+`<feature flag>` is `fr.acceptance.amend.feature_flag(root, spec=<spec>)`, the same flag the
+close-out brief's walk lines use (`closeout.py:529`), so the two agree for the same row.
 
 `<evidence>`, `<harness>` and `<model>` are the values given to `outcome`. The strategy is
 the row's effective strategy (`fr.verification.effective`). A row whose effective strategy
@@ -206,11 +234,12 @@ packages/fr/src/fr/
   commands/archive_cmd.py
     _archive_follower      ~ takes --branch; a planless, delivered run of it is archived (R4)
   run/closeout.py
-    closeout_brief         ~ repo placement: `isolation up <housekeeping>` before the Test Plan (R5)
-    housekeeping_branch    ~ made public (was _housekeeping_branch)                       (R6)
+    branch_closeout_brief  ~ repo placement: `isolation up <housekeeping>` before the Test Plan (R5)
+    run_housekeeping_branch + the brief's housekeeping name for a run id, read from its cursor (R6)
   commands/closeout_cmd.py
     outcome                ~ refuses on the default branch under repo placement           (R6)
-                           ~ --ran/--na --supersede over an owed step resolves it fixed  (R7)
+                           ~ --ran/--na --supersede over an owed step resolves it fixed,
+                             except under --pr-head (the DevOps stage)                     (R7)
                            ~ --owed's `how` names the closeout command                    (R8)
                            ~ --ran with no named rows prints set-status lines             (R9)
   commands/journal_cmd.py
@@ -222,13 +251,18 @@ packages/fr/src/fr/
 ```
 
 ```text
-fork for a landed branch that merged its base (R1):
+fork for a landed branch that merged its base (R1), the #1711 shape:
 
-  base:   S ── B1 ── B2 ───────── L ── R(release bump)
-           \     \                /
-  branch:   A ── M1(merge B1) ── T
-  before: fork = S  → S..T holds B1's lines (rc7) → missing on base after R
-  after:  fork = B1 → B1..T holds A's lines only  → present
+  base (first-parent):  S ── B1 ── B2 ─────────── L ── R (release: rc8 → 9.0.0)
+                         \     \      \          /
+  branch:                 A ── M1 ── T ── H ────╯      T = local tip (rc7), H = PR head (merged B2)
+                              (merges B1)
+
+  The first-parent walk from T finds no landing on the base's line (L reaches T only
+  through its second parent), so today the fork falls back to `start` = S.
+  before: fork = S  → S..T holds B1's lines (rc7)  → `version = rc7` missing on base after R
+  after:  fork = B1 → B1..T holds A's changes only → present
+  a side topic X merged by M1 instead of B1: X is not on the base's first-parent line → fork stays S
 ```
 
 ## Verification
@@ -243,6 +277,9 @@ settle.ci: report — batch closeout-across-release: the wave driver owns this P
 - closeout-ran-discharges-owed: none — unit tests drive fr closeout outcome over a journal holding an owed step with a fake forge client
 - closeout-ran-prints-row-walks: none — unit tests check the printed set-status lines against a fixture spec's rows
 - migration-carry-line: none — a unit test pins the refusal's carry line
+
+Pages that cover the changed paths (`fr docs check`) are updated in this change, or their
+`reviewed` stamp moves when they stay true.
 
 ## Implementation Plans
 

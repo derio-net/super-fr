@@ -1,0 +1,25 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-closeout-across-release
+step: spec-review
+outcome: done
+journal:
+  - {kind: finding, id: s-r1, review_scope: in, title: "_past_base_merges' 'on the base' test is always true under R1's precondition, so a branch's own work can read present", body: "Under R1 the tip is an ancestor of base_ref, so every parent is too; --is-ancestor cannot tell a base merge from a merged side topic or a base commit holding an earlier landing. Fix: oldest-first walk, accept p only when on the base's first-parent line and merge-base(p, M^1) is the current fork or older; real-git tests for a reverted side topic and a reverted earlier landing. (landing.py:415-465)"}
+  - {kind: finding, id: s-r2, review_scope: in, title: "Design-shape diagram draws a merge-commit landing, where the fork is already B1 today", body: "For a merge-commit landing of T itself _landing_fork returns merge-base(L^1, T) = B1 and never reads start (landing.py:418-420, 456-465). Redraw the case R1 changes."}
+  - {kind: finding, id: s-r3, review_scope: in, title: "The brief's order lives in branch_closeout_brief, not closeout_brief", body: "closeout.py:261 branch_closeout_brief holds placement and the lines; closeout_brief (540-597) only delegates."}
+  - {kind: finding, id: s-r4, review_scope: in, title: "housekeeping_branch(run_root, run_id) is not the existing helper's signature; --run needs the cursor's plan", body: "_housekeeping_branch(branch, run_extras) at closeout.py:239-249 depends on run_extras.plan_path; a run-id form must read the cursor. The --spec name is new."}
+  - {kind: finding, id: s-r5, review_scope: in, title: "R7 under the DevOps stage: the discharge's Closes line goes into captured output no PR body carries", body: "ops/gate.py:1228-1236 records --ran/--na --supersede from the ops workspace and captures output; _close_at_merge only prints (journal_cmd.py:707-725). State the behaviour for this caller; docs/ops.md:373-376."}
+  - {kind: finding, id: s-r6, review_scope: in, title: "R9's --feature <spec-slug> should use the slug helper fr already uses for the same command", body: "The brief's walk lines use feature_flag(repo_root, spec=spec_rel) (closeout.py:527-536); name it so the lines agree."}
+  - {kind: finding, id: s-r7, review_scope: in, title: "R6's refusal predicates: head_on_default_branch reads 'cannot tell' as off-default; name the repo-placement test", body: "git.py:466-479 folds None into False, leaving the #1761 symptom when origin/HEAD is unreadable; use default_branch_answer. Name outside_repo(root) is None (closeout.py:285); --spec never calls run_checkout."}
+  - {kind: review, id: spec-review-1, title: "independent spec review: 7 findings, all in scope, all fixed in the spec", body: "fr-spec-reviewer raised s-r1..s-r7. Every recorded decision honoured; R4, R7 single-record apply, R10 carry-line substring and the six rows checked sound. All seven fixed in the spec."}
+  - {kind: lens, lens: tests, title: "R1 must be proven against real git topologies (fast-forward landing, side-topic merge, landed twice, reverts), not only the #1711 shape"}
+  - {kind: lens, lens: errors, title: "R2 and R6 add git-call failure paths and a refusal whose 'cannot tell' case is easy to get wrong"}
+resolves:
+  - {id: s-r1, state: fixed, body: "R1/R2/Design now use an oldest-first walk that accepts p only when it is on the base's first-parent line and merge-base(p, M^1) is the current fork or older; R3 names the reverted side-topic and earlier-landing cases the tests must keep missing."}
+  - {id: s-r2, state: fixed, body: "Design shape redrawn as the real #1711 topology: local tip T behind PR head H, landed by L through its second parent, so the first-parent walk ends at T and today's fork is start; plus the side-topic case."}
+  - {id: s-r3, state: fixed, body: "Design and Design shape name branch_closeout_brief (closeout.py:261)."}
+  - {id: s-r4, state: fixed, body: "Design defines run_housekeeping_branch(root, run_id), reading the cursor and calling _housekeeping_branch with its emitted plan; the --spec name is stated as new."}
+  - {id: s-r5, state: fixed, body: "R7 excludes a --pr-head call (the DevOps stage): it supersedes without resolving, unchanged, so docs/ops.md stays true."}
+  - {id: s-r6, state: fixed, body: "R9's design uses fr.acceptance.amend.feature_flag(root, spec=...), the brief's own flag, and adds --walk-outcome pass to match."}
+  - {id: s-r7, state: fixed, body: "R6 refuses when default_branch_answer is True or None (None counts as the default branch, as for fr archive, #1486) and names outside_repo(root) is None as the placement test for --run and --spec."}
+acceptance: []
+evidence: {review: spec-review-1, reviewer: ac3661f0c327ac015}
