@@ -14896,6 +14896,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T02:03:51.240452Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16543,6 +16550,13 @@ batches:
     pr: 1797
     head: d5a557156c409512d79863323a594666da805ca0
     patch_id: d2fb01d9198ba2bf08e19c05fdeb6b9a67f2e939
+  - kind: conflict
+    at: '2026-11-29T02:03:57.287695Z'
+    head: d5a557156c409512d79863323a594666da805ca0
+    paths:
+    - packages/fr/src/fr/artifacts/trigger.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-gitea-ci
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -16680,6 +16694,8 @@ batches:
     pr: 1759
     head: aefd8e0bea8ded9fb6e57971df0cdba9321b8c52
     patch_id: 2c189d8d0315fbcf0c711d183a0c390ce7269335
+  - kind: post_merge
+    at: '2026-11-29T02:03:44.041480Z'
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
@@ -18635,6 +18651,11 @@ queues:
     patch_id: 2c189d8d0315fbcf0c711d183a0c390ce7269335
     base: fa853419489c7cc113a96608d02852807589d466
     parent: fa853419489c7cc113a96608d02852807589d466
+  - kind: queue_land
+    at: '2026-11-29T02:03:16.507027Z'
+    main: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+    entries:
+    - batch: s1-followups
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
