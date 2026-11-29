@@ -16666,6 +16666,12 @@ batches:
     at: '2026-11-28T23:02:29.260623Z'
     keys:
     - super-fr#1654
+  - kind: closeout
+    at: '2026-11-29T02:21:44.696216Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-s2-alacarte-settings
+    archive: chore/closeout-2026-11-29-1
 - id: board-session-state
   title: 'Batches page: session state, lane owners, time per column'
   ids:
@@ -16772,6 +16778,12 @@ batches:
     - super-fr#1699
     - super-fr#1700
     - super-fr#1701
+  - kind: closeout
+    at: '2026-11-29T02:21:47.673004Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-s1-followups
+    archive: chore/closeout-2026-11-29-1
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
@@ -16816,6 +16828,12 @@ batches:
     at: '2026-11-28T18:33:29.507013Z'
     keys:
     - super-fr#1764
+  - kind: closeout
+    at: '2026-11-29T02:21:50.642299Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-tester-gate-auto-pass
+    archive: chore/closeout-2026-11-29-1
 - id: gate-blockers-shared
   title: 'One gate-blocker check: the driver''s auto-pass, a hand-added devops label and quiet/stealth
     walks all go through gate_blockers'
