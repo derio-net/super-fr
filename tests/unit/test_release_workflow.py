@@ -111,7 +111,7 @@ def test_a_deleted_hold_starts_no_release() -> None:
     assert not _prepare_runs(ref=HOLD, deleted=True, message="")
     assert not _relay_runs(ref=HOLD, deleted=True, message=DRAINED)
     for name, job in _jobs().items():
-        if name not in ("prepare", "hold-relay"):
+        if name not in ("guard", "prepare", "hold-relay"):
             assert "needs.prepare.outputs.cut" in str(job.get("if", "")), name
 
 
@@ -283,11 +283,21 @@ def test_the_staged_suite_jobs_hold_no_token(  # R9
             assert not any("token" in str(v) for v in env.values()), name
 
 
-def test_the_release_is_a_six_job_graph_gated_on_prepares_cut() -> None:
+def test_the_release_is_a_guarded_six_job_graph_gated_on_prepares_cut() -> None:
     jobs = _jobs()
-    # plus `hold-relay`, which runs only on a drained hold push and needs nothing
-    assert set(jobs) == {"hold-relay", "prepare", "collect", "test", "split-check", "publish"}
+    # plus `hold-relay`, which runs only on a drained hold push and needs nothing, and
+    # `guard`, which runs first and needs nothing
+    assert set(jobs) == {
+        "hold-relay",
+        "guard",
+        "prepare",
+        "collect",
+        "test",
+        "split-check",
+        "publish",
+    }
     assert "needs" not in jobs["hold-relay"]
+    assert "needs" not in jobs["guard"]
     assert jobs["test"]["strategy"]["matrix"]["shard"] == [1, 2, 3, 4, 5, 6]
     assert jobs["test"]["strategy"]["fail-fast"] is False
     assert {"collect", "test"} <= set(jobs["split-check"]["needs"])
@@ -302,6 +312,7 @@ def test_the_release_is_a_six_job_graph_gated_on_prepares_cut() -> None:
 def test_every_release_job_has_its_timeout() -> None:  # R12
     expected = {
         "hold-relay": 5,
+        "guard": 5,
         "prepare": 10,
         "collect": 10,
         "test": 20,
@@ -428,3 +439,61 @@ def test_r2_header_names_the_environment_secret_and_the_setup_script() -> None:
     assert "release environment" in header
     assert "scripts/setup-release-app.sh" in header
     assert "configure-main-protection" not in header
+
+
+# --- the release guard (spec 2026-11-29-release-app-hardening-2 R7-R9) --------------
+
+
+def _needs(job: dict[str, Any]) -> list[str]:
+    needs = job.get("needs") or []
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def _reaches(jobs: dict[str, dict[str, Any]], name: str, target: str) -> bool:
+    """Whether *name* depends on *target* through the transitive `needs` graph."""
+    seen: set[str] = set()
+    todo = _needs(jobs[name])
+    while todo:
+        job = todo.pop()
+        if job == target:
+            return True
+        if job not in seen:
+            seen.add(job)
+            todo.extend(_needs(jobs[job]))
+    return False
+
+
+def _guard_is_secretless_and_environmentless(jobs: dict[str, dict[str, Any]]) -> None:
+    guard = jobs["guard"]
+    assert "environment" not in guard
+    assert "secrets." not in yaml.safe_dump(guard)
+    assert guard["permissions"] == {"contents": "read", "actions": "read"}
+    assert guard["timeout-minutes"] == 5
+    assert guard["if"] == jobs["prepare"]["if"]
+
+
+def _every_environment_job_depends_on_guard(jobs: dict[str, dict[str, Any]]) -> None:
+    named = [n for n, j in jobs.items() if _declares_release_environment(j)]
+    assert named
+    for name in named:
+        assert _reaches(jobs, name, "guard"), name
+
+
+def test_the_guard_job_holds_no_secret_and_no_environment() -> None:
+    _guard_is_secretless_and_environmentless(_jobs())
+
+
+def test_the_guard_checkout_persists_no_credential_and_runs_the_script_with_the_workflow_token() -> (
+    None
+):
+    assert _checkout("guard")["with"]["persist-credentials"] is False
+    (run,) = [s for s in _job_steps("guard") if "scripts/release_guard.py" in str(s.get("run", ""))]
+    assert run["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert '--ref "$GITHUB_REF"' in run["run"]
+    assert '--repo "$GITHUB_REPOSITORY"' in run["run"]
+
+
+def test_prepare_needs_the_guard_and_every_environment_job_reaches_it() -> None:
+    jobs = _jobs()
+    assert "guard" in _needs(jobs["prepare"])
+    _every_environment_job_depends_on_guard(jobs)

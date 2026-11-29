@@ -27,7 +27,8 @@ name: Release
 # the gh read, the gh release and issue writes, and the pushes.
 #
 # Two modes, by the repo variable FR_AUTOMATION_APP_ID (spec
-# 2026-10-11-merge-train-safety §F). Unset: the push uses the GITHUB_TOKEN, and
+# 2026-10-11-merge-train-safety §F). The `release` environment is required in both
+# modes: `prepare` and `publish` name it either way. Unset: the push uses the GITHUB_TOKEN, and
 # a push made with the GITHUB_TOKEN triggers no workflow, so no CI runs on the
 # release commit. Set: the app-token step mints a token for the
 # super-fr-release GitHub App (this repo's alone) from the FR_AUTOMATION_APP_KEY secret of the
@@ -58,7 +59,9 @@ name: Release
 # The key is a secret of the `release` environment, not of the repository. Only
 # `prepare` and `publish` name that environment, and its deployment branch
 # policy allows `main` alone, so a run on any other ref gets no key
-# (spec 2026-11-21-release-app-hardening R1, R2). The app's bypass sits only on
+# (spec 2026-11-21-release-app-hardening R1, R2). The `guard` job runs before them, holds no
+# secret and names no environment, and refuses a ref other than main and an environment that
+# is missing, not limited to main or bypassable by admins (spec 2026-11-29-release-app-hardening-2). The app's bypass sits only on
 # the "require ci-ok" ruleset (the app is its only bypass actor), never on "protect main", so the key cannot
 # force-push or delete main. `scripts/setup-release-app.sh` makes all of this
 # (environment, key, variable, rulesets); runbook: docs/merge-protection.md.
@@ -134,8 +137,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main
 
+  # Runs first, holds no secret and names no environment (spec
+  # 2026-11-29-release-app-hardening-2 R7-R9). A job that names an environment GitHub has
+  # not created creates it on first use, with no protection, so before `prepare` (and, through
+  # it, `publish`) can reach the key this job refuses a ref other than main, and a `release`
+  # environment that is missing, not limited to main alone, or one admins can bypass. The
+  # decision is `scripts/release_guard.py`, which tests drive against recorded API answers;
+  # the job only runs it, with the workflow token (`actions: read`).
+  guard:
+    if: >-
+      github.event.deleted != true &&
+      !startsWith(github.ref, 'refs/heads/fr-hold/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Refuse a ref or environment the key must not reach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project python scripts/release_guard.py --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY"
+
   prepare:
     environment: release
+    needs: guard
     # Never on a hold push (`hold-relay` above dispatches the run on main instead) and never
     # on a deletion. Pushes to main, the schedule and a dispatch are unchanged. Every other
     # job but `hold-relay` needs `prepare`'s `cut` output, so skipping `prepare` skips them.
