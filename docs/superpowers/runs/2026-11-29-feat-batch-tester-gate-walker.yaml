@@ -53,7 +53,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-11-29T21:47:41+00:00'
+    at: '2026-11-29T23:49:56+00:00'
     members:
     - implement-phase
     - review-phase
@@ -87,6 +87,15 @@ steps:
           reviewer: aef3bc527a9a1deeb
           visual: none
           findings: p1-env-named-passed-is-ambiguous,p1-brainstorming-skill-stamps-spec-two,p1-verification-set-refuses-instances,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
+      phase/2/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-11-29T23:49:56+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
   journal-check:
     state: pending
   lens-review:
