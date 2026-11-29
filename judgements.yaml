@@ -16172,6 +16172,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T22:24:37.000695Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-29T22:24:40.811613Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18345,6 +18360,13 @@ batches:
     runner: herdr
     handle: w45:p1
     branch: feat/batch-ci-evidence-truth
+  - kind: red_handback
+    at: '2026-11-29T22:24:34.060842Z'
+    pr: 1811
+    head: 74fdb5079b8ca53d78d8887234d935b4ad5697ab
+    checks:
+    - ci-ok
+    delivered: none
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -20557,6 +20579,22 @@ queues:
     patch_id: 48dcbb967783d826d5f7b3e206e15e1b898e0b1f
     base: 26cb07f630a5370b6662106974d03a08456b67d0
     parent: 26cb07f630a5370b6662106974d03a08456b67d0
+  - kind: queue_land
+    at: '2026-11-29T22:24:08.528857Z'
+    main: d0cf03afcba137db198beaa1af84f81930a8baa3
+    entries:
+    - pr: 1804
+      kind: operator
+  - kind: queue_built
+    at: '2026-11-29T22:24:18.845697Z'
+    slot: 1
+    sha: 20bb7a369567c97f6bddb8b2bf453742f7e73444
+    entry:
+      batch: release-app-hardening-2
+    head: c580a2d0293fbda4b44a06dec40196137613397d
+    patch_id: f3700b142978ac9cb05ac45cff7b2ed798376f37
+    base: d0cf03afcba137db198beaa1af84f81930a8baa3
+    parent: d0cf03afcba137db198beaa1af84f81930a8baa3
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
