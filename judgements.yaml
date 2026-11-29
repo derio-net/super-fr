@@ -15072,6 +15072,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T04:32:17.123304Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-29T04:33:42.326492Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16809,6 +16824,10 @@ batches:
     patch_id: ab07b98cd11380efb69598185c40d2b74efd6496
   - kind: post_merge
     at: '2026-11-29T04:27:39.691659Z'
+  - kind: claims_released
+    at: '2026-11-29T04:33:42.326492Z'
+    keys:
+    - super-fr#1520
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -16835,6 +16854,12 @@ batches:
   wave: 27
   after:
   - ops-gate-truth
+  events:
+  - kind: dispatch
+    at: '2026-11-29T04:32:20.530628Z'
+    runner: herdr
+    handle: w43:p5
+    branch: feat/batch-tester-gate-walker
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -16872,6 +16897,11 @@ batches:
     patch_id: d9394e931f20e894133edeff24dd7339b97707e9
   - kind: post_merge
     at: '2026-11-29T04:27:41.416445Z'
+  - kind: claims_released
+    at: '2026-11-29T04:33:42.326492Z'
+    keys:
+    - super-fr#1590
+    - super-fr#1690
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -17195,6 +17225,12 @@ batches:
   rationale: 'Tier 3 run-evidence defects: false failures that block deliver and push checks, plus the
     review-block and exit-75 gaps already judged.'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-29T04:32:44.558502Z'
+    runner: herdr
+    handle: w45:p1
+    branch: feat/batch-ci-evidence-truth
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'

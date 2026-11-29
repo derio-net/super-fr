@@ -1,34 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "tester-gate-walker": {
-      "column": "proposed",
-      "column_since": "2026-11-28T14:15:55.466701Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-11-28T14:15:55.466701Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-11-28T13:42:47.572419Z",
-          "end": "2026-11-28T14:15:55.466701Z",
-          "first_seen": true
-        }
-      ],
-      "truncated": false
-    },
-    "ci-evidence-truth": {
-      "column": "proposed",
-      "column_since": "2026-11-29T00:39:02.134294Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-11-29T00:39:02.134294Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "closeout-across-release": {
       "column": "proposed",
       "column_since": "2026-11-29T00:39:02.134294Z",
@@ -37,6 +9,24 @@
       "wait_since": "2026-11-29T00:39:02.134294Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "forge-text-redaction": {
+      "column": "proposed",
+      "column_since": "2026-11-29T04:33:45.388845Z",
+      "column_first_seen": false,
+      "wait": "queue",
+      "wait_since": "2026-11-29T04:33:45.388845Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "herdr-restart-truth": {
@@ -69,6 +59,24 @@
       "intervals": [],
       "truncated": false
     },
+    "queue-followups-2": {
+      "column": "proposed",
+      "column_since": "2026-11-29T04:33:45.388845Z",
+      "column_first_seen": false,
+      "wait": "queue",
+      "wait_since": "2026-11-29T04:33:45.388845Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
     "test-flakes": {
       "column": "proposed",
       "column_since": "2026-11-29T00:39:02.134294Z",
@@ -79,27 +87,7 @@
       "intervals": [],
       "truncated": false
     },
-    "forge-text-redaction": {
-      "column": "waiting",
-      "column_since": "2026-11-29T00:39:02.134294Z",
-      "column_first_seen": true,
-      "wait": "dependency",
-      "wait_since": "2026-11-29T00:39:02.134294Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "gate-blockers-shared": {
-      "column": "waiting",
-      "column_since": "2026-11-29T00:39:02.134294Z",
-      "column_first_seen": true,
-      "wait": "dependency",
-      "wait_since": "2026-11-29T00:39:02.134294Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "queue-followups-2": {
       "column": "waiting",
       "column_since": "2026-11-29T00:39:02.134294Z",
       "column_first_seen": true,
@@ -140,6 +128,49 @@
           "start": "2026-11-29T02:16:26.299944Z",
           "end": "2026-11-29T02:21:39.507271Z",
           "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "tester-gate-walker": {
+      "column": "running",
+      "column_since": "2026-11-29T04:33:45.388845Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-29T04:33:45.388845Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T14:15:55.466701Z",
+          "first_seen": true
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-28T14:15:55.466701Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "ci-evidence-truth": {
+      "column": "running",
+      "column_since": "2026-11-29T04:33:45.388845Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-29T04:33:45.388845Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": true
         }
       ],
       "truncated": false
@@ -211,12 +242,82 @@
       ],
       "truncated": false
     },
-    "arch-triage-ports": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-29T01:35:44.232042Z",
+    "board-session-state": {
+      "column": "needs-tester",
+      "column_since": "2026-11-28T13:42:47.572419Z",
+      "column_first_seen": true,
+      "wait": "you",
+      "wait_since": "2026-11-28T13:42:47.572419Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "gitea-ci": {
+      "column": "needs-tester",
+      "column_since": "2026-11-29T04:33:45.388845Z",
       "column_first_seen": false,
       "wait": "you",
-      "wait_since": "2026-11-29T01:35:44.232042Z",
+      "wait_since": "2026-11-29T00:39:02.134294Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T23:02:31.670413Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-28T23:02:31.670413Z",
+          "end": "2026-11-28T23:10:48.292506Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-11-28T23:10:48.292506Z",
+          "end": "2026-11-28T23:34:23.849261Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-28T23:34:23.849261Z",
+          "end": "2026-11-28T23:40:40.909846Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-11-28T23:40:40.909846Z",
+          "end": "2026-11-29T00:25:18.079904Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "ci",
+          "start": "2026-11-29T00:25:18.079904Z",
+          "end": "2026-11-29T00:39:02.134294Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T04:33:45.388845Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "arch-triage-ports": {
+      "column": "closing-out",
+      "column_since": "2026-11-29T04:33:45.388845Z",
+      "column_first_seen": false,
+      "wait": "background",
+      "wait_since": "2026-11-29T04:33:45.388845Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -309,71 +410,15 @@
           "start": "2026-11-29T01:29:39.191607Z",
           "end": "2026-11-29T01:35:44.232042Z",
           "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "gitea-ci": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-29T00:39:02.134294Z",
-      "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-11-29T00:39:02.134294Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-11-28T13:42:47.572419Z",
-          "end": "2026-11-28T23:02:31.670413Z",
-          "first_seen": true
         },
         {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-11-28T23:02:31.670413Z",
-          "end": "2026-11-28T23:10:48.292506Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
+          "column": "needs-reviewer",
           "wait": "you",
-          "start": "2026-11-28T23:10:48.292506Z",
-          "end": "2026-11-28T23:34:23.849261Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-11-28T23:34:23.849261Z",
-          "end": "2026-11-28T23:40:40.909846Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "agent",
-          "start": "2026-11-28T23:40:40.909846Z",
-          "end": "2026-11-29T00:25:18.079904Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "ci",
-          "start": "2026-11-29T00:25:18.079904Z",
-          "end": "2026-11-29T00:39:02.134294Z",
+          "start": "2026-11-29T01:35:44.232042Z",
+          "end": "2026-11-29T04:33:45.388845Z",
           "first_seen": false
         }
       ],
-      "truncated": false
-    },
-    "board-session-state": {
-      "column": "needs-tester",
-      "column_since": "2026-11-28T13:42:47.572419Z",
-      "column_first_seen": true,
-      "wait": "you",
-      "wait_since": "2026-11-28T13:42:47.572419Z",
-      "wait_first_seen": true,
-      "intervals": [],
       "truncated": false
     },
     "arch-card-clip": {
