@@ -645,3 +645,15 @@ def test_run_contained_an_empty_command_raises(tmp_path: Path, command: str) -> 
 def test_the_seam_no_longer_has_the_uncontained_runners() -> None:
     assert not hasattr(gitseam, "run_declared")
     assert not hasattr(gitseam.Worktree, "run")
+
+
+@pytest.mark.parametrize(
+    ("command", "named"),
+    [("true {x}", "x"), ("true {", "{"), ("true {0}", "0"), ("true {version}", "version")],
+)
+def test_run_contained_a_bad_placeholder_is_a_git_error_naming_the_command(
+    tmp_path: Path, command: str, named: str
+) -> None:
+    with pytest.raises(GitError, match="cannot fill the placeholders") as raised:
+        gitseam.run_contained(command, tmp_path, 30)
+    assert command in str(raised.value) and named in str(raised.value)

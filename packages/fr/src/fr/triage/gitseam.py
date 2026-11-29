@@ -593,7 +593,13 @@ def run_contained(command: str, cwd: Path, timeout: float, **fields: str) -> Non
     2026-11-29-release-app-hardening-2 R4). `{name}` placeholders are filled from *fields* after
     splitting, so a value can never inject a second argument. No shell is involved. This is not
     a sandbox: the command keeps the OS user, the filesystem and the network."""
-    argv = [part.format(**fields) for part in shlex.split(command)]
+    try:
+        argv = [part.format(**fields) for part in shlex.split(command)]
+    except (KeyError, IndexError, ValueError) as exc:
+        raise GitError(
+            f"cannot fill the placeholders of `{command}`: {type(exc).__name__} {exc} "
+            f"(only {', '.join('{' + k + '}' for k in fields) or 'no placeholder'} may be named)"
+        ) from exc
     _run_isolated(argv, cwd, timeout, "version")
 
 
