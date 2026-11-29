@@ -207,3 +207,122 @@ Filed at closeout as #878.
 ### sr-14-resolved-2 · finding [deferred → #879] · resolves sr-14: Verified-correct claims: soft point, single-repo --repo today, no schema clash
 
 Filed at closeout as #879.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **Waves and dependencies (R1).** `wave` and `after` round-trip through schema 3; schemas 1 and 2 load, with `kind` and `features` on any version, and a write stamps 3; an unknown id, a self-dependency and a cycle are refused with exit 2 and the file unchanged.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: **The pass (R2, R3, R6, R13).** Without `--yes` a pass prints its plan and exits, loop mode included; each pass re-collects. The same action reads the same line in `--once` and loop mode. With six batches in two waves and `--max-inflight 4`: four dispatch in wave order; a batch whose dependency is unmerged is skipped; a merge in the same pass frees a slot that is used in that pass; a cancelled, abandoned or `partial` dependency yields `blocked`.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: **Merge rule (R4).** A draft PR, a pending check, a failing check and a moved head are never merged; a ready green PR is; a failing check warns once per head sha; a PR behind its base is updated and merged on a later pass, and the pass never blocks on checks; a `ci none` repo merges on non-draft alone. No call to ready, approve or update a PR is ever made.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: **Close-out (R5).** One close-out is dispatched per merged batch with the right `fr pickup` flag for goal and debug batches; none on a second pass; none before the release commit or the ten-minute fallback (the clock is injected); the run id comes from the cursor naming the batch branch, else `--branch` is used; none for a batch whose added run artifacts are all archived, wave or no wave (amended 2026-10-03); a batch archived by hand, or with an open or merged PR on its own close-out head, is recorded once and never closed out again (amended 2026-10-04); an archive PR merges only when ready, green and attributed to the batch.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: **Resume and lock (R6, R7).** Killing between any two actions and running again repeats nothing the file can show (an existing close-out tab is recorded, not re-dispatched; `post_merge` is at-least-once); a second driver refuses; `--once` exit codes are 0, 3 and 2 in their cases, with 1 for a failed forge write and 2 for a runner preflight refusal reported once.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: **Harness neutrality (R8).** `batch_drive.py` imports no `fr_dispatch` or harness module (the import-direction tripwire), and the skill-neutrality tripwire passes on the edited and new skills.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-7 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-7 · discovery · Test Plan step 7: ran
+
+Step: **Herdr close-out (R5).** Characterisation tests: `agent_name` for a close-out item is unique per batch and stable; `can_dispatch` accepts `payload.kind: closeout`; `payload.model` and `payload.checkout` are filled from `resolve_launch` and the checkout map.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-8 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-8 · discovery · Test Plan step 8: ran
+
+Step: **Board section (R9).** A judgements fixture renders the waves, features and parked tables; `check` reports an unplaced issue; a file with no `kind` renders as before.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-9 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-9 · discovery · Test Plan step 9: ran
+
+Step: **Origins (R10).** A fixture of fifteen issues classifies into the six categories; the render's counts, per-day buckets and median time to fix match a hand computation; `check` lists an unclassified issue.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-10 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-10 · discovery · Test Plan step 10: ran
+
+Step: **Architecture page (R11, R12).** Every generated page has a 16px side gutter at 400px and defines the light, dark and explicit-theme token variants. A fixture repo with two refs yields correct line counts per subsystem; a fragment is inlined in manifest order; a malformed fragment is refused; every page has a `<title>` and the three theme blocks.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-11 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-11 · discovery · Test Plan step 11: ran
+
+Step: **post_merge (R14).** The command runs once per merged batch, after the release commit and before the close-out; a failing command holds the close-out and is reported each pass; a repo without one runs nothing.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-12 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-12 · discovery · Test Plan step 12: ran
+
+Step: **Scope groups (R15).** `collect`, `check`, `render` and `drive` work over a two-repo group with different owners; the state directory name is stable; a group with a repeated repo name is refused with nothing written.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-13 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-13 · discovery · Test Plan step 13: ran
+
+Step: **Views (R16–R20).** The first render has no snapshot and says so, and a corrupt snapshot is treated as absent; retention keeps the latest 30; a second render after a fixture change shows exactly the changed items; **Needs you now** lists each of its kinds (a green draft PR, failing CI on a batch PR, a stale dispatch, a blocked batch, a `post_merge` that has not succeeded) and an unplaced issue, reads the same facts the driver reads, and never shows an operator-answer row (no deterministic signal exists), and nothing for a healthy fixture; **Next up** matches the order a `drive` plan prints; the wave tabs preselect the most recent wave, switch by keyboard, and show every wave with scripts disabled; the sections each page showed before are all still present; the board, architecture and origins pages are in the order R20 gives, and the origins conclusion links each cause to a batch.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-14 created=2026-11-28T19:12:29+00:00 -->
+### test-plan-step-14 · discovery · Test Plan step 14: ran
+
+Step: **Mirrors and install.** Both mirror tripwires, the agent-mirror test and the install tests pass with the new skill.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #876's own CI, green at merge on head 5f708dc8f: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-15 created=2026-11-28T19:12:32+00:00 -->
+### test-plan-step-15 · discovery · Test Plan step 15: ran
+
+Step: `fr triage batch drive --once` (no `--yes`) on this repo's judgements prints the plan the scratchpad script followed on 2026-10-02.
+
+Evidence: Operator attestation 2026-11-28 (asked in this session): the driver's drive --once plan was checked against the 2026-10-02 scratchpad script's plan. On the operator's word; the script no longer exists, so this session could not re-run the comparison.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-16 created=2026-11-28T19:12:34+00:00 -->
+### test-plan-step-16 · discovery · Test Plan step 16: ran
+
+Step: A real wave of two small debug batches is driven from dispatch to archive without a hand step, with the PRs readied by the operator.
+
+Evidence: Walk wave-driven-live (at 2026-11-17, recorded by #1784): wave 18's four batches were dispatched by the driver, ran to post_merge and closed out through merged close-out PRs #1526, #1528, #1530 and #1537, with no conflict or hand-back event. The operator confirmed that no hand step was taken beyond readying and approving.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-17 created=2026-11-28T19:12:37+00:00 -->
+### test-plan-step-17 · discovery · Test Plan step 17: ran
+
+Step: The three pages render from the triage state and publish without a hand patch.
+
+Evidence: Operator attestation 2026-11-28 that the pages publish without a hand patch. Seen by this session on 2026-11-28: the live driver rewrote every page (backlog, issues, batches, history, architecture, origins) in the scope's state directory at 19:19Z with no hand step. The same pages rendered cleanly from the committed docs/triage state in a scratch directory.
