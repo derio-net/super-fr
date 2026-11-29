@@ -4589,10 +4589,10 @@ class _Driver:
                     e.batch.events, e.pr.number, head, view.get("labels"),
                     self._live_patch_ids(facts, repo, view), waits=view_waits(e.batch.events, view),
                 )  # fmt: skip
-                if isinstance(approvals[e.batch.id], First) and untrusted_label(  # hardening-2 R1
+                if isinstance(approvals[e.batch.id], First) and (why := untrusted_label(
                     self.trust(facts, repo), e.pr.number, APPROVED_FR.name
-                ) is not None:  # fmt: skip
-                    approvals[e.batch.id] = Unlabelled()
+                )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
+                    approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = LivePr(
                     number=e.pr.number,
                     state=str(view.get("state")),

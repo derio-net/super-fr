@@ -5064,9 +5064,10 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
         assert _approvals(tmp_path, "b1") == []
     assert "tri holds read permission" in out
     snap = next(x for x in reversed(snaps) if "b1" in x.approvals)
-    assert snap.approvals["b1"] == Unlabelled()
+    assert isinstance(snap.approvals["b1"], Unlabelled)
     batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
-    assert snapshot_readiness(snap, batch).facts.approval == "none"
+    fact = snapshot_readiness(snap, batch).facts.approval  # l-errors-r2b: the board says why
+    assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
 def test_a_session_push_after_labelling_voids_the_approval(

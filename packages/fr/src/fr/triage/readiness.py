@@ -50,6 +50,7 @@ from fr.triage.approval import (
     Approved,
     First,
     Held,
+    Unlabelled,
     Void,
     Waiting,
     ended_by_label,
@@ -261,6 +262,8 @@ def _approval_fact(verdict: ApprovalVerdict | None, voided: str | None, ended: b
         return f"held unreadable: {verdict.why}"
     if isinstance(verdict, Waiting):
         return f"approved, {verdict.why}"
+    if isinstance(verdict, Unlabelled) and verdict.why:
+        return f"label not counted: {verdict.why}"
     if ended:
         return "ended: label removed"
     if voided is not None:

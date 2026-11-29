@@ -90,7 +90,11 @@ class Approved:
 
 @dataclass(frozen=True)
 class Unlabelled:
-    """The label is absent: a recorded approval does not outlive its label."""
+    """The label is absent: a recorded approval does not outlive its label. *why* is set
+    when the label is on but does not count (its adder holds less than write, or could not
+    be read: release-app-hardening-2 R1, lens l-errors-r2b), so the board can say so."""
+
+    why: str = ""
 
 
 @dataclass(frozen=True)
