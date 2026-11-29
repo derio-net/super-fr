@@ -1,0 +1,131 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-tester-gate-walker
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  title: The last walker's archive cannot see the other walker's outcomes on a second unmerged branch
+  body: R8/R11/R16 put devops outcomes on chore/ops-<slug> and tester outcomes on chore/archive-<slug>;
+    fr archive holds until every step has an outcome (run/closeout.py:232-233), and both PRs edit the
+    same spec journal.
+  review_scope: in
+- kind: finding
+  id: s2
+  title: The wave driver's automatic gate pass skips R6's order refusal
+  body: pr_gates.py:44-56 and wave_driver_execute.py:701-713 pass through fr.verification.labels.pass_gate,
+    not fr gate pass.
+  review_scope: in
+- kind: finding
+  id: s3
+  title: The order check needs the declared environments, which labels do not carry
+  body: instance_order needs the spec's environments; gate_cmd.py:171-182 passes the tester path with
+    no checkout.
+  review_scope: in
+- kind: finding
+  id: s4
+  title: The list of gate-ledger and gate-name readers is incomplete
+  body: triage/ledger.py, pr_gates.py:45-49, gatebackfill/candidates.py, trackers.py, close.py, ops/gate.py:1637/1647/1752,
+    exit.py:63-64/85, triage_batch_cmd.py:2015 were missing.
+  review_scope: in
+- kind: finding
+  id: s5
+  title: Op promotion adds an unscoped devops instance even when every op is env-scoped
+  body: exit.py:132-142 _promote adds devops whenever the plan has an op.
+  review_scope: in
+- kind: finding
+  id: s6
+  title: The untagged-step rule differed from the code and was undefined under an env-scoped run gate
+  body: testplan.py:16-24 prefers devops when the exit holds it.
+  review_scope: in
+- kind: finding
+  id: s7
+  title: Per-instance stages left label predicates and the queue barrier unspecified
+  body: gate.py:1740-1752, 1103-1114, 1626-1664, 1784/1849.
+  review_scope: in
+- kind: finding
+  id: s8
+  title: A step the PR head recorded as ran needs --supersede
+  body: closeout_cmd.py:155-157 refuses any recorded step without --supersede.
+  review_scope: in
+- kind: finding
+  id: s9
+  title: The probe trust fingerprint was weaker than ops trust and its store could collide
+  body: trust.py:44-49,135-152 (CODE_KEY), 250-261 (dirty_paths), 308-317 (repo_key).
+  review_scope: in
+- kind: finding
+  id: s10
+  title: An unreadable walker state file was unspecified
+  body: gate.py:313-318 turns corrupt JSON into {}.
+  review_scope: in
+- kind: finding
+  id: s11
+  title: A tester housekeeping PR that does not archive might never be admitted to the queue
+  body: operator_entries.py:83 admits chore/ops- heads; batch_drive.py:1028-1036 attributes chore/archive-*
+    PRs that change the run file or plan journal.
+  review_scope: in
+- kind: finding
+  id: s12
+  title: The Design shape left out modules the Design requires
+  body: plan_review/checks.py, cli.py and the s2/s4 modules were absent.
+  review_scope: in
+- kind: review
+  id: spec-review
+  title: 'independent spec review: 12 findings, all in scope, all fixed'
+  body: fr-spec-reviewer checked the spec against the eight operator decisions (each honoured) and the
+    code it names; 12 findings (s1-s12), all in scope, each fixed in the spec.
+- kind: lens
+  lens: simplicity
+  title: environment-scoped instances touch about 25 readers and two walkers that hand off; check for
+    a smaller cut that still meets q-environments
+resolves:
+- id: s1
+  state: fixed
+  body: 'R8, R8a, R11: one evidence branch per run (the ops branch when any devops instance exists, else
+    chore/archive-<slug>), one shared push lease, the last walker archives and opens the one PR; the -<k>
+    suffix is gone.'
+- id: s2
+  state: fixed
+  body: R6 puts the order check in pass_gate, the one path; both modules are in the reader list and the
+    shape.
+- id: s3
+  state: fixed
+  body: 'R6a: environments read from the run''s spec at the default ref; an env-scoped label with no run
+    or unreadable spec is refused.'
+- id: s4
+  state: fixed
+  body: Background list, R5 and the Design shape now name every one, with the base-gate or equal-instance
+    rule.
+- id: s5
+  state: fixed
+  body: 'R2a: promotion adds devops@<env> per op env and unscoped devops only for ops with no env.'
+- id: s6
+  state: fixed
+  body: Background restates the code's rule; R2 keeps it without environments and refuses untagged steps
+    when environments are declared.
+- id: s7
+  state: fixed
+  body: 'R7 and the Design: stage 6 reads gate:<instance>-passed, postmerge-done after the first devops
+    instance, stage 7 auto-pass per tester instance, a GateResult.handoff distinct from waiting.'
+- id: s8
+  state: fixed
+  body: 'R12 and walker stage 4: --supersede whenever the step has any outcome.'
+- id: s9
+  state: fixed
+  body: 'R21 and the Design: the same fingerprint with the code tree and dirty refusal, under its own
+    root FR_TESTER_TRUST_DIR.'
+- id: s10
+  state: fixed
+  body: 'R17: an unreadable state file or missing snapshot refuses, exit 2, naming the file and --reset-step;
+    R20 states the timeout result.'
+- id: s11
+  state: fixed
+  body: 'With one evidence branch (s1): devops runs land on the admitted chore/ops- branch; tester-only
+    runs always archive, so their PR is attributed. Stated in the Design.'
+- id: s12
+  state: fixed
+  body: Added to the Design shape.
+acceptance: []
+evidence:
+  review: spec-review
+  reviewer: a0a4c32ae40a4731e
