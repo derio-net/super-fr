@@ -147,3 +147,19 @@ def test_a_marker_author_is_judged_by_the_same_rule() -> None:
     failing = TrustReader(_Client(perm_error=RuntimeError("boom")), REPO)
     got = author_trusted(failing, "alice")
     assert isinstance(got, Unread) and "alice" in got.why
+
+
+def test_a_newest_unlabeled_event_is_unread() -> None:
+    """Review p1-r3: when the newest event for the label removed it, the events read
+    disagrees with a view that shows the label, so nothing counts (fail closed)."""
+    from fr.triage.label_trust import TrustReader, Unread, label_trusted
+
+    events = [
+        _ev("labeled", LABEL, "alice", "2026-11-29T01:00:00Z"),
+        _ev("unlabeled", LABEL, "alice", "2026-11-29T02:00:00Z"),
+    ]
+    assert label_adder(events, LABEL) is None
+    client = _Client({7: events}, {"alice": "admin"})
+    got = label_trusted(TrustReader(client, REPO), 7, LABEL)
+    assert isinstance(got, Unread) and "removed it" in got.why
+    assert client.perm_reads == []

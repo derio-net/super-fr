@@ -20,19 +20,26 @@ WRITE_PERMISSIONS: Final = frozenset({"admin", "write"})
 that may push: maintain reads as `write`."""
 
 
-def label_adder(events: Sequence[Mapping[str, Any]], label: str) -> str | None:
-    """The actor of the newest `labeled` event for *label* in *events* (`{event, label,
-    actor, created_at}`), newest by `created_at`, ties by list order; None when no event
-    added it."""
+def _newest(events: Sequence[Mapping[str, Any]], label: str) -> Mapping[str, Any] | None:
+    """The newest `labeled` or `unlabeled` event for *label*, newest by `created_at`, ties
+    by list order; None when there is none."""
     newest: tuple[str, int] | None = None
-    actor: str | None = None
+    found: Mapping[str, Any] | None = None
     for i, e in enumerate(events):
-        if e.get("event") != "labeled" or e.get("label") != label:
+        if e.get("event") not in ("labeled", "unlabeled") or e.get("label") != label:
             continue
         key = (str(e.get("created_at") or ""), i)
         if newest is None or key >= newest:
-            newest, actor = key, str(e.get("actor") or "")
-    return actor
+            newest, found = key, e
+    return found
+
+
+def label_adder(events: Sequence[Mapping[str, Any]], label: str) -> str | None:
+    """The actor of the newest event for *label* in *events* (`{event, label, actor,
+    created_at}`) when that event added it; None when no event added it, or the newest one
+    removed it (the events then disagree with a view that shows the label, review p1-r3)."""
+    e = _newest(events, label)
+    return str(e.get("actor") or "") if e is not None and e.get("event") == "labeled" else None
 
 
 REMEDY = "a write-permission holder removes the label and adds it again"
@@ -151,5 +158,9 @@ def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
         return events
     adder = label_adder(events, label)
     if adder is None:
+        newest = _newest(events, label)
+        if newest is not None:  # p1-r3: the events say removed, the view says on: fail closed
+            return Unread(f"the newest event for {label} removed it; the events disagree "
+                          "with the PR's labels")  # fmt: skip
         return Unread("no labeled event")
     return author_trusted(reader, adder)
