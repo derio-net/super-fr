@@ -571,3 +571,77 @@ def test_changed_status_splits_renames_and_commits_since_lists_the_head_alone(
 
     assert checkout.changed_status(base, head) == {"D\ta.txt", "A\tdocs/a.txt"}
     assert checkout.commits_since(base, head) == (head,)
+
+
+# ---------------------------------- run_contained (2026-11-29-release-app-hardening-2 R4)
+
+
+def _py(code: str) -> str:
+    import shlex
+    import sys
+
+    return f"{shlex.quote(sys.executable)} -c {shlex.quote(code)}"
+
+
+def test_run_contained_fills_a_placeholder_after_splitting(tmp_path: Path) -> None:
+    code = "import sys, pathlib; pathlib.Path('argc').write_text(str(len(sys.argv)))"
+    gitseam.run_contained(f"{_py(code)} {{version}}", tmp_path, 30, version="1.0 beta")
+    assert (tmp_path / "argc").read_text() == "2"
+
+
+def test_run_contained_runs_with_the_mirror_environment_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/agent")
+    monkeypatch.setenv("FR_X", "x")
+    code = (
+        "import os, pathlib, json;pathlib.Path('env.json').write_text(json.dumps(dict(os.environ)))"
+    )
+    gitseam.run_contained(_py(code), tmp_path, 30)
+    import json
+
+    seen = json.loads((tmp_path / "env.json").read_text())
+    assert not {"GH_TOKEN", "SSH_AUTH_SOCK", "FR_X"} & set(seen)
+    assert seen["HOME"] != str(Path.home()) and "fr-mirror-home-" in seen["HOME"]
+
+
+def test_run_contained_past_its_timeout_raises_and_kills_the_background_child(
+    tmp_path: Path,
+) -> None:
+    code = (
+        "import subprocess, sys, time, pathlib;"
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']);"
+        "pathlib.Path('pid').write_text(str(p.pid)); time.sleep(60)"
+    )
+    with pytest.raises(GitError, match="timed out after 1s"):
+        gitseam.run_contained(_py(code), tmp_path, 1)
+    import os
+    import time
+
+    pid = int((tmp_path / "pid").read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("the background child outlived the step")
+
+
+def test_run_contained_a_failing_command_raises_with_the_output_tail(tmp_path: Path) -> None:
+    code = "import sys; print('boom detail'); sys.exit(3)"
+    with pytest.raises(GitError, match=r"exit 3\): boom detail"):
+        gitseam.run_contained(_py(code), tmp_path, 30)
+
+
+@pytest.mark.parametrize("command", ["", "   "])
+def test_run_contained_an_empty_command_raises(tmp_path: Path, command: str) -> None:
+    with pytest.raises(GitError, match="empty"):
+        gitseam.run_contained(command, tmp_path, 30)
+
+
+def test_the_seam_no_longer_has_the_uncontained_runners() -> None:
+    assert not hasattr(gitseam, "run_declared")
+    assert not hasattr(gitseam.Worktree, "run")

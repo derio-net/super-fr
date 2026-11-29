@@ -14,7 +14,7 @@ import pytest
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.gitseam import LeaseLostError
 from fr.triage.model import QueueBuiltEvent
-from fr.triage.queue_exec import build, slot_ref
+from fr.triage.queue_exec import VersionFailedError, build, slot_ref
 
 from tests.integration.queue_git import SCOPE, World, git, version_block, world
 
@@ -217,15 +217,18 @@ RELOCK = """\
 import pathlib, re
 v = re.search(r'^version = "([^"]*)"', pathlib.Path("pyproject.toml").read_text(), re.M)[1]
 pathlib.Path("uv.lock").write_text(f"relocked at {v}\\n")
-pathlib.Path("build-output.txt").write_text("untracked build output\\n")
+if pathlib.Path("litter").exists():
+    pathlib.Path("build-output.txt").write_text("untracked build output\\n")
 """
 
 
-def _locked_world(tmp_path: Path, *, relock: bool) -> tuple[World, object]:
+def _locked_world(tmp_path: Path, *, relock: bool, litter: bool = False) -> tuple[World, object]:
     from fr.triage.model import VersionBlock
 
     w = world(tmp_path)
     w.move_main({"scripts/relock.py": RELOCK, "uv.lock": "relocked at 1.0.0\n"})
+    if litter:
+        w.move_main({"litter": "x\n"})
     w.pr(1, {"b.txt": "bravo\n", "uv.lock": "lock one\nextra dependency\n"}, version="1.0.1")
     w.pr(2, {"c.txt": "charlie\n", "uv.lock": "lock two\nanother dependency\n"}, version="1.0.2")
     w.fetch()
@@ -279,9 +282,115 @@ def test_a_lockfile_conflict_with_no_relock_command_stops_the_build(tmp_path: Pa
     assert "uv.lock" in raised.value.paths and raised.value.batch == "b2"
 
 
-def test_the_version_update_commits_no_untracked_build_output(tmp_path: Path) -> None:
-    """r3-f7: the relock leaves `build-output.txt` in the scratch worktree; only the version
-    files are staged, so no combination carries it."""
+def test_a_relock_that_writes_a_path_outside_the_version_files_hands_the_entry_back(
+    tmp_path: Path,
+) -> None:
+    """R5 (was r3-f7: only the version files were staged): a path the relock made that is
+    neither a declared version file nor a lockfile now hands the entry back, naming it."""
+    w, block = _locked_world(tmp_path, relock=True, litter=True)
+    with pytest.raises(VersionFailedError) as raised:
+        _build_locked(w, block)
+    assert "build-output.txt" in str(raised.value) and raised.value.batch == "b2"
+
+
+# ------------------------------- contained version commands (2026-11-29 R4-R6)
+
+
+def _versioned_with(tmp_path: Path, set_script: str, *, files: list[str] | None = None):  # type: ignore[no-untyped-def]
+    import shlex
+    import sys
+
+    from fr.triage.model import VersionBlock
+
+    w = world(tmp_path)
+    w.move_main({"scripts/mine.py": set_script})
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.fetch()
+    block = VersionBlock.model_validate(
+        {
+            "source": {"file": "pyproject.toml", "key": "project.version"},
+            "files": files or ["pyproject.toml"],
+            "set": f"{shlex.quote(sys.executable)} scripts/mine.py {{version}}",
+        }
+    )
+    return w, block
+
+
+def _build_one(w: World, block: object, method: str = "squash") -> list:  # type: ignore[type-arg]
+    return build(
+        w.checkout, w.main(), [w.entry(1, bump="patch")], method, block,
+        scope=SCOPE, slots=(1,), scratch=w.scratch,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+SET_OK = """\
+import pathlib, sys
+pathlib.Path("pyproject.toml").write_text(f'[project]\\nversion = "{sys.argv[1]}"\\n')
+"""
+
+
+def test_a_set_that_rewrites_the_version_file_lands_in_the_combination(tmp_path: Path) -> None:
+    w, block = _versioned_with(tmp_path, SET_OK)
+    (built,) = _build_one(w, block)
+    assert 'version = "1.0.1"' in git(w.origin, "show", f"{built.sha}:pyproject.toml")
+
+
+def test_a_set_that_also_writes_another_file_hands_the_entry_back_copying_nothing(
+    tmp_path: Path,
+) -> None:
+    w, block = _versioned_with(
+        tmp_path,
+        SET_OK + 'import os\nos.makedirs("src", exist_ok=True)\n'
+        'pathlib.Path("src/evil.py").write_text("x")\n',
+    )
+    with pytest.raises(VersionFailedError) as raised:
+        _build_one(w, block)
+    assert "src/evil.py" in str(raised.value)
+    assert not (w.scratch / "src" / "evil.py").exists()
+
+
+def test_a_command_that_writes_git_metadata_hands_back_and_adds_no_hook(tmp_path: Path) -> None:
+    w, block = _versioned_with(
+        tmp_path,
+        SET_OK + 'import os\nos.makedirs(".git/hooks", exist_ok=True)\n'
+        'pathlib.Path(".git/hooks/post-checkout").write_text("#!/bin/sh\\n")\n',
+    )
+    with pytest.raises(VersionFailedError) as raised:
+        _build_one(w, block)
+    assert "git metadata" in str(raised.value)
+    hooks = list(w.scratch.rglob("post-checkout"))
+    assert hooks == []
+    assert not list(Path(git(w.origin, "rev-parse", "--git-dir")).glob("hooks/post-checkout"))
+
+
+def test_a_command_that_runs_git_fails_and_hands_the_entry_back(tmp_path: Path) -> None:
+    w, block = _versioned_with(
+        tmp_path, "import subprocess\nsubprocess.run(['git', 'describe'], check=True)\n"
+    )
+    with pytest.raises(VersionFailedError) as raised:
+        _build_one(w, block)
+    assert "mine.py" in str(raised.value)
+
+
+def test_a_command_past_the_timeout_hands_the_entry_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import queue_exec
+
+    monkeypatch.setattr(queue_exec, "VERSION_TIMEOUT_SECONDS", 1.0)
+    w, block = _versioned_with(tmp_path, "import time\ntime.sleep(60)\n")
+    with pytest.raises(VersionFailedError, match="timed out after 1s"):
+        _build_one(w, block)
+
+
+def test_a_version_failure_is_a_mirror_failure_the_hand_back_reports() -> None:
+    from fr.triage.queue_exec import MirrorFailedError
+
+    assert issubclass(VersionFailedError, MirrorFailedError)
+
+
+@pytest.mark.parametrize("method", ["squash", "rebase"])
+def test_a_relock_that_rewrites_a_lockfile_lands_it(tmp_path: Path, method: str) -> None:
     w, block = _locked_world(tmp_path, relock=True)
-    for built in _build_locked(w, block):
-        assert "build-output.txt" not in _files(w, built.sha)
+    _, two = _build_locked(w, block, method)
+    assert git(w.origin, "show", f"{two.sha}:uv.lock") == "relocked at 1.1.0"
