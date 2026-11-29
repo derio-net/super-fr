@@ -15065,6 +15065,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T04:27:49.938934Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16800,6 +16807,8 @@ batches:
     pr: 1792
     head: 43ad29a0ca6acae3fd9a8f66ae510b544b76a68b
     patch_id: ab07b98cd11380efb69598185c40d2b74efd6496
+  - kind: post_merge
+    at: '2026-11-29T04:27:39.691659Z'
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -16861,6 +16870,8 @@ batches:
     pr: 1797
     head: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
     patch_id: d9394e931f20e894133edeff24dd7339b97707e9
+  - kind: post_merge
+    at: '2026-11-29T04:27:41.416445Z'
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -19360,6 +19371,12 @@ queues:
     patch_id: d9394e931f20e894133edeff24dd7339b97707e9
     base: 8396283899ee99c41481c52db69a5cfa13089db0
     parent: 3f8dd3910ed1f659220d2c1ac338b1c7f7cdd544
+  - kind: queue_land
+    at: '2026-11-29T04:27:11.533663Z'
+    main: 26cb07f630a5370b6662106974d03a08456b67d0
+    entries:
+    - batch: arch-triage-ports
+    - batch: gitea-ci
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
