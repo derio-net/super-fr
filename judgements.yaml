@@ -14830,6 +14830,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T01:19:00.423984Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16597,6 +16604,13 @@ batches:
     checks:
     - ci-ok
     delivered: none
+  - kind: red_handback
+    at: '2026-11-29T01:18:57.519739Z'
+    pr: 1759
+    head: 2e534c09ffd8c1087e43ccb7de0bf3076a51b6b3
+    checks:
+    - ci-ok
+    delivered: session
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
