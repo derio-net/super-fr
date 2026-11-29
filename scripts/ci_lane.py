@@ -250,9 +250,11 @@ def landed_lane(sha: str, this_run: str, repo: str, *, runner: Runner) -> dict[s
 
 
 # R17. The shard jobs the `full` lane must have run, and the only jobs the `light` lane
-# may skip. The classifier must succeed in every lane: without it there is no lane.
+# may skip: the shards, and `defer`, which runs only on the deferred lane
+# (run-state-ci-cost R4). The classifier must succeed in every lane: without it there is
+# no lane.
 FULL_REQUIRED = ("collect", "test", "split-check", "coverage")
-LIGHT_SKIPPABLE = frozenset({"plan", "collect", "test", "split-check", "coverage"})
+LIGHT_SKIPPABLE = frozenset({"defer", "plan", "collect", "test", "split-check", "coverage"})
 LIGHT_REQUIRED = ("scoped-tests",)
 LANDED_REQUIRED = ("validate-artifacts",)
 CLASSIFIER = "classify"
