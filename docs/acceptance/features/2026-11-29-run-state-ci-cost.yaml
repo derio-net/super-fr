@@ -56,11 +56,11 @@ rows:
       run of the same PR tested runs only the artifact checks and the own-artifacts
       tests, and its green ci-ok is valid tests ci evidence.
     origin:
-    - spec:2026-11-29-run-state-ci-cost#R10
     - spec:2026-11-29-run-state-ci-cost#R11
     - spec:2026-11-29-run-state-ci-cost#R12
     - spec:2026-11-29-run-state-ci-cost#R13
     - spec:2026-11-29-run-state-ci-cost#R14
+    - spec:2026-11-29-run-state-ci-cost#R15
     levels: {}
     status: not-implemented
     notes: ''
