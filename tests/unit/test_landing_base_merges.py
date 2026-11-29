@@ -11,9 +11,15 @@ from __future__ import annotations
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from fr.isolation.landing import branch_changes_present
+import pytest
+from fr.isolation.landing import branch_changed_paths, branch_changes_present
+from fr.isolation.local import LocalWorktreeDevcontainerTarget
 from fr.isolation.runner import subprocess_runner
+from fr.isolation.types import IsolationError, IsolationState
+
+from tests.unit.test_isolation import _with_origin
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -177,3 +183,46 @@ def test_several_base_merges_move_the_fork_to_the_newest(tmp_path: Path) -> None
     _merge(repo, "main", "pr-head", "L: land the PR")
     _commit(repo, "R: release", _project("final", "new"))
     assert _verdict(repo, tip, s) == []
+
+
+def test_verify_merge_live_and_reaped_agree_across_a_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R3: the live path (`start` = the recorded base_sha) and the reaped one
+    (no state, `start` = None) give one verdict for the #1711 shape, with the
+    PR head on the remote and the older local tip beside it."""
+    t = _issue_1711(tmp_path)
+    _with_origin(t.repo)
+    _git(t.repo, "push", "-q", "origin", f"{t.head}:refs/heads/feature")
+    target = LocalWorktreeDevcontainerTarget(t.repo, runner=subprocess_runner)
+    monkeypatch.setattr(target, "_pr", lambda state: {"state": "MERGED", "url": "u"})
+    monkeypatch.setattr(target, "_pr_from", lambda cwd, b: {"state": "MERGED"})
+    state = IsolationState(
+        repo_root=t.repo,
+        branch="feature",
+        worktree=t.repo,
+        profile="dev",
+        created_at="t",
+        base_sha=t.start,
+    )
+    live = target.verify_merge(state, default_branch="main")
+    reaped = target.verify_merge_reaped("feature", default_branch="main")
+    assert live["missing"] == reaped["missing"] == []
+    assert live["verified"] is reaped["verified"] is True
+    assert branch_changed_paths(subprocess_runner, t.repo, "feature", "main", t.start) == [
+        "a.txt",
+        "project.txt",
+    ]
+
+
+def test_a_failing_git_call_in_the_walk_raises(tmp_path: Path) -> None:
+    """R2: a failed merge walk raises; it never reads as "present" (#705)."""
+    t = _issue_1711(tmp_path)
+
+    def failing(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        if "--merges" in argv:
+            return subprocess.CompletedProcess(argv, 128, "", "fatal: boom")
+        return subprocess_runner(argv, **kw)
+
+    with pytest.raises(IsolationError, match=r"rev-list --merges .*boom"):
+        branch_changes_present(failing, t.repo, t.tip, "main", start=t.start)
