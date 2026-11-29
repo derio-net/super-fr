@@ -16650,6 +16650,18 @@ batches:
   rationale: 'Tier 3 run-evidence defects: false failures that block deliver and push checks, plus the
     review-block and exit-75 gaps already judged.'
   wave: 28
+- id: queue-followups-2
+  title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
+    case-blind overlap, import takes the drive lock'
+  ids:
+  - super-fr#1772
+  - super-fr#1785
+  - super-fr#1739
+  - super-fr#1742
+  rationale: Queue/driver defects seen this week; triage_batch_cmd and wave modules, so after arch-triage-ports.
+  wave: 28
+  after:
+  - arch-triage-ports
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
