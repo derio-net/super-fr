@@ -399,11 +399,13 @@ def test_this_repo_declares_ci_ok_as_its_gate() -> None:
     data = yaml.safe_load((repo_root / ".fr" / "ci.yaml").read_text())
 
     # `tests: ci` (spec 2026-11-19-local-suite-cost R8): CI is this repo's suite
-    # evidence, and `fast_tier` its own fast tier (fr ships none).
+    # evidence, and `fast_tier` its own fast tier (fr ships none). `request_label` lifts
+    # ci.yml's deferred lane (spec 2026-11-29-run-state-ci-cost R6).
     assert data == {
         "gate_checks": ["ci-ok"],
         "tests": "ci",
         "fast_tier": "uv run pytest --fr-scope {base} -n 2 -q --no-cov",
+        "request_label": "ci:run",
     }
 
 
