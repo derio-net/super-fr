@@ -73,9 +73,9 @@ Land it by its own pull request, so it does not ride the feature pull request
 | Stage | What happens |
 |---|---|
 | 1 | Refuses an ops gap. Brings up the ops workspace `chore/ops-<slug>` on the ops profile. Asks you to trust the op set if it changed. Then runs pre-merge status and applies each open op after its own confirmation |
-| 2 | Adds the label `fr-queue:release` to the PR, only with no open pre-merge op, green required checks and the head stage 1 verified. It merges nothing. The run stops until the forge reads the PR as merged |
+| 2 | Adds the label `fr-queue:release` to the PR, only with no open pre-merge op, green required checks and the head stage 1 verified. If the label is already there but an account without write permission added it, the stage removes it and adds it again itself. It merges nothing. The run stops until the forge reads the PR as merged |
 | 3 | Verifies the merge, rebases the ops branch onto the default branch, and runs every op's `ready:` probe |
-| 4 | Post-merge status and apply. An op whose check already passes is still recorded, so stage 6 can count it. Then it adds the label `fr-queue:postmerge-done` |
+| 4 | Post-merge status and apply. An op whose check already passes is still recorded, so stage 6 can count it. Then it adds the label `fr-queue:postmerge-done`, or removes and adds it again when an account without write permission added it |
 | 5 | Probes each Test Plan step that points at an op, asks you about the rest, and records the outcomes. Then asks you about each devops row that is not walked |
 | 6 | Lists what the devops gate still owes and stops while anything is owed. Otherwise it runs `fr gate pass --gate devops --run <id>` from the ops workspace |
 | 7 | Keeps `gate:tester` and lists the steps and rows the Tester gate owns, or passes `gate:tester` when it owns nothing |
