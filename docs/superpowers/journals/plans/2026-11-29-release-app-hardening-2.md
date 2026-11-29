@@ -207,3 +207,33 @@ f9533efb3: five integration tests in tests/integration/test_queue_build.py, with
 ### p2-r6-resolved · finding [out-of-scope] · resolves p2-r6: Version commands share the operator's UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR (phase 2)
 
 mirror_env's design predates this change; filed with spec-review s-r12 as one follow-up at deliver
+
+<!-- fr:journal kind=discovery scope=plan id=p3-rs256-deterministic-jwt created=2026-11-29T20:59:02+00:00 phase=3 -->
+### p3-rs256-deterministic-jwt · discovery · RS256 signing is deterministic, so a second JWT in the same second equals the first (phase 3)
+
+The fresh-JWT test (R10) answers the mint prompt after 1.2 s; with a faster answer the iat claim matches and the two JWTs would be byte-equal, which a test cannot tell from a reused one.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-existing-key-tests-needed-a-y created=2026-11-29T20:59:02+00:00 phase=3 -->
+### p3-existing-key-tests-needed-a-y · discovery · Every existing setup-script test that reaches the mint now answers one more y (phase 3)
+
+consent() sits between GET /app and the access_tokens POST, so the tests that mint (store, rotate, unset-offer, end-to-end, signal) gained a y after the key path; the refusal tests that stop at GET /app are unchanged.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-29T20:59:02+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+a new stdlib script written once to its tests; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-29T20:59:02+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the job and its tests landed as small as the spec describes; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-11-29T20:59:02+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+consent() is one small helper beside act and offer; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t5 created=2026-11-29T20:59:02+00:00 phase=3 -->
+### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
+
+docs and acceptance rows only
