@@ -137,3 +137,73 @@ run_mirror and run_contained share one private helper (_run_isolated) from the s
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 the tripwire and docstring are new, small and already minimal; nothing to clean
+
+<!-- fr:journal kind=review scope=plan id=p2-review-1 created=2026-11-29T20:49:29+00:00 phase=2 -->
+### p2-review-1 · review · Phase 2 code review (contained version commands), diff 1f41034..22e3d787c (phase 2)
+
+Independent reviewer, read-only. Containment core judged sound: the export is git-less
+and keeps symlinks unfollowed, the child gets only the named variables, the process group
+is killed, and copy-back refuses `..`, `.git` and non-regular results. Six findings; four
+fixed (37a85904c, 49f9a2f3f, f9533efb3), one refuted, one out of scope. A copy-back refusal
+copies the version file before it refuses a later path; the abort restores it and nothing
+is staged, which the new test asserts. That is R5's outcome, so no code change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Tripwire rule (b) derived its allow-list from gitseam.py itself, so it could never fail (phase 2)
+
+_GIT_PLUMBING was every subprocess-using function not named a runner.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Tripwire rule (d) saw only literal attribute arguments in queue_exec.py (phase 2)
+
+An alias, a getattr or another triage module bypassed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · A bad placeholder in a version command crashed the build instead of handing back (phase 2)
+
+str.format's KeyError/IndexError/ValueError escaped _contained, skipping abort().
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Copy-back allows any *.lock at any depth, new or existing (phase 2)
+
+is_lockfile matches the basename anywhere in the tree.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Tests missing for symlink/special results, deleted lockfiles, the rebase-loop abort, copy-back refusal and a tracked symlink to .git (phase 2)
+
+The mainline paths were covered; the refusal and abort paths were not.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-11-29T20:49:29+00:00 phase=2 state=open review_scope=out -->
+### p2-r6 · finding [open] (reviewer: out of scope) · Version commands share the operator's UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR (phase 2)
+
+Inherited from mirror_env; same as spec-review s-r12.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Tripwire rule (b) derived its allow-list from gitseam.py itself, so it could never fail (phase 2)
+
+49f9a2f3f: _GIT_PLUMBING is a literal, test_the_pinned_plumbing_is_what_gitseam_holds keeps it equal to gitseam.py
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Tripwire rule (d) saw only literal attribute arguments in queue_exec.py (phase 2)
+
+49f9a2f3f: rule (d) scans every fr/triage module and fails a read (getattr literal included) outside the pinned _ALLOWED_READS; test_rule_d_fires_on_an_alias_a_getattr_and_another_module
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: A bad placeholder in a version command crashed the build instead of handing back (phase 2)
+
+37a85904c: run_contained raises GitError naming the command; unit and integration tests show the hand-back and the abort
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=refuted resolves=p2-r4 -->
+### p2-r4-resolved · finding [refuted] · resolves p2-r4: Copy-back allows any *.lock at any depth, new or existing (phase 2)
+
+R5 says 'version.files or lockfiles' and Design B names batch_version.is_lockfile as the definition; the result is only a combination commit that CI runs. Narrowing it is a spec change, not a defect.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Tests missing for symlink/special results, deleted lockfiles, the rebase-loop abort, copy-back refusal and a tracked symlink to .git (phase 2)
+
+f9533efb3: five integration tests in tests/integration/test_queue_build.py, with real git
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-11-29T20:49:29+00:00 phase=2 state=open resolves=p2-r6 out_of_scope=true -->
+### p2-r6-resolved · finding [out-of-scope] · resolves p2-r6: Version commands share the operator's UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR (phase 2)
+
+mirror_env's design predates this change; filed with spec-review s-r12 as one follow-up at deliver
