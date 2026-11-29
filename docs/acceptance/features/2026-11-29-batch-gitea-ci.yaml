@@ -51,7 +51,13 @@ rows:
     - spec:2026-11-29-batch-gitea-ci#R7
     - spec:2026-11-29-batch-gitea-ci#R8
     - spec:2026-11-29-batch-gitea-ci#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_git_ci_default_branch.py
+      - super-fr:tests/unit/test_ci_env.py
+      - super-fr:tests/unit/test_acceptance_stale_base.py#test_a_remote_with_no_default_ref_in_ci_is_a_refusal_never_a_pass
+    status: ci
+    notes: remote_default_ref reads the CI's own default branch, bound to its checkout,
+      validated, cached; CI detection is the leaf fr.ci_env; the refusal names the source
+      (batch gitea-ci)
     verify: none
