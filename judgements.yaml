@@ -14859,6 +14859,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T01:42:24.185882Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-29T01:42:29.441078Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16458,6 +16473,11 @@ batches:
     checks:
     - 2 failing check(s)
     delivered: none
+  - kind: approval
+    at: '2026-11-29T01:40:10.121391Z'
+    pr: 1792
+    head: 43ad29a0ca6acae3fd9a8f66ae510b544b76a68b
+    patch_id: ab07b98cd11380efb69598185c40d2b74efd6496
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -16633,6 +16653,11 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: approval
+    at: '2026-11-29T01:39:54.907858Z'
+    pr: 1759
+    head: aefd8e0bea8ded9fb6e57971df0cdba9321b8c52
+    patch_id: 2c189d8d0315fbcf0c711d183a0c390ce7269335
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
