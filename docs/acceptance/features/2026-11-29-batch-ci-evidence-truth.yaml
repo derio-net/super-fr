@@ -50,9 +50,14 @@ rows:
     - spec:2026-11-29-batch-ci-evidence-truth#R5
     - spec:2026-11-29-batch-ci-evidence-truth#R6
     - spec:2026-11-29-batch-ci-evidence-truth#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_acceptance_check_behind.py#test_a_ref_only_the_default_ref_added_is_skipped_while_behind
+      - super-fr:tests/unit/test_acceptance_check_behind.py#test_an_amendment_added_on_main_to_a_row_the_branch_holds_is_skipped
+      - super-fr:tests/unit/test_acceptance_check_behind.py#test_the_branchs_own_bad_ref_is_still_an_error_while_behind
+      - super-fr:tests/unit/test_acceptance_check_behind.py#test_after_merging_main_a_broken_ref_of_main_is_an_error
+    status: ci
+    notes: CI unit tests over real git repos with a behind branch (R5-R7)
     verify: none
   - id: settle-pending-cap
     capability: pr-readiness
