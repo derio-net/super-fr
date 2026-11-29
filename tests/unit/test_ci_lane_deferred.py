@@ -199,3 +199,24 @@ def test_classify_without_a_request_label_reads_no_forge(docs_pr: Path) -> None:
     gh = _Gh(json.dumps(_pr()))
     assert _classify(docs_pr, gh, *PR_ARGS) == {"lane": "light"}
     assert gh.calls == []
+
+
+# ── verdict (R14) ─────────────────────────────────────────────────────────
+
+JOBS = ("classify", "defer", "validate-artifacts", "lint", "collect", "test", "scoped-tests")
+
+
+@pytest.mark.parametrize("result", ["success", "skipped"])
+def test_verdict_never_passes_deferred(result: str) -> None:
+    needs = {job: {"result": result} for job in JOBS}
+    ok, reason = ci_lane.verdict("deferred", needs)
+    assert ok is False
+    assert "deferred lane" in reason
+
+
+@pytest.mark.parametrize("lane", ["full", "light", "landed", "deferred"])
+def test_a_needed_job_cancelled_fails_every_lane(lane: str) -> None:
+    needs = {job: {"result": "success"} for job in JOBS}
+    needs["lint"] = {"result": "cancelled"}
+    ok, _ = ci_lane.verdict(lane, needs)
+    assert ok is False

@@ -265,8 +265,12 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
     cancelled job fails every lane, and so does any result but success and skipped.
     Then each lane names the jobs that must have succeeded and the jobs that may be
     skipped: `full` any job by its own condition, `light` only the shard jobs, `landed`
-    every job but the classifier and `validate-artifacts`.
+    every job but the classifier and `validate-artifacts`. `deferred` never passes: its run
+    is cancelled, and reaching this verdict means the cancel did not take (R4).
     """
+    if lane == DEFERRED:
+        # R4, R14: a deferred run must leave `ci-ok` not passed, whatever the jobs did.
+        return False, "deferred lane: CI was not requested for this draft"
     if lane not in (FULL, LIGHT, LANDED):
         return False, f"no known lane ({lane!r}): the classify job did not choose one"
     results = {job: str((v or {}).get("result")) for job, v in needs.items()}
