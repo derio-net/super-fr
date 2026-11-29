@@ -66,6 +66,17 @@ and `repo_labels_approved-fr.error.json`, the 404 "Not Found" of the same route
 for `approved-fr` before the label existed (exit 1), which `label_exists` reads
 as "missing".
 
+Captured 2026-11-29 from a host session with `gh api` 2.x against
+`derio-net/super-fr` (spec `2026-11-29-release-app-hardening-2` §A, who added a trust
+label), byte for byte: `repo_issues_1797_events-per_page-100-page-1.json`, the events
+of merged PR 1797 (its `approved-fr` added, removed and added again);
+`repo_collaborators_YiannisDermitzakis_permission.json` (`admin`) and
+`repo_collaborators_octocat_permission.json` (`read`: a public repo answers `read` for
+an account that is no collaborator), the route `repo_permission` reads; and
+`repo_collaborators_no-such-user-fr-test-xyz_permission.error.json`, the 404 "is not a
+user" (exit 1) that `repo_permission` reads as `none`. Both GitHub clients' tests answer
+from them (`tests/unit/test_real_ghrestclient.py`).
+
 **The GraphQL side.** The plan asked for the matching GraphQL-backed `gh --json`
 outputs "for the same moment" from a host session into `graphql/`. No host
 session was available to this capture, so **there is no `graphql/` directory**.

@@ -13,9 +13,16 @@ from datetime import datetime
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import held_gates
+from fr.labels import APPROVED_FR, held_gates
 from fr.triage import batch_closeout as collected
-from fr.triage.approval import ApprovalVerdict, judge_approval, view_waits
+from fr.triage.approval import (
+    ApprovalVerdict,
+    First,
+    Unlabelled,
+    judge_approval,
+    untrusted_label,
+    view_waits,
+)
 from fr.triage.batch import (
     allowed_authors,
     batch_pr,
@@ -163,6 +170,10 @@ class SnapshotMixin(DriverState):
                     e.batch.events, e.pr.number, head, view.get("labels"),
                     self._live_patch_ids(facts, repo, view), waits=view_waits(e.batch.events, view),
                 )  # fmt: skip
+                if isinstance(approvals[e.batch.id], First) and (why := untrusted_label(
+                    self.trust(facts, repo), e.pr.number, APPROVED_FR.name
+                )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
+                    approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = LivePr(
                     number=e.pr.number,
                     state=str(view.get("state")),

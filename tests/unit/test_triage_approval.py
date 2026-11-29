@@ -49,7 +49,31 @@ def _batch(*events: BatchEvent) -> Batch:
     )  # fmt: skip
 
 
-class _Forge:
+TRUST_LABELS = (LABEL, "fr-queue:release", "fr-queue:postmerge-done")
+
+
+class _Trusting:
+    """The two trust reads (release-app-hardening-2 R1-R3): every trust label added by
+    *adder*, who holds *perm*; each read recorded. Defaults to an `admin` operator, so a
+    test that is not about trust records as it did before the rule."""
+
+    adder = "operator"
+    perm = "admin"
+    events_error: Exception | None = None
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        self.__dict__.setdefault("event_reads", []).append(number)
+        if self.events_error is not None:
+            raise self.events_error
+        return [{"event": "labeled", "label": x, "actor": self.adder,
+                 "created_at": "2026-11-19T11:00:00Z"} for x in TRUST_LABELS]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        self.__dict__.setdefault("perm_reads", []).append(login)
+        return self.perm
+
+
+class _Forge(_Trusting):
     def __init__(self, view: dict[str, Any]) -> None:
         self.view = view
         self.label_edits: list[tuple[int, frozenset[str], frozenset[str]]] = []
@@ -385,7 +409,7 @@ def test_a_pr_the_queue_landed_is_never_settled_though_the_forge_reads_it_open()
 # ------------------------------------- a non-batch queue entry's approval (R32, R12)
 
 
-class _EntryClient:
+class _EntryClient(_Trusting):
     def __init__(self) -> None:
         self.removed: list[tuple[int, frozenset[str]]] = []
 
@@ -784,3 +808,156 @@ def test_an_entry_void_says_why_on_the_pr_once() -> None:
             client, lambda e: None, REPO, ref, [first], _entry_view("h2"), lambda s: None,
             now=NOW, patch_id_of=lambda pr, head, fresh=False: "p2")  # fmt: skip
         assert client.label_edits and len(client.posted) == posts
+
+
+# ----------------------- who added the label (2026-11-29-release-app-hardening-2 R1-R3)
+
+
+def _first_label_forge(perm: str = "read", adder: str = "tri") -> _Forge:
+    forge = _Forge({"state": "OPEN", "head_oid": "h1", "labels": [LABEL]})
+    forge.perm, forge.adder = perm, adder
+    return forge
+
+
+def test_a_read_permission_adder_records_no_approval_and_says_why() -> None:
+    forge = _first_label_forge()
+    said: list[str] = []
+    got, written, _ = _settle(forge, _batch(), {"h1": "p1"}, said=said)
+    assert written == [] and got == {"a": Unlabelled()}
+    line = next(s for s in said if "not recorded" in s)
+    assert "PR #7" in line and "tri" in line and "read" in line
+    assert "removes the label and adds it again" in line
+
+
+def test_a_bot_adder_or_an_unreadable_events_read_records_no_approval() -> None:
+    bot = _first_label_forge(perm="admin", adder="renovate[bot]")
+    said: list[str] = []
+    got, written, _ = _settle(bot, _batch(), {"h1": "p1"}, said=said)
+    assert written == [] and got == {"a": Unlabelled()}
+    assert any("renovate[bot]" in s and "bot account" in s for s in said)
+    assert getattr(bot, "perm_reads", []) == []
+
+    broken = _first_label_forge(perm="admin", adder="operator")
+    broken.events_error = RuntimeError("HTTP 502")
+    said = []
+    got, written, _ = _settle(broken, _batch(), {"h1": "p1"}, said=said)
+    assert written == [] and got == {"a": Unlabelled()}
+    assert any("label events of PR #7" in s and "HTTP 502" in s for s in said)
+
+
+def test_a_write_adder_records_the_approval() -> None:
+    forge = _first_label_forge(perm="write", adder="alice")
+    got, written, _ = _settle(forge, _batch(), {"h1": "p1"})
+    assert got == {"a": Approved("h1")} and len(written) == 1
+
+
+def test_a_live_approval_is_kept_with_no_trust_read_and_a_push_still_voids() -> None:
+    forge = _first_label_forge()  # a read adder now: the approval was recorded before
+    forge.view["head_oid"] = "h2"
+    got, written, _ = _settle(forge, _batch(_approval("h1", "p1")), {"h2": "p1"})
+    assert got == {"a": Approved("h1")} and written == []
+    assert getattr(forge, "event_reads", []) == [] and getattr(forge, "perm_reads", []) == []
+    got, written, _ = _settle(forge, _batch(_approval("h1", "p1")), {"h2": "p2"})
+    assert got == {"a": Unlabelled()} and forge.label_edits
+    assert getattr(forge, "event_reads", []) == []
+
+
+def test_an_entry_approval_by_a_read_adder_records_nothing() -> None:
+    from fr.triage.approval import settle_entry_approval
+    from fr.triage.model import QueueEntryRef
+
+    client = _EntryClient()
+    client.perm, client.adder = "read", "tri"
+    said: list[str] = []
+    verdict, at = settle_entry_approval(
+        client, lambda e: pytest.fail("recorded"), REPO, QueueEntryRef(pr=41, kind="housekeeping"),
+        [], _entry_view("h1"), said.append, now=NOW,
+        patch_id_of=lambda pr, head, fresh=False: "p1")  # fmt: skip
+    assert verdict == Unlabelled() and at is None
+    assert any("PR #41" in s and "tri" in s and "read" in s for s in said)
+
+
+def _release_marker_comment(author: str, association: str = "COLLABORATOR") -> dict[str, Any]:
+    from fr.triage.approval import release_marker
+
+    return {"body": release_marker("abc1", "def2"), "author": author, "association": association}
+
+
+def test_a_release_by_a_read_adder_is_not_recorded_even_with_a_valid_marker() -> None:
+    from fr.triage.approval import settle_release
+    from fr.triage.label_trust import TrustReader
+    from fr.triage.model import QueueEntryRef
+
+    forge = _first_label_forge()
+    view = {"labels": ["fr-queue:release"], "head_oid": "h1"}
+    said: list[str] = []
+    got: list[Any] = []
+    ok = settle_release(
+        forge, got.append, REPO, QueueEntryRef(batch="a"), 7, [], view, said.append, now=NOW,
+        patch_id_of=lambda pr, head, fresh=False: "p1", marker=("h1", "p1"),
+        trust=TrustReader(forge, REPO),
+    )  # fmt: skip
+    assert not ok and got == []
+    assert any("tri" in s and "read" in s and "fr-queue:release" in s for s in said)
+    forge.perm = "admin"
+    assert settle_release(
+        forge, got.append, REPO, QueueEntryRef(batch="a"), 7, [], view, said.append, now=NOW,
+        patch_id_of=lambda pr, head, fresh=False: "p1", marker=("h1", "p1"),
+    ) and len(got) == 1  # fmt: skip
+
+
+def test_a_postmerge_lift_by_a_read_adder_is_not_recorded() -> None:
+    from fr.triage.approval import postmerge_marker, settle_postmerge_done
+    from fr.triage.label_trust import TrustReader
+    from fr.triage.model import QueueEntryRef
+
+    comments = [{"body": postmerge_marker("abc1"), "author": "operator", "association": "OWNER"}]
+    view = {"labels": ["fr-queue:postmerge-done"]}
+    got: list[Any] = []
+    said: list[str] = []
+
+    class _Split(_Trusting):
+        """The marker's author holds admin; the label's adder holds read."""
+
+        adder = "tri"
+
+        def repo_permission(self, repo: str, login: str) -> str:
+            return "admin" if login == "operator" else "read"
+
+    reader = TrustReader(_Split(), REPO)
+    assert not settle_postmerge_done(got.append, QueueEntryRef(batch="a"), view, said.append,
+                                     now=NOW, comments=comments, trust=reader,
+                                     number=7)  # fmt: skip
+    assert got == [] and any("tri" in s and "read" in s for s in said)
+    trusted = TrustReader(_Trusting(), REPO)
+    assert settle_postmerge_done(got.append, QueueEntryRef(batch="a"), view, said.append,
+                                 now=NOW, comments=comments, trust=trusted, number=7)  # fmt: skip
+    assert len(got) == 1
+
+
+def test_a_marker_by_a_read_collaborator_is_ignored_and_a_write_one_honoured() -> None:
+    from fr.triage.approval import has_postmerge_marker, postmerge_marker, read_release_marker
+    from fr.triage.label_trust import TrustReader, author_trusted
+
+    class _Perms(_Trusting):
+        def repo_permission(self, repo: str, login: str) -> str:
+            return {"tri": "read", "alice": "write"}.get(login, "none")
+
+    reader = TrustReader(_Perms(), REPO)
+
+    def writer(login: str) -> Any:
+        return author_trusted(reader, login)
+
+    assert read_release_marker([_release_marker_comment("tri")], writer) is None
+    assert read_release_marker([_release_marker_comment("alice")], writer) == ("abc1", "def2")
+    pm = {"body": postmerge_marker("abc1"), "association": "COLLABORATOR"}
+    assert not has_postmerge_marker([{**pm, "author": "tri"}], writer)
+    assert has_postmerge_marker([{**pm, "author": "alice"}], writer)
+
+
+def test_the_void_comment_dedup_reads_no_permission() -> None:
+    forge = _Lifecycle(_voided_view(), [_marker("h2", "COLLABORATOR")])
+    forge.perm = "read"
+    _settle(forge, _batch(_approval("h1", "p1")), {"h2": "p2"})
+    assert forge.label_edits and forge.posted == []
+    assert getattr(forge, "perm_reads", []) == []

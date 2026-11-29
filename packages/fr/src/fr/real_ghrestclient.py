@@ -40,6 +40,8 @@ from fr.ghclient import (
     CommandRunner,
     HostRefusedError,
     filter_issues_by_body,
+    label_event_records,
+    permission_of,
     pr_label_names,
     run_cli,
 )
@@ -651,6 +653,22 @@ class RealGhRestClient:
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
         return [_comment_record(c) for c in self._paged(f"repos/{repo}/issues/{number}/comments")]
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return label_event_records(self._paged(f"repos/{repo}/issues/{number}/events"))
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"
+        try:
+            raw = self._api(route)
+        except GhError as exc:
+            if not isinstance(exc, HostRefusedError) and _is_404(exc):
+                return "none"  # no such user: no permission
+            raise
+        perm = permission_of(raw)
+        if perm is None:
+            raise GhError(f"GET {route}: no permission in the answer")
+        return perm
 
     def list_linked_prs(self, repo: str, issue_number: int) -> list[dict[str, Any]]:
         """PRs that close the issue: the PRs its timeline cross-references whose

@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "stdout": "{\"message\":\"no-such-user-fr-test-xyz is not a user\",\"documentation_url\":\"https://docs.github.com/rest/collaborators/collaborators#get-repository-permissions-for-a-user\",\"status\":\"404\"}",
+  "stderr": "gh: no-such-user-fr-test-xyz is not a user (HTTP 404)\n"
+}
