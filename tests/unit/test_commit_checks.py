@@ -340,3 +340,18 @@ def test_check_record_carries_its_workflow_runs_conclusion() -> None:
     assert records["ci-ok"]["run_conclusion"] == "cancelled"
     assert records["other"]["run_conclusion"] == ""
     assert records["ci/external"]["run_conclusion"] == ""
+
+
+@pytest.mark.parametrize("live", ["in_progress", "queued"])
+def test_check_record_carries_a_live_workflow_runs_status(live: str) -> None:
+    """Lens l-tests-r2: a check run whose Actions run has not completed carries that
+    run's status and no run conclusion yet, so `verify_ci` waits on it."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [{"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}]
+    actions = [{"name": "CI", "check_suite_id": 7, "status": live, "conclusion": None}]
+
+    (record,) = _commit_check_records(runs, [], actions, "abc")
+
+    assert record["run_status"] == live
+    assert record["run_conclusion"] == ""
