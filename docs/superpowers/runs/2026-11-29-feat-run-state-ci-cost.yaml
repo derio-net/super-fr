@@ -91,6 +91,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-11-29T23:40:03+00:00'
+          agent: af1efc3990c6eb5d1
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
           tier: hard
