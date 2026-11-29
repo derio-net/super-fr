@@ -57,6 +57,8 @@ class Exit:
     remap_problem: str | None = None
     ops_promoted: bool = False
     """`devops` was added because the run's plan carries ops (spec 2026-10-22-fr-ops R13)."""
+    envs: tuple[str, ...] = ()
+    """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R1)."""
 
     @property
     def is_gated(self) -> bool:
@@ -89,6 +91,7 @@ def _build(verification: SpecVerification, rows: list[Row]) -> Exit:
         row_kinds=row_kinds,
         run_kind=run_kind,
         remap_problem=verification.remap_problem,
+        envs=verification.envs,
     )
 
 

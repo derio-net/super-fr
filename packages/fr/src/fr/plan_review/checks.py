@@ -471,6 +471,35 @@ def _gated_row_coverage_issues(plan: Plan) -> list[ReviewIssue]:
     return issues
 
 
+def _test_plan_instance_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R2: an error for a Test Plan step that names an
+    environment the spec's `## Verification` does not declare, or, in a spec that
+    declares environments, a step with no gate tag. Same-repo specs only; an unreadable
+    section or Test Plan is another check's to report."""
+    from fr.ops.testplan import TestPlanInstanceError, check_step_instances
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.verification.rows import spec_section_at
+    from fr.verification.spec_section import SectionError
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        spec_file = _plan_spec_file(plan, root)
+        if not spec_file.is_file():
+            return []
+        section = spec_section_at(root, spec_rel)
+        steps = test_plan_steps(spec_file.read_text())
+    except SectionError, TestPlanHeadingError, OSError:
+        return []
+    try:
+        check_step_instances(steps, section.envs if section is not None else ())
+    except TestPlanInstanceError as e:
+        return [ReviewIssue(severity="error", message=f"spec {spec_rel}: {e}")]
+    return []
+
+
 def _ops_gap_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-01-ops-gate-probes R3, R7: a `warn` for an ops gap, an `error` per
     Test Plan step pointing at an op the plan does not declare, and one per op whose

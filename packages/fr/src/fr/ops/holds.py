@@ -156,7 +156,9 @@ def gate_items(
             closed = recorded_close(lo, ev) is not None
             out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, recorded_state(lo, ev)))
     exit_ = run_exit(repo_root, state)
-    for step, kind in _gated_steps(repo_root, state, gate, exit_.gates, exclude_outcomes):
+    for step, kind in _gated_steps(
+        repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
+    ):
         if kind == "discovery":  # `ran` or `n/a` (fr-ops R14); `owed` does not close it
             why = "recorded ran or n/a"
         else:
@@ -222,12 +224,21 @@ def gated_steps(
     *exclude*: outcome entry ids not to count (the DevOps stage's PR-carried ones)."""
     from fr.verification.exit import run_exit
 
-    return _gated_steps(repo_root, state, gate, run_exit(repo_root, state).gates, exclude)
+    exit_ = run_exit(repo_root, state)
+    return _gated_steps(repo_root, state, gate, exit_.gates, exclude, exit_.envs)
 
 
 def _gated_steps(
-    repo_root: Path, state: RunState, gate: StepGate, gates: Set[str], exclude: Set[str]
+    repo_root: Path,
+    state: RunState,
+    gate: str,
+    gates: Set[str],
+    exclude: Set[str],
+    envs: tuple[str, ...] = (),
 ) -> list[tuple[Step, str | None]]:
+    """Raises `fr.ops.testplan.TestPlanInstanceError` when a step breaks the instance
+    rule (spec 2026-11-29-tester-gate-walker R2)."""
+    from fr.ops.testplan import check_step_instances
     from fr.requirements import run_spec
     from fr.spec import test_plan_steps
 
@@ -236,7 +247,6 @@ def _gated_steps(
     if spec is None:
         return []
     outcomes = _step_outcomes(repo_root, spec, exclude)
-    return [
-        (step, outcomes.get(step.n))
-        for step in steps_gated(test_plan_steps(spec.read_text(), source=spec_rel), gates, gate)
-    ]
+    steps = test_plan_steps(spec.read_text(), source=spec_rel)
+    check_step_instances(steps, envs)
+    return [(step, outcomes.get(step.n)) for step in steps_gated(steps, gates, gate)]
