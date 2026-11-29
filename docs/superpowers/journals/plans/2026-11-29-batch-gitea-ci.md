@@ -208,3 +208,8 @@ test_ci_default_branch_wins_over_the_event_file.
 ### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The rev-parse --show-toplevel failure path has no test
 
 test_a_failed_toplevel_read_is_a_refusal.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved-2 created=2026-11-29T00:26:49+00:00 phase=1 state=open resolves=p1-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1799 -->
+### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1799] · resolves p1-r5: commit._default_branch docstring still describes four sources / steps 1-2 though it delegates to the three-source resolver (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1799.
