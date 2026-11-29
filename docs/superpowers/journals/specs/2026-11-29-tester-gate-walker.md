@@ -288,3 +288,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p5 created=2026-11-29T18:54:41+00:00 -->
 ### phase-split-2026-11-29-tester-gate-walker-p5 · decision · ask: probes, probe trust, the candidate scenario and the guide (R18-R21, R23)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-tester-gate-walker-p1 created=2026-11-29T18:54:43+00:00 -->
+### tier-2026-11-29-tester-gate-walker-p1 · decision · hard: new gate grammar every gate reader relies on, plus three artifact-kind bumps with migrations
