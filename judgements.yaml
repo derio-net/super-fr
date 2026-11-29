@@ -14969,6 +14969,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T03:10:10.230891Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -16366,6 +16381,13 @@ batches:
     run: 2026-11-28-feat-batch-triage-privacy
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1633
+    - super-fr#1634
+    - super-fr#1632
+    - super-fr#1631
 - id: ops-gate-truth
   title: 'Ops gate truth: no stale ops workspace; every gate walks the rows it verifies'
   ids:
@@ -16432,6 +16454,11 @@ batches:
     run: 2026-11-27-feat-batch-ops-gate-truth
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1617
+    - super-fr#1621
 - id: silent-failures
   title: 'Silent failures: errors that report success or lose their reason'
   ids:
@@ -16473,6 +16500,13 @@ batches:
     run: 2026-11-28-feat-batch-silent-failures
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1682
+    - super-fr#1668
+    - super-fr#1592
+    - super-fr#1689
 - id: ci-hygiene
   title: CI hygiene sweep
   ids:
@@ -16518,6 +16552,15 @@ batches:
     run: 2026-11-27-feat-batch-ci-hygiene
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1594
+    - super-fr#1595
+    - super-fr#1596
+    - super-fr#1598
+    - super-fr#1605
+    - super-fr#1675
 - id: arch-triage-leaves
   title: '#1318: split the wave-export and hand-back leaves out of triage/batch_drive.py'
   ids:
@@ -16557,6 +16600,10 @@ batches:
     run: 2026-11-27-feat-batch-arch-triage-leaves
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1516
 - id: arch-run-verdict
   title: '#1318: run_cmd.py refuses through a typed verdict; its clusters move to fr/run'
   ids:
@@ -16594,6 +16641,10 @@ batches:
     run: 2026-11-27-feat-batch-arch-run-verdict
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1519
 - id: arch-isolation-gc
   title: '#1318: isolation/local.py garbage collection moves to a collaborator'
   ids:
@@ -16637,6 +16688,10 @@ batches:
     run: 2026-11-27-feat-batch-arch-isolation-gc
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1521
 - id: arch-triage-ports
   title: '#1318: the triage driver takes every command-layer effect through one ports object'
   ids:
@@ -16784,6 +16839,10 @@ batches:
     run: 2026-11-28-feat-batch-s2-alacarte-settings
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1654
 - id: board-session-state
   title: 'Batches page: session state, lane owners, time per column'
   ids:
@@ -16903,6 +16962,13 @@ batches:
     run: 2026-11-27-feat-batch-s1-followups
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1698
+    - super-fr#1699
+    - super-fr#1700
+    - super-fr#1701
 - id: tester-gate-auto-pass
   title: Pass a tester gate whose rows are walked, for PRs outside a batch
   ids:
@@ -16960,6 +17026,10 @@ batches:
     run: 2026-11-28-feat-batch-tester-gate-auto-pass
     archive: chore/closeout-2026-11-29-1
     archived: 1806
+  - kind: claims_released
+    at: '2026-11-29T03:10:25.680528Z'
+    keys:
+    - super-fr#1764
 - id: gate-blockers-shared
   title: 'One gate-blocker check: the driver''s auto-pass, a hand-added devops label and quiet/stealth
     walks all go through gate_blockers'
