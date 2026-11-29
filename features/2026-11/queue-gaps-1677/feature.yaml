@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: feat/queue-gaps-1677
+base: 26cb07f630a5370b6662106974d03a08456b67d0
+heads:
+- d0cf03afcba137db198beaa1af84f81930a8baa3
+formerly:
+  features:
+  - feat__queue-gaps-1677
+  - moved__2026-11-29-queue-overlap-authority
+  spec: 2026-11-29-queue-overlap-authority
+  runs:
+    queue-gaps-1677: 2026-11-29-feat-queue-gaps-1677
+  acceptance_merged: 6c5438e11868d3d4fa8927619a7197a89651eee0
+  merge_records:
+  - base: 5f19e7d68224aaf93ecacfac79ed1094c27dc4a5
+    heads:
+    - 6c5438e11868d3d4fa8927619a7197a89651eee0
+    branch: moved/2026-11-29-queue-overlap-authority
+    merged: 6c5438e11868d3d4fa8927619a7197a89651eee0
