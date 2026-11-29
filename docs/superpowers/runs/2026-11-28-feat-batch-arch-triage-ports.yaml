@@ -3,7 +3,7 @@ run: 2026-11-28-feat-batch-arch-triage-ports
 workflow: fr-goal@1
 branch: feat/batch-arch-triage-ports
 started: '2026-11-28T18:35:10+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-11-29T00:15:38+00:00'
+    state: done
+    at: '2026-11-29T00:32:59+00:00'
     members:
     - implement-phase
     - review-phase
@@ -224,13 +224,20 @@ steps:
         evidence:
           visual: none
       phase/6/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-29T00:15:38+00:00'
           agent: a41276177b4993bc4
           harness: claude-code
           model: claude-sonnet-5-5
           session: 0644ed88-89fa-45ca-97c9-77f46106cd0b
+          returned: '2026-11-29T00:32:59+00:00'
+          outcome: done
+        evidence:
+          review: review-p6
+          reviewer: a41276177b4993bc4
+          visual: none
+          findings: p6-r1,p6-r2,p6-r3
   journal-check:
     state: pending
   lens-review:

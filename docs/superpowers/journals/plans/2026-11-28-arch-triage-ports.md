@@ -588,3 +588,49 @@ the move is itself the refactor: adopt_batch and its helpers moved with only the
 ### no-refactor-p6-t2 · discovery · no-refactor-because P6.T2 (phase 6)
 
 docs, AGENTS.md and the fragment only; no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1 created=2026-11-29T00:32:58+00:00 phase=6 state=open review_scope=in -->
+### p6-r1 · finding [open] (reviewer: in scope) · AGENTS.md says every listed module stays under 1,000 lines, but the layering test exempts operator_entries.py (phase 6)
+
+The new AGENTS.md paragraph lists `operator_entries.py` among the modules that "each stay under
+1,000 lines". `test_triage_driver_layering.py` leaves it out of `capped`, as spec R8 does.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2 created=2026-11-29T00:32:58+00:00 phase=6 state=open review_scope=in -->
+### p6-r2 · finding [open] (reviewer: in scope) · triage_batch_cmd re-exports HOLD_LINES, _pr_time and adopt_message only for tests, against R5 (phase 6)
+
+The command module imports `HOLD_LINES`, `_pr_time` and `adopt_message` as `X as X` even though its
+own code uses none of them. Only four test modules read them there.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3 created=2026-11-29T00:32:58+00:00 phase=6 state=open review_scope=in -->
+### p6-r3 · finding [open] (reviewer: in scope) · the adopt_batch delegate takes **kwargs Any, so the verb's call is not type-checked (phase 6)
+
+The command module's `adopt_batch` delegate, and phase 5's `dispatch_batch` delegate, forward
+`**kwargs: Any`. mypy can then no longer check a call against the real keyword signature.
+
+<!-- fr:journal kind=review scope=plan id=review-p6 created=2026-11-29T00:32:58+00:00 phase=6 -->
+### review-p6 · review · Phase 6 review — adopt move is AST-identical modulo ports; three low in-scope findings (phase 6)
+
+The reviewer AST-diffed the 15 moved adopt helpers. The only differences are the ports routing,
+`ports` taken first, and `WorkItem` annotations becoming `Any`. `is_refusal` is equivalent to the
+old `isinstance(exc, typer.Exit)`, including exit code 0. The R9 patches are repointed. Layering
+and the budget hold. The AGENTS.md claims check out apart from p6-r1. The five pages were rightly
+re-stamped only, and the fragment is valid. Three findings, all fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1-resolved created=2026-11-29T00:32:58+00:00 phase=6 state=fixed resolves=p6-r1 -->
+### p6-r1-resolved · finding [fixed] · resolves p6-r1: AGENTS.md says every listed module stays under 1,000 lines, but the layering test exempts operator_entries.py (phase 6)
+
+AGENTS.md now says "each but `operator_entries.py` stays under 1,000 lines".
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2-resolved created=2026-11-29T00:32:58+00:00 phase=6 state=fixed resolves=p6-r2 -->
+### p6-r2-resolved · finding [fixed] · resolves p6-r2: triage_batch_cmd re-exports HOLD_LINES, _pr_time and adopt_message only for tests, against R5 (phase 6)
+
+The three re-exports are gone from triage_batch_cmd.py. test_timestamp_callers,
+test_merge_train_label_board, test_tripwire_approval_label_prose and test_triage_batch_adopt now
+import them from `fr.triage.batch_adopt`.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3-resolved created=2026-11-29T00:32:58+00:00 phase=6 state=fixed resolves=p6-r3 -->
+### p6-r3-resolved · finding [fixed] · resolves p6-r3: the adopt_batch delegate takes **kwargs Any, so the verb's call is not type-checked (phase 6)
+
+Both delegates, `adopt_batch` and `dispatch_batch`, spell out their keyword parameters and pass
+them on explicitly, so mypy checks every call. mypy is clean on 506 files. The module grew to
+2959 lines, so the budget moved 2952 → 2979 (+20 headroom), with the reason in the budget comment.
