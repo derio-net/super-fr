@@ -699,8 +699,15 @@ def test_a_failed_gate_whose_run_is_still_going_is_pending(tmp_path: Path) -> No
         tmp_path, {"conclusion": "failure", "run_conclusion": "", "run_status": "in_progress"}
     )
 
-    with pytest.raises(CiPending):
+    with pytest.raises(CiPending) as exc:
         verify_ci(repo, client)
+
+    # Lens l-errors-r1: the message names the red gate and why it is waited on, never
+    # "no check reported yet" over a gate that did report.
+    message = str(exc.value)
+    assert "no check reported yet" not in message
+    assert "ci-ok failure (" in message
+    assert "waiting for its run to conclude (a push may be cancelling it)" in message
 
 
 def test_a_status_left_pending_on_head_does_not_hold_the_walk(tmp_path: Path) -> None:

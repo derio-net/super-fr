@@ -569,6 +569,9 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     busy = {str(c.get("workflow")) for c in unfinished if c.get("workflow")}
     failed: list[str] = []
     rerunning: list[str] = []
+    # Each red gate held for its run, named with its URL (lens l-errors-r1): without
+    # it the pending line read "no check reported yet" over a gate that reported.
+    held: list[str] = []
     for g, cs in by_gate.items():
         for c in cs:
             if _finished(c) and not _superseded(c) and c.get("conclusion") != "success":
@@ -576,6 +579,10 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
                 # it, and `ci-ok` (`if: always()`) reports before the run says `cancelled`.
                 if (c.get("workflow") and c.get("workflow") in busy) or _run_going(c):
                     rerunning.append(g)
+                    held.append(
+                        f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'}): "
+                        "waiting for its run to conclude (a push may be cancelling it)"
+                    )
                 else:
                     failed.append(
                         f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'})"
@@ -617,9 +624,12 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     ]
     absent = [g for g, cs in by_gate.items() if not cs]
     if running or rerunning or (absent and unfinished):
+        where = "; ".join(held) if held and not waiting else _where(waiting, checks_page)
+        if held and waiting:
+            where += "; " + "; ".join(held)
         raise CiPending(
             ci_sha,
-            f"waiting on {', '.join(running + rerunning + absent)}; {_where(waiting, checks_page)}",
+            f"waiting on {', '.join(running + rerunning + absent)}; {where}",
         )
     if absent:
         raise CiEvidenceRefused(
