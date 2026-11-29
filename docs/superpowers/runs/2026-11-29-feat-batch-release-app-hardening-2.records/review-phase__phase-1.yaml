@@ -1,0 +1,56 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-release-app-hardening-2
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+  - kind: review
+    id: p1-review-1
+    phase: 1
+    title: "Phase 1 code review (queue trust labels), diff e407a102c..6c24c9716"
+    body: |
+      Independent reviewer, read-only, hard tier. Two in-scope findings above its threshold
+      (p1-r1, p1-r2) and one below it that the orchestrator raised as p1-r3. Checked with no
+      finding: a reader at every settle call site, fail-closed reads, pagination to the newest
+      event, the per-pass cache, live approvals kept unread, the --preapproved own-login check,
+      captured fixtures, and the docs claims. The fixes are f1ce13d41, b607281ce and 02e513fdd.
+  - kind: finding
+    id: p1-r1
+    phase: 1
+    review_scope: in
+    title: "An untrusted approved-fr on a batch PR was still admitted: snapshot() re-judged First"
+    body: |
+      settle_approvals turned it into Unlabelled, but _settle_approvals dropped the verdicts and
+      snapshot() (triage_batch_cmd.py) called judge_approval again on the live view, where
+      is_approved(First) admitted the PR and every later green head.
+  - kind: finding
+    id: p1-r2
+    phase: 1
+    review_scope: in
+    title: "ops gate stages 2 and 4 kept a queue label someone else added, stalling the release or lift"
+    body: |
+      gate.py stage 2 returned "already released" and stage 4 skipped the add when the label
+      was already on the PR, whoever added it; the driver then refused it on every pass.
+  - kind: finding
+    id: p1-r3
+    phase: 1
+    review_scope: in
+    title: "label_adder ignored unlabeled events, trusting an older adder when the events disagree"
+    body: |
+      When the newest event for the label is `unlabeled` while the view shows it on, the events
+      read disagrees with the PR; the check now reads Unread instead of trusting the older adder.
+  - kind: finding
+    id: p1-r4
+    phase: 1
+    review_scope: out
+    title: "The facts-only board (lanes.py, views.fact_approvals) shows an unrecorded First as approved"
+    body: |
+      Both read no forge by design, so they cannot run the trust check. They admit and merge
+      nothing; the driver's readiness shows "none" for such a PR. The behaviour predates this
+      change (a First was always shown approved before it was recorded).
+resolves:
+  - {id: p1-r1, state: fixed, body: "f1ce13d41: snapshot() runs untrusted_label over the pass's cached reader and reads Unlabelled; driver test test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval"}
+  - {id: p1-r2, state: fixed, body: "b607281ce: queue_label_untrusted judges a label already on the PR; an untrusted one is removed and added again as fr; two ops-gate tests"}
+  - {id: p1-r3, state: fixed, body: "02e513fdd: a newest unlabeled event makes label_trusted Unread; test_a_newest_unlabeled_event_is_unread"}
+  - {id: p1-r4, state: out-of-scope, body: "display-only and older than this change: the facts-only board reads no forge by design; filed as a follow-up at deliver"}
+evidence: {review: p1-review-1, reviewer: ace4649681767b5f5}
