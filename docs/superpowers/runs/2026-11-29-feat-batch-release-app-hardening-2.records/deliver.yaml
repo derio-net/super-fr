@@ -1,7 +1,0 @@
-schema_version: 12
-run: 2026-11-29-feat-batch-release-app-hardening-2
-step: deliver
-outcome: done
-acceptance: []
-emitted: {pr: "https://github.com/derio-net/super-fr/pull/1810"}
-evidence: {tests: ci, walk: none}
