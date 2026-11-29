@@ -68,15 +68,29 @@ def test_a_v12_record_carrying_the_new_trigger_is_refused_and_left_alone(
     assert path.read_text() == text
 
 
-def test_the_guard_chains_to_the_v11_guard(tmp_path: Path) -> None:
-    """A v12 record is a v11 record plus the lens item, so the v11 guard's refusals hold
-    one hop on: an unreadable body is refused here too."""
+def test_the_guard_chains_to_the_readability_guard(tmp_path: Path) -> None:
+    """A v12 record is a v11 record plus the lens item, so the readability guard's
+    refusals hold one hop on: an unreadable body is refused here too."""
     from fr.artifacts.record_questions import UnreadableRecordError
     from fr.artifacts.record_reopened import guard_v12_record
 
     bad = write_record(tmp_path, _V12 + "not_a_field: 1\n", stem="brainstorm")
     with pytest.raises(UnreadableRecordError):
         guard_v12_record(bad)
+
+
+def test_a_v12_record_carrying_a_lens_item_is_stamped(tmp_path: Path) -> None:
+    """The lens item is what the 11 -> 12 hop added, so a v12 record may carry one: the
+    12 -> 13 guard must not inherit the v11 guard's lens refusal (review p3-r1)."""
+    text = _V12 + (
+        "journal:\n- {kind: lens, lens: security, title: the retry path builds a shell command}\n"
+    )
+    path = write_record(tmp_path, text, stem="brainstorm")
+
+    report = run_migrations(tmp_path, dry_run=False)
+
+    assert report.ok, report.failed
+    assert path.read_text() == text.replace("schema_version: 12\n", "schema_version: 13\n")
 
 
 def test_the_validator_accepts_the_new_trigger(tmp_path: Path) -> None:

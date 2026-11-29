@@ -20,7 +20,7 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.record_lens import guard_v11_record
+from fr.artifacts.record_amendments import guard_v10_record
 from fr.artifacts.record_questions import UnreadableRecordError
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
 
@@ -37,8 +37,12 @@ def _carries_the_new_trigger(data: Any) -> bool:
 
 def guard_v12_record(path: Path) -> None:
     """Raise `UnreadableRecordError` unless `path` reads as a record of version 12,
-    leaving it untouched either way."""
-    guard_v11_record(path)
+    leaving it untouched either way.
+
+    The readability chain is `guard_v10_record`, not `guard_v11_record`: the v11 guard
+    refuses a `lens` journal item, which is exactly what the 11 -> 12 hop added, so a
+    valid v12 record may carry one."""
+    guard_v10_record(path)
     if _carries_the_new_trigger(yaml.safe_load(path.read_text())):
         raise UnreadableRecordError(
             f"{path}: stamped record version 12 but its `questions.trigger` is "
