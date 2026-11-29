@@ -365,8 +365,8 @@ def test_a_named_branch_changed_while_git_answers_is_not_cached(
     real = fr_git._default_ref_of
     raced = {"done": False}
 
-    def racing(root, remote):  # type: ignore[no-untyped-def]
-        answer = real(root, remote)
+    def racing(root, remote, ci_named=None):  # type: ignore[no-untyped-def]
+        answer = real(root, remote, ci_named)
         if not raced["done"]:
             raced["done"] = True
             # A bare unlink: `update-ref -d` also rewrites packed-refs, which the

@@ -109,10 +109,22 @@ def test_a_clone_outside_the_ci_directory_is_ignored(world, monkeypatch, tmp_pat
     assert remote_default_ref(other) == "origin/main"
 
 
-@pytest.mark.parametrize("name", ["@{-1}", "-x", "a..b"])
+@pytest.mark.parametrize("name", ["@{-1}", "-x", "a..b", " dev"])
 def test_a_bad_name_is_ignored(world, monkeypatch, name) -> None:
+    """Each name is made to resolve if the guard let it through (review p1-r2): `@{-1}`
+    has a previous branch to expand to, so only the print-back check refuses it; `-x`
+    has a remote-tracking ref, so only the leading-`-` guard stops it; ` dev` would be
+    `dev` if the name were stripped."""
     clone, _ = world
+    _git(clone, "checkout", "-q", "-b", "x")
+    _git(clone, "checkout", "-q", "-")
+    sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=clone, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    _git(clone, "update-ref", "refs/remotes/origin/x", sha)
+    _git(clone, "update-ref", "refs/remotes/origin/-x", sha)
     _ci(monkeypatch, clone, branch=name)
+    assert fr_git._ci_default_branch(clone) is None
     assert remote_default_ref(clone) == "origin/main"
 
 
@@ -163,6 +175,48 @@ def test_the_cached_answer_is_not_reused_after_the_ref_goes(world, monkeypatch) 
         assert remote_default_ref(clone) == "origin/dev"
         _git(clone, "update-ref", "-d", "refs/remotes/origin/dev")
         assert remote_default_ref(clone) == "origin/main"
+
+
+def test_a_loose_ci_ref_appearing_invalidates_the_cached_answer(world, monkeypatch) -> None:
+    """R7 through the CI name's own watch, not packed-refs (review p1-r3): the CI ref is
+    created as a loose file while `packed-refs` stays byte-identical, so only the CI
+    name in the watch list can tell the cache that the answer moved."""
+    clone, _ = world
+    sha = subprocess.run(
+        ["git", "rev-parse", "refs/remotes/origin/dev"],
+        cwd=clone,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    _git(clone, "update-ref", "-d", "refs/remotes/origin/dev")
+    _git(clone, "pack-refs", "--all")
+    packed = clone / ".git" / "packed-refs"
+    _ci(monkeypatch, clone)
+    with git_cache.scope():
+        assert remote_default_ref(clone) == "origin/main"
+        before = packed.read_bytes()
+        _git(clone, "update-ref", "refs/remotes/origin/dev", sha)
+        assert (clone / ".git" / "refs" / "remotes" / "origin" / "dev").is_file()
+        assert packed.read_bytes() == before
+        assert remote_default_ref(clone) == "origin/dev"
+
+
+def test_a_cache_miss_asks_for_the_ci_name_once(world, monkeypatch) -> None:
+    """The watch list and the git work share one answer (review p1-r4)."""
+    clone, _ = world
+    _ci(monkeypatch, clone)
+    calls: list[Path] = []
+    real = fr_git._ci_default_branch
+
+    def counted(root: Path) -> str | None:
+        calls.append(root)
+        return real(root)
+
+    monkeypatch.setattr(fr_git, "_ci_default_branch", counted)
+    with git_cache.scope():
+        assert remote_default_ref(clone) == "origin/dev"
+    assert len(calls) == 1
 
 
 def test_fr_git_does_not_import_fr_artifacts() -> None:

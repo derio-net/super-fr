@@ -301,16 +301,27 @@ def remote_default_ref(root: Path) -> str | None | GitRefusal:
     remote = remote_name(root)
     if remote is None or isinstance(remote, GitRefusal):
         return remote
+    memo: list[str | None] = []
+
+    def ci_named() -> str | None:
+        # One answer per question: the cache's watch list and the git work share it,
+        # so a miss in CI asks git about the CI's name once (review p1-r4).
+        if not memo:
+            memo.append(_ci_default_branch(root))
+        return memo[0]
+
     return _through_cache(
         root,
         ("remote_default_ref", remote),
         remote,
-        lambda: _default_ref_of(root, remote),
-        lambda: _ci_default_branch(root),
+        lambda: _default_ref_of(root, remote, ci_named),
+        ci_named,
     )
 
 
-def _default_ref_of(root: Path, remote: str) -> tuple[str | None | GitRefusal, tuple[str, ...]]:
+def _default_ref_of(
+    root: Path, remote: str, ci_named: Callable[[], str | None] | None = None
+) -> tuple[str | None | GitRefusal, tuple[str, ...]]:
     """`remote_default_ref`'s git work for *remote*, and the ref names it consulted.
 
     `symbolic-ref --quiet` and `rev-parse --verify --quiet` say "not there" with
@@ -329,14 +340,14 @@ def _default_ref_of(root: Path, remote: str) -> tuple[str | None | GitRefusal, t
                 return found, ()
             if found:
                 return f"{remote}/{named}", consulted
-    ci_named = _ci_default_branch(root)
-    if ci_named:
-        consulted = (*consulted, ci_named)
-        found = _verified(root, f"refs/remotes/{remote}/{ci_named}")
+    ci_name = (ci_named or (lambda: _ci_default_branch(root)))()
+    if ci_name:
+        consulted = (*consulted, ci_name)
+        found = _verified(root, f"refs/remotes/{remote}/{ci_name}")
         if isinstance(found, GitRefusal):
             return found, ()
         if found:
-            return f"{remote}/{ci_named}", consulted
+            return f"{remote}/{ci_name}", consulted
     for name in WELL_KNOWN_DEFAULTS:
         found = _verified(root, f"refs/remotes/{remote}/{name}")
         if isinstance(found, GitRefusal):
@@ -364,16 +375,21 @@ def _ci_default_branch(root: Path) -> str | None:
     if not in_ci():
         return None
     env = os.environ
-    pairs = (
-        (env.get("CI_DEFAULT_BRANCH", ""), env.get("CI_PROJECT_DIR", "")),
+    pairs: tuple[tuple[Callable[[], str], str], ...] = (
+        (lambda: env.get("CI_DEFAULT_BRANCH", ""), env.get("CI_PROJECT_DIR", "")),
         (
-            _event_default_branch(env["GITHUB_EVENT_PATH"]) if env.get("GITHUB_EVENT_PATH") else "",
+            lambda: (
+                _event_default_branch(env["GITHUB_EVENT_PATH"])
+                if env.get("GITHUB_EVENT_PATH")
+                else ""
+            ),
             env.get("GITHUB_WORKSPACE", ""),
         ),
     )
     top: Path | None = None
-    for name, directory in pairs:
-        name = name.strip()
+    for read_name, directory in pairs:
+        # The event file is read only when the pair before it did not answer.
+        name = read_name() if directory else ""
         if not name or not directory or name.startswith("-"):
             continue
         try:
