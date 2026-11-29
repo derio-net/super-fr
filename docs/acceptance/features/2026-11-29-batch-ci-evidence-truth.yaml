@@ -92,7 +92,12 @@ rows:
     - spec:2026-11-29-batch-ci-evidence-truth#R15
     - spec:2026-11-29-batch-ci-evidence-truth#R16
     - spec:2026-11-29-batch-ci-evidence-truth#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_question_rounds.py#test_a_reopened_scope_round_two_resolves_by_flags_and_records_the_trigger
+      - super-fr:tests/unit/test_run_question_rounds.py#test_a_reopened_scope_round_two_with_unreadable_options_resolves_as_claimed
+      - super-fr:tests/unit/test_answer_pairs.py#test_claude_code_unreadable_options_leave_answer_reopened_scope_claimed
+      - super-fr:tests/unit/test_record_reopened.py#test_a_v12_record_carrying_a_lens_item_is_stamped
+    status: ci
+    notes: CI tests over built rounds, the resolve and the record migration chain (R14-R17)
     verify: none
