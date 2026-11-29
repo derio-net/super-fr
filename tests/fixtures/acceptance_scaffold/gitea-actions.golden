@@ -7,7 +7,8 @@ name: acceptance-report
 # - A Markdown summary is written to each Actions run (branch, PR, main) —
 #   Gitea Actions supports GITHUB_STEP_SUMMARY (aliased GITEA_STEP_SUMMARY,
 #   confirmed against Gitea's own Actions-variables docs).
-# - The built report is uploaded as an artifact.
+# - The summary carries the report: Gitea keeps no report artifact (the artifact upload v4
+#   action refuses any server other than github.com).
 # - The weekly run (and a dispatch with `debt`) upserts one "<repo>: Technical debt"
 #   issue (closed at zero debt) and refreshes a draft PR archiving long-merged plans.
 #
@@ -55,16 +56,6 @@ jobs:
       - name: Write Actions summary (branch / PR / main)
         if: always()
         run: fr acceptance summary >> "$GITHUB_STEP_SUMMARY"
-      - name: Build report
-        env:
-          REF: ${{ gitea.sha }}
-        run: fr acceptance report --link-mode github --ref "$REF"
-      - name: Upload report artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: acceptance-report
-          path: docs/acceptance/report.html
-          retention-days: 90
 
   # The debt job files issues through `tea`, pinned and checksummed (the same table the
   # devcontainer scaffold reads). Its login token is FR_DEBT_TOKEN when the repo has that

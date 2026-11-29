@@ -13,6 +13,7 @@ git could not be run at all.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr import git_cache
+from fr.ci_env import in_ci
 
 
 def _run_git(args: list[str], cwd: Path | None = None) -> str:
@@ -188,6 +190,7 @@ def _through_cache(
     question: tuple[str, ...],
     remote: str | None,
     compute: Callable[[], tuple[str | None | GitRefusal, tuple[str, ...]]],
+    extra_watch: Callable[[], str | None | GitRefusal] | None = None,
 ) -> str | None | GitRefusal:
     """Answer *question* about *root* from `fr.git_cache`'s open scope, else ask git.
 
@@ -214,7 +217,14 @@ def _through_cache(
             return answer  # type: ignore[no-any-return]
         del cache[key]
     named = git_cache.head_target(located, remote) if remote is not None else None
-    watched = (*WELL_KNOWN_DEFAULTS, *((named,) if named else ()))
+    extra = extra_watch() if extra_watch is not None else None
+    # A refusal is no name to watch: *compute* returns the same refusal, never cached.
+    ci_named = extra if isinstance(extra, str) else None
+    watched = (
+        *WELL_KNOWN_DEFAULTS,
+        *((named,) if named else ()),
+        *((ci_named,) if ci_named else ()),
+    )
     before = git_cache.fingerprint(located, remote, watched)
     answer, consulted = compute()
     if isinstance(answer, GitRefusal):
@@ -272,13 +282,16 @@ def _remote_name(root: Path) -> str | None | GitRefusal:
 def remote_default_ref(root: Path) -> str | None | GitRefusal:
     """The default branch as a REMOTE-TRACKING ref (`origin/main`), or why not.
 
-    Only remote-tracking refs count: a local `main` shows nothing merged. Two
+    Only remote-tracking refs count: a local `main` shows nothing merged. Three
     sources, in order:
 
     1. `refs/remotes/<remote>/HEAD` — what the HOST says, and the only
        authority. Ignored when it points at a ref that no longer exists (a
        deleted branch leaves a dangling symbolic-ref behind).
-    2. `refs/remotes/<remote>/{main,master,trunk,develop}` — a remote WITHOUT
+    2. In CI, the default branch the CI itself names (`CI_DEFAULT_BRANCH`, or the
+       event's `repository.default_branch`), when this checkout is the CI's own
+       and the remote-tracking ref exists: a runner's clone has no `origin/HEAD`.
+    3. `refs/remotes/<remote>/{main,master,trunk,develop}` — a remote WITHOUT
        a HEAD (a plain `git fetch` never writes one).
 
     `None` when there is no remote, or neither source resolves; the remote's
@@ -290,12 +303,27 @@ def remote_default_ref(root: Path) -> str | None | GitRefusal:
     remote = remote_name(root)
     if remote is None or isinstance(remote, GitRefusal):
         return remote
+    memo: list[str | None | GitRefusal] = []
+
+    def ci_named() -> str | None | GitRefusal:
+        # One answer per question: the cache's watch list and the git work share it,
+        # so a miss in CI asks git about the CI's name once (review p1-r4).
+        if not memo:
+            memo.append(ci_default_branch(root))
+        return memo[0]
+
     return _through_cache(
-        root, ("remote_default_ref", remote), remote, lambda: _default_ref_of(root, remote)
+        root,
+        ("remote_default_ref", remote),
+        remote,
+        lambda: _default_ref_of(root, remote, ci_named),
+        ci_named,
     )
 
 
-def _default_ref_of(root: Path, remote: str) -> tuple[str | None | GitRefusal, tuple[str, ...]]:
+def _default_ref_of(
+    root: Path, remote: str, ci_named: Callable[[], str | None | GitRefusal]
+) -> tuple[str | None | GitRefusal, tuple[str, ...]]:
     """`remote_default_ref`'s git work for *remote*, and the ref names it consulted.
 
     `symbolic-ref --quiet` and `rev-parse --verify --quiet` say "not there" with
@@ -314,6 +342,16 @@ def _default_ref_of(root: Path, remote: str) -> tuple[str | None | GitRefusal, t
                 return found, ()
             if found:
                 return f"{remote}/{named}", consulted
+    ci_name = ci_named()
+    if isinstance(ci_name, GitRefusal):
+        return ci_name, ()
+    if ci_name:
+        consulted = (*consulted, ci_name)
+        found = _verified(root, f"refs/remotes/{remote}/{ci_name}")
+        if isinstance(found, GitRefusal):
+            return found, ()
+        if found:
+            return f"{remote}/{ci_name}", consulted
     for name in WELL_KNOWN_DEFAULTS:
         found = _verified(root, f"refs/remotes/{remote}/{name}")
         if isinstance(found, GitRefusal):
@@ -321,6 +359,57 @@ def _default_ref_of(root: Path, remote: str) -> tuple[str | None | GitRefusal, t
         if found:
             return f"{remote}/{name}", consulted
     return None, consulted
+
+
+def _event_default_branch(path: str) -> str:
+    """`repository.default_branch` of the Actions event file at *path*, or "" (R5)."""
+    try:
+        data = json.loads(Path(path).read_text())
+        name = data["repository"]["default_branch"]
+    except OSError, ValueError, KeyError, TypeError, RecursionError:
+        # RecursionError: a deeply nested file must not escape a resolver every
+        # caller shares (review l-errors-r2).
+        return ""
+    return name if isinstance(name, str) else ""
+
+
+def ci_default_branch(root: Path) -> str | None | GitRefusal:
+    """The default branch the CI names for THIS checkout, or None (spec R3-R5).
+
+    None outside CI (no git call runs). `CI_DEFAULT_BRANCH` counts for the checkout at
+    `CI_PROJECT_DIR`; failing that, the Actions event's `repository.default_branch`
+    counts for the checkout at `GITHUB_WORKSPACE` (the event file is read only then).
+    A name counts only when git accepts it as a branch name exactly as written. A git
+    that fails to name this checkout's toplevel is a `GitRefusal` and a git that cannot
+    run raises `GitUnavailableError`, as for every other source: a lost CI name must
+    not read as "the CI named none" (review l-errors-r1)."""
+    if not in_ci():
+        return None
+    env = os.environ
+    gitlab_dir = env.get("CI_PROJECT_DIR", "")
+    if gitlab_dir and (name := env.get("CI_DEFAULT_BRANCH", "")):
+        return _named_for(root, name, gitlab_dir)
+    actions_dir = env.get("GITHUB_WORKSPACE", "")
+    if actions_dir and (name := _event_default_branch(env.get("GITHUB_EVENT_PATH", ""))):
+        return _named_for(root, name, actions_dir)
+    return None
+
+
+def _named_for(root: Path, name: str, directory: str) -> str | None | GitRefusal:
+    """*name* when *directory* is *root*'s toplevel and *name* is a branch name, else None."""
+    done = git_answer(root, "rev-parse", "--show-toplevel")
+    if done.returncode != 0:
+        return _git_failed(done, "rev-parse --show-toplevel")
+    if Path(directory).resolve() != Path(done.stdout.strip()).resolve():
+        return None
+    return name if _is_branch_name(root, name) else None
+
+
+def _is_branch_name(root: Path, name: str) -> bool:
+    """`git check-ref-format --branch` accepts *name* and prints it back unchanged, so
+    `@{-1}` (which git expands) and `-x` (which git refuses) are not branch names."""
+    checked = git_answer(root, "check-ref-format", "--branch", name)
+    return checked.returncode == 0 and checked.stdout.strip() == name
 
 
 _GIT_NOT_FOUND = 1

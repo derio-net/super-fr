@@ -117,3 +117,37 @@ def test_the_cli_flag_refuses_a_foreign_file_with_exit_one(
     monkeypatch.setenv("FR_SKIP_MIGRATION", "1")
     r = CliRunner().invoke(app, ["acceptance", "init", "--refresh-ci"])
     assert r.exit_code == 1 and "not an fr-scaffolded" in r.output
+
+
+OLD_NO_DEBT_GITEA = """\
+name: acceptance-report
+on: {push: {}}
+jobs:
+  matrix:
+    steps:
+      - name: Check matrix (gate - failing rows fail here)
+        run: fr acceptance check
+      - name: Write Actions summary (branch / PR / main)
+        run: fr acceptance summary >> "$GITHUB_STEP_SUMMARY"
+      - name: Build report
+        run: fr acceptance report --link-mode github --ref "$REF"
+      - name: Upload report artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+"""
+
+
+def test_refresh_rewrites_a_no_debt_gitea_file_with_the_old_upload_step(tmp_path: Path) -> None:
+    rel = ".gitea/workflows/acceptance-report.yml"
+    _put(tmp_path, rel, OLD_NO_DEBT_GITEA)
+    out = refresh_ci(tmp_path, "gitea-actions", debt=False)
+    assert out.status == "rewritten"
+    assert "upload-artifact" not in (tmp_path / rel).read_text()
+
+
+def test_refresh_still_leaves_a_foreign_acceptance_report_file_alone(tmp_path: Path) -> None:
+    rel = ".gitea/workflows/acceptance-report.yml"
+    foreign = "name: acceptance-report\njobs:\n  x:\n    steps:\n      - run: make report\n"
+    _put(tmp_path, rel, foreign)
+    out = refresh_ci(tmp_path, "gitea-actions", debt=False)
+    assert out.status == "foreign"
+    assert (tmp_path / rel).read_text() == foreign
