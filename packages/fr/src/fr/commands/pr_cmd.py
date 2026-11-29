@@ -10,6 +10,7 @@ approval exactly like `fr push`. The PR's url is recorded on the run cursor
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +24,7 @@ from fr.hostclient import FORGE_ERRORS, client_for
 from fr.settle import poll as _settle_poll
 
 if TYPE_CHECKING:
-    from fr.settle.model import Modes
+    from fr.settle.model import Modes, Verdict
 
 _SETTLE_DEFAULT_WAIT = _settle_poll.DEFAULT_WAIT
 _SETTLE_CEILING = _settle_poll.WAIT_CEILING
@@ -297,4 +298,35 @@ def settle_cmd(
             raise _refuse(str(e), EXIT_PENDING) from e
     except (SettleRefused, SettingsError, PushRefusedError) as e:
         raise _refuse(str(e)) from e
+    capped = _pending_cap(repo, branch, verdict)
+    if capped is not None:
+        raise _refuse(capped)
     _out(verdict)
+
+
+def _settle_now() -> datetime:
+    """The clock the exit-75 cap reads (a seam for tests)."""
+    return datetime.now(UTC)
+
+
+def _pending_cap(repo: str, branch: str, verdict: Verdict) -> str | None:
+    """Record or clear this branch's first-pending time and, past the cap, the message
+    `fr pr settle` exits 2 with instead of 75 (spec 2026-11-29-batch-ci-evidence-truth
+    R11, R12). The cap's own exit 2 keeps the record, so every later call refuses too."""
+    from fr.settle.model import EXIT_FAILING, EXIT_OK, EXIT_PENDING, UNSETTLED
+    from fr.settle.pending import PENDING_CAP_SECONDS, clear, note
+
+    if verdict.exit_code in (EXIT_OK, EXIT_FAILING):
+        clear(repo, branch)
+        return None
+    if verdict.exit_code != EXIT_PENDING:
+        return None
+    waited = note(repo, branch, verdict.head, now=_settle_now())
+    if waited <= PENDING_CAP_SECONDS:
+        return None
+    states = (("conflicts", verdict.conflict_state), ("ci", verdict.ci_state))
+    concerns = ", ".join(f"{k} {v}" for k, v in states if v in UNSETTLED) or "a concern"
+    return (
+        f"pending for {int(waited // 60)} minutes on {verdict.head}: {concerns} still "
+        "pending — stop and report the PR blocked"
+    )

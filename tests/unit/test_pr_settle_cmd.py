@@ -4,6 +4,7 @@ R11)."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -732,3 +733,109 @@ def test_an_origin_that_names_no_forge_is_unsupported_with_no_client(
     data = json.loads(result.stdout)
     assert (data["conflict_state"], data["ci_state"]) == ("unsupported", "unsupported")
     assert "names no forge" in data["lines"][0]
+
+
+# --- the exit-75 cap (spec 2026-11-29-batch-ci-evidence-truth R11-R13) ---
+
+_T0 = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+_PENDING = [{"name": "ci-ok", "bucket": "pending"}]
+
+
+def _at(monkeypatch: pytest.MonkeyPatch, minutes: float) -> None:
+    monkeypatch.setattr("fr.commands.pr_cmd._settle_now", lambda: _T0 + timedelta(minutes=minutes))
+
+
+def _cache() -> Path:
+    return Path.home() / ".cache" / "fr" / "settle" / "derio-net--sandbox.json"
+
+
+def _view(head: str) -> dict[str, Any]:
+    return {
+        "state": "OPEN",
+        "head_oid": head,
+        "base_ref": "main",
+        "mergeable": "MERGEABLE",
+        "merge_state": "CLEAN",
+    }
+
+
+def test_the_first_pending_verdict_exits_75_and_records_the_head(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _at(monkeypatch, 0)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+    entry = json.loads(_cache().read_text())["feat/other"]
+    assert entry == {"head": "c" * 40, "since": _T0.isoformat()}
+
+
+def test_a_head_pending_past_the_cap_exits_2_and_keeps_exiting_2(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _at(monkeypatch, 0)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+    _at(monkeypatch, 30)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+    _at(monkeypatch, 46)
+    result = _run(monkeypatch, Forge(checks=_PENDING))
+    assert result.exit_code == 2, result.output
+    out = " ".join(result.output.split())
+    assert f"pending for 46 minutes on {'c' * 40}" in out
+    assert "ci pending" in out
+    assert "stop and report the PR blocked" in out
+    assert json.loads(_cache().read_text())["feat/other"]["since"] == _T0.isoformat()
+    _at(monkeypatch, 50)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 2
+
+
+def test_the_cap_message_reaches_a_json_caller(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _at(monkeypatch, 0)
+    _run(monkeypatch, Forge(checks=_PENDING), "--json")
+    _at(monkeypatch, 46)
+    result = _run(monkeypatch, Forge(checks=_PENDING), "--json")
+    assert result.exit_code == 2
+    payload = json.loads(result.stdout.splitlines()[0])
+    assert payload["exit_code"] == 2 and "pending for 46 minutes" in payload["error"]
+
+
+def test_a_new_head_restarts_the_count(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _at(monkeypatch, 0)
+    _run(monkeypatch, Forge(checks=_PENDING))
+    _at(monkeypatch, 60)
+    assert _run(monkeypatch, Forge(checks=_PENDING, view=_view("d" * 40))).exit_code == 75
+    assert json.loads(_cache().read_text())["feat/other"]["head"] == "d" * 40
+
+
+@pytest.mark.parametrize(
+    ("checks", "code"),
+    [([{"name": "ci-ok", "bucket": "pass"}], 0), ([{"name": "ci-ok", "bucket": "fail"}], 4)],
+)
+def test_a_settled_or_failing_verdict_clears_the_record(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, checks: list[dict[str, Any]], code: int
+) -> None:
+    _at(monkeypatch, 0)
+    _run(monkeypatch, Forge(checks=_PENDING))
+    _at(monkeypatch, 60)
+    assert _run(monkeypatch, Forge(checks=checks)).exit_code == code
+    assert "feat/other" not in json.loads(_cache().read_text())
+    _at(monkeypatch, 61)
+    assert _run(monkeypatch, Forge(checks=_PENDING)).exit_code == 75
+
+
+def test_a_transient_forge_failure_leaves_the_record(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _at(monkeypatch, 0)
+    _run(monkeypatch, Forge(checks=_PENDING))
+    before = _cache().read_text()
+    _at(monkeypatch, 60)
+    assert _run(monkeypatch, Forge(error="pr_checks")).exit_code == 75
+    assert _cache().read_text() == before
+
+
+def test_fix_rules_say_the_cap_is_no_fix_round() -> None:
+    from fr.settle.instructions import FIX_RULES
+
+    assert (
+        "on exit 2 after 45 minutes pending, stop and report the PR blocked on what it names; "
+        "it is not a fix round"
+    ) in FIX_RULES
