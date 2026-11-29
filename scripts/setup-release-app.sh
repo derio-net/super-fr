@@ -71,11 +71,14 @@ note() { echo "$*"; }
 
 # ---- credentials: never in argv, never printed --------------------------------
 
-api() { # api METHOD URL BEARER -> HTTP (status only); the body is in $TMPD/body
-  local m="$1" u="$2" cred="$3"
+api() { # api METHOD URL BEARER [JSON] -> HTTP (status only); the body is in $TMPD/body
+  local m="$1" u="$2" cred="$3" data="${4:-}"
+  local -a send=()
+  # A request body holds no credential (the bearer stays in the header file)
+  [ -n "$data" ] && send=(-H 'Content-Type: application/json' --data-binary "$data")
   HTTP="$(curl -sS -o "$TMPD/body" -w '%{http_code}' -X "$m" \
     -H @<(printf 'Authorization: Bearer %s\n' "$cred") \
-    -H 'Accept: application/vnd.github+json' "$u")" || HTTP="000"
+    -H 'Accept: application/vnd.github+json' ${send[@]+"${send[@]}"} "$u")" || HTTP="000"
 }
 
 revoke_token() {
@@ -382,7 +385,8 @@ prove_key() { # prove_key KEYPATH: the key is the app's, and the app sees only t
     echo "refusing: could not sign with that key ($(head -n 1 "$TMPD/sign.err" 2>/dev/null | head -c 200)); nothing stored" >&2
     return 1
   }
-  api POST "$API/app/installations/$INST_ID/access_tokens" "$JWT"
+  # l-security-r3: the proof only lists repositories, so the token gets metadata read alone
+  api POST "$API/app/installations/$INST_ID/access_tokens" "$JWT" '{"permissions":{"metadata":"read"}}'
   JWT=""
   if [ "$HTTP" != "201" ]; then
     echo "refusing: minting an installation token answered HTTP $HTTP ($(gh_message)); nothing stored" >&2

@@ -119,6 +119,7 @@ while [ $# -gt 0 ]; do
     -o) out="$2"; shift 2 ;;
     -w) shift 2 ;;
     -X) method="$2"; shift 2 ;;
+    --data-binary) printf '%s' "$2" > "$d/last_data"; shift 2 ;;
     -H) case "$2" in @*) [ -z "$hf" ] && hf="${2#@}" ;; esac; shift 2 ;;
     -s | -S | -sS) shift ;;
     *) url="$1"; shift ;;
@@ -132,6 +133,7 @@ case "$method $url" in
     code="$(cat "$d/app_status" 2>/dev/null || echo 200)"
     if [ "$code" = 200 ]; then cp "$d/app.json" "$out"; else echo '{"message":"Bad credentials","documentation_url":"BODYSECRET"}' > "$out"; fi ;;
   "POST https://api.github.com/app/installations/55/access_tokens")
+    cp "$d/last_data" "$d/mint_body" 2>/dev/null || : > "$d/mint_body"
     code=201; echo '{"token":"ghs_STUBTOKEN0123456789abcdef"}' > "$out" ;;
   "GET https://api.github.com/installation/repositories")
     [ -f "$d/repos_slow" ] && sleep 20
@@ -588,6 +590,19 @@ def test_the_key_is_proved_then_stored_from_stdin_and_never_leaks(
         assert line not in seen
     assert "eyJ" not in seen and TOKEN not in seen and jwt not in seen
     assert list((sandbox / "tmp").iterdir()) == []
+
+
+def test_the_proof_token_is_minted_with_metadata_read_alone(sandbox: Path, key_pem: Path) -> None:
+    """l-security-r3: the proof only lists the installation's repositories, so the mint asks
+    for `metadata: read` and nothing else, never the installation's full contents and
+    issues write."""
+    _no_secret_state(sandbox)
+    key = sandbox / "app.pem"
+    shutil.copy(key_pem, key)
+    r = run(sandbox, stdin=answers(str(key), "y", "y", "n"))
+    assert r.returncode == 0, r.stderr
+    body = (sandbox / "stub" / "mint_body").read_text()
+    assert json.loads(body) == {"permissions": {"metadata": "read"}}
 
 
 def test_the_key_file_is_deleted_when_the_offer_is_accepted(sandbox: Path, key_pem: Path) -> None:
