@@ -16606,6 +16606,21 @@ batches:
   rationale: 'Tier 2: the shell and push guards return early with no sentinel for the child''s session
     id, so a child session is never gated.'
   wave: 28
+- id: forge-text-redaction
+  title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
+    origins and export respect visibility'
+  ids:
+  - super-fr#1766
+  - super-fr#1765
+  - super-fr#1786
+  - super-fr#1787
+  - super-fr#1788
+  - super-fr#1758
+  rationale: Tier 2 privacy follow-ups of triage-privacy and silent-failures; they touch triage collect/export,
+    so they wait for arch-triage-ports.
+  wave: 28
+  after:
+  - arch-triage-ports
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
