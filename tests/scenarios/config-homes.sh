@@ -7,7 +7,8 @@
 #
 # 1. shipped defaults resolve from the wheel's one `defaults/` tree, the old per-kind wheel
 #    copies are gone, FR_SHIPPED_DEFAULTS_DIR points the resolver at another tree, and a
-#    per-kind variable still works and names FR_SHIPPED_DEFAULTS_DIR (R15, R16);
+#    per-kind variable still works and names FR_SHIPPED_DEFAULTS_DIR (R15, R16), before the
+#    candidate's gate (fr 9.2; spec 2026-11-28-s1-followups R6), refused naming it after;
 # 2. under repo, a product holding every old path migrates in one `chore(fr): migrate` commit
 #    of renames to `.fr/` (allowlist, models, trackers, plan-config, profiles at 3, a
 #    workflow, a strategy), and `fr settings paths`, `fr workflow check` and `fr verification
@@ -22,13 +23,19 @@
 #    used when the rules read enforced; the walk runs `.fr/candidate-install` from the
 #    fetched tip when enforced and refuses on the free-plan 403 and on an unreadable answer;
 #    a direct push to `fr-config` makes readers refuse naming `fr settings sync`, whose
-#    `--yes` needs `--expect` while unprotected (R3-R7, R10-R13);
+#    `--yes` needs `--expect` while unprotected (R3-R7, R10-R13), before the gate; past it
+#    the old copy is retired, readers read the new switch alone and `sync` exits 2;
 # 4. under stealth (a pre-S1 target: the switch is only `<target>/settings.yaml` on the
 #    tracking `main`), the migration creates `main-config` on the tracking repo and keeps the
 #    product file, printing the `git rm` (R5, R10);
 # 5. a scope's triage state in a clone's `.fr/triage-state/<scope>/` moves to the cache
 #    repository, refused while a live `drive.lock` names a driver, leaving a tombstone and
 #    saying to restart the driver (R17, R18).
+#
+# The candidate's own gate decides which side of fr 9.2 each assertion takes
+# (`fr settings paths --shell` prints FR_OLD_PATHS_ENDED; `FR_OLD_PATHS=refuse` reaches it
+# early): the transition's behaviour before it, the refusal after. s1-followups.sh holds
+# the ended side's own rows.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
@@ -66,6 +73,15 @@ load_paths() {
   p="$(fr settings paths --shell 2>/dev/null)" || fail "fr settings paths --shell failed"
   eval "$p"
 }
+
+# The candidate's own gate (R10): ended is fr 9.2 or `FR_OLD_PATHS=refuse` in the environment.
+ENDED="$(fr settings paths --shell 2>/dev/null | sed -n 's/^FR_OLD_PATHS_ENDED=//p')"
+case "$ENDED" in 0|1) ;; *) fail "fr settings paths --shell printed no FR_OLD_PATHS_ENDED (got: $ENDED)" ;; esac
+# FR_OLD_PATHS=refuse ends the transition whatever the release: a candidate that says otherwise
+# would make the ended run of this scenario test the wrong side.
+if [ "${FR_OLD_PATHS:-}" = refuse ] && [ "$ENDED" != 1 ]; then
+  fail "FR_OLD_PATHS=refuse is set but the candidate reports FR_OLD_PATHS_ENDED=$ENDED"
+fi
 
 py="$(candidate_python)"
 wheel="$("$py" -I -c 'import fr, os; print(os.path.dirname(fr.__file__))')"
@@ -113,10 +129,17 @@ sed 's/^workflow: .*/workflow: alt-shape/' "$wheel/defaults/workflows/fr-goal-li
 out="$(FR_SHIPPED_DEFAULTS_DIR="$alt" fr workflow check alt-shape 2>&1)"; RC=$?
 require_exit 0 "$out"
 expect_grep '^alt-shape: ok' "$out" "FR_SHIPPED_DEFAULTS_DIR points the resolver at another tree"
-out="$(FR_SHIPPED_WORKFLOWS_DIR="$alt/workflows" fr workflow check alt-shape 2>&1)"; RC=$?
-require_exit 0 "$out"
-expect_grep 'FR_SHIPPED_WORKFLOWS_DIR is deprecated; set \$FR_SHIPPED_DEFAULTS_DIR' "$out" \
-  "a per-kind variable still resolves and names FR_SHIPPED_DEFAULTS_DIR"
+if [ "$ENDED" = 1 ]; then
+  out="$(FR_SHIPPED_WORKFLOWS_DIR="$alt/workflows" fr workflow check --all 2>&1)"; RC=$?
+  require_exit 2 "$out"
+  expect_grep 'FR_SHIPPED_WORKFLOWS_DIR is no longer read.*FR_SHIPPED_DEFAULTS_DIR' "$out" \
+    "past the gate a per-kind variable is refused, naming FR_SHIPPED_DEFAULTS_DIR"
+else
+  out="$(FR_SHIPPED_WORKFLOWS_DIR="$alt/workflows" fr workflow check alt-shape 2>&1)"; RC=$?
+  require_exit 0 "$out"
+  expect_grep 'FR_SHIPPED_WORKFLOWS_DIR is deprecated; set \$FR_SHIPPED_DEFAULTS_DIR' "$out" \
+    "a per-kind variable still resolves and names FR_SHIPPED_DEFAULTS_DIR"
+fi
 
 # --- 2. repo: renames in one checkout, one migrate commit (R1, R8-R10) ------------------
 repo_origin="$world/repo-origin.git"
@@ -179,40 +202,56 @@ git remote set-head origin main >/dev/null
 git checkout -q --orphan fr && git rm -rfq . && printf '%s' "$QUIET" > settings.yaml \
   && git add -A && git commit -qm fr && git push -q origin fr && git checkout -q main \
   && git branch -qD fr || fail "the pre-S1 switch on fr"
-run_fr out isolation up --branch feat/q
-require_exit 0 "$out"
-qw="$HOME/.cache/fr/worktrees/demo/feat__q"
-cd "$qw" || fail "no quiet workspace: $out"
-export FAKE_RULES=free-plan  # the forge answers the free-plan 403 unless a step says otherwise
+if [ "$ENDED" = 1 ]; then
+  # Past the gate nothing reads the old switch but the migration: a workspace cannot be made
+  # on a repo that only has it, so the explicit migration comes first (R3, R4, R10).
+  run_fr out isolation up --branch feat/q
+  require_exit 2 "$out"
+  expect_grep 'fr migrate artifacts --yes' "$out" "an old-only switch is refused naming the migration"
+  export FAKE_RULES=free-plan
+  run_fr out migrate artifacts --yes
+  require_exit 0 "$out"
+  git add -A && git commit -qm "chore(fr): migrate" && git push -q origin main || fail "land the quiet migration"
+  run_fr out isolation up --branch feat/q
+  require_exit 0 "$out"
+  qw="$HOME/.cache/fr/worktrees/demo/feat__q"
+  cd "$qw" || fail "no quiet workspace: $out"
+else
+  run_fr out isolation up --branch feat/q
+  require_exit 0 "$out"
+  qw="$HOME/.cache/fr/worktrees/demo/feat__q"
+  cd "$qw" || fail "no quiet workspace: $out"
+  export FAKE_RULES=free-plan  # the forge answers the free-plan 403 unless a step says otherwise
 
-# A refused push of the new configuration branch removes nothing (R10).
-printf '#!/bin/sh\necho "fr-config refused here" >&2\nexit 1\n' > "$qorigin/hooks/pre-receive"
-chmod +x "$qorigin/hooks/pre-receive"
-gate out acceptance status --brief
-require_exit 2 "$out"
-expect_grep 'placement quiet: origin refused the push of the new `fr-config`' "$out" \
-  "the refused fr-config push is reported in fr's words"
-expect_grep 'Nothing was forced and nothing was removed from the product' "$out" \
-  "the refusal says nothing was removed"
-expect_grep 'Refusing to run over a half-migrated tree' "$out" "the gate refuses to run on"
-for old in "${OLD[@]}" .fr/candidate-install .fr/ci.yaml; do
-  [ "$old" = .fr-isolation-allow ] && continue  # R8: it stays in the product, renamed in place
-  [ -e "$old" ] || fail "a refused push removed $old"
-done
-[ -z "$(git --git-dir="$qorigin" for-each-ref refs/heads/fr-config)" ] || fail "fr-config exists after a refused push"
-rm "$qorigin/hooks/pre-receive"
+  # A refused push of the new configuration branch removes nothing (R10).
+  printf '#!/bin/sh\necho "fr-config refused here" >&2\nexit 1\n' > "$qorigin/hooks/pre-receive"
+  chmod +x "$qorigin/hooks/pre-receive"
+  gate out acceptance status --brief
+  require_exit 2 "$out"
+  expect_grep 'placement quiet: origin refused the push of the new `fr-config`' "$out" \
+    "the refused fr-config push is reported in fr's words"
+  expect_grep 'Nothing was forced and nothing was removed from the product' "$out" \
+    "the refusal says nothing was removed"
+  expect_grep 'Refusing to run over a half-migrated tree' "$out" "the gate refuses to run on"
+  for old in "${OLD[@]}" .fr/candidate-install .fr/ci.yaml; do
+    [ "$old" = .fr-isolation-allow ] && continue  # R8: it stays in the product, renamed in place
+    [ -e "$old" ] || fail "a refused push removed $old"
+  done
+  [ -z "$(git --git-dir="$qorigin" for-each-ref refs/heads/fr-config)" ] || fail "fr-config exists after a refused push"
+  rm "$qorigin/hooks/pre-receive"
 
-gate out acceptance status --brief
-require_exit 1 "$out"
-expect_grep "ignoring the product checkout's \.fr/ under quiet: candidate-install, ci\.yaml" "$out" \
-  "R4: the product's own .fr/ is named as ignored"
-expect_grep '^chore\(fr\): migrate' "$(git log -1 --format=%s)" "the quiet migrate commit"
-deleted="$(git show --name-status --format= HEAD)"
-for old in docs/superpowers/workflows/fr-goal.yaml docs/superpowers/verifications/mine.yaml \
-  docs/superpowers/models.yaml docs/superpowers/trackers.yaml docs/superpowers/plan-config.yaml \
-  .devcontainer/fr-profiles.yaml .fr/candidate-install .fr/ci.yaml; do
-  expect_grep "^D	$old$" "$deleted" "the product's migrate commit removes $old"
-done
+  gate out acceptance status --brief
+  require_exit 1 "$out"
+  expect_grep "ignoring the product checkout's \.fr/ under quiet: candidate-install, ci\.yaml" "$out" \
+    "R4: the product's own .fr/ is named as ignored"
+  expect_grep '^chore\(fr\): migrate' "$(git log -1 --format=%s)" "the quiet migrate commit"
+  deleted="$(git show --name-status --format= HEAD)"
+  for old in docs/superpowers/workflows/fr-goal.yaml docs/superpowers/verifications/mine.yaml \
+    docs/superpowers/models.yaml docs/superpowers/trackers.yaml docs/superpowers/plan-config.yaml \
+    .devcontainer/fr-profiles.yaml .fr/candidate-install .fr/ci.yaml; do
+    expect_grep "^D	$old$" "$deleted" "the product's migrate commit removes $old"
+  done
+fi
 [ -f .fr/isolation-allow ] || fail "R8: the allowlist stays in the product as .fr/isolation-allow"
 tree="$(git --git-dir="$qorigin" ls-tree -r fr-config)"
 for f in settings.yaml models.yaml trackers.yaml plan-config.yaml profiles.yaml workflows/fr-goal.yaml \
@@ -314,20 +353,28 @@ git -C "$edit" commit -qam "settings: gates off" && git -C "$edit" push -q origi
 tip="$(git --git-dir="$qorigin" rev-parse fr-config)"
 git fetch -q origin || fail "fetch"
 run_fr out settings show
-[ "$RC" -ne 0 ] || fail "a reader did not refuse two differing switches: $out"
-expect_grep 'fr settings sync' "$out" "the refusal names fr settings sync"
-run_fr out settings sync
-require_exit 0 "$out"
-expect_grep "^tip: +$tip" "$out" "the preview names the configuration branch's tip"
-expect_grep 'NOT a merge' "$out" "the preview marks a direct push"
-run_fr out settings sync --yes
-require_exit 2 "$out"
-expect_grep 'without `--expect`' "$out" "unprotected: --yes alone refuses"
-run_fr out settings sync --yes --expect "$tip"
-require_exit 0 "$out"
-[ "$(git --git-dir="$qorigin" show fr:settings.yaml)" = "$(git --git-dir="$qorigin" show fr-config:.fr/settings.yaml)" ] \
-  || fail "sync --expect did not bring the old copy in step"
-run_fr out settings show
+if [ "$ENDED" = 1 ]; then
+  require_exit 0 "$out"   # the old copy is retired: no second switch to differ from
+  run_fr out settings sync
+  require_exit 2 "$out"
+  expect_grep 'retired' "$out" "past the gate fr settings sync says the old copy is retired"
+  run_fr out settings show
+else
+  [ "$RC" -ne 0 ] || fail "a reader did not refuse two differing switches: $out"
+  expect_grep 'fr settings sync' "$out" "the refusal names fr settings sync"
+  run_fr out settings sync
+  require_exit 0 "$out"
+  expect_grep "^tip: +$tip" "$out" "the preview names the configuration branch's tip"
+  expect_grep 'NOT a merge' "$out" "the preview marks a direct push"
+  run_fr out settings sync --yes
+  require_exit 2 "$out"
+  expect_grep 'without `--expect`' "$out" "unprotected: --yes alone refuses"
+  run_fr out settings sync --yes --expect "$tip"
+  require_exit 0 "$out"
+  [ "$(git --git-dir="$qorigin" show fr:settings.yaml)" = "$(git --git-dir="$qorigin" show fr-config:.fr/settings.yaml)" ] \
+    || fail "sync --expect did not bring the old copy in step"
+  run_fr out settings show
+fi
 require_exit 0 "$out"
 expect_grep '^artifacts\.gates +off +quiet$' "$out" "the synced switch is read"
 unset FAKE_RULES

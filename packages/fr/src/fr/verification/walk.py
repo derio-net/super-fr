@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from fr.config.space import rel
+from fr.config.space import _REPO, SPACE_DIR, config_relpath, config_space, holds_segment, rel
 from fr.verification.effective import install_path, install_problem
 from fr.verification.model import StrategyManifest
 
@@ -365,19 +365,62 @@ def _contract(repo_root: Path, manifest: StrategyManifest) -> None:
         raise WalkError(problem)
 
 
-def _protected(repo_root: Path, manifest: StrategyManifest, forge: object | None) -> None:
-    """Spec 2026-11-19-event-driven-a-la-carte R7: under quiet and stealth a program the
-    install or scenario template reads from the configuration branch
-    (`.fr/candidate-install`) runs only when the forge enforces a pull-request rule on that
-    branch, and only as its freshly fetched tip has it (review p3-r2,
-    `protection.export_checked`); *forge* is the client to ask (None: the repo's own). Asked
-    before anything runs, so a refusal leaves nothing half done."""
-    from fr.config.space import in_space
+def _repo_values(repo_root: Path) -> dict[str, str]:
+    """The walk's values that name the checkout (the others are throwaway paths no `.fr/`
+    segment can come from)."""
+    return {"repo": str(repo_root), "worktree": str(repo_root), "source": str(repo_root)}
 
-    programs = [t[0] for t in (manifest.install, manifest.scenario) if t]
-    if any(in_space(p) for p in programs):
-        first = next(p for p in programs if in_space(p))
-        _program(first, repo_root, forge, "run the candidate install")
+
+def _guard_elements(
+    repo_root: Path, manifest: StrategyManifest, rows: Sequence[Row] = ()
+) -> list[str]:
+    """The configuration-space paths among every element of the install and scenario argv
+    (spec 2026-11-28-s1-followups R11), and a `WalkError` for any other element holding a
+    `.fr/` segment: only a whole path can run from the exported tip. Under `repo` nothing is
+    asked and nothing changes."""
+    from fr.config.space import _REPO, config_relpath, config_space, holds_segment
+
+    if config_space(repo_root).placement == _REPO:
+        return []
+    found: list[str] = []
+    # The install once, and the scenario once per row with that row's own path rendered in
+    # (p3-r1): a scenario file in or through the configuration space is judged before the
+    # install runs.
+    scenarios = [str(repo_root / r.scenario) for r in rows if r.scenario] or [""]
+    renders = [render_argv(manifest.install or (), _repo_values(repo_root))]
+    for scenario in scenarios:
+        values = {**_repo_values(repo_root), "scenario": scenario}
+        renders.append(render_argv(manifest.scenario or ("{scenario}",), values))
+    for argv in renders:
+        for element in argv:
+            rel = config_relpath(element, repo_root)
+            if rel is not None:
+                found.append(rel)
+            elif holds_segment(element):
+                raise _segment_error(element)
+    return found
+
+
+def _segment_error(element: str) -> WalkError:
+    return WalkError(
+        f"fr will not run the walk: argv element {element!r} holds a `.fr/` path in a form "
+        "fr cannot run from the reviewed tip of the configuration branch; name the file as "
+        "a whole argument (.fr/<file>)"
+    )
+
+
+def _protected(
+    repo_root: Path, manifest: StrategyManifest, forge: object | None, rows: Sequence[Row] = ()
+) -> None:
+    """Spec 2026-11-19-event-driven-a-la-carte R7, 2026-11-28-s1-followups R11: under quiet
+    and stealth a program or file the install or scenario template reads from the
+    configuration branch (`.fr/candidate-install`, any element) runs only when the forge
+    enforces a pull-request rule on that branch, and only as its freshly fetched tip has it
+    (review p3-r2, `protection.export_checked`); *forge* is the client to ask (None: the
+    repo's own). Asked before anything runs, so a refusal leaves nothing half done."""
+    in_config = _guard_elements(repo_root, manifest, rows)
+    if in_config:
+        _program(in_config[0], repo_root, forge, "run the candidate install")
 
 
 def _program(argv0: str, repo_root: Path, forge: object | None, what: str = "") -> str:
@@ -388,7 +431,7 @@ def _program(argv0: str, repo_root: Path, forge: object | None, what: str = "") 
     from fr.config.tip import export_checked
     from fr.settings import SettingsError
 
-    if not in_space(argv0):
+    if not in_space(argv0) and argv0 != SPACE_DIR:
         return str(install_path(argv0, repo_root))
     try:
         space = config_space(repo_root)
@@ -427,7 +470,7 @@ def run_walk(
     from fr.verification.resolve import strategy_identity
 
     base = dict(os.environ if env is None else env)
-    _protected(repo_root, manifest, forge)
+    _protected(repo_root, manifest, forge, rows)
     _contract(repo_root, manifest)
     manifest_source, manifest_sha256 = strategy_identity(manifest.verification, repo_root)
     if manifest.source == "prerelease":
@@ -471,6 +514,7 @@ def run_walk(
             "source": str(repo_root),
         }
         ran: list[_Ran] = []
+        guarded = config_space(repo_root).placement != _REPO
 
         def record(name: str, argv: Sequence[str], cwd: Path) -> str:
             r, out = _run(name, argv, cwd, child)
@@ -479,7 +523,16 @@ def run_walk(
 
         def render_template(template: Sequence[str], **extra: str) -> list[str]:
             argv = render_argv(template, {**values, **extra})
-            # A repo-relative program (`.fr/candidate-install`) runs from the repo.
+            # Under quiet and stealth every element naming the configuration space runs
+            # from the exported tip (R11); another form holding a `.fr/` segment is refused.
+            if guarded:
+                for i, element in enumerate(list(argv)):
+                    rel = config_relpath(element, repo_root)
+                    if rel is not None:
+                        argv[i] = _program(rel, repo_root, forge)
+                    elif holds_segment(element):
+                        raise _segment_error(element)
+            # A repo-relative program runs from the repo.
             if "/" in argv[0] and not os.path.isabs(argv[0]):
                 argv[0] = _program(argv[0], repo_root, forge)
             return argv

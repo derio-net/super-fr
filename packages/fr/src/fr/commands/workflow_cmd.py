@@ -15,7 +15,9 @@ nothing was installed: the exact state the step exists to detect (review
 r5-b5).
 
 Exit codes: 0 clean, 1 any manifest failed to resolve or validate — or `--all`
-found nothing to validate at all, 2 usage (neither a name nor `--all` given).
+found nothing to validate at all, 2 usage (neither a name nor `--all` given) or the
+lookup itself refused (a per-kind `FR_SHIPPED_WORKFLOWS_DIR` from fr 9.2, spec
+2026-11-28-s1-followups R6): that is a problem with the lookup, not with a shape.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from fr._shipped import DEFAULTS_ENV_VAR
 from fr.commands.common import resolve_repo_root
@@ -34,6 +37,7 @@ from fr.workflow.resolve import (
     discover_names,
     resolve_workflow,
     search_dirs,
+    shipped_workflow_dirs,
 )
 
 console = Console(highlight=False)
@@ -62,6 +66,15 @@ def check_cmd(
     repo_root = resolve_repo_root()
     # No explicit root: the one walk `fr run start` resolves through (`fr._shipped`).
     shipped_dir: Path | None = None
+
+    # Resolve the shipped directories once, up front, for one name and for `--all`: a
+    # per-kind variable refused past fr 9.2 (R6) is a refusal of the lookup (exit 2),
+    # never a failure of the one shape checked.
+    try:
+        shipped_workflow_dirs(shipped_dir)
+    except WorkflowError as e:
+        err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
 
     if all_:
         names = discover_names(repo_root, shipped_dir)
