@@ -18053,6 +18053,8 @@ batches:
     pr: 1810
     head: c580a2d0293fbda4b44a06dec40196137613397d
     patch_id: f3700b142978ac9cb05ac45cff7b2ed798376f37
+  - kind: post_merge
+    at: '2026-11-29T22:39:21.147539Z'
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -20751,12 +20753,5 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1810
-  by: YiannisDermitzakis
-  preapproved: true
-- kind: queue_add
-  at: '2026-11-29T22:39:20.424630Z'
-  repo: derio-net/super-fr
-  scope: s-f7ea4061
-  pr: 1811
   by: YiannisDermitzakis
   preapproved: true
