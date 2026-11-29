@@ -1,0 +1,90 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: implement-phase
+item: phase/6
+outcome: done
+ticks: [P6.T1.S1, P6.T2.S1, P6.T3.S1]
+refactor:
+  P6.T1: "the move is itself the refactor: adopt_batch and its helpers moved with only the ports routing added (an AST diff against the old bodies shows nothing else); the old name is a thin delegate; the cleanup is P6.T3"
+  P6.T2: "docs, AGENTS.md and the fragment only; no code to clean"
+journal:
+  - kind: decision
+    id: p6-adopt-module
+    phase: 6
+    title: "batch_adopt.py (704 lines) holds adopt_batch, its seven helpers and the adopter/message/PR helpers; the command module keeps ADOPT_LIST_RUNNER and the list verb"
+    body: |
+      Moved: `adopt_batch`, `_adopt_event`, `_say_session`, `_say_tail`, `_adopt_tail_steps`,
+      `_run_adopt_steps`, `_refuse_agent_elsewhere`, `_adopt_from_default`, `_adopter`, `_ADOPTER_METHODS`,
+      `supersede_comment`, `HOLD_LINES`, `adopt_message`, `_open_prs`, `_untrusted`, `_pr_time`, with the
+      `fr.isolation.adopt` and `rename_branch` imports they use. Every helper that refuses or prints takes
+      `ports` first; `adopt_batch` takes it as a required keyword, like `dispatch_batch`. The command module
+      imports `HOLD_LINES`, `_adopter`, `_pr_time`, `_untrusted` and `adopt_message` back (the list verb, the
+      PR-trust reads at two other sites and tests call them by that name) and its `adopt_batch(target, facts,
+      judgements, batch, **kwargs)` passes `command_ports()`. `ADOPT_LIST_RUNNER` stays: only the list reads it.
+      An AST diff of every moved function against the old body, with `ports.x` mapped back to `_x` and the
+      `ports` argument dropped, shows only the docstring of `_adopter` and the two `typer.Exit` tests below.
+  - kind: decision
+    id: p6-is-refusal-port
+    phase: 6
+    title: "DriverPorts gains is_refusal, wired to isinstance(exc, typer.Exit); the exit-code-0 test stays in the moved code"
+    body: |
+      `_run_adopt_steps` told a refusal apart with `isinstance(exc, typer.Exit)`, and re-raised an exit
+      with code 0. It now asks `ports.is_refusal(exc)` and reads `getattr(exc, "exit_code", None) == 0`,
+      so the moved module names no typer. `command_ports()` wires `is_refusal` with a lambda over
+      `typer.Exit` (not a `_late` lookup: there is no command-module name to patch).
+  - kind: discovery
+    id: p6-annotations
+    phase: 6
+    title: "Two annotations differ from the old bodies: a work item is `Any`, not `WorkItem`"
+    body: |
+      `_say_session`, `_say_tail` and `_adopt_tail_steps` typed `probe: WorkItem` (fr_dispatch, imported only
+      under TYPE_CHECKING in the command module). `fr/triage` may not import fr_dispatch, so they say
+      `Any`, as `DriverPorts.work_item` already does.
+  - kind: discovery
+    id: p6-r9-second-patches
+    phase: 6
+    title: "Second patches (R9): the moved adopt body reads rename_branch, enter_workspace, derive_batch_stage and its gate from batch_adopt"
+    body: |
+      An AST pass over every test's patch targets against the names batch_adopt.py binds found five:
+      (1) `rename_branch` in test_triage_batch_adopt.py's `rename` fixture and (2) `enter_workspace` in
+      test_triage_batch_adopt_default.py now patch `batch_adopt` INSTEAD of the command module (the command
+      module no longer imports either; patching it would raise). (3) `derive_batch_stage` in two tests of
+      test_triage_batch_adopt.py (a merged and an obsolete batch) is patched on `batch_adopt` too, beside the
+      command module and `wave_driver_snapshot`. (4) the shared `no_forge` fixture of
+      test_triage_left_scope_verbs.py also patches `_tracking_gate` on `batch_adopt`, so an adopt that
+      reached the gate would still fail it. Not second-patched, because they are read through ports or by the
+      command layer: `make_client`, `load_runner`, `make_checkout`, `_open_checkout`, `_save`, `_write`,
+      `_now_after` (ports), `workspace_containing` (test_triage_adopt_list: the list verb stays in the
+      command module). test_triage_batch_adopt.py also imports `NO_APPROVAL_LINE` from batch_dispatch, since
+      the command module no longer imports it.
+  - kind: decision
+    id: p6-tripwires
+    phase: 6
+    title: "Layering names batch_adopt.py; the two adopt forge-write keys move; the budget drops 3569 -> 2952"
+    body: |
+      test_triage_driver_layering asserts batch_adopt.py is in its checked set (red before the file existed;
+      its NAMED tuple already listed it) and under the 1,000-line cap. `_BATCH_GLOBS` globs `batch*.py`, so
+      the forge ban and the git seam cover it with no edit; the forge-writes GATED keys
+      `triage_batch_cmd.py::adopt_batch._comment` and `._create` are now
+      `triage/batch_adopt.py::adopt_batch.<fn>`, same guard text. The command module is 2,932 lines and its
+      budget 2,952 (+20), with a comment naming #1520 step 6.
+  - kind: decision
+    id: p6-docs
+    phase: 6
+    title: "Five pages stamped, none edited: they name no moved code or the old class in prose; AGENTS.md rewritten"
+    body: |
+      docs/explainers/fr-triage.md, fr-wave-driver.md, index.md, docs/herdr-control-sessions.md and
+      docs/reference/cli.md list triage_batch_cmd.py or triage code only under `covers:`; none names
+      `_Driver`, `dispatch_batch`, `adopt_batch` or the module as the driver's home. Each got a `reviewed:`
+      note dated 2026-11-29. `fr docs check --base origin/main` reports 33 pages current. cli.md's generated
+      blocks were not touched (`sync-readme.py --check` is clean). AGENTS.md gains a paragraph on
+      `WaveDriver`, the mixins, `DriverPorts`, `command_ports()` and the three batch modules, and its two
+      stale mentions are fixed (`_Driver.queue_only` -> `WaveDriver.queue_only`, and `dispatch_batch`'s
+      home). The fragment is `.changes/feat-batch-arch-triage-ports.yaml` (patch).
+  - kind: discovery
+    id: p6-no-unread-ports
+    phase: 6
+    title: "No DriverPorts field is unread: test_triage_driver_ports passes with is_refusal added"
+    body: |
+      The only field phase 6 adds is `is_refusal`, read by `_run_adopt_steps`. Nothing else became unread
+      with adopt's move: every effect it reads was already a port.
