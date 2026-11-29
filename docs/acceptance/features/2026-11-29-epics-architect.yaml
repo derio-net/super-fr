@@ -32,8 +32,9 @@ rows:
     - spec:2026-11-29-epics-architect#R7
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
+    scenario: tests/scenarios/epics.sh
   - id: epic-spec-link
     capability: Epics
     acceptance: A feature spec names the epic sub-feature it builds and cites its decisions;
