@@ -10,3 +10,78 @@ The behind-branch warning counts every ref of a row only the default ref holds (
 ### no-refactor-p1-t2 · discovery · no-refactor-because P1.T2 (phase 1)
 
 one record key added beside base_sha; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · acceptance-matrix.md:145 behind-branch paragraph is a lazy continuation of the local debt bullet (phase 1)
+
+acceptance-matrix.md:145 behind-branch paragraph is a lazy continuation of the local debt bullet
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · a ci-ok failure whose Actions run has not concluded yet is still refused as failed in the #1752 window (phase 1)
+
+a ci-ok failure whose Actions run has not concluded yet is still refused as failed in the #1752 window
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · R1's pending stop fires on any unfinished check incl. a forever-pending commit status (phase 1)
+
+R1's pending stop fires on any unfinished check incl. a forever-pending commit status
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · the not-ci_sha branch's unfinished check over walked is now dead code (phase 1)
+
+the not-ci_sha branch's unfinished check over walked is now dead code
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · the commit_checks record-shape docstrings omit run_conclusion (phase 1)
+
+the commit_checks record-shape docstrings omit run_conclusion
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · held_refs' None paths (quiet/stealth, no default ref, git error) have no test (phase 1)
+
+held_refs' None paths (quiet/stealth, no default ref, git error) have no test
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-11-29T19:56:58+00:00 phase=1 state=open review_scope=out -->
+### p1-r7 · finding [open] (reviewer: out of scope) · triage/queue_exec.py:886's own _superseded still reads a ci-ok failure in a cancelled run as failed (phase 1)
+
+triage/queue_exec.py:886's own _superseded still reads a ci-ok failure in a cancelled run as failed
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-11-29T19:56:58+00:00 phase=1 -->
+### review-p1 · review · phase 1 code review: 7 findings (p1-r1..r6 in scope, p1-r7 out) (phase 1)
+
+Independent reviewer over 1ade3bf62..6c1a4bd96 against R1-R7 and Designs A/B: requirements met; six in-scope findings (five fixed, p1-r4 refuted after p1-r3's fix made the branch live), one out of scope (the wave queue's own _superseded).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: acceptance-matrix.md:145 behind-branch paragraph is a lazy continuation of the local debt bullet (phase 1)
+
+0d5747a4e: moved to its own short-sentence paragraph beside the fold/merged-feature text.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: a ci-ok failure whose Actions run has not concluded yet is still refused as failed in the #1752 window (phase 1)
+
+0d5747a4e: records carry run_status; a non-success gate whose run is not completed is rerunning (pending); test_a_failed_gate_whose_run_is_still_going_is_pending.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: R1's pending stop fires on any unfinished check incl. a forever-pending commit status (phase 1)
+
+0d5747a4e: only an unfinished check run (workflow non-empty) stops the walk; test_a_status_left_pending_on_head_does_not_hold_the_walk.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=refuted resolves=p1-r4 -->
+### p1-r4-resolved · finding [refuted] · resolves p1-r4: the not-ci_sha branch's unfinished check over walked is now dead code (phase 1)
+
+After the p1-r3 fix the branch is live again: an unfinished commit status no longer stops the walk, so with no gate anywhere it reaches that branch; 0d5747a4e adds a comment saying so.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: the commit_checks record-shape docstrings omit run_conclusion (phase 1)
+
+0d5747a4e: ghclient protocol and _commit_check_records docstrings list run_status and run_conclusion.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: held_refs' None paths (quiet/stealth, no default ref, git error) have no test (phase 1)
+
+0d5747a4e: four direct held_refs tests (up to date, no default ref, git exit 128, quiet placement).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-11-29T19:56:58+00:00 phase=1 state=open resolves=p1-r7 out_of_scope=true -->
+### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: triage/queue_exec.py:886's own _superseded still reads a ci-ok failure in a cancelled run as failed (phase 1)
+
+Not caused by this change: fr.triage.queue_exec keeps its own _superseded over commit_checks; the spec scopes R2 to fr.run.ci_evidence. The new run_conclusion/run_status fields make the same fix there a small follow-up.
