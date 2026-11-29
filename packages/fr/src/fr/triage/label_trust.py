@@ -12,6 +12,7 @@ counts a marker comment only from an author who does (R2).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 WRITE_PERMISSIONS: Final = frozenset({"admin", "write"})
@@ -32,3 +33,113 @@ def label_adder(events: Sequence[Mapping[str, Any]], label: str) -> str | None:
         if newest is None or key >= newest:
             newest, actor = key, str(e.get("actor") or "")
     return actor
+
+
+REMEDY = "a write-permission holder removes the label and adds it again"
+"""What an operator does about an untrusted label (R3): a label already on the PR cannot
+be added again, so it is removed and added by an account that may."""
+
+
+@dataclass(frozen=True)
+class Trusted:
+    """*login* holds write, maintain or admin permission."""
+
+    login: str
+
+    def line(self) -> str:
+        return _line(self.login, "holds write permission")
+
+
+@dataclass(frozen=True)
+class Untrusted:
+    """*login* holds *permission*, less than write (`bot` for a `[bot]` account, which fr
+    never reads a permission for: fr adds its labels as the operator's own login)."""
+
+    login: str
+    permission: str
+
+    def line(self) -> str:
+        held = "is a bot account" if self.permission == "bot" else (
+            f"holds {self.permission} permission"
+        )  # fmt: skip
+        return _line(self.login, f"{held}, less than write: not counted; {REMEDY}")
+
+
+@dataclass(frozen=True)
+class Unread:
+    """fr could not tell who added the label or what they hold (*why*): nothing counts."""
+
+    why: str
+
+    def line(self) -> str:
+        return _line(None, f"not counted: {self.why}")
+
+
+Trust = Trusted | Untrusted | Unread
+
+
+def _line(login: str | None, what: str) -> str:
+    """The one formatter every verdict's line goes through: the account it judged (none
+    for an unread one; a deleted account has an empty login), then what fr made of it."""
+    if login is None:
+        return what
+    return f"{login or '(a deleted account)'} {what}"
+
+
+class TrustReader:
+    """The two forge reads the rule needs, cached for one pass: the label events of each
+    PR read once, the permission of each login read once. A failed read is cached too, so
+    a pass never asks again; *client* is anything with `label_events(repo, number)` and
+    `repo_permission(repo, login)` (the `GhClient` reads, or the DevOps stage's
+    `GateForge`)."""
+
+    def __init__(self, client: Any, repo: str) -> None:
+        self.client = client
+        self.repo = repo
+        self._events: dict[int, list[dict[str, Any]] | Unread] = {}
+        self._perms: dict[str, str | Unread] = {}
+
+    def events(self, number: int) -> list[dict[str, Any]] | Unread:
+        if number not in self._events:
+            try:
+                self._events[number] = list(self.client.label_events(self.repo, number))
+            except Exception as exc:  # R3: an unread answer records nothing, never raises
+                self._events[number] = Unread(
+                    f"could not read the label events of PR #{number} in {self.repo}: {exc}"
+                )
+        return self._events[number]
+
+    def permission(self, login: str) -> str | Unread:
+        if login not in self._perms:
+            try:
+                self._perms[login] = str(self.client.repo_permission(self.repo, login))
+            except Exception as exc:  # R3
+                self._perms[login] = Unread(
+                    f"could not read the permission of {login} on {self.repo}: {exc}"
+                )
+        return self._perms[login]
+
+
+def author_trusted(reader: TrustReader, login: str) -> Trust:
+    """Whether *login* holds write permission: `[bot]` (or a deleted account) is untrusted
+    with no read; a failed read is `Unread`."""
+    if not login:
+        return Untrusted(login, "none")
+    if login.endswith("[bot]"):
+        return Untrusted(login, "bot")
+    held = reader.permission(login)
+    if isinstance(held, Unread):
+        return held
+    return Trusted(login) if held in WRITE_PERMISSIONS else Untrusted(login, held)
+
+
+def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
+    """Whether the account that most recently added *label* to PR #*number* holds write
+    permission (R1); `Unread` when no event added it or a read failed (R3)."""
+    events = reader.events(number)
+    if isinstance(events, Unread):
+        return events
+    adder = label_adder(events, label)
+    if adder is None:
+        return Unread("no labeled event")
+    return author_trusted(reader, adder)

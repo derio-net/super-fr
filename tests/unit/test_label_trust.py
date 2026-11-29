@@ -20,3 +20,130 @@ def test_label_adder_is_the_actor_of_the_newest_labeled_event() -> None:
     ]
     assert label_adder(events, LABEL) == "bob"
     assert label_adder(events, "fr-queue:release") is None
+
+
+# ------------------------------------------------------------- the reader and its verdicts
+
+REPO = "derio-net/super-fr"
+
+
+class _Client:
+    """`label_events` and `repo_permission` answered from dicts; each call recorded."""
+
+    def __init__(
+        self,
+        events: dict[int, list[dict[str, str]]] | None = None,
+        perms: dict[str, str] | None = None,
+        *,
+        events_error: Exception | None = None,
+        perm_error: Exception | None = None,
+    ) -> None:
+        self.events = events or {}
+        self.perms = perms or {}
+        self.events_error = events_error
+        self.perm_error = perm_error
+        self.event_reads: list[tuple[str, int]] = []
+        self.perm_reads: list[tuple[str, str]] = []
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, str]]:
+        self.event_reads.append((repo, number))
+        if self.events_error is not None:
+            raise self.events_error
+        return list(self.events.get(number, []))
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        self.perm_reads.append((repo, login))
+        if self.perm_error is not None:
+            raise self.perm_error
+        return self.perms.get(login, "none")
+
+
+def _added_by(login: str, label: str = LABEL) -> list[dict[str, str]]:
+    return [_ev("labeled", label, login, "2026-11-29T01:00:00Z")]
+
+
+def test_an_adder_with_write_or_admin_is_trusted() -> None:
+    from fr.triage.label_trust import Trusted, TrustReader, label_trusted
+
+    client = _Client(
+        {7: _added_by("alice"), 8: _added_by("bob")}, {"alice": "admin", "bob": "write"}
+    )
+    reader = TrustReader(client, REPO)
+    assert label_trusted(reader, 7, LABEL) == Trusted("alice")
+    assert label_trusted(reader, 8, LABEL) == Trusted("bob")
+
+
+def test_an_adder_below_write_is_untrusted_and_the_line_names_the_remedy() -> None:
+    from fr.triage.label_trust import TrustReader, Untrusted, label_trusted
+
+    client = _Client({7: _added_by("tri"), 8: _added_by("anon")}, {"tri": "read", "anon": "none"})
+    reader = TrustReader(client, REPO)
+    got = label_trusted(reader, 7, LABEL)
+    assert got == Untrusted("tri", "read")
+    line = got.line()
+    assert "tri" in line and "read" in line
+    assert "write-permission holder removes the label and adds it again" in line
+    assert label_trusted(reader, 8, LABEL) == Untrusted("anon", "none")
+
+
+def test_a_bot_adder_is_untrusted_without_a_permission_read() -> None:
+    from fr.triage.label_trust import TrustReader, Untrusted, label_trusted
+
+    client = _Client({7: _added_by("github-actions[bot]")}, {"github-actions[bot]": "admin"})
+    got = label_trusted(TrustReader(client, REPO), 7, LABEL)
+    assert got == Untrusted("github-actions[bot]", "bot")
+    assert client.perm_reads == []
+    assert "github-actions[bot]" in got.line()
+
+
+def test_no_labeled_event_is_unread() -> None:
+    from fr.triage.label_trust import TrustReader, Unread, label_trusted
+
+    got = label_trusted(TrustReader(_Client({7: []}), REPO), 7, LABEL)
+    assert got == Unread("no labeled event")
+    assert "no labeled event" in got.line()
+
+
+def test_a_failed_events_read_is_unread_naming_the_read_and_the_error() -> None:
+    from fr.triage.label_trust import TrustReader, Unread, label_trusted
+
+    client = _Client(events_error=RuntimeError("HTTP 502"))
+    got = label_trusted(TrustReader(client, REPO), 7, LABEL)
+    assert isinstance(got, Unread)
+    assert "label events of PR #7" in got.why and "HTTP 502" in got.why
+
+
+def test_a_failed_permission_read_is_unread_naming_the_login() -> None:
+    from fr.triage.label_trust import TrustReader, Unread, label_trusted
+
+    client = _Client({7: _added_by("alice")}, perm_error=RuntimeError("HTTP 403"))
+    got = label_trusted(TrustReader(client, REPO), 7, LABEL)
+    assert isinstance(got, Unread)
+    assert "alice" in got.why and "HTTP 403" in got.why
+
+
+def test_one_reader_reads_each_pr_and_each_login_once() -> None:
+    from fr.triage.label_trust import TrustReader, author_trusted, label_trusted
+
+    events = _added_by("alice") + _added_by("alice", "fr-queue:release")
+    client = _Client({7: events, 8: _added_by("alice")}, {"alice": "write"})
+    reader = TrustReader(client, REPO)
+    for _ in range(3):
+        label_trusted(reader, 7, LABEL)
+        label_trusted(reader, 7, "fr-queue:release")
+        label_trusted(reader, 8, LABEL)
+        author_trusted(reader, "alice")
+    assert client.event_reads == [(REPO, 7), (REPO, 8)]
+    assert client.perm_reads == [(REPO, "alice")]
+
+
+def test_a_marker_author_is_judged_by_the_same_rule() -> None:
+    from fr.triage.label_trust import Trusted, TrustReader, Unread, Untrusted, author_trusted
+
+    reader = TrustReader(_Client(perms={"alice": "admin", "tri": "read"}), REPO)
+    assert author_trusted(reader, "alice") == Trusted("alice")
+    assert author_trusted(reader, "tri") == Untrusted("tri", "read")
+    assert author_trusted(reader, "renovate[bot]") == Untrusted("renovate[bot]", "bot")
+    failing = TrustReader(_Client(perm_error=RuntimeError("boom")), REPO)
+    got = author_trusted(failing, "alice")
+    assert isinstance(got, Unread) and "alice" in got.why
