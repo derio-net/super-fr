@@ -297,3 +297,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-run-state-ci-cost-p3 created=2026-11-29T22:04:32+00:00 -->
 ### phase-split-2026-11-29-run-state-ci-cost-p3 · decision · ask: fr's CI request (R6-R10) and its docs (R18) are their own ask, fr-side not workflow-side
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-run-state-ci-cost-p2 created=2026-11-29T22:04:36+00:00 -->
+### tier-2026-11-29-run-state-ci-cost-p2 · decision · hard: changes what the merge gate ci-ok trusts; ci_lane.py's code-tree mirror must equal fr.run.code_tree exactly
