@@ -27,24 +27,34 @@ about 370 job-minutes, against the 2 to 4 pushes a run makes today.
 
 **What already holds.**
 
-- The merge is gated twice. The ruleset `require ci-ok` makes `ci-ok` a required check on
-  `main` (`scripts/setup-release-app.sh`). The wave merge queue lands only a combination whose
-  checks passed on its `fr-queue/**` branch (wave-merge-queue R7, R21), and `fr-queue/**`
-  pushes always run `full`.
+- **A draft cannot merge.** GitHub refuses to merge a draft PR. Marking a draft ready is the
+  operator's act, never fr's (fr-goal §8).
 - **A skipped required check counts as passing** on GitHub and in fr (ci-economy R2). So a
-  run that defers CI may never leave `ci-ok` skipped or successful.
+  run that defers CI must never leave `ci-ok` skipped or successful.
+- **Cancelling a run does not stop an `if: always()` job.** GitHub re-evaluates each job's
+  condition on cancellation, and `always()` keeps the job running. That is why a superseded
+  run's `ci-ok` *fails* today (`ci.yml`, the comment above `ci-ok`). Only the
+  `force-cancel` endpoint (`POST /repos/{o}/{r}/actions/runs/{id}/force-cancel`) skips
+  `always()` conditions.
 - **A cancelled check reads as pending** in every fr reader, never as passing or failing
-  (ci-economy R3, `fr.checkstate`). GitHub does not count a cancelled required check as
-  passing either. `deliver`'s `tests: ci` witness (`fr.run.ci_evidence.verify_ci`) waits
-  (exit 75) while a check on the sha still runs. When nothing runs, it refuses, naming the gate
-  and the re-run.
-- fr already has a definition of "code": `fr.run.code_tree.code_tree`, every path except fr's
+  (ci-economy R3, `fr.checkstate`). `deliver`'s `tests: ci` witness
+  (`fr.run.ci_evidence.verify_ci`) waits (exit 75) while a check on the sha still runs. When
+  nothing runs, it refuses, naming the gate and the re-run. `fr pr settle`
+  (`fr.settle.evaluate`) gives the same "re-run the workflow" advice.
+- **What guards a merge.** The wave merge queue lands only a combination whose checks passed on
+  its `fr-queue/**` branch (wave-merge-queue R7, R21), and those pushes always run `full`. The
+  ruleset `require ci-ok` makes `ci-ok` a required check on `main` only once
+  `scripts/setup-release-app.sh` has created it, after an app-pushed release. Until then
+  `main`'s ruleset forbids only force-push and deletion, so a person can hand-merge a red PR
+  today. Deferral (below) opens no hole that does not already exist: a deferred head is a
+  draft, and marking it ready starts a real run (R2).
+- **fr already defines "code".** `fr.run.code_tree.code_tree` covers every path except fr's
   artifact trees (`docs/superpowers/`, `docs/acceptance/`) and the `.fr-isolation` marker.
   Under quiet nothing is excluded. `verify_ci` walks first-parent ancestors whose code tree
   equals HEAD's, so a `chore(fr):` bookkeeping commit already needs no new CI for `deliver`.
   #1785 (wave-28 batch `queue-followups-2`, not specified here) applies the same idea to the
   queue: a tested **tree** proves what a tested sha proves.
-- Locally the whole suite already runs only in CI. Phase executors run the fast tier
+- **The whole suite already runs only in CI.** Phase executors run the fast tier
   (`--fr-scope`), and `deliver` takes CI as its evidence (`.fr/ci.yaml`: `tests: ci`,
   `gate_checks: [ci-ok]`).
 
@@ -53,23 +63,24 @@ configuration on `fr-config` (`fr.placement.quiet`). Under `stealth` both live i
 tracking repository. No workflow of this repo triggers on a push to `fr`, `fr-config` or
 `fr-triage/**`. So quiet and stealth already push state at no CI cost. Only `repo` needs a
 change, and the state stays where it is: the board, `lanes.lane_of`, `deliver`, close-out
-and archive read it at the PR head, and none of them moves.
+and archive read it at the PR head, and none of them moves. Deferral is therefore a `repo`
+feature. Under quiet `.fr/ci.yaml` lives on `fr-config`, which the product's `ci.yml` does
+not read (R6).
 
 **Why CI on demand is sound.** Before `deliver`, nobody reads a draft PR's CI. An executor
 proves its phase with the fast tier, and a draft cannot merge. CI is needed at `deliver`
 (its `tests: ci` evidence), at a phase that takes `tests: ci` as its own evidence
-(fr-goal R22), and once the PR is ready. A draft with a deferred run keeps `ci-ok` cancelled
-at its head. That blocks a merge and reads as pending, until fr or a person asks for a
-run.
+(fr-goal R22), and once the PR is ready.
 
 **Decisions (this brainstorm).** The operator asked whether GitHub Actions can start CI only
 on demand while still requiring a green CI before merge. The answer: yes, as long as the
-deferred run leaves the required check missing or cancelled, never skipped. The operator then
-chose deferred drafts plus a bookkeeping lane over three alternatives:
+deferred run leaves the required check cancelled or missing, never skipped. The operator then
+chose deferred drafts plus a bookkeeping lane over four alternatives:
 
 - a bookkeeping lane alone;
-- a `fr-state/<branch>` ref beside the PR branch that every reader would have to know;
-- moving run state off the product branch under `repo`.
+- a `fr-state/<branch>` ref beside the PR branch, which every reader would have to know;
+- moving run state off the product branch under `repo`;
+- pushing per step only under quiet and stealth.
 
 Verification: `strategy: none` with live post-merge rows, gate `tester`.
 
@@ -77,154 +88,174 @@ Verification: `strategy: none` with live post-merge rows, gate `tester`.
 
 | ID | Requirement |
 |---|---|
-| R1 | Under `quiet` and `stealth`, fr's run-state pushes reach only refs that no workflow of this repository triggers on: `fr`, `fr-config`, `fr-triage/**` and the stealth tracking repository. A tripwire test reads every `.github/workflows/*.yml` and fails when a `push` trigger of any workflow matches `fr`, `fr-config` or a branch under `fr-triage/`. That covers an unscoped `push:` and a `branches` or `branches-ignore` filter that admits one of them. |
-| R2 | `ci.yml`'s `pull_request` trigger names its types: `opened`, `synchronize`, `reopened` and `ready_for_review`. It does not take `labeled`. Adding a label starts no run, so a label added for any other reason never replaces a finished `ci-ok` on the head with a new one. |
-| R3 | `classify` chooses a fourth lane, `deferred`, for a `pull_request` run when three things hold. The PR's head repository is the base repository. The PR is a draft. The PR does not carry the repo's request label (R6). It reads the draft flag and the labels from the forge when the run starts, not from the event payload, so a re-run sees the current values. Its job token has `pull-requests: read`. A failed read, a fork PR, or a checkout whose `.fr/ci.yaml` declares no request label never defers. Such a run falls through to the other lane rules (`bookkeeping`, `light`, `full`). |
-| R4 | In the `deferred` lane, every job except `classify` and `ci-ok` is skipped. `ci-ok` asks the forge to cancel its own run and waits for the cancellation, so `ci-ok` concludes `cancelled`. When the cancel request fails or the run is not cancelled within 5 minutes, `ci-ok` fails. In the `deferred` lane `ci-ok` never concludes `success` or `skipped`. Its log says the run was deferred and names the request label. |
-| R5 | A deferred head therefore cannot merge: `ci-ok` is required and not passed, and the queue tests every combination it lands (unchanged). No fr reader changes how it reads a cancelled check (ci-economy R3 stays the one rule). |
-| R6 | `.fr/ci.yaml` takes an optional key `request_label: <label>`, a non-empty string. It is the label that lifts deferral, and fr reads it at HEAD, like `tests`. Without the key fr never requests CI, and the repo's `ci.yml` must not defer. super-fr declares `request_label: "ci:run"`, and its `ci.yml` reads the same name from that file. A test pins that the two agree. |
-| R7 | **Requesting CI on a PR** is one fr operation. It adds the request label to the PR through the repo's forge adapter, creating the label when the repository has none. Then, when the head's latest gate check (`gate_checks`) is cancelled and its run's lane was `deferred`, it re-runs that run. A PR that already carries the label and has a gate check that is not cancelled is left alone. The operation never removes the label. It does nothing under `forge.labels: off`, under stealth, or on a forge other than GitHub. In those cases it prints the label to add and the re-run command for a person to run. |
-| R8 | fr requests CI at these points: when `fr push` pushes a branch whose run cursor is at `deliver` or a later step (the label is added before the push, so the push's own run is not deferred); when `fr pr create` opens a PR for such a run; and from the CI witness. When `verify_ci` (a phase's `tests: ci` or `deliver`'s) finds the gate check cancelled with nothing running on the CI sha, and the repo declares a request label, it requests CI and exits 75 (pending) instead of refusing. Without a request label, or where R7 does nothing, it refuses as today. The refusal names the label and the re-run. |
-| R9 | A new command `fr pr request-ci [--pr <n>]` runs R7 for the current branch's PR, or for PR `<n>`. It is for a person or an agent outside a run. It prints what it did: label added or already present, the run re-run or none needed. |
-| R10 | `classify` chooses a fifth lane, `bookkeeping`, for a `pull_request` run that is not `deferred`. It applies when the code tree of the commit the run tests (the PR merge commit, with fr's code-tree definition) equals the tested code tree an earlier run of `ci.yml` recorded for the same PR (R11), and that earlier run's `ci-ok` succeeded in the `full` or `light` lane. The code-tree definition in `ci_lane.py` (stdlib) is the same set of excluded prefixes as `fr.run.code_tree.FR_ARTIFACT_PREFIXES` plus the marker; a test pins the two equal. Any read that fails, and any recorded tree that cannot be read, gives no `bookkeeping` lane. |
-| R11 | Every `ci.yml` run of a pull request records the code tree of the commit it tested where a later run can read it through the forge API with `actions: read` (an annotation on its `ci-ok` check run, or the plan's equivalent). The record names the lane. |
-| R12 | In the `bookkeeping` lane, CI runs `classify`, `validate-artifacts`, a new `artifact-tests` job and `ci-ok`. `artifact-tests` runs every test marked `own_artifacts` (`pytest -m own_artifacts`): the tests whose result can change when only fr's artifact trees change (ci-economy R19, R20). `ci-ok` passes when those three succeeded and every other job was skipped, and its log names the run it trusts. |
-| R13 | `ci_lane.py verdict` reads all five lanes. In `deferred` it never passes (R4). In `bookkeeping`, `classify`, `validate-artifacts` and `artifact-tests` must have succeeded. In every lane, a needed job that failed or was cancelled fails `ci-ok`. `full`, `light` and `landed` keep their current rules (ci-economy R17). |
-| R14 | A green `ci-ok` in the `bookkeeping` lane is valid `tests: ci` evidence for `deliver` and for a phase. The commit it trusts was tested on an equal code tree, merged with the same code, so `verify_ci` does not read the lane. |
-| R15 | `merge_group` runs and pushes to `main` and `fr-queue/**` never take `deferred` or `bookkeeping`. `landed` and `full` keep their rules, so the queue's landing gate and the release are unchanged. |
-| R16 | The fr-goal and fr-debugging skills say that a draft's CI is deferred until `deliver` under a declared request label: a cancelled `ci-ok` on a draft is expected, not red, and is not waited on. `docs/merge-protection.md` describes CI on demand for any repo: the deferred lane's safety rule (cancelled or missing, never skipped), the request label, `fr pr request-ci`, and the bookkeeping lane. Its `covers:` gains `scripts/ci_lane.py` and `.github/workflows/ci.yml`. |
+| R1 | Under `quiet` and `stealth`, fr's run-state pushes reach only refs that no workflow of this repository triggers on (`fr`, `fr-config`, `fr-triage/**`), or another repository (stealth). A tripwire test reads every `.github/workflows/*.yml` of this repository and fails when the `push` trigger of a workflow would start on a branch push to `fr`, `fr-config` or a branch under `fr-triage/`. It decides by GitHub's rule: an unscoped `push`, or `push` with `branches` or `branches-ignore` that admits the branch, starts; `push` with only `tags`, or with `branches` none of which match, does not. A `paths` filter is ignored, since a state push may touch any path. |
+| R2 | `ci.yml`'s `pull_request` trigger names its types: `opened`, `synchronize`, `reopened` and `ready_for_review`. It does not take `labeled`. Adding a label starts no run, so a label added for any other reason (`gate:*`, `verification:*`) never replaces a finished `ci-ok` on the head. |
+| R3 | `classify` chooses a fourth lane, `deferred`, for a `pull_request` run when four things hold. The PR's head repository is the base repository. The PR is a draft. The checkout's `.fr/ci.yaml` declares a request label (R6). The PR does not carry that label. `classify` reads the draft flag, the labels and the head repository from the forge when the run starts (`GET /repos/{o}/{r}/pulls/{n}`), not from the event payload, so a re-run sees the current values. A failed read, a fork PR, or a checkout with no request label never defers. Such a run falls through to the other lane rules (`bookkeeping`, `light`, `full`). |
+| R4 | In the `deferred` lane, every job except `classify`, a new `defer` job and `ci-ok` is skipped. `defer` runs only in that lane. It checks out nothing, holds `actions: write`, and makes one `force-cancel` request for its own run. `ci-ok` lists `defer` in its `needs`, so it has not started when the cancel arrives, and it ends `cancelled` or never reports. When the request fails, or the run is not cancelled 3 minutes later, `defer` exits 1 within its 5-minute job timeout, and `ci-ok` then fails. In the `deferred` lane `ci-ok` never concludes `success` or `skipped`. |
+| R5 | A deferred head therefore stays a draft with a `ci-ok` that has not passed. No fr reader changes how it reads a cancelled check (ci-economy R3 stays the one rule). |
+| R6 | Under the `repo` placement, `.fr/ci.yaml` takes an optional key `request_label: <label>`, a non-empty string, read at HEAD like `tests`. It is the label that lifts deferral. Under quiet and stealth fr ignores the key (`declared_request_label` returns none), and `request_label` is not a guarded key (`GUARDED_CI_KEYS`), because fr never reads it from a configuration branch's tip. Without the key fr never requests CI. super-fr declares `request_label: "ci:run"`, and its `ci.yml` reads the same key from the checkout's file; a test pins that the two agree. |
+| R7 | **Requesting CI on a PR** is one fr operation. It adds the request label to the PR through the repo's forge adapter, creating the label when the repository has none. Then, when the head's latest gate check (`gate_checks`) is cancelled and no other check of its workflow and name replaces it, it re-runs the workflow run that holds that check (`POST /actions/runs/{id}/rerun`), whatever lane that run took. It reports what it did: label `added` or `present`, and the re-run id or `none`. It never removes the label. It writes nothing under `forge.labels: off`, under stealth, off the `repo` placement, or on a forge other than GitHub. In those cases it prints the label to add and the re-run command for a person to run. |
+| R8 | fr requests CI at these points. `fr push`, for a branch whose run cursor is at `deliver` or a later step: after the push refusals and the `git.push` approval, and before the push, so the push's own run is not deferred. `fr pr create`, for such a run or for a branch with no run (a PR fr opens outside a run, such as a debt-sweep or housekeeping PR, is labelled at creation). The debt sweep's own PR opener (`fr debt`), likewise. At the call sites above, a failed request warns and the command goes on; the CI witness retries it. |
+| R9 | **The CI witness and settle request too.** `verify_ci` (for a phase's `tests: ci` and for `deliver`'s) and `fr pr settle`, finding the head's gate check cancelled with nothing running on the CI sha, run R7 when the repo declares a request label. They return pending (exit 75) only when R7 added the label or started a re-run. Otherwise they refuse as today. Wherever R7 cannot act, their refusal names the label and `fr pr request-ci` instead of a plain re-run, because a plain re-run of a deferred run on an unlabelled draft defers again. |
+| R10 | A new command `fr pr request-ci [--pr <n>]` runs R7 for the current branch's PR, or for PR `<n>`, and prints R7's report. It is for a person or an agent outside a run, and for a person's own drafts: a same-repo draft nobody requests CI for stays deferred until it is marked ready or this command runs. That is intended. |
+| R11 | `classify` chooses a fifth lane, `bookkeeping`, for a `pull_request` run that is not `deferred`. It applies when the code tree of the commit the run tests (the PR merge commit, by fr's code-tree definition) equals the tested code tree an earlier run recorded (R12). The earlier run must be of `ci.yml` (`path`), triggered by `pull_request` for this PR (`pull_requests[].number`), from the base repository (`head_repository`), and its latest attempt's `ci-ok` must have succeeded in the `full` or `light` lane. `classify` reads at most the 50 newest such runs. The code-tree definition in `ci_lane.py` (stdlib) excludes the same prefixes as `fr.run.code_tree.FR_ARTIFACT_PREFIXES` plus the marker, and hashes the same way; a test pins the two equal over a fixture repo. Any failed read, and any recorded tree that cannot be read, gives no `bookkeeping` lane. |
+| R12 | Every `ci.yml` run of a pull request that is not deferred records `<lane> <tested code tree>` as a `notice` annotation on its `ci-ok` check run, written before the verdict. A later run reads it with `checks: read`. A `bookkeeping` run records its lane too and is never trusted itself, so every chain of trust ends at one `full` or `light` run. |
+| R13 | In the `bookkeeping` lane, CI runs `classify`, `validate-artifacts`, `docs-check`, `site-build`, a new `artifact-tests` job and `ci-ok`. `artifact-tests` runs every test marked `own_artifacts`, which are the tests that read this checkout (ci-economy R19, R20), with `uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto`: the repo's `addopts` coverage floor does not apply to a subset. Every other job is skipped, because each one reads only the code tree, which equals the trusted run's: `lint`, `typecheck`, `plan`, `collect`, `test`, `split-check`, `coverage`, `scoped-tests`, `opencode-plugin-test`, `version-sync` and `change-fragment`. `docs-check` and `site-build` stay, because a page may link to an artifact path that this push deleted. `ci-ok`'s log names the run it trusts. |
+| R14 | `ci_lane.py verdict` reads all five lanes. `deferred`: never passes. `bookkeeping`: `classify`, `validate-artifacts`, `docs-check`, `site-build` and `artifact-tests` must have succeeded. In every lane, a needed job that failed or was cancelled fails `ci-ok`. `full`, `light` and `landed` keep their current rules (ci-economy R17). |
+| R15 | A green `ci-ok` in the `bookkeeping` lane is valid `tests: ci` evidence for `deliver` and for a phase. The run it trusts tested an equal code tree, so `verify_ci` does not read the lane. The stated limit in `fr.run.code_tree`'s docstring ("CI still runs the suite on the PR") is reworded: the PR runs only the `own_artifacts` tests over an artifact-only change, and the queue's full run on the combination is what runs the whole suite before a landing. |
+| R16 | `merge_group` runs and pushes to `main` and `fr-queue/**` never take `deferred` or `bookkeeping`. `landed` and `full` keep their rules, so the queue's landing gate and the release are unchanged. |
+| R17 | Token scope. `classify` holds `contents`, `actions`, `checks` and `pull-requests` read, and on a `pull_request` run it now gets a token (`GH_TOKEN`). That reverses ci-economy's "a pull request's own `ci_lane.py` gets no token" for reads only: no PR-run job but `defer` holds a write scope, and `defer` runs no checked-out code. |
+| R18 | The fr-goal and fr-debugging skills say that a draft's CI is deferred until `deliver` under a declared request label. A cancelled `ci-ok` on a draft is expected, not red, and nobody waits on it. `docs/merge-protection.md` describes CI on demand for any repo: the safety rule (cancelled or missing, never skipped; `force-cancel`, never `cancel`), the request label, `fr pr request-ci`, and the bookkeeping lane. Its `covers:` gains `scripts/ci_lane.py` and `.github/workflows/ci.yml`. |
 
 ## Design shape
 
 ```
 .github/workflows/ci.yml
-  ~ on.pull_request.types: [opened, synchronize, reopened, ready_for_review]     (R2)
-  ~ classify: permissions + pull-requests: read; passes PR number, head repo     (R3)
-  ~ every heavy job: if lane in (full) / (light) / not in (landed, deferred, bookkeeping)
-  + artifact-tests: if lane == bookkeeping → pytest -m own_artifacts            (R12)
-  ~ validate-artifacts: runs in every lane but deferred                         (R12)
-  ~ ci-ok: permissions + actions: write; deferred → cancel own run, wait, else fail (R4)
-           every PR lane → record tested code tree (annotation)                 (R11)
+  ~ on.pull_request.types: [opened, synchronize, reopened, ready_for_review]       (R2)
+  ~ classify: permissions contents/actions/checks/pull-requests: read; GH_TOKEN on PRs (R3, R17)
+  + defer: if lane == deferred; actions: write; no checkout; force-cancel own run,
+           wait ≤3 min, else exit 1; timeout-minutes 5                             (R4)
+  ~ ci-ok: needs + defer, artifact-tests; contents read + checks: write (annotation)
+           records "<lane> <tree>" before the verdict                              (R12)
+  ~ heavy jobs: lane conditions gain deferred / bookkeeping                        (R13)
+  + artifact-tests: if lane == bookkeeping → pytest -o addopts=… -m own_artifacts  (R13)
 scripts/ci_lane.py
-  + DEFERRED, BOOKKEEPING lanes
-  + deferred_lane(pr, draft, labels, request_label, same_repo) -> bool          (R3)
-  + code_tree(rev) / ARTIFACT_PREFIXES  (mirror of fr.run.code_tree)            (R10)
-  + bookkeeping_run(runs_json, annotations, tree) -> trusted run id | None      (R10, R11)
-  ~ verdict: five lanes                                                         (R13)
-.fr/ci.yaml
-  + request_label: "ci:run"                                                     (R6)
+  + DEFERRED, BOOKKEEPING
+  + deferred_lane(pr_json, request_label) -> bool                                  (R3)
+  + request_label(checkout) -> str | None   (stdlib read of .fr/ci.yaml)           (R6)
+  + code_tree(rev) / ARTIFACT_PREFIXES      (mirror of fr.run.code_tree)           (R11)
+  + bookkeeping_run(runs_json, annotations, pr, tree) -> trusted run id | None     (R11, R12)
+  ~ verdict: five lanes                                                            (R14)
+.fr/ci.yaml                + request_label: "ci:run"                               (R6)
 packages/fr/src/fr/
-  run/ci_evidence.py   + declared_request_label(repo_root) -> str | None        (R6)
-                       ~ verify_ci: deferred gate + label → request, exit 75    (R8)
-  ci_request.py        + request_ci(repo_root, pr, client) -> RequestOutcome    (R7)
-  ghclient.py          + rerun_workflow_run(repo, run_id)                       (R7)
-  commands/push_cmd    ~ cursor at deliver+ → request_ci before the push         (R8)
-  commands/pr_cmd      ~ create: same;  + request-ci [--pr N]                   (R8, R9)
+  run/ci_evidence.py       + declared_request_label(repo_root)  (repo placement only) (R6)
+                           ~ verify_ci: stranded cancelled gate → request_ci → 75 | refuse (R9)
+  run/code_tree.py         ~ docstring: the stated limit                           (R15)
+  ci_request.py            + request_ci(repo_root, pr, client) -> RequestReport    (R7)
+  ghclient.py              + rerun_workflow_run(repo, run_id)   (Protocol + fakes)  (R7)
+  real_ghclient.py, real_ghrestclient.py  + rerun_workflow_run                     (R7)
+  settle/evaluate.py       ~ stranded cancelled gate → request_ci → pending | refuse (R9)
+  commands/push_cmd.py     ~ cursor at deliver+ → request_ci after refusals, before push (R8)
+  commands/pr_cmd.py       ~ create: same, and for no run;  + request-ci [--pr N]   (R8, R10)
+  commands/debt_cmd.py     ~ the sweep's draft PR is labelled at creation           (R8)
+plugins/super-fr/skills/{fr-goal,fr-debugging}/SKILL.md  ~ deferred drafts        (R18)
+  (+ the OpenCode and Hermes mirrors, regenerated)
+docs/merge-protection.md   ~ CI on demand section; covers + ci_lane.py, ci.yml     (R18)
+docs/reference/cli.md, README.md  (generated CLI tree: fr pr request-ci)          (R10)
 tests/unit/
-  + test_ci_lane_deferred.py, test_ci_lane_bookkeeping.py    (classify, verdict, shape)
-  + test_tripwire_state_refs_untriggered.py                                     (R1)
-  + test_ci_request.py                         (fake GhClient: label, re-run, off, stealth)
+  + test_ci_lane_deferred.py, test_ci_lane_bookkeeping.py   (classify, verdict, shape)
+  + test_tripwire_state_refs_untriggered.py                                        (R1)
+  + test_ci_request.py   (fake GhClient: label, re-run, warn, off, stealth, quiet, GitLab)
 ```
 
 ```
-draft PR, step push ──► classify: draft ∧ ¬ci:run ∧ same repo ──► deferred ──► ci-ok cancels run
-                                                                              (pending, unmergeable)
+draft PR, step push ──► classify: same repo ∧ draft ∧ label declared ∧ ¬ci:run
+                          └─► deferred ──► defer: force-cancel ──► ci-ok cancelled / absent
+                                                                   (pending; a draft; unmergeable)
 deliver opens ──► fr adds ci:run ──► fr push ──► classify: not deferred
-                                                   ├─ tested code tree == a green full/light run's
-                                                   │      ──► bookkeeping (validate-artifacts,
-                                                   │          artifact-tests, ci-ok trusts run N)
+                                                   ├─ tested code tree == a green full/light
+                                                   │  run's recorded tree (same PR)
+                                                   │      ──► bookkeeping: validate-artifacts,
+                                                   │          docs-check, site-build,
+                                                   │          artifact-tests; ci-ok trusts run N
                                                    └─ else ──► light | full (unchanged)
+nothing pushed, head deferred ──► verify_ci / settle ──► request_ci (label + re-run) ──► 75
 queue combination (fr-queue/**) ──► full (unchanged) ──► main push ──► landed (unchanged)
 ```
 
 ## Design
 
-### A. Deferred drafts (R2-R5)
+### A. Deferred drafts (R2-R5, R17)
 
 The safety rule decides the shape. A deferred run must leave the head's `ci-ok` **not
-passed**. A skipped `ci-ok` passes on GitHub and in fr, and a `ci-ok` that fails reads as
-failing in every reader, including the board. A cancelled one reads as pending everywhere,
-which is the truth: CI has not been asked for yet.
+passed**. A skipped `ci-ok` passes on GitHub and in fr. A failing `ci-ok` reads as failing in
+every reader, the board included. A cancelled `ci-ok` reads as pending everywhere, which is the
+truth: nobody has asked for CI yet.
 
-`classify` gets a token with `pull-requests: read` and reads the PR (`gh api
-repos/{repo}/pulls/{n}`) for `draft`, `labels` and `head.repo.full_name`. It reads them at run
-time because a re-run keeps its original event payload: after fr adds the label and re-runs a
-deferred run, only a live read sees the label. The request label comes from `.fr/ci.yaml` in
-the checkout, and the run reads it with `yaml`-free parsing of that one key (stdlib, like the
-rest of `ci_lane.py`). If the read fails, the run does not defer, because a skip needs proof
-(ci-economy's rule for `landed`).
+The plain cancel endpoint does not give that outcome. `ci-ok` is `if: always()` (ci-economy
+R2, kept), and a cancelled run keeps running `always()` jobs, which is why a superseded run's
+`ci-ok` fails. So the deferred lane does not cancel from inside `ci-ok`. A separate `defer`
+job, which runs only in that lane, calls `force-cancel` on its own run. `force-cancel` skips
+`always()` conditions. `ci-ok` waits on `defer` through `needs`, so it is still queued when the
+run ends, and ends cancelled or never reports. Either outcome blocks a merge and reads as
+pending, or as "no CI ran" (verify_ci's existing message once 15 minutes have passed). The
+live row `ci-deferred-drafts` records which conclusion GitHub actually shows, and fr's readers
+already handle both. If `force-cancel` fails, or the run is still alive 3 minutes later,
+`defer` exits 1 inside its 5-minute timeout, and `ci-ok` runs its verdict, which never passes
+`deferred`, and fails.
 
-`ci-ok` stays `if: always()` (ci-economy R2). In the deferred lane its step calls `gh run
-cancel "$GITHUB_RUN_ID"` and then waits, polling at most 5 minutes. A run's cancellation
-cancels its running steps, `always()` jobs included, so `ci-ok` concludes `cancelled`. A
-failed cancel request, or a wait that runs out, exits 1. `ci-ok` therefore needs `actions:
-write`. A same-repo PR can already change `ci.yml` itself, so the token adds no power its
-author lacks. A fork PR never defers (R3), and its token is read-only anyway.
+`defer` holds `actions: write` and runs no code from the checkout: one `gh api` call and a
+bounded poll, written in the workflow file. Every other PR-run job stays read-only (R17).
+`classify` gains read scopes and a token so it can read the PR live. It must read live
+because a re-run keeps its original event payload: after fr adds the label and re-runs a
+deferred run, only a live read sees the label. A same-repo PR can already change `ci.yml`
+itself, so these reads give its author no new power. A fork PR never defers, and its token is
+read-only anyway. A failed read does not defer, because a skip needs proof (ci-economy's rule
+for `landed`).
 
 `ready_for_review` (R2) starts a run when a person marks the PR ready. That run is not
 deferred, because the PR is no longer a draft. `labeled` stays out of the types: a `gate:*` or
-`verification:*` label added at brainstorm would otherwise start a run whose lane must not
-cancel or replace an earlier green `ci-ok` on the same head.
+`verification:*` label added at brainstorm would otherwise start a run that cancels or replaces
+an earlier green `ci-ok` on the same head.
 
-### B. Requesting CI (R6-R9)
+### B. Requesting CI (R6-R10)
 
-`fr/ci_request.py` holds the one operation. It reads `request_label` at HEAD
-(`declared_request_label`, beside `declared_tests_mode`; unknown keys of `.fr/ci.yaml` are
-already ignored, so an older `fr` reading the new key is unaffected). It adds the label
-through `GhClient` (the same write path the `gate:` and `verification:` labels use, and it
-creates the label lazily). It then reads the head's gate checks (`commit_checks`). When the
-latest one is cancelled and its run recorded lane `deferred` (R11's record, or the run's
-`ci-ok` log), it re-runs that run (`POST /actions/runs/{id}/rerun`). The outcome is a small
-value (`label: added|present`, `rerun: <id>|none`, or `skipped: <reason>`), and the
-commands print it.
+`fr/ci_request.py` holds the one operation. `declared_request_label` sits beside
+`declared_tests_mode` and reads HEAD under `repo` only. `.fr/ci.yaml`'s unknown keys are
+already ignored, so an older `fr` reading the new key is unaffected. The operation adds the
+label through `GhClient` (`ensure_labels`, the same lazy path the `gate:` and `verification:`
+labels use). It then reads the head's gate checks (`commit_checks`, latest per name). If the
+latest one is cancelled and unreplaced, it re-runs the run that holds it. It does not check
+which lane that run took: whatever cancelled it, a re-run on a labelled PR is the run CI owes.
+This needs no lane record for a deferred run, which never writes one.
 
-The three call sites:
+The call sites (R8, R9):
 
-- `fr push`: the cursor's current step is `deliver` or later in the run's shape. The label
-  goes on before the push, so the push's own `synchronize` run sees it, and nothing needs a
-  re-run.
-- `fr pr create`: the same condition, for a run whose PR is opened at `deliver`.
-- `verify_ci`: today, a cancelled gate check with nothing running is a refusal. With a request
-  label declared, it requests CI and returns pending (exit 75), the same exit the "a gate has
-  not finished" path uses. The caller's existing wait loop (fr-goal §5/§8: re-run the resolve
-  every 2 minutes, at most 45) then sees the new run. This also covers fr-goal R22's phases
-  that use `tests: ci` as their own evidence, with no special case. The first such resolve
-  requests CI, and the label then stays for every later push.
+- `fr push`: after `refuse_closed_pr`, the commit-template refusal and the `git.push: ask`
+  approval, and before the push, so the push's own `synchronize` run sees the label.
+- `fr pr create`: for a run at `deliver` or later, and for a branch with no run. The debt
+  sweep's opener in `debt_cmd.py` does the same. `fr triage batch dispatch` opens its draft for
+  a run that has not reached `deliver`, so it does not label it.
+- `verify_ci` and `fr pr settle`. Today a stranded cancelled gate check is a refusal ("re-run
+  the workflow"). With a request label, they run R7 first. They return pending (75) only when
+  R7 changed something, so fr-goal's wait loop (§5/§8: re-run the resolve every 2 minutes, at
+  most 45) never waits on a run nobody started. This also covers fr-goal R22's phases that use
+  `tests: ci` as their own evidence, with no special case: the first such resolve requests CI,
+  and the label then stays for every later push.
 
-Under `forge.labels: off`, under stealth (whose `forge.*` writes are off and whose target's
-forge fr never writes), and on GitLab or Gitea (gh#611), the operation writes nothing. It
-prints the label and the re-run for a person to run. `verify_ci` keeps refusing there, naming
-both.
+A failed request at `fr push` or `fr pr create` warns and does not block (the errors lens).
+The witness retries it, and refuses only when it can neither request nor find a run.
 
-### C. The bookkeeping lane (R10-R14)
+### C. The bookkeeping lane (R11-R15)
 
-After CI is requested, each later step push (`deliver`'s resolve, `done`, a review fix to the
-journal) changes only fr's artifacts. The bookkeeping lane runs only what those changes can
-break.
+After CI is requested, each later step push (`deliver`'s resolve, `done`, a journal-only fix)
+changes only fr's artifacts. The bookkeeping lane runs only what those changes can break.
 
 **What is compared.** The code tree of the commit CI tests, not of the PR head. On a
 `pull_request` run that commit is GitHub's merge of the head into the current base. Equal code
 trees of the tested commits mean equal code under test, whether the base moved or not. This is
 the same rule #1785 applies to queue combinations: compare trees, and fall back to a run on
 any doubt. `ci_lane.py` computes the tree with `git ls-tree -r` over the merge commit, leaving
-out the artifact prefixes, and hashes it the way `fr.run.code_tree` does. A test imports both
-and pins the prefix sets and the hash equal over a fixture repo.
+out the artifact prefixes, and hashes it the way `fr.run.code_tree` does. `ci.yml` and
+`ci_lane.py` are themselves in the code tree, so a run that trusts another ran the same
+classifier.
 
-**What is trusted.** Each PR run records `<lane> <tested code tree>` as a `notice` annotation
-on its `ci-ok` check run (R11). `classify` lists this PR's earlier `ci.yml` runs (`gh api
-.../actions/runs?event=pull_request&branch=<head ref>`, newest first, at most 50). For each run
-whose `ci-ok` succeeded, it reads the annotation and stops at the first one whose lane is
-`full` or `light` and whose tree equals this run's tree. A bookkeeping run is never trusted
-itself, so a chain of trust always ends at one real run. Reading the list needs `actions:
-read` and `checks: read`, which `classify` already has or gains.
+**What is trusted.** Each PR run that is not deferred writes `<lane> <tree>` as a `notice`
+annotation on its `ci-ok` check run before the verdict (R12). `classify` lists this PR's
+earlier `ci.yml` runs (`actions/runs?event=pull_request&branch=<head ref>`, newest first, at
+most 50). It keeps those whose `path`, `pull_requests[].number` and `head_repository` match,
+reads each one's latest-attempt `ci-ok` and its annotation, and stops at the first that
+succeeded in `full` or `light` with an equal tree.
 
-**What still runs.** `validate-artifacts` (the structure of every artifact the push changed)
-and `artifact-tests`: the `own_artifacts`-marked tests, the ones that read this checkout.
-ci-economy's R20 tripwire keeps every such test marked. Tests that reach the checkout only
-through a subprocess are its stated limit, and this lane inherits that limit. `acceptance-report.yml`
-is a separate workflow and runs as today.
+**What still runs, and why the rest may skip.** `validate-artifacts` checks the structure of
+every artifact. `artifact-tests` runs the `own_artifacts` tests, the ones that read this
+checkout, which ci-economy's R20 tripwire keeps marked. A test that reaches the checkout only
+through a subprocess is that tripwire's stated limit; here the queue's full run on the
+combination still runs it before anything lands. `docs-check` and `site-build` read
+documentation that may link into the artifact trees. Every other job reads only the code tree
+(R13). `acceptance-report.yml` is a separate workflow and runs as today.
 
-`verify_ci` does not read the lane (R14). It already accepts a green gate check on HEAD, and a
+`verify_ci` does not read the lane (R15). It already accepts a green gate check on HEAD, and a
 `bookkeeping` `ci-ok` is that check. Its record `ci:<sha>+<base>;tree=<code tree>` stays
 true, because the code tree is the one the trusted run tested.
 
@@ -234,9 +265,9 @@ These figures are estimates from #1748's measurements. The plan measures them on
 
 | Push | Today | After |
 |---|---|---|
-| a step push on a draft before `deliver` | `full` (~37 job-min), or `light` | `deferred`: `classify` and a cancelled `ci-ok` (well under 1 job-min) |
+| a step push on a draft before `deliver` | `full` (~37 job-min), or `light` | `deferred`: `classify` and `defer` (well under 1 job-min) |
 | `deliver`'s open (code since the last run) | `full` | `full` (or `light`) |
-| `deliver`'s resolve, `done`, journal-only fixes | `full` | `bookkeeping`: `classify`, `validate-artifacts`, `artifact-tests`, `ci-ok` |
+| `deliver`'s resolve, `done`, journal-only fixes | `full` | `bookkeeping`: five small jobs and `ci-ok` |
 | a queue combination, a push to `main` | `full`, `landed` | unchanged |
 
 A 10-step run would cost about one `full` run and a few `bookkeeping` runs, against about ten
@@ -247,15 +278,17 @@ A 10-step run would cost about one `full` run and a few `bookkeeping` runs, agai
 - #1785, the queue's tree match against a green PR merge ref. It is batch
   `queue-followups-2`'s. This spec uses the same comparison rule (tested trees) and changes
   nothing in the queue.
-- Moving run state off the PR branch under `repo`, and a state ref beside it. The operator chose
-  deferral instead, so every reader of the cursor at the PR head stays as it is.
+- Moving run state off the PR branch under `repo`, and a state ref beside it. The operator
+  chose deferral instead, so every reader of the cursor at the PR head stays as it is.
 - Making step boundaries push. That is S3's (#1655). This spec only makes such pushes cheap
   wherever they land.
-- `acceptance-report.yml` on drafts (one job per push), and cheaper CI per full cycle
-  (#1555, #1340).
-- Consumer repositories' own CI. fr's request (R6-R9) works for any GitHub repo that declares
-  a request label, and `docs/merge-protection.md` describes the pattern. Each repo's
-  `ci.yml` is its own.
+- `acceptance-report.yml` and `pinned-clis.yml` on drafts, and configuration-change PRs into
+  `fr-config` (`fr.config.change`), which still run `ci.yml` in full on an orphan base. None of
+  them is a run-state push. Cheaper CI per full cycle (#1555, #1340).
+- Consumer repositories' own CI. fr's request (R6-R10) works for any GitHub repo under `repo`
+  that declares a request label, and `docs/merge-protection.md` describes the pattern. Each
+  repo's `ci.yml` is its own.
+- Turning on `require ci-ok` (`scripts/setup-release-app.sh`'s require step).
 - The board naming a deferred head ("CI deferred" rather than pending). That belongs with
   #1731's session states.
 
@@ -264,19 +297,20 @@ A 10-step run would cost about one `full` run and a few `bookkeeping` runs, agai
 strategy: none
 gate: tester
 
-- state-pushes-untriggered: none — the R1 tripwire reads this repo's workflow files in CI, and a fixture workflow with an unscoped push or a `branches-ignore` that admits `fr` fails it
-- ci-deferred-drafts: live — only GitHub shows a real draft's step push ending with `ci-ok` cancelled and the PR unmergeable; `ci_lane.py` classify/verdict for `deferred`, the cancel step and the workflow shape are unit-tested
-- ci-request-on-demand: none — CI unit tests of `request_ci` and its call sites (`fr push`, `fr pr create`, `verify_ci`, `fr pr request-ci`) over a fake GhClient: label added before the push, re-run of a deferred run, nothing done under labels off, stealth or a non-GitHub forge, `verify_ci` exit 75 with a label and its refusal without one
-- ci-bookkeeping-lane: live — only a real PR shows a post-`deliver` state-only push running the four bookkeeping jobs, green, naming the run it trusts; the tree comparison, the trusted-run search over recorded payloads, the verdict and the workflow shape are unit-tested
+- state-pushes-untriggered: none — the R1 tripwire reads this repo's workflow files in CI, and fixture workflows (unscoped push, `branches: ['**']`, a `branches-ignore` that admits `fr`, a tags-only push that must pass) prove its rule
+- ci-deferred-drafts: live — only GitHub shows a real draft's step push ending with `ci-ok` cancelled or absent (never failed, skipped or green) after `force-cancel`; `ci_lane.py` classify/verdict for `deferred`, the `defer` job and the workflow shape are unit-tested
+- ci-request-on-demand: none — CI unit tests of `request_ci` and its call sites (`fr push`, `fr pr create`, `fr debt`'s opener, `verify_ci`, `fr pr settle`, `fr pr request-ci`) over a fake GhClient
+- ci-bookkeeping-lane: live — only a real PR shows a post-`deliver` state-only push running the bookkeeping jobs, green, naming the run it trusts; the tree comparison, the trusted-run search over recorded payloads, the verdict and the workflow shape are unit-tested
 
 ## Test Plan
 
-- pre-merge — CI: the R1 tripwire passes over `.github/workflows/` and fails fixtures with an unscoped `push:`, a `branches: ['**']` and a `branches-ignore` that admits `fr` (row `state-pushes-untriggered`).
-- pre-merge — CI: `ci_lane.py` picks `deferred` for a same-repo draft without the label, and not for a fork, a labelled draft, a ready PR or a failed forge read; `verdict` never passes `deferred`; workflow-shape tests pin the `pull_request` types, `classify`'s and `ci-ok`'s permissions, and the cancel-and-wait step (row `ci-deferred-drafts`).
-- pre-merge — CI: `request_ci` over a fake GhClient adds the label (creating it), re-runs a run whose cancelled gate check came from a deferred lane, leaves a labelled PR with a live gate check alone, and writes nothing under `forge.labels: off`, stealth or a GitLab remote; `fr push` at `deliver` adds the label before it pushes; `verify_ci` returns 75 with a request label and refuses, naming the label, without one; `.fr/ci.yaml`'s `request_label` and `ci.yml`'s read agree (row `ci-request-on-demand`).
-- pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run with an equal recorded tree and never a `bookkeeping` run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` and the recorded annotation (row `ci-bookkeeping-lane`).
-- post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and a cancelled `ci-ok` and nothing else, and GitHub shows the PR unmergeable for want of `ci-ok` (row `ci-deferred-drafts`).
-- post-merge — operator-driven: on the same PR, after `deliver`'s open ran a full CI, the `done` push shows `classify`, `validate-artifacts`, `artifact-tests` and a green `ci-ok` naming the full run it trusts (row `ci-bookkeeping-lane`).
+- pre-merge — CI: the R1 tripwire passes over `.github/workflows/` and fails fixtures with an unscoped `push:`, a `branches: ['**']` and a `branches-ignore` that admits `fr`; a tags-only push fixture passes (row `state-pushes-untriggered`).
+- pre-merge — CI: `ci_lane.py` picks `deferred` for a same-repo draft without the label when `.fr/ci.yaml` declares one, and not for a fork, a labelled draft, a ready PR, a checkout with no request label or a failed forge read; `classify` never picks `deferred` or `bookkeeping` for a push to `main` or `fr-queue/**` or a merge group; `verdict` never passes `deferred`; workflow-shape tests pin the `pull_request` types, every job's permissions (only `defer` writes, and it checks nothing out), `defer`'s `force-cancel` call, its 3-minute wait inside a 5-minute timeout, and `ci-ok`'s `needs` on `defer` (row `ci-deferred-drafts`).
+- pre-merge — CI: `request_ci` over a fake GhClient adds the label (creating it) and re-runs the run holding an unreplaced cancelled gate check; it leaves a labelled PR with a live gate check alone; it writes nothing under `forge.labels: off`, stealth, quiet or a GitLab remote, printing the label and re-run; `fr push` at `deliver` adds the label after its refusals and before it pushes, and warns and pushes when the label write fails; `fr pr create` labels at `deliver` and for no run, and not for a run before `deliver`; `fr debt`'s sweep PR is labelled; `verify_ci` and `fr pr settle` return pending only when the request changed something, and otherwise refuse, naming the label and `fr pr request-ci`; `fr pr request-ci` prints its report; `.fr/ci.yaml`'s `request_label` and `ci.yml`'s read agree (row `ci-request-on-demand`).
+- pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run of the same PR with an equal recorded tree, and never a `bookkeeping` run, another PR's run, a fork's run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` (its command) and of the annotation written before the verdict (row `ci-bookkeeping-lane`).
+- pre-merge — CI: the skill-sync tripwires pass after the fr-goal and fr-debugging edits, and `fr docs check` passes with `docs/merge-protection.md` covering `ci_lane.py` and `ci.yml` (R18; prose checked by review, not by a row).
+- post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and `defer` and nothing else, `ci-ok` cancelled or absent, and GitHub refuses the merge; record which conclusion GitHub shows (row `ci-deferred-drafts`).
+- post-merge — operator-driven: on the same PR, after `deliver`'s open ran a full CI, the `done` push shows the bookkeeping jobs and a green `ci-ok` naming the full run it trusts (row `ci-bookkeeping-lane`).
 
 ## Implementation Plans
 
