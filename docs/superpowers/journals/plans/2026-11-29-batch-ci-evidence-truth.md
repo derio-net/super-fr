@@ -148,3 +148,43 @@ d67c7abe5: the flat rule, the agent file and the duplicate-id hint say k continu
 ### p2-r2-resolved · finding [refuted] · resolves p2-r2: acceptance row review-block-every-reviewer is still not-implemented with no levels though phase 2 added its CI tests (phase 2)
 
 Not a defect of phase 2: every row of this feature moves to ci with its test refs in one set-status pass at deliver, once all three phases' tests exist (phase 1's rows are in the same state by design); deliver's leftovers gate refuses while any stays owed.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-round-repr-captures created=2026-11-29T21:03:26+00:00 phase=3 -->
+### p3-round-repr-captures · discovery · two run_verdict provenance captures hold a Round repr/JSON, so the new option_labels field moved them (phase 3)
+
+tests/fixtures/run_verdict/provenance/observed_gate_rounds-read.json and derive_gate_answer-observed.json print a Round; each gained `option_labels=None` / `"option_labels": null`, and question_rounds_refusal-undeclared-two.json gained the third trigger in the count-mismatch fix text (Design E). No other output moved.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-migrate-found-no-live-record created=2026-11-29T21:03:26+00:00 phase=3 -->
+### p3-migrate-found-no-live-record · discovery · fr migrate artifacts --yes found nothing to restamp after the record kind moved to 13 (phase 3)
+
+The run had no live step record on disk when the kind moved (phase 2's records were applied and deleted), so the migration reported every artifact current and made no commit; this record is written at 13 directly. The 12 -> 13 hop is covered by tests/unit/test_record_reopened.py instead.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-claimed-covers-unobserved-gate created=2026-11-29T21:03:26+00:00 phase=3 -->
+### p3-claimed-covers-unobserved-gate · discovery · answer-reopened-scope is marked claimed on both unreadable paths (phase 3)
+
+record_round_two takes `claimed`, true when round 1 has no answer pairs or no offered labels (an observed transcript fr cannot pair) and when the gate is unobserved at all; the spec-journal decision body then reads `Trigger: answer-reopened-scope — claimed (fr cannot read the offered options).` (R16).
+
+<!-- fr:journal kind=finding scope=plan id=p3-opencode-spec-review-test-owes-a-return created=2026-11-29T21:03:26+00:00 phase=3 state=open review_scope=in -->
+### p3-opencode-spec-review-test-owes-a-return · finding [open] (reviewer: in scope) · test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer fails since phase 2's returned-block check (phase 3)
+
+tests/unit/test_run_observed_resolve_opencode.py::test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer exits 2: "reviewer ses_rev returned no review-findings block" and "ses_gen1: review-findings block id 'p2a-r1' is not the brief's s<k>". Phase 3 touches no review code or this test (last changed in #1519); it is the OpenCode twin of phase 2's discovery p2-spec-review-tests-owe-a-return: its fixture reviewer return needs a `review-findings` block with s<k> ids.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-29T21:03:26+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+one new module of three small functions written to the spec's shape; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-29T21:03:26+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+one helper beside settle_cmd and one call after the verdict; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-29T21:03:26+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+one optional Round field and one reader beside _question_texts, threaded through the shared round rule; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-11-29T21:03:26+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+one verdict row with two small helpers, a stamp-only hop mirroring record_lens; nothing to clean
