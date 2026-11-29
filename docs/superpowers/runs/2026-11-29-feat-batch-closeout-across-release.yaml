@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: docs/superpowers/specs/2026-11-29-closeout-across-release-design.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-11-29T23:13:01+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-11-29T23:13:01+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: 149a609c-11b3-47cf-96fb-b33a71a3b569
   plan:
     state: pending
   plan-review:
