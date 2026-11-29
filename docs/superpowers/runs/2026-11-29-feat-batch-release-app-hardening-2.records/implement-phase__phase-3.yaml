@@ -1,0 +1,24 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-release-app-hardening-2
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T4.S1, P3.T4.S2, P3.T5.S1, P3.T5.S2]
+refactor:
+  P3.T1: "a new stdlib script written once to its tests; nothing to clean"
+  P3.T2: "the job and its tests landed as small as the spec describes; nothing to clean"
+  P3.T4: "consent() is one small helper beside act and offer; nothing to clean"
+  P3.T5: "docs and acceptance rows only"
+journal:
+  - kind: discovery
+    id: p3-rs256-deterministic-jwt
+    phase: 3
+    title: "RS256 signing is deterministic, so a second JWT in the same second equals the first"
+    body: "The fresh-JWT test (R10) answers the mint prompt after 1.2 s; with a faster answer the iat claim matches and the two JWTs would be byte-equal, which a test cannot tell from a reused one."
+  - kind: discovery
+    id: p3-existing-key-tests-needed-a-y
+    phase: 3
+    title: "Every existing setup-script test that reaches the mint now answers one more y"
+    body: "consent() sits between GET /app and the access_tokens POST, so the tests that mint (store, rotate, unset-offer, end-to-end, signal) gained a y after the key path; the refusal tests that stop at GET /app are unchanged."
+resolves: []
+evidence: {}
