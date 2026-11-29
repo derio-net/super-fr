@@ -16593,6 +16593,12 @@ batches:
   wave: 28
   after:
   - tester-gate-walker
+- id: herdr-restart-truth
+  title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
+  ids:
+  - super-fr#1763
+  rationale: 'Tier 2: a restart reported ok left a batch pane showing another session (seen live 2026-11-28).'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
