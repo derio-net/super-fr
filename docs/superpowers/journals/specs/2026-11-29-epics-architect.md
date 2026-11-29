@@ -299,3 +299,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-epics-kind-and-verbs-p1 created=2026-11-29T23:52:41+00:00 -->
 ### tier-2026-11-30-epics-kind-and-verbs-p1 · decision · tier: phase 1 adds a kind to the artifact framework and moves the journal kind to 5 with a migration every repo's journals take
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-epics-kind-and-verbs-p2 created=2026-11-29T23:52:44+00:00 -->
+### phase-split-2026-11-30-epics-kind-and-verbs-p2 · decision · ask: phase 2 builds the epic engine and the fr epic verbs (R6-R11, R19, R26), an ask of its own on top of the kind and journal scope of phase 1
