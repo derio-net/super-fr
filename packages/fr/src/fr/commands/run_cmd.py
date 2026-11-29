@@ -649,15 +649,12 @@ def _verified_evidence(
         assert review_journal is not None and target is not None
         slug, entries = review_journal
         findings_target = target
-        # A historical review has no dispatch in this cursor, so no return to read.
-        # Every dispatched reviewer owes its block (spec 2026-11-29-batch-ci-evidence-truth
-        # R8) but the lens review's, which `_lenses_witness` checks under its own grammar.
+        # Every dispatched reviewer owes its block (batch-ci-evidence-truth R8); a historical
+        # one has no return, and `_lenses_witness` checks the lens review's.
         checks_return = "reviewer" in step.evidence and not historical and not target.feature
 
         def findings_witness() -> str | None:
             if checks_return:
-                # R7: only a step that names a dispatched reviewer has a return
-                # that could owe a review-findings block.
                 with _refusals():
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
@@ -2604,10 +2601,9 @@ def resolve_cmd(
     round_two_trigger: str | None = typer.Option(
         None,
         "--round-two-trigger",
-        help="design-risk | operator-request | answer-reopened-scope — why a second round was "
-        "asked (with --question-rounds 2). A design-risk round 1 must announce `a 2nd round may "
-        "follow`; answer-reopened-scope needs a free-text round-1 answer its reason names as "
-        "`question <i>`.",
+        help="design-risk | operator-request | answer-reopened-scope — why round 2 was asked "
+        "(with --question-rounds 2): design-risk is announced in round 1; answer-reopened-scope "
+        "needs a free-text round-1 answer its reason names as `question <i>`.",
     ),
     round_two_reason: str | None = typer.Option(
         None,
