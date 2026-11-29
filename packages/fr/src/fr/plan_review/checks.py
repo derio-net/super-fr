@@ -500,6 +500,37 @@ def _test_plan_instance_issues(plan: Plan) -> list[ReviewIssue]:
     return []
 
 
+def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R2: an error per op whose `env` the spec's
+    `## Verification` does not declare. An unreadable carrier or section is another
+    check's to report; a cross-repo spec is not read."""
+    from fr.ops.load import OpsLoadError, load_ops
+    from fr.verification.rows import spec_section_at
+    from fr.verification.spec_section import SectionError
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        ops = load_ops(plan.dir, root).ops
+        section = spec_section_at(root, spec_rel)
+    except OpsLoadError, SectionError, OSError:
+        return []
+    envs = section.envs if section is not None else ()
+    return [
+        ReviewIssue(
+            severity="error",
+            message=(
+                f"op `{lo.op.id}` names environment {lo.op.env!r}, which spec {spec_rel}'s "
+                f"## Verification does not declare (environments: {', '.join(envs) or 'none'})"
+            ),
+        )
+        for lo in ops
+        if not lo.runbook and lo.op.env is not None and lo.op.env not in envs
+    ]
+
+
 def _ops_gap_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-01-ops-gate-probes R3, R7: a `warn` for an ops gap, an `error` per
     Test Plan step pointing at an op the plan does not declare, and one per op whose

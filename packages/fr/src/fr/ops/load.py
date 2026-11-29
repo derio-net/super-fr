@@ -391,6 +391,21 @@ def plan_has_ops(repo_root: Path, plan_dir: Path) -> bool:
         return True
 
 
+def plan_op_instances(repo_root: Path, plan_dir: Path) -> frozenset[str]:
+    """The devops instances the plan's ops promote (spec 2026-11-29-tester-gate-walker
+    R2a): `devops@<env>` per op with an `env`, the unscoped `devops` for any op without
+    one; empty for a plan with no op. A carrier that cannot be read promotes the unscoped
+    devops instance, as `plan_has_ops` counts it as ops."""
+    plan_dir = plan_dir if plan_dir.is_absolute() else repo_root / plan_dir
+    if not plan_dir.is_dir():
+        return frozenset()
+    try:
+        ops = _ops_yaml(plan_dir) + _step_blocks(plan_dir)
+    except OpsLoadError:
+        return frozenset({"devops"})
+    return frozenset("devops" if lo.op.env is None else f"devops@{lo.op.env}" for lo in ops)
+
+
 def load_ops(
     plan_dir: Path, repo_root: Path, *, runbook: bool = False, ids: tuple[str, ...] = ()
 ) -> OpSet:

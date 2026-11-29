@@ -18,6 +18,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
+from fr.gates import ENV_RE
+
 OpPhase = Literal["pre-merge", "post-merge"]
 PHASES: tuple[OpPhase, ...] = ("pre-merge", "post-merge")
 
@@ -29,6 +31,7 @@ TODO_CHECK = "TODO"
 wrote and nobody has given a real probe yet. `fr plan self-review` refuses it (R7)."""
 
 OP_ID_PATTERN = r"^[A-Za-z0-9][\w.-]*$"
+ENV_PATTERN = rf"^{ENV_RE.pattern}$"
 
 
 class UndoNone(BaseModel):
@@ -60,6 +63,18 @@ class _OpFields(BaseModel):
     vacuous_if: StrictStr | None = None
     commands: tuple[StrictStr, ...] | StrictStr | None = None
     verify: tuple[StrictStr, ...] | StrictStr | None = None
+    env: StrictStr | None = Field(default=None, pattern=ENV_PATTERN)
+    """The environment a post-merge op acts on (spec 2026-11-29-tester-gate-walker R2): it
+    promotes the run's `devops@<env>` instead of the unscoped devops instance (R2a)."""
+
+    @model_validator(mode="after")
+    def _env_is_post_merge(self) -> _OpFields:
+        if self.env is not None and getattr(self, "phase", None) == "pre-merge":
+            raise ValueError(
+                f"{self.id}: a pre-merge op takes no env (env {self.env!r}): only a post-merge "
+                "op acts on an environment"
+            )
+        return self
 
 
 R1_KEYS: frozenset[str] = frozenset(_OpFields.model_fields) | {"summary", "phase"}
