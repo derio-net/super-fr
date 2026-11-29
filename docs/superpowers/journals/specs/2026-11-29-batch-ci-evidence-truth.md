@@ -220,3 +220,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-batch-ci-evidence-truth-p2 created=2026-11-29T19:22:09+00:00 -->
 ### phase-split-2026-11-29-batch-ci-evidence-truth-p2 · decision · ask: #1692 (R8-R10), the review-evidence gate and the spec reviewer agent, reviewable on its own
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-batch-ci-evidence-truth-p3 created=2026-11-29T19:22:12+00:00 -->
+### phase-split-2026-11-29-batch-ci-evidence-truth-p3 · decision · ask: #1637 and #1599 (R11-R17), the settle cap and the record-kind trigger, reviewable apart from phases 1-2
