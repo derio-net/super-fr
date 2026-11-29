@@ -13,7 +13,7 @@ covers:
   - plugins/super-fr/skills/fr-debugging/SKILL.md
   - packages/fr/src/fr/journal/**
   - packages/fr/src/fr/commands/journal_cmd.py
-reviewed: 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
+reviewed: 2026-11-29 fr checks the reviewer's returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
 ---
 
 ## Why is "just try something" the expensive path?
@@ -156,7 +156,10 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    debug journal through the `review` step record, and only that way. Its findings are
    numbered `d-r1`, `d-r2` and so on. The run cursor
    enforces it: the `review` step is refused without a reviewer's entry, and while a
-   finding is still open.
+   finding is still open. The reviewer ends what it returns with a short list of its
+   `d-r<k>` findings, each marked in or out of scope. fr reads that list back and refuses
+   the step while a finding on it is missing from the debug journal or carries the other
+   mark there, so a finding cannot be dropped on the way.
 5. **Push on the host**, and confirm that `git rev-list --count @{u}..HEAD` prints `0`.
    Every journal entry is a local commit that nothing pushes. Left unpushed, the PR merges
    without its review record.
