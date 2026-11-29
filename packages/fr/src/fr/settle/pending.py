@@ -72,16 +72,21 @@ def _since(text: str) -> datetime | None:
     return moment if moment.tzinfo is not None else None
 
 
-def _write(path: Path, data: dict[str, dict[str, str]]) -> None:
-    """Write the cache, or warn once on stderr: the cap is advisory, never the verb's."""
+_NO_CAP: Final = "no pending cap applies"
+_STALE: Final = (
+    "a stale record may remain there and fire the cap early on a later pending of this "
+    "head; delete it"
+)
+
+
+def _write(path: Path, data: dict[str, dict[str, str]], *, failed: str = _NO_CAP) -> None:
+    """Write the cache, or warn once on stderr: the cap is advisory, never the verb's.
+    *failed* says what a failed write leaves behind (lens l-errors-r3)."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
     except OSError as e:
-        print(
-            f"fr pr settle: warning: cannot write {path} ({e}); no pending cap applies",
-            file=sys.stderr,
-        )
+        print(f"fr pr settle: warning: cannot write {path} ({e}); {failed}", file=sys.stderr)
 
 
 def note(repo: str, branch: str, head: str, *, now: datetime) -> float:
@@ -105,4 +110,4 @@ def clear(repo: str, branch: str) -> None:
     if branch not in data:
         return
     del data[branch]
-    _write(path, data)
+    _write(path, data, failed=_STALE)

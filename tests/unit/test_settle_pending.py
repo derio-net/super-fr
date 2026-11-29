@@ -160,3 +160,8 @@ def test_clear_with_a_failing_write_warns_and_is_a_no_op(
     assert _file(home).read_text() == before
     err = capsys.readouterr().err
     assert err.count("\n") == 1 and "Read-only file system" in err
+    # Lens l-errors-r3: the old record stays, so the warning names the file, says a
+    # stale record may remain and to delete it, never "no pending cap applies".
+    assert str(_file(home)) in err
+    assert "stale record may remain" in err and "delete it" in err
+    assert "no pending cap applies" not in err
