@@ -173,9 +173,16 @@ def pass_command(
     """The `fr gate pass` that clears *gate* on PR *pr*; always carries `--notes`, and for
     devops `--run <id>` when a cursor names the PR's head ref, else `--no-run-evidence`.
     *resolve_run* omits both: a batch PR's run cursor exists, `--no-run-evidence` would be
-    refused, and `fr gate pass` finds the run from the checkout by head ref itself."""
+    refused, and `fr gate pass` finds the run from the checkout by head ref itself. *gate*
+    is an instance (`tester@prod`): one scoped to an environment with no *run_id* names
+    neither either, as its pass needs the run's spec (spec 2026-11-29-tester-gate-walker R6a)."""
+    from fr.gates import GateInstance
+
+    instance = GateInstance.parse(gate)
     cmd = f'fr gate pass --pr {pr} --gate {gate} --notes "{_PLACEHOLDER}"'
-    if gate == "devops" and not resolve_run:
+    if instance.env is not None and not run_id:
+        return cmd
+    if instance.base == "devops" and not resolve_run:
         cmd += f" --run {run_id}" if run_id else " --no-run-evidence"
     return cmd
 

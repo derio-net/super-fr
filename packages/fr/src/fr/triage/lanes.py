@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
+from fr.gates import GateInstance
 from fr.labels import awaiting_devops, held_gates, pre_merge_held
 from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_approved
 from fr.triage.batch import batch_pr, derive_batch_stage
@@ -75,16 +76,16 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     names `--no-run-evidence`, as the board has no checkout to find the run in. A BATCH PR
     (*in_batch*) has a run cursor naming its branch, which refuses that escape, so its
     devops command names neither flag and `fr gate pass` resolves the run itself."""
-    held = held_gates(pr.labels or [])
-    gates = [g for g in ("tester", "devops") if g in held]
+    held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
+    gates = sorted(held, key=lambda i: (i.base != "tester", i.env or ""))  # tester first
     if not gates:
         return None
     owed = "; ".join(
-        f"gate:{g} ({'walk its gated rows, or ' if g == 'tester' else ''}"
-        f"`{pass_command(g, pr.number, resolve_run=in_batch)}`)"
+        f"gate:{g} ({'walk its gated rows, or ' if g.base == 'tester' else ''}"
+        f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
-    lane: Lane = "needs-tester" if gates[0] == "tester" else "needs-devops"
+    lane: Lane = "needs-tester" if gates[0].base == "tester" else "needs-devops"
     return LaneVerdict(lane, f"merged, held by {owed}")
 
 
