@@ -55,3 +55,165 @@ Operator chose: CI unit and integration tests prove every row (each row `none`),
 
 <!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-11-29T19:08:25+00:00 lens=tests step=brainstorm -->
 ### lens-tests-1 · lens · evidence verdicts hinge on edge cases (cancelled runs, behind branches, free-text answers): pin each with a test
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R5's per-row skip misses refs that main's amendments add to rows the branch does define
+
+check: codebase
+target: spec
+evidence: acceptance/fold.py:370-377, 381-416, 419
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · R2 marks a successful gate inside a cancelled run as superseded, which then reads as stranded
+
+check: codebase
+target: spec
+evidence: run/ci_evidence.py:455-458, 559-573
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · Widening findings_witness and review_findings_brief to every dispatched reviewer also catches lens-review
+
+check: codebase
+target: spec
+evidence: defaults/workflows/fr-goal.yaml:236; run/evidence/target.py:130-131; commands/run_cmd.py:666-674
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · Flat-step briefs never call review_findings_brief, so the spec and debug briefs would not get the rule
+
+check: codebase
+target: spec
+evidence: run/brief.py:111-134, 775, 828-838
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · The spec-target journal filter includes earlier reviews' s<k> findings
+
+check: codebase
+target: spec
+evidence: run/evidence/target.py:170; run/evidence/review.py:278-282
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · The settle cap is keyed on a PR number the verdict does not carry, and ignores the SettlePending exit 75
+
+check: codebase
+target: spec
+evidence: settle/model.py:88-99; commands/pr_cmd.py:285, 291-297
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · R12 lets the cap's own exit 2 clear the record, so the count starts again
+
+check: codebase
+target: spec
+evidence: settle/instructions.py:17-23
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · The record 12 -> 13 bump misses RECORD_SCHEMA_VERSION, the v12 guard and the refusal text
+
+check: codebase
+target: spec
+evidence: record/model.py:69, 411-414; artifacts/record_lens.py:41-58; run/provenance.py:335-337
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · OpenCode multi-select answers are JSON text, so the free-text rule accepts them wrongly; the labels come from tool input
+
+check: codebase
+target: spec
+evidence: run/observed.py:239-261; run/telemetry.py:725-787, 812-831
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · Design shape leaves out files the Design changes
+
+check: codebase
+target: spec
+evidence: Design shape vs Design B, C, E
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-11-29T19:18:52+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · 'The existing tests: ci wait' is 15 minutes in code; the 45 minutes is the skill's bound
+
+check: codebase
+target: spec
+evidence: run/ci_evidence.py:48; fr-goal SKILL.md:88
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-29T19:18:52+00:00 -->
+### spec-review · review · independent spec review: 11 findings
+
+fr-spec-reviewer checked the spec against decisions q1-q6 (all honoured), the codebase (file:line for every named file and helper) and itself. 11 findings, all in scope, all fixed in the spec.
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-29T19:18:52+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · the settle cache (corrupt file, transient-forge exit 75) and the claimed fallbacks are failure paths that decide a verdict
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R5's per-row skip misses refs that main's amendments add to rows the branch does define
+
+R5/R6 now decide per ref: only refs the working tree's own fold gives a row are resolved (held_refs over fold_texts); Design B test for an add-level amendment merged on main.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: R2 marks a successful gate inside a cancelled run as superseded, which then reads as stranded
+
+R2 and _superseded limited to a finished check whose own conclusion is not success; test for a green gate inside a cancelled run.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: Widening findings_witness and review_findings_brief to every dispatched reviewer also catches lens-review
+
+R8 and Design C exclude the feature target (lens review) in findings_witness and build_brief; lens-review-unchanged test added.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: Flat-step briefs never call review_findings_brief, so the spec and debug briefs would not get the rule
+
+Design C: build_brief spreads review_findings with evidence_target(step, None) when the step names a reviewer and the target is not the feature; brief key-set pin in test_run_cli.py updated.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: The spec-target journal filter includes earlier reviews' s<k> findings
+
+R9 and Design C: spec and debug targets count only findings created since the step opened; re-run test added.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: The settle cap is keyed on a PR number the verdict does not carry, and ignores the SettlePending exit 75
+
+R11/Design D key on repo+branch+head (no Verdict or --json change); the SettlePending path and refusals touch no record (R12).
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: R12 lets the cap's own exit 2 clear the record, so the count starts again
+
+R11/R12: only a verdict exiting 0 or 4 clears; the cap's exit 2 keeps the record, every later call exits 2; test added.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: The record 12 -> 13 bump misses RECORD_SCHEMA_VERSION, the v12 guard and the refusal text
+
+Design E names RECORD_SCHEMA_VERSION 12 -> 13, a guard_v12_record chained to guard_v11_record in a new record_reopened module, and the provenance fix text naming three triggers.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: OpenCode multi-select answers are JSON text, so the free-text rule accepts them wrongly; the labels come from tool input
+
+Design E: labels read from the call input into RoundEvent and question_rounds (both readers); OpenCode's JSON list answer decoded as a selection; multi-select tests for both harnesses.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: Design shape leaves out files the Design changes
+
+Design shape redrawn as three blocks including acceptance_cmd.py, observed.py, record/template.py, the new migration module and its import, and the agents-kind files and mirrors.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-11-29T19:18:52+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: 'The existing tests: ci wait' is 15 minutes in code; the 45 minutes is the skill's bound
+
+Decisions-left section names the fr-goal skill's 45-minute resolve-loop bound as the source, distinct from NO_CI_WAIT_SECONDS.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-29T19:18:54+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  acceptance-check-behind-branch: none
+  ci-evidence-superseded-run: none
+  review-block-every-reviewer: none
+  round-two-reopened-scope: none
+  settle-pending-cap: none
+row_kinds:
+  acceptance-check-behind-branch: none
+  ci-evidence-superseded-run: none
+  review-block-every-reviewer: none
+  round-two-reopened-scope: none
+  settle-pending-cap: none
+run_gate: none
+run_kind: none
+```
