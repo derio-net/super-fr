@@ -207,3 +207,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-release-app-hardening-2-p2 created=2026-11-29T19:15:24+00:00 -->
 ### phase-split-2026-11-29-release-app-hardening-2-p2 · decision · ask: #1607 contained version commands (R4-R6) is reviewable on its own
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-release-app-hardening-2-p3 created=2026-11-29T19:15:26+00:00 -->
+### phase-split-2026-11-29-release-app-hardening-2-p3 · decision · ask: the release workflow guard, header tests and setup confirm (R7-R11, #1611 #1610 #1612)
