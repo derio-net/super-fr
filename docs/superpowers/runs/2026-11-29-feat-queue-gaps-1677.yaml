@@ -3,11 +3,14 @@ run: 2026-11-29-feat-queue-gaps-1677
 workflow: fr-goal@1
 branch: feat/queue-gaps-1677
 started: '2026-11-29T00:57:07+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-11-29T00:57:23+00:00'
+    state: done
+    at: '2026-11-29T01:11:18+00:00'
+    answered_by: operator
+    emitted:
+      spec: docs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md
   spec-review:
     state: pending
   plan:
