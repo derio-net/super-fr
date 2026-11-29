@@ -20602,6 +20602,11 @@ queues:
     patch_id: f3700b142978ac9cb05ac45cff7b2ed798376f37
     base: d0cf03afcba137db198beaa1af84f81930a8baa3
     parent: d0cf03afcba137db198beaa1af84f81930a8baa3
+  - kind: queue_land
+    at: '2026-11-29T22:38:48.340205Z'
+    main: 20bb7a369567c97f6bddb8b2bf453742f7e73444
+    entries:
+    - batch: release-app-hardening-2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
@@ -20746,5 +20751,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1810
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-11-29T22:39:20.424630Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1811
   by: YiannisDermitzakis
   preapproved: true
