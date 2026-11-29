@@ -634,3 +634,81 @@ import them from `fr.triage.batch_adopt`.
 Both delegates, `adopt_batch` and `dispatch_batch`, spell out their keyword parameters and pass
 them on explicitly, so mypy checks every call. mypy is clean on 506 files. The module grew to
 2959 lines, so the budget moved 2952 → 2979 (+20 headroom), with the reason in the budget comment.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md covers: omits the moved wave_driver*.py and batch_dispatch.py, so driver changes there no longer trigger the page's currency check
+
+docs/explainers/fr-wave-driver.md:12-19 covered commands/triage_batch_cmd.py but none of fr/triage/wave_driver*.py, batch_dispatch.py, batch_preflight.py; herdr-control-sessions.md's batch*.py glob misses wave_driver*.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · triage_batch_cmd.py `_forge_writes` delegate (and its `_forge_writes_of` import) has no caller
+
+No source or test reaches the delegate; batch_dispatch and batch_adopt call their own `_forge_writes(ports, ...)`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · triage_batch_cmd.py `_with_event as _with_event` re-export is unused
+
+Neither the module nor any test reads it; its users import it from batch_preflight.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · wiring test checks names resolve, not that each port maps to the right name; non-_late ports unchecked
+
+`now=_late("_now_after")` would pass; `is_refusal` and the cast-wrapped `session_supports` were skipped.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · fake-ports pass runs one scenario and unanswered ports return None silently; ports.fail never driven through fakes
+
+Every port without an answer returned None, so a mixin calling a new port got None instead of failing; no fake-ports pass reached a refusal.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · is_refusal port has no test
+
+`rg is_refusal tests` was empty; batch_adopt.py:536,540 branches on it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-29T00:39:52+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · R9 second patches are per-test; no tripwire catches a future patch of only triage_batch_cmd
+
+A test that patches only the command module for a name only the moved modules read is a silent no-op.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-11-29T00:39:52+00:00 -->
+### review-lenses · review · Lens review — docs-accuracy, simplicity, tests over the whole diff; seven in-scope findings, all fixed
+
+Three reviewers each reviewed the whole diff aae14647..HEAD under a single lens, and checked the
+run's shape file. Docs accuracy found the five re-stamped pages true, plus one covers gap.
+Simplicity found two pieces of dead code in the command module; every port, DriverState field
+and other re-export is used. Tests found four gaps in the move's own guards.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-wave-driver.md covers: omits the moved wave_driver*.py and batch_dispatch.py, so driver changes there no longer trigger the page's currency check
+
+fr-wave-driver.md covers now lists fr/triage/wave_driver*.py, batch_dispatch.py and batch_preflight.py; herdr-control-sessions.md adds wave_driver*.py. Each page's reviewed note says so; `fr docs check --base origin/main`: 33 pages current.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: triage_batch_cmd.py `_forge_writes` delegate (and its `_forge_writes_of` import) has no caller
+
+The delegate and its import are deleted; mypy clean. The module is 2952 lines and its budget moved 2979 → 2972.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: triage_batch_cmd.py `_with_event as _with_event` re-export is unused
+
+The re-export line is deleted; ruff and mypy clean.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: wiring test checks names resolve, not that each port maps to the right name; non-_late ports unchecked
+
+tests/unit/test_triage_driver_ports.py adds test_each_port_is_wired_to_its_own_name: every `_late` port's looked-up name is `<field>` or `_<field>`, with three named exceptions, and every DriverPorts field is either wired or in the is_refusal set. Rewiring `now` to `_now_after` makes it fail (checked). It also adds test_a_late_port_calls_its_name_on_the_module_at_call_time: each single-name `_late` port is patched to a sentinel and called, so the lookup at call time and the arguments passed are both asserted. `_wired_paths` now unwraps `cast(...)`, so session_supports is covered.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: fake-ports pass runs one scenario and unanswered ports return None silently; ports.fail never driven through fakes
+
+FakePorts is strict: a port with no declared answer raises, and the None-answer ports the pass uses are named in `SILENT`. A second pass, test_a_pass_refuses_an_unknown_batch_through_the_fail_port, drives the execute mixin's `_find` to a refusal through the fake `fail` port. The queue, recovery and export mixins keep their coverage through the existing driver suites over command_ports(), which the call-through test now pins.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: is_refusal port has no test
+
+test_is_refusal_is_true_for_every_exit_and_false_for_anything_else covers Exit(0), Exit(2), RuntimeError and SystemExit. The exit_code==0 branch in _run_adopt_steps is unchanged from the old isinstance check (phase 6 AST review).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-29T00:39:52+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: R9 second patches are per-test; no tripwire catches a future patch of only triage_batch_cmd
+
+New tests/unit/test_triage_r9_patch_guard.py. It reads every test module and requires each name patched on triage_batch_cmd (object or dotted-string form, any alias) to be read by the command module itself (a bare name or a `_late` port) or by another package module through its alias (`batch.one_pass`), or else patched by the same test module on another module. Four planted cases prove it reports and accepts the right shapes.

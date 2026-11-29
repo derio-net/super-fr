@@ -3,7 +3,7 @@ run: 2026-11-28-feat-batch-arch-triage-ports
 workflow: fr-goal@1
 branch: feat/batch-arch-triage-ports
 started: '2026-11-28T18:35:10+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -245,8 +245,8 @@ steps:
     stdout: |
       4 out-of-scope finding(s): p1-r5, p1-r6, p1-r7, p2-r1
   lens-review:
-    state: running
-    at: '2026-11-29T00:33:04+00:00'
+    state: done
+    at: '2026-11-29T00:39:52+00:00'
     units:
       step/lens-review:
         attempts:
@@ -255,6 +255,13 @@ steps:
           harness: claude-code
           model: claude-sonnet-5-5
           session: 0644ed88-89fa-45ca-97c9-77f46106cd0b
+          returned: '2026-11-29T00:39:52+00:00'
+          outcome: done
+        evidence:
+          review: review-lenses
+          reviewer: docs-accuracy=a7c5b303f70e07189,simplicity=a6e2562f934d59e0c,tests=aec30d4cd525dde77
+          findings: l-docs-accuracy-r1,l-simplicity-r1,l-simplicity-r2,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
+          lenses: docs-accuracy=13:l-docs-accuracy-r1;simplicity=5:l-simplicity-r1,l-simplicity-r2;tests=11:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
   deliver:
     state: pending
 fr_version: 9.1.0rc10
