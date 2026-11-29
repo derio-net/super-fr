@@ -104,10 +104,16 @@ It returns None unless `fr.ci_env.in_ci()` is true. It walks the two pairs of R3
 For each one, it skips the pair unless the pair's directory variable is set and
 `Path(dir).resolve()` equals the resolved `git rev-parse --show-toplevel` of `root`. For the
 event pair, it parses the file as JSON and takes `repository.default_branch` only when it
-is a string. It refuses a name that starts with `-`, then runs `git check-ref-format --branch <name>`,
+is a string. It runs `git check-ref-format --branch <name>`, which itself refuses a leading `-`,
 and accepts the name
-only when the exit is 0 and the printed line equals the input (R5). Any `OSError`,
-`ValueError` (JSON) or git failure gives None for that pair. `_default_ref_of` calls it after the `HEAD` source
+only when the exit is 0 and the printed line equals the input (R5). An unreadable or
+malformed event file (`OSError`, `ValueError`, `KeyError`, `TypeError`, `RecursionError`)
+gives no name. The first pair whose directory and name are both set decides; the event
+file is read only when the first pair does not. A git that fails to name the toplevel is
+a `GitRefusal`, and a git that cannot run raises `GitUnavailableError`, as for every
+other source of the resolver: a lost CI name never reads as "the CI named none" (lens
+review l-errors-r1). When no default ref resolves and the CI named a branch, the
+acceptance check's refusal names the `git fetch <remote> <name>` that would fix it. `_default_ref_of` calls it after the `HEAD` source
 fails and before the well-known loop. When `_verified(refs/remotes/<remote>/<name>)` is
 true, it returns `<remote>/<name>` with the name in `consulted`. A `GitRefusal` from
 `_verified` passes through as it does today. For R7, `_through_cache` adds the CI's name

@@ -107,8 +107,9 @@ Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writ
 | `uncovered` | a `must_cover` file that no page covers |
 
 The diff is from the merge base to HEAD. With no `--base`, the base is the remote's default
-branch. fr reads it locally, without a network call. It reads `origin/HEAD`. In CI, if there is none, it reads the default branch
-the CI names. Else it reads the first of `origin/main`, `master`, `trunk` or
+branch. fr reads it locally, without a network call. It reads `origin/HEAD`. In CI, if there
+is none, it reads the default branch that the CI names for this checkout, when that branch
+exists as `origin/<name>`. Else it reads the first of `origin/main`, `master`, `trunk` or
 `develop` that exists. Sometimes there is no diff to
 judge: with no `--base` on the default branch itself, or when HEAD is the merge base. Then
 only the structural checks (`bad-page`, `dead-glob`, `uncovered`) run.

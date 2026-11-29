@@ -113,8 +113,8 @@ def test_a_clone_outside_the_ci_directory_is_ignored(world, monkeypatch, tmp_pat
 def test_a_bad_name_is_ignored(world, monkeypatch, name) -> None:
     """Each name is made to resolve if the guard let it through (review p1-r2): `@{-1}`
     has a previous branch to expand to, so only the print-back check refuses it; `-x`
-    has a remote-tracking ref, so only the leading-`-` guard stops it; ` dev` would be
-    `dev` if the name were stripped."""
+    has a remote-tracking ref, so only git's own branch-name check stops it; ` dev`
+    would be `dev` if the name were stripped."""
     clone, _ = world
     _git(clone, "checkout", "-q", "-b", "x")
     _git(clone, "checkout", "-q", "-")
@@ -124,7 +124,7 @@ def test_a_bad_name_is_ignored(world, monkeypatch, name) -> None:
     _git(clone, "update-ref", "refs/remotes/origin/x", sha)
     _git(clone, "update-ref", "refs/remotes/origin/-x", sha)
     _ci(monkeypatch, clone, branch=name)
-    assert fr_git._ci_default_branch(clone) is None
+    assert fr_git.ci_default_branch(clone) is None
     assert remote_default_ref(clone) == "origin/main"
 
 
@@ -207,13 +207,13 @@ def test_a_cache_miss_asks_for_the_ci_name_once(world, monkeypatch) -> None:
     clone, _ = world
     _ci(monkeypatch, clone)
     calls: list[Path] = []
-    real = fr_git._ci_default_branch
+    real = fr_git.ci_default_branch
 
     def counted(root: Path) -> str | None:
         calls.append(root)
         return real(root)
 
-    monkeypatch.setattr(fr_git, "_ci_default_branch", counted)
+    monkeypatch.setattr(fr_git, "ci_default_branch", counted)
     with git_cache.scope():
         assert remote_default_ref(clone) == "origin/dev"
     assert len(calls) == 1
@@ -229,3 +229,68 @@ def test_fr_git_does_not_import_fr_artifacts() -> None:
         else:
             continue
         assert not [n for n in names if n.startswith("fr.artifacts")], names
+
+
+def test_ci_default_branch_wins_over_the_event_file(world, monkeypatch, tmp_path) -> None:
+    """R3's order (l-tests-r3): with both sources naming different branches, the
+    `CI_DEFAULT_BRANCH` pair answers."""
+    clone, _ = world
+    _git(clone, "update-ref", "refs/remotes/origin/other", "refs/remotes/origin/dev")
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"repository": {"default_branch": "other"}}))
+    _ci(monkeypatch, clone, branch="dev")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(clone))
+    assert remote_default_ref(clone) == "origin/dev"
+    monkeypatch.delenv("CI_DEFAULT_BRANCH")
+    assert remote_default_ref(clone) == "origin/other"
+
+
+def test_a_ci_ref_appearing_while_git_answers_is_not_cached(world, monkeypatch) -> None:
+    """R7's race window (l-tests-r1): the CI ref appears after the before-stamp and
+    during the git work, so only the CI name in the watch list keeps that answer out
+    of the cache."""
+    clone, _ = world
+    sha = subprocess.run(
+        ["git", "rev-parse", "refs/remotes/origin/dev"],
+        cwd=clone,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    _git(clone, "update-ref", "-d", "refs/remotes/origin/dev")
+    _git(clone, "pack-refs", "--all")
+    _ci(monkeypatch, clone)
+    real = fr_git._default_ref_of
+    raced = {"done": False}
+
+    def racing(root, remote, ci_named):  # type: ignore[no-untyped-def]
+        answer = real(root, remote, ci_named)
+        if not raced["done"]:
+            raced["done"] = True
+            loose = clone / ".git" / "refs" / "remotes" / "origin" / "dev"
+            loose.parent.mkdir(parents=True, exist_ok=True)
+            loose.write_text(sha + "\n")
+        return answer
+
+    monkeypatch.setattr(fr_git, "_default_ref_of", racing)
+    with git_cache.scope():
+        assert remote_default_ref(clone) == "origin/main"
+        assert remote_default_ref(clone) == "origin/dev"
+
+
+def test_a_failed_toplevel_read_is_a_refusal(world, monkeypatch) -> None:
+    """l-tests-r4 / l-errors-r1: git failing to name the toplevel is a GitRefusal from
+    the resolver, never a silent fall-through to the well-known names."""
+    clone, _ = world
+    _ci(monkeypatch, clone)
+    real = fr_git.git_answer
+
+    def failing(root, *args, **kw):  # type: ignore[no-untyped-def]
+        if args[:2] == ("rev-parse", "--show-toplevel"):
+            return subprocess.CompletedProcess(list(args), 128, "", "fatal: boom")
+        return real(root, *args, **kw)
+
+    monkeypatch.setattr(fr_git, "git_answer", failing)
+    assert isinstance(fr_git.ci_default_branch(clone), fr_git.GitRefusal)
+    assert isinstance(remote_default_ref(clone), fr_git.GitRefusal)
