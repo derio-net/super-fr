@@ -296,3 +296,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-epics-kind-and-verbs-p1 created=2026-11-29T23:52:41+00:00 -->
+### tier-2026-11-30-epics-kind-and-verbs-p1 · decision · tier: phase 1 adds a kind to the artifact framework and moves the journal kind to 5 with a migration every repo's journals take
