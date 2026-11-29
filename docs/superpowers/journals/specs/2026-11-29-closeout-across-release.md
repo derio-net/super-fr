@@ -149,3 +149,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-closeout-across-release-p1 created=2026-11-29T23:24:11+00:00 -->
+### tier-2026-11-29-closeout-across-release-p1 · decision · hard: P1 changes the landing gate (_fork_point) that verify-merge, isolation down, gc and archive all rely on; a wrong fork is a false verify
