@@ -853,6 +853,30 @@ def test_a_planted_marker_from_a_read_collaborator_is_left_and_a_new_one_posted(
     assert read_release_marker(forge.comments, writer) == (HEAD, "ab12cd")
 
 
+def test_a_readd_whose_add_fails_says_the_label_was_removed_and_how_to_put_it_back(
+    ops_root: Path,
+) -> None:
+    """Lens l-errors-r2a: the removal of an untrusted label stood and the add failed; the
+    stage says the label is gone and names the exact command, never a bare refusal."""
+    forge = FakeForge(state="MERGED")
+    forge.hand_label("fr-queue:postmerge-done", actor="tri")
+    real = forge.edit_pr_labels
+
+    def refuse_add(repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]) -> None:
+        if add:
+            raise RuntimeError("HTTP 502")
+        real(repo, pr, add=add, remove=remove)
+
+    forge.edit_pr_labels = refuse_add  # type: ignore[method-assign]
+    gate, host, tree, forge, *_ = _gate(ops_root, forge=forge)
+    result = run(gate)
+    assert result.failed == 4
+    assert "removed the label fr-queue:postmerge-done from PR #5" in result.why
+    assert "HTTP 502" in result.why
+    assert f"gh pr edit 5 --repo {REPO} --add-label fr-queue:postmerge-done" in result.why
+    assert "fr-queue:postmerge-done" not in forge.pr["labels"]
+
+
 def test_an_unreadable_patch_id_releases_nothing(ops_root: Path) -> None:
     _record_stages(ops_root, 1)
     for op in ("pre", "mut"):

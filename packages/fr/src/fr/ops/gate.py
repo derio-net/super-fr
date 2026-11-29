@@ -938,7 +938,20 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         if readd is not None:
             gate.say(f"PR #{t.pr}: {readd}; the stage removes it and adds it again")
             gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset(), remove=frozenset({label.name}))
+            try:
+                gate.forge.edit_pr_labels(
+                    t.repo, t.pr, add=frozenset({label.name}), remove=frozenset()
+                )
+            except Exception as exc:  # noqa: BLE001 — l-errors-r2a: the removal stood
+                raise StageFailed(
+                    f"the stage removed the label {label.name} from PR #{t.pr} and the forge "
+                    f"refused to add it again ({exc}): run `gh pr edit {t.pr} --repo {t.repo} "
+                    f"--add-label {label.name}`, or run the stage again"
+                ) from exc
+            return
         gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset({label.name}), remove=frozenset())
+    except StageFailed:
+        raise
     except UnsupportedForgeOperation as exc:
         raise StageFailed(
             f"{exc}: add the label {label.name} to PR #{t.pr} by hand in the forge"
