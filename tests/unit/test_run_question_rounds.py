@@ -708,6 +708,53 @@ def test_an_empty_answer_is_not_free_text(blank: str) -> None:
     assert got is not None and "no round-1 answer was free text" in got
 
 
+def _second_call(rows: list[dict[str, Any]], free: str) -> list[dict[str, Any]]:
+    """The captured question call re-asked as a SECOND call of the same round: every
+    question text prefixed `Then: ` (in the call and in its answers map), and the
+    first question answered with the free text `free`."""
+    call, result = rows
+    for q in call["message"]["content"][0]["input"]["questions"]:
+        q["question"] = "Then: " + q["question"]
+    answers = result["toolUseResult"]["answers"]
+    renamed = {"Then: " + k: v for k, v in answers.items()}
+    renamed[next(iter(renamed))] = free
+    result["toolUseResult"]["answers"] = renamed
+    return [call, result]
+
+
+def test_the_second_calls_questions_number_on_from_the_first_call(tmp_path: Path) -> None:
+    """Review p3-r4: two question calls in ONE round number their questions across the
+    round, in `option_labels` order, so the second call's first question is
+    `question len(first call) + 1`, and a reason naming it is accepted."""
+    from fr.run.provenance import question_rounds_refusal
+    from fr.run.telemetry import answered_rounds_in
+
+    at = "2026-11-29T10:00:00.000Z"
+    first = question_rows(at, tool_use_id="toolu_r1a")
+    second = _second_call(question_rows(at, tool_use_id="toolu_r1b"), "neither, a new store")
+    n_first = len(first[0]["message"]["content"][0]["input"]["questions"])
+    session = conversation_at(
+        tmp_path / "projects", [*first, text_row(at), *second, *bash_rows(at, tool_use_id="b")],
+        session_id=SESSION,
+    )  # fmt: skip
+    start = parse_timestamp(at)
+    assert start is not None
+
+    rounds = answered_rounds_in(session, start)
+
+    assert rounds is not None and len(rounds) == 1
+    labels = rounds[0].option_labels
+    assert labels is not None and len(labels) == 2 * n_first
+    position = n_first + 1
+    assert labels[position - 1][0].startswith("Then: ")
+    pairs = dict(rounds[0].answer_pairs or ())
+    assert pairs[labels[position - 1][0]] == "neither, a new store"
+    two = [rounds[0], _round("q")]
+    assert question_rounds_refusal(two, _reopened(f"question {position} reopened it")) is None
+    refused = question_rounds_refusal(two, _reopened("question 1 reopened it"))
+    assert refused is not None and f"question {position}" in refused
+
+
 def test_offered_answers_only_name_the_two_other_triggers() -> None:
     from fr.run.provenance import question_rounds_refusal
 
