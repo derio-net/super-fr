@@ -23,7 +23,13 @@ from fr.cli import app
 from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
 from fr.gh import GhError
 from fr.ghclient import BaseRules
-from fr.triage import drive_lock
+from fr.triage import (
+    drive_lock,
+    wave_driver_execute,
+    wave_driver_queue,
+    wave_driver_reach,
+    wave_driver_recovery,
+)
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.claims import claims_from_comments, to_issue_claim
 from fr.triage.collect import CollectStats
@@ -39,9 +45,12 @@ from fr.triage.model import (
     TriageConfig,
     load_judgements,
 )
+from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
+from tests.unit.config_paths import profiles_file
 from tests.unit.test_triage_batch_dispatch import FakeRunner
+from tests.unit.triage_driver_helpers import make_driver
 
 REAL_CI_IS_NONE = triage_batch_cmd.ci_is_none
 REAL_RECOLLECT = triage_batch_cmd.recollect
@@ -526,7 +535,7 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: False)
     # The fake clone's hand-written cursors carry no stamp; a release-pending migration
     # (gh#1569) is its own test's to set.
-    monkeypatch.setattr(triage_batch_cmd._Driver, "_closeout_waits", lambda self, due, repos: {})
+    monkeypatch.setattr(WaveDriver, "_closeout_waits", lambda self, due, repos: {})
 
 
 @pytest.fixture(name="world")
@@ -615,11 +624,11 @@ def _recording_queue(monkeypatch: pytest.MonkeyPatch, world: World) -> None:
     """Every pass of these tests plans the queue and a `RecordingQueue` records it."""
     RecordingQueue.world, RecordingQueue.script, RecordingQueue.ports = world, {}, None
     RecordingQueue.fail_once = []
-    monkeypatch.setattr(triage_batch_cmd, "QueueExecutor", RecordingQueue)
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", RecordingQueue)
     # a repo's queue config is the queue's own tests' subject: here every repo declares
     # `queue.ci: push`, so the queue is not refused and the pass plans it
     monkeypatch.setattr(
-        triage_batch_cmd._Driver, "_queue_block",
+        WaveDriver, "_queue_block",
         staticmethod(lambda facts, repo: facts.config_for(repo).queue or QueueBlock(ci="push")),
     )  # fmt: skip
 
@@ -2013,13 +2022,13 @@ def test_ci_none_is_read_from_the_default_branch_not_the_working_tree(
     world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 2}
     profiles = "version: 2\nforge: {type: github}\nci: {type: none}\n"
     (checkout.path / ".devcontainer").mkdir()
-    (checkout.path / ".devcontainer" / "fr-profiles.yaml").write_text(profiles)
+    profiles_file(checkout.path).write_text(profiles)
     checkout.files[("origin/main", ".github/workflows/ci.yml")] = "on: push\njobs: {}\n"
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 3, out
     assert world.merged == []
     # and when origin/main itself declares it, the merge goes ahead
-    checkout.files[("origin/main", ".devcontainer/fr-profiles.yaml")] = profiles
+    checkout.files[("origin/main", ".fr/profiles.yaml")] = profiles
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _opened(world)
@@ -2147,8 +2156,8 @@ def test_closeout_and_batch_dispatch_resolve_the_same_model(
     """rg-8: the close-out reads the clone's models.yaml as `batch dispatch` does,
     also when no --checkout is given."""
     no_model = "{runner: fake, harness: claude}"
-    models = checkout.path / "docs" / "superpowers" / "models.yaml"
-    models.parent.mkdir(parents=True)
+    models = checkout.path / ".fr" / "models.yaml"
+    models.parent.mkdir(parents=True, exist_ok=True)
     models.write_text("claude-code:\n  orchestrator: repo-model\n")
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED",
@@ -2242,7 +2251,7 @@ def test_the_driver_and_the_board_fill_rejected_alike(tmp_path: Path, world: Wor
         }
     )
     jd = load_judgements(state / "judgements.yaml")
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), state, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2573,18 +2582,18 @@ def test_a_failed_fetch_holds_the_repo_for_that_pass_only_and_fetches_once_per_p
     monkeypatch.setattr(checkout, "fetch", _fetch)
     seen: list[tuple[int, int, list[tuple[int, str, str]]]] = []
     uses: list[tuple[int, str]] = []  # (passes napped so far, outcome of each merge_ctx use)
-    real_ctx = triage_batch_cmd._Driver.merge_ctx
+    real_ctx = WaveDriver.merge_ctx
 
     def _spy(self: Any, facts: Any, repo: str) -> Any:
         try:
             ctx = real_ctx(self, facts, repo)
-        except triage_batch_cmd.DefaultBranchUnknown:
+        except wave_driver_reach.DefaultBranchUnknown:
             uses.append((len(seen), "held"))
             raise
         uses.append((len(seen), "ok"))
         return ctx
 
-    monkeypatch.setattr(triage_batch_cmd._Driver, "merge_ctx", _spy)
+    monkeypatch.setattr(WaveDriver, "merge_ctx", _spy)
 
     def _nap(seconds: float) -> None:
         seen.append((len(fetches), sum(fetches), [a.kind for a in world.queue_plans]))
@@ -2632,7 +2641,7 @@ def test_the_wave_queues_base_read_shares_the_passs_one_fetch(
             return f"{ref}@sha"
 
     clone = _Clone()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2681,7 +2690,7 @@ def test_the_merge_context_follows_each_passs_config_without_a_second_methods_re
             return yaml.safe_dump(self.config)
 
     clone = _Clone()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2710,7 +2719,7 @@ def _clone_driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: Any) -
         def repo_merge_methods(self, repo: str) -> dict[str, Any]:
             return {"default": None, "allowed": ["squash", "merge"]}
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2738,9 +2747,9 @@ def test_a_failing_fetch_holds_the_repo_and_a_second_use_does_not_fetch_again(
     clone = _Clone()
     driver = _clone_driver(tmp_path, monkeypatch, clone)
     facts = world.facts()
-    with pytest.raises(triage_batch_cmd.DefaultBranchUnknown) as first:
+    with pytest.raises(wave_driver_reach.DefaultBranchUnknown) as first:
         driver.merge_ctx(facts, REPO)
-    with pytest.raises(triage_batch_cmd.DefaultBranchUnknown) as second:
+    with pytest.raises(wave_driver_reach.DefaultBranchUnknown) as second:
         driver.merge_ctx(facts, REPO)
     assert second.value is first.value and clone.fetches == 1
     assert REPO in driver._ctx_held and REPO not in driver._ctx_checked
@@ -2780,18 +2789,19 @@ def test_a_held_repo_spends_no_close_out_hand_back(
 
     from fr.triage.batch_drive import Action
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
 
     def _unknown(facts: Any, repo: str) -> Any:
-        raise triage_batch_cmd.DefaultBranchUnknown(repo, RuntimeError("no remote"))
+        raise wave_driver_reach.DefaultBranchUnknown(repo, RuntimeError("no remote"))
 
     monkeypatch.setattr(driver, "merge_ctx", _unknown)
     member = SimpleNamespace(events=[])
     monkeypatch.setattr(triage_batch_cmd, "_find", lambda batches, bid: member)
-    monkeypatch.setattr(triage_batch_cmd, "closeout_event", lambda batch: None)
+    monkeypatch.setattr(wave_driver_queue, "_find", lambda ports, batches, bid: member)  # R9
+    monkeypatch.setattr(wave_driver_queue, "closeout_event", lambda batch: None)
     judgements = SimpleNamespace(batches=[member], closeouts=[])
     action = Action(kind="closeout-handback", batch="b1", detail="d", items=("b1",), key="x", pr=9)
     line, did = driver._closeout_hand_back(action, world.facts(), judgements, REPO)  # type: ignore[arg-type]
@@ -2821,7 +2831,7 @@ def test_base_rules_names_an_unreadable_default_branch(
     generic forge-read failure (which would end the pass)."""
     from fr.triage.gitseam import GitError
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -2836,7 +2846,7 @@ def test_base_rules_names_an_unreadable_default_branch(
 
     monkeypatch.setattr(driver, "_reader", lambda repo: _NoHead())
     monkeypatch.setattr(driver, "client", lambda facts, repo: _Client())
-    with pytest.raises(triage_batch_cmd.DefaultBranchUnknown, match="default branch unknown"):
+    with pytest.raises(wave_driver_reach.DefaultBranchUnknown, match="default branch unknown"):
         driver._base_rules(world.facts(), REPO)
 
 
@@ -2916,7 +2926,7 @@ def test_batch_merge_method_override_under_a_push_queue_is_held_naming_the_flag(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push"}, "merge_method": "merge"}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2958,7 +2968,7 @@ def test_an_unreadable_merge_methods_read_holds_the_pass_and_is_read_again(
     code, out = _drive(tmp_path, "--once")  # a dry run: no exception
     assert code in (0, 3), out
     assert "merge methods could not be read" in out and "unexpected EOF" in out
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -2984,8 +2994,8 @@ def test_a_moved_config_holds_the_pass_without_promising_a_retry(
     def _moved(*a: Any, **kw: Any) -> str:
         raise TriageError("the triage config moved under the pass")
 
-    monkeypatch.setattr(triage_batch_cmd, "_config_fresh", _moved)
-    driver = triage_batch_cmd._Driver(
+    monkeypatch.setattr(wave_driver_reach, "_config_fresh", _moved)  # the moved merge_ctx reads it
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3018,7 +3028,7 @@ def test_the_resume_pass_still_runs_for_a_landing_refused_repo(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push"}}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3039,7 +3049,7 @@ def test_the_rebase_warning_under_land_merge_prints_once_per_process(
     _pr_open(world, tmp_path)
     world.config = {"queue": {"ci": "push", "land": "merge"}, "merge_method": "rebase"}
     _methods(world, monkeypatch, _ALL_SQUASH)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3058,7 +3068,7 @@ def test_the_rebase_warning_under_land_merge_prints_once_per_process(
         assert word in said[0]
     world.config = {"queue": {"ci": "push", "land": "merge"}, "merge_method": "squash"}
     said.clear()
-    fresh = triage_batch_cmd._Driver(
+    fresh = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=False,
     )  # fmt: skip
@@ -3278,7 +3288,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
 
     _finished(world, tmp_path)
     closer.outcome = "busy"
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3291,7 +3301,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
 
 
 def _close_driver(tmp_path: Path, closer: CloserRunner) -> Any:
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip
@@ -3388,7 +3398,7 @@ def test_the_driver_fills_the_dedupe_fields_and_carries_unfinished_waves(
         return real(snap)
 
     scope_args = ["--repo", REPO, "--dir", str(tmp_path)]
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
         checkouts={}, max_inflight=4, yes=False, scope_args=scope_args,
     )  # fmt: skip
@@ -3409,7 +3419,7 @@ def test_a_dedupe_action_is_reported_under_yes_and_acts_on_nothing(
     from fr.triage.batch_drive import Action
 
     _proposed(world, tmp_path)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
         checkouts={}, max_inflight=4, yes=True,
     )  # fmt: skip
@@ -3992,7 +4002,7 @@ def test_a_group_scope_that_opts_in_is_warned_to_use_repo(
     world.config = EXPORT_CONFIG
     state = _finished_wave(tmp_path, world)
     facts = world.facts()
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         Scope.group([REPO, "derio-net/other"]), state, named=None, checkouts={},
         max_inflight=4, yes=False,
     )  # fmt: skip
@@ -4670,7 +4680,7 @@ def test_a_finishing_loop_runs_one_observation_pass_only_when_a_wave_was_unfinis
         self._unfinished = unfinished if len(calls) == 1 else frozenset()
         return False, Summary(in_flight=0, merged=1, pending=0, closing=0), []
 
-    monkeypatch.setattr(triage_batch_cmd._Driver, "run_pass", _done_pass)
+    monkeypatch.setattr(WaveDriver, "run_pass", _done_pass)
     code, _ = _drive(tmp_path, "--yes", "--checkout", f"{REPO}={checkout.path}")
 
     assert code == 0
@@ -5714,7 +5724,7 @@ def test_settle_of_a_carried_repo_waits_by_the_keys_repo() -> None:
     assert triage_batch_cmd.read_repo(settle, {}, None) is None
     merge = Action("merge", "b1", "x")
     assert triage_batch_cmd.read_repo(merge, {"b1": REPO}, env) == REPO
-    assert "settle" in triage_batch_cmd._LIVE_READ_ACTIONS
+    assert "settle" in wave_driver_execute._LIVE_READ_ACTIONS
 
 
 def test_a_yes_pass_settles_a_closed_hit_no_batch_holds(
@@ -5959,8 +5969,8 @@ def test_an_export_pr_merged_or_closed_by_hand_clears_its_conflict_stop(
 def test_viewed_takes_head_and_mergeable_from_the_same_fresh_read() -> None:
     """p2-r6: a fresh `pr_view`'s `mergeable` describes its own head; pairing it with
     the facts' older head would pin a merge to a head the verdict never saw."""
-    from fr.commands.triage_batch_cmd import _viewed
     from fr.triage.batch_drive import LivePr
+    from fr.triage.wave_driver_reads import _viewed
 
     old = LivePr(number=201, state="OPEN", draft=False, head="sha-old", checks="green")
     view = {"head_oid": "sha-new", "mergeable": "MERGEABLE", "base_ref": "main"}
@@ -6097,7 +6107,7 @@ def test_a_failed_merge_ctx_fetch_is_not_repeated_by_a_later_probe_read(
 
     clone = _FailingClone()
     driver = _clone_driver(tmp_path, monkeypatch, clone)
-    with pytest.raises(triage_batch_cmd.DefaultBranchUnknown):
+    with pytest.raises(wave_driver_reach.DefaultBranchUnknown):
         driver.merge_ctx(world.facts(), REPO)
     with pytest.raises(GitError):
         driver._fetched_reader(REPO)  # the probe's read: the recorded failure, no new fetch
@@ -6113,7 +6123,7 @@ def test_a_failed_probe_fetch_is_not_repeated_by_merge_ctx(
     driver = _clone_driver(tmp_path, monkeypatch, clone)
     with pytest.raises(GitError):
         driver._fetched_reader(REPO)
-    with pytest.raises(triage_batch_cmd.DefaultBranchUnknown):
+    with pytest.raises(wave_driver_reach.DefaultBranchUnknown):
         driver.merge_ctx(world.facts(), REPO)
     assert clone.fetches == 1
 
@@ -6261,7 +6271,7 @@ def test_a_probe_git_error_is_said_once_and_retried_uncached(
         attempts.append(1)
         raise GitError("worktree add failed")
 
-    monkeypatch.setattr(triage_batch_cmd, "trial_conflicts", _trial)
+    monkeypatch.setattr(wave_driver_recovery, "trial_conflicts", _trial)
     naps: list[float] = []
 
     def _nap(seconds: float) -> None:

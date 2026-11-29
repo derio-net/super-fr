@@ -18,7 +18,12 @@ pytestmark = pytest.mark.own_artifacts
 COMMANDS = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr" / "commands"
 # The driver and its pass live in the command module; the loop, its waits and its failure
 # boundary in `triage_drive_loop`. The guard reads both, as one.
-SOURCES = (COMMANDS / "triage_batch_cmd.py", COMMANDS / "triage_drive_loop.py")
+TRIAGE = COMMANDS.parent / "triage"
+SOURCES = (
+    COMMANDS / "triage_batch_cmd.py",
+    COMMANDS / "triage_drive_loop.py",
+    *sorted(TRIAGE.glob("wave_driver*.py")),
+)
 GUARDED_FUNCTIONS = frozenset(
     {
         "one_pass",
@@ -39,7 +44,18 @@ GUARDED_FUNCTIONS = frozenset(
         "_say",
     }
 )
-GUARDED_CLASSES = frozenset({"_Driver"})
+GUARDED_CLASSES = frozenset(
+    {
+        "WaveDriver",
+        "ExportMixin",
+        "ReachMixin",
+        "SnapshotMixin",
+        "ReadsMixin",
+        "ExecuteMixin",
+        "RecoveryMixin",
+        "QueueMixin",
+    }
+)
 
 
 def _is_exit(node: ast.expr | None) -> bool:
@@ -49,6 +65,22 @@ def _is_exit(node: ast.expr | None) -> bool:
         and target.attr == "Exit"
         and isinstance(target.value, ast.Name)
         and target.value.id == "typer"
+    )
+
+
+def _is_ports_fail(func: ast.expr) -> bool:
+    """`ports.fail` or `self.ports.fail`: the driver's refusal through its ports (spec
+    2026-11-28-arch-triage-ports R12)."""
+    if not (isinstance(func, ast.Attribute) and func.attr == "fail"):
+        return False
+    owner = func.value
+    if isinstance(owner, ast.Name):
+        return owner.id == "ports"
+    return (
+        isinstance(owner, ast.Attribute)
+        and owner.attr == "ports"
+        and isinstance(owner.value, ast.Name)
+        and owner.value.id == "self"
     )
 
 
@@ -68,6 +100,8 @@ def _offences(tree: ast.Module) -> list[str]:
                 and node.func.id == "_fail"
             ):
                 out.append(f"{name}:{node.lineno}: _fail(...)")
+            elif isinstance(node, ast.Call) and _is_ports_fail(node.func):
+                out.append(f"{name}:{node.lineno}: {ast.unparse(node.func)}(...)")
             elif isinstance(node, ast.Raise) and _is_exit(node.exc):
                 out.append(f"{name}:{node.lineno}: raise typer.Exit")
     return out
@@ -84,7 +118,7 @@ def test_no_direct_exit_inside_the_driver_the_loop_or_its_waits() -> None:
 
 def test_the_tripwire_sees_both_shapes() -> None:
     sample = ast.parse(
-        "class _Driver:\n"
+        "class WaveDriver:\n"
         "    def a(self):\n"
         "        _fail('x')\n"
         "def wait_out():\n"
@@ -92,7 +126,25 @@ def test_the_tripwire_sees_both_shapes() -> None:
         "def elsewhere():\n"
         "    _fail('fine here')\n"
     )
-    assert _offences(sample) == ["_Driver:3: _fail(...)", "wait_out:5: raise typer.Exit"]
+    assert _offences(sample) == ["WaveDriver:3: _fail(...)", "wait_out:5: raise typer.Exit"]
+
+
+def test_the_tripwire_sees_a_refusal_through_the_ports() -> None:
+    sample = ast.parse(
+        "class WaveDriver:\n"
+        "    def a(self):\n"
+        "        self.ports.fail('x')\n"
+        "    def b(self, ports):\n"
+        "        ports.fail('y')\n"
+        "        self.other.fail('not a port')\n"
+        "        self.ports.failed('not fail')\n"
+        "def elsewhere(ports):\n"
+        "    ports.fail('fine here')\n"
+    )
+    assert _offences(sample) == [
+        "WaveDriver:3: self.ports.fail(...)",
+        "WaveDriver:5: ports.fail(...)",
+    ]
 
 
 def test_every_guarded_name_is_still_defined() -> None:

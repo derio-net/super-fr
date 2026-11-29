@@ -15,7 +15,7 @@ covers:
   - scripts/site/**
   - .fr/docs.yaml
   - .github/workflows/pages.yml
-reviewed: 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
+reviewed: 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
 ---
 
 # Docs currency: keep pages true to the code
@@ -107,8 +107,10 @@ Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writ
 | `uncovered` | a `must_cover` file that no page covers |
 
 The diff is from the merge base to HEAD. With no `--base`, the base is the remote's default
-branch. fr reads it locally, without a network call. It reads `origin/HEAD`, or else the first
-of `origin/main`, `master`, `trunk` or `develop` that exists. Sometimes there is no diff to
+branch. fr reads it locally, without a network call. It reads `origin/HEAD`. In CI, if there
+is none, it reads the default branch that the CI names for this checkout, when that branch
+exists as `origin/<name>`. Else it reads the first of `origin/main`, `master`, `trunk` or
+`develop` that exists. Sometimes there is no diff to
 judge: with no `--base` on the default branch itself, or when HEAD is the merge base. Then
 only the structural checks (`bad-page`, `dead-glob`, `uncovered`) run.
 

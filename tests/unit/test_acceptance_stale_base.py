@@ -347,7 +347,30 @@ def test_a_remote_with_no_default_ref_in_ci_is_a_refusal_never_a_pass(
     found = branch_refusals(root)
 
     assert any("no default ref" in e and "fetch-depth: 0" in e for e in found.errors), found
+    assert any("CI_DEFAULT_BRANCH" in e for e in found.errors), found
     assert any("no default ref" in e for e in branch_refusals(root, fetch=False).errors)
+
+
+def test_the_refusal_names_the_fetch_of_a_ci_named_branch_that_is_not_fetched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r3: the CI names a branch the checkout never fetched, so the refusal
+    gives the exact fetch instead of only the generic one."""
+    import subprocess
+
+    from fr.acceptance.amend import branch_refusals
+
+    root = _no_default_ref(tmp_path)
+    remote = subprocess.run(
+        ["git", "remote"], cwd=root, check=True, capture_output=True, text=True
+    ).stdout.split()[0]
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("CI_DEFAULT_BRANCH", "dev")
+    monkeypatch.setenv("CI_PROJECT_DIR", str(root))
+
+    found = branch_refusals(root, fetch=False)
+
+    assert any(f"`git fetch {remote} dev`" in e for e in found.errors), found
 
 
 def test_a_remote_with_no_default_ref_outside_ci_is_a_warning(

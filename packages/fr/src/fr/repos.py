@@ -5,7 +5,8 @@
 stealth) — it never clones. This module
 holds the pieces with no CLI/typer coupling so they're unit-testable:
 
-- `RepoEntry` / `load_manifest` — the `~/.config/fr/repos.yaml` model.
+- `RepoEntry` / `load_manifest` / `default_manifest` — the `~/.config/fr/repos.yaml` model
+  (its home is read from `$HOME` when asked, not at import).
 - `checkout_root` — resolve `owner/repo` to a local path, matching the
   `$FR_REPOS_DIR` / `~/repos/<name>` convention used by
   `fr_dispatch._repo_checkout_root` (kept here, in the base package, so the
@@ -23,7 +24,10 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_MANIFEST = Path.home() / ".config" / "fr" / "repos.yaml"
+
+def default_manifest() -> Path:
+    """The repos manifest's home, read from `$HOME` when asked, never at import (#1701)."""
+    return Path.home() / ".config" / "fr" / "repos.yaml"
 
 
 class ManifestError(Exception):

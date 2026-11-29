@@ -11,6 +11,7 @@ from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.unit.acceptance_helpers import make_repo, row, write_fragments
+from tests.unit.config_paths import profiles_file
 
 runner = CliRunner()
 
@@ -290,9 +291,7 @@ def test_backfill_clean_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 def _repo_with_backend(tmp_path: Path, backend: str) -> Path:
     root = _repo(tmp_path)
     (root / ".devcontainer").mkdir()
-    (root / ".devcontainer" / "fr-profiles.yaml").write_text(
-        f"backend: {backend}\nprofiles:\n  dev:\n    purpose: x\n"
-    )
+    profiles_file(root).write_text(f"backend: {backend}\nprofiles:\n  dev:\n    purpose: x\n")
     return root
 
 
@@ -360,3 +359,18 @@ def test_init_gitlab_backend_writes_gitlab_ci_at_root(
     # No `changes:` path filters on any rule (mirrors #371's simplification).
     rules = doc["acceptance-report"]["rules"]
     assert rules and all("changes" not in rule for rule in rules)
+
+
+def test_the_gitea_matrix_job_has_no_report_build_or_upload_step() -> None:
+    from fr.acceptance.pin import FrPin
+    from fr.acceptance.scaffold import render_workflow
+
+    pin = FrPin("0123456789abcdef0123456789abcdef01234567", "v8.1.5")
+    gitea = yaml.safe_load(render_workflow("gitea-actions", debt=False, fr_pin=pin))
+    steps = gitea["jobs"]["matrix"]["steps"]
+    assert not [s for s in steps if "upload-artifact" in s.get("uses", "")]
+    assert not [s for s in steps if "fr acceptance report" in s.get("run", "")]
+    assert [s for s in steps if "fr acceptance summary" in s.get("run", "")]
+    github = yaml.safe_load(render_workflow("github-actions", debt=False, fr_pin=pin))
+    gh_steps = github["jobs"]["matrix"]["steps"]
+    assert [s for s in gh_steps if "upload-artifact" in s.get("uses", "")]

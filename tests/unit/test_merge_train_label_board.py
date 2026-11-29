@@ -346,7 +346,7 @@ def test_the_conflict_brief_says_never_to_add_the_label() -> None:
 
 
 def test_the_adopt_message_says_never_to_add_the_label() -> None:
-    from fr.commands.triage_batch_cmd import adopt_message
+    from fr.triage.batch_adopt import adopt_message
 
     b, _, _ = _brief_inputs()
     assert NO_APPROVAL_LINE in adopt_message(b, "item", "old", "new", None, None)

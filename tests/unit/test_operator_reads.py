@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.commands.triage_batch_cmd import command_ports
 from fr.commands.triage_cmd import _scope
 from fr.triage.model import (
     ApprovalEvent,
@@ -90,6 +91,7 @@ class Clone:
 class Driver:
     def __init__(self, target: Path, forge: Forge, *, yes: bool = True) -> None:
         self.target, self.forge, self.yes = target, forge, yes
+        self.ports = command_ports()  # the clock, printer and writers (R6)
         self.scope = _scope(REPO, None)
         self.scope_args = ("--repo", REPO)
         self.patch_ids: dict[tuple[int, str], str | None] = {}
