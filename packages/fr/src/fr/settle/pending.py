@@ -60,7 +60,9 @@ def _read(path: Path) -> dict[str, dict[str, str]]:
             good[branch] = {"head": entry["head"], "since": entry["since"]}
     dropped = sorted(str(b) for b in data if b not in good)
     if dropped:
-        _discarded(path, f"malformed entr{'y' if len(dropped) == 1 else 'ies'} {', '.join(dropped)}")
+        _discarded(
+            path, f"malformed entr{'y' if len(dropped) == 1 else 'ies'} {', '.join(dropped)}"
+        )
     return good
 
 

@@ -15,12 +15,9 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-
 from fr.run.observed import _answer_pairs
 from fr.run.opencode_store import ToolItem
-from fr.run.telemetry import answered_rounds_in
-
-from fr.run.telemetry import Round
+from fr.run.telemetry import Round, answered_rounds_in
 
 from tests.unit.transcript_sessions import QUESTION, records, write_jsonl
 
@@ -149,7 +146,7 @@ def test_opencode_unreadable_options_leave_answer_reopened_scope_claimed(tmp_pat
     with closing(sqlite3.connect(db)) as con:
         con.execute(
             "UPDATE session_message SET data = replace(data, "
-            "', \"options\": [{\"label\": \"A\", \"description\": \"first\"}]', '')"
+            '\', "options": [{"label": "A", "description": "first"}]\', \'\')'
         )
         con.commit()
     view = observed.observed_session(_env("ses_v2demo", db))

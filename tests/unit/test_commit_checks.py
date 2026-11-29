@@ -348,7 +348,9 @@ def test_check_record_carries_a_live_workflow_runs_status(live: str) -> None:
     run's status and no run conclusion yet, so `verify_ci` waits on it."""
     from fr.real_ghrestclient import _commit_check_records
 
-    runs = [{"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}]
+    runs = [
+        {"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}
+    ]
     actions = [{"name": "CI", "check_suite_id": 7, "status": live, "conclusion": None}]
 
     (record,) = _commit_check_records(runs, [], actions, "abc")
