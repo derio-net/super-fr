@@ -483,9 +483,7 @@ def test_the_guard_job_holds_no_secret_and_no_environment() -> None:
     _guard_is_secretless_and_environmentless(_jobs())
 
 
-def test_the_guard_checkout_persists_no_credential_and_runs_the_script_with_the_workflow_token() -> (
-    None
-):
+def test_the_guard_checkout_persists_no_credential_and_runs_the_script() -> None:
     assert _checkout("guard")["with"]["persist-credentials"] is False
     (run,) = [s for s in _job_steps("guard") if "scripts/release_guard.py" in str(s.get("run", ""))]
     assert run["env"]["GH_TOKEN"] == "${{ github.token }}"
