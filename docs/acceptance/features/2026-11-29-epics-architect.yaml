@@ -87,8 +87,9 @@ rows:
     - spec:2026-11-29-epics-architect#R19
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
+    scenario: tests/scenarios/epics.sh
   - id: epic-wayfinding-skill
     capability: Epics
     acceptance: On every supported harness the operator can chart an epic with fr-wayfinding
