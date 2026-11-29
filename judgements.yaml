@@ -16638,6 +16638,18 @@ batches:
   rationale: 'Tier 3: three ways a close-out is refused or half-done (version bump read as missing work,
     base-clone steps disagree, debug cursor never archived).'
   wave: 28
+- id: ci-evidence-truth
+  title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
+    on a behind branch, review blocks off-phase'
+  ids:
+  - super-fr#1752
+  - super-fr#1773
+  - super-fr#1692
+  - super-fr#1637
+  - super-fr#1599
+  rationale: 'Tier 3 run-evidence defects: false failures that block deliver and push checks, plus the
+    review-block and exit-75 gaps already judged.'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
