@@ -62,3 +62,16 @@ def test_parse_envs_refuses_a_repeat_and_a_malformed_name() -> None:
     for bad in ("staging, staging", "Staging", "staging,, prod", ""):
         with pytest.raises(ValueError):
             parse_envs(bad)
+
+
+def test_an_env_ending_in_passed_is_refused() -> None:
+    """`gate:tester@x-passed` would read as tester@x's passed label (R1)."""
+    import pytest
+    from fr.gates import GateInstance, is_env, parse_envs
+
+    assert not is_env("x-passed")
+    assert is_env("passed") and is_env("x-passedx")
+    with pytest.raises(ValueError, match="-passed"):
+        parse_envs("staging, x-passed")
+    with pytest.raises(ValueError, match="-passed"):
+        GateInstance.parse("tester@x-passed")

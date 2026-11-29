@@ -35,7 +35,13 @@ PRE_MERGE_HOLD_GATES: frozenset[str] = frozenset({"devops"})
 
 ENV_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
 """An environment name: at most 31 characters, so `gate:devops@<env>-passed` fits
-GitHub's 50-character label limit (R1)."""
+GitHub's 50-character label limit (R1). A name ending in `-passed` is refused too
+(`is_env`): `gate:tester@x-passed` would read as `tester@x`'s passed label."""
+
+
+def is_env(name: str) -> bool:
+    """Whether `name` is an environment name (R1): `ENV_RE`, and not ending in `-passed`."""
+    return ENV_RE.fullmatch(name) is not None and not name.endswith("-passed")
 
 
 @dataclass(frozen=True)
@@ -49,10 +55,11 @@ class GateInstance:
     def parse(cls, text: str) -> GateInstance:
         """`tester` or `devops@prod`; ValueError naming `text` for anything else."""
         gate, sep, env = text.partition("@")
-        if gate not in POST_MERGE_GATES or (sep and ENV_RE.fullmatch(env) is None):
+        if gate not in POST_MERGE_GATES or (sep and not is_env(env)):
             raise ValueError(
                 f"{text!r} is not a gate instance: expected `<gate>` or `<gate>@<env>` with a "
-                f"gate of {sorted(POST_MERGE_GATES)} and an env matching `{ENV_RE.pattern}`"
+                f"gate of {sorted(POST_MERGE_GATES)} and an env matching `{ENV_RE.pattern}`, "
+                "not ending in `-passed`"
             )
         return cls(cast(PostMergeGate, gate), env if sep else None)
 
@@ -70,9 +77,10 @@ def parse_envs(value: str) -> tuple[str, ...]:
     names = [part.strip() for part in value.split(",")]
     seen: list[str] = []
     for name in names:
-        if ENV_RE.fullmatch(name) is None:
+        if not is_env(name):
             raise ValueError(
-                f"{name!r} is not an environment name (`{ENV_RE.pattern}`, at most 31 characters)"
+                f"{name!r} is not an environment name (`{ENV_RE.pattern}`, at most 31 "
+                "characters, not ending in `-passed`)"
             )
         if name in seen:
             raise ValueError(f"environment {name!r} is named more than once")

@@ -59,3 +59,18 @@ def test_an_undeclared_env_is_refused() -> None:
 def test_an_env_on_a_pre_merge_gate_is_refused() -> None:
     with pytest.raises(SectionError, match=r"line 6: .*owner@prod"):
         parse_section(_spec("environments: prod", "gate: owner@prod"))
+
+
+def test_verification_set_writes_a_declared_instance_and_refuses_an_undeclared_one() -> None:
+    """`fr verification set --gate tester@staging` (R2)."""
+    import pytest
+    from fr.verification.spec_section import SectionError, parse_section, rewrite_section
+
+    text = "# S\n\n## Verification\n\nstrategy: candidate\nenvironments: staging\n"
+    out = rewrite_section(text, gate="tester@staging")
+    section = parse_section(out)
+    assert section is not None and section.gate == "tester@staging"
+    with pytest.raises(SectionError, match="prod"):
+        rewrite_section(text, gate="tester@prod")
+    with pytest.raises(SectionError):
+        rewrite_section(text, gate="developer@staging")

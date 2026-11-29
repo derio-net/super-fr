@@ -357,6 +357,22 @@ def _set_line(text: str, kind: str, row: str | None, content: str) -> str:
     return "".join(lines)
 
 
+def _checked_instance(text: str, gate: str) -> None:
+    """`fr verification set --gate <gate>@<env>`: a post-merge gate instance whose
+    environment the section already declares (R2), else `SectionError`."""
+    try:
+        instance = GateInstance.parse(gate)
+    except ValueError as e:
+        raise SectionError(str(e)) from e
+    lines = _section_lines(text)
+    envs = _envs(lines) if lines is not None else ()
+    if instance.env not in envs:
+        raise SectionError(
+            f"gate {gate!r} names environment {instance.env!r}, which the section does not "
+            f"declare (environments: {', '.join(envs) or 'none'})"
+        )
+
+
 def rewrite_section(
     text: str,
     *,
@@ -374,7 +390,9 @@ def rewrite_section(
     section, a name outside the grammar, or a reason that is not one line."""
     if strategy is not None and re.fullmatch(_NAME, strategy) is None:
         raise SectionError(f"strategy {strategy!r} is not a strategy name (lowercase, dashes)")
-    if gate is not None and gate not in GATE_NAMES:
+    if gate is not None and "@" in gate:
+        _checked_instance(text, gate)
+    elif gate is not None and gate not in GATE_NAMES:
         raise SectionError(f"gate {gate!r} is not one of {sorted(GATE_NAMES)}")
     if row is not None and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", row) is None:
         raise SectionError(f"{row!r} is not a row id")
