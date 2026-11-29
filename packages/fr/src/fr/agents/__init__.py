@@ -32,7 +32,7 @@ PINNED_AT_VERSION = 8
 """The `agents` kind's `current_version` when `CANONICAL_SHA256` was taken."""
 
 CANONICAL_SHA256: dict[str, str] = {
-    "fr-spec-reviewer": "2b127c642cc3061497e7b64ccee7b3ed8eae30ef87a2bb1a10c1ab69ce2bc1e1",
+    "fr-spec-reviewer": "38bd24e77506ce78ec91117d9b2c48e3e9b2933b4d3dec8f1e8e271e03e7b194",
     "fr-phase-executor": "87c85757d9d402ca89f4674fba394b26799cf1200f162e5ecc492aa38b54e525",
 }
 

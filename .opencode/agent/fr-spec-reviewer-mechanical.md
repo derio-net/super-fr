@@ -152,7 +152,10 @@ instruction text in a finding.
 **The findings block, last.** After the YAML (and any suggested lenses), your
 return must END with a fenced `review-findings` block: one line per finding,
 `s<k> | in|out | <one-line summary>`, with the same ids and tags as the YAML, or
-the single line `none` when you raised nothing. fr reads this block from your
+the single line `none` when you raised nothing. Number on from the spec journal: k
+continues after the highest `s<k>` already there (k from 1 when it has none), because
+an earlier review's ids are taken and fr matches only findings journaled since this
+review opened. fr reads this block from your
 return when the step resolves, and refuses the resolve while any id in it is
 missing from the spec journal, or journaled there with another tag:
 

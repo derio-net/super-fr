@@ -284,7 +284,8 @@ def check_returned_findings(
                 letters = (
                     " — give each reviewer its own letter (p<N>a-r<k>, p<N>b-r<k>)"
                     if phase is not None
-                    else " — one reviewer per id"
+                    else " — one reviewer per id: a later reviewer numbers on after the "
+                    "highest id already in the journal"
                 )
                 problems.append(
                     f"{fid} is returned by both {returned[fid][1]} and {d.agent_id}{letters}"

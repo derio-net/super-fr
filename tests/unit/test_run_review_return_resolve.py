@@ -657,6 +657,38 @@ def test_a_spec_reviewer_whose_findings_are_journaled_after_it_opened_resolves(
     assert "unobserved" not in _spec_review_evidence(repo)
 
 
+def test_a_spec_review_rerun_numbering_on_from_the_journal_resolves(tmp_path: Path) -> None:
+    """Review p2-r1: attempt 1 took `s1` and `s2`; the re-run reviewer numbers on (`s3`),
+    which the orchestrator can journal, and the resolve passes."""
+    from tests.unit.test_run_evidence_separate_context import _spec_journal
+
+    block = "Spec reviewed.\n\n```review-findings\ns3 | in | a gap\n```"
+    root, repo, shipped, opened = _spec_review_case(tmp_path, block)
+    at = parse_timestamp(opened)
+    assert at is not None
+    before = (at - _dt.timedelta(minutes=5)).replace(microsecond=0).isoformat()
+    _spec_journal(
+        repo,
+        _S_REVIEW,
+        *_flat_finding("s1", "in", created=before),
+        *_flat_finding("s2", "out", created=before),
+        *_flat_finding("s3", "in"),
+    )
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 0, result.output
+
+
+def test_the_flat_rule_tells_the_reviewer_to_number_on_from_the_journal() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import review_findings_rule_for
+
+    for scope, ids in (("spec", "s<k>"), ("debug", "d-r<k>")):
+        rule = review_findings_rule_for(EvidenceTarget(scope, None))
+        assert f"highest {ids} already in the {scope} journal" in rule
+
+
 def test_a_spec_reviewer_whose_return_is_unreadable_is_warned_unobserved(
     tmp_path: Path,
 ) -> None:

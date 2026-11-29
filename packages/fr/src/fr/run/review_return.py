@@ -144,8 +144,10 @@ def review_findings_rule_for(target: EvidenceTarget) -> str:
     ids = "d-r<k>" if target.scope == "debug" else "s<k>"
     return (
         f"End your return with a fenced {FENCE} block, one line per finding, "
-        f"`<id> | in|out | <one-line summary>`, ids {ids} (k from 1) — or the single "
-        "line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
+        f"`<id> | in|out | <one-line summary>`, ids {ids} with k continuing after the "
+        f"highest {ids} already in the {target.scope} journal (k from 1 when it has none; "
+        "a second reviewer of the same attempt continues after the first's) — or the "
+        "single line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
         "worse than it needs to be; `out` = true, but not caused by this change. fr "
         "refuses the review's resolve while any returned id is missing from the "
         f"{target.scope} journal as a finding with no phase created since this step "
