@@ -1,0 +1,12 @@
+schema_version: 12
+run: 2026-11-29-feat-epics-architect
+step: plan
+outcome: done
+journal:
+  - kind: decision
+    id: plan-scope-one-of-four
+    title: "This run delivers plan 1 of the spec's four (R1-R11, R19, R26); plans 2 to 4 are later runs"
+    body: "The spec's Design H names four plans, each one PR. This run's PR carries the spec and plan 1: the epic kind, the epic journal scope with journal 5, the logical references, the spec link and the offline verbs. The rows of plans 2 to 4 stay not-implemented, tracked by derio-net/super-fr#1658."
+emitted:
+  plan: docs/superpowers/plans/2026-11-30-epics-kind-and-verbs
+evidence: {}
