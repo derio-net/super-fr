@@ -210,3 +210,8 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-release-app-hardening-2-p3 created=2026-11-29T19:15:26+00:00 -->
 ### phase-split-2026-11-29-release-app-hardening-2-p3 · decision · ask: the release workflow guard, header tests and setup confirm (R7-R11, #1611 #1610 #1612)
+
+<!-- fr:journal kind=finding scope=spec id=s-r12-resolved-2 created=2026-11-29T21:20:41+00:00 state=open resolves=s-r12 tracked_by=https://github.com/derio-net/super-fr/issues/1813 -->
+### s-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1813] · resolves s-r12: mirror_env passes the driver's UV_CACHE_DIR, which PR code can poison
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1813.
