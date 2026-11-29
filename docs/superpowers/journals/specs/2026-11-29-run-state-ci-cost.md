@@ -76,3 +76,218 @@ The operator chose the recommended option, the same shape as ci-economy.
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-29T16:14:30+00:00 lens=errors step=brainstorm -->
 ### lens-errors-1 · lens · every forge read in classify and request_ci must fail toward running CI, never toward a pass
+
+<!-- fr:journal kind=finding scope=spec id=s-r1 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r1 · finding [open] (reviewer: in scope) · R4: cancelling a run does not stop an always() job, so a deferred ci-ok would fail, not cancel
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r2 · finding [open] (reviewer: in scope) · R4's 5-minute wait cannot finish inside ci-ok's own 5-minute timeout
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r3 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r3 · finding [open] (reviewer: in scope) · R12: pytest -m own_artifacts inherits addopts' coverage floor and fails
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r4 · finding [open] (reviewer: in scope) · R8: verify_ci exits 75 even when R7 did nothing, so the wait loop waits on no run
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r5 · finding [open] (reviewer: in scope) · fr pr settle advises a plain re-run of a deferred head, which defers again
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r6 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r6 · finding [open] (reviewer: in scope) · token permissions disagree across R3, R11, §C and the shape
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r7 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r7 · finding [open] (reviewer: in scope) · quiet: ci.yml cannot read a request_label on fr-config; guard status undecided
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r8 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r8 · finding [open] (reviewer: in scope) · bookkeeping trust search filters by branch, not PR, and names no attempt
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r9 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r9 · finding [open] (reviewer: in scope) · bookkeeping lane skips jobs without saying why each is safe; code_tree's stated limit becomes false
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r10 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r10 · finding [open] (reviewer: in scope) · Design shape leaves out files the Design changes
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r11 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r11 · finding [open] (reviewer: in scope) · Test Plan omits R9, fr pr create, R15 and R16
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r12 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r12 · finding [open] (reviewer: in scope) · R11's carrier is left open; the deferred record's timing is unset
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r13 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r13 · finding [open] (reviewer: in scope) · request_ci failure behaviour at fr push and fr pr create is unstated
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r14 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r14 · finding [open] (reviewer: in scope) · drafts fr opens outside a run would stay deferred forever
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r15 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r15 · finding [open] (reviewer: in scope) · Background claims require ci-ok is active; it is conditional
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r16 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r16 · finding [open] (reviewer: in scope) · ci-ok gains actions: write in every lane while running PR code
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r17 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r17 · finding [open] (reviewer: in scope) · R1 tripwire: tags-only push filters; the stealth repo it cannot read
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r18 created=2026-11-29T16:25:59+00:00 state=open review_scope=in -->
+### s-r18 · finding [open] (reviewer: in scope) · Background lists three rejected alternatives; the decision names four
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=finding scope=spec id=s-r19 created=2026-11-29T16:25:59+00:00 state=open review_scope=out -->
+### s-r19 · finding [open] (reviewer: out of scope) · config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
+
+Raised by the independent spec review.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-29T16:25:59+00:00 -->
+### spec-review · review · independent spec review (fr-spec-reviewer): 19 findings, 18 in scope
+
+Findings: s-r1, s-r2, s-r3, s-r4, s-r5, s-r6, s-r7, s-r8, s-r9, s-r10, s-r11, s-r12, s-r13, s-r14, s-r15, s-r16, s-r17, s-r18, s-r19. The decisions approach, state-ref-namespace and verification are honoured.
+
+<!-- fr:journal kind=finding scope=spec id=s-r1-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r1 -->
+### s-r1-resolved · finding [fixed] · resolves s-r1: R4: cancelling a run does not stop an always() job, so a deferred ci-ok would fail, not cancel
+
+Fixed: a separate defer job calls force-cancel (skips always()); ci-ok needs defer and is still queued (R4, Background, §A); the live row records the observed conclusion.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r2 -->
+### s-r2-resolved · finding [fixed] · resolves s-r2: R4's 5-minute wait cannot finish inside ci-ok's own 5-minute timeout
+
+Fixed: defer waits at most 3 minutes inside its 5-minute timeout, then exits 1 (R4).
+
+<!-- fr:journal kind=finding scope=spec id=s-r3-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r3 -->
+### s-r3-resolved · finding [fixed] · resolves s-r3: R12: pytest -m own_artifacts inherits addopts' coverage floor and fails
+
+Fixed: R13 names `uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto`.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r4 -->
+### s-r4-resolved · finding [fixed] · resolves s-r4: R8: verify_ci exits 75 even when R7 did nothing, so the wait loop waits on no run
+
+Fixed: R9 returns 75 only when R7 added the label or started a re-run; R7 re-runs any unreplaced cancelled gate run whatever its lane, so it needs no lane record.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r5 -->
+### s-r5-resolved · finding [fixed] · resolves s-r5: fr pr settle advises a plain re-run of a deferred head, which defers again
+
+Fixed: settle is a request site (R9), and refusals name the label and fr pr request-ci.
+
+<!-- fr:journal kind=finding scope=spec id=s-r6-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r6 -->
+### s-r6-resolved · finding [fixed] · resolves s-r6: token permissions disagree across R3, R11, §C and the shape
+
+Fixed: R17 states classify's read scopes and GH_TOKEN on PR runs and records the reversal; only defer writes.
+
+<!-- fr:journal kind=finding scope=spec id=s-r7-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r7 -->
+### s-r7-resolved · finding [fixed] · resolves s-r7: quiet: ci.yml cannot read a request_label on fr-config; guard status undecided
+
+Fixed: R6 makes deferral repo-placement only; fr ignores the key off repo; not a guarded key, because it is never read from a tip.
+
+<!-- fr:journal kind=finding scope=spec id=s-r8-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r8 -->
+### s-r8-resolved · finding [fixed] · resolves s-r8: bookkeeping trust search filters by branch, not PR, and names no attempt
+
+Fixed: R11 requires path, pull_requests[].number, head_repository and the latest attempt's ci-ok.
+
+<!-- fr:journal kind=finding scope=spec id=s-r9-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r9 -->
+### s-r9-resolved · finding [fixed] · resolves s-r9: bookkeeping lane skips jobs without saying why each is safe; code_tree's stated limit becomes false
+
+Fixed: R13 keeps docs-check and site-build and gives the reason for the rest; R15 rewords the code_tree docstring.
+
+<!-- fr:journal kind=finding scope=spec id=s-r10-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r10 -->
+### s-r10-resolved · finding [fixed] · resolves s-r10: Design shape leaves out files the Design changes
+
+Fixed: the shape names the real clients, settle, debt_cmd, the skills and their mirrors, merge-protection.md and the generated CLI tree.
+
+<!-- fr:journal kind=finding scope=spec id=s-r11-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r11 -->
+### s-r11-resolved · finding [fixed] · resolves s-r11: Test Plan omits R9, fr pr create, R15 and R16
+
+Fixed: the Test Plan covers request-ci, fr pr create, fr debt, settle, the push/main/merge_group lanes and R18's checks.
+
+<!-- fr:journal kind=finding scope=spec id=s-r12-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r12 -->
+### s-r12-resolved · finding [fixed] · resolves s-r12: R11's carrier is left open; the deferred record's timing is unset
+
+Fixed: R12 fixes the carrier (a notice annotation on ci-ok, written before the verdict); a deferred run needs no record.
+
+<!-- fr:journal kind=finding scope=spec id=s-r13-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r13 -->
+### s-r13-resolved · finding [fixed] · resolves s-r13: request_ci failure behaviour at fr push and fr pr create is unstated
+
+Fixed: R8 says it warns and goes on, placed after the refusals and the git.push approval; the witness retries.
+
+<!-- fr:journal kind=finding scope=spec id=s-r14-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r14 -->
+### s-r14-resolved · finding [fixed] · resolves s-r14: drafts fr opens outside a run would stay deferred forever
+
+Fixed: R8 labels PRs fr opens for no run (fr pr create, fr debt's sweep); R10 says a person's own drafts stay deferred on purpose until ready or request-ci.
+
+<!-- fr:journal kind=finding scope=spec id=s-r15-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r15 -->
+### s-r15-resolved · finding [fixed] · resolves s-r15: Background claims require ci-ok is active; it is conditional
+
+Fixed: Background states that it is conditional, that drafts cannot merge, and that ready_for_review starts a real run; turning on require ci-ok is out of scope.
+
+<!-- fr:journal kind=finding scope=spec id=s-r16-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r16 -->
+### s-r16-resolved · finding [fixed] · resolves s-r16: ci-ok gains actions: write in every lane while running PR code
+
+Fixed: only defer writes; it runs only in deferred and checks out nothing (R4, R17).
+
+<!-- fr:journal kind=finding scope=spec id=s-r17-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r17 -->
+### s-r17-resolved · finding [fixed] · resolves s-r17: R1 tripwire: tags-only push filters; the stealth repo it cannot read
+
+Fixed: R1 decides by GitHub's rule (tags-only does not match; paths ignored) and limits itself to this repo's workflows.
+
+<!-- fr:journal kind=finding scope=spec id=s-r18-resolved created=2026-11-29T16:25:59+00:00 state=fixed resolves=s-r18 -->
+### s-r18-resolved · finding [fixed] · resolves s-r18: Background lists three rejected alternatives; the decision names four
+
+Fixed: all four are listed.
+
+<!-- fr:journal kind=finding scope=spec id=s-r19-resolved created=2026-11-29T16:25:59+00:00 state=open resolves=s-r19 out_of_scope=true -->
+### s-r19-resolved · finding [out-of-scope] · resolves s-r19: config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
+
+Out of scope: none is a run-state push; named in Out of scope.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-29T16:26:00+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  ci-bookkeeping-lane: tester
+  ci-deferred-drafts: tester
+  ci-request-on-demand: none
+  state-pushes-untriggered: none
+row_kinds:
+  ci-bookkeeping-lane: live
+  ci-deferred-drafts: live
+  ci-request-on-demand: none
+  state-pushes-untriggered: none
+run_gate: tester
+run_kind: none
+```
