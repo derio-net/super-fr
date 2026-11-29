@@ -108,3 +108,50 @@ def test_a_diff_that_changes_after_the_release_voids_it_and_removes_the_label(
     assert "fr-queue:release" not in qw.prs[101]["labels"], "the stale release is removed"
     voids = [e for e in _events(tmp_path, QueueReleaseEvent) if e.voided]
     assert len(voids) == 1 and voids[0].head != release.head
+
+
+def _planted(qw: QueueWorld, number: int, body: str, cid: int) -> None:
+    """A marker a read-permission collaborator (`tri`) posted (lens l-errors-r1)."""
+    qw.trust_perms = {"tri": "read"}
+    qw.comments[number] = [*qw.comments.get(number, []),
+                           {"association": "COLLABORATOR", "author": "tri", "id": cid,
+                            "body": body}]  # fmt: skip
+
+
+def test_a_release_marker_by_a_read_collaborator_is_said_once_and_releases_nothing(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path]
+) -> None:
+    """Lens l-errors-r1 on the driver's release settle: the marker is dropped for its author,
+    and the pass says so, naming the login, its permission and the remedy, once."""
+    from fr.triage.approval import release_marker
+
+    origin, qw, _ = queue
+    qw.prs[101]["labels"] = ["approved-fr", "gate:devops", "fr-queue:release"]
+    _planted(qw, 101, release_marker(origin.sha("refs/heads/feat/batch-b1"), "ab"), 7)
+    (out,) = _passes(tmp_path, 1)
+    assert _events(tmp_path, QueueReleaseEvent) == []
+    line = "a fr-queue:release marker comment by tri is not counted: tri holds read permission"
+    assert out.count(line) == 1, out
+    assert "run `fr ops gate` for its run so the stage writes its own" in out
+
+
+def test_a_postmerge_marker_by_a_read_collaborator_is_said_once_and_lifts_nothing(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path]
+) -> None:
+    """Lens l-errors-r1 on the driver's lift settle."""
+    from fr.triage.approval import postmerge_marker
+
+    origin, qw, _ = queue
+    _closed_out_by_hand(tmp_path)
+    qw.prs[101]["labels"] = ["approved-fr", "gate:devops", "fr-queue:release"]
+    _mark(origin, qw, 101, "feat/batch-b1")
+    _passes(tmp_path, 4)
+    assert ["b1"] in _landed(tmp_path)
+    qw.prs[101]["labels"] = [*qw.prs[101]["labels"], "fr-queue:postmerge-done"]
+    _planted(qw, 101, postmerge_marker("a" * 40), 9)
+    (out,) = _passes(tmp_path, 1)
+    assert _events(tmp_path, QueuePostmergeDoneEvent) == []
+    line = (
+        "a fr-queue:postmerge-done marker comment by tri is not counted: tri holds read permission"
+    )
+    assert out.count(line) == 1, out

@@ -877,6 +877,27 @@ def test_a_readd_whose_add_fails_says_the_label_was_removed_and_how_to_put_it_ba
     assert "fr-queue:postmerge-done" not in forge.pr["labels"]
 
 
+def test_the_gate_says_why_a_read_collaborators_marker_is_not_a_release(ops_root: Path) -> None:
+    """Lens l-errors-r1 at stage 2: a marker for this very diff by a read collaborator is
+    not "already released", and the stage says whose it is and what they hold."""
+    _record_stages(ops_root, 1)
+    for op in ("pre", "mut"):
+        record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
+    forge = FakeForge(queue_lands=False)
+    forge.hand_label("fr-queue:release")
+    forge.comments.append({"association": "COLLABORATOR", "author": "tri", "id": 1,
+                           "body": release_marker(HEAD, "ab12cd")})  # fmt: skip
+    gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True, forge=forge)
+    said: list[str] = []
+    gate.say = said.append  # type: ignore[method-assign]
+    result = run(gate)
+    assert result.waiting and len(prompt.asked) == 1
+    assert any(
+        s.startswith("PR #5 not released by its marker: a fr-queue:release marker comment by "
+                     "tri is not counted: tri holds read permission") for s in said
+    ), said  # fmt: skip
+
+
 def test_an_unreadable_patch_id_releases_nothing(ops_root: Path) -> None:
     _record_stages(ops_root, 1)
     for op in ("pre", "mut"):

@@ -5514,6 +5514,14 @@ class _Driver:
                     found.append(idle)
         return tuple(found)
 
+    def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]:
+        """Say once why a marker comment on *repo*#*number* is not counted (l-errors-r1)."""
+
+        def say(line: str) -> None:
+            self._report_once(f"marker\0{repo}\0{number}\0{line}", f"{repo}#{number}: {line}")
+
+        return say
+
     def _report_once(self, key: str, message: str) -> bool:
         """Print *message* the first time *key* is seen; whether it was printed."""
         if key in self.warned:
@@ -7359,8 +7367,9 @@ class _Driver:
             # failed forge read (l-errors-r6), never "no marker"
             trust = self.trust(facts, where)
             marker = read_release_marker(
-                _read_comments(client, where, pr.number), marker_writer(trust)
-            )
+                _read_comments(client, where, pr.number), marker_writer(trust),
+                self._marker_ignored(where, pr.number),
+            )  # fmt: skip
             if settle_release(
                 client, partial(writer, where), where, ref,
                 pr.number, mine, view, _say, now=_now(), dry_run=not self.yes,
@@ -7383,6 +7392,7 @@ class _Driver:
                     partial(writer, repo), QueueEntryRef(batch=key), view, _say,
                     trust=self.trust(facts, repo), number=pr_row.number, now=_now(),
                     dry_run=not self.yes, comments=comments,
+                    ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
                 clone = self.path_of(repo)

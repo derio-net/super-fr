@@ -61,6 +61,8 @@ from fr.triage.label_trust import (
     Trust,
     Trusted,
     TrustReader,
+    Unread,
+    Untrusted,
     author_trusted,
     label_trusted,
 )
@@ -554,14 +556,35 @@ def _any_author(login: str) -> Trust:
     return Trusted(login)
 
 
+Ignored = Callable[[str], None]
+"""Told, once per ignored marker comment, why it does not count (lens l-errors-r1)."""
+
+
+def marker_ignored(kind: str, verdict: Trust) -> str:
+    """Why a `<kind>` marker comment does not count: its author holds less than write, is a
+    bot, or could not be read; with the remedy (the DevOps stage writes its own marker)."""
+    if isinstance(verdict, Untrusted):
+        held = "is a bot account" if verdict.permission == "bot" else (
+            f"holds {verdict.permission} permission"
+        )  # fmt: skip
+        who = verdict.login or "(a deleted account)"
+        return (f"a {kind} marker comment by {who} is not counted: {who} {held}, less than "
+                "write; run `fr ops gate` for its run so the stage writes its own")  # fmt: skip
+    why = verdict.why if isinstance(verdict, Unread) else "unknown"
+    return (f"a {kind} marker comment is not counted: {why}; run `fr ops gate` for its run "
+            "so the stage writes its own")  # fmt: skip
+
+
 def _trusted_markers(
-    comments: Sequence[dict[str, Any]], pattern: re.Pattern[str], writer: Writer
-) -> list[re.Match[str]]:
+    comments: Sequence[dict[str, Any]], pattern: re.Pattern[str], writer: Writer,
+    ignored: Ignored | None = None, kind: str = "",
+) -> list[re.Match[str]]:  # fmt: skip
     """The marker of each comment by a repo owner, member or collaborator (the one rule
     `claims.trusted_author` states) whose body STARTS with it, oldest first: a marker quoted
     or buried in prose is no marker (l-security-r3). Its author must also be one *writer*
     reads as holding write permission (release-app-hardening-2 R2), asked only for a
-    comment that carries the marker."""
+    comment that carries the marker; one it drops for its author is told to *ignored*,
+    naming the login and its permission or the failed read (lens l-errors-r1)."""
     from fr.triage.claims import trusted_author
 
     found = []
@@ -569,8 +592,13 @@ def _trusted_markers(
         if not trusted_author(c, frozenset()):
             continue
         m = pattern.match(str(c.get("body") or "").lstrip())
-        if m is not None and isinstance(writer(str(c.get("author") or "")), Trusted):
+        if m is None:
+            continue
+        verdict = writer(str(c.get("author") or ""))
+        if isinstance(verdict, Trusted):
             found.append(m)
+        elif ignored is not None:
+            ignored(marker_ignored(kind, verdict))
     return found
 
 
@@ -612,19 +640,23 @@ def void_comment(
 
 
 def read_release_marker(
-    comments: Sequence[dict[str, Any]], writer: Writer
+    comments: Sequence[dict[str, Any]], writer: Writer, ignored: Ignored | None = None
 ) -> tuple[str, str] | None:
     """The `(head, patch_id)` of the last `fr-queue:release` marker comment written by a
     repo owner, member or collaborator who holds write permission (*writer*), at the start
     of its body, or None."""
-    found = _trusted_markers(comments, _RELEASE_MARKER, writer)
+    found = _trusted_markers(comments, _RELEASE_MARKER, writer, ignored, QUEUE_RELEASE.name)
     return (found[-1]["head"], found[-1]["patch"]) if found else None
 
 
-def has_postmerge_marker(comments: Sequence[dict[str, Any]], writer: Writer) -> bool:
+def has_postmerge_marker(
+    comments: Sequence[dict[str, Any]], writer: Writer, ignored: Ignored | None = None
+) -> bool:
     """Whether a trusted comment, by a write-permission author (*writer*), carries stage
     4's `fr-queue:postmerge-done` marker."""
-    return bool(_trusted_markers(comments, _POSTMERGE_MARKER, writer))
+    return bool(
+        _trusted_markers(comments, _POSTMERGE_MARKER, writer, ignored, QUEUE_POSTMERGE_DONE.name)
+    )
 
 
 def settle_release(
@@ -727,17 +759,22 @@ def settle_postmerge_done(
     now: datetime,
     dry_run: bool = False,
     comments: Sequence[dict[str, Any]] | None = None,
+    ignored: Ignored | None = None,
 ) -> bool:
     """Settle `fr-queue:postmerge-done` on a landed *entry*'s merged PR (*number*) into a
     `queue_postmerge_done` (R26): whether the barrier is lifted. It needs the label AND
     stage 4's marker comment from a trusted author in *comments* (l-security-r2: a label
     anyone with triage rights can add is not the stage's word); None *comments* (unread)
-    lifts nothing. Both the marker's author and the label's adder must hold write
+    lifts nothing. A marker dropped for its author is told to *ignored* (default *say*;
+    the driver passes one that says it once, lens l-errors-r1). Both the marker's author and
+    the label's adder must hold write
     permission, as *trust* reads it (release-app-hardening-2 R1, R2). Recorded once; the
     caller asks only for entries with none."""
     if QUEUE_POSTMERGE_DONE.name not in {str(n) for n in view.get("labels") or ()}:
         return False
-    if comments is None or not has_postmerge_marker(comments, marker_writer(trust)):
+    if comments is None or not has_postmerge_marker(
+        comments, marker_writer(trust), say if ignored is None else ignored
+    ):
         say(f"{entry_key(entry)} carries {QUEUE_POSTMERGE_DONE.name} but no marker comment "
             "from the DevOps stage by a write-permission author: the barrier stays; run "
             "`fr ops gate` for its run")  # fmt: skip

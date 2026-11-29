@@ -32,7 +32,8 @@ BUDGETS: dict[str, int] = {
     # 8320: closeout-state lens fixes (take-back dedupe, a returned repo with no clone is held).
     # 8340: release-app-hardening-2 R1-R3, the pass's one label-trust reader per repo and its
     # wiring into the four settle calls (the rule itself is fr/triage/label_trust.py).
-    f"{SRC}commands/triage_batch_cmd.py": 8340,
+    # 8360: its lens review: the snapshot's trust check and the once-said ignored-marker line.
+    f"{SRC}commands/triage_batch_cmd.py": 8360,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,

@@ -1039,6 +1039,7 @@ def _release_marker_now(gate: Gate) -> tuple[str, str] | None:
         return read_release_marker(
             gate.forge.list_issue_comments(t.repo, t.pr),
             marker_writer(TrustReader(gate.forge, t.repo)),
+            lambda line: gate.say(f"PR #{t.pr} not released by its marker: {line}"),
         )
     except Exception:  # noqa: BLE001 — unreadable: not marked
         return None
