@@ -14903,6 +14903,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-29T02:14:27.160187Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18061,6 +18068,23 @@ closeouts:
   - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-export-drift.yaml"
   - "D\tdocs/superpowers/specs/2026-11-27-export-drift-design.md"
   - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-export-drift.yaml"
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-11-29-1
+  branch: chore/closeout-2026-11-29-1
+  at: '2026-11-29T02:14:34.719188Z'
+  runner: herdr
+  handle: w3X:pD
+  planned:
+  - triage-privacy
+  - ops-gate-truth
+  - silent-failures
+  - ci-hygiene
+  - arch-triage-leaves
+  - arch-run-verdict
+  - arch-isolation-gc
+  - s2-alacarte-settings
+  - s1-followups
+  - tester-gate-auto-pass
 queues:
 - repo: derio-net/super-fr
   wave: 22
