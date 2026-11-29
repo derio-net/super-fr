@@ -6,6 +6,7 @@
       {
         "answer_pairs": null,
         "answer_texts": [],
+        "option_labels": null,
         "question_texts": [
           "What shall it do?"
         ]

@@ -661,6 +661,10 @@ class Round:
     harness's answers record (Claude Code's `toolUseResult.answers` map, OpenCode's
     `metadata.answers` aligned with `input.questions`) — `None` when the reader
     cannot pair them, never a guess from the flat `answer_texts` (review p4-r3)."""
+    option_labels: tuple[tuple[str, tuple[str, ...]], ...] | None = None
+    """(question text, the labels its call offered), read from the question calls'
+    input (`questions[].options[].label`) — `None` when a call's input holds no
+    readable `questions` list (spec 2026-11-29-batch-ci-evidence-truth Design E)."""
 
 
 def answered_rounds_since(env: Mapping[str, str], since: str) -> list[Round] | None:
@@ -709,6 +713,7 @@ def answered_rounds_in(transcript: Path, start: _dt.datetime) -> list[Round] | N
                     block_id if isinstance(block_id, str) else None,
                     _question_texts(block.get("input")) if name == QUESTION_TOOL else [],
                     stamp,
+                    _question_options(block.get("input")) if name == QUESTION_TOOL else None,
                 )
 
     return question_rounds(
@@ -722,9 +727,13 @@ def answered_rounds_in(transcript: Path, start: _dt.datetime) -> list[Round] | N
     )
 
 
-RoundEvent = tuple[str, str | None, list[str], _dt.datetime | None]
+OfferedLabels = list[tuple[str, tuple[str, ...]]]
+"""(question text, the option labels it offered), per question of one call."""
+
+RoundEvent = tuple[str, str | None, list[str], _dt.datetime | None, OfferedLabels | None]
 """One tool call as the round rule reads it: `(tool name, call id, question
-texts, when issued)` — the whole of what either harness's reader hands over."""
+texts, when issued, offered labels)` — the whole of what either harness's reader
+hands over; the labels are `None` when the call's input could not be read."""
 
 
 def question_rounds(
@@ -742,19 +751,21 @@ def question_rounds(
     issued at or after `start` form one round; a `neutral` call does not break
     it; any other tool call closes it. A round counts when any of its call ids
     is in `answered()` (called only when some round exists)."""
-    groups: list[tuple[list[str], list[str]]] = []  # (call ids, question texts)
-    open_group: tuple[list[str], list[str]] | None = None
-    for tool, call_id, texts, stamp in events:
+    # (call ids, question texts, offered labels — None once any call's are unreadable)
+    groups: list[tuple[list[str], list[str], list[OfferedLabels | None]]] = []
+    open_group: tuple[list[str], list[str], list[OfferedLabels | None]] | None = None
+    for tool, call_id, texts, stamp, labels in events:
         if stamp is None or stamp < start or tool in neutral:
             continue
         if tool != question_tool or call_id is None:
             open_group = None
             continue
         if open_group is None:
-            open_group = ([], [])
+            open_group = ([], [], [])
             groups.append(open_group)
         open_group[0].append(call_id)
         open_group[1].extend(texts)
+        open_group[2].append(labels)
     if not groups:
         return []
     done = answered()
@@ -767,8 +778,13 @@ def question_rounds(
             answer_pairs=(
                 None if paired is None else tuple(p for i in ids for p in paired.get(i, ()))
             ),
+            option_labels=(
+                None
+                if any(o is None for o in offered)
+                else tuple(p for o in offered for p in o or ())
+            ),
         )
-        for ids, texts in groups
+        for ids, texts, offered in groups
         if any(i in done for i in ids)
     ]
 
@@ -785,6 +801,27 @@ def _question_texts(tool_input: object) -> list[str]:
             if isinstance(value, str):
                 texts.append(value)
     return texts
+
+
+def _question_options(tool_input: object) -> OfferedLabels | None:
+    """(question, offered labels) for each question of one question call's input:
+    `options[]` items that are a `{label: ...}` object or a bare string. `None` when
+    the input holds no `questions` list, so fr cannot say what was offered."""
+    questions = tool_input.get("questions") if isinstance(tool_input, Mapping) else None
+    if not isinstance(questions, list):
+        return None
+    found: OfferedLabels = []
+    for question in questions:
+        text = question.get("question") if isinstance(question, Mapping) else None
+        if not isinstance(text, str):
+            continue
+        options = question.get("options")
+        labels = (
+            option.get("label") if isinstance(option, Mapping) else option
+            for option in (options if isinstance(options, list) else ())
+        )
+        found.append((text, tuple(label for label in labels if isinstance(label, str))))
+    return found
 
 
 def _answer_texts(records: list[dict[str, Any]]) -> dict[str, list[str]]:
