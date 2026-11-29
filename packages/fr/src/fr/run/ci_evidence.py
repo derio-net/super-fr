@@ -517,8 +517,8 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
         client = client_for(repo_root)
     _pr, checks_page, base = _open_pr(client, repo, branch)
     gates = _gate_names(repo_root, client, repo, base)
-    ci_sha, checks, walked, running = _ci_sha(repo_root, client, repo, gates)
-    if running:
+    ci_sha, checks, walked, ci_running = _ci_sha(repo_root, client, repo, gates)
+    if ci_running:
         raise CiPending(
             ci_sha,
             f"waiting on {', '.join(gates)}; "
