@@ -350,10 +350,11 @@ gate: epic-forge-live=tester
   with a fake forge, creates an epic, records decisions, checks, publishes, starts a sub-feature
   spec, sees the ready check and a `Closes` on the epic refused, and closes the epic (all rows but
   `epic-forge-live`).
-- post-merge — tester: on this repo with the released build, `fr epic publish
+- [tester] (rows: epic-forge-live) post-merge — operator-driven, once the last of the four plans
+  (Design H) has merged: on this repo with the released build, `fr epic publish
   event-driven-a-la-carte --yes` renders the index into #1652 and keeps the text outside the
   markers; `fr epic check` passes against the live forge, including the sub-issue links of #1653
-  to #1656; `fr triage collect` then shows the epic in the facts (rows: epic-forge-live).
+  to #1656; `fr triage collect` then shows the epic in the facts.
 
 ## Out of scope
 
