@@ -18357,6 +18357,18 @@ batches:
   wave: 29
   after:
   - arch-plan-ops-record
+- id: queue-overlap-authority
+  title: 'Wave queue: plan-file overlap, overlap-aware order, trial hand-backs, one QueueAuthority port'
+  ids:
+  - super-fr#1677
+  rationale: 'Implement the residual spec from PR #1804, docs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md
+    (R1-R12), which is on main by dispatch time: use it as the contract, do not re-brainstorm a new spec.
+    #1677''s original asks shipped in #1688; this is what #1688 left. QueueAuthority keeps today''s behaviour;
+    #1798 fills it later.'
+  wave: 29
+  after:
+  - arch-triage-ports
+  - queue-followups-2
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
