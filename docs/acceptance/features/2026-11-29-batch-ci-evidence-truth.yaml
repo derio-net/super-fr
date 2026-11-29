@@ -37,9 +37,14 @@ rows:
     - spec:2026-11-29-batch-ci-evidence-truth#R8
     - spec:2026-11-29-batch-ci-evidence-truth#R9
     - spec:2026-11-29-batch-ci-evidence-truth#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_review_return_resolve.py#test_a_spec_review_rerun_does_not_match_an_earlier_attempts_finding
+      - super-fr:tests/unit/test_run_review_return_resolve.py#test_a_spec_review_rerun_numbering_on_from_the_journal_resolves
+      - super-fr:tests/unit/test_run_review_return_resolve.py#test_a_spec_reviewer_returned_id_missing_from_the_spec_journal_is_refused
+      - super-fr:tests/unit/test_run_review_return_resolve.py#test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned
+    status: ci
+    notes: CI resolve tests over recorded reviewer returns (R8-R10)
     verify: none
   - id: acceptance-check-behind-branch
     capability: acceptance-matrix
