@@ -48,9 +48,19 @@ rows:
     - spec:2026-11-29-release-app-hardening-2#R4
     - spec:2026-11-29-release-app-hardening-2#R5
     - spec:2026-11-29-release-app-hardening-2#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_gitseam.py#test_run_contained_runs_with_the_mirror_environment_only
+      - super-fr:tests/unit/test_triage_gitseam.py#test_run_contained_past_its_timeout_raises_and_kills_the_background_child
+      - super-fr:tests/unit/test_tripwire_declared_commands.py#test_the_declared_commands_reach_only_the_contained_runners
+      int:
+      - super-fr:tests/integration/test_queue_build.py#test_a_set_that_also_writes_another_file_hands_the_entry_back_copying_nothing
+      - super-fr:tests/integration/test_queue_build.py#test_a_command_that_writes_git_metadata_hands_back_and_adds_no_hook
+      - super-fr:tests/integration/test_queue_build.py#test_a_command_that_runs_git_fails_and_hands_the_entry_back
+    status: ci
+    notes: version.set/relock run in a git-less export with the mirror environment,
+      timeout and group kill; only version files and lockfiles copy back; declared-command
+      tripwire
     verify: none
   - id: release-guard-refuses
     capability: release workflow
