@@ -16662,6 +16662,15 @@ batches:
   wave: 28
   after:
   - arch-triage-ports
+- id: test-flakes
+  title: 'Test flakes: placement-move scenario''s uncommitted fragment, bare bash on PATH, same-second
+    tick'
+  ids:
+  - super-fr#1719
+  - super-fr#1636
+  - super-fr#1791
+  rationale: 'A release shard failed on #1719; small, independent fixes.'
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
