@@ -16302,6 +16302,12 @@ batches:
     - super-fr#1632
     - super-fr#1633
     - super-fr#1634
+  - kind: closeout
+    at: '2026-11-29T02:21:23.420113Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-triage-privacy
+    archive: chore/closeout-2026-11-29-1
 - id: ops-gate-truth
   title: 'Ops gate truth: no stale ops workspace; every gate walks the rows it verifies'
   ids:
@@ -16355,6 +16361,12 @@ batches:
     keys:
     - super-fr#1617
     - super-fr#1621
+  - kind: closeout
+    at: '2026-11-29T02:21:26.369972Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-ops-gate-truth
+    archive: chore/closeout-2026-11-29-1
 - id: silent-failures
   title: 'Silent failures: errors that report success or lose their reason'
   ids:
@@ -16383,6 +16395,12 @@ batches:
     - super-fr#1668
     - super-fr#1682
     - super-fr#1689
+  - kind: closeout
+    at: '2026-11-29T02:21:29.343366Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-28-feat-batch-silent-failures
+    archive: chore/closeout-2026-11-29-1
 - id: ci-hygiene
   title: CI hygiene sweep
   ids:
@@ -16415,6 +16433,12 @@ batches:
     - super-fr#1598
     - super-fr#1605
     - super-fr#1675
+  - kind: closeout
+    at: '2026-11-29T02:21:32.293638Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-ci-hygiene
+    archive: chore/closeout-2026-11-29-1
 - id: arch-triage-leaves
   title: '#1318: split the wave-export and hand-back leaves out of triage/batch_drive.py'
   ids:
@@ -16441,6 +16465,12 @@ batches:
     at: '2026-11-27T22:12:08.996997Z'
     keys:
     - super-fr#1516
+  - kind: closeout
+    at: '2026-11-29T02:21:35.268806Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-triage-leaves
+    archive: chore/closeout-2026-11-29-1
 - id: arch-run-verdict
   title: '#1318: run_cmd.py refuses through a typed verdict; its clusters move to fr/run'
   ids:
@@ -16465,6 +16495,12 @@ batches:
     at: '2026-11-28T04:34:28.515713Z'
     keys:
     - super-fr#1519
+  - kind: closeout
+    at: '2026-11-29T02:21:38.207866Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-run-verdict
+    archive: chore/closeout-2026-11-29-1
 - id: arch-isolation-gc
   title: '#1318: isolation/local.py garbage collection moves to a collaborator'
   ids:
@@ -16495,6 +16531,12 @@ batches:
     at: '2026-11-27T20:03:54.935707Z'
     keys:
     - super-fr#1521
+  - kind: closeout
+    at: '2026-11-29T02:21:41.720584Z'
+    runner: herdr
+    handle: w3X:pD
+    run: 2026-11-27-feat-batch-arch-isolation-gc
+    archive: chore/closeout-2026-11-29-1
 - id: arch-triage-ports
   title: '#1318: the triage driver takes every command-layer effect through one ports object'
   ids:
@@ -16572,6 +16614,12 @@ batches:
     - packages/fr/src/fr/artifacts/trigger.py
     delivered: session
     handle: derio-net/super-fr/run/batch-gitea-ci
+  - kind: approval
+    at: '2026-11-29T02:20:01.887084Z'
+    pr: 1797
+    head: d5a557156c409512d79863323a594666da805ca0
+    voided_at: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
+    patch_id: d2fb01d9198ba2bf08e19c05fdeb6b9a67f2e939
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -18106,6 +18154,204 @@ closeouts:
   - s2-alacarte-settings
   - s1-followups
   - tester-gate-auto-pass
+  pr: 1806
+  head: 3ac0073ff3a74d69c68160a53cb76bff4f09182d
+  members:
+  - triage-privacy
+  - ops-gate-truth
+  - silent-failures
+  - ci-hygiene
+  - arch-triage-leaves
+  - arch-run-verdict
+  - arch-isolation-gc
+  - s2-alacarte-settings
+  - s1-followups
+  - tester-gate-auto-pass
+  files:
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-27-ci-hygiene.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-27-isolation-gc-sweeper.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-27-ops-gate-truth.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-27-run-verdict.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-27-triage-leaves-split.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-batch-silent-failures.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-s1-followups.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-tester-gate-auto-pass.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-triage-privacy.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-27-ci-hygiene.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-27-isolation-gc-sweeper.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-27-ops-gate-truth.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-27-run-verdict.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-27-triage-leaves-split.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-batch-silent-failures.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-s1-followups.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-tester-gate-auto-pass.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-triage-privacy.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ci-hygiene/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ci-hygiene/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ci-hygiene/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-isolation-gc-sweeper/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-isolation-gc-sweeper/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-isolation-gc-sweeper/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ops-gate-truth/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ops-gate-truth/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ops-gate-truth/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ops-gate-truth/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-ops-gate-truth/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/04.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/05.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/06.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-run-verdict/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-triage-leaves-split/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-triage-leaves-split/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-27-triage-leaves-split/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-batch-silent-failures/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-batch-silent-failures/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-batch-silent-failures/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/04.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-s1-followups/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-tester-gate-auto-pass/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-tester-gate-auto-pass/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-tester-gate-auto-pass/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-triage-privacy/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-triage-privacy/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-triage-privacy/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-triage-privacy/_prose.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-isolation-gc.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-isolation-gc.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-run-verdict.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-run-verdict.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-triage-leaves.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-arch-triage-leaves.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-ci-hygiene.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-ci-hygiene.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-ops-gate-truth.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-ops-gate-truth.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-s1-followups.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-27-feat-batch-s1-followups.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-silent-failures.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-silent-failures.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-tester-gate-auto-pass.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-tester-gate-auto-pass.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-triage-privacy.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-triage-privacy.yaml"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-27-ci-hygiene-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-27-isolation-gc-sweeper-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-27-ops-gate-truth-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-27-run-verdict-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-27-triage-leaves-split-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-batch-silent-failures-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-s1-followups-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-tester-gate-auto-pass-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-triage-privacy-design.md"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-arch-isolation-gc.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-arch-run-verdict.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-arch-triage-leaves.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-ci-hygiene.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-ops-gate-truth.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-27-feat-batch-s1-followups.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-silent-failures.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-tester-gate-auto-pass.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-triage-privacy.yaml"
+  - "D\tdocs/superpowers/journals/plans/2026-11-27-ci-hygiene.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-27-isolation-gc-sweeper.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-27-ops-gate-truth.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-27-run-verdict.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-27-triage-leaves-split.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-batch-silent-failures.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-s1-followups.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-tester-gate-auto-pass.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-triage-privacy.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-27-ci-hygiene.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-27-isolation-gc-sweeper.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-27-ops-gate-truth.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-27-run-verdict.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-27-triage-leaves-split.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-batch-silent-failures.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-s1-followups.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-tester-gate-auto-pass.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-triage-privacy.md"
+  - "D\tdocs/superpowers/plans/2026-11-27-ci-hygiene/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ci-hygiene/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ci-hygiene/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-27-isolation-gc-sweeper/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-isolation-gc-sweeper/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-isolation-gc-sweeper/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-27-ops-gate-truth/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ops-gate-truth/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ops-gate-truth/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ops-gate-truth/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-ops-gate-truth/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/04.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/05.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/06.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-run-verdict/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-27-triage-leaves-split/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-triage-leaves-split/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-27-triage-leaves-split/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-batch-silent-failures/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-batch-silent-failures/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-batch-silent-failures/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/04.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-s1-followups/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-tester-gate-auto-pass/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-tester-gate-auto-pass/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-tester-gate-auto-pass/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-triage-privacy/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-triage-privacy/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-triage-privacy/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-triage-privacy/_prose.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-isolation-gc.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-isolation-gc.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-run-verdict.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-run-verdict.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-triage-leaves.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-arch-triage-leaves.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-ci-hygiene.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-ci-hygiene.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-ops-gate-truth.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-ops-gate-truth.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-s1-followups.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-27-feat-batch-s1-followups.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-silent-failures.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-silent-failures.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-tester-gate-auto-pass.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-tester-gate-auto-pass.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-triage-privacy.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-triage-privacy.yaml"
+  - "D\tdocs/superpowers/specs/2026-11-27-ci-hygiene-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-27-isolation-gc-sweeper-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-27-ops-gate-truth-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-27-run-verdict-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-27-triage-leaves-split-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-28-batch-silent-failures-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-28-s1-followups-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-28-tester-gate-auto-pass-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-28-triage-privacy-design.md"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-arch-isolation-gc.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-arch-run-verdict.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-arch-triage-leaves.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-ci-hygiene.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-ops-gate-truth.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-27-feat-batch-s1-followups.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-silent-failures.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-tester-gate-auto-pass.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-triage-privacy.yaml"
 queues:
 - repo: derio-net/super-fr
   wave: 22
