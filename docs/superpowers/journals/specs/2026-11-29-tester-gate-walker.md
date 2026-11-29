@@ -276,3 +276,6 @@ row_kinds:
 run_gate: tester
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p2 created=2026-11-29T18:54:35+00:00 -->
+### phase-split-2026-11-29-tester-gate-walker-p2 · decision · ask: every gate-ledger reader and the one pass path with its order check (R5, R6, R6a) is its own reviewable ask
