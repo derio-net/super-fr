@@ -57,7 +57,15 @@ rows:
     - spec:2026-11-28-arch-triage-ports#R11
     - spec:2026-11-28-arch-triage-ports#R12
     - spec:2026-11-28-arch-triage-ports#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_driver_layering.py#test_no_driver_module_grows_past_its_cap
+      - super-fr:tests/unit/test_triage_driver_layering.py#test_each_mixin_lives_in_the_triage_package_and_the_driver_uses_it
+      - super-fr:tests/unit/test_triage_driver_layering.py#test_the_wave_driver_composes_the_seven_mixins_in_order
+      - super-fr:tests/unit/test_triage_driver_ports.py#test_each_port_is_wired_to_its_own_name
+      - super-fr:tests/unit/test_tripwire_module_budget.py
+    status: ci
+    notes: '#1520: the 1000-line cap, the mixins living in fr/triage and composed in
+      order, every port wired to its own name, and triage_batch_cmd''s budget lowered
+      per step (6637 to 2972), run in CI'
     verify: none
