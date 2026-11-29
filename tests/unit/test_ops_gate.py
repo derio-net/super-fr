@@ -385,6 +385,7 @@ class FakeForge:
         self.open_prs: dict[str, int] = {}
         self.default = "main"
         self.comments: list[dict[str, Any]] = []
+        self.label_log: list[dict[str, Any]] = []
 
     def default_branch(self, *, cwd: Path, run: Any = None) -> str | None:
         return self.default
@@ -411,7 +412,12 @@ class FakeForge:
         self, repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]
     ) -> None:
         self.calls.append(("labels", (pr, sorted(add), sorted(remove))))
-        self.pr["labels"] = [*self.pr["labels"], *sorted(add)]
+        self.pr["labels"] = [*(x for x in self.pr["labels"] if x not in remove), *sorted(add)]
+        at = f"2026-11-29T00:00:{len(self.label_log):02d}Z"
+        self.label_log += [{"event": "unlabeled", "label": x, "actor": "operator",
+                            "created_at": at} for x in sorted(remove)]  # fmt: skip
+        self.label_log += [{"event": "labeled", "label": x, "actor": "operator",
+                            "created_at": at} for x in sorted(add)]  # fmt: skip
         if self.queue_lands and "fr-queue:release" in add:
             self.land()
 
@@ -429,8 +435,17 @@ class FakeForge:
             if c["id"] == comment_id:
                 c["body"] = body
 
+    def hand_label(self, name: str, actor: str = "operator") -> None:
+        """*name* put on the PR by *actor* outside the stage (the operator's own login holds
+        admin; any other login holds read)."""
+        self.pr["labels"].append(name)
+        self.label_log.append({"event": "labeled", "label": name, "actor": actor,
+                               "created_at": "2026-11-28T00:00:00Z"})  # fmt: skip
+
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
-        return []
+        """Every label change `edit_pr_labels` made, as fr's login (`operator`); a test
+        adds one by another login to stand for a hand-added label."""
+        return list(self.label_log)
 
     def repo_permission(self, repo: str, login: str) -> str:
         """The operator's own login holds admin (release-app-hardening-2 R2)."""
@@ -738,7 +753,7 @@ def test_a_rerun_while_released_asks_nothing_and_waits_again(ops_root: Path) -> 
     for op in ("pre", "mut"):
         record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
     forge = FakeForge(queue_lands=False)
-    forge.pr["labels"].append("fr-queue:release")
+    forge.hand_label("fr-queue:release")
     forge.comments.append(
         {
             "association": "OWNER",
@@ -759,7 +774,7 @@ def test_a_released_pr_whose_marker_names_another_diff_is_released_again(ops_roo
     for op in ("pre", "mut"):
         record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
     forge = FakeForge(queue_lands=False)
-    forge.pr["labels"].append("fr-queue:release")
+    forge.hand_label("fr-queue:release")
     forge.comments.append(
         {
             "association": "OWNER",
@@ -773,6 +788,40 @@ def test_a_released_pr_whose_marker_names_another_diff_is_released_again(ops_roo
     assert result.waiting and len(prompt.asked) == 1
     assert ("edit_comment", release_marker(HEAD, "ab12cd")) in forge.calls  # in place
     assert not [c for c in forge.calls if c[0] == "labels"]  # the label is already on
+
+
+def test_a_release_label_a_read_login_added_is_not_already_released(ops_root: Path) -> None:
+    """Spec 2026-11-29-release-app-hardening-2 R1 (review p1-r2): a `fr-queue:release` that a
+    triage-role login put on the PR, even beside a marker for this very diff, is no release:
+    the stage asks, then removes the label and adds it again as fr."""
+    _record_stages(ops_root, 1)
+    for op in ("pre", "mut"):
+        record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
+    forge = FakeForge(queue_lands=False)
+    forge.hand_label("fr-queue:release", actor="tri")
+    forge.comments.append({"association": "OWNER", "author": "operator", "id": 1,
+                           "body": release_marker(HEAD, "ab12cd")})  # fmt: skip
+    gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True, forge=forge)
+    said: list[str] = []
+    gate.say = said.append  # type: ignore[method-assign]
+    result = run(gate)
+    assert result.waiting and len(prompt.asked) == 1
+    labels = [c[1] for c in forge.calls if c[0] == "labels"]
+    assert labels == [(5, [], ["fr-queue:release"]), (5, ["fr-queue:release"], [])]
+    assert any("tri holds read permission" in s and "adds it again" in s for s in said)
+    assert forge.label_log[-1]["actor"] == "operator"
+
+
+def test_a_postmerge_label_a_read_login_added_is_removed_and_added_again(ops_root: Path) -> None:
+    """Review p1-r2 at stage 4: a pre-put `fr-queue:postmerge-done` by a read login never
+    stands for the stage's lift; the stage puts its own."""
+    forge = FakeForge(state="MERGED")
+    forge.hand_label("fr-queue:postmerge-done", actor="tri")
+    gate, host, tree, forge, *_ = _gate(ops_root, forge=forge)
+    result = run(gate)
+    assert 4 in result.ran
+    labels = [c[1] for c in forge.calls if c[0] == "labels"]
+    assert labels == [(5, [], ["fr-queue:postmerge-done"]), (5, ["fr-queue:postmerge-done"], [])]
 
 
 def test_an_unreadable_patch_id_releases_nothing(ops_root: Path) -> None:
@@ -812,7 +861,7 @@ def test_stage_4_under_labels_off_finishes_when_the_label_was_added_by_hand(
         lambda root, kind: "forge.labels is off" if kind == "labels" else None,
     )
     forge = FakeForge(state="MERGED")
-    forge.pr["labels"].append("fr-queue:postmerge-done")
+    forge.hand_label("fr-queue:postmerge-done")
     gate, host, tree, forge, *_ = _gate(ops_root, forge=forge)
     result = run(gate)
     assert 4 in result.ran and 4 in _host(ops_root).stages()

@@ -902,10 +902,23 @@ def _checks_green(gate: Gate) -> None:
         raise StageFailed(f"PR #{t.pr}'s checks are {verdict}: {', '.join(names)}")
 
 
-def add_queue_label(gate: Gate, label: LabelDef) -> None:
+def queue_label_untrusted(gate: Gate, label: LabelDef) -> str | None:
+    """Why *label*, already on the PR, does not count as fr's word (release-app-hardening-2
+    R1, review p1-r2): its latest adder holds less than write, is a bot, or cannot be read.
+    None when the adder holds write permission."""
+    from fr.triage.approval import untrusted_label
+    from fr.triage.label_trust import TrustReader
+
+    t = gate.target
+    return untrusted_label(TrustReader(gate.forge, t.repo), t.pr, label.name)
+
+
+def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) -> None:
     """Say a word to the wave merge queue (R26): create *label* on the repo when it is
     missing, then add it to the PR. The DevOps stage reads no triage state and calls no
-    merge; the driver settles the label into a queue event on its next pass."""
+    merge; the driver settles the label into a queue event on its next pass. *readd* is why
+    the label already on the PR does not count (`queue_label_untrusted`): the stage removes
+    it first and adds it as fr, so the newest `labeled` event is fr's own."""
     from fr.settings import SettingsError, ledger_block
 
     t = gate.target
@@ -920,6 +933,9 @@ def add_queue_label(gate: Gate, label: LabelDef) -> None:
         )
     try:
         gate.forge.ensure_labels(t.repo, [label])
+        if readd is not None:
+            gate.say(f"PR #{t.pr}: {readd}; the stage removes it and adds it again")
+            gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset(), remove=frozenset({label.name}))
         gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset({label.name}), remove=frozenset())
     except UnsupportedForgeOperation as exc:
         raise StageFailed(
@@ -1041,7 +1057,9 @@ def stage_2(gate: Gate) -> None:
             "nothing released"
         )
     has_label = QUEUE_RELEASE.name in {str(n) for n in view.get("labels") or ()}
-    if has_label and _release_marker_now(gate) == (head, patch_id):
+    # p1-r2: a label someone without write permission added is no release, whatever marker
+    untrusted = queue_label_untrusted(gate, QUEUE_RELEASE) if has_label else None
+    if has_label and untrusted is None and _release_marker_now(gate) == (head, patch_id):
         return  # already released: the queue has it, or has not read the label yet
     lines = [f"  {lo.op.id}: {rows[lo.op.id].get('label')}" for lo in pre] or [
         "  (no pre-merge op)"
@@ -1053,8 +1071,8 @@ def stage_2(gate: Gate) -> None:
     if not gate.prompt.confirm(text):  # its own confirmation, --yes or not
         raise StageFailed(f"the release of PR #{t.pr} was not confirmed; nothing released")
     write_release_marker(gate, head, patch_id)  # first: the label then implies a marker
-    if not has_label:
-        add_queue_label(gate, QUEUE_RELEASE)
+    if not has_label or untrusted is not None:
+        add_queue_label(gate, QUEUE_RELEASE, readd=untrusted)
     gate.say(
         f"PR #{t.pr} released to the merge queue ({QUEUE_RELEASE.name} at {head[:12]}): the "
         "driver lands it as the last entry of its push, then `fr ops gate --run "
@@ -1120,6 +1138,8 @@ def stage_4(gate: Gate) -> None:
     labels = {str(n) for n in view.get("labels") or ()}
     if QUEUE_POSTMERGE_DONE.name not in labels:  # added by hand under `forge.labels: off`
         add_queue_label(gate, QUEUE_POSTMERGE_DONE)
+    elif (untrusted := queue_label_untrusted(gate, QUEUE_POSTMERGE_DONE)) is not None:
+        add_queue_label(gate, QUEUE_POSTMERGE_DONE, readd=untrusted)  # p1-r2
     gate.finish(gate.tree(), 4, "post-merge ops closed")
     gate.state.clear_reopened()  # applied again: a later refresh decides afresh (R6)
 
