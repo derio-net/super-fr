@@ -16209,6 +16209,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T22:49:11.288674Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18070,6 +18077,14 @@ batches:
     patch_id: f3700b142978ac9cb05ac45cff7b2ed798376f37
   - kind: post_merge
     at: '2026-11-29T22:39:21.147539Z'
+  - kind: claims_released
+    at: '2026-11-29T22:50:03.578990Z'
+    keys:
+    - super-fr#1604
+    - super-fr#1607
+    - super-fr#1610
+    - super-fr#1611
+    - super-fr#1612
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -18366,6 +18381,12 @@ batches:
   rationale: 'Tier 3: three ways a close-out is refused or half-done (version bump read as missing work,
     base-clone steps disagree, debug cursor never archived).'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-29T22:49:20.446048Z'
+    runner: herdr
+    handle: w45:p2
+    branch: feat/batch-closeout-across-release
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
