@@ -705,3 +705,52 @@ def test_a_spec_reviewer_whose_return_is_unreadable_is_warned_unobserved(
     assert result.exit_code == 0, result.output
     assert "its return is not readable yet" in _squash(result.stderr)
     assert "reviewer-return" in _spec_review_evidence(repo)["unobserved"].split(",")
+
+
+def _spec_review_with_foreign_child(tmp_path: Path):
+    """An OpenCode spec review whose named reviewer `ses_rev` raised nothing while an
+    UNNAMED child in the window (`ses_gen1`) returned a phase reviewer's block."""
+    from tests.unit.test_run_evidence_separate_context import (
+        _AGENT_SPEC_SHAPE,
+        _REVIEW,
+        _at_the_spec_review,
+        _spec_journal,
+    )
+
+    repo, shipped, opened = _at_the_spec_review(tmp_path, shape=_AGENT_SPEC_SHAPE)
+    start = parse_timestamp(opened)
+    assert start is not None
+    db = shifted(tmp_path, start)
+    _set_return(db, "ses_rev", "Spec reviewed.\n\n```review-findings\nnone\n```")
+    _set_return(db, "ses_gen1", "Reviewed phase 1.\n\n```review-findings\np1-r1 | in | x\n```")
+    _spec_journal(repo, _REVIEW)
+    argv = ["run", "resolve", "r1", "--step", "spec-review", "--state", "done"]
+    evidence = ["--evidence", "review=sr-1", "--evidence", "reviewer=ses_rev"]
+    return _invoke_as_harness(repo, shipped, [*argv, *evidence], opencode_env(db))
+
+
+def test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned(
+    tmp_path: Path,
+) -> None:
+    """Review p3-r2: the unnamed child's phase block is not this spec review's, so the
+    resolve passes, but the skip is visible: the warning names the child."""
+    result = _spec_review_with_foreign_child(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    err = _squash(result.stderr)
+    assert "ses_gen1" in err and "another review's ids" in err
+    assert "not checked against this journal" in err
+
+
+def test_without_the_skip_the_foreign_child_would_refuse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The skip is load-bearing: with `_foreign_block` answering no, the same window
+    refuses on the unnamed child's block."""
+    import fr.run.evidence.review as review
+
+    monkeypatch.setattr(review, "_foreign_block", lambda text, own: False)
+    result = _spec_review_with_foreign_child(tmp_path)
+
+    assert result.exit_code == 2, result.output
+    assert "ses_gen1" in _squash(result.output)

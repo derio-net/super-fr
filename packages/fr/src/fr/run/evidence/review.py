@@ -274,6 +274,14 @@ def check_returned_findings(
             # An unnamed child whose block is well-formed in ANOTHER target's grammar
             # reviewed something else (a phase, the fix, the spec): not this review's.
             if not named and _foreign_block(d.returned, id_re):
+                warn(
+                    Say(
+                        f"[yellow]{key}: child {d.agent_id} returned a review-findings "
+                        "block that uses another review's ids; it was not checked against "
+                        "this journal.[/yellow]",
+                        soft_wrap=True,
+                    )
+                )
                 continue
             problems.append(f"{d.agent_id}: {e}")
             continue
