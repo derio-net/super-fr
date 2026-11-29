@@ -818,6 +818,66 @@ def test_a_claimed_round_two_says_so_in_the_spec_journal(tmp_path: Path) -> None
     ]
 
 
+# --- lens l-tests-r1: answer-reopened-scope, end to end through resolve ---------
+
+REOPENED_REASON = "question 2 reopened the review boundary"
+
+
+def _reopened_transcript(tmp_path: Path, at: str, *, readable: bool) -> None:
+    """Two answered rounds; round 1's second question answered with free text. With
+    `readable=False` round 1's call carries no `options`, so fr cannot read them."""
+    first = question_rows(at, tool_use_id="toolu_r1")
+    call, result = first
+    questions = call["message"]["content"][0]["input"]["questions"]
+    answers = result["toolUseResult"]["answers"]
+    answers[questions[1]["question"]] = "neither: review it in CI, and for every repo"
+    if not readable:
+        for q in questions:
+            del q["options"]
+    rows = [*first, *bash_rows(at, tool_use_id="toolu_b1")]
+    rows += [*question_rows(at, tool_use_id="toolu_r2"), *bash_rows(at, tool_use_id="toolu_b2")]
+    conversation_at(tmp_path / "projects", rows, session_id=SESSION)
+
+
+def _round_two_entry(root: Path) -> Any:
+    (entry,) = [
+        e
+        for e in parse_journal(journal_path(root, "spec", SPEC_SLUG).read_text())
+        if e.id == "gate-question-rounds-brainstorm"
+    ]
+    return entry
+
+
+def test_a_reopened_scope_round_two_resolves_by_flags_and_records_the_trigger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, at = _blocked(tmp_path, monkeypatch)
+    _reopened_transcript(tmp_path, at, readable=True)
+    declared = {"rounds": 2, "trigger": "answer-reopened-scope", "reason": REOPENED_REASON}
+
+    step = _cleared(root, _resolve_brainstorm(root, "flags", declared))
+
+    assert step.answered_by == "operator"
+    entry = _round_two_entry(root)
+    assert entry.kind == "decision"
+    assert "answer-reopened-scope" in entry.body and REOPENED_REASON in entry.body
+    assert "claimed" not in entry.body
+
+
+def test_a_reopened_scope_round_two_with_unreadable_options_resolves_as_claimed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, at = _blocked(tmp_path, monkeypatch)
+    _reopened_transcript(tmp_path, at, readable=False)
+    declared = {"rounds": 2, "trigger": "answer-reopened-scope", "reason": REOPENED_REASON}
+
+    _cleared(root, _resolve_brainstorm(root, "record", declared))
+
+    entry = _round_two_entry(root)
+    assert "answer-reopened-scope" in entry.body and "claimed" in entry.body
+    assert REOPENED_REASON in entry.body
+
+
 # --- gh#761: a STANDALONE brainstorm is interactive, one question per turn ---
 
 
