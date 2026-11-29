@@ -24,7 +24,6 @@ def test_parse_and_format_round_trip() -> None:
 
 def test_parse_refuses_a_pre_merge_gate_an_unknown_gate_and_a_bad_env() -> None:
     import pytest
-
     from fr.gates import GateInstance
 
     for text in ("owner@x", "qa", "tester@Prod", "tester@" + "a" * 32, "tester@", "@prod"):
@@ -57,7 +56,6 @@ def test_the_longest_env_fits_the_label_limit() -> None:
 
 def test_parse_envs_refuses_a_repeat_and_a_malformed_name() -> None:
     import pytest
-
     from fr.gates import parse_envs
 
     assert parse_envs("staging, prod") == ("staging", "prod")

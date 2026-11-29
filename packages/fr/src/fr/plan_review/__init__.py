@@ -22,6 +22,7 @@ from fr.plan_review.checks import (
     _ops_floor_issues,
     _ops_gap_issues,
     _ops_print_only_issues,
+    _probe_pointer_issues,
     _skeleton_issues,
     _test_plan_heading_issues,
     _test_plan_instance_issues,
@@ -198,6 +199,7 @@ def self_review(plan: Plan) -> list[ReviewIssue]:
     issues.extend(_gated_row_coverage_issues(plan))
     issues.extend(_test_plan_instance_issues(plan))
     issues.extend(_ops_env_issues(plan))
+    issues.extend(_probe_pointer_issues(plan))
     issues.extend(_ops_print_only_issues(plan))
 
     # The refactor-or-justify gate moved to `fr run resolve` (spec 2026-09-25

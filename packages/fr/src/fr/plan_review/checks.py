@@ -500,6 +500,69 @@ def _test_plan_instance_issues(plan: Plan) -> list[ReviewIssue]:
     return []
 
 
+def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R18: an error per `(probe: …)` id that names no
+    probe the plan's `probes.yaml` declares, and per probe pointer on a step whose
+    effective gate is a devops instance (DevOps steps run their op's probes, never these).
+    A `probes.yaml` that does not read is an error too; a cross-repo spec is not read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance
+    from fr.ops.load import plan_op_instances
+    from fr.ops.testplan import effective_step_gate
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.tester.probes_model import PROBES_FILE, load_probes
+    from fr.verification.exit import exit_for_spec
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        spec_file = _plan_spec_file(plan, root)
+        steps = test_plan_steps(spec_file.read_text()) if spec_file.is_file() else []
+    except TestPlanHeadingError, OSError:
+        return []
+    pointed = [s for s in steps if s.probes]
+    if not pointed:
+        return []
+    issues: list[ReviewIssue] = []
+    try:
+        declared = load_probes(plan.dir)
+    except ValueError as e:
+        return [ReviewIssue(severity="error", message=f"{PROBES_FILE} does not read: {e}")]
+    ids = declared.ids() if declared is not None else frozenset()
+    try:
+        gates = set(exit_for_spec(root, spec_rel).gates) | plan_op_instances(root, plan.dir)
+    except ValueError, OSError, AcceptanceError:
+        gates = set()
+    for step in pointed:
+        for pid in step.probes:
+            if pid not in ids:
+                issues.append(
+                    ReviewIssue(
+                        severity="error",
+                        message=(
+                            f"Test Plan step {step.n}'s `(probe: …)` names `{pid}`, but no "
+                            f"declared probe has that id: declare it in the plan's "
+                            f"{PROBES_FILE}, or drop it from the pointer"
+                        ),
+                    )
+                )
+        gate = effective_step_gate(step, gates)
+        if gate is not None and GateInstance.parse(gate).base == "devops":
+            issues.append(
+                ReviewIssue(
+                    severity="error",
+                    message=(
+                        f"Test Plan step {step.n} is a devops step ({gate}) with a "
+                        "`(probe: …)` pointer: probes are the tester walker's; a devops "
+                        "step checks through its op (`(op: <id>)`)"
+                    ),
+                )
+            )
+    return issues
+
+
 def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-29-tester-gate-walker R2: an error per op whose `env` the spec's
     `## Verification` does not declare. An unreadable carrier or section is another
