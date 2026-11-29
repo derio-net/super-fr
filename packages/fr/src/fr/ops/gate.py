@@ -222,6 +222,8 @@ class GateForge(Protocol):
 
     def repo_permission(self, repo: str, login: str) -> str: ...
 
+    def viewer_login(self) -> str: ...
+
 
 class GatePrompt(Protocol):
     def confirm(self, text: str) -> bool: ...
@@ -963,10 +965,14 @@ def write_postmerge_marker(gate: Gate, head: str) -> None:
 
 def _write_marker(gate: Gate, prefix: str, body: str) -> None:
     """Post *body*, or edit in place the last comment that is its own form (it starts with
-    *prefix*) AND from a trusted author (l-security-r3: never overwrite a stranger's
-    comment). The ledger's `comments` setting decides, as it does for the label."""
+    *prefix*), from a trusted author (l-security-r3: never overwrite a stranger's comment)
+    AND written by fr itself: its own `viewer_login`, or, when that cannot be read, an author
+    holding write permission (release-app-hardening-2 lens l-security-r1: a marker a
+    read-level member planted is never rewritten, since the readers would still ignore it).
+    The ledger's `comments` setting decides, as it does for the label."""
     from fr.settings import SettingsError, ledger_block
     from fr.triage.claims import trusted_author
+    from fr.triage.label_trust import Trusted, TrustReader, author_trusted
 
     t = gate.target
     try:
@@ -979,10 +985,22 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
             f"post `{body}` on it by hand if the queue is to act"
         )
     try:
+        own: str | None = str(gate.forge.viewer_login())
+    except Exception:  # noqa: BLE001 — unreadable: fall back to the write-permission rule
+        own = None
+    reader = TrustReader(gate.forge, t.repo)
+
+    def written_by_fr(c: dict[str, Any]) -> bool:
+        author = str(c.get("author") or "")
+        if own is not None:
+            return author == own
+        return isinstance(author_trusted(reader, author), Trusted)
+
+    try:
         mine = [
             c for c in gate.forge.list_issue_comments(t.repo, t.pr)
             if str(c.get("body") or "").lstrip().startswith(prefix) and c.get("id")
-            and trusted_author(c, frozenset())
+            and trusted_author(c, frozenset()) and written_by_fr(c)
         ]  # fmt: skip
         if mine:
             try:

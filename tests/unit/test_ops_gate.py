@@ -435,6 +435,9 @@ class FakeForge:
             if c["id"] == comment_id:
                 c["body"] = body
 
+    def viewer_login(self) -> str:
+        return "operator"  # the login fr acts as
+
     def hand_label(self, name: str, actor: str = "operator") -> None:
         """*name* put on the PR by *actor* outside the stage (the operator's own login holds
         admin; any other login holds read)."""
@@ -822,6 +825,32 @@ def test_a_postmerge_label_a_read_login_added_is_removed_and_added_again(ops_roo
     assert 4 in result.ran
     labels = [c[1] for c in forge.calls if c[0] == "labels"]
     assert labels == [(5, [], ["fr-queue:postmerge-done"]), (5, ["fr-queue:postmerge-done"], [])]
+
+
+def test_a_planted_marker_from_a_read_collaborator_is_left_and_a_new_one_posted(
+    ops_root: Path,
+) -> None:
+    """Lens l-security-r1: a read-level collaborator's `fr-queue:release` comment is never
+    rewritten in place (the readers ignore it, so the release would never read); the stage
+    posts its own marker, and the release reads from it."""
+    from fr.triage.approval import marker_writer, read_release_marker
+    from fr.triage.label_trust import TrustReader
+
+    _record_stages(ops_root, 1)
+    for op in ("pre", "mut"):
+        record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
+    forge = FakeForge(queue_lands=False)
+    planted = {"association": "COLLABORATOR", "author": "tri", "id": 1,
+               "body": release_marker("0ld", "0ld")}  # fmt: skip
+    forge.comments.append(dict(planted))
+    gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True, forge=forge)
+    result = run(gate)
+    assert result.waiting and len(prompt.asked) == 1
+    assert forge.comments[0] == planted  # untouched
+    assert not [c for c in forge.calls if c[0] == "edit_comment"]
+    assert ("comment", release_marker(HEAD, "ab12cd")) in forge.calls
+    writer = marker_writer(TrustReader(forge, REPO))
+    assert read_release_marker(forge.comments, writer) == (HEAD, "ab12cd")
 
 
 def test_an_unreadable_patch_id_releases_nothing(ops_root: Path) -> None:
