@@ -1,6 +1,0 @@
-schema_version: 12
-run: 2026-11-29-feat-run-state-ci-cost
-step: plan
-outcome: done
-emitted:
-  plan: docs/superpowers/plans/2026-11-29-run-state-ci-cost
