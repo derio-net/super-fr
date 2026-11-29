@@ -74,8 +74,9 @@ rows:
     - spec:2026-11-29-epics-architect#R15
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
+    scenario: tests/scenarios/epics.sh
   - id: epic-close-invariant
     capability: Epics
     acceptance: fr never closes an issue that has open sub-issues, never takes an epic
