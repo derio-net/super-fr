@@ -15043,6 +15043,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T04:13:49.077159Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19311,6 +19318,33 @@ queues:
     patch_id: d9394e931f20e894133edeff24dd7339b97707e9
     base: 8396283899ee99c41481c52db69a5cfa13089db0
     parent: 594c2eee0ce021c6d996f1ac10098426234124d8
+  - kind: queue_eject
+    at: '2026-11-29T04:13:26.607547Z'
+    entry:
+      batch: arch-plan-ops-record
+    reason: red
+    detail: 'eject arch-plan-ops-record: combination e399c400ed51 failed twice (ci-ok)'
+    head: 0cbf72050c52d27f41b236b2bf16ec5f8fe983ce
+  - kind: queue_built
+    at: '2026-11-29T04:13:34.445783Z'
+    slot: 1
+    sha: 3f8dd3910ed1f659220d2c1ac338b1c7f7cdd544
+    entry:
+      batch: arch-triage-ports
+    head: 43ad29a0ca6acae3fd9a8f66ae510b544b76a68b
+    patch_id: ab07b98cd11380efb69598185c40d2b74efd6496
+    base: 8396283899ee99c41481c52db69a5cfa13089db0
+    parent: 8396283899ee99c41481c52db69a5cfa13089db0
+  - kind: queue_built
+    at: '2026-11-29T04:13:39.683152Z'
+    slot: 2
+    sha: 26cb07f630a5370b6662106974d03a08456b67d0
+    entry:
+      batch: gitea-ci
+    head: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
+    patch_id: d9394e931f20e894133edeff24dd7339b97707e9
+    base: 8396283899ee99c41481c52db69a5cfa13089db0
+    parent: 3f8dd3910ed1f659220d2c1ac338b1c7f7cdd544
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
