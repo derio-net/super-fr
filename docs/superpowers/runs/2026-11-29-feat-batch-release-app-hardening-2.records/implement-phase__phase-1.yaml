@@ -1,0 +1,66 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-11-29-feat-batch-release-app-hardening-2 --step implement-phase --item phase/1 --record docs/superpowers/runs/2026-11-29-feat-batch-release-app-hardening-2.records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 12
+run: 2026-11-29-feat-batch-release-app-hardening-2
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T1: "label_adder is one loop with one comparison; nothing to extract or rename"
+  P1.T3: "both clients share the record projection and the permission read through ghclient.label_event_records/permission_of from the start, so no duplication was left"
+  P1.T4: "the trust check is one helper (approval._untrusted_label) shared by the three settle paths and the marker writer by marker_writer; the call sites only pass the pass's reader"
+  P1.T5: "docs and the record only; no code to clean"
+journal:
+  - kind: discovery
+    id: p1-public-repo-permission-read
+    phase: 1
+    title: "On a public repo, collaborators/<login>/permission answers read for any non-collaborator"
+    body: |
+      Captured 2026-11-29 (tests/fixtures/github_rest/repo_collaborators_octocat_permission.json):
+      GitHub returns `{"permission": "read"}` for an account that is no collaborator of a public
+      repo, and a 404 "is not a user" only for a login that does not exist (read as `none`).
+      The trust rule treats both as less than write, so the difference changes no verdict.
+  - kind: decision
+    id: p1-preapprove-checks-own-login
+    phase: 1
+    title: "--preapproved checks fr's own login (viewer_login) before adding approved-fr"
+    body: |
+      The preapproval path records its approval before it adds the label, so the settle that
+      follows finds a live approval and never reads the adder. To keep R1 true for a label fr
+      adds itself (spec §A: it "passes the same check"), `_preapprove` judges the login fr acts
+      as with `label_trust.self_trusted` before it comments, records or labels; an untrusted or
+      unread login reports once and leaves the PR unapproved.
+  - kind: decision
+    id: p1-module-budget-8340
+    phase: 1
+    title: "triage_batch_cmd.py budget 8320 -> 8340 for the per-pass TrustReader wiring"
+    body: |
+      The driver holds one TrustReader per repo per pass (`_Driver.trust`, reset in run_pass)
+      and passes it into the four settle calls and the release-marker read; the rule itself is
+      fr/triage/label_trust.py. The module went 8318 -> 8330 lines, so the budget moved with a
+      comment in tests/unit/test_tripwire_module_budget.py.
+acceptance:
+  - id: queue-trust-label-adder-write
+    status: ci
+    notes: "unit tests drive label_trust, both GitHub clients' reads (captured fixtures) and the settle functions with fake label events and permissions (release-app-hardening-2 phase 1)"
+    levels:
+      unit:
+        - "super-fr:tests/unit/test_label_trust.py#test_label_adder_is_the_actor_of_the_newest_labeled_event"
+        - "super-fr:tests/unit/test_label_trust.py#test_an_adder_below_write_is_untrusted_and_the_line_names_the_remedy"
+        - "super-fr:tests/unit/test_label_trust.py#test_a_bot_adder_is_untrusted_without_a_permission_read"
+        - "super-fr:tests/unit/test_label_trust.py#test_a_failed_events_read_is_unread_naming_the_read_and_the_error"
+        - "super-fr:tests/unit/test_label_trust.py#test_a_marker_author_is_judged_by_the_same_rule"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_read_permission_adder_records_no_approval_and_says_why"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_bot_adder_or_an_unreadable_events_read_records_no_approval"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_live_approval_is_kept_with_no_trust_read_and_a_push_still_voids"
+        - "super-fr:tests/unit/test_triage_approval.py#test_an_entry_approval_by_a_read_adder_records_nothing"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_release_by_a_read_adder_is_not_recorded_even_with_a_valid_marker"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_postmerge_lift_by_a_read_adder_is_not_recorded"
+        - "super-fr:tests/unit/test_triage_approval.py#test_a_marker_by_a_read_collaborator_is_ignored_and_a_write_one_honoured"
+        - "super-fr:tests/unit/test_triage_approval.py#test_the_void_comment_dedup_reads_no_permission"
+        - "super-fr:tests/unit/test_operator_reads.py#test_preapproval_needs_the_drivers_own_login_to_hold_write"
+        - "super-fr:tests/unit/test_real_ghrestclient.py#test_repo_permission_reads_the_collaborator_permission"
+resolves: []
+evidence: {}
