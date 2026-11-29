@@ -279,3 +279,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p2 created=2026-11-29T18:54:35+00:00 -->
 ### phase-split-2026-11-29-tester-gate-walker-p2 · decision · ask: every gate-ledger reader and the one pass path with its order check (R5, R6, R6a) is its own reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-tester-gate-walker-p3 created=2026-11-29T18:54:37+00:00 -->
+### phase-split-2026-11-29-tester-gate-walker-p3 · decision · ask: the DevOps stage per instance, its hand-off and the shared evidence branch (R7, R8, R8a)
