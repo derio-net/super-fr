@@ -57,3 +57,58 @@ the trust check is one helper (approval._untrusted_label) shared by the three se
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 docs and the record only; no code to clean
+
+<!-- fr:journal kind=review scope=plan id=p1-review-1 created=2026-11-29T20:31:49+00:00 phase=1 -->
+### p1-review-1 · review · Phase 1 code review (queue trust labels), diff e407a102c..6c24c9716 (phase 1)
+
+Independent reviewer, read-only, hard tier. Two in-scope findings above its threshold
+(p1-r1, p1-r2) and one below it that the orchestrator raised as p1-r3. Checked with no
+finding: a reader at every settle call site, fail-closed reads, pagination to the newest
+event, the per-pass cache, live approvals kept unread, the --preapproved own-login check,
+captured fixtures, and the docs claims. The fixes are f1ce13d41, b607281ce and 02e513fdd.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-29T20:31:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · An untrusted approved-fr on a batch PR was still admitted: snapshot() re-judged First (phase 1)
+
+settle_approvals turned it into Unlabelled, but _settle_approvals dropped the verdicts and
+snapshot() (triage_batch_cmd.py) called judge_approval again on the live view, where
+is_approved(First) admitted the PR and every later green head.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-29T20:31:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · ops gate stages 2 and 4 kept a queue label someone else added, stalling the release or lift (phase 1)
+
+gate.py stage 2 returned "already released" and stage 4 skipped the add when the label
+was already on the PR, whoever added it; the driver then refused it on every pass.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-29T20:31:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · label_adder ignored unlabeled events, trusting an older adder when the events disagree (phase 1)
+
+When the newest event for the label is `unlabeled` while the view shows it on, the events
+read disagrees with the PR; the check now reads Unread instead of trusting the older adder.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-29T20:31:49+00:00 phase=1 state=open review_scope=out -->
+### p1-r4 · finding [open] (reviewer: out of scope) · The facts-only board (lanes.py, views.fact_approvals) shows an unrecorded First as approved (phase 1)
+
+Both read no forge by design, so they cannot run the trust check. They admit and merge
+nothing; the driver's readiness shows "none" for such a PR. The behaviour predates this
+change (a First was always shown approved before it was recorded).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-29T20:31:49+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: An untrusted approved-fr on a batch PR was still admitted: snapshot() re-judged First (phase 1)
+
+f1ce13d41: snapshot() runs untrusted_label over the pass's cached reader and reads Unlabelled; driver test test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-29T20:31:49+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: ops gate stages 2 and 4 kept a queue label someone else added, stalling the release or lift (phase 1)
+
+b607281ce: queue_label_untrusted judges a label already on the PR; an untrusted one is removed and added again as fr; two ops-gate tests
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-29T20:31:49+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: label_adder ignored unlabeled events, trusting an older adder when the events disagree (phase 1)
+
+02e513fdd: a newest unlabeled event makes label_trusted Unread; test_a_newest_unlabeled_event_is_unread
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-29T20:31:49+00:00 phase=1 state=open resolves=p1-r4 out_of_scope=true -->
+### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: The facts-only board (lanes.py, views.fact_approvals) shows an unrecorded First as approved (phase 1)
+
+display-only and older than this change: the facts-only board reads no forge by design; filed as a follow-up at deliver
