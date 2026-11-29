@@ -18,9 +18,11 @@ from typing import Any
 import pytest
 from fr.config import protection, tip
 from fr.config.space import quiet_checkout
+from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_config_space import QUIET, _push_orphan
+from tests.unit.triage_driver_helpers import make_driver
 
 RULES = Path(__file__).resolve().parents[1] / "fixtures" / "github_rest" / "rules"
 SLUG = "example-org/example-repo"
@@ -590,7 +592,7 @@ def _driver(tmp_path: Path, root: Path) -> Any:
 
     state = tmp_path / "state"
     state.mkdir()
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_batch_cmd._scope("o/r", None), state, named=None, checkouts={"o/r": root},
         max_inflight=1, yes=True,
     )  # fmt: skip
@@ -600,6 +602,7 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_batch_cmd
+    from fr.triage import wave_driver_recovery
     from fr.triage.model import TriageConfig
 
     root = _quiet_with_config(tmp_path, {})
@@ -611,6 +614,7 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
     monkeypatch.setattr(driver, "checkout", lambda repo: checkout)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(triage_batch_cmd, "_fresh_config", lambda *a, **k: "origin/main")
+    monkeypatch.setattr(wave_driver_recovery, "_fresh_config", lambda *a, **k: "origin/main")  # R9
     facts = SimpleNamespace(config_for=lambda repo: TriageConfig(post_merge=["./deploy"]))
     batch = SimpleNamespace(id="b1", launch=SimpleNamespace(runner="herdr"), events=[])
     line, did = driver._post_merge(facts, None, batch, "o/r")
@@ -621,14 +625,13 @@ def test_the_drivers_post_merge_is_held_on_an_unprotected_fr_config(
 def test_the_drivers_queue_is_held_on_an_unprotected_fr_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.commands import triage_batch_cmd
 
     root = _quiet_with_config(tmp_path, {})
     driver = _driver(tmp_path, root)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(driver, "checkout", lambda repo: SimpleNamespace(path=root))
     monkeypatch.setattr(
-        triage_batch_cmd._Driver, "_base_rules",
+        WaveDriver, "_base_rules",
         lambda self, facts, repo: pytest.fail("held before the base rules are read"),
     )  # fmt: skip
     from fr.triage.model import QueueBlock, TriageConfig
@@ -716,26 +719,32 @@ def test_the_freshness_check_reads_fr_config_and_leaves_out_what_collect_dropped
 ) -> None:
     """Under quiet the collected config came from fr-config, so it is compared with
     fr-config's; collect dropped the guarded keys (unprotected), so they are no change."""
-    from fr.commands.triage_batch_cmd import _config_fresh
+    from fr.commands.triage_batch_cmd import command_ports
     from fr.triage.gitseam import Checkout
     from fr.triage.model import TriageConfig
+    from fr.triage.wave_driver_reach import _config_fresh
 
     text = "post_merge: [./deploy]\nstale_dispatch_days: 9\n"
     root = _quiet_with_config(tmp_path, {".fr/triage.yaml": text})
     dropped = TriageConfig(stale_dispatch_days=9)
-    assert _config_fresh(Checkout(root), _facts(dropped), "o/r") == "origin/main"
+    assert _config_fresh(command_ports(), Checkout(root), _facts(dropped), "o/r") == "origin/main"
 
 
 def test_the_freshness_check_still_sees_a_change_under_quiet(tmp_path: Path) -> None:
-    from fr.commands.triage_batch_cmd import _config_fresh
+    from fr.commands.triage_batch_cmd import command_ports
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import Checkout
     from fr.triage.model import TriageConfig
+    from fr.triage.wave_driver_reach import _config_fresh
 
     root = _quiet_with_config(tmp_path, {".fr/triage.yaml": "post_merge: [./deploy]\n"})
     with pytest.raises(TriageError, match="re-collect"):  # collected with a different command
-        _config_fresh(Checkout(root), _facts(TriageConfig(post_merge=["./other"])), "o/r")
+        _config_fresh(
+            command_ports(), Checkout(root), _facts(TriageConfig(post_merge=["./other"])), "o/r"
+        )
     with pytest.raises(TriageError, match="re-collect"):  # a non-guarded key moved
-        _config_fresh(Checkout(root), _facts(TriageConfig(stale_dispatch_days=1)), "o/r")
+        _config_fresh(
+            command_ports(), Checkout(root), _facts(TriageConfig(stale_dispatch_days=1)), "o/r"
+        )
     full = TriageConfig(post_merge=["./deploy"])
-    assert _config_fresh(Checkout(root), _facts(full), "o/r") == "origin/main"
+    assert _config_fresh(command_ports(), Checkout(root), _facts(full), "o/r") == "origin/main"

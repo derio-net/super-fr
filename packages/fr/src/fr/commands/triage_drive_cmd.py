@@ -63,6 +63,7 @@ from fr.triage.lease import (
 from fr.triage.quota import is_rate_limited
 from fr.triage.scope_config import host_id, scope_id
 from fr.triage.state_ref import local_tree, ref_name
+from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 lease_app = typer.Typer(
     name="lease",
@@ -562,7 +563,7 @@ def drive_pass_command(
         scope_args=scope_args(repo, org, dir_override, workspace),  # p4-r9
         adapter=CLOUD,
         statuses=_read_json(statuses, "statuses"),
-        lease=batch.LeaseTerms(identity, duration, generation),
+        lease=LeaseTerms(identity, duration, generation),
     )
     # The same paced pass as the host loop (spec 2026-10-12-quota-pacing §E): probes,
     # quiet and partial passes, and below the floor the essential-only one.
@@ -596,7 +597,7 @@ def drive_pass_command(
                 )  # fmt: skip
             if newer is None and stop is None and not reexec:
                 acted, summary, _ = batch.one_pass(driver, lease_taken=True)
-    except batch.ForgeReadError as exc:
+    except ForgeReadError as exc:
         if not is_rate_limited(str(exc)):  # the R3 transient `forge-read` (p1a-r5)
             read = TransientPassFailure("forge-read", str(exc), code=exc.code, original=exc)
             _pass_failed(outbox, driver, target, read)

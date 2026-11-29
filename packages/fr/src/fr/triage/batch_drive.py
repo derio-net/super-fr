@@ -1247,7 +1247,7 @@ def wave_landings_done(snap: Snapshot, repo: str, wave: int | None) -> bool:
     wave is done: landed, cancelled, abandoned, obsolete or deferred), so one close-out takes
     all of its ungated landed batches. The repo's `post_merge` for the last landing is planned
     before it in the same pass (`post-merge` actions come first), and the close-out itself is
-    held while a landed batch has none recorded (`_Driver._close_out`). A batch with no wave
+    held while a landed batch has none recorded (`WaveDriver._close_out`). A batch with no wave
     stands alone: always."""
     from fr.triage.wave_queue import is_terminal
 

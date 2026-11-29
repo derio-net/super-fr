@@ -205,8 +205,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
     (stages, open-batch rule, the one writer, the §3.F merge order),
-    `batch_dispatch.py` (brief, marker comment), `batch_version.py`
-    (reservations) and `batch_merge.py` (reconcile, refusals, execution).
+    `batch_dispatch.py` (brief, marker comment, and since #1520 step 5 the verb's body,
+    `dispatch_batch`), `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
+    refusals, execution).
     `dispatch`, `merge` and `cancel` write the forge only with `--yes`, only
     through the `GhClient` adapter (§3.J; glab/tea raise
     `UnsupportedForgeOperation`, gh#611); git runs only in
@@ -214,6 +215,30 @@ uv workspace monorepo, version lockstepped across every manifest (see
     that globs every `batch*` module. `triage_batch_cmd.py` is `fr`'s second
     `find_spec`-guarded soft point into `fr_dispatch`
     (`test_import_direction.py` `_SOFT_POINTS`).
+    **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
+    spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
+    `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
+    snapshot,reads,execute,recovery,queue,export}.py` (plus `wave_driver_items.py`, the
+    close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
+    alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
+    effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
+    and the structural protocols the moved code types against (`RunnerLike` and the session
+    copies). `triage_batch_cmd.command_ports()` is the composition root: it fills each field
+    with a call-time lookup of the command module's own name, so a test that patches
+    `triage_batch_cmd.<name>` reaches the driver before or after it is built. `operator_entries.py`,
+    `batch_dispatch.py` (the `dispatch_batch` verb body), `batch_preflight.py` (the intake,
+    claim and tracking refusals that dispatch, adopt, the driver and the other verbs share)
+    and `batch_adopt.py` (`adopt_batch` and its helpers) take `ports` the same way: a helper
+    that refuses or prints takes `ports` first (`ports.fail`, `ports.say`), and
+    `_run_adopt_steps` tells a refusal apart with `ports.is_refusal`. None of these modules
+    imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each but
+    `operator_entries.py` stays under 1,000 lines: `tests/unit/test_triage_driver_layering.py`
+    enforces both. The drive-pass
+    boundary tripwire reads `wave_driver.py` and every `wave_driver_*.py` module, and the forge
+    ban and git-seam tripwires glob `batch*.py`, so the moved code stays under them. The
+    command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`
+    and the rest its other callers and tests reach by name) that pass `command_ports()`;
+    replace and recovery stay there, behind their own `find_spec` guard.
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from facts alone, so the board and `drive_pass` read the same
     inputs), `snapshot.py` stores/diffs the per-render snapshots (`render.py` reads no clock; the command passes it),
@@ -247,7 +272,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
     re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
-    through `fr.triage.queue_exec`, dispatches through `dispatch_batch`,
+    through `fr.triage.queue_exec`, dispatches through `batch_dispatch.dispatch_batch`,
     fast-forwards and runs the repo's `post_merge` argument list through
     `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
     `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
@@ -262,7 +287,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
     `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
-    drives the same engine in the foreground (`_Driver.queue_only`). Old `update` and
+    drives the same engine in the foreground (`WaveDriver.queue_only`). Old `update` and
     `enqueue` events are still read (the approval verdict's `reaches` keeps judging an
     approval recorded before schema 13); nothing writes them.
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a

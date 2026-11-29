@@ -1,6 +1,7 @@
 """A failed close-out take-back reports both errors (spec closeout-state R1-R3, gh#1601)."""
 
 from fr.triage import drive_errors
+from fr.triage.wave_driver import WaveDriver
 
 
 def test_the_fail_message_attribute_is_unchanged() -> None:
@@ -24,6 +25,7 @@ from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
 from fr.commands import triage_batch_cmd  # noqa: E402
+from fr.triage import wave_driver_queue  # noqa: E402
 from fr.triage.drive_errors import (  # noqa: E402
     COLLECTED_TAKEBACK,
     PER_BATCH_TAKEBACK,
@@ -60,6 +62,7 @@ def _fail_takeback(monkeypatch: pytest.MonkeyPatch, make: object = TriageError) 
         return real(path, closeouts, read=read)
 
     monkeypatch.setattr(triage_batch_cmd, "save_closeouts", wrapped)
+    monkeypatch.setattr(wave_driver_queue, "save_closeouts", wrapped)  # R9: the moved reader
 
 
 @pytest.mark.parametrize(
@@ -87,8 +90,9 @@ def test_a_collected_start_whose_takeback_fails_reports_both_errors_once(
 
 
 def _bare_driver() -> object:
-    driver = object.__new__(triage_batch_cmd._Driver)
+    driver = object.__new__(WaveDriver)
     driver.reported, driver.failed_write = set(), False
+    driver.ports = triage_batch_cmd.command_ports()
     return driver
 
 
@@ -141,6 +145,7 @@ def test_a_takeback_that_first_fails_on_pass_two_is_said_on_pass_two(
         return real(path, closeouts, read=read)
 
     monkeypatch.setattr(triage_batch_cmd, "save_closeouts", wrapped)
+    monkeypatch.setattr(wave_driver_queue, "save_closeouts", wrapped)  # R9: the moved reader
     sleeps: list[float] = []
 
     def stop_after_two(seconds: float) -> None:

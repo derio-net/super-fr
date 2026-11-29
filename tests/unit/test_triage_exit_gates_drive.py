@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fr.commands import triage_batch_cmd
 from fr.labels import held_gates
+from fr.triage import wave_driver_snapshot
 from fr.triage.batch_drive import (
     GatedRow,
     GateLedger,
@@ -27,6 +28,7 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.ledger import LedgerRead
 from fr.triage.views import drive_snapshot
+from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _kinds, _snap
@@ -255,7 +257,7 @@ def _gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         seen.append((ref, branch))
         return LedgerRead(rows, run_gate="none", run_gate_inherited=False)
 
-    monkeypatch.setattr(triage_batch_cmd, "gated_rows_at", _rows)
+    monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", _rows)
     world.rows_read = seen  # type: ignore[attr-defined]
 
 
@@ -320,7 +322,7 @@ def test_the_driver_route_prints_the_adopt_close_and_discharge_lines(
     from fr.gatebackfill.trackers import adopt_comment, tracker_body
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
-    monkeypatch.setattr(triage_batch_cmd._Driver, "path_of", lambda self, repo: tmp_path)
+    monkeypatch.setattr(WaveDriver, "path_of", lambda self, repo: tmp_path)
     gworld.trackers = {31: tracker_body("row:row-a", "t", "tester", 101)}
     gworld.adopted = {  # type: ignore[attr-defined]
         40: ("a human's issue", adopt_comment("row:row-b", "tester", 101))
@@ -637,7 +639,7 @@ def test_p4_r7_a_pass_fetches_each_repo_once_however_many_batches_are_gated(
                   labels=["gate:tester"], merged_at=merged)  # fmt: skip
     _state(tmp_path, gworld, _batch("b1", 7, events=_dispatch_event("b1")),
            _batch("b2", 8, events=_dispatch_event("b2")))  # fmt: skip
-    monkeypatch.setattr(triage_batch_cmd, "gated_rows_at",
+    monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at",
                         lambda c, ref, branch: LedgerRead((), "none", False))  # fmt: skip
     checkout = triage_batch_cmd.make_checkout(None)
     fetches: list[int] = []

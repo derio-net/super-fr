@@ -35,6 +35,7 @@ from tests.unit.test_triage_batch_drive_cmd import (
     world_fixture,  # noqa: F401 - registered as `world`
 )
 from tests.unit.test_wave_queue_planner import _abc, _batch, _kinds, _live, _qs
+from tests.unit.triage_driver_helpers import make_driver
 
 RUNNING = CursorPosition(run="r1", step="deliver", kind="none")
 DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
@@ -96,7 +97,7 @@ def test_both_snapshot_builders_fill_the_cursors_from_facts(
     _pr_open(world, tmp_path)
     facts = world.facts()
     jd = load_judgements(tmp_path / "judgements.yaml")
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(DRIVE_REPO, None), tmp_path, named=None,
         checkouts={DRIVE_REPO.lower(): None},
         max_inflight=4, yes=False,

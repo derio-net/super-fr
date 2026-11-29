@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fr.commands import triage_batch_cmd
 from fr.triage.model import Facts, Scope, Truncation
+from fr.triage.wave_driver import WaveDriver
 from typer import Exit
 
 SCOPE = Scope(kind="org", target="example-org")
@@ -43,7 +44,7 @@ def _state(
     return tmp_path
 
 
-def _build(target: Path, checkout: list[str]) -> triage_batch_cmd._Driver:
+def _build(target: Path, checkout: list[str]) -> WaveDriver:
     return triage_batch_cmd.build_driver(
         SCOPE, target, batch_ids=None, checkout=checkout, max_inflight=2, yes=False
     )
