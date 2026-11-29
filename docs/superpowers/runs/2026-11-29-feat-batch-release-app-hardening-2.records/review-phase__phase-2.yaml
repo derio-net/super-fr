@@ -1,0 +1,31 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-release-app-hardening-2
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+  - kind: review
+    id: p2-review-1
+    phase: 2
+    title: "Phase 2 code review (contained version commands), diff 1f41034..22e3d787c"
+    body: |
+      Independent reviewer, read-only. Containment core judged sound: the export is git-less
+      and keeps symlinks unfollowed, the child gets only the named variables, the process group
+      is killed, and copy-back refuses `..`, `.git` and non-regular results. Six findings; four
+      fixed (37a85904c, 49f9a2f3f, f9533efb3), one refuted, one out of scope. A copy-back refusal
+      copies the version file before it refuses a later path; the abort restores it and nothing
+      is staged, which the new test asserts. That is R5's outcome, so no code change.
+  - {kind: finding, id: p2-r1, phase: 2, review_scope: in, title: "Tripwire rule (b) derived its allow-list from gitseam.py itself, so it could never fail", body: "_GIT_PLUMBING was every subprocess-using function not named a runner."}
+  - {kind: finding, id: p2-r2, phase: 2, review_scope: in, title: "Tripwire rule (d) saw only literal attribute arguments in queue_exec.py", body: "An alias, a getattr or another triage module bypassed it."}
+  - {kind: finding, id: p2-r3, phase: 2, review_scope: in, title: "A bad placeholder in a version command crashed the build instead of handing back", body: "str.format's KeyError/IndexError/ValueError escaped _contained, skipping abort()."}
+  - {kind: finding, id: p2-r4, phase: 2, review_scope: in, title: "Copy-back allows any *.lock at any depth, new or existing", body: "is_lockfile matches the basename anywhere in the tree."}
+  - {kind: finding, id: p2-r5, phase: 2, review_scope: in, title: "Tests missing for symlink/special results, deleted lockfiles, the rebase-loop abort, copy-back refusal and a tracked symlink to .git", body: "The mainline paths were covered; the refusal and abort paths were not."}
+  - {kind: finding, id: p2-r6, phase: 2, review_scope: out, title: "Version commands share the operator's UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR", body: "Inherited from mirror_env; same as spec-review s-r12."}
+resolves:
+  - {id: p2-r1, state: fixed, body: "49f9a2f3f: _GIT_PLUMBING is a literal, test_the_pinned_plumbing_is_what_gitseam_holds keeps it equal to gitseam.py"}
+  - {id: p2-r2, state: fixed, body: "49f9a2f3f: rule (d) scans every fr/triage module and fails a read (getattr literal included) outside the pinned _ALLOWED_READS; test_rule_d_fires_on_an_alias_a_getattr_and_another_module"}
+  - {id: p2-r3, state: fixed, body: "37a85904c: run_contained raises GitError naming the command; unit and integration tests show the hand-back and the abort"}
+  - {id: p2-r4, state: refuted, body: "R5 says 'version.files or lockfiles' and Design B names batch_version.is_lockfile as the definition; the result is only a combination commit that CI runs. Narrowing it is a spec change, not a defect."}
+  - {id: p2-r5, state: fixed, body: "f9533efb3: five integration tests in tests/integration/test_queue_build.py, with real git"}
+  - {id: p2-r6, state: out-of-scope, body: "mirror_env's design predates this change; filed with spec-review s-r12 as one follow-up at deliver"}
+evidence: {review: p2-review-1, reviewer: ae629f3c611ba310c}
