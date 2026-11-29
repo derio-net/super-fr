@@ -358,3 +358,13 @@ f66d69bd2: the mint sends permissions metadata:read; test_the_proof_token_is_min
 ### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: label_adder's newest-event choice was tested only with ordered, distinct timestamps
 
 7f1641ea4: out-of-order and equal-timestamp cases
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved-2 created=2026-11-29T21:21:02+00:00 phase=1 state=open resolves=p1-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1814 -->
+### p1-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1814] · resolves p1-r4: The facts-only board (lanes.py, views.fact_approvals) shows an unrecorded First as approved (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1814.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved-2 created=2026-11-29T21:21:02+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1815 -->
+### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1815] · resolves l-security-r2: A first approved-fr is recorded at the live head, not the head the trusted adder labelled
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1815.
