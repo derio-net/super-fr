@@ -283,5 +283,6 @@ Pages that cover the changed paths (`fr docs check`) are updated in this change,
 
 ## Implementation Plans
 
-| Plan | Status |
-|------|--------|
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-29-closeout-across-release | `derio-net/super-fr` | `2026-11-29-closeout-across-release` | — |
