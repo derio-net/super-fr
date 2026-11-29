@@ -30,10 +30,23 @@ BUDGETS: dict[str, int] = {
     # +25 to 8250) merged with S1's (event-driven-a-la-carte) guarded-key and state-home
     # reads; the merged module is 8292 lines.
     # 8320: closeout-state lens fixes (take-back dedupe, a returned repo with no clone is held).
-    # 8340: release-app-hardening-2 R1-R3, the pass's one label-trust reader per repo and its
-    # wiring into the four settle calls (the rule itself is fr/triage/label_trust.py).
-    # 8360: its lens review: the snapshot's trust check and the once-said ignored-marker line.
-    f"{SRC}commands/triage_batch_cmd.py": 8360,
+    # 8460 (#1520 phase 1, +140): the driver's composition root (`command_ports()` and its
+    # call-time lookups, spec 2026-11-28-arch-triage-ports R2) lands here before the driver
+    # leaves; the module is 8450 lines. Phases 2-4 move the class out and lower it.
+    # 8172 (#1520 step 2): the export section left for triage/wave_driver_export.py; the
+    # module is 8152 lines, +20 headroom.
+    # 6637 (#1520 step 3): the reach, lease, snapshot and reads sections left for
+    # triage/wave_driver_{reach,snapshot,reads}.py; the module is 6617 lines, +20 headroom.
+    # 4107 (#1520 step 4): the execute, recovery and queue sections and the class left for
+    # triage/wave_driver{,_execute,_recovery,_queue,_items}.py; the module is 4087 lines,
+    # +20 headroom.
+    # 3569 (#1520 step 5): dispatch_batch and the preflight it shares left for
+    # triage/batch_{dispatch,preflight}.py; the module is 3549 lines, +20 headroom.
+    # 2952 (#1520 step 6): adopt_batch and its helpers left for triage/batch_adopt.py; the
+    # module is 2932 lines, +20 headroom. 2979 (#1520 review p6-r3): the dispatch and adopt
+    # delegates spell out their keywords so mypy checks every call. 2972 (lens l-simplicity-r1,
+    # r2): a dead delegate and re-export left; 2952 lines, +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 2972,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,

@@ -187,12 +187,8 @@ jobs:
 # way GitHub/GitLab provide, so this workflow won't just start working the
 # way a fresh GitHub/GitLab repo's does.
 #
-# Known residual gap (out of scope for this template — see the design
-# doc's §10): `fr acceptance report --link-mode github` still constructs
-# github.com blob URLs for the report's inline source links, since
-# `--link-mode` has no gitea/gitlab mode yet. The workflow itself (check +
-# report generation + artifact upload) works regardless; only the
-# report's cross-links would point at the wrong host.
+# The workflow runs the check and writes the summary; it builds and uploads no
+# report, because Gitea keeps no report artifact.
 #
 # Trigger shape and the summary step mirror WORKFLOW_TEMPLATE's own
 # simplification (path filters dropped — keeping them in sync with the
@@ -207,7 +203,8 @@ name: acceptance-report
 # - A Markdown summary is written to each Actions run (branch, PR, main) —
 #   Gitea Actions supports GITHUB_STEP_SUMMARY (aliased GITEA_STEP_SUMMARY,
 #   confirmed against Gitea's own Actions-variables docs).
-# - The built report is uploaded as an artifact.
+# - The summary carries the report: Gitea keeps no report artifact (the artifact upload v4
+#   action refuses any server other than github.com).
 @@DEBT_COMMENT@@#
 # IMPORTANT: Gitea Actions must be enabled for this repo (Settings ->
 # Enable Repository Actions) even if the instance has Actions on globally,
@@ -248,23 +245,12 @@ jobs:
       - name: Write Actions summary (branch / PR / main)
         if: always()
         run: fr acceptance summary >> "$GITHUB_STEP_SUMMARY"
-      - name: Build report
-        env:
-          REF: ${{ gitea.sha }}
-        run: fr acceptance report --link-mode github --ref "$REF"
-      - name: Upload report artifact
-        uses: @@USES:actions/upload-artifact@@
-        with:
-          name: acceptance-report
-          path: @@ACC_REPORT@@
-          retention-days: 90
 @@COMMENT_STEP@@@@PAGES_STEP@@@@DEBT_STEP@@"""
 
 # GitLab CI is a genuinely different schema (stages:/script:, not
 # on:/jobs:/steps:) — not a reuse of WORKFLOW_TEMPLATE's shape. Written to
 # `.gitlab-ci.yml` at the repo root (GitLab's fixed convention, not a
-# configurable directory). Same residual link-mode gap as the Gitea
-# template above. GitLab CI also has no generic job-summary feature
+# configurable directory). GitLab CI also has no generic job-summary feature
 # analogous to GITHUB_STEP_SUMMARY (confirmed against GitLab's own
 # artifacts:reports docs — every report type is a specific structured
 # format: junit, sast, codequality, etc., not an arbitrary Markdown blob),
@@ -616,10 +602,6 @@ ACTION_PINS: dict[tuple[str, str], tuple[str, str]] = {
         "d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86",
         "v5.4.2",
     ),
-    ("actions/upload-artifact", "gitea-actions"): (
-        "ea165f8d65b6e75b540449e92b4886f43607fa02",
-        "v4.6.2",
-    ),
 }
 _USES_PLACEHOLDER = re.compile(r"@@USES:([^@]+)@@")
 
@@ -925,7 +907,7 @@ class RefreshOutcome:
     """For `paste` (GitLab): the exact job to paste over the existing one."""
 
 
-_FR_STEP = re.compile(r"fr acceptance digest|fr debt issue")
+_FR_STEP = re.compile(r"fr acceptance digest|fr debt issue|fr acceptance check")
 
 
 def refresh_ci(
@@ -940,8 +922,8 @@ def refresh_ci(
     """Bring an fr-scaffolded pipeline up to the current scaffold (R13).
 
     GitHub and Gitea files are recognised by their `name: acceptance-report`
-    header plus an `fr acceptance digest` or `fr debt issue` step, and rewritten
-    whole; a file without both is someone else's and is never touched. GitLab's
+    header plus an `fr acceptance digest`, `fr debt issue` or `fr acceptance check`
+    step, and rewritten whole; a file without both is someone else's and is never touched. GitLab's
     `.gitlab-ci.yml` is shared by every job in the repo, so it is never
     rewritten: the current job is returned to paste."""
     from fr.acceptance.ci import SCAFFOLD_PATHS

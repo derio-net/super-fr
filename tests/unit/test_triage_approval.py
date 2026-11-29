@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fr.labels import APPROVED_FR
+from fr.triage import wave_driver_execute
 from fr.triage.approval import (
     Approved,
     First,
@@ -18,6 +19,8 @@ from fr.triage.approval import (
 )
 from fr.triage.approval import _comments_off as _real_comments_off
 from fr.triage.model import ApprovalEvent, Batch, BatchEvent, UpdateEvent
+
+from tests.unit.triage_driver_helpers import make_driver
 
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
@@ -640,7 +643,7 @@ def test_a_wait_is_said_each_call_by_default_and_once_per_set_the_driver_keeps(
                          said.append, now=NOW)  # fmt: skip
     assert said == [line, line]
 
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_batch_cmd._scope(BOARD_REPO, None), tmp_path, named=None, checkouts={},
         max_inflight=4, yes=True,
     )  # fmt: skip
@@ -650,8 +653,8 @@ def test_a_wait_is_said_each_call_by_default_and_once_per_set_the_driver_keeps(
         sets.append(said)
         return {}
 
-    monkeypatch.setattr(triage_batch_cmd, "settle_approvals", fake_settle)
-    monkeypatch.setattr(triage_batch_cmd, "ensure_approval_label", lambda *a, **k: None)
+    monkeypatch.setattr(wave_driver_execute, "settle_approvals", fake_settle)
+    monkeypatch.setattr(wave_driver_execute, "ensure_approval_label", lambda *a, **k: None)
     monkeypatch.setattr(driver, "client", lambda facts, repo: object())
     monkeypatch.setattr(driver, "_patch_id_of", lambda facts, repo: None)
     f = facts([issue(1, prs=[mk_pr(11, "feat/batch-a", **DELIVERED)])], schema=12)

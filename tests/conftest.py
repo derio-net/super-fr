@@ -197,10 +197,22 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
     suite run with `GITHUB_ACTIONS=true`, so without this a test that classifies
     from the environment would be green locally and red in CI. A test that
     wants CI sets the marker itself.
+
+    The names a CI gives its default branch and checkout (`CI_DEFAULT_BRANCH`,
+    `CI_PROJECT_DIR`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE`) go too: a CI shard
+    sets them, and `fr.git.remote_default_ref` reads them in CI, so a fixture repo
+    would otherwise resolve against the shard's own branch.
     """
     from fr.artifacts.trigger import CI_ENV_VARS, NON_INTERACTIVE_ENV_VAR
 
-    for name in (*CI_ENV_VARS, NON_INTERACTIVE_ENV_VAR):
+    for name in (
+        *CI_ENV_VARS,
+        NON_INTERACTIVE_ENV_VAR,
+        "CI_DEFAULT_BRANCH",
+        "CI_PROJECT_DIR",
+        "GITHUB_EVENT_PATH",
+        "GITHUB_WORKSPACE",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 

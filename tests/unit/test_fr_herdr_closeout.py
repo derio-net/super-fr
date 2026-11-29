@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.commands.triage_batch_cmd import _closeout_item
+from fr.commands.triage_batch_cmd import work_item
 from fr.triage.batch_drive import closeout_item_id
 from fr.triage.model import Batch, Launch
+from fr.triage.wave_driver_items import _closeout_item
 from fr_herdr.runner import HerdrRunner, agent_name
 
 from tests.unit.test_fr_herdr_runner import AGENT_NAME, _Herdr
@@ -50,7 +51,7 @@ def _batch(bid: str, **kw: Any) -> Batch:
 
 def _closeout(bid: str, *, model: str = "orchestrator-model", checkout: str = "/work/alpha") -> Any:
     launch = Launch(runner="herdr", harness="claude", model=model)
-    return _closeout_item(REPO, _batch(bid), launch, run="r-1", checkout=Path(checkout))
+    return _closeout_item(work_item, REPO, _batch(bid), launch, run="r-1", checkout=Path(checkout))
 
 
 def test_the_closeout_agent_name_is_stable_and_unique_per_batch() -> None:

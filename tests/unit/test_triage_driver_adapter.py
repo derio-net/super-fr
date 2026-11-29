@@ -37,6 +37,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     checkout_fixture,
     world_fixture,
 )
+from tests.unit.triage_driver_helpers import make_driver
 
 CONFIG = {
     "defaults": {"launch": {"runner": "herdr", "harness": "claude", "model": "claude-opus-5-5"}},
@@ -103,7 +104,7 @@ def _merged(
 
 
 def _cloud_pass(tmp_path: Path, max_inflight: int = 3) -> tuple[bool, Any, list[str]]:
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         Scope(kind="repo", target=REPO),
         tmp_path,
         named=None,

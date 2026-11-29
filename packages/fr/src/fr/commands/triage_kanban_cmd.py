@@ -124,7 +124,7 @@ def load_runner(name: str, install_hint: str = DISPATCH_INSTALL_HINT) -> Runner:
         _fail(str(exc))
 
 
-def try_load(name: str, loader: Callable[[str], Runner] | None = None) -> tuple[Runner | None, str]:
+def try_load(name: str, loader: Callable[[str], Any] | None = None) -> tuple[Runner | None, str]:
     """Runner *name* and no reason, or None and why it could not be loaded.
 
     `load_runner` reports a refusal through `_fail` (a red `error:` and an exit);

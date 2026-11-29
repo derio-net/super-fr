@@ -48,10 +48,11 @@ from fr.triage.errors import TriageError
 from fr.triage.model import Scope
 from fr.triage.quota import Pace
 from fr.triage.scope_config import load_durable
+from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
-    from fr.commands.triage_batch_cmd import LeaseTerms, _Driver
     from fr.triage.pacing import Pacer
+    from fr.triage.wave_driver import WaveDriver
 
 
 _DRIVE_LOG: DriveLog | None = None
@@ -95,7 +96,7 @@ def _say(line: str) -> None:
     _emit("action", line)
 
 
-def _report_read_failure(driver: _Driver, message: str, action: str) -> None:
+def _report_read_failure(driver: WaveDriver, message: str, action: str) -> None:
     """A forge read failure, reported once per cause until a pass reads cleanly (gh#910)."""
     if message not in driver.read_failures:
         driver.read_failures.add(message)
@@ -166,7 +167,7 @@ LEASE_MARGIN = timedelta(minutes=5)
 RENEW_RETRY_S = 60
 
 
-def wait_out(driver: _Driver, pace: Pace) -> None:
+def wait_out(driver: WaveDriver, pace: Pace) -> None:
     """Sleep until *pace* is over without ever letting the drive's lease lapse (R16): a
     wait that reaches the lease's expiry minus five minutes wakes, renews the lease (the
     state push and its visibility read, the one call a wait makes), and sleeps again."""
@@ -181,7 +182,7 @@ def wait_out(driver: _Driver, pace: Pace) -> None:
             try:
                 driver.take_lease()
                 continue
-            except batch.ForgeReadError as exc:  # unreadable visibility: try again a minute on
+            except ForgeReadError as exc:  # unreadable visibility: try again a minute on
                 _report_read_failure(driver, str(exc), f"renewal retried every {RENEW_RETRY_S}s")
                 room = RENEW_RETRY_S
         chunk = left if room is None else min(left, room)
@@ -194,7 +195,6 @@ def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms | Non
     with no state repo has only this host's `drive.lock`. One with a state repo whose state
     sits in no clone cannot sync the ref, so it refuses (exit 2) naming --workspace rather
     than drive unleased beside a cloud driver (cloud-triage §E, p4-r3)."""
-    from fr.commands import triage_batch_cmd as batch
     from fr.commands.triage_cmd import state_clone
     from fr.triage.lease import DEFAULT_ROUTINE_MIN, driver_identity, lease_duration
     from fr.triage.scope_config import host_id
@@ -212,7 +212,7 @@ def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms | Non
         identity = driver_identity("host", host_id())
     except TriageError as exc:
         _fail(str(exc))
-    return batch.LeaseTerms(identity, lease_duration(interval_s / 60, DEFAULT_ROUTINE_MIN))
+    return LeaseTerms(identity, lease_duration(interval_s / 60, DEFAULT_ROUTINE_MIN))
 
 
 @contextmanager
@@ -257,7 +257,7 @@ def backoff(interval: int, failed: int) -> int:
 
 
 def _host_loop(
-    driver: _Driver, *, once: bool, interval: int, pacer: Pacer | None = None
+    driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None = None
 ) -> LoopEnd:
     """`fr triage batch drive`'s loop around `one_pass` (the host adapter, R10), ended by a
     returned `LoopEnd`, never an exit (batch-train-truth R7).
@@ -272,7 +272,7 @@ def _host_loop(
         return LoopEnd(0)
 
 
-def _loop(driver: _Driver, *, once: bool, interval: int, pacer: Pacer | None) -> LoopEnd:
+def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None) -> LoopEnd:
     """The loop proper. Its whole iteration (pacing wait, `wait_out`, lease renewal and
     `one_pass`) runs inside ONE boundary (batch-train-truth R1): a failure there is
     classified (`fr.triage.drive_errors.classify`), recorded and reported once per cause,
@@ -299,7 +299,7 @@ def _loop(driver: _Driver, *, once: bool, interval: int, pacer: Pacer | None) ->
                     paced.stretch(pace.until)
             try:
                 acted, summary, blocked = batch.one_pass(driver)
-            except batch.ForgeReadError as exc:
+            except ForgeReadError as exc:
                 if paced is not None and paced.limited(str(exc)):  # loop mode, with --yes
                     pace = paced.rate_limited()  # a rate limit keeps its own budget wait (R3)
                     _say(paced.line(pace))
@@ -413,7 +413,7 @@ def keep_traceback(target: Path, failure: DriverRefusal | TransientPassFailure) 
     return path
 
 
-def _ledger(driver: _Driver, kind: FailureKind, cause: str, message: str, exc: str) -> None:
+def _ledger(driver: WaveDriver, kind: FailureKind, cause: str, message: str, exc: str) -> None:
     """Count one failure in the scope's ledger (R9). The ledger is a record, never a reason
     to fail: a write that fails is one warning."""
     from fr.commands import triage_batch_cmd as batch
@@ -426,14 +426,14 @@ def _ledger(driver: _Driver, kind: FailureKind, cause: str, message: str, exc: s
         _report_read_failure(driver, f"the driver failure ledger: {err}", "not recorded")
 
 
-def _ledger_failure(driver: _Driver, failure: DriverRefusal | TransientPassFailure) -> None:
+def _ledger_failure(driver: WaveDriver, failure: DriverRefusal | TransientPassFailure) -> None:
     kind: FailureKind = "refusal" if isinstance(failure, DriverRefusal) else "transient"
     original = failure.original if isinstance(failure, TransientPassFailure) else None
     exc = type(original if original is not None else failure).__name__
     _ledger(driver, kind, failure.cause, failure.message, exc)
 
 
-def _driver_started(driver: _Driver, supervisor: int | None) -> None:
+def _driver_started(driver: WaveDriver, supervisor: int | None) -> None:
     """A looping driver's start, on `driver.yaml` (R12, R14)."""
     from fr.commands import triage_batch_cmd as batch
 
@@ -479,7 +479,7 @@ def _supervise(
     raise typer.Exit(code=code)
 
 
-def _driver_pass(driver: _Driver) -> None:
+def _driver_pass(driver: WaveDriver) -> None:
     """A looping driver's clean pass, on `driver.yaml` (R8, R14)."""
     from fr.commands import triage_batch_cmd as batch
 
@@ -490,7 +490,7 @@ def _driver_pass(driver: _Driver) -> None:
 
 
 def _stop(
-    driver: _Driver, refusal: DriverRefusal, *, ledgered: TransientPassFailure | None = None
+    driver: WaveDriver, refusal: DriverRefusal, *, ledgered: TransientPassFailure | None = None
 ) -> None:
     """A refusal ends the looping driver (R8): recorded on `driver.yaml` and in the ledger,
     the board rendered once to show it, and the stop said with how to resume and file it.
@@ -558,7 +558,7 @@ def _supervise_drive(
 
 
 def _run_driver(
-    driver: _Driver,
+    driver: WaveDriver,
     *,
     scope: Scope,
     target: Path,

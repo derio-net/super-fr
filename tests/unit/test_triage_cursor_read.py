@@ -28,6 +28,7 @@ from fr.triage.model import (
     load_facts,
 )
 
+from tests.unit.triage_driver_helpers import make_driver
 from tests.unit.triage_fixtures import NOW, FakeForge
 
 REPO = "example-org/alpha"
@@ -192,7 +193,7 @@ def test_cursor_read_arrived_at_19_and_facts_still_read_3_to_18(tmp_path: Path) 
 def _driver(tmp_path: Path) -> Any:
     from fr.commands import triage_batch_cmd
 
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={},
         max_inflight=4, yes=False,
     )  # fmt: skip

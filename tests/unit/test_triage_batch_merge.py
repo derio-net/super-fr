@@ -18,6 +18,7 @@ import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.ghclient import BaseRules
+from fr.triage import wave_driver_queue
 from fr.triage.batch import merge_order
 from fr.triage.model import PullRequest, TriageConfig, load_judgements
 from typer.testing import CliRunner
@@ -186,7 +187,7 @@ def test_a_repo_without_queue_ci_is_refused_with_what_to_add(
     fake.path.mkdir()
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     RecordingQueue.world, RecordingQueue.script = world, {}
-    monkeypatch.setattr(triage_batch_cmd, "QueueExecutor", RecordingQueue)
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", RecordingQueue)
     _ready(world, tmp_path, 1)
     code, out = _merge(tmp_path, "b1", "--yes")
     assert code == 1, out

@@ -15,6 +15,10 @@ _ALLOWED_SUBPROCESS_FUNCS = {"_run", "_run_isolated", "run_mirror", "run_contain
 _DECLARED = {"set_", "relock", "mirrors"}
 # `Regen` is the record that carries the lists to the executor, not a runner.
 _CONTAINED = {"run_contained", "run_mirror", "_run_version", "Regen"}
+# Callees that only test a declared list for presence (`bool`) or quote it in the text of a
+# conflict hand-back brief (`conflict_brief`, queue_handback.py): neither runs a command.
+# The wave driver's hand-back code that calls them moved into `fr.triage` with #1520.
+_DESCRIBED = {"bool", "conflict_brief"}
 
 
 def _modules() -> list[Path]:
@@ -75,6 +79,11 @@ _ALLOWED_READS = {
     ("queue_exec.py", "_combine"),
     ("queue_exec.py", "_build"),
     ("queue_exec.py", "_run_version"),
+    # the wave driver (#1520): the executor's ports record (`mirrors=`, run by `run_mirror`
+    # in queue_exec) and the conflict hand-back's presence test and brief text
+    ("wave_driver_queue.py", "_queue_executor"),
+    ("wave_driver_recovery.py", "_probe_conflict"),
+    ("wave_driver_recovery.py", "_hand_back"),
 }
 
 
@@ -117,7 +126,7 @@ def declared_command_breaches(source: str, name: str = "queue_exec.py") -> list[
                     if (
                         isinstance(arg, ast.Attribute)
                         and arg.attr in _DECLARED
-                        and called not in _CONTAINED
+                        and called not in _CONTAINED | _DESCRIBED
                     ):
                         out.append(f"{name}: {arg.attr} is passed to {called}")
             walk(child, inner)

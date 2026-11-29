@@ -83,6 +83,9 @@ from fr.artifacts.runner import (
     describe,
     inspection_failures,
 )
+from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
+from fr.ci_env import ci_truthy
+from fr.ci_env import in_ci as in_ci
 from fr.config.movers import mover as _mover
 from fr.isolation.marker import valid_workspace
 
@@ -197,46 +200,11 @@ EXEMPTIONS: Final[tuple[str, ...]] = (
 _SKIP_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
 """`FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise."""
 
-CI_ENV_VARS: Final[tuple[str, ...]] = (
-    "CI",
-    "GITHUB_ACTIONS",
-    "GITLAB_CI",
-    "BUILDKITE",
-    "JENKINS_URL",
-    "TF_BUILD",
-    "TEAMCITY_VERSION",
-    "CIRCLECI",
-)
-"""Environment markers that mean "this is automation, not an operator".
-
-`CI` alone was the whole test (review r5-e8). Every provider here sets `CI`
-*as well*, so this is belt-and-braces rather than a fix for a known escape —
-but the cost of a wrongly-interactive verdict is an unexpected commit in a
-runner's checkout, and the cost of the list is one dict lookup per name. Each
-is read with the same truthiness rule as `CI`: a marker set to `false`/`0` is
-someone explicitly saying "not CI", and is honoured.
-
-Pinned literally by `tests/unit/test_migration_trigger.py` so adding one means
-arguing for it in a diff.
-"""
-
 NON_INTERACTIVE_ENV_VAR: Final[str] = "FR_NON_INTERACTIVE"
 """Explicit opt-out for an operator (or wrapper) that HAS a TTY but does not
 want fr writing to git — a `script`/`expect` harness, a tmux-driven agent, a
 pairing session. Truthy means non-interactive; falsy means "no opinion", not
 "force interactive": a real CI marker still wins."""
-
-_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
-
-
-def _truthy(environ: Mapping[str, str], name: str) -> bool:
-    return (environ.get(name) or "").strip().lower() not in _FALSY
-
-
-def in_ci(env: Mapping[str, str] | None = None) -> bool:
-    """Whether any `CI_ENV_VARS` marker is truthy: the one "is this CI?" answer."""
-    environ = os.environ if env is None else env
-    return any(_truthy(environ, name) for name in CI_ENV_VARS)
 
 
 def is_exempt(
@@ -373,7 +341,7 @@ def is_interactive(
     environ = os.environ if env is None else env
     if in_ci(environ):
         return False
-    if _truthy(environ, NON_INTERACTIVE_ENV_VAR):
+    if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return False
     return _isatty(sys.stdin if stdin is None else stdin) and _isatty(
         sys.stdout if stdout is None else stdout
@@ -407,7 +375,7 @@ def classify(
     environ = os.environ if env is None else env
     if in_ci(environ):
         return "ci"
-    if _truthy(environ, NON_INTERACTIVE_ENV_VAR):
+    if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return "opt-out"
     if is_interactive(env=environ, stdin=stdin, stdout=stdout):
         return "interactive"
@@ -778,7 +746,7 @@ def _migrate_in_place(
         "  Do not commit these files with other work. Carry the migration on a branch: "
         "the next fr command in an fr-isolation workspace commits it alone."
     )
-    if _truthy(environ, "GITHUB_ACTIONS"):
+    if ci_truthy(environ, "GITHUB_ACTIONS"):
         emit(
             f"::warning title=fr artifacts stale::{n} artifact(s) migrated in place for "
             "this run; carry the migration on a branch."

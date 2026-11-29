@@ -1,6 +1,6 @@
 """The driver adapter (spec 2026-10-07-cloud-triage R10, R20, §E).
 
-The wave driver's pass (`triage_batch_cmd._Driver.run_pass`, policy single-sourced, R13)
+The wave driver's pass (`fr.triage.wave_driver.WaveDriver.run_pass`, policy single-sourced, R13)
 runs in two environments, and the adapter is what differs between them:
 
 - the RUNNER a batch is dispatched through. The driver decides it, not the repo: the host
@@ -15,7 +15,7 @@ runs in two environments, and the adapter is what differs between them:
   current release, and the driver updates itself), so `post_merge_restart` never follows.
 
 The loop around the pass is the host adapter's (`fr triage batch drive`); the cloud one
-is a pass per wake (`fr triage drive pass`). Both construct the same `_Driver` and call
+is a pass per wake (`fr triage drive pass`). Both construct the same `WaveDriver` and call
 the same `one_pass`, given one of these.
 """
 

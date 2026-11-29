@@ -1,10 +1,10 @@
 """The driver's reads of queue entries that are not batches (spec 2026-11-24-wave-queue-gaps
-§C, §E): moved out of `fr.commands.triage_batch_cmd._Driver`, whose methods delegate here.
+§C, §E): moved out of `fr.triage.wave_driver.WaveDriver`, whose methods delegate here.
 
-*driver* is the command layer's `_Driver`: its forge client, fetched checkout, patch-id
-reader and `--yes` are the ports these reads use. The clock, the printer and the queue
-writer are read from the command module at call time, so a test that replaces them there
-replaces them here too.
+*driver* is the `fr.triage.wave_driver.WaveDriver`: its forge client, fetched checkout, patch-id
+reader and `--yes` are what these reads use. The clock, the printer and the event and
+queue writers are its `ports` (`fr.triage.wave_driver_ports.DriverPorts`, spec
+2026-11-28-arch-triage-ports R6), so this module imports nothing from `fr.commands`.
 """
 
 from __future__ import annotations
@@ -72,8 +72,6 @@ def housekeeping_reads(
     the queue's own events: recorded as an `approval` at its head and patch-id, voided
     (label off) when a push changes its diff (R12). Only such a PR is admitted, with the
     time its approval was recorded, which orders it. Nothing is written without --yes."""
-    from fr.commands import triage_batch_cmd as cmd  # the command layer's clock and writer
-    from fr.commands.triage_drive_loop import _say
 
     out: dict[str, tuple[tuple[LivePr, datetime | None], ...]] = {}
     scope = scope_id(driver.scope)
@@ -100,12 +98,12 @@ def housekeeping_reads(
             def record(event: QueueApprovalEvent, repo: str = repo) -> None:
                 checkout = driver._fetched_reader(repo)
                 base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-                cmd.queue_writer(driver.target, repo, scope)(event, base=base)
+                driver.ports.queue_writer(driver.target, repo, scope)(event, base=base)
                 events.append(event)
 
             verdict, at = settle_entry_approval(
                 client, record, repo, QueueEntryRef(pr=pr.number, kind="housekeeping"),
-                events, view, _say, now=cmd._now(), dry_run=not driver.yes,
+                events, view, driver.ports.say, now=driver.ports.now(), dry_run=not driver.yes,
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
             )  # fmt: skip
             if not is_approved(verdict):
@@ -353,10 +351,9 @@ def _preapprove(
                             f"{repo}#{n} is preapproved but its patch-id at {head[:12]} could "
                             "not be read: held for this pass")  # fmt: skip
         return view
-    from fr.commands.triage_drive_loop import _say
 
     if not driver.yes:
-        _say(f"would preapprove {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]})")
+        driver.ports.say(f"would preapprove {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]})")
         return view
     client = driver.client(facts, repo)
     for kind, off in (
@@ -372,13 +369,17 @@ def _preapprove(
                             f"{repo}#{n} not preapproved: the {APPROVED_FR.name} label fr would "
                             f"add: {mine.line()}")  # fmt: skip
         return view
-    ensure_approval_label(client, repo, _say, seen=vars(driver).setdefault("_preapproved", set()))
+    ensure_approval_label(
+        client, repo, driver.ports.say, seen=vars(driver).setdefault("_preapproved", set())
+    )
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
     client.comment_pr(repo, n, preapproval_comment(head, patch_id, by, command))
     record(head, patch_id)
     client.edit_issue_labels(repo, n, add=frozenset({APPROVED_FR.name}), remove=frozenset())
-    _say(f"preapproved {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]}), added by {by}")
+    driver.ports.say(
+        f"preapproved {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]}), added by {by}"
+    )
     return {**view, "labels": [*labels, APPROVED_FR.name]}
 
 
@@ -390,16 +391,15 @@ def _approver(
     batch PR's in the batch's own events, through the one batch event writer, so the
     batch's settle on the next pass judges the vetted head; any other PR's as the queue's
     `operator` approval."""
-    from fr.commands import triage_batch_cmd as cmd  # the command layer's clock and writer
     from fr.triage.model import ApprovalEvent
 
     def approve(head: str, patch_id: str) -> None:
         if batch is not None:
-            write = cmd.event_writer(driver.target, facts, read_errors=True)
-            write(batch.id, ApprovalEvent(kind="approval", at=cmd._now(), pr=n, head=head,
+            write = driver.ports.event_writer(driver.target, facts, read_errors=True)
+            write(batch.id, ApprovalEvent(kind="approval", at=driver.ports.now(), pr=n, head=head,
                                           patch_id=patch_id))  # fmt: skip
             return
-        record(QueueApprovalEvent(kind="approval", at=cmd._now(),
+        record(QueueApprovalEvent(kind="approval", at=driver.ports.now(),
                                   entry=QueueEntryRef(pr=n, kind=OPERATOR_KIND), head=head,
                                   patch_id=patch_id))  # fmt: skip
 
@@ -420,8 +420,6 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject)."""
-    from fr.commands import triage_batch_cmd as cmd  # the command layer's clock and writer
-    from fr.commands.triage_drive_loop import _say
     from fr.triage.model import QueueRemoveEvent
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
@@ -479,7 +477,7 @@ def operator_reads(
             def record(event: QueueApprovalEvent, repo: str = repo) -> None:
                 checkout = driver._fetched_reader(repo)
                 base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-                cmd.queue_writer(driver.target, repo, sid)(event, base=base)
+                driver.ports.queue_writer(driver.target, repo, sid)(event, base=base)
                 events.append(event)
 
             if request.preapproved:
@@ -495,7 +493,7 @@ def operator_reads(
 
             verdict, at = settle_entry_approval(
                 client, record, repo, QueueEntryRef(pr=n, kind=OPERATOR_KIND), events, view,
-                _say, now=cmd._now(), dry_run=not driver.yes,
+                driver.ports.say, now=driver.ports.now(), dry_run=not driver.yes,
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
             )  # fmt: skip
             if is_approved(verdict):

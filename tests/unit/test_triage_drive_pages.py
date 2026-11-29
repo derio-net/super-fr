@@ -33,6 +33,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     runner_fixture,
     world_fixture,
 )
+from tests.unit.triage_driver_helpers import make_driver
 
 PAGES = ("backlog", "issues", "history")
 SUBSYSTEMS = {"subsystems": [{"name": "src", "path": ["src/**"], "then_ref": "HEAD", "themes": []}]}
@@ -246,14 +247,14 @@ def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
 
     monkeypatch.setattr(triage_cmd, "write_backlog", spy)
     _proposed(world, tmp_path, 1)
-    driver = triage_batch_cmd._Driver(
+    driver = make_driver(
         triage_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=1, yes=True, driver=CLOUD,
     )  # fmt: skip
     driver._ci = {REPO: True}
     driver._write_pages(False)
     assert seen[0]["loader"] == driver.runner and seen[0]["ci_none"] == frozenset({REPO})
-    host = triage_batch_cmd._Driver(
+    host = make_driver(
         triage_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=1, yes=True,
     )  # fmt: skip
@@ -265,7 +266,7 @@ def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
 
 
 def _driver(tmp_path: Path, **kw: Any) -> Any:
-    return triage_batch_cmd._Driver(
+    return make_driver(
         triage_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=1, yes=True, **kw,
     )  # fmt: skip
