@@ -395,17 +395,35 @@ def _offered(answer: str, labels: tuple[str, ...]) -> bool:
         chosen = None
     if isinstance(chosen, list):
         return all(isinstance(c, str) and c in labels for c in chosen)
-    return all(part in labels for part in answer.split(", "))
+    return _covered(answer, labels)
+
+
+def _covered(answer: str, labels: tuple[str, ...]) -> bool:
+    """Is `answer` offered labels joined by `, `? A label may itself hold `, ` (review
+    p3-r3), so the answer is covered label by label from its start, never split."""
+    seen: set[int] = set()
+    starts = [0]
+    while starts:
+        at = starts.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        rest = answer[at:]
+        if rest in labels:
+            return True
+        starts.extend(at + len(label) + 2 for label in labels if rest.startswith(label + ", "))
+    return False
 
 
 def _reopened_refusal(first: Round, reason: str) -> str | None:
     """R15: at least one round-1 answer is free text, and the reason names one of them
-    by its 1-based position, `question <i>`."""
+    by its 1-based position, `question <i>`. A blank answer is not free text: it
+    reopened nothing (review p3-r3)."""
     answers = dict(first.answer_pairs or ())
     free = [
         i
         for i, (text, labels) in enumerate(first.option_labels or (), start=1)
-        if text in answers and not _offered(answers[text], labels)
+        if text in answers and answers[text].strip() and not _offered(answers[text], labels)
     ]
     if not free:
         return (

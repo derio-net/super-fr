@@ -676,6 +676,38 @@ def test_answer_reopened_scope_needs_a_free_text_answer_its_reason_names(
         assert got is not None and refusal in got
 
 
+@pytest.mark.parametrize(
+    ("answer", "offered"),
+    [
+        ("Yes, ship it, No", True),
+        ("No, Yes, ship it", True),
+        ("Yes, ship it", True),
+        ("Yes, No", False),
+        ("Yes, ship it, Maybe", False),
+        ("Yes, ship it, ", False),
+    ],
+)
+def test_a_multi_select_of_labels_holding_commas_reads_as_offered(
+    answer: str, offered: bool
+) -> None:
+    """Review p3-r3 (a): a Claude Code multi-select is the chosen labels joined by `, `,
+    and a label may itself hold `, `: the answer is covered by labels, not naively split."""
+    from fr.run.provenance import _offered
+
+    assert _offered(answer, ("Yes, ship it", "No")) is offered
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
+def test_an_empty_answer_is_not_free_text(blank: str) -> None:
+    """Review p3-r3 (b): a blank answer reopened nothing."""
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(
+        _answered((("Which store?", "A"), ("How wide?", blank))), _reopened("question 2")
+    )
+    assert got is not None and "no round-1 answer was free text" in got
+
+
 def test_offered_answers_only_name_the_two_other_triggers() -> None:
     from fr.run.provenance import question_rounds_refusal
 
