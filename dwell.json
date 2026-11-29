@@ -107,6 +107,16 @@
       "intervals": [],
       "truncated": false
     },
+    "queue-overlap-authority": {
+      "column": "waiting",
+      "column_since": "2026-11-29T22:09:40.292168Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-11-29T22:09:40.292168Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "release-app-hardening-2": {
       "column": "pr-open",
       "column_since": "2026-11-29T20:42:13.155236Z",
