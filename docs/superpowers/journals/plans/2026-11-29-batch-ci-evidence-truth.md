@@ -343,3 +343,8 @@ Three reviewers, one per lens, over git diff 26cb07f63..HEAD with the shape file
 ### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: one malformed branch entry in the settle cache drops every branch's record, and no test pins whether that is intended
 
 83899142c: decided keep good entries; test_a_malformed_entry_drops_alone_and_warns_naming_the_file pins it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved-2 created=2026-11-29T22:01:34+00:00 phase=1 state=open resolves=p1-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1816 -->
+### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1816] · resolves p1-r7: triage/queue_exec.py:886's own _superseded still reads a ci-ok failure in a cancelled run as failed (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1816.
