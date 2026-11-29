@@ -15,9 +15,15 @@ rows:
     - spec:2026-11-29-batch-gitea-ci#R1
     - spec:2026-11-29-batch-gitea-ci#R2
     - spec:2026-11-29-batch-gitea-ci#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_acceptance_init.py#test_the_gitea_matrix_job_has_no_report_build_or_upload_step
+      - super-fr:tests/unit/test_acceptance_scaffold_pins.py#test_gitea_pins_no_upload_artifact
+      - super-fr:tests/unit/test_acceptance_refresh_ci.py#test_refresh_rewrites_a_no_debt_gitea_file_with_the_old_upload_step
+      - super-fr:tests/unit/test_acceptance_refresh_ci.py#test_refresh_still_leaves_a_foreign_acceptance_report_file_alone
+    status: ci
+    notes: Gitea template carries no build/upload step and no Gitea upload pin; --refresh-ci
+      rewrites a no-debt Gitea file (batch gitea-ci)
     verify: none
   - id: gitea-ci-walk
     capability: acceptance CI scaffold (Gitea)
