@@ -712,3 +712,8 @@ test_is_refusal_is_true_for_every_exit_and_false_for_anything_else covers Exit(0
 ### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: R9 second patches are per-test; no tripwire catches a future patch of only triage_batch_cmd
 
 New tests/unit/test_triage_r9_patch_guard.py. It reads every test module and requires each name patched on triage_batch_cmd (object or dotted-string form, any alias) to be read by the command module itself (a bare name or a `_late` port) or by another package module through its alias (`batch.one_pass`), or else patched by the same test module on another module. Four planted cases prove it reports and accepts the right shapes.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved-2 created=2026-11-29T00:41:49+00:00 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved-2 · finding [fixed] · resolves p2-r1: _BATCH_GLOBS (tests/unit/test_forge_adapter_batch_ops.py:382) did not yet match wave_driver*.py; the plan deferred it to phase 4
+
+Fixed on this branch: _BATCH_GLOBS in tests/unit/test_forge_adapter_batch_ops.py gained packages/fr/src/fr/triage/wave_driver*.py in phase 2.
