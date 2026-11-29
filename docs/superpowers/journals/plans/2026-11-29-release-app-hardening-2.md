@@ -259,3 +259,102 @@ secrets['X'], toJSON(secrets) or secrets: inherit passed it: the same kind of ch
 ### p3-r1-resolved · finding [fixed] · resolves p3-r1: The guard's 'holds no secret' check was a substring test for 'secrets.' (phase 3)
 
 a462f2930: every expression in the guard job (a bare if: included) may read only an allowlisted context, and a secrets key fails; a parametrized test proves five spellings fail
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-11-29T21:19:51+00:00 -->
+### lens-review-1 · review · Lens review of the whole feature: security, tests, errors, docs-accuracy
+
+One read-only reviewer per lens over 838f300717..HEAD, each checking the shape file.
+docs-accuracy raised nothing; its sub-threshold note (the explainer's stage table did not
+say stages 2/4 re-add an untrusted label) was fixed in b423f72cf. Nine in-scope findings
+fixed, each with a test (eb220f93f, f66d69bd2, 08120b355, 5ee574d9d, 6f5ca76d9, 5a9ae5497,
+935ded8ea, 7f1641ea4); l-security-r2 is out of scope and filed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · _write_marker edited a read-level member's planted marker in place, blocking the release or lift
+
+It chose the comment by association only, while the readers require write permission.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-11-29T21:19:51+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · A first approved-fr is recorded at the live head, not the head the trusted adder labelled
+
+A push between the label and the next pass gets the unreviewed head approved. Predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-11-29T21:19:51+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · prove_key minted its proof token with every installation permission
+
+Listing repositories needs metadata read only; a failed revoke left a write token for up to an hour.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · _trusted_markers dropped an untrusted or unread marker author with no signal
+
+Callers reported only 'no marker'.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A failed re-add did not say the label was removed; the snapshot hid why an approval did not count
+
+add_queue_label(readd=) and snapshot()'s silent Unlabelled.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The guard's protected_branches and missing can_admins_bypass checks had no test of their own
+
+Deleting or loosening either left the suite green.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · release_guard.gh_read, the real header parser, had no test
+
+Every guard test used a fake reader.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · RealGhClient.label_events' paging loop never ran past page one in a test
+
+The paging test covered only RealGhRestClient.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-29T21:19:51+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · label_adder's newest-event choice was tested only with ordered, distinct timestamps
+
+Out-of-order lists and ties were untested.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: _write_marker edited a read-level member's planted marker in place, blocking the release or lift
+
+eb220f93f: only fr's own marker (or, unread, a write holder's) is edited in place; else a new one is posted; test_a_planted_marker_from_a_read_collaborator_is_left_and_a_new_one_posted
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-11-29T21:19:51+00:00 state=open resolves=l-security-r2 out_of_scope=true -->
+### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: A first approved-fr is recorded at the live head, not the head the trusted adder labelled
+
+the approval-to-head binding predates this change, which only adds who may add the label; filed as a follow-up at deliver
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: prove_key minted its proof token with every installation permission
+
+f66d69bd2: the mint sends permissions metadata:read; test_the_proof_token_is_minted_with_metadata_read_alone
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: _trusted_markers dropped an untrusted or unread marker author with no signal
+
+08120b355: marker_ignored says the login and permission or failed read once, on the driver's settles and stage 2; two integration tests and one unit test
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A failed re-add did not say the label was removed; the snapshot hid why an approval did not count
+
+5ee574d9d (the removed-not-re-added line with the gh command) and 6f5ca76d9 (readiness reads 'label not counted: <reason>')
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The guard's protected_branches and missing can_admins_bypass checks had no test of their own
+
+5a9ae5497: the protected_branches case and can_admins_bypass True/None/absent
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: release_guard.gh_read, the real header parser, had no test
+
+5a9ae5497: gh_read over stubbed subprocess.run: CRLF, LF, 404 JSON, empty 200, no status line, non-zero exit
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: RealGhClient.label_events' paging loop never ran past page one in a test
+
+935ded8ea: both clients, page size 2, the labeler on page 2
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-29T21:19:51+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: label_adder's newest-event choice was tested only with ordered, distinct timestamps
+
+7f1641ea4: out-of-order and equal-timestamp cases

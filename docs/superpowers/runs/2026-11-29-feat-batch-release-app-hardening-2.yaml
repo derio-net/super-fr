@@ -3,7 +3,7 @@ run: 2026-11-29-feat-batch-release-app-hardening-2
 workflow: fr-goal@1
 branch: feat/batch-release-app-hardening-2
 started: '2026-11-29T02:18:34+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -154,8 +154,8 @@ steps:
     stdout: |
       2 out-of-scope finding(s): p1-r4, p2-r6
   lens-review:
-    state: running
-    at: '2026-11-29T21:03:12+00:00'
+    state: done
+    at: '2026-11-29T21:19:51+00:00'
     units:
       step/lens-review:
         attempts:
@@ -169,6 +169,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 9564a5e0-406f-4855-9eae-502977e96942
+          returned: '2026-11-29T21:19:51+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: security=a68be616ab0a4548b,tests=aea8622f8e20559a8,errors=a06f9a08e74b0612f,docs-accuracy=a823e520047aa4293
+          findings: l-security-r1,l-security-r2,l-security-r3,l-errors-r1,l-errors-r2,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
+          lenses: docs-accuracy=15:none;errors=11:l-errors-r1,l-errors-r2;security=13:l-security-r1,l-security-r2,l-security-r3;tests=12:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
   deliver:
     state: pending
 fr_version: 9.1.0rc10
