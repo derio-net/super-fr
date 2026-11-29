@@ -237,3 +237,25 @@ consent() is one small helper beside act and offer; nothing to clean
 ### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
 
 docs and acceptance rows only
+
+<!-- fr:journal kind=review scope=plan id=p3-review-1 created=2026-11-29T21:02:38+00:00 phase=3 -->
+### p3-review-1 · review · Phase 3 code review (release guard, header tests, setup confirm), diff 9d2e808..d89c9c14e (phase 3)
+
+Independent reviewer, read-only. No guard bypass found: the exact ref compare runs first,
+a 404 environment is refused, every unreadable answer fails closed, and publish reaches
+the guard through prepare. prove_key's consent defaults to no on EOF and a non-TTY stdin,
+and the mint uses a fresh JWT. The reviewer could not confirm that the workflow token can
+read the environment endpoints. The orchestrator checked them live on 2026-11-29: both
+answer 200 unauthenticated on this public repo, and the live policy list is exactly
+[main/branch], so the guard passes on main. Row release-guard-live walks it after merge.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-29T21:02:38+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · The guard's 'holds no secret' check was a substring test for 'secrets.' (phase 3)
+
+secrets['X'], toJSON(secrets) or secrets: inherit passed it: the same kind of check
+#1610 was filed against.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-29T21:02:38+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: The guard's 'holds no secret' check was a substring test for 'secrets.' (phase 3)
+
+a462f2930: every expression in the guard job (a bare if: included) may read only an allowlisted context, and a secrets key fails; a parametrized test proves five spellings fail
