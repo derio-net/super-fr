@@ -107,38 +107,6 @@
       "intervals": [],
       "truncated": false
     },
-    "closeout-across-release": {
-      "column": "running",
-      "column_since": "2026-11-29T22:50:06.726788Z",
-      "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-11-29T23:12:54.779551Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-11-29T00:39:02.134294Z",
-          "end": "2026-11-29T22:50:06.726788Z",
-          "first_seen": true
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-11-29T22:50:06.726788Z",
-          "end": "2026-11-29T22:56:46.722094Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-11-29T22:56:46.722094Z",
-          "end": "2026-11-29T23:12:54.779551Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "tester-gate-walker": {
       "column": "pr-open",
       "column_since": "2026-11-29T18:44:05.513015Z",
@@ -180,6 +148,45 @@
           "wait": "agent",
           "start": "2026-11-29T18:44:05.513015Z",
           "end": "2026-11-29T22:02:34.164022Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "closeout-across-release": {
+      "column": "pr-open",
+      "column_since": "2026-11-29T23:19:26.934572Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-29T23:12:54.779551Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-29T22:50:06.726788Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-29T22:50:06.726788Z",
+          "end": "2026-11-29T22:56:46.722094Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-11-29T22:56:46.722094Z",
+          "end": "2026-11-29T23:12:54.779551Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-29T23:12:54.779551Z",
+          "end": "2026-11-29T23:19:26.934572Z",
           "first_seen": false
         }
       ],
