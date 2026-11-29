@@ -341,6 +341,8 @@ _CALLS: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {
     ),
     "close_pr": ((REPO, 1), {}),
     "delete_branch": ((REPO, "feat/old"), {}),
+    "label_events": ((REPO, 1), {}),
+    "repo_permission": ((REPO, "octocat"), {}),
 }
 
 

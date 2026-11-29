@@ -420,13 +420,21 @@ class FakeForge:
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self.calls.append(("comment", body))
-        self.comments.append({"association": "OWNER", "id": len(self.comments) + 1, "body": body})
+        self.comments.append({"association": "OWNER", "author": "operator",
+                              "id": len(self.comments) + 1, "body": body})  # fmt: skip
 
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
         self.calls.append(("edit_comment", body))
         for c in self.comments:
             if c["id"] == comment_id:
                 c["body"] = body
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return []
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        """The operator's own login holds admin (release-app-hardening-2 R2)."""
+        return "admin" if login == "operator" else "read"
 
     def land(self) -> None:
         """What the merge queue does between two runs of the stage."""
