@@ -717,3 +717,8 @@ New tests/unit/test_triage_r9_patch_guard.py. It reads every test module and req
 ### p2-r1-resolved-2 · finding [fixed] · resolves p2-r1: _BATCH_GLOBS (tests/unit/test_forge_adapter_batch_ops.py:382) did not yet match wave_driver*.py; the plan deferred it to phase 4
 
 Fixed on this branch: _BATCH_GLOBS in tests/unit/test_forge_adapter_batch_ops.py gained packages/fr/src/fr/triage/wave_driver*.py in phase 2.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved-2 created=2026-11-29T00:42:06+00:00 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved-2 · finding [fixed] · resolves p1-r5: _find refuses through _fail and _config_fresh prints through err_console, but the spec called both pure; R5 must give them ports
+
+Fixed on this branch: R5 was amended and both helpers now take ports — batch_preflight._find(ports, ...) refuses through ports.fail and wave_driver_reach._config_fresh(ports, ...) prints through ports.err_console.
