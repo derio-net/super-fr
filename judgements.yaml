@@ -14808,6 +14808,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T01:02:29.147904Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18636,5 +18643,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1797
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-11-29T01:03:04.248419Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1759
   by: YiannisDermitzakis
   preapproved: true
