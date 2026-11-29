@@ -16423,6 +16423,11 @@ batches:
     runner: herdr
     handle: w43:p3
     branch: feat/batch-gitea-ci
+  - kind: approval
+    at: '2026-11-29T00:43:06.981905Z'
+    pr: 1797
+    head: d5a557156c409512d79863323a594666da805ca0
+    patch_id: d2fb01d9198ba2bf08e19c05fdeb6b9a67f2e939
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -16968,6 +16973,41 @@ features:
   - super-fr#1730
   why: 'Epic #1652: configuration homes (S1), à la carte settings (S2), every flow a workflow (S3), stations and the Router (S4); #1657 makes split tracking structural; #1651 cncd retirement.'
   start: '/fr-brainstorming #1653 (S1), from branch feat/event-driven-a-la-carte'
+- rank: 27
+  title: Merge gate identity
+  ids:
+  - super-fr#1798
+  - super-fr#1768
+  why: 'Tier 1: any session''s credential still approves a merge, and stealth''s transcript approval is
+    forgeable by the agent. Needs a design (signed approvals or a second identity) before a batch.'
+  start: /fr-brainstorming derio-net/super-fr#1798
+- rank: 28
+  title: CI and queue economy, next
+  ids:
+  - super-fr#1748
+  - super-fr#1677
+  why: Per-step state pushes would multiply PR CI; the queue's slot-ahead hand-back and overlap-composed
+    waves are the open queue design gaps.
+  start: /fr-brainstorming derio-net/super-fr#1748
+- rank: 29
+  title: Epics and an Architect skill
+  ids:
+  - super-fr#1658
+  why: 'Epic #1652 lives only in an issue body; a versioned epic kind would carry it.'
+  start: /fr-brainstorming derio-net/super-fr#1658
+- rank: 30
+  title: Codex skill links
+  ids:
+  - super-fr#1613
+  why: Codex is not a supported harness yet; an install verb shaped like fr hermes install.
+  start: /fr-goal derio-net/super-fr#1613
+- rank: 31
+  title: Live walks owed
+  ids:
+  - super-fr#1693
+  why: 'The batch-merge-live-drive walk can run once #1679 is released; pick it up with the tester-gate
+    walker.'
+  start: /fr-acceptance walk batch-merge-live-drive
 exports:
 - wave: '1'
   repo: derio-net/super-fr
