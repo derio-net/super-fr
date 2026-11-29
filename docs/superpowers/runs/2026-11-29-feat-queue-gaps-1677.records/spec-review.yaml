@@ -3,6 +3,10 @@ run: 2026-11-29-feat-queue-gaps-1677
 step: spec-review
 outcome: done
 journal:
+- kind: review
+  id: spec-review-1
+  title: 'independent spec review: 12 findings'
+  body: Findings s1-s12, all in scope, all fixed in the spec. The reviewer verified that every recorded decision (d-scope, d-overlap, d-early, d-authority, d-refusals) is honoured.
 - kind: finding
   id: s1
   title: Same-pass trial conflicts on one path are ejected wait-behind and never re-enter
