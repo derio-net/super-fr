@@ -72,9 +72,15 @@ rows:
     - spec:2026-11-29-release-app-hardening-2#R8
     - spec:2026-11-29-release-app-hardening-2#R9
     - spec:2026-11-29-release-app-hardening-2#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_release_guard.py#test_a_ref_other_than_main_is_refused_before_any_read
+      - super-fr:tests/unit/test_release_guard.py#test_the_one_good_shape_is_allowed
+      - super-fr:tests/unit/test_release_workflow.py#test_prepare_needs_the_guard_and_every_environment_job_reaches_it
+      - super-fr:tests/unit/test_release_workflow.py#test_each_header_claim_holds_in_the_workflow
+    status: ci
+    notes: scripts/release_guard.py decides from recorded answers; release.yml's guard
+      job and the header table are pinned structurally
     verify: none
   - id: release-guard-live
     capability: release workflow
