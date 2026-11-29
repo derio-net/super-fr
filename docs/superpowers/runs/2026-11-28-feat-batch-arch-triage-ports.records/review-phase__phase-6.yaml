@@ -1,0 +1,60 @@
+schema_version: 12
+run: 2026-11-28-feat-batch-arch-triage-ports
+step: review-phase
+item: phase/6
+outcome: done
+journal:
+  - kind: finding
+    id: p6-r1
+    phase: 6
+    review_scope: in
+    title: AGENTS.md says every listed module stays under 1,000 lines, but the layering test exempts operator_entries.py
+    body: |
+      The new AGENTS.md paragraph lists `operator_entries.py` among the modules that "each stay under
+      1,000 lines". `test_triage_driver_layering.py` leaves it out of `capped`, as spec R8 does.
+  - kind: finding
+    id: p6-r2
+    phase: 6
+    review_scope: in
+    title: triage_batch_cmd re-exports HOLD_LINES, _pr_time and adopt_message only for tests, against R5
+    body: |
+      The command module imports `HOLD_LINES`, `_pr_time` and `adopt_message` as `X as X` even though its
+      own code uses none of them. Only four test modules read them there.
+  - kind: finding
+    id: p6-r3
+    phase: 6
+    review_scope: in
+    title: the adopt_batch delegate takes **kwargs Any, so the verb's call is not type-checked
+    body: |
+      The command module's `adopt_batch` delegate, and phase 5's `dispatch_batch` delegate, forward
+      `**kwargs: Any`. mypy can then no longer check a call against the real keyword signature.
+  - kind: review
+    id: review-p6
+    phase: 6
+    title: Phase 6 review — adopt move is AST-identical modulo ports; three low in-scope findings
+    body: |
+      The reviewer AST-diffed the 15 moved adopt helpers. The only differences are the ports routing,
+      `ports` taken first, and `WorkItem` annotations becoming `Any`. `is_refusal` is equivalent to the
+      old `isinstance(exc, typer.Exit)`, including exit code 0. The R9 patches are repointed. Layering
+      and the budget hold. The AGENTS.md claims check out apart from p6-r1. The five pages were rightly
+      re-stamped only, and the fragment is valid. Three findings, all fixed.
+resolves:
+  - id: p6-r1
+    state: fixed
+    body: AGENTS.md now says "each but `operator_entries.py` stays under 1,000 lines".
+  - id: p6-r2
+    state: fixed
+    body: |
+      The three re-exports are gone from triage_batch_cmd.py. test_timestamp_callers,
+      test_merge_train_label_board, test_tripwire_approval_label_prose and test_triage_batch_adopt now
+      import them from `fr.triage.batch_adopt`.
+  - id: p6-r3
+    state: fixed
+    body: |
+      Both delegates, `adopt_batch` and `dispatch_batch`, spell out their keyword parameters and pass
+      them on explicitly, so mypy checks every call. mypy is clean on 506 files. The module grew to
+      2959 lines, so the budget moved 2952 → 2979 (+20 headroom), with the reason in the budget comment.
+evidence:
+  review: review-p6
+  reviewer: a41276177b4993bc4
+  model: claude-opus-5-5
