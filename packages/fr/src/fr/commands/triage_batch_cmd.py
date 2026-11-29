@@ -140,6 +140,7 @@ from fr.triage.approval import (
     ensure_approval_label,
     facts_without_label,
     judge_approval,
+    marker_writer,
     read_release_marker,
     settle_approvals,
     settle_entry_approval,
@@ -297,6 +298,7 @@ from fr.triage.intake import (
     rejected_members,
     rejection_line,
 )
+from fr.triage.label_trust import TrustReader
 from fr.triage.lease import acquire, mark_pass, release
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
 from fr.triage.ledger import LedgerRead, closeout_read, gated_rows_at
@@ -4225,6 +4227,7 @@ class _Driver:
         self._unfinished: frozenset[str] | None = None
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
+        self._trust: dict[str, TrustReader] = {}  # per pass: who added a label (hardening-2 R1)
         self._export_refusals = 0  # per pass: owed exports refused before any write
         self._after_lines: list[str] = []  # output lines owed after the current action's
         self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)
@@ -4286,6 +4289,10 @@ class _Driver:
         if repo not in self._clients:
             self._clients[repo] = make_client(f"https://{_host_of(facts, repo)}/{repo}")
         return self._clients[repo]
+
+    def trust(self, facts: Facts, repo: str) -> TrustReader:
+        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3)."""
+        return self._trust.setdefault(repo, TrustReader(self.client(facts, repo), repo))
 
     def group_of(self, batch: Batch) -> str:
         """The runner group of *batch*'s sessions: its CURRENT wave's workspace."""
@@ -5356,7 +5363,7 @@ class _Driver:
         verdict, _ = settle_entry_approval(
             self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
             events, view, _say, now=_now(), dry_run=not self.yes,
-            patch_id_of=self._patch_id_of(facts, repo),
+            patch_id_of=self._patch_id_of(facts, repo), trust=self.trust(facts, repo),
         )  # fmt: skip
         return verdict
 
@@ -5606,7 +5613,7 @@ class _Driver:
                 settle_approvals(
                     client, record, repo, open_prs, _say, now=_now(),
                     patch_id_of=self._patch_id_of(facts, repo), landed=landed, removed=removed,
-                    said=self._waiting_said,
+                    said=self._waiting_said, trust=self.trust(facts, repo),
                 )  # fmt: skip
                 voided |= {(repo, n) for n in removed}
         except FORGE_ERRORS as exc:
@@ -5658,6 +5665,7 @@ class _Driver:
             else frozenset[str]()
         )
         self._label_seen: set[str] = set()  # one approval-label check per repo per pass (R4)
+        self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids = {}
@@ -7342,11 +7350,14 @@ class _Driver:
             client = self.client(facts, where)
             # the stage's marker names what it verified (R26); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
-            marker = read_release_marker(_read_comments(client, where, pr.number))
+            trust = self.trust(facts, where)
+            marker = read_release_marker(
+                _read_comments(client, where, pr.number), marker_writer(trust)
+            )
             if settle_release(
                 client, partial(writer, where), where, ref,
                 pr.number, mine, view, _say, now=_now(), dry_run=not self.yes,
-                patch_id_of=self._patch_id_of(facts, where), marker=marker,
+                patch_id_of=self._patch_id_of(facts, where), marker=marker, trust=trust,
             ):  # fmt: skip
                 released.add(e.batch.id)
         for repo in sorted(set(repos.values()) - skipped):
@@ -7362,8 +7373,9 @@ class _Driver:
                 if QUEUE_POSTMERGE_DONE.name in {str(n) for n in view.get("labels") or ()}:
                     comments = _read_comments(client, repo, pr_row.number)
                 if settle_postmerge_done(
-                    partial(writer, repo), QueueEntryRef(batch=key), view,
-                    _say, now=_now(), dry_run=not self.yes, comments=comments,
+                    partial(writer, repo), QueueEntryRef(batch=key), view, _say,
+                    trust=self.trust(facts, repo), number=pr_row.number, now=_now(),
+                    dry_run=not self.yes, comments=comments,
                 ):  # fmt: skip
                     continue
                 clone = self.path_of(repo)

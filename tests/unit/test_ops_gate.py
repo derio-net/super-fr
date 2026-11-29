@@ -739,7 +739,14 @@ def test_a_rerun_while_released_asks_nothing_and_waits_again(ops_root: Path) -> 
         record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
     forge = FakeForge(queue_lands=False)
     forge.pr["labels"].append("fr-queue:release")
-    forge.comments.append({"association": "OWNER", "id": 1, "body": release_marker(HEAD, "ab12cd")})
+    forge.comments.append(
+        {
+            "association": "OWNER",
+            "author": "operator",
+            "id": 1,
+            "body": release_marker(HEAD, "ab12cd"),
+        }
+    )
     gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True, forge=forge)
     result = run(gate)
     assert result.waiting and prompt.asked == []
@@ -753,7 +760,14 @@ def test_a_released_pr_whose_marker_names_another_diff_is_released_again(ops_roo
         record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
     forge = FakeForge(queue_lands=False)
     forge.pr["labels"].append("fr-queue:release")
-    forge.comments.append({"association": "OWNER", "id": 1, "body": release_marker("0ld", "0ld")})
+    forge.comments.append(
+        {
+            "association": "OWNER",
+            "author": "operator",
+            "id": 1,
+            "body": release_marker("0ld", "0ld"),
+        }
+    )
     gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True, forge=forge)
     result = run(gate)
     assert result.waiting and len(prompt.asked) == 1
@@ -827,7 +841,12 @@ def test_a_marker_is_edited_only_when_it_is_trusted_and_its_own_form(ops_root: P
     forge = FakeForge(queue_lands=False)
     forge.comments.append({"association": "NONE", "id": 1, "body": release_marker("0ld", "0ld")})
     forge.comments.append(
-        {"association": "OWNER", "id": 2, "body": "see " + release_marker("x", "y")}
+        {
+            "association": "OWNER",
+            "author": "operator",
+            "id": 2,
+            "body": "see " + release_marker("x", "y"),
+        }
     )
     gate, host, tree, forge, *_ = _gate(ops_root, up=True, live_closed=True, forge=forge)
     run(gate)

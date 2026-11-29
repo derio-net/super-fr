@@ -106,7 +106,7 @@ def housekeeping_reads(
             verdict, at = settle_entry_approval(
                 client, record, repo, QueueEntryRef(pr=pr.number, kind="housekeeping"),
                 events, view, _say, now=cmd._now(), dry_run=not driver.yes,
-                patch_id_of=driver._patch_id_of(facts, repo),
+                patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
             )  # fmt: skip
             if not is_approved(verdict):
                 continue
@@ -325,6 +325,7 @@ def _preapprove(
     next pass would read as a first approval at an unvetted head."""
     from fr.labels import APPROVED_FR
     from fr.triage.approval import _labels_off, ensure_approval_label
+    from fr.triage.label_trust import Trusted, self_trusted
 
     labels = [str(x) for x in view.get("labels") or ()]
     head = str(view.get("head_oid") or "")
@@ -365,6 +366,12 @@ def _preapprove(
         if off is not None:
             driver._report_once(f"preapprove\0{repo}\0{kind}", f"{repo}#{n} not preapproved: {off}")
             return view
+    # release-app-hardening-2 R1: the label fr adds is fr's login's; it must hold write
+    if not isinstance(mine := self_trusted(driver.trust(facts, repo)), Trusted):
+        driver._report_once(f"preapprove\0{repo}\0{n}\0trust",
+                            f"{repo}#{n} not preapproved: the {APPROVED_FR.name} label fr would "
+                            f"add: {mine.line()}")  # fmt: skip
+        return view
     ensure_approval_label(client, repo, _say, seen=vars(driver).setdefault("_preapproved", set()))
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
@@ -489,7 +496,7 @@ def operator_reads(
             verdict, at = settle_entry_approval(
                 client, record, repo, QueueEntryRef(pr=n, kind=OPERATOR_KIND), events, view,
                 _say, now=cmd._now(), dry_run=not driver.yes,
-                patch_id_of=driver._patch_id_of(facts, repo),
+                patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
             )  # fmt: skip
             if is_approved(verdict):
                 found.append((LivePr(

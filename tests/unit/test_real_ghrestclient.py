@@ -984,9 +984,7 @@ def _both(fake: FixtureGh, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
 
 @pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
-def test_label_events_keeps_label_events_only(
-    which: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_label_events_keeps_label_events_only(which: int, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FixtureGh()
     client = _both(fake, monkeypatch)[which]
     raw = load(f"{R}/issues/1797/events?per_page=100&page=1")

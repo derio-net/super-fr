@@ -36,6 +36,12 @@ conflicting and a `conflict` event names (a conflict the queue cannot resolve), 
 at that head (`First`). Every label fr removes is explained by one marked PR comment per
 voided head (`void_comment`).
 
+Who added the label (spec 2026-11-29-release-app-hardening-2 R1-R3): a NEW approval, release
+or post-merge lift is recorded only when the account that most recently added its label holds
+write permission (`fr.triage.label_trust`), and a marker counts only from such an author. An
+untrusted or unread label records nothing that pass and says why; a recorded one stays under
+the patch-id rules above and is never read for its adder again.
+
 `judge_approval` is the one reading every call site makes: it reads the live patch-id
 only for a labelled PR, and reads it once more against a refetched default branch before
 a mismatch voids (a merge base newer than the clone's copy of the default branch moves
@@ -51,6 +57,13 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from fr.labels import APPROVED_FR, QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, READY_FR
+from fr.triage.label_trust import (
+    Trust,
+    Trusted,
+    TrustReader,
+    author_trusted,
+    label_trusted,
+)
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
@@ -286,6 +299,7 @@ def settle_approvals(
     landed: Collection[str] = frozenset(),
     removed: set[int] | None = None,
     said: set[tuple[str, int, str]] | None = None,
+    trust: TrustReader | None = None,
 ) -> dict[str, ApprovalVerdict]:
     """Record a `First` approval at the PR's live head, whatever its checks; void a
     `Void` one (remove the label, then record the void, so a failure between the two
@@ -302,9 +316,14 @@ def settle_approvals(
     head with a real conflict waits (R2), said once per head per *said* (default: a fresh
     set, so once per call; the driver passes one it keeps across passes); a void's label
     removal is explained on the PR (R3) and its PR number added to *removed*: an ended
-    approval is no label fr removed, so it is never in it."""
+    approval is no label fr removed, so it is never in it.
+
+    A `First` label is recorded only when *trust* (default: a reader over *client*) reads
+    its adder as holding write permission (release-app-hardening-2 R1, R3); otherwise the
+    verdict is `Unlabelled` this pass and the reason is said once per head per *said*."""
     out: dict[str, ApprovalVerdict] = {}
     said = set() if said is None else said
+    trust = TrustReader(client, repo) if trust is None else trust
     for batch, number in batches:
         if batch.id in landed:
             continue
@@ -340,6 +359,14 @@ def settle_approvals(
                 )
                 say(f"approval of PR #{number} at {head[:12]} pinned to its patch-id")
                 verdict = Approved(head)
+        elif (
+            isinstance(verdict, First)
+            and (why := _untrusted_label(trust, number, APPROVED_FR.name)) is not None
+        ):
+            if (repo, number, f"trust:{head}") not in said:
+                said.add((repo, number, f"trust:{head}"))
+                say(f"approval of PR #{number} at {head[:12]} not recorded: {why}")
+            verdict = Unlabelled()
         elif isinstance(verdict, First):
             if dry_run:
                 say(f"would record approval of PR #{number} at {head[:12]}")
@@ -431,13 +458,15 @@ def settle_entry_approval(
     now: datetime,
     dry_run: bool = False,
     patch_id_of: PatchIdOf | None = None,
+    trust: TrustReader | None = None,
 ) -> tuple[ApprovalVerdict, datetime | None]:
     """`settle_approvals` for a non-batch queue entry (R32: a DevOps housekeeping PR, whose
     `approved-fr` is recorded as a queue `approval` event instead of a batch's): the verdict
     for the open PR in *view* after settling, and when its live approval was recorded (None
     when it holds none). *events* are the queue's `approval` events of this entry, in order;
     the same rule judges them (R12: pinned to the patch-id; a push that changes the diff
-    voids it, label removed first), and nothing is written under *dry_run*."""
+    voids it, label removed first), and nothing is written under *dry_run*. A first label is
+    recorded only from a write-permission adder, as in `settle_approvals`."""
     number = entry.pr
     assert number is not None
     as_batch: list[BatchEvent] = [
@@ -456,6 +485,10 @@ def settle_entry_approval(
         return _end(end, number, ended, head, say, now=now, dry_run=dry_run), None
     verdict, patch_id = judge_approval(as_batch, number, head, view.get("labels"), patch_id_of)
     if isinstance(verdict, First):
+        trust = TrustReader(client, repo) if trust is None else trust
+        if (why := _untrusted_label(trust, number, APPROVED_FR.name)) is not None:
+            say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {why}")
+            return Unlabelled(), None
         if dry_run:
             say(f"would record approval of PR #{number} at {head[:12]}")
             return verdict, None
@@ -511,12 +544,24 @@ def postmerge_marker(head: str) -> str:
     return f"{POSTMERGE_MARKER_PREFIX} head={head} -->"
 
 
+Writer = Callable[[str], Trust]
+"""Whether a marker's author (a login) may write: `author_trusted` over a pass's reader."""
+
+
+def _any_author(login: str) -> Trust:
+    """The writer that accepts every author the association rule admits: for a read that
+    grants nothing (`void_comment`'s de-duplication)."""
+    return Trusted(login)
+
+
 def _trusted_markers(
-    comments: Sequence[dict[str, Any]], pattern: re.Pattern[str]
+    comments: Sequence[dict[str, Any]], pattern: re.Pattern[str], writer: Writer
 ) -> list[re.Match[str]]:
     """The marker of each comment by a repo owner, member or collaborator (the one rule
     `claims.trusted_author` states) whose body STARTS with it, oldest first: a marker quoted
-    or buried in prose is no marker (l-security-r3)."""
+    or buried in prose is no marker (l-security-r3). Its author must also be one *writer*
+    reads as holding write permission (release-app-hardening-2 R2), asked only for a
+    comment that carries the marker."""
     from fr.triage.claims import trusted_author
 
     found = []
@@ -524,9 +569,22 @@ def _trusted_markers(
         if not trusted_author(c, frozenset()):
             continue
         m = pattern.match(str(c.get("body") or "").lstrip())
-        if m is not None:
+        if m is not None and isinstance(writer(str(c.get("author") or "")), Trusted):
             found.append(m)
     return found
+
+
+def marker_writer(trust: TrustReader) -> Writer:
+    """The `Writer` a pass's *trust* reader answers."""
+    return lambda login: author_trusted(trust, login)
+
+
+def _untrusted_label(trust: TrustReader, number: int, label: str) -> str | None:
+    """None when *label*'s adder on PR #*number* holds write permission; else why not."""
+    verdict = label_trusted(trust, number, label)
+    if isinstance(verdict, Trusted):
+        return None
+    return f"the {label} label: {verdict.line()}"
 
 
 def void_comment(
@@ -541,7 +599,9 @@ def void_comment(
         if off is not None:
             say(f"approval of PR #{number} voided without a comment: {off}")
             return
-        found = _trusted_markers(client.list_issue_comments(repo, number), _VOID_MARKER)
+        found = _trusted_markers(
+            client.list_issue_comments(repo, number), _VOID_MARKER, _any_author
+        )
         if any(m["head"] == head for m in found):
             return
         client.comment_pr(repo, number, (
@@ -551,16 +611,20 @@ def void_comment(
         say(f"warning: could not say on PR #{number} why its approval was voided: {exc}")
 
 
-def read_release_marker(comments: Sequence[dict[str, Any]]) -> tuple[str, str] | None:
+def read_release_marker(
+    comments: Sequence[dict[str, Any]], writer: Writer
+) -> tuple[str, str] | None:
     """The `(head, patch_id)` of the last `fr-queue:release` marker comment written by a
-    repo owner, member or collaborator, at the start of its body, or None."""
-    found = _trusted_markers(comments, _RELEASE_MARKER)
+    repo owner, member or collaborator who holds write permission (*writer*), at the start
+    of its body, or None."""
+    found = _trusted_markers(comments, _RELEASE_MARKER, writer)
     return (found[-1]["head"], found[-1]["patch"]) if found else None
 
 
-def has_postmerge_marker(comments: Sequence[dict[str, Any]]) -> bool:
-    """Whether a trusted comment carries stage 4's `fr-queue:postmerge-done` marker."""
-    return bool(_trusted_markers(comments, _POSTMERGE_MARKER))
+def has_postmerge_marker(comments: Sequence[dict[str, Any]], writer: Writer) -> bool:
+    """Whether a trusted comment, by a write-permission author (*writer*), carries stage
+    4's `fr-queue:postmerge-done` marker."""
+    return bool(_trusted_markers(comments, _POSTMERGE_MARKER, writer))
 
 
 def settle_release(
@@ -577,6 +641,7 @@ def settle_release(
     dry_run: bool = False,
     patch_id_of: PatchIdOf | None = None,
     marker: tuple[str, str] | None = None,
+    trust: TrustReader | None = None,
 ) -> bool:
     """Settle the DevOps stage's `fr-queue:release` label on the open PR in *view* into a
     `queue_release` (R26, as `approved-fr` is settled): whether the entry (whose PR is
@@ -590,8 +655,10 @@ def settle_release(
     stage must run again. A label whose live event pinned another patch-id is stale: the
     PR's diff moved after the release, so the label is removed (R9: only while labels are
     on) and a void is recorded (`voided`), and the stage must run again. An unreadable
-    patch-id keeps a recorded release only at the head it was recorded at. Nothing is
-    written under *dry_run*."""
+    patch-id keeps a recorded release only at the head it was recorded at. A new release is
+    recorded only when *trust* (default: a reader over *client*) reads the label's adder as
+    holding write permission (release-app-hardening-2 R1). Nothing is written under
+    *dry_run*."""
     if QUEUE_RELEASE.name not in {str(n) for n in view.get("labels") or ()}:
         return False
     head = str(view.get("head_oid") or "")
@@ -636,6 +703,10 @@ def settle_release(
         say(f"{entry_key(entry)} was pushed to after the DevOps stage verified it at "
             f"{m_head[:12]}: not released; run `fr ops gate` again")  # fmt: skip
         return False
+    trust = TrustReader(client, repo) if trust is None else trust
+    if (why := _untrusted_label(trust, number, QUEUE_RELEASE.name)) is not None:
+        say(f"release of {entry_key(entry)} not recorded: {why}")
+        return False
     if dry_run:
         say(f"would record the release of {entry_key(entry)} at {head[:12]}")
         return True
@@ -651,20 +722,28 @@ def settle_postmerge_done(
     view: dict[str, Any],
     say: Callable[[str], None],
     *,
+    trust: TrustReader,
+    number: int,
     now: datetime,
     dry_run: bool = False,
     comments: Sequence[dict[str, Any]] | None = None,
 ) -> bool:
-    """Settle `fr-queue:postmerge-done` on a landed *entry*'s merged PR into a
+    """Settle `fr-queue:postmerge-done` on a landed *entry*'s merged PR (*number*) into a
     `queue_postmerge_done` (R26): whether the barrier is lifted. It needs the label AND
     stage 4's marker comment from a trusted author in *comments* (l-security-r2: a label
     anyone with triage rights can add is not the stage's word); None *comments* (unread)
-    lifts nothing. Recorded once; the caller asks only for entries with none."""
+    lifts nothing. Both the marker's author and the label's adder must hold write
+    permission, as *trust* reads it (release-app-hardening-2 R1, R2). Recorded once; the
+    caller asks only for entries with none."""
     if QUEUE_POSTMERGE_DONE.name not in {str(n) for n in view.get("labels") or ()}:
         return False
-    if comments is None or not has_postmerge_marker(comments):
+    if comments is None or not has_postmerge_marker(comments, marker_writer(trust)):
         say(f"{entry_key(entry)} carries {QUEUE_POSTMERGE_DONE.name} but no marker comment "
-            "from the DevOps stage: the barrier stays; run `fr ops gate` for its run")  # fmt: skip
+            "from the DevOps stage by a write-permission author: the barrier stays; run "
+            "`fr ops gate` for its run")  # fmt: skip
+        return False
+    if (why := _untrusted_label(trust, number, QUEUE_POSTMERGE_DONE.name)) is not None:
+        say(f"post-merge ops of {entry_key(entry)} not recorded as done: {why}")
         return False
     if dry_run:
         say(f"would record the post-merge ops of {entry_key(entry)} as done")

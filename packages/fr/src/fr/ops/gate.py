@@ -982,11 +982,17 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
 
 
 def _release_marker_now(gate: Gate) -> tuple[str, str] | None:
-    from fr.triage.approval import read_release_marker
+    """The release marker on the PR now, counted only from a write-permission author
+    (release-app-hardening-2 R2), read through `GateForge`."""
+    from fr.triage.approval import marker_writer, read_release_marker
+    from fr.triage.label_trust import TrustReader
 
     t = gate.target
     try:
-        return read_release_marker(gate.forge.list_issue_comments(t.repo, t.pr))
+        return read_release_marker(
+            gate.forge.list_issue_comments(t.repo, t.pr),
+            marker_writer(TrustReader(gate.forge, t.repo)),
+        )
     except Exception:  # noqa: BLE001 — unreadable: not marked
         return None
 

@@ -133,6 +133,16 @@ def author_trusted(reader: TrustReader, login: str) -> Trust:
     return Trusted(login) if held in WRITE_PERMISSIONS else Untrusted(login, held)
 
 
+def self_trusted(reader: TrustReader) -> Trust:
+    """Whether the login fr itself acts as (`viewer_login`) holds write permission: the
+    check a label fr is about to add passes (the `--preapproved` path), before it adds it."""
+    try:
+        login = str(reader.client.viewer_login())
+    except Exception as exc:  # R3
+        return Unread(f"could not read the login fr acts as on {reader.repo}: {exc}")
+    return author_trusted(reader, login)
+
+
 def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
     """Whether the account that most recently added *label* to PR #*number* holds write
     permission (R1); `Unread` when no event added it or a read failed (R3)."""

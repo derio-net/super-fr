@@ -42,6 +42,7 @@ from fr.triage.model import (
 from typer.testing import CliRunner
 
 from tests.unit.config_paths import profiles_file
+from tests.unit.fakes import TrustAnswers
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 
 REAL_CI_IS_NONE = triage_batch_cmd.ci_is_none
@@ -61,7 +62,7 @@ DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done
 DELIVERED_FILE = "docs/superpowers/runs/r-delivered.yaml"
 
 
-class World:
+class World(TrustAnswers):
     """The forge: issues and PRs, served to the adapter and to re-collect."""
 
     def __init__(self) -> None:
