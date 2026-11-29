@@ -14999,6 +14999,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T03:45:17.475785Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19207,6 +19214,36 @@ queues:
   events:
   - kind: queue_open
     at: '2026-11-29T03:27:53.804971Z'
+  - kind: queue_built
+    at: '2026-11-29T03:44:55.704524Z'
+    slot: 1
+    sha: e56da9b4da1d4e536b32179089a58e73d0118c45
+    entry:
+      batch: arch-plan-ops-record
+    head: 0cbf72050c52d27f41b236b2bf16ec5f8fe983ce
+    patch_id: 7bbaced6a43ca48681feb21a9169a6d1adca1e2c
+    base: 8396283899ee99c41481c52db69a5cfa13089db0
+    parent: 8396283899ee99c41481c52db69a5cfa13089db0
+  - kind: queue_built
+    at: '2026-11-29T03:45:00.997062Z'
+    slot: 2
+    sha: b3b03cfaf5de6265d179cd28c2326349ad4aa8a4
+    entry:
+      batch: arch-triage-ports
+    head: 43ad29a0ca6acae3fd9a8f66ae510b544b76a68b
+    patch_id: ab07b98cd11380efb69598185c40d2b74efd6496
+    base: 8396283899ee99c41481c52db69a5cfa13089db0
+    parent: e56da9b4da1d4e536b32179089a58e73d0118c45
+  - kind: queue_built
+    at: '2026-11-29T03:45:06.086680Z'
+    slot: 3
+    sha: 5c4519118537a1edf9bcc9aeb558061027d1a8b6
+    entry:
+      batch: gitea-ci
+    head: e9ba8986ccd94dfcf70ce1c75153d7d16cd7add3
+    patch_id: d9394e931f20e894133edeff24dd7339b97707e9
+    base: 8396283899ee99c41481c52db69a5cfa13089db0
+    parent: b3b03cfaf5de6265d179cd28c2326349ad4aa8a4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
