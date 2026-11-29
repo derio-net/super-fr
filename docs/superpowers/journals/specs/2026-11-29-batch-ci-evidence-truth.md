@@ -223,3 +223,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-29-batch-ci-evidence-truth-p3 created=2026-11-29T19:22:12+00:00 -->
 ### phase-split-2026-11-29-batch-ci-evidence-truth-p3 · decision · ask: #1637 and #1599 (R11-R17), the settle cap and the record-kind trigger, reviewable apart from phases 1-2
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-batch-ci-evidence-truth-p2 created=2026-11-29T19:22:15+00:00 -->
+### tier-2026-11-29-batch-ci-evidence-truth-p2 · decision · hard: changes the review-findings evidence gate every review resolve relies on, plus an agents-kind move
