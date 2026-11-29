@@ -248,3 +248,98 @@ dbdf03b92: _write catches OSError, warns once, applies no cap; test_note_with_an
 ### p3-opencode-spec-review-test-owes-a-return-resolved · finding [fixed] · resolves p3-opencode-spec-review-test-owes-a-return: test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer fails since phase 2's returned-block check (phase 3)
 
 f069ed057: the OpenCode fixture's named spec reviewer is given the `none` block R8 now owes (via _set_return), and an unnamed child whose block is in another review's grammar (the fixture's phase reviewer) is skipped rather than refused (warned since a776c8276).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · 01-fr-goal.md:1199 and fr-debugging.md:171 say the 45-minute settle cap is for CI pending, but it caps any pending concern, counted from settle's first pending result on that head
+
+01-fr-goal.md:1199 and fr-debugging.md:171 say the 45-minute settle cap is for CI pending, but it caps any pending concern, counted from settle's first pending result on that head
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a gate that finished red while its Actions run is still going is reported 'no check reported yet'
+
+a gate that finished red while its Actions run is still going is reported 'no check reported yet'
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · settle pending cache: one bad entry or a corrupt file empties the whole cache silently
+
+settle pending cache: one bad entry or a corrupt file empties the whole cache silently
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · settle pending cache: a failed clear warns 'no pending cap applies' but leaves the old record
+
+settle pending cache: a failed clear warns 'no pending cap applies' but leaves the old record
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · _question_options turns missing/non-list options into 'offered nothing', so answer-reopened-scope passes as verified instead of claimed
+
+_question_options turns missing/non-list options into 'offered nothing', so answer-reopened-scope passes as verified instead of claimed
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · answer-reopened-scope has no end-to-end resolve test: the flag form and gate_provenance's claimed= wiring are untested
+
+answer-reopened-scope has no end-to-end resolve test: the flag form and gate_provenance's claimed= wiring are untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · run_status mapping for a queued or in-progress Actions run is not pinned
+
+run_status mapping for a queued or in-progress Actions run is not pinned
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · settle cap: the 45-minute boundary, refusals keeping the record and a conflict concern in the message are untested
+
+settle cap: the 45-minute boundary, refusals keeping the record and a conflict concern in the message are untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-29T21:58:27+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · one malformed branch entry in the settle cache drops every branch's record, and no test pins whether that is intended
+
+one malformed branch entry in the settle cache drops every branch's record, and no test pins whether that is intended
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-11-29T21:58:27+00:00 -->
+### lens-review · review · Lens review (docs-accuracy, errors, tests) of the whole feature: 9 in-scope findings, all fixed
+
+Three reviewers, one per lens, over git diff 26cb07f63..HEAD with the shape file (no contradiction found). docs-accuracy: the settle cap wording. errors: a red gate shown as unreported, the settle cache's silent resets and stale record, unreadable options failing open. tests: no end-to-end trigger resolve, run_status unpinned, cap boundary/refusal/conflict cases, the cache's partial-corruption behaviour. Fixes 0327fd16b, 4945b3a9d, 83899142c, 36f763925, 1d0147244, 37612d407, 722eef3de, 6a66466bc, 3dddaad9c.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: 01-fr-goal.md:1199 and fr-debugging.md:171 say the 45-minute settle cap is for CI pending, but it caps any pending concern, counted from settle's first pending result on that head
+
+0327fd16b: both pages say the PR stays pending (CI or mergeability) on one commit, 45 minutes counted from the first pending report.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a gate that finished red while its Actions run is still going is reported 'no check reported yet'
+
+4945b3a9d: the waiting message names the red gate and its url, waiting for its run to conclude; test_a_failed_gate_whose_run_is_still_going_is_pending asserts the text.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: settle pending cache: one bad entry or a corrupt file empties the whole cache silently
+
+83899142c: only malformed entries drop, one stderr warning names the file, docstring states the unlocked update race; three tests in test_settle_pending.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: settle pending cache: a failed clear warns 'no pending cap applies' but leaves the old record
+
+36f763925: the clear-path warning names the file and says a stale record may remain there to delete; test_clear_with_a_failing_write_warns_and_is_a_no_op.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: _question_options turns missing/non-list options into 'offered nothing', so answer-reopened-scope passes as verified instead of claimed
+
+1d0147244: missing or non-list options give None (claimed) on both readers; three tests in test_answer_pairs.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: answer-reopened-scope has no end-to-end resolve test: the flag form and gate_provenance's claimed= wiring are untested
+
+37612d407: two brainstorm-resolve tests, by flags with a free-text answer and by record with unreadable options (claimed).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: run_status mapping for a queued or in-progress Actions run is not pinned
+
+722eef3de: test_check_record_carries_a_live_workflow_runs_status for in_progress and queued.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: settle cap: the 45-minute boundary, refusals keeping the record and a conflict concern in the message are untested
+
+6a66466bc: test_exactly_45_minutes_pending_still_exits_75, test_a_refused_settle_leaves_the_cache_bytes_unchanged, test_a_cap_on_pending_conflicts_names_them.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-29T21:58:27+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: one malformed branch entry in the settle cache drops every branch's record, and no test pins whether that is intended
+
+83899142c: decided keep good entries; test_a_malformed_entry_drops_alone_and_warns_naming_the_file pins it.
