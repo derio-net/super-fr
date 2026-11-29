@@ -1,0 +1,43 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-ci-evidence-truth
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+- kind: finding
+  id: p2-r1
+  phase: 2
+  review_scope: in
+  title: 'a re-run or second reviewer of spec-review/debug review cannot pass: the rule numbers s<k>/d-r<k>
+    from 1 and record apply refuses the repeated id'
+  body: review_return.py review_findings_rule_for, fr-spec-reviewer.md, evidence/review.py duplicate hint.
+- kind: finding
+  id: p2-r2
+  phase: 2
+  review_scope: in
+  title: acceptance row review-block-every-reviewer is still not-implemented with no levels though phase
+    2 added its CI tests
+  body: docs/acceptance/features/2026-11-29-batch-ci-evidence-truth.yaml
+- kind: review
+  id: review-p2
+  phase: 2
+  title: 'phase 2 code review: 2 findings, both in scope'
+  body: 'Independent reviewer over 3865e113e..6e1e5cb7a against R8-R10 and Design C: R8 coverage, R9 filter,
+    R10 briefs, fr-goal-light''s spec-plan-review fit and the agents recipe verified; 292 targeted tests
+    run. p2-r1 fixed, p2-r2 refuted (rows move at deliver).'
+resolves:
+- id: p2-r1
+  state: fixed
+  body: 'd67c7abe5: the flat rule, the agent file and the duplicate-id hint say k continues after the
+    highest id already in the journal (a second reviewer after the first''s); agents kind 8 unreleased,
+    so its sha pin moved in place and .claude/agents re-rendered; tests test_a_spec_review_rerun_numbering_on_from_the_journal_resolves
+    and test_the_flat_rule_tells_the_reviewer_to_number_on_from_the_journal.'
+- id: p2-r2
+  state: refuted
+  body: 'Not a defect of phase 2: every row of this feature moves to ci with its test refs in one set-status
+    pass at deliver, once all three phases'' tests exist (phase 1''s rows are in the same state by design);
+    deliver''s leftovers gate refuses while any stays owed.'
+evidence:
+  review: review-p2
+  reviewer: a27e485224f314476
+  model: claude-opus-5-5
