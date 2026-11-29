@@ -344,7 +344,8 @@ def _commit_check_records(
     sha: str,
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
-    per check on *sha*, `{name, workflow, status, conclusion, url, base_sha}`,
+    per check on *sha*, `{name, workflow, status, conclusion, url, base_sha,
+    run_status, run_conclusion}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -355,7 +356,9 @@ def _commit_check_records(
     it — "" for a status context, or where GitHub names no PR. `run_conclusion` is
     the lower-case conclusion of the Actions run of the check run's suite ("" for a
     status context, a suite with no listed run, or a run still going): a check that
-    failed inside a run GitHub cancelled is superseded, not failed."""
+    failed inside a run GitHub cancelled is superseded, not failed. `run_status` is that
+    run's lower-case status (`queued`/`in_progress`/`completed`; "" where `run_conclusion`
+    has no run)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -367,6 +370,7 @@ def _commit_check_records(
     suite_conclusion = {
         r.get("check_suite_id"): str(r.get("conclusion") or "").lower() for r in actions
     }
+    suite_status = {r.get("check_suite_id"): str(r.get("status") or "").lower() for r in actions}
     out: list[dict[str, Any]] = []
     for entry in _latest_runs(entries):
         src = source[id(entry)]
@@ -381,6 +385,7 @@ def _commit_check_records(
                     "conclusion": state if done else "",
                     "url": entry["targetUrl"],
                     "base_sha": "",
+                    "run_status": "",
                     "run_conclusion": "",
                 }
             )
@@ -395,6 +400,7 @@ def _commit_check_records(
                 "url": str(src.get("html_url") or src.get("details_url") or ""),
                 "base_sha": _pr_base_sha(src.get("pull_requests"), sha)
                 or suite_base.get(suite, ""),
+                "run_status": suite_status.get(suite, ""),
                 "run_conclusion": suite_conclusion.get(suite, ""),
             }
         )

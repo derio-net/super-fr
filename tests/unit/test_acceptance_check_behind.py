@@ -128,3 +128,55 @@ def test_after_merging_main_a_broken_ref_of_main_is_an_error(
     assert res.exit_code == 1
     assert "row a-row: ref does not resolve" in res.output
     assert "behind" not in res.output
+
+
+# --- review p1-r6: every path on which held_refs answers None (no loosening) ---
+
+
+def test_held_refs_is_none_while_up_to_date(tmp_path: Path) -> None:
+    from fr.acceptance.fold import held_refs
+
+    repo = _world(tmp_path)
+    repo.checkout("main")
+
+    assert held_refs(repo.root) is None
+
+
+def test_held_refs_is_none_without_a_default_ref(tmp_path: Path) -> None:
+    from fr.acceptance.fold import held_refs
+
+    repo = _world(tmp_path)
+    _main_gains(repo, "2026-01-03-a", rows=[_with_unit(_row("a-row"), "docs/a.md")])
+    _git(repo.root, "remote", "remove", "origin")
+
+    assert held_refs(repo.root) is None
+
+
+def test_held_refs_is_none_when_git_cannot_say(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.git
+    from fr.acceptance.fold import held_refs
+
+    repo = _world(tmp_path)
+    _main_gains(repo, "2026-01-03-a", rows=[_with_unit(_row("a-row"), "docs/a.md")])
+    monkeypatch.setattr(
+        fr.git,
+        "git_answer",
+        lambda root, *args: subprocess.CompletedProcess(args, 128, "", "fatal: bad ref"),
+    )
+
+    assert held_refs(repo.root) is None
+
+
+def test_held_refs_is_none_under_quiet_placement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.acceptance.fold as fold
+
+    repo = _world(tmp_path)
+    _main_gains(repo, "2026-01-03-a", rows=[_with_unit(_row("a-row"), "docs/a.md")])
+    assert fold.held_refs(repo.root) is not None  # behind, repo placement: held
+    monkeypatch.setattr(fold, "_quiet_root", lambda root: root)
+
+    assert fold.held_refs(repo.root) is None

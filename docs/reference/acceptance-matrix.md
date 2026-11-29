@@ -40,6 +40,11 @@ not merged yet adds its own amendments only to its own branch's view. An amendme
 feature writes after its merge is pending on its branch. `fr
 acceptance check` does not accept an in-place edit of its merged row.
 
+A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs
+that the branch's own fragments give. Other refs come from newer history on the default
+ref, so they can name paths that the branch does not have. `check` skips these refs and
+shows one warning with the count. To check them, merge the default ref.
+
 `fr acceptance status` lists the merged features in that order, and the unmerged ones with
 the reason why. A row that another merged feature created changes only by an amendment in
 your feature's fragment (`fr acceptance amend`, or `set-status`, which writes one).
@@ -142,7 +147,6 @@ Use `local` only in a repo with no CI (`fr services` shows `ci none`).
   (`local, stale: HEAD unreadable`). It is debt when the repo has CI
   (`local, promote to ci`). It is debt when fr cannot read the CI declaration
   (`local, ci unknown`). `fr acceptance check` shows each of these rows.
-A branch that is behind the default ref is checked only on the refs its own fragments hold: refs that came from newer default-ref history name paths its tree cannot have, so `check` skips them and prints one warning with the counts. Merge the default ref to check them.
 - To make a stale row current again, set it to `local` again and deliver.
 - With no CI, the `deliver` leftover refusal gives the `set-status --status local`
   command first.

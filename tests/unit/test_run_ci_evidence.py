@@ -690,3 +690,34 @@ def test_heads_own_green_gate_is_still_accepted(tmp_path: Path) -> None:
     client.commit_checks_by_sha[(REPO, head)] = _captured("green-head")
 
     assert verify_ci(repo, client).startswith(f"ci:{head}+")
+
+
+def test_a_failed_gate_whose_run_is_still_going_is_pending(tmp_path: Path) -> None:
+    """Review p1-r2: `ci-ok` (`if: always()`) reports `failure` before its run's own
+    conclusion turns `cancelled`; while that run is not completed, wait."""
+    repo, client, _tested, _head = _bookkept(
+        tmp_path, {"conclusion": "failure", "run_conclusion": "", "run_status": "in_progress"}
+    )
+
+    with pytest.raises(CiPending):
+        verify_ci(repo, client)
+
+
+def test_a_status_left_pending_on_head_does_not_hold_the_walk(tmp_path: Path) -> None:
+    """Review p1-r3: only an unfinished check RUN stops the walk; a commit status an
+    integration leaves pending for good is walked past to the parent's gate."""
+    repo, client, tested, head = _bookkept(tmp_path, {"conclusion": "success"})
+    client.commit_checks_by_sha[(REPO, head)] = [
+        {
+            "name": "third-party/scan",
+            "workflow": "",
+            "status": "pending",
+            "conclusion": "",
+            "url": "",
+            "base_sha": "",
+            "run_status": "",
+            "run_conclusion": "",
+        }
+    ]
+
+    assert verify_ci(repo, client).startswith(f"ci:{tested}+")

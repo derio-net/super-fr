@@ -99,6 +99,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "conclusion": "success",
         "url": records["ci-ok"]["url"],
         "base_sha": BASE,
+        "run_status": "completed",
         "run_conclusion": "success",
     }
     assert records["ci-ok"]["url"].startswith("https://github.com/derio-net/super-fr/actions/runs/")
@@ -169,6 +170,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "conclusion": "success",
         "url": "https://ci.example.invalid/2",
         "base_sha": "",
+        "run_status": "",
         "run_conclusion": "",
     }
     assert records["legacy/deploy"]["status"] == "pending"
