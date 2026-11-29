@@ -334,4 +334,6 @@ candidate. It walks a two-environment run through both walkers in R3's order.
 
 ## Implementation Plans
 
-To be written by fr-plan.
+| Plan | Repo | File | Depends on |
+|---|---|---|---|
+| 2026-11-29-tester-gate-walker | `derio-net/super-fr` | `2026-11-29-tester-gate-walker` | — |
