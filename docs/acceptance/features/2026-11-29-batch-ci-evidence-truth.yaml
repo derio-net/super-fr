@@ -17,9 +17,16 @@ rows:
     - spec:2026-11-29-batch-ci-evidence-truth#R2
     - spec:2026-11-29-batch-ci-evidence-truth#R3
     - spec:2026-11-29-batch-ci-evidence-truth#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_ci_evidence.py#test_head_still_running_holds_pending_over_a_cancelled_parent
+      - super-fr:tests/unit/test_run_ci_evidence.py#test_head_without_checks_waits_while_fresh_over_a_cancelled_parent
+      - super-fr:tests/unit/test_run_ci_evidence.py#test_a_gate_that_failed_in_a_failed_run_is_still_failed
+      - super-fr:tests/unit/test_run_ci_evidence.py#test_a_green_gate_in_a_cancelled_run_is_accepted
+      - super-fr:tests/unit/test_run_ci_evidence.py#test_a_failed_gate_whose_run_is_still_going_is_pending
+      - super-fr:tests/unit/test_commit_checks.py#test_check_record_carries_its_workflow_runs_conclusion
+    status: ci
+    notes: CI unit tests pin the superseded-run reads (R1-R4)
     verify: none
   - id: review-block-every-reviewer
     capability: run-evidence
