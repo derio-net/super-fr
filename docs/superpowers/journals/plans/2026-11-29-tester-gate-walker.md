@@ -72,3 +72,67 @@ the promotion moved into one loader helper (plan_op_instances) in the green step
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 held_gates, passed_gates and pre_merge_held already share one scan (_gate_instances) written in the green step
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-11-29T23:49:51+00:00 phase=1 -->
+### p1-review · review · Phase 1 review (gate instances, environments, artifact versions) (phase 1)
+
+Independent reviewer over 6e5e021..a73d68449. The core matches the spec: GateInstance,
+the instance order, the environments and instance gate lines, [gate@env] tags, probe
+pointers, op env with per-environment promotion, and labels per instance. A spec with no
+environments behaves as before. Targeted tests passed (137). Five in-scope findings,
+p1-r1..p1-r5, all fixed. The three findings the implementer logged are fixed too.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-29T23:49:51+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · ops stub append_ops hard-codes schema_version 2, writing stale files and lowering a stamp-3 file with env to 2 (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-29T23:49:51+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · load_probes lets yaml.YAMLError escape, so a malformed probes.yaml crashes plan self-review (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-29T23:49:51+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · the -passed rule lived only in is_env; a [tester@x-passed] tag raised a bare ValueError and an op env x-passed passed (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-29T23:49:51+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · validate_spec accepted the instance grammar under fr_schema 2 (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-11-29T23:49:51+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · Probe.since and timeout used lax coercion in a closed-world model (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-env-named-passed-is-ambiguous-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-env-named-passed-is-ambiguous -->
+### p1-env-named-passed-is-ambiguous-resolved · finding [fixed] · resolves p1-env-named-passed-is-ambiguous: An environment whose name ends in -passed makes its gate label ambiguous (phase 1)
+
+fr.gates.is_env refuses an environment name ending in -passed; parse_envs and GateInstance.parse use it, and spec R1 states the rule (995133093, then p1-r3 for the other grammars).
+
+<!-- fr:journal kind=finding scope=plan id=p1-brainstorming-skill-stamps-spec-two-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-brainstorming-skill-stamps-spec-two -->
+### p1-brainstorming-skill-stamps-spec-two-resolved · finding [fixed] · resolves p1-brainstorming-skill-stamps-spec-two: fr-brainstorming still tells authors to stamp a new spec fr_schema 2 (phase 1)
+
+fr-brainstorming says fr_schema 3, mirrors regenerated, and the pin test reads the spec kind's current_version so the next bump cannot leave it stale (995133093).
+
+<!-- fr:journal kind=finding scope=plan id=p1-verification-set-refuses-instances-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-verification-set-refuses-instances -->
+### p1-verification-set-refuses-instances-resolved · finding [fixed] · resolves p1-verification-set-refuses-instances: fr verification set still refuses a gate instance (phase 1)
+
+rewrite_section accepts a post-merge gate instance whose environment the section declares and refuses an undeclared one (995133093, test_verification_set_writes_a_declared_instance_and_refuses_an_undeclared_one).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: ops stub append_ops hard-codes schema_version 2, writing stale files and lowering a stamp-3 file with env to 2 (phase 1)
+
+append_ops stamps ARTIFACT_KINDS["ops"].current_version and never lowers a higher existing stamp; the help text no longer names 2; test_append_stamps_the_current_version_and_never_lowers_a_stamp.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: load_probes lets yaml.YAMLError escape, so a malformed probes.yaml crashes plan self-review (phase 1)
+
+load_probes reads through fr.yamlio.StrictLoader and re-raises YAML, decode and OS errors as ValueError (a duplicate key too); test_load_probes_reports_bad_yaml_as_a_value_error.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: the -passed rule lived only in is_env; a [tester@x-passed] tag raised a bare ValueError and an op env x-passed passed (phase 1)
+
+check_step_instances re-raises a tag's parse error as TestPlanInstanceError naming the step, and the op model validates env with is_env (ENV_RE stays lookaround-free because pydantic's pattern engine has no lookbehind); two tests in test_ops_testplan.py.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: validate_spec accepted the instance grammar under fr_schema 2 (phase 1)
+
+validate_spec reports environments, an instance gate line or a [gate@env] tag under a stamp below 3 (spec_instances.instance_grammar_problems). The 2->3 hop stays stamp-only, since after it the body is a valid version-3 spec and refusing would only strand the file.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-11-29T23:49:51+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: Probe.since and timeout used lax coercion in a closed-world model (phase 1)
+
+since is StrictBool and timeout StrictInt | StrictFloat; test_probe_fields_are_strict.
