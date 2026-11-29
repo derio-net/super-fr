@@ -40,7 +40,9 @@ def _mark(origin: Origin, qw: QueueWorld, number: int, branch: str) -> None:
     _git(origin.clone, "fetch", "--quiet", "origin")
     head = origin.sha(f"refs/heads/{branch}")
     pid = Checkout(origin.clone).patch_id(head, "origin/main")
-    qw.comments[number] = [{"association": "OWNER", "id": 1, "body": release_marker(head, pid)}]
+    qw.comments[number] = [
+        {"association": "OWNER", "author": "operator", "id": 1, "body": release_marker(head, pid)}
+    ]
 
 
 def _events(tmp_path: Path, kind: type) -> list:
@@ -80,7 +82,7 @@ def test_a_released_devops_pr_lands_last_and_the_wave_drains_after_its_post_merg
     assert _events(tmp_path, QueuePostmergeDoneEvent) == [], "the label alone lifts nothing"
     from fr.triage.approval import postmerge_marker
 
-    qw.comments[101] = [*qw.comments[101], {"association": "OWNER", "id": 2,
+    qw.comments[101] = [*qw.comments[101], {"association": "OWNER", "author": "operator", "id": 2,
                                             "body": postmerge_marker("a" * 40)}]  # fmt: skip
     _passes(tmp_path, 3)
     (done,) = _events(tmp_path, QueuePostmergeDoneEvent)
