@@ -45,6 +45,7 @@ rows:
     - spec:2026-11-29-run-state-ci-cost#R7
     - spec:2026-11-29-run-state-ci-cost#R8
     - spec:2026-11-29-run-state-ci-cost#R9
+    - spec:2026-11-29-run-state-ci-cost#R10
     levels: {}
     status: not-implemented
     notes: ''
