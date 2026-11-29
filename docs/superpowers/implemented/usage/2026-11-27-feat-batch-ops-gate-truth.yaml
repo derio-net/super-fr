@@ -4,10 +4,11 @@ captures:
 - host: h-afbf9b3e
   harness: claude-code
   mode: devcontainer
-  captured_at: '2026-11-28T13:34:24+00:00'
+  captured_at: '2026-11-29T02:19:09+00:00'
   at:
   - resolve:brainstorm
   - deliver
+  - closeout
   sessions:
   - session: 64e2d633-498c-4be1-b393-977810844749
     role: main
@@ -327,57 +328,85 @@ captures:
     role: main
     models:
       claude-opus-5-5:
-        input: 203
-        cache_write: 431636
-        cache_read: 19031131
-        output: 45878
-        usd: null
-        usd_source: none
+        input: 206
+        cache_write: 433307
+        cache_read: 19554069
+        output: 46658
+        usd: 91.62698559999988
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.06636629999999999
+        usd_source: exact
+      claude-sonnet-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.9375893000000001
+        usd_source: exact
     activity:
       implementation:
-        usd: null
+        usd: 19.017422781722896
         turns: 25
       other:
-        usd: null
-        turns: 48
+        usd: 53.82283172864475
+        turns: 50
       paperwork:
-        usd: null
+        usd: 19.790686689632317
         turns: 24
     steps:
       lens-review:
-        usd: null
+        usd: 24.41154900774078
         turns: 29
         input: 62
         cache_write: 156394
         cache_read: 4251754
         output: 15207
       deliver:
-        usd: null
+        usd: 65.43002320762324
         turns: 68
         input: 141
         cache_write: 275242
         cache_read: 14779377
         output: 30671
+      (outside run):
+        usd: 2.7893689846359555
+        turns: 2
+        input: 3
+        cache_write: 1671
+        cache_read: 522938
+        output: 780
     steps_by_role:
       main:
         lens-review:
-          usd: null
+          usd: 24.41154900774078
           turns: 29
           input: 62
           cache_write: 156394
           cache_read: 4251754
           output: 15207
         deliver:
-          usd: null
+          usd: 65.43002320762325
           turns: 68
           input: 141
           cache_write: 275242
           cache_read: 14779377
           output: 30671
+        (outside run):
+          usd: 1.7854133846359272
+          turns: 2
+          input: 3
+          cache_write: 1671
+          cache_read: 522938
+          output: 780
     units:
       step/lens-review:
         orchestrator:
-          usd: null
+          usd: 24.41154900774078
           turns: 29
           input: 62
           cache_write: 156394
@@ -385,7 +414,7 @@ captures:
           output: 15207
       step/deliver:
         orchestrator:
-          usd: null
+          usd: 65.43002320762325
           turns: 68
           input: 141
           cache_write: 275242
