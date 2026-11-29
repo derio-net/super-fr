@@ -373,3 +373,4 @@ gate: epic-forge-live=tester
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-11-30-epics-kind-and-verbs | `derio-net/super-fr` | `2026-11-30-epics-kind-and-verbs` | — |
