@@ -83,3 +83,38 @@ def test_the_write_is_atomic(home: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     pending.note("o/r", "feat/x", "abc", now=T0)
     pending.clear("o/r", "feat/x")
     assert calls == [_file(home), _file(home)]
+
+
+def _blocked_cache(home: Path) -> None:
+    """A file where `~/.cache/fr` should be a directory: no cache dir can be created."""
+    (home / ".cache").mkdir()
+    (home / ".cache" / "fr").write_text("not a directory\n")
+
+
+def test_note_with_an_uncreatable_cache_warns_and_applies_no_cap(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review p3-r5: the advisory cap never breaks the verb."""
+    _blocked_cache(home)
+
+    assert pending.note("o/r", "feat/x", "abc", now=T0) == 0.0
+
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "warning" in err and "no pending cap" in err
+
+
+def test_clear_with_a_failing_write_warns_and_is_a_no_op(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pending.note("o/r", "feat/x", "abc", now=T0)
+    before = _file(home).read_text()
+
+    def refuse(path: Path, text: str) -> None:
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(pending, "write_text_atomic", refuse)
+    pending.clear("o/r", "feat/x")
+
+    assert _file(home).read_text() == before
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "Read-only file system" in err

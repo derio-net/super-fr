@@ -4,11 +4,14 @@
 One JSON file per repository, `$HOME/.cache/fr/settle/<owner--repo>.json`, holding
 `{"<branch>": {"head": <sha>, "since": <ISO UTC>}}`. It lives in the host cache, never
 in the repository. An unreadable or malformed file reads as empty and is rewritten.
+A cache that cannot be written (a read-only or full HOME) is warned about once on
+stderr and costs only the cap: `note` returns 0 and `clear` does nothing (review p3-r5).
 """
 
 from __future__ import annotations
 
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Final
@@ -55,8 +58,15 @@ def _since(text: str) -> datetime | None:
 
 
 def _write(path: Path, data: dict[str, dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    """Write the cache, or warn once on stderr: the cap is advisory, never the verb's."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    except OSError as e:
+        print(
+            f"fr pr settle: warning: cannot write {path} ({e}); no pending cap applies",
+            file=sys.stderr,
+        )
 
 
 def note(repo: str, branch: str, head: str, *, now: datetime) -> float:
