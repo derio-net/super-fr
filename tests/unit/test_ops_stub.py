@@ -166,7 +166,9 @@ def test_append_keeps_comments_and_non_ascii_and_parses_with_the_loader() -> Non
     from fr.ops.stub import append_ops
 
     out = append_ops(OPS_EXISTING, _new_op())
-    assert out.startswith(OPS_EXISTING.split("\n\n# trailing")[0])
+    # Every byte is kept but the stamp, which moves to the ops kind's current version.
+    head = OPS_EXISTING.split("\n\n# trailing")[0]
+    assert out.startswith(head.replace("schema_version: 2", f"schema_version: {_OPS_VERSION}"))
     for kept in (
         "# runbook for the stack",
         "# the key",
