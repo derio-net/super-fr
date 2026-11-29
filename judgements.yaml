@@ -14984,6 +14984,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T03:27:59.694608Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19182,6 +19189,16 @@ queues:
   - kind: queue_drain
     at: '2026-11-29T03:03:56.378474Z'
     main: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+  - kind: queue_cleared
+    at: '2026-11-29T03:27:50.893242Z'
+    detail: the release cleared the hold
+- repo: derio-net/super-fr
+  wave: 27
+  scope: s-f7ea4061
+  base: 8396283899ee99c41481c52db69a5cfa13089db0
+  events:
+  - kind: queue_open
+    at: '2026-11-29T03:27:53.804971Z'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
