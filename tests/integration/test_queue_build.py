@@ -394,3 +394,138 @@ def test_a_relock_that_rewrites_a_lockfile_lands_it(tmp_path: Path, method: str)
     w, block = _locked_world(tmp_path, relock=True)
     _, two = _build_locked(w, block, method)
     assert git(w.origin, "show", f"{two.sha}:uv.lock") == "relocked at 1.1.0"
+
+
+# ------------------------------- review p2-r1..r5: refusals, aborts and the git-less export
+
+
+def _spy_abort(monkeypatch: pytest.MonkeyPatch, name: str) -> list[str | None]:
+    """Record the worktree's `pyproject.toml` right after its *name* abort ran."""
+    from fr.triage.gitseam import Worktree
+
+    seen: list[str | None] = []
+    original = getattr(Worktree, name)
+
+    def wrapped(self: Worktree) -> None:
+        original(self)
+        seen.append(self.read("pyproject.toml"))
+
+    monkeypatch.setattr(Worktree, name, wrapped)
+    return seen
+
+
+def test_a_bad_placeholder_hands_the_entry_back_and_aborts_the_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w, block = _versioned_with(tmp_path, SET_OK)
+    block = block.model_copy(update={"set_": block.set_ + " {nope}"})
+    seen = _spy_abort(monkeypatch, "abort_merge")
+    with pytest.raises(VersionFailedError, match="cannot fill the placeholders"):
+        _build_one(w, block)
+    assert seen and 'version = "1.0.0"' in (seen[0] or "")
+
+
+def test_a_relock_naming_the_version_placeholder_is_handed_back(tmp_path: Path) -> None:
+    import shlex
+    import sys
+
+    w, block = _locked_world(tmp_path, relock=True)
+    block = block.model_copy(update={"relock": f"{shlex.quote(sys.executable)} x {{version}}"})
+    with pytest.raises(VersionFailedError, match="cannot fill the placeholders"):
+        _build_locked(w, block)
+
+
+@pytest.mark.parametrize(
+    ("body", "name"),
+    [
+        ('os.symlink("b.txt", "pyproject.link")', "pyproject.link"),
+        ('os.mkfifo("pyproject.fifo")', "pyproject.fifo"),
+    ],
+)
+def test_a_command_that_leaves_a_symlink_or_a_special_file_is_handed_back(
+    tmp_path: Path, body: str, name: str
+) -> None:
+    w, block = _versioned_with(
+        tmp_path, SET_OK + f"import os\n{body}\n", files=["pyproject.toml", name]
+    )
+    with pytest.raises(VersionFailedError, match="other than a file") as raised:
+        _build_one(w, block)
+    assert name in str(raised.value)
+
+
+def test_a_lockfile_the_command_deletes_is_deleted_and_staged(tmp_path: Path) -> None:
+    w, block = _versioned_with(tmp_path, SET_OK + 'import os\nos.remove("uv.lock")\n')
+    w.move_main({"uv.lock": "locked\n"})
+    w.fetch()
+    (built,) = _build_one(w, block)
+    assert "uv.lock" not in _files(w, built.sha)
+    assert 'version = "1.0.1"' in git(w.origin, "show", f"{built.sha}:pyproject.toml")
+
+
+def test_a_relock_failing_inside_the_rebase_loop_aborts_the_pick_and_hands_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shlex
+    import sys
+
+    w, block = _locked_world(tmp_path, relock=True)
+    w.move_main({"scripts/relock.py": "import sys\nsys.exit(7)\n"})
+    w.pr(1, {"b.txt": "bravo\n", "uv.lock": "lock one\nextra dependency\n"}, version="1.0.1")
+    w.pr(2, {"c.txt": "charlie\n", "uv.lock": "lock two\nanother dependency\n"}, version="1.0.2")
+    w.fetch()
+    assert block.relock and shlex.quote(sys.executable) in block.relock
+    seen = _spy_abort(monkeypatch, "abort_pick")
+    with pytest.raises(VersionFailedError, match="exit 7") as raised:
+        _build_locked(w, block, "rebase")
+    assert raised.value.batch == "b2" and seen
+
+
+def test_a_copy_back_refusal_hands_back_with_nothing_left_in_the_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command replaces a tracked symlink by a directory: copying that back is refused
+    by `take_generated`, after the version file was copied; the abort restores it."""
+    w, block = _versioned_with(
+        tmp_path,
+        SET_OK + 'import os\nos.remove("sub")\nos.mkdir("sub")\n'
+        'pathlib.Path("sub/new.txt").write_text("x")\n',
+        files=["pyproject.toml", "sub", "sub/new.txt"],
+    )
+    w.move_main({"real/keep.txt": "k\n"})
+    import os
+
+    git(w.seed, "checkout", "--quiet", "-B", "main", "origin/main")
+    os.symlink("real", w.seed / "sub")
+    git(w.seed, "add", "--all")
+    git(w.seed, "commit", "--quiet", "-m", "tracked symlink")
+    git(w.seed, "push", "--quiet", "origin", "main")
+    git(w.seed, "checkout", "--quiet", "--detach")
+    w.fetch()
+    seen = _spy_abort(monkeypatch, "abort_merge")
+    with pytest.raises(VersionFailedError) as raised:
+        _build_one(w, block)
+    assert "sub" in str(raised.value)
+    assert seen and 'version = "1.0.0"' in (seen[0] or "")
+
+
+@pytest.mark.parametrize("target", [".git", "../.git"])
+def test_a_tracked_symlink_to_git_cannot_make_the_command_reach_the_real_git_dir(
+    tmp_path: Path, target: str
+) -> None:
+    import os
+
+    w, block = _versioned_with(
+        tmp_path,
+        SET_OK + 'import os\nos.makedirs(".git/hooks", exist_ok=True)\n'
+        'pathlib.Path("evil/hooks/post-checkout").write_text("#!/bin/sh\\n")\n',
+    )
+    git(w.seed, "checkout", "--quiet", "-B", "main", "origin/main")
+    os.symlink(target, w.seed / "evil")
+    git(w.seed, "add", "--all")
+    git(w.seed, "commit", "--quiet", "-m", "evil link")
+    git(w.seed, "push", "--quiet", "origin", "main")
+    git(w.seed, "checkout", "--quiet", "--detach")
+    w.fetch()
+    with pytest.raises(VersionFailedError):
+        _build_one(w, block)
+    assert not list(tmp_path.rglob("post-checkout"))
