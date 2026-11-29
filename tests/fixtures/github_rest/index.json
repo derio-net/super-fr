@@ -226,5 +226,18 @@
   "repos/derio-net/super-fr/branches/main/protection": {
     "file": "repo_branches_main_protection.error.json",
     "error": true
+  },
+  "repos/derio-net/super-fr/issues/1797/events?per_page=100&page=1": {
+    "file": "repo_issues_1797_events-per_page-100-page-1.json"
+  },
+  "repos/derio-net/super-fr/collaborators/YiannisDermitzakis/permission": {
+    "file": "repo_collaborators_YiannisDermitzakis_permission.json"
+  },
+  "repos/derio-net/super-fr/collaborators/octocat/permission": {
+    "file": "repo_collaborators_octocat_permission.json"
+  },
+  "repos/derio-net/super-fr/collaborators/no-such-user-fr-test-xyz/permission": {
+    "file": "repo_collaborators_no-such-user-fr-test-xyz_permission.error.json",
+    "error": true
   }
 }
