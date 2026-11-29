@@ -213,3 +213,8 @@ test_a_failed_toplevel_read_is_a_refusal.
 ### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1799] · resolves p1-r5: commit._default_branch docstring still describes four sources / steps 1-2 though it delegates to the three-source resolver (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1799.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved-2 created=2026-11-29T00:26:57+00:00 state=open resolves=l-simplicity-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1800 -->
+### l-simplicity-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1800] · resolves l-simplicity-r4: trigger.py _SKIP_FALSY duplicates fr.ci_env.CI_FALSY
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1800.
