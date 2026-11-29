@@ -91,3 +91,77 @@ def test_a_lens_grammar_accepts_lens_ids_and_refuses_phase_ids() -> None:
         )
     with pytest.raises(ReviewFindingsBlockError, match="p<N>-r<k>"):
         parse_review_findings(text)
+
+
+# --- spec 2026-11-29-batch-ci-evidence-truth R8-R10: every reviewer's grammar ----
+
+
+@pytest.mark.parametrize("fid", ["d-r1", "d-r12"])
+def test_the_debug_grammar_accepts_d_r_ids(fid: str) -> None:
+    from fr.run.review_return import DEBUG_FINDING_ID_RE
+
+    assert DEBUG_FINDING_ID_RE.match(fid)
+
+
+@pytest.mark.parametrize("fid", ["p1-r1", "d-r0", "d-1", "s1"])
+def test_the_debug_grammar_refuses_other_ids(fid: str) -> None:
+    from fr.run.review_return import DEBUG_FINDING_ID_RE
+
+    assert DEBUG_FINDING_ID_RE.match(fid) is None
+
+
+@pytest.mark.parametrize("fid", ["s1", "s10"])
+def test_the_spec_grammar_accepts_s_ids(fid: str) -> None:
+    from fr.run.review_return import SPEC_FINDING_ID_RE
+
+    assert SPEC_FINDING_ID_RE.match(fid)
+
+
+@pytest.mark.parametrize("fid", ["s0", "d-r1", "p1-r1", "s1a"])
+def test_the_spec_grammar_refuses_other_ids(fid: str) -> None:
+    from fr.run.review_return import SPEC_FINDING_ID_RE
+
+    assert SPEC_FINDING_ID_RE.match(fid) is None
+
+
+def test_the_rule_for_a_debug_target_names_d_ids_and_the_debug_journal() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import DEBUG_FINDING_ID_RE, review_findings_rule_for
+
+    rule = review_findings_rule_for(EvidenceTarget("debug", None))
+    flat = " ".join(rule.split())
+    assert "```review-findings" in rule and "d-r<k>" in rule and "none" in rule
+    assert "debug journal" in flat and "p<N>" not in rule
+    example = rule[rule.index("```review-findings") :]
+    assert parse_review_findings(example, id_re=DEBUG_FINDING_ID_RE) == [
+        ("d-r1", "in", "<one-line summary>")
+    ]
+
+
+def test_the_rule_for_a_spec_target_names_s_ids_and_the_spec_journal() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import SPEC_FINDING_ID_RE, review_findings_rule_for
+
+    rule = review_findings_rule_for(EvidenceTarget("spec", None))
+    flat = " ".join(rule.split())
+    assert "```review-findings" in rule and "s<k>" in rule and "none" in rule
+    assert "spec journal" in flat and "since this step opened" in flat
+    example = rule[rule.index("```review-findings") :]
+    assert parse_review_findings(example, id_re=SPEC_FINDING_ID_RE) == [
+        ("s1", "in", "<one-line summary>")
+    ]
+
+
+def test_the_rule_for_a_phase_target_is_the_phase_rule() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import review_findings_rule_for
+
+    assert review_findings_rule_for(EvidenceTarget("plan", 4)) == review_findings_rule(4)
+
+
+def test_the_feature_target_has_no_rule() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import review_findings_rule_for
+
+    with pytest.raises(ValueError, match="lens"):
+        review_findings_rule_for(EvidenceTarget("plan", None, feature=True))

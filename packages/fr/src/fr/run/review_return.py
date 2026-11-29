@@ -14,6 +14,10 @@ evidence (the closed-finding ids fr records at resolve).
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fr.run.evidence.target import EvidenceTarget
 
 FENCE = "review-findings"
 
@@ -22,6 +26,17 @@ FINDING_ID_RE = re.compile(r"^p[1-9][0-9]*[a-z]?-r[1-9][0-9]*$")
 reviewers share a phase (one letter each, assigned in the dispatch prompt)."""
 
 _PHASE_ID_HINT = "the brief's p<N>-r<k> (or p<N><letter>-r<k> with several reviewers)"
+
+DEBUG_FINDING_ID_RE = re.compile(r"^d-r[1-9][0-9]*$")
+"""The fr-debugging review's id: `d-r<k>`, filed in the debug journal (spec
+2026-11-29-batch-ci-evidence-truth R8)."""
+
+SPEC_FINDING_ID_RE = re.compile(r"^s[1-9][0-9]*$")
+"""A spec review's id: `s<k>`, filed in the spec journal — the ids
+`fr-spec-reviewer` already gives its findings (spec 2026-11-29 R8, R10)."""
+
+_DEBUG_ID_HINT = "the brief's d-r<k>"
+_SPEC_ID_HINT = "the brief's s<k>"
 
 
 def fence_re(fence: str) -> re.Pattern[str]:
@@ -98,4 +113,42 @@ def review_findings_rule(phase: int) -> str:
         f"from the plan journal for phase {phase} or a later phase, or carries another "
         "scope there:\n"
         f"```{FENCE}\np{phase}-r1 | in | <one-line summary>\n```"
+    )
+
+
+def id_grammar_for(target: EvidenceTarget) -> tuple[re.Pattern[str], str]:
+    """The `(id_re, id_hint)` a reviewer of `target` returns its ids in: the
+    phase review's `p<N>-r<k>`, the debug review's `d-r<k>`, a spec review's
+    `s<k>`. The feature target (the lens review) has its own grammar,
+    `fr.lenses.review.LENS_FINDING_ID_RE`, and is refused here."""
+    if target.feature:
+        raise ValueError("the lens review returns l-<lens>-r<k> ids: fr.lenses.review")
+    if target.phase is not None:
+        return FINDING_ID_RE, _PHASE_ID_HINT
+    if target.scope == "debug":
+        return DEBUG_FINDING_ID_RE, _DEBUG_ID_HINT
+    return SPEC_FINDING_ID_RE, _SPEC_ID_HINT
+
+
+def review_findings_rule_for(target: EvidenceTarget) -> str:
+    """What a review brief tells its reviewer to end its return with, for
+    `target` (spec 2026-11-29-batch-ci-evidence-truth R10). A phase target is
+    `review_findings_rule(N)` unchanged; the debug and spec reviews name their
+    own ids and journal, matched only against findings created since the step
+    opened. The feature target (the lens review) carries `lens_review` instead
+    and is refused."""
+    id_grammar_for(target)  # refuses the feature target
+    if target.phase is not None:
+        return review_findings_rule(target.phase)
+    first = "d-r1" if target.scope == "debug" else "s1"
+    ids = "d-r<k>" if target.scope == "debug" else "s<k>"
+    return (
+        f"End your return with a fenced {FENCE} block, one line per finding, "
+        f"`<id> | in|out | <one-line summary>`, ids {ids} (k from 1) — or the single "
+        "line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
+        "worse than it needs to be; `out` = true, but not caused by this change. fr "
+        "refuses the review's resolve while any returned id is missing from the "
+        f"{target.scope} journal as a finding with no phase created since this step "
+        "opened, or carries another scope there:\n"
+        f"```{FENCE}\n{first} | in | <one-line summary>\n```"
     )
