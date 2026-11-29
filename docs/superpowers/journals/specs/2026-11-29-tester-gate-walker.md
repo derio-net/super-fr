@@ -291,3 +291,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-tester-gate-walker-p1 created=2026-11-29T18:54:43+00:00 -->
 ### tier-2026-11-29-tester-gate-walker-p1 · decision · hard: new gate grammar every gate reader relies on, plus three artifact-kind bumps with migrations
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-tester-gate-walker-p2 created=2026-11-29T18:54:45+00:00 -->
+### tier-2026-11-29-tester-gate-walker-p2 · decision · hard: changes the gate ledger read by release status, the merge queue and the driver, and adds the pass-order gate
