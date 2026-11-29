@@ -1,0 +1,158 @@
+schema_version: 12
+run: 2026-11-29-feat-epics-architect
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  title: 'R16''s mechanism was false: closing_ref has one caller; two writers spell Closes themselves'
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s2
+  title: R18 named facts schema 9; facts are at 22
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s3
+  title: R20 was silent on Feature.epic in a file stamped below 15
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s4
+  title: R25 edited an archived spec
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s5
+  title: R25's imported decisions would claim operator answers
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s6
+  title: supersede and withdraw had no carrier in the journal grammar
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s7
+  title: R5's reason was wrong and the Design shape missed the scope's other homes
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s8
+  title: R9's cross-file checks did not fit a one-file validator; the previous-release test was unspecified
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s9
+  title: An epic is edited by many branches, which quiet and stealth feature roots cannot hold
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s10
+  title: The drift check had no stated reference and an unmerged publish is not undone
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s11
+  title: R21 had undefined cases and trusted any issue body
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s12
+  title: R16 guarded closing lines only while fr also closes issues directly
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s13
+  title: Epics without issues left R10, R11 and R19 undefined
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s14
+  title: The skill no longer filed the triage feature the brief asked for
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s15
+  title: R26 had no Test Plan line; create and render had no behaviour; smaller mismatches
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s16
+  title: Too large for one plan; R21 went past the brief
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: finding
+  id: s17
+  title: R18 did not bound the cost of reading sub-issues
+  body: Raised by the independent spec reviewer; see the review entry.
+  review_scope: in
+- kind: review
+  id: spec-review
+  title: 'independent spec review: 17 findings, all in scope, all fixed in the spec'
+  body: 'Checked the spec against the recorded decisions, the code it names, the repo rules and itself. Verified the Background''s code references. Not verified: the forge''s sub-issue routes (no network read).'
+resolves:
+- id: s1
+  state: fixed
+  body: 'R16, Background and Design E rewritten: each writer gets the parent fact where it already gets its facts; closing_ref unchanged; the close-out trust rule follows.'
+- id: s2
+  state: fixed
+  body: R18, the Design shape and the Test Plan say 23, and R18 states how a file below 23 reads.
+- id: s3
+  state: fixed
+  body: R20 refuses it naming schema 15, names the key's form, and says what an uncollected epic renders.
+- id: s4
+  state: fixed
+  body: R25 and R9 leave the archived S1 spec alone; status scans live and archived specs.
+- id: s5
+  state: fixed
+  body: R5 and R6 add the `imported=` token; R25 uses it.
+- id: s6
+  state: fixed
+  body: R5 adds `supersedes=`; R6 and R7 use it; Design B names `decided_by`.
+- id: s7
+  state: fixed
+  body: Design B states the real reason (closed JournalScope); the shape adds journal_cmd.py and artifacts/__init__.py and says ops/trust.py is unchanged.
+- id: s8
+  state: fixed
+  body: Cross-file checks moved to `fr epic check` (R3, R9); the test pins the three readers.
+- id: s9
+  state: fixed
+  body: R1 limits the feature to the repo placement; the verbs refuse elsewhere; out of scope lists it.
+- id: s10
+  state: fixed
+  body: R13 accepts the checkout's or the default ref's render; R12 states there is no undo; R22 republishes after a review edit.
+- id: s11
+  state: fixed
+  body: R21 is now a board warning; R18 takes an index only from an author the intake gate trusts.
+- id: s12
+  state: fixed
+  body: R16 adds a refusal in the GitHub clients' edit_issue_state.
+- id: s13
+  state: fixed
+  body: R10 defines delivered without an issue; R19 uses it; R11 prints four facts instead of one ladder state.
+- id: s14
+  state: fixed
+  body: R22 ends by adding or printing the Feature entry.
+- id: s15
+  state: fixed
+  body: R26 defines both verbs and check's slug; Test Plan lines added for R26 and R25; link_parent dropped from the shape.
+- id: s16
+  state: fixed
+  body: Design H names four plans in order; R21 reduced to a warning.
+- id: s17
+  state: fixed
+  body: R18 requires reading children only for issues the list read marks as parents.
+acceptance:
+- row: epic-triage
+  op: reword
+  why: 'review s11, s16: the batch refusal became a board warning'
+  acceptance: Triage shows an epic as a feature group whose members come from the forge, reports epics and parents in the wrong state, and warns when a batch is scheduled ahead of an epic's order.
+- row: epic-artifact-kind
+  op: reword
+  why: 'review s9: the feature serves the repo placement only'
+  acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed one and treats it like every other artifact kind.'
+evidence:
+  review: spec-review
+  reviewer: a3860a0cf312b75a2
