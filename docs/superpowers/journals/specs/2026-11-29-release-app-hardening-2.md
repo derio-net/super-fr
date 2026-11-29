@@ -201,3 +201,6 @@ row_kinds:
 run_gate: tester
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-release-app-hardening-2-p1 created=2026-11-29T19:15:22+00:00 -->
+### tier-2026-11-29-release-app-hardening-2-p1 · decision · hard: changes the approval gate every queue landing relies on (approved-fr, release, post-merge lift)
