@@ -5609,7 +5609,7 @@ def _plan_with_tags(
     specs.mkdir(parents=True, exist_ok=True)
     spec_rel = f"docs/superpowers/specs/{slug}-design.md"
     (repo / spec_rel).write_text(
-        "---\nfr_schema: 2\n---\n"  # current spec kind: a real `fr` must not refuse it
+        "---\nfr_schema: 3\n---\n"  # current spec kind: a real `fr` must not refuse it
         "# Tagged\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n" + DESIGN_SHAPE_SECTION

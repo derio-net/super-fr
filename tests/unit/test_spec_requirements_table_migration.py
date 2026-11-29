@@ -32,7 +32,7 @@ Prose.
 """
 
 TABLE_OUT = """---
-fr_schema: 2
+fr_schema: 3
 ---
 # X
 
@@ -61,10 +61,11 @@ def _migrate(root: Path):  # noqa: ANN202
     return run_migrations(root, dry_run=False)
 
 
-def test_the_kind_is_at_two_and_reaches_it_from_one_hop_by_hop() -> None:
-    assert ARTIFACT_KINDS["spec"].current_version == 2
+def test_the_kind_reaches_three_from_one_hop_by_hop() -> None:
+    # 2 -> 3 is the tester-gate-walker hop (`tests/unit/test_migration_spec_instances.py`).
+    assert ARTIFACT_KINDS["spec"].current_version == 3
     chain = MIGRATIONS.chain("spec", 1)
-    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2)]
+    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2), (2, 3)]
 
 
 def test_a_list_spec_is_rewritten_to_the_table_and_stamped(tmp_path: Path) -> None:
@@ -81,7 +82,7 @@ def test_blank_lines_are_added_around_the_table_only_where_none_is(tmp_path: Pat
     path = _spec(tmp_path, "# X\n\n## Requirements\nR1. a\nR2. b\n## Design\n")
     assert not _migrate(tmp_path).failed
     assert path.read_text() == (
-        "---\nfr_schema: 2\n---\n# X\n\n## Requirements\n\n"
+        "---\nfr_schema: 3\n---\n# X\n\n## Requirements\n\n"
         "| ID | Requirement |\n|----|-------------|\n| R1 | a |\n| R2 | b |\n\n## Design\n"
     )
 
@@ -93,7 +94,7 @@ def test_intro_prose_is_kept_and_text_after_the_last_requirement_folds_into_it(
     path = _spec(tmp_path, text)
     assert not _migrate(tmp_path).failed
     assert path.read_text() == (
-        "---\nfr_schema: 2\n---\n# X\n\n## Requirements\n\nIntro prose.\n\n"
+        "---\nfr_schema: 3\n---\n# X\n\n## Requirements\n\nIntro prose.\n\n"
         "| ID | Requirement |\n|----|-------------|\n| R1 | a |\n"
         "| R2 | b<br>After prose. |\n\n## D\n"
     )
@@ -121,19 +122,19 @@ def test_a_table_legacy_or_prose_only_section_is_only_stamped(tmp_path: Path, bo
     text = f"# X\n\n## Requirements\n\n{body}\n## Design\n"
     path = _spec(tmp_path, text)
     assert not _migrate(tmp_path).failed
-    assert path.read_text() == "---\nfr_schema: 2\n---\n" + text
+    assert path.read_text() == "---\nfr_schema: 3\n---\n" + text
 
 
 def test_a_spec_with_no_section_is_only_stamped(tmp_path: Path) -> None:
     text = "# X\n\n## Design\n\nProse.\n"
     path = _spec(tmp_path, text)
     assert not _migrate(tmp_path).failed
-    assert path.read_text() == "---\nfr_schema: 2\n---\n" + text
+    assert path.read_text() == "---\nfr_schema: 3\n---\n" + text
 
 
 def test_a_body_already_a_table_under_an_old_stamp_is_finished_in_place(tmp_path: Path) -> None:
     """The crash window: the body was written, the stamp was not."""
-    path = _spec(tmp_path, TABLE_OUT.replace("fr_schema: 2", "fr_schema: 1"))
+    path = _spec(tmp_path, TABLE_OUT.replace("fr_schema: 3", "fr_schema: 1"))
     assert not _migrate(tmp_path).failed
     assert path.read_text() == TABLE_OUT
 
@@ -241,18 +242,18 @@ def test_the_round_trip_parse_error_branch_refuses_with_the_join_fix(
     [
         (
             "# X\n\n## Requirements\n\nR1. a\nR2. b",
-            "---\nfr_schema: 2\n---\n# X\n\n## Requirements\n\n"
+            "---\nfr_schema: 3\n---\n# X\n\n## Requirements\n\n"
             "| ID | Requirement |\n|----|-------------|\n| R1 | a |\n| R2 | b |",
         ),
         (
             "# X\n\n## Requirements\n\nR1. keep a \\| as is\n",
-            "---\nfr_schema: 2\n---\n# X\n\n## Requirements\n\n"
+            "---\nfr_schema: 3\n---\n# X\n\n## Requirements\n\n"
             "| ID | Requirement |\n|----|-------------|\n| R1 | keep a \\\\| as is |\n",
         ),
         (
             # Mixed endings: the table takes the FIRST requirement line's ending.
             "# X\r\n\r\n## Requirements\r\n\r\nR1. a\nR2. b\r\n\r\n## D\r\n",
-            "---\r\nfr_schema: 2\r\n---\r\n# X\r\n\r\n## Requirements\r\n\r\n"
+            "---\r\nfr_schema: 3\r\n---\r\n# X\r\n\r\n## Requirements\r\n\r\n"
             "| ID | Requirement |\n|----|-------------|\n| R1 | a |\n| R2 | b |\n\r\n## D\r\n",
         ),
     ],
@@ -283,7 +284,7 @@ def test_a_malformed_table_is_only_stamped_and_the_validator_names_the_row(
     text = f"# X\n\n## Requirements\n\n{body}\n## Design\n"
     path = _spec(tmp_path, text)
     report = _migrate(tmp_path)
-    assert path.read_text() == "---\nfr_schema: 2\n---\n" + text
+    assert path.read_text() == "---\nfr_schema: 3\n---\n" + text
     assert all(f.path != path or "requirements table" in f.error for f in report.failed)
     issues = validate_artifact(artifact_kind("spec"), path)
     assert any("requirements table" in str(i) and "line " in str(i) for i in issues), issues

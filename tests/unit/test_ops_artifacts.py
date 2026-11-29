@@ -63,9 +63,9 @@ def _op_entry(eid: str = "op-a-1", result: str = "done") -> JournalEntry:
 # --- the `ops` artifact kind ---------------------------------------------------
 
 
-def test_ops_is_a_registered_kind_at_version_two() -> None:
+def test_ops_is_a_registered_kind_at_version_three() -> None:
     kind = ARTIFACT_KINDS["ops"]
-    assert kind.current_version == 2
+    assert kind.current_version == 3
     assert kind.locator == "docs/superpowers/plans/*/ops.yaml"
 
 
