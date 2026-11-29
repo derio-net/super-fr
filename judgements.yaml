@@ -16165,6 +16165,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T22:17:10.072246Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18019,6 +18026,11 @@ batches:
     checks:
     - 3 failing check(s)
     delivered: none
+  - kind: approval
+    at: '2026-11-29T22:14:15.802255Z'
+    pr: 1810
+    head: c580a2d0293fbda4b44a06dec40196137613397d
+    patch_id: f3700b142978ac9cb05ac45cff7b2ed798376f37
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
