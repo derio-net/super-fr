@@ -54,7 +54,10 @@ def check_step_instances(steps: Iterable[Step], envs: tuple[str, ...]) -> None:
                     f"environments ({', '.join(envs)}): tag it `[<gate>]` or `[<gate>@<env>]`"
                 )
             continue
-        env = GateInstance.parse(step.gate).env
+        try:
+            env = GateInstance.parse(step.gate).env
+        except ValueError as e:
+            raise TestPlanInstanceError(f"Test Plan step {step.n}'s tag: {e}") from e
         if env is not None and env not in envs:
             raise TestPlanInstanceError(
                 f"Test Plan step {step.n} names environment {env!r}, which the spec's "

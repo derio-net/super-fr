@@ -56,3 +56,29 @@ def test_the_validator_refuses_compare_without_snapshot_a_duplicate_id_and_an_un
     assert any(
         "check" in p.message for p in validate_artifact(kind, _probes(tmp_path, cases["unknown"]))
     )
+
+
+def test_load_probes_reports_bad_yaml_as_a_value_error(tmp_path) -> None:
+    """Review p1-r2: a malformed probes.yaml is a ValueError, never a YAMLError."""
+    import pytest
+    from fr.tester.probes_model import PROBES_FILE, load_probes
+
+    (tmp_path / PROBES_FILE).write_text("probes: [\n")
+    with pytest.raises(ValueError):
+        load_probes(tmp_path)
+    (tmp_path / PROBES_FILE).write_text("schema_version: 1\nschema_version: 1\nprobes: []\n")
+    with pytest.raises(ValueError):
+        load_probes(tmp_path)
+
+
+def test_probe_fields_are_strict() -> None:
+    """Review p1-r5: no lax coercion of `since` or `timeout`."""
+    import pytest
+    from fr.tester.probes_model import Probe
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Probe.model_validate({"id": "p", "run": "true", "since": "yes"})
+    with pytest.raises(ValidationError):
+        Probe.model_validate({"id": "p", "run": "true", "timeout": True})
+    assert Probe.model_validate({"id": "p", "run": "true", "timeout": 5}).timeout == 5

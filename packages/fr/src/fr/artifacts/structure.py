@@ -628,6 +628,11 @@ def validate_spec(path: Path) -> list[str]:
     if stamp is not None and stamp >= 2:
         problems.extend(table_form_problems(path.read_text(), stamp))
 
+    # Spec 2026-11-29-tester-gate-walker (Artifact versions): the instance grammar needs 3.
+    from fr.artifacts.spec_instances import instance_grammar_problems
+
+    problems.extend(instance_grammar_problems(path.read_text(), stamp))
+
     # Spec 2026-11-04-repo-feature-settings R7, R8: a spec the repo's policy forbids.
     root = _checkout_of(path)
     if root is not None:

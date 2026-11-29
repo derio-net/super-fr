@@ -11,7 +11,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
 
 PROBES_FILE = "probes.yaml"
 PROBE_ID_PATTERN = r"^[A-Za-z0-9][\w.-]*$"
@@ -26,8 +35,8 @@ class Probe(BaseModel):
     run: StrictStr | None = Field(default=None, min_length=1)
     snapshot: StrictStr | None = Field(default=None, min_length=1)
     compare: StrictStr | None = Field(default=None, min_length=1)
-    since: bool = False
-    timeout: float | None = Field(default=None, gt=0)
+    since: StrictBool = False
+    timeout: StrictInt | StrictFloat | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _paired(self) -> Probe:
@@ -66,13 +75,19 @@ class ProbesFile(BaseModel):
 
 def load_probes(plan_dir: Path) -> ProbesFile | None:
     """The plan's `probes.yaml`, or `None` when it has none. Raises `ValueError` (a
-    pydantic `ValidationError` or a YAML error) for a file that does not read."""
+    pydantic `ValidationError`, a YAML error, a duplicate key or an unreadable file)
+    for a file that does not read."""
     import yaml
+
+    from fr.yamlio import StrictLoader
 
     path = plan_dir / PROBES_FILE
     if not path.is_file():
         return None
-    data = yaml.safe_load(path.read_text()) or {}
+    try:
+        data = yaml.load(path.read_text(), Loader=StrictLoader) or {}  # noqa: S506
+    except (yaml.YAMLError, OSError, UnicodeDecodeError) as e:
+        raise ValueError(f"{path}: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected `schema_version` and `probes:`")
     return ProbesFile.model_validate(data)

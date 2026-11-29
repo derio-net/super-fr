@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.ops.model import TODO_CHECK
 from fr.ops.stub import StubError, apply_edits, propose
+
+_OPS_VERSION = ARTIFACT_KINDS["ops"].current_version
 
 SPEC = """\
 # X
@@ -185,12 +188,12 @@ def test_append_handles_an_empty_ops_list_a_missing_key_and_a_new_file() -> None
     empty = append_ops("# keep\nschema_version: 1\nops: []  # none yet\n", _new_op())
     assert "# keep" in empty and "# none yet" in empty
     data = yaml.safe_load(empty)
-    assert data["schema_version"] == 2 and [o["id"] for o in data["ops"]] == ["step-1"]
+    assert data["schema_version"] == _OPS_VERSION and [o["id"] for o in data["ops"]] == ["step-1"]
     missing = append_ops("# only a comment\nschema_version: 2\n", _new_op())
     assert "# only a comment" in missing
     assert yaml.safe_load(missing)["ops"][0]["id"] == "step-1"
     fresh = append_ops(None, _new_op())
-    assert yaml.safe_load(fresh)["schema_version"] == 2 and "naïve" in fresh
+    assert yaml.safe_load(fresh)["schema_version"] == _OPS_VERSION and "naïve" in fresh
 
 
 def test_append_refuses_a_populated_flow_list() -> None:
@@ -212,3 +215,24 @@ def test_a_stub_is_unverifiable_in_the_engine_and_never_probed() -> None:
     assert Op.model_validate(stub).check == TODO_CHECK
     assert row.state == "UNVERIFIABLE" and "a stub" in (row.reason or "")
     assert runner.calls == []
+
+
+def test_append_stamps_the_current_version_and_never_lowers_a_stamp() -> None:
+    """Review p1-r1: a stamp-3 file with an `env:` op stays at 3 and validates."""
+    import yaml
+    from fr.artifacts.registry import ARTIFACT_KINDS
+    from fr.ops.stub import append_ops
+
+    current = ARTIFACT_KINDS["ops"].current_version
+    assert append_ops(None, _new_op()).startswith(f"schema_version: {current}\n")
+    existing = (
+        f"schema_version: {current}\nops:\n"
+        "  - {id: a, summary: s, phase: post-merge, check: x, env: prod}\n"
+    )
+    out = append_ops(existing, _new_op())
+    assert yaml.safe_load(out)["schema_version"] == current
+    assert "env: prod" in out
+    assert (
+        yaml.safe_load(append_ops("schema_version: 99\nops: []\n", _new_op()))["schema_version"]
+        == 99
+    )
