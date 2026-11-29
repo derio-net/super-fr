@@ -123,3 +123,28 @@ the journaled-set filter moved into its own helper (_journaled_findings) during 
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 one conditional brief key spread from an existing helper; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-29T20:35:51+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · a re-run or second reviewer of spec-review/debug review cannot pass: the rule numbers s<k>/d-r<k> from 1 and record apply refuses the repeated id (phase 2)
+
+review_return.py review_findings_rule_for, fr-spec-reviewer.md, evidence/review.py duplicate hint.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-29T20:35:51+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · acceptance row review-block-every-reviewer is still not-implemented with no levels though phase 2 added its CI tests (phase 2)
+
+docs/acceptance/features/2026-11-29-batch-ci-evidence-truth.yaml
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-11-29T20:35:51+00:00 phase=2 -->
+### review-p2 · review · phase 2 code review: 2 findings, both in scope (phase 2)
+
+Independent reviewer over 3865e113e..6e1e5cb7a against R8-R10 and Design C: R8 coverage, R9 filter, R10 briefs, fr-goal-light's spec-plan-review fit and the agents recipe verified; 292 targeted tests run. p2-r1 fixed, p2-r2 refuted (rows move at deliver).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-29T20:35:51+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: a re-run or second reviewer of spec-review/debug review cannot pass: the rule numbers s<k>/d-r<k> from 1 and record apply refuses the repeated id (phase 2)
+
+d67c7abe5: the flat rule, the agent file and the duplicate-id hint say k continues after the highest id already in the journal (a second reviewer after the first's); agents kind 8 unreleased, so its sha pin moved in place and .claude/agents re-rendered; tests test_a_spec_review_rerun_numbering_on_from_the_journal_resolves and test_the_flat_rule_tells_the_reviewer_to_number_on_from_the_journal.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-29T20:35:51+00:00 phase=2 state=refuted resolves=p2-r2 -->
+### p2-r2-resolved · finding [refuted] · resolves p2-r2: acceptance row review-block-every-reviewer is still not-implemented with no levels though phase 2 added its CI tests (phase 2)
+
+Not a defect of phase 2: every row of this feature moves to ci with its test refs in one set-status pass at deliver, once all three phases' tests exist (phase 1's rows are in the same state by design); deliver's leftovers gate refuses while any stays owed.
