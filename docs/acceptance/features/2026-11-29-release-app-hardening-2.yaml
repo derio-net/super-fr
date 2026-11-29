@@ -99,7 +99,11 @@ rows:
       nothing.
     origin:
     - spec:2026-11-29-release-app-hardening-2#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_setup_release_app.py#test_declining_the_mint_prompt_stops_with_nothing_minted_or_stored
+      - super-fr:tests/unit/test_setup_release_app.py#test_the_prompt_comes_after_get_app_and_the_mint_signs_a_fresh_jwt
+    status: ci
+    notes: prove_key asks before the access_tokens POST and signs a fresh JWT after
+      the answer
     verify: none
