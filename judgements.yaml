@@ -16077,6 +16077,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-29T21:23:09.880389Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -17907,6 +17914,14 @@ batches:
     runner: herdr
     handle: w43:p4
     branch: feat/batch-release-app-hardening-2
+  - kind: conflict
+    at: '2026-11-29T21:23:15.199313Z'
+    head: 59e66aa0c11834039e9c9d56612a1ab99fe641d9
+    paths:
+    - packages/fr/src/fr/commands/triage_batch_cmd.py
+    - packages/fr/src/fr/triage/operator_entries.py
+    - tests/unit/test_tripwire_module_budget.py
+    delivered: held
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
