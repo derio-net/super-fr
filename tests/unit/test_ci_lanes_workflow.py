@@ -22,6 +22,8 @@ LIGHT = "needs.classify.outputs.lane == 'light'"
 NOT_LANDED = "needs.classify.outputs.lane != 'landed'"
 NOT_DEFERRED = "needs.classify.outputs.lane != 'deferred'"
 DEFERRED = "needs.classify.outputs.lane == 'deferred'"
+BOOKKEEPING = "needs.classify.outputs.lane == 'bookkeeping'"
+NOT_BOOKKEEPING = "needs.classify.outputs.lane != 'bookkeeping'"
 
 
 def _needs(job: str) -> list[str]:
@@ -121,12 +123,20 @@ def test_scoped_tests_runs_the_fr_scope_tier_in_the_light_lane() -> None:
     assert step["env"]["BASE_REF"] == "${{ github.base_ref }}"
 
 
-# R5, R17
+# R5, R17, and run-state-ci-cost R13: the code jobs skip in the bookkeeping lane too.
 @pytest.mark.parametrize(
     "job",
     sorted(
         set(JOBS)
-        - {"classify", "ci-ok", "defer", "scoped-tests", "validate-artifacts", *SHARD_JOBS}
+        - {
+            "classify",
+            "ci-ok",
+            "defer",
+            "scoped-tests",
+            "validate-artifacts",
+            "artifact-tests",
+            *SHARD_JOBS,
+        }
     ),
 )
 def test_every_other_job_needs_classify_and_skips_in_the_landed_and_deferred_lanes(
@@ -134,8 +144,13 @@ def test_every_other_job_needs_classify_and_skips_in_the_landed_and_deferred_lan
 ) -> None:
     assert "classify" in _needs(job)
     both = f"{NOT_LANDED} && {NOT_DEFERRED}"
-    expected = {"change-fragment": f"github.event_name == 'pull_request' && {both}"}
-    assert JOBS[job]["if"] == expected.get(job, both)
+    code = f"{both} && {NOT_BOOKKEEPING}"
+    expected = {
+        "change-fragment": f"github.event_name == 'pull_request' && {code}",
+        "docs-check": both,
+        "site-build": both,
+    }
+    assert JOBS[job]["if"] == expected.get(job, code)
 
 
 def test_validate_artifacts_runs_in_every_lane_but_deferred() -> None:
@@ -172,6 +187,7 @@ def test_classify_runs_on_the_runners_own_python() -> None:
 def test_change_fragment_keeps_its_own_condition() -> None:
     assert JOBS["change-fragment"]["if"] == (
         f"github.event_name == 'pull_request' && {NOT_LANDED} && {NOT_DEFERRED}"
+        f" && {NOT_BOOKKEEPING}"
     )
 
 
@@ -194,11 +210,13 @@ def test_split_check_saves_the_plan_on_main_as_before() -> None:
 
 # Lens review l-security-r2: the jobs this feature added hold read-only tokens and keep
 # no credential in the checkout that runs a pull request's code.
-@pytest.mark.parametrize("job", ["classify", "scoped-tests", "ci-ok"])
+# ci-ok's one write scope is `checks` (its own notice, run-state-ci-cost R12).
+@pytest.mark.parametrize("job", ["classify", "scoped-tests", "artifact-tests", "ci-ok"])
 def test_the_lane_jobs_keep_no_credential_in_their_checkout(job: str) -> None:
     assert _checkout(job)["with"]["persist-credentials"] is False
     assert JOBS[job]["permissions"].get("contents") == "read"
-    assert set(JOBS[job]["permissions"].values()) == {"read"}
+    reads = {k: v for k, v in JOBS[job]["permissions"].items() if k != "checks" or job != "ci-ok"}
+    assert set(reads.values()) == {"read"}
 
 
 def test_ci_yml_default_token_is_read_only_contents() -> None:
@@ -247,14 +265,130 @@ def test_ci_ok_needs_defer() -> None:
 @pytest.mark.parametrize("job", sorted(set(JOBS) - {"classify", "defer", "ci-ok"}))
 def test_every_other_job_is_skipped_in_the_deferred_lane(job: str) -> None:
     cond = str(JOBS[job].get("if", ""))
-    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT), f"{job}: {cond!r}"
+    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT, BOOKKEEPING), f"{job}: {cond!r}"
 
 
-# R17: on a pull request run, no job but defer holds a write scope.
-def test_no_job_but_defer_holds_a_write_permission() -> None:
-    writers = sorted(
-        job
-        for job, spec in JOBS.items()
-        if "write" in {str(v) for v in (spec.get("permissions") or {}).values()}
+# ── The bookkeeping lane (spec 2026-11-29-run-state-ci-cost R11-R13, R16) ──
+
+# R13: every job that reads only the code tree, which equals the trusted run's.
+SKIPPED_IN_BOOKKEEPING = (
+    "lint",
+    "typecheck",
+    "plan",
+    "collect",
+    "test",
+    "split-check",
+    "coverage",
+    "scoped-tests",
+    "opencode-plugin-test",
+    "version-sync",
+    "change-fragment",
+)
+
+
+def _runs_in(job: str, lane: str, event: str = "pull_request") -> bool:
+    """Evaluate a job's `if` for one lane and event: the conditions here use only `==`,
+    `!=`, `&&` and `||` over the lane output and the event name."""
+    cond = JOBS[job].get("if")
+    if cond is None:
+        return True
+    expr = (
+        cond.replace("needs.classify.outputs.lane", repr(lane))
+        .replace("github.event_name", repr(event))
+        .replace("&&", " and ")
+        .replace("||", " or ")
     )
-    assert writers == ["defer"]
+    return bool(eval(expr, {"__builtins__": {}}))  # noqa: S307 - our own workflow file
+
+
+def test_artifact_tests_runs_the_own_artifacts_tests_in_the_bookkeeping_lane() -> None:
+    job = JOBS["artifact-tests"]
+    assert _needs("artifact-tests") == ["classify"]
+    assert job["if"] == BOOKKEEPING
+    assert job["permissions"] == {"contents": "read"}
+    assert _checkout("artifact-tests")["with"]["persist-credentials"] is False
+    runs = [s["run"] for s in job["steps"] if "run" in s and "pytest" in s["run"]]
+    assert runs == ['uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto']
+
+
+@pytest.mark.parametrize("job", SKIPPED_IN_BOOKKEEPING)
+def test_the_code_jobs_skip_in_the_bookkeeping_lane(job: str) -> None:
+    assert not _runs_in(job, "bookkeeping")
+    assert NOT_BOOKKEEPING in JOBS[job]["if"] or JOBS[job]["if"] in (FULL, LIGHT)
+
+
+@pytest.mark.parametrize(
+    "job", ["validate-artifacts", "docs-check", "site-build", "artifact-tests"]
+)
+def test_the_artifact_jobs_run_in_the_bookkeeping_lane(job: str) -> None:
+    assert _runs_in(job, "bookkeeping")
+
+
+@pytest.mark.parametrize("lane", ["full", "light", "landed", "deferred"])
+def test_artifact_tests_runs_in_no_other_lane(lane: str) -> None:
+    for event in ("pull_request", "push", "merge_group"):
+        assert not _runs_in("artifact-tests", lane, event)
+
+
+# The other lanes keep their jobs: adding `bookkeeping` to a condition must not skip a
+# job in a lane that ran it before.
+@pytest.mark.parametrize(
+    ("lane", "jobs"),
+    [
+        ("full", set(JOBS) - {"defer", "scoped-tests", "artifact-tests", "ci-ok"}),
+        ("light", set(JOBS) - {"defer", "artifact-tests", "ci-ok", *SHARD_JOBS}),
+        ("landed", {"classify", "validate-artifacts"}),
+        ("deferred", {"classify", "defer"}),
+    ],
+)
+def test_each_other_lane_runs_the_jobs_it_ran_before(lane: str, jobs: set[str]) -> None:
+    ran = {job for job in set(JOBS) - {"ci-ok"} if _runs_in(job, lane)}
+    assert ran == jobs
+
+
+def test_ci_ok_needs_artifact_tests() -> None:
+    assert "artifact-tests" in _needs("ci-ok")
+
+
+# R12: ci-ok records `<lane> <tree>` on its own check run before the verdict.
+def test_ci_ok_records_its_lane_before_the_verdict() -> None:
+    ci_ok = JOBS["ci-ok"]
+    assert ci_ok["permissions"] == {"contents": "read", "checks": "write"}
+    steps = ci_ok["steps"]
+    record = [i for i, s in enumerate(steps) if "ci_lane.py record" in str(s.get("run", ""))]
+    verdict = [i for i, s in enumerate(steps) if "ci_lane.py verdict" in str(s.get("run", ""))]
+    assert len(record) == 1 and len(verdict) == 1
+    assert record[0] < verdict[0]
+    assert all("actions/checkout" in str(s.get("uses", "")) for s in steps[: record[0]])
+    step = steps[record[0]]
+    assert step["if"] == (
+        "github.event_name == 'pull_request' && needs.classify.outputs.lane != 'deferred'"
+    )
+    assert step["run"] == 'python3 scripts/ci_lane.py record --lane "$LANE" --rev "$GITHUB_SHA"'
+    assert step["env"]["LANE"] == "${{ needs.classify.outputs.lane }}"
+    # The checkout is the merge commit the run tested (the default ref on pull_request).
+    assert "ref" not in _checkout("ci-ok").get("with", {})
+
+
+def test_classify_passes_the_head_ref_and_the_merge_sha_on_a_pull_request() -> None:
+    step = next(s for s in JOBS["classify"]["steps"] if s.get("id") == "lane")
+    run = step["run"]
+    assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
+    pr_branch = run[run.index('"$EVENT" = pull_request') :]
+    assert (
+        'ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO"'
+        ' --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA"'
+    ) in pr_branch
+    # R16: only the pull_request branch reaches the deferred and bookkeeping code.
+    assert run.count("classify") == 1 and run.count("--head-ref") == 1
+
+
+def test_only_defer_and_ci_ok_hold_a_write_permission() -> None:
+    writers = {
+        job: {k: v for k, v in (spec.get("permissions") or {}).items() if v == "write"}
+        for job, spec in JOBS.items()
+    }
+    assert {job: w for job, w in writers.items() if w} == {
+        "defer": {"actions": "write"},
+        "ci-ok": {"checks": "write"},
+    }

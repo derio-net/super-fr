@@ -23,7 +23,9 @@ env:
   UV_PYTHON: "3.14"
 
 # Default token is read-only; a job's own permissions block replaces this (classify, defer,
-# scoped-tests, ci-ok). Only defer holds a write scope, and it runs no checked-out code.
+# scoped-tests, artifact-tests, ci-ok). Two jobs hold a write scope: defer (actions, to
+# cancel its own run; it runs no checked-out code) and ci-ok (checks, for its own lane
+# notice; it runs only the stdlib ci_lane.py).
 permissions:
   contents: read
 
@@ -44,9 +46,15 @@ jobs:
   #   draft and does not carry .fr/ci.yaml's request_label (ci:run), read live from the
   #   forge. Only defer runs: it force-cancels the run, so ci-ok never passes. A fork, a
   #   failed read or a checkout with no request label never defers.
+  # - bookkeeping (run-state-ci-cost R11-R13): a pull request that is not deferred, whose
+  #   merge commit's code tree (fr's definition: everything but docs/superpowers/,
+  #   docs/acceptance/ and the isolation marker) equals the tree an earlier full or light
+  #   run of this PR recorded on its successful ci-ok. Only validate-artifacts, docs-check,
+  #   site-build and artifact-tests run; every other job reads only the code tree, which
+  #   the trusted run already tested. ci-ok names that run.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
   #   answer the script cannot read for sure. A merge group and a push to main or
-  #   fr-queue/** never take deferred (R16).
+  #   fr-queue/** never take deferred or bookkeeping (R16).
   # Full history: the merge base of a pull request must be reachable.
   classify:
     runs-on: ubuntu-latest
@@ -74,15 +82,17 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
           # `landed` reads the forge, and a pull request reads its own PR live (draft flag,
           # labels, head repository: run-state-ci-cost R3, R17), so a re-run sees a label
-          # added since. Read scopes only; no other event gets a token.
+          # added since, and its own earlier runs' ci-ok notices (R11). Read scopes only;
+          # no other event gets a token.
           GH_TOKEN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && github.token || '' }}
         run: |
           if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             python3 scripts/ci_lane.py landed --sha "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --repo "$REPO"
           elif [ "$EVENT" = pull_request ]; then
-            python3 scripts/ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO"
+            python3 scripts/ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO" --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA"
           else
             echo "lane=full" >> "$GITHUB_OUTPUT"
           fi
@@ -126,7 +136,7 @@ jobs:
 
   lint:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -138,7 +148,7 @@ jobs:
 
   typecheck:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -386,9 +396,29 @@ jobs:
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')
         run: fr validate artifacts --allow-migratable
 
+  # The bookkeeping lane's tests (run-state-ci-cost R13): every test marked own_artifacts,
+  # the ones that read this checkout (ci-economy R19, R20). addopts is replaced: its
+  # coverage floor does not apply to a subset. Full history: some read origin/main.
+  artifact-tests:
+    needs: classify
+    if: needs.classify.outputs.lane == 'bookkeeping'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - run: uv sync
+      - name: The tests that read this checkout's artifacts
+        run: uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto
+
   opencode-plugin-test:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -425,7 +455,7 @@ jobs:
 
   version-sync:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -438,7 +468,7 @@ jobs:
     needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -505,22 +535,33 @@ jobs:
   # superseded run's ci-ok fails on a sha that is no pull request's head any more.
   # scripts/ci_lane.py verdict reads the lane (R17): a failed or cancelled job fails
   # every lane; full needs the shards, light needs scoped-tests and may skip only the
-  # shard jobs, landed needs validate-artifacts and names the run it trusts, and deferred
-  # never passes (run-state-ci-cost R4, R14): it waits on defer, whose force-cancel should
-  # end the run before this job starts.
+  # shard jobs, landed needs validate-artifacts and names the run it trusts, bookkeeping
+  # needs validate-artifacts, docs-check, site-build and artifact-tests and names the run
+  # it trusts, and deferred never passes (run-state-ci-cost R4, R14): it waits on defer,
+  # whose force-cancel should end the run before this job starts.
+  # Before the verdict, a pull request run that is not deferred records `<lane> <code
+  # tree>` as a ci-lane notice on this check run (R12): `checks: write` is for that
+  # annotation alone, and a later run's classify reads it to trust this one.
   ci-ok:
     if: always()
     needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
             scoped-tests, validate-artifacts, opencode-plugin-test, version-sync,
-            change-fragment, docs-check, site-build]
+            change-fragment, docs-check, site-build, artifact-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      checks: write
     steps:
+      # The default ref: on a pull request, the merge commit this run tested.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Record this run's lane and tested code tree
+        if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'deferred'
+        env:
+          LANE: ${{ needs.classify.outputs.lane }}
+        run: python3 scripts/ci_lane.py record --lane "$LANE" --rev "$GITHUB_SHA"
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       - name: Every CI job did what this run's lane asks
         env:

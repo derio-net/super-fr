@@ -21,3 +21,21 @@ Captured 2026-11-29 with `gh api repos/derio-net/super-fr/pulls/1807`, projected
 
 `test_ci_lane_deferred.py` derives the labelled, fork and ready cases from it by changing
 `labels`, `head.repo.full_name` or `draft` only.
+
+Captured 2026-11-30 from this repo's own open PR 1811 with `gh api`, projected with `jq`
+to the fields the bookkeeping lane reads (spec 2026-11-29-run-state-ci-cost R11):
+
+- `runs_pull_request.json` — `actions/runs?event=pull_request&branch=feat/batch-ci-evidence-truth&per_page=50`,
+  its six newest runs (`id`, `name`, `path`, `head_branch`, `head_sha`, `event`, `status`,
+  `conclusion`, `run_attempt`, `pull_requests[].number`, `head_repository.full_name`):
+  two successful CI runs, one failed, and the acceptance-report runs between them.
+- `jobs_pull_request.json` — `actions/runs/46318842489/jobs?per_page=100` (`id`, `run_id`,
+  `run_attempt`, `name`, `status`, `conclusion`, `check_run_url`): a full-lane run whose
+  workflow predates the `defer` job.
+- `annotations_ci_ok.json` — `check-runs/141513126640/annotations`: a failed ci-ok's one
+  annotation, unprojected.
+
+No `ci-lane` notice existed yet when these were taken, so `test_ci_lane_bookkeeping.py`
+derives one from the captured annotation by changing `annotation_level`, `title` and
+`message` only, and derives the other cases from the runs and jobs by changing the fields
+each case names.

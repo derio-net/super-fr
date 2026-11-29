@@ -308,6 +308,7 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
+    "artifact-tests",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 

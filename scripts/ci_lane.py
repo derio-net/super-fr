@@ -12,15 +12,21 @@
   that is a draft and does not carry the request label `.fr/ci.yaml` declares. The PR is
   read live from the forge, so a re-run sees the label; a failed read never defers.
   Only the `defer` job runs, and it cancels the run.
+- `bookkeeping` (spec 2026-11-29-run-state-ci-cost R11-R13): a pull request run that is
+  not deferred, whose merge commit's code tree (`code_tree`, fr's definition) equals the
+  tree an earlier `full` or `light` run of this PR recorded on its successful `ci-ok`
+  (`record`). Only the jobs an artifact change can break run.
 - `full`: everything else, and every answer this script cannot reach for sure.
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
 
 Subcommands:
 
-    ci_lane.py classify --base <ref> [--pr <n> --repo <o/r>] (pull_request)
-    ci_lane.py landed --sha <sha> --run <id> --repo <o/r> (push to main)
-    ci_lane.py verdict                                    (ci-ok; reads LANE, NEEDS)
+    ci_lane.py classify --base <ref> [--pr <n> --repo <o/r> [--head-ref <ref>]
+                        [--merge-sha <sha>]]                (pull_request)
+    ci_lane.py landed --sha <sha> --run <id> --repo <o/r>   (push to main)
+    ci_lane.py record --lane <lane> --rev <sha>             (ci-ok, before the verdict)
+    ci_lane.py verdict                                      (ci-ok; reads LANE, NEEDS)
 
 `classify` and `landed` append `lane=<lane>` (and `trusted_run=<id>`) to
 `$GITHUB_OUTPUT`. Stdlib only, so it runs under `uv run --no-project`, like the other
@@ -30,12 +36,13 @@ scripts.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +54,8 @@ FULL = "full"
 LIGHT = "light"
 LANDED = "landed"
 DEFERRED = "deferred"
+BOOKKEEPING = "bookkeeping"
+LANES = (FULL, LIGHT, LANDED, DEFERRED, BOOKKEEPING)
 
 # Paths outside the installable set that still change what the suite tests or how
 # CI runs it (R15): a light lane over them would skip the very tests they change.
@@ -190,6 +199,242 @@ CI_WORKFLOW = ".github/workflows/ci.yml"
 QUEUE_BRANCH_PREFIX = "fr-queue/"
 
 
+# R11. fr's code tree (`fr.run.code_tree`), mirrored rather than imported: this script is
+# stdlib only and runs on the runner's own python3. `test_ci_lane_bookkeeping.py` pins both
+# constants and the hash to fr's over a fixture repo. fr leaves no prefix out under the
+# quiet placement, where its artifacts live on another branch; a repo whose CI runs this
+# script keeps them in the product, so the prefixes always apply here.
+ARTIFACT_PREFIXES: tuple[str, ...] = ("docs/superpowers/", "docs/acceptance/")
+ISOLATION_MARKER = ".fr-isolation"
+
+
+def code_tree(rev: str, cwd: Path | None) -> str:
+    """sha256 over `git ls-tree -r -z --full-tree <rev>`, fr's artifact trees and the
+    isolation marker removed: byte for byte what `fr.run.code_tree.code_tree` hashes.
+    Raises `subprocess.CalledProcessError` when git cannot read *rev*."""
+    raw = _git(["ls-tree", "-r", "-z", "--full-tree", rev], cwd, None)
+    prefixes = tuple(p.encode() for p in ARTIFACT_PREFIXES)
+    marker = ISOLATION_MARKER.encode()
+    kept = [
+        entry
+        for entry in raw.split(b"\0")
+        if entry and (path := entry.partition(b"\t")[2]) != marker and not path.startswith(prefixes)
+    ]
+    return hashlib.sha256(b"\0".join(kept)).hexdigest()
+
+
+# R12. What `record` writes on ci-ok and a later classify reads back.
+NOTICE_TITLE = "ci-lane"
+_TREE = re.compile(r"[0-9a-f]{64}")
+# R11. A trusted run tested the code itself; a bookkeeping or landed run trusted another.
+TRUSTED_LANES = frozenset({FULL, LIGHT})
+MAX_CANDIDATES = 50
+CI_OK = "ci-ok"
+
+
+def parse_notice(text: object) -> tuple[str, str] | None:
+    """`(lane, tree)` from a `<lane> <tree>` notice, or None for anything else: exactly
+    two tokens split by one space, a known lane and a lowercase sha256 hex tree."""
+    if not isinstance(text, str):
+        return None
+    parts = text.split(" ")
+    if len(parts) != 2:
+        return None
+    lane, tree = parts
+    if lane not in LANES or not _TREE.fullmatch(tree):
+        return None
+    return lane, tree
+
+
+def bookkeeping_run(
+    runs_json: object,
+    notices: Mapping[int, tuple[str | None, str | None]],
+    pr: int | str,
+    tree: str,
+    base_repo: str,
+    this_run: int | str,
+) -> int | None:
+    """The id of the newest earlier run this one may trust for the bookkeeping lane (R11).
+
+    *runs_json* is a `GET repos/{repo}/actions/runs` payload, newest first; at most its
+    first `MAX_CANDIDATES` runs are considered. A candidate is this CI workflow (`path`),
+    lists *pr* in `pull_requests`, ran from *base_repo* (`head_repository`), concluded
+    `success` and is not *this_run*. *notices* is read with `.get(run id)`, in that order,
+    so a lazy mapping reads the forge only as far as needed: `(annotation text | None,
+    ci-ok conclusion | None)`. The run is trusted when its ci-ok succeeded and its notice
+    names a `full` or `light` lane and *tree*. Any other shape trusts nothing.
+    """
+    runs = runs_json.get("workflow_runs") if isinstance(runs_json, dict) else None
+    if not isinstance(runs, list):
+        return None
+    for run in runs[:MAX_CANDIDATES]:
+        if not isinstance(run, dict):
+            continue
+        run_id = run.get("id")
+        if not isinstance(run_id, int) or isinstance(run_id, bool):
+            continue
+        prs = run.get("pull_requests")
+        numbers = (
+            {str(p.get("number")) for p in prs if isinstance(p, dict)}
+            if isinstance(prs, list)
+            else set()
+        )
+        head = run.get("head_repository")
+        if not (
+            str(run.get("path") or "").split("@", 1)[0] == CI_WORKFLOW
+            and str(pr) in numbers
+            and isinstance(head, dict)
+            and head.get("full_name") == base_repo
+            and run.get("conclusion") == "success"
+            and str(run_id) != str(this_run)
+        ):
+            continue
+        record = notices.get(run_id)
+        if not isinstance(record, tuple) or len(record) != 2:
+            continue
+        text, conclusion = record
+        parsed = parse_notice(text)
+        if conclusion == "success" and parsed and parsed[0] in TRUSTED_LANES:
+            if parsed[1] == tree:
+                return run_id
+    return None
+
+
+def _gh_json(runner: Runner, path: str) -> object | None:
+    """One `gh api <path>` read, parsed; None (said on stderr) for any failure."""
+    try:
+        proc = runner(["gh", "api", path], capture_output=True, text=True, check=False)
+    except OSError as exc:
+        print(f"ci_lane: gh could not run: {exc}", file=sys.stderr)
+        return None
+    if proc.returncode != 0:
+        err = (proc.stderr or "").strip().splitlines()
+        print(
+            f"ci_lane: gh api {path} exit {proc.returncode}: {err[-1] if err else 'no output'}",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except ValueError:
+        print(f"ci_lane: gh api {path} returned no JSON", file=sys.stderr)
+        return None
+    except TypeError:
+        print(f"ci_lane: gh api {path} returned no JSON", file=sys.stderr)
+        return None
+
+
+def _ci_ok_record(runner: Runner, repo: str, run_id: int) -> tuple[str | None, str | None]:
+    """`(notice text | None, ci-ok conclusion | None)` of one run's latest attempt. A read
+    that fails, a ci-ok that is missing or twice there, and an annotation list holding no
+    `ci-lane` notice or more than one, all read None: that candidate is not trusted."""
+    jobs = _gh_json(runner, f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    listed = jobs.get("jobs") if isinstance(jobs, dict) else None
+    if not isinstance(listed, list):
+        return None, None
+    ci_oks = [j for j in listed if isinstance(j, dict) and j.get("name") == CI_OK]
+    if len(ci_oks) != 1:
+        return None, None
+    conclusion = ci_oks[0].get("conclusion")
+    conclusion = conclusion if isinstance(conclusion, str) else None
+    check_run = str(ci_oks[0].get("check_run_url") or "").rsplit("/", 1)[-1]
+    if conclusion != "success" or not check_run.isdigit():
+        return None, conclusion
+    annotations = _gh_json(runner, f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100")
+    if not isinstance(annotations, list):
+        return None, conclusion
+    texts = [
+        a.get("message")
+        for a in annotations
+        if isinstance(a, dict)
+        and a.get("annotation_level") == "notice"
+        and a.get("title") == NOTICE_TITLE
+    ]
+    if len(texts) != 1 or not isinstance(texts[0], str):
+        return None, conclusion
+    return texts[0], conclusion
+
+
+class _LazyRecords(Mapping[int, "tuple[str | None, str | None]"]):
+    """Each run's ci-ok record, read from the forge the first time it is asked for."""
+
+    def __init__(self, runner: Runner, repo: str) -> None:
+        self._runner, self._repo = runner, repo
+        self._read: dict[int, tuple[str | None, str | None]] = {}
+
+    def __getitem__(self, run_id: int) -> tuple[str | None, str | None]:
+        if run_id not in self._read:
+            self._read[run_id] = _ci_ok_record(self._runner, self._repo, run_id)
+        return self._read[run_id]
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(self._read)
+
+    def __len__(self) -> int:
+        return len(self._read)
+
+
+def bookkeeping_lane(
+    repo: str,
+    pr: str,
+    head_ref: str,
+    merge_sha: str,
+    this_run: str,
+    *,
+    runner: Runner,
+    cwd: Path | None,
+) -> dict[str, str]:
+    """`lane=bookkeeping` and the run it trusts, or `{}` when no run qualifies or anything
+    cannot be read (R11): the caller then takes the lane the diff gives."""
+    try:
+        tree = code_tree(merge_sha, cwd)
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"ci_lane: git ls-tree {merge_sha} failed (exit {exc.returncode}); no bookkeeping lane",
+            file=sys.stderr,
+        )
+        return {}
+    except OSError as exc:
+        print(f"ci_lane: git could not run: {exc}; no bookkeeping lane", file=sys.stderr)
+        return {}
+    runs = _gh_json(
+        runner,
+        f"repos/{repo}/actions/runs?event=pull_request&branch={head_ref}&per_page={MAX_CANDIDATES}",
+    )
+    if runs is None:
+        print(
+            "ci_lane: the PR's earlier runs could not be read; no bookkeeping lane", file=sys.stderr
+        )
+        return {}
+    trusted = bookkeeping_run(runs, _LazyRecords(runner, repo), pr, tree, repo, this_run)
+    if trusted is None:
+        print(
+            f"ci_lane: no earlier full or light run of PR {pr} recorded code tree {tree}",
+            file=sys.stderr,
+        )
+        return {}
+    return {"lane": BOOKKEEPING, "trusted_run": str(trusted)}
+
+
+def record(lane: str, rev: str, cwd: Path | None) -> str:
+    """The workflow command `ci-ok` prints before its verdict (R12): a `ci-lane` notice
+    holding `<lane> <code tree of rev>`, which GitHub attaches to the ci-ok check run. A
+    lane it does not know, or a commit git cannot read, gives a warning instead: a run that
+    recorded nothing is never trusted, so the next run takes its diff lane."""
+    if lane not in LANES:
+        return f"::warning title={NOTICE_TITLE}::no lane recorded: unknown lane {lane!r}\n"
+    try:
+        tree = code_tree(rev, cwd)
+    except subprocess.CalledProcessError as exc:
+        return (
+            f"::warning title={NOTICE_TITLE}::no lane recorded: "
+            f"git ls-tree {rev} failed (exit {exc.returncode})\n"
+        )
+    except OSError as exc:
+        return f"::warning title={NOTICE_TITLE}::no lane recorded: git could not run: {exc}\n"
+    return f"::notice title={NOTICE_TITLE}::{lane} {tree}\n"
+
+
 def landed_run(runs_json: object, this_run: int | str, sha: str) -> int | None:
     """The id of a run that already proved this sha, or None (R5).
 
@@ -250,14 +495,27 @@ def landed_lane(sha: str, this_run: str, repo: str, *, runner: Runner) -> dict[s
 
 
 # R17. The shard jobs the `full` lane must have run, and the only jobs the `light` lane
-# may skip: the shards, and `defer`, which runs only on the deferred lane
-# (run-state-ci-cost R4). The classifier must succeed in every lane: without it there is
-# no lane.
+# may skip: the shards, `defer`, which runs only on the deferred lane (run-state-ci-cost
+# R4), and `artifact-tests`, which runs only on the bookkeeping lane (R13). The classifier
+# must succeed in every lane: without it there is no lane.
 FULL_REQUIRED = ("collect", "test", "split-check", "coverage")
-LIGHT_SKIPPABLE = frozenset({"defer", "plan", "collect", "test", "split-check", "coverage"})
+LIGHT_SKIPPABLE = frozenset(
+    {"defer", "artifact-tests", "plan", "collect", "test", "split-check", "coverage"}
+)
 LIGHT_REQUIRED = ("scoped-tests",)
 LANDED_REQUIRED = ("validate-artifacts",)
+# R14. Every job the bookkeeping lane runs, the classifier aside.
+BOOKKEEPING_REQUIRED = ("validate-artifacts", "docs-check", "site-build", "artifact-tests")
 CLASSIFIER = "classify"
+
+# One row per lane that can pass: the jobs that must have succeeded, and the jobs that may
+# be skipped (None: any job, by its own condition).
+LANE_RULES: dict[str, tuple[tuple[str, ...], frozenset[str] | None]] = {
+    FULL: (FULL_REQUIRED, None),
+    LIGHT: (LIGHT_REQUIRED, LIGHT_SKIPPABLE),
+    LANDED: (LANDED_REQUIRED, None),
+    BOOKKEEPING: (BOOKKEEPING_REQUIRED, None),
+}
 
 
 def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
@@ -265,28 +523,28 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
 
     *needs* is `toJSON(needs)`: `{job: {"result": ..., "outputs": {...}}}`. A failed or
     cancelled job fails every lane, and so does any result but success and skipped.
-    Then each lane names the jobs that must have succeeded and the jobs that may be
-    skipped: `full` any job by its own condition, `light` only the shard jobs, `landed`
-    every job but the classifier and `validate-artifacts`. `deferred` never passes: its run
-    is cancelled, and reaching this verdict means the cancel did not take (R4).
+    Then `LANE_RULES` names, per lane, the jobs that must have succeeded and the jobs that
+    may be skipped: `full`, `landed` and `bookkeeping` any job by its own condition,
+    `light` only `LIGHT_SKIPPABLE`. `deferred` never passes: its run is cancelled, and
+    reaching this verdict means the cancel did not take (R4).
     """
     if lane == DEFERRED:
         # R4, R14: a deferred run must leave `ci-ok` not passed, whatever the jobs did.
         return False, "deferred lane: CI was not requested for this draft"
-    if lane not in (FULL, LIGHT, LANDED):
+    if lane not in LANE_RULES:
         return False, f"no known lane ({lane!r}): the classify job did not choose one"
     results = {job: str((v or {}).get("result")) for job, v in needs.items()}
     bad = sorted(job for job, r in results.items() if r not in ("success", "skipped"))
     if bad:
         detail = ", ".join(f"{job}={results[job]}" for job in bad)
         return False, f"lane {lane}: {detail}"
-    required = {FULL: FULL_REQUIRED, LIGHT: LIGHT_REQUIRED, LANDED: LANDED_REQUIRED}[lane]
+    required, skippable = LANE_RULES[lane]
     missing = [job for job in (CLASSIFIER, *required) if results.get(job) != "success"]
-    if lane == LIGHT:
+    if skippable is not None:
         missing += sorted(
             job
             for job, r in results.items()
-            if r == "skipped" and job not in LIGHT_SKIPPABLE and job not in missing
+            if r == "skipped" and job not in skippable and job not in missing
         )
     if missing:
         return False, f"lane {lane}: did not run: {', '.join(missing)}"
@@ -302,7 +560,7 @@ def _verdict_from_env(env: Mapping[str, str]) -> tuple[bool, str]:
         return False, "NEEDS is not a mapping of job results"
     ok, reason = verdict(env.get("LANE"), needs)
     trusted = env.get("TRUSTED_RUN")
-    if ok and env.get("LANE") == LANDED and trusted:
+    if ok and env.get("LANE") in (LANDED, BOOKKEEPING) and trusted:
         reason += f"; trusts run {trusted}"
     return ok, reason
 
@@ -329,10 +587,15 @@ def main(
     classify.add_argument("--base", required=True)
     classify.add_argument("--pr", help="the PR number, read live to decide `deferred`")
     classify.add_argument("--repo", help="the base repository, <owner>/<repo>")
+    classify.add_argument("--head-ref", help="the PR's head branch, to find its earlier runs")
+    classify.add_argument("--merge-sha", help="the commit this run tests (default: $GITHUB_SHA)")
     landed = sub.add_parser("landed", help="whether a push to main already landed green")
     landed.add_argument("--sha", required=True)
     landed.add_argument("--run", required=True)
     landed.add_argument("--repo", required=True)
+    rec = sub.add_parser("record", help="the ci-lane notice ci-ok carries (R12)")
+    rec.add_argument("--lane", required=True)
+    rec.add_argument("--rev", required=True)
     sub.add_parser("verdict", help="whether ci-ok passes (reads LANE, NEEDS, TRUSTED_RUN)")
     args = parser.parse_args(argv)
     environ: Mapping[str, Any] = os.environ if env is None else env
@@ -345,7 +608,24 @@ def main(
         ):
             _emit({"lane": DEFERRED}, environ)
             return 0
+        merge_sha = args.merge_sha or environ.get("GITHUB_SHA")
+        if args.pr and args.repo and args.head_ref and merge_sha:
+            found = bookkeeping_lane(
+                args.repo,
+                args.pr,
+                args.head_ref,
+                merge_sha,
+                str(environ.get("GITHUB_RUN_ID") or ""),
+                runner=runner,
+                cwd=cwd,
+            )
+            if found:
+                _emit(found, environ)
+                return 0
         _emit({"lane": pull_request_lane(args.base, cwd=cwd, env=env)}, environ)
+        return 0
+    if args.command == "record":
+        sys.stdout.write(record(args.lane, args.rev, cwd))
         return 0
     if args.command == "landed":
         _emit(landed_lane(args.sha, args.run, args.repo, runner=runner), environ)
