@@ -73,9 +73,14 @@ rows:
     - spec:2026-11-29-batch-ci-evidence-truth#R11
     - spec:2026-11-29-batch-ci-evidence-truth#R12
     - spec:2026-11-29-batch-ci-evidence-truth#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_settle_cmd.py#test_exactly_45_minutes_pending_still_exits_75
+      - super-fr:tests/unit/test_pr_settle_cmd.py#test_a_refused_settle_leaves_the_cache_bytes_unchanged
+      - super-fr:tests/unit/test_pr_settle_cmd.py#test_a_cap_on_pending_conflicts_names_them
+      - super-fr:tests/unit/test_settle_pending.py#test_a_malformed_entry_drops_alone_and_warns_naming_the_file
+    status: ci
+    notes: CI tests with an injected clock and a temporary cache (R11-R13)
     verify: none
   - id: round-two-reopened-scope
     capability: operator-gates
