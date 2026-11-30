@@ -839,3 +839,75 @@ def test_a_plain_restart_line_carries_no_note() -> None:
     assert restart.RestartReport(lines=[line], dry_run=True).summary() == (
         "1 would restart, 0 skipped, 0 failed"
     )
+
+
+# --- batch-driver-truth l-errors-r3 / l-tests-r6: `_restore_name`'s edge paths --------
+
+
+def test_a_plan_with_no_name_sends_no_rename(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(monkeypatch, {**OK_SCRIPT, "agent list": [_back(name=None)]})
+    plan = restart.Plan("w2:p9", None, "sess-1", "/home/user/proj", ())
+    assert restart.restart(plan) == restart.Outcome("w2:p9", True, "restarted", None)
+    assert "agent rename" not in fake.verbs()
+
+
+TAKEN = HerdrError("agent name b-demo-1234 is already used", code="agent_name_taken")
+
+
+@pytest.mark.parametrize(
+    ("listing", "why"),
+    [
+        ({"result": None}, "pane w2:p9 not listed"),
+        ({"result": {"agents": None}}, "pane w2:p9 not listed"),
+        (_agents("junk"), "pane w2:p9 not listed"),  # type: ignore[arg-type]
+        (_agents(), "pane w2:p9 not listed"),
+        (RuntimeError("listing exploded"), "listing exploded"),
+        (HerdrError("server gone"), "server gone"),
+    ],
+)
+def test_a_listing_that_names_no_pane_is_a_note_and_never_a_raise(
+    monkeypatch: pytest.MonkeyPatch, listing: Any, why: str
+) -> None:
+    """l-errors-r3: whatever `agent list` answers after the resume, `restart` returns an ok
+    Outcome whose reason says the name was not restored, and sends no rename."""
+    fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "agent start": [TAKEN], "agent list": [_back(name=None), listing]},
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.ok is True
+    assert outcome.reason == f"restarted; name not restored: {why}"
+    assert "agent rename" not in fake.verbs()
+
+
+def test_a_refused_rename_reaches_the_summary_through_restart_idle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """l-tests-r6: a named pane comes back nameless (its name was taken), herdr refuses the
+    rename, and `restart_idle`'s line and summary say so, with the real `restart`."""
+    fake = _world(
+        monkeypatch, tmp_path, {"a": "screen-empty.json"},
+        **{"agent rename": [HerdrError("rename refused")]},
+    )  # fmt: skip
+    start = fake.script["agent start"][0]
+
+    def taken(args: list[str]) -> Any:
+        start(args)  # the pane is back, under no name
+        return TAKEN
+
+    fake.script["agent start"] = [taken]
+    # before the /exit the pane carries its name; after it, the resumed agent has none
+    exited = lambda: ["pane", "send-text", "a", "/exit"] in fake.calls  # noqa: E731
+
+    def listing(args: list[str]) -> dict[str, Any]:
+        return _agents(
+            _agent(pane_id="a", agent_session={"value": "s-a"}, tab_id="t-a",
+                   name=None if exited() else "b-demo-a")
+        )  # fmt: skip
+
+    fake.script["agent list"] = [listing]
+    report = restart.restart_idle(yes=True, exclude=())
+    (line,) = [ln for ln in report.lines if ln.pane_id == "a"]
+    assert line.verdict == "ok" and "(name not restored: rename refused)" in line.render()
+    assert report.summary() == "1 restarted, 0 skipped, 0 failed, 1 name(s) not restored"
+    assert ["agent", "rename", "a", "b-demo-a"] in fake.calls

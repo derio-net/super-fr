@@ -399,17 +399,23 @@ def _start_named(plan: Plan) -> bool:
 
 def _restore_name(plan: Plan) -> str | None:
     """R7 (spec 2026-11-30-batch-driver-truth): the typed fallback resumes a nameless agent;
-    give it `plan.name` back. None when nothing was owed or it worked, else the error."""
+    give it `plan.name` back. None when nothing was owed or it worked, else why not. Never
+    raises (l-errors-r3): `restart` returns an Outcome whatever the listing holds."""
     if not plan.name:
         return None
     try:
-        agents = _run_herdr(["agent", "list"]).get("result", {}).get("agents", [])
-        here = next((a for a in agents if a.get("pane_id") == plan.pane_id), None)
-        if here is None or here.get("name") == plan.name:
+        # the runner's `_list_agents` guards, copied: importing the runner here is circular
+        result = _run_herdr(["agent", "list"]).get("result")
+        agents = result.get("agents") if isinstance(result, dict) else None
+        listed = [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
+        here = next((a for a in listed if a.get("pane_id") == plan.pane_id), None)
+        if here is None:
+            return f"pane {plan.pane_id} not listed"
+        if here.get("name") == plan.name:
             return None
         _run_herdr(["agent", "rename", plan.pane_id, plan.name])
-    except HerdrError as exc:
-        return str(exc)
+    except Exception as exc:  # noqa: BLE001 - a lost name is a note, never a failed restart
+        return str(exc) or type(exc).__name__
     return None
 
 
