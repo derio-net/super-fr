@@ -16,14 +16,9 @@ rows:
     - spec:2026-11-29-epics-architect#R2
     - spec:2026-11-29-epics-architect#R3
     - spec:2026-11-29-epics-architect#R4
-    levels:
-      unit:
-      - super-fr:tests/unit/test_epic_validate.py#test_a_valid_epic_has_no_problems
-      - super-fr:tests/unit/test_epic_paths.py#test_the_paths_table_names_the_epic_directories
+    levels: {}
     status: not-implemented
-    notes: Kind, paths and validator are unit-pinned (R2-R4). The row waits on R1's
-      placement refusal of every fr epic verb and on the scenario, both of which land
-      with the verbs in phase 2 (review p1-r6).
+    notes: scenario named at plan time; nothing built yet
     verify: candidate
     scenario: tests/scenarios/epics.sh
   - id: epic-decisions-journal
@@ -301,3 +296,19 @@ amendments:
     why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
       (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
       plan.'
+  - row: epic-artifact-kind
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_epic_validate.py#test_a_valid_epic_has_no_problems
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_epic_paths.py#test_the_paths_table_names_the_epic_directories
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
