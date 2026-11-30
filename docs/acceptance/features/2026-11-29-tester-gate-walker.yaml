@@ -102,11 +102,11 @@ rows:
       - super-fr:tests/unit/test_tester_gate.py#test_preview_lists_instances_and_steps_and_changes_nothing
       - super-fr:tests/unit/test_tester_gate.py#test_refuses_before_the_merge_is_verified
       - super-fr:tests/unit/test_tester_gate.py#test_a_pr_head_outcome_is_walked_again_with_supersede
+      - super-fr:tests/unit/test_tester_gate_cmd.py#test_refuses_a_non_interactive_context
       int:
       - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
     status: ci
-    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
-      5)
+    notes: the walker refuses a non-interactive context
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-answers
