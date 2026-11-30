@@ -1,0 +1,12 @@
+schema_version: 12
+run: 2026-11-30-epics-kind-and-verbs
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2]
+refactor:
+  P2.T1: "One closed-set anchor check beside the existing candidate lookup; nothing duplicated to fold."
+  P2.T2: "Two small readers over one shared spec scan; no second rule path."
+journal: []
+resolves: []
+evidence: {}

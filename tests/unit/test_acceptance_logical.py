@@ -25,8 +25,8 @@ def _touch(root: Path, rel: str) -> None:
     p.write_text("x\n")
 
 
-def test_the_logical_kinds_are_spec_and_plan_only() -> None:
-    assert LOGICAL_KINDS == ("spec", "plan")
+def test_the_logical_kinds_are_spec_plan_and_epic() -> None:
+    assert LOGICAL_KINDS == ("spec", "plan", "epic")
 
 
 def test_spec_and_plan_refs_parse() -> None:
