@@ -136,6 +136,14 @@ def test_an_earlier_landing_reverted_still_reads_missing(tmp_path: Path) -> None
     fork, whose diff would hold `b.txt` alone and miss the reverted `a.txt`.
     The second landing goes through a PR head that merged the base again, as
     in #1711, so the landing walk ends at the tip and the fork starts at S."""
+    t = _earlier_landing(tmp_path)
+    _commit(t.repo, "revert the first landing", {"a.txt": "orig\n"})
+    assert _verdict(t.repo, t.tip, t.start) == ["a.txt"]
+
+
+def _earlier_landing(tmp_path: Path) -> Topology:
+    """`test_an_earlier_landing_reverted_still_reads_missing`'s topology, before the
+    revert: the walk asks `--is-ancestor` of the merge-base A against the fork S."""
     repo, s = _init(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feature")
     _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
@@ -147,10 +155,9 @@ def test_an_earlier_landing_reverted_still_reads_missing(tmp_path: Path) -> None
     _git(repo, "checkout", "-q", "main")
     _commit(repo, "B': base moves again", {"other.txt": "other\n"})
     _git(repo, "checkout", "-q", "-b", "pr-head", tip)
-    _merge(repo, "pr-head", "main", "H: merge main into the PR head")
+    head = _merge(repo, "pr-head", "main", "H: merge main into the PR head")
     _merge(repo, "main", "pr-head", "L2: the second landing")
-    _commit(repo, "revert the first landing", {"a.txt": "orig\n"})
-    assert _verdict(repo, tip, s) == ["a.txt"]
+    return Topology(repo, s, tip, head)
 
 
 def test_a_fast_forward_without_base_merges_keeps_start(tmp_path: Path) -> None:
@@ -215,17 +222,69 @@ def test_verify_merge_live_and_reaped_agree_across_a_release(
     ]
 
 
-def test_a_failing_git_call_in_the_walk_raises(tmp_path: Path) -> None:
-    """R2: a failed merge walk raises; it never reads as "present" (#705)."""
-    t = _issue_1711(tmp_path)
+def _walk_call(argv: list[str], *head: str) -> bool:
+    """`argv` is `git <head...> <two more args>`: one of the base-merge walk's own calls."""
+    return argv[1 : 1 + len(head)] == list(head) and len(argv) == 3 + len(head)
+
+
+@pytest.mark.parametrize(
+    ("topology", "fails", "result", "match"),
+    [
+        (
+            _issue_1711,
+            lambda a: "--merges" in a,
+            (128, "", "fatal: boom"),
+            r"rev-list --merges .*boom",
+        ),
+        (
+            _issue_1711,
+            lambda a: a[1:3] == ["rev-list", "--first-parent"] and len(a) == 4,
+            (128, "", "fatal: boom"),
+            r"rev-list --first-parent .*boom",
+        ),
+        (
+            _issue_1711,
+            lambda a: _walk_call(a, "merge-base", "--all"),
+            (128, "", "fatal: boom"),
+            r"merge-base --all .*boom",
+        ),
+        (
+            _issue_1711,
+            lambda a: _walk_call(a, "merge-base", "--all"),
+            (0, "", ""),
+            r"merge-base --all .* printed no commit",
+        ),
+        (
+            _earlier_landing,
+            lambda a: _walk_call(a, "merge-base", "--is-ancestor"),
+            (128, "", "fatal: boom"),
+            r"is-ancestor .*boom",
+        ),
+    ],
+    ids=["merges", "base-line", "merge-base-all", "merge-base-all-empty", "is-ancestor"],
+)
+def test_a_failing_git_call_in_the_walk_raises(
+    tmp_path: Path,
+    topology: Any,
+    fails: Any,
+    result: tuple[int, str, str],
+    match: str,
+) -> None:
+    """R2: a failed merge walk raises; it never reads as "present" (#705). l-tests-r5:
+    every git call of the walk, and `merge-base --all` exiting 0 with no output."""
+    t = topology(tmp_path)
+    seen: list[list[str]] = []
 
     def failing(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
-        if "--merges" in argv:
-            return subprocess.CompletedProcess(argv, 128, "", "fatal: boom")
+        # `_fork_point`'s own `--is-ancestor start merge_base` precedes the walk
+        if fails(argv) and not (argv[2] == "--is-ancestor" and argv[3] == t.start):
+            seen.append(argv)
+            return subprocess.CompletedProcess(argv, *result)
         return subprocess_runner(argv, **kw)
 
-    with pytest.raises(IsolationError, match=r"rev-list --merges .*boom"):
+    with pytest.raises(IsolationError, match=match):
         branch_changes_present(failing, t.repo, t.tip, "main", start=t.start)
+    assert seen, "the failing call was never made"
 
 
 def _dated_git(repo: Path, clock: list[int], *args: str) -> str:

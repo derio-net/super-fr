@@ -449,8 +449,10 @@ def _git_out(
     PRESENT (#705)."""
     res = run(["git", *args], cwd=repo_root)
     out = (res.stdout or "").strip()
-    if res.returncode != 0 or (nonempty and not out):
+    if res.returncode != 0:
         raise IsolationError(f"{what} failed (exit {res.returncode}): {(res.stderr or '').strip()}")
+    if nonempty and not out:  # l-errors-r5: exit 0 and no output is no commit, not a failure
+        raise IsolationError(f"{what} printed no commit")
     return out
 
 
