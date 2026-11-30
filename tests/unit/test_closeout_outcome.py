@@ -925,3 +925,87 @@ def test_l_errors_r4_an_unreadable_spec_journal_refuses_before_writing(
     out = " ".join(res.output.split())
     assert "cannot be read" in out and "nothing written" in out
     assert path.read_bytes() == before
+
+
+# --- l-tests-r2: R7's discharge, end to end ----------------------------------------------
+
+
+def _seeded_owed(repo: Path, *, filed: str | None = "acme/widgets#7") -> None:
+    """An owed (by default filed) step 1, committed, with HEAD on a feature branch."""
+    _owed_step(repo, filed=filed)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+
+def _fixed_resolutions(root: Path) -> list[object]:
+    return [e for e in _entries(root) if e.resolves == "test-plan-step-1" and e.state == "fixed"]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_r7_where_the_discharge_does_not_travel_the_issue_is_closed_through_the_forge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """Under quiet or stealth (or on the default branch) no PR carries a `Closes` line, so
+    `discharge_filed` closes the filed issue itself, as `fr journal resolve` does."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.test_debt_owed import OwnedGh
+
+    _seeded_owed(repo)
+    gh = OwnedGh()
+    gh.add_issue(
+        "acme/widgets", 7, labels={"fr:owed"}, body=f"Owed\n\n<!-- fr-owed:spec:{SLUG}#step1 -->"
+    )
+    monkeypatch.setattr(journal_cmd, "_discharge_travels", lambda root: False)
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    closes = [kw for n, kw in gh.calls if n == "edit_issue_state"]
+    assert [(c["number"], c["state"]) for c in closes] == [(7, "CLOSED")]
+    assert gh.issues[("acme/widgets", 7)].state == "CLOSED"
+    assert "closed acme/widgets#7" in res.output
+    assert "Closes acme/widgets#7" not in res.output
+
+
+def test_r7_an_unfiled_owed_step_is_resolved_and_prints_no_closes_line(repo: Path) -> None:
+    _seeded_owed(repo, filed=None)
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert len(_fixed_resolutions(repo)) == 1
+    assert _open_owed(repo) == []
+    assert "Closes" not in res.output
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "it showed E"], ["--na", "--reason", "it does not apply"]]
+)
+def test_r7_the_resolution_body_is_the_outcomes_text(repo: Path, flags: list[str]) -> None:
+    _seeded_owed(repo)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    (resolution,) = _fixed_resolutions(repo)
+    assert resolution.body.strip() == flags[2]  # type: ignore[attr-defined]
+
+
+def test_r7_a_second_ran_after_a_discharge_resolves_nothing_again(repo: Path) -> None:
+    _seeded_owed(repo)
+    assert _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede").exit_code == 0
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "F", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert len(_fixed_resolutions(repo)) == 1
+    assert "Closes" not in res.output
