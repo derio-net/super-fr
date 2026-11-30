@@ -122,7 +122,8 @@ class Action:
     key: str = ""
     red: bool = False  # warn: a failing batch PR, which the driver tries to recover (§C)
     checks: tuple[str, ...] = ()  # warn (red): the failing check names
-    gate: str = ""  # gate-pass: the post-merge gate whose rows all read walked
+    gate: str = ""  # gate-pass: the post-merge gate instance whose rows all read walked
+    envs: tuple[str, ...] | None = None  # gate-pass: the run's environment order (R6a)
     # awaiting-live, gate-pass of a merged PR outside every batch (`batch` is ""): its repo
     repo: str = ""
     branch: str = ""  # archive-conflict: the archive PR's head branch (merge-truth R12)
@@ -163,6 +164,8 @@ class GateLedger:
     run_gate_inherited: bool = False
     # fr-ops R13: `devops` holds because the run's plan has ops, so walked rows never pass it.
     ops_promoted: bool = False
+    # The run's spec's environment order (tester-gate-walker R6a); None: no run read.
+    envs: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

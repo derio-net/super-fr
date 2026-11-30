@@ -53,7 +53,7 @@ def gate_actions(
             why = f"every row the {gate} gate gates reads walked ({ids})"
             out.append(
                 Action("gate-pass", owner, f"PR #{ledger.pr}: {why}", pr=ledger.pr, gate=gate,
-                       repo=where)
+                       repo=where, envs=ledger.envs)
             )  # fmt: skip
     return out
 

@@ -378,6 +378,7 @@ class SnapshotMixin(DriverState):
                     run_gate=read.run_gate,
                     run_gate_inherited=read.run_gate_inherited,
                     ops_promoted=read.ops_promoted,
+                    envs=read.envs,
                 )
         return ledgers
 

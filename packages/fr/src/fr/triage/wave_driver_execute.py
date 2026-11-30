@@ -59,7 +59,7 @@ from fr.triage.wave_driver_reads import _closeout_head
 from fr.triage.wave_driver_snapshot import _chosen, _find
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import queue_action_line, queue_landed, queue_line
-from fr.verification.labels import close_gate_trackers, pass_gate
+from fr.verification.labels import GateOrderRefused, close_gate_trackers, pass_gate
 
 _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "warn"}
 """The pass action each queue report becomes (`fr.triage.queue_reports.queue_reports`)."""
@@ -709,8 +709,10 @@ class ExecuteMixin(DriverState):
         try:
             pass_gate(
                 self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None,
+                comment=comments_off is None, envs=action.envs,
             )  # fmt: skip
+        except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
+            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", True
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False

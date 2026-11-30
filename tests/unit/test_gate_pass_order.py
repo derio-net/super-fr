@@ -1,0 +1,199 @@
+"""One pass path with the order check (spec 2026-11-29-tester-gate-walker R6, R6a).
+
+`fr.verification.labels.pass_gate` refuses, before any write, to pass a gate instance while
+an instance earlier in R3's order still holds the PR. `fr gate pass` reads the environment
+order from the run's spec at the default ref; the wave driver passes the batch run's. A PR
+whose labels name only unscoped instances passes as it did before environments existed.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.cli import app
+from fr.commands import gate_cmd
+from fr.verification.labels import GateOrderRefused, order_refusal, pass_gate
+from typer.testing import CliRunner
+
+from tests.unit.fakes import FakeGhClient
+from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - registers `gworld`
+    ISSUE,
+    NOW,
+    GatedWorld,
+    gworld_fixture,
+)
+
+REPO = "derio-net/super-fr"
+SPEC = "docs/superpowers/specs/2026-11-29-o-design.md"
+SCOPED = ["gate:devops@staging", "gate:tester@staging"]
+
+
+def _fake(labels: list[str]) -> FakeGhClient:
+    fake = FakeGhClient()
+    fake.prs[(REPO, 5)] = {
+        "state": "MERGED", "draft": False, "head_ref": "feat/x", "base_ref": "main",
+        "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
+    }  # fmt: skip
+    return fake
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def _checkout(tmp_path: Path, *, run: bool = True, section: str | None = None) -> Path:
+    """A checkout whose `main` holds run r1 on feat/x and its spec, which declares staging."""
+    from fr.run.model import RunState, StepRecord, dump_run_state, run_path
+
+    from tests.unit.requirements_support import write_matrix
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+        _git(root, "config", k, v)
+    (root / SPEC).parent.mkdir(parents=True)
+    section = section or "strategy: none\nenvironments: staging\n"
+    (root / SPEC).write_text(f"# O\n\n## Verification\n\n{section}")
+    write_matrix(root, [])
+    if run:
+        brainstorm = StepRecord(state="done", emitted={"spec": SPEC})
+        state = RunState(run="r1", workflow="fr-goal@1", branch="feat/x",
+                         started="2026-11-29T00:00:00Z", cursor="deliver",
+                         steps={"brainstorm": brainstorm})  # fmt: skip
+        path = run_path(root, "r1")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(dump_run_state(state))
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "merged")
+    return root
+
+
+@pytest.fixture
+def forge(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
+    def install(labels: list[str], *, run: bool = True, section: str | None = None) -> Any:
+        root = _checkout(tmp_path, run=run, section=section)
+        monkeypatch.chdir(root)
+        fake = _fake(labels)
+        monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+        monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
+        return fake
+
+    return install
+
+
+def _pass(*args: str) -> Any:
+    return CliRunner().invoke(
+        app, ["gate", "pass", "--repo", REPO, "--pr", "5", "--notes", "walked", *args]
+    )
+
+
+def _writes(fake: FakeGhClient) -> list[str]:
+    return [c[0] for c in fake.calls if c[0] in ("edit_pr_labels", "comment_pr", "ensure_labels")]
+
+
+def test_pass_refuses_while_an_earlier_instance_is_held(forge: Any) -> None:
+    fake = forge(SCOPED)
+
+    result = _pass("--gate", "tester@staging", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert "gate:devops@staging still holds" in result.output
+    assert "`fr ops gate --run r1`" in result.output
+    assert _writes(fake) == []
+
+
+def test_the_first_held_instance_passes(forge: Any) -> None:
+    fake = forge(SCOPED)
+
+    result = _pass("--gate", "devops@staging", "--yes")
+
+    assert result.exit_code == 0, result.output
+    (edit,) = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
+    assert edit["add"] == frozenset({"gate:devops@staging-passed"})
+    assert edit["remove"] == frozenset({"gate:devops@staging"})
+    assert "gate:tester@staging still holds PR #5" in result.output
+
+
+def test_an_env_label_without_a_readable_spec_is_refused(forge: Any) -> None:
+    fake = forge(["gate:tester@staging"], run=False)
+
+    result = _pass("--gate", "tester@staging", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert "gate:tester@staging" in result.output and "no run resolves" in result.output
+    assert _writes(fake) == []
+
+
+def test_an_env_label_the_spec_does_not_declare_is_refused(forge: Any) -> None:
+    fake = forge(["gate:tester@prod"])
+
+    result = _pass("--gate", "tester@prod", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert "'prod'" in result.output and "does not declare" in result.output
+    assert _writes(fake) == []
+
+
+def test_unscoped_labels_pass_as_today(forge: Any) -> None:
+    fake = forge(["gate:devops", "gate:tester"], run=False)
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert [c[1]["add"] for c in fake.calls if c[0] == "edit_pr_labels"] == [
+        frozenset({"gate:tester-passed"})
+    ]
+
+
+def test_pass_gate_checks_the_order_before_any_write() -> None:
+    fake = _fake(SCOPED)
+    with pytest.raises(GateOrderRefused, match="gate:devops@staging"):
+        pass_gate(fake, REPO, 5, "tester@staging", why="w", envs=("staging",))
+    with pytest.raises(GateOrderRefused, match="no run's spec"):
+        pass_gate(fake, REPO, 5, "devops@staging", why="w")  # labels read, no order known
+    assert _writes(fake) == []
+    pass_gate(fake, REPO, 5, "devops@staging", why="w", envs=("staging",))
+    assert _writes(fake) == ["comment_pr", "ensure_labels", "edit_pr_labels"]
+
+
+def test_order_refusal_reads_r3_order() -> None:
+    envs = ("staging", "prod")
+    held = ["gate:tester@staging", "gate:devops@prod"]
+    assert order_refusal(held, envs, "tester@staging") is None
+    refused = order_refusal(held, envs, "devops@prod", run="r9")
+    assert refused is not None and "gate:tester@staging" in refused
+    assert "`fr tester gate --run r9`" in refused
+    assert order_refusal(["gate:devops", "gate:tester"], None, "tester") is None
+
+
+def test_the_driver_gate_pass_obeys_the_order(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import wave_driver_snapshot
+    from fr.triage.batch_drive_types import GatedRow
+    from fr.triage.ledger import LedgerRead
+
+    from tests.unit.test_triage_batch_drive_cmd import _batch, _dispatch_event, _drive, _state
+
+    gworld.issues[7] = "open"
+    gworld.pr(101, "feat/batch-b1", [7], state="MERGED", labels=list(SCOPED),
+              merged_at=(NOW - timedelta(hours=1)).isoformat())  # fmt: skip
+    _state(tmp_path, gworld, _batch("b1", 7, events=_dispatch_event("b1")))
+    rows = (GatedRow("rs", "tester@staging", True, (ISSUE,)),)
+
+    def _rows(checkout: Any, ref: str, branch: str) -> LedgerRead:
+        return LedgerRead(rows, run_gate="none", run_gate_inherited=False, envs=("staging",))
+
+    monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", _rows)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code == 0, out
+    assert "gate:tester@staging not passed: gate:devops@staging still holds" in out
+    assert not [c for c in gworld.calls if c.startswith(("pr labels", "pr comment"))]
+    assert gworld.prs[101]["labels"] == SCOPED
