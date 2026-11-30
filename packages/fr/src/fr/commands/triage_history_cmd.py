@@ -29,13 +29,17 @@ from fr.commands.triage_cmd import (
     say_warning,
     triage_app,
 )
+from fr.triage import dwell
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
 from fr.triage.fragments import moved_notes, resolve_manifest
 from fr.triage.history import GENERATED, MOVED, render_history
+from fr.triage.kanban import scope_queues
 from fr.triage.model import Scope
+from fr.triage.scope_config import scope_id
 from fr.triage.snapshot import stored_snapshots
 from fr.triage.views import batch_stages, finished_waves
+from fr.triage.wave_report import wave_report
 
 history_app = typer.Typer(
     name="history",
@@ -64,8 +68,12 @@ def write_history(
             f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
             "the entries it lists, in the default order"
         )
+    ledger, dwell_note = dwell.load(target)
+    if dwell_note is not None:
+        notes.append(dwell_note)
     for note in notes:
         warn(note)
+    reports = wave_report(scope_queues(judgements, scope_id(facts.scope)), judgements.batches)
     out = target / page("history").file
     write_text_atomic(
         out,
@@ -77,6 +85,8 @@ def write_history(
             notes=notes,
             present=pages_present(target, "history"),
             rendered_at=now,
+            reports=reports,
+            ledger=ledger,
         ),
     )
     refresh_navs(target, "history", warn=triage_cmd.warn_nav)

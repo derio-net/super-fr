@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-11-30-feat-history-page-ux
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2, P1.T5.S3]
+refactor:
+  P1.T1: "a stub module and a fragment: nothing to clean"
+  P1.T2: "the scope filter was already extracted into scope_queues as part of the green step"
+  P1.T3: "the report_table and wave_block extraction was part of the change; no leftover duplication"
+  P1.T5: "history.py's helpers were written split (_wave_cells, _wave_detail) from the start"
+journal:
+  - {kind: discovery, id: p1-wave-counts, title: "A finished wave can hold a batch counted in none of merged/cancelled/other", body: "finished_waves also counts a batch with an archived close-out event as terminal whatever its stage (e.g. dispatched), so a row's three counts may sum to less than the wave's batch count. wave_rows counts by derived stage only (merged/partial, cancelled, abandoned/obsolete/left-scope)."}
+evidence: {}

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fr.triage.batch import BATCH_STAGES, batch_pr
 from fr.triage.components import (
@@ -31,11 +31,15 @@ from fr.triage.components import (
     tabs,
     when,
 )
+from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
 from fr.triage.fragments import Resolved, splice
+from fr.triage.history_waves import WaveRow, wave_rows
+from fr.triage.kanban_render import newest_between_waves, report_table, wave_block
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import FONTS, esc, wave_table
 from fr.triage.snapshot import Snapshot, diff_snapshots
-from fr.triage.views import batch_stages, cancelled_waves, finished_waves, preselected_wave, waves
+from fr.triage.views import batch_stages, finished_waves, waves
+from fr.triage.wave_report import WaveReport
 
 DASH = "—"
 GENERATED = ("timeline", "finished-waves")
@@ -56,11 +60,32 @@ CSS = (
 .pill.bstage-left-scope { background: var(--muted); }
 .pill.bstage-proposed { background: transparent; color: var(--muted);
   border: 1px solid var(--line); }
+.scroll { overflow-x: auto; max-width: 100%; }
+table.waves { border-collapse: collapse; width: 100%; }
+table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-align: top; }
+.wave-toggle { font: inherit; cursor: pointer; background: none; border: 0; padding: 0;
+  color: var(--accent); text-decoration: underline; }
+.wave-detail[hidden] { display: none; }
+.wave-report table { border-collapse: collapse; }
+.wave-report th, .wave-report td { padding: 2px 8px; text-align: left; }
+.wave-scroll { overflow-x: auto; max-width: 100%; }
 """
     + CHROME_CSS
     + PAGE_CSS
     + GUTTER_CSS
 )
+
+
+SCRIPT = """
+Array.prototype.forEach.call(document.querySelectorAll("button.wave-toggle"), function (btn) {
+  btn.addEventListener("click", function () {
+    var open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    var row = document.getElementById(btn.getAttribute("aria-controls"));
+    if (row) { row.hidden = !open; }
+  });
+});
+"""
 
 
 def _stamp(moment: datetime) -> str:
@@ -147,34 +172,113 @@ def _timeline(snapshots: Sequence[tuple[datetime, Snapshot]]) -> str:
     return section(f"{note}{tabs('snapshot', 'Snapshots', panels, len(panels) - 1)}", len(panels))
 
 
-def _finished_waves(facts: Facts, judgements: Judgements) -> str:
+def _approx(figure: str, approximate: bool) -> str:
+    return f"≈ {figure}" if approximate else figure
+
+
+def _wave_cells(row: WaveRow) -> str:
+    wall = DASH
+    if row.first_dispatch is not None and row.end is not None:
+        span = max(row.end.at - row.first_dispatch, timedelta(0)).total_seconds()
+        wall = _approx(format_duration(span), row.end.approximate)
+    longest = DASH
+    if row.longest is not None:
+        bid, took, approximate = row.longest
+        longest = (
+            f'<span class="mono">{esc(bid)}</span> · '
+            f"{esc(_approx(format_duration(took.total_seconds()), approximate))}"
+        )
+    first = DASH if row.first_dispatch is None else esc(_stamp(row.first_dispatch))
+    end = DASH if row.end is None else esc(_approx(_stamp(row.end.at), row.end.approximate))
+    cycles = DASH if row.cycles is None else str(row.cycles)
+    return (
+        f"<td>{first}</td><td>{end}</td>"
+        f"<td>{row.merged} / {row.cancelled_count} / {row.other}</td>"
+        f"<td>{wall}</td><td>{cycles}</td><td>{longest}</td>"
+    )
+
+
+def _wave_detail(
+    key: str,
+    table: str,
+    reports: Sequence[WaveReport],
+    time: WaveTime | None,
+) -> str:
+    mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
+    report_html = (
+        "".join(report_table(r) for r in mine)
+        if mine
+        else '<p class="meta">No queue report for this wave.</p>'
+    )
+    time_html = (
+        wave_block(time, False)
+        if time is not None
+        else '<p class="meta">No time measured for this wave.</p>'
+    )
+    return f"{table}{report_html}{time_html}"
+
+
+def _finished_waves(
+    facts: Facts,
+    judgements: Judgements,
+    reports: Sequence[WaveReport],
+    ledger: Ledger | None,
+    now: datetime | None,
+) -> str:
     head = '<section id="finished-waves"><h2>Finished waves</h2>'
     stages = batch_stages(facts, judgements)
     done = finished_waves(judgements.batches, stages)
-    cancelled = cancelled_waves(judgements.batches, stages)
     grouped = {k: v for k, v in waves(judgements).items() if k in done}
     if not grouped:
         return f'{head}<p class="quiet">No wave is finished yet.</p></section>'
-    picked = preselected_wave(facts, judgements, among=done)
     linker = Linker.from_facts(facts)
-    keys = list(grouped)
-    selected = keys.index(str(picked)) if picked is not None else len(keys) - 1
-    panels = [
-        (
-            key,
-            f"Wave {key} · cancelled" if key in cancelled else f"Wave {key}",
-            wave_table(
-                batches,
-                facts,
-                judgements,
-                page("backlog").file,
-                linker=linker,
-                prs={b.id: batch_pr(b, facts) for b in batches},
-            ),
+    rows = {r.wave: r for r in wave_rows(facts, judgements, reports, done)}
+    times: dict[str, WaveTime] = {}
+    if ledger is not None and now is not None:
+        owners = {b.id: b.wave for b in judgements.batches}
+        times = {str(w.wave): w for w in wave_time(ledger, owners, now) if w.wave is not None}
+    bodies = []
+    for key, batches in grouped.items():
+        table = wave_table(
+            batches,
+            facts,
+            judgements,
+            page("backlog").file,
+            linker=linker,
+            prs={b.id: batch_pr(b, facts) for b in batches},
         )
-        for key, batches in grouped.items()
-    ]
-    return f"{head}{tabs('history-wave', 'Finished waves', panels, selected)}</section>"
+        label = f"Wave {esc(key)}"
+        flag = " · cancelled" if rows[key].cancelled else ""
+        bodies.append(
+            f'<tbody><tr class="wave-row" data-wave="{esc(key)}"><th scope="row">'
+            f'<button type="button" class="wave-toggle" aria-expanded="false" '
+            f'aria-controls="wave-detail-{esc(key)}">{label}</button>{flag}</th>'
+            f"{_wave_cells(rows[key])}</tr>"
+            f'<tr class="wave-detail" id="wave-detail-{esc(key)}" hidden><td colspan="7">'
+            f"{_wave_detail(key, table, reports, times.get(key))}</td></tr></tbody>"
+        )
+    columns = (
+        "Wave", "First dispatch", "End", "Merged / cancelled / other", "Wall time", "CI cycles",
+        "Longest batch",
+    )  # fmt: skip
+    thead = "".join(f'<th scope="col">{c}</th>' for c in columns)
+    table_html = (
+        f'<div class="scroll"><table class="waves"><thead><tr>{thead}</tr></thead>'
+        f"{''.join(bodies)}</table></div>"
+    )
+    between = newest_between_waves(reports)
+    fold_html = (
+        fold(
+            "between-waves",
+            "Between waves",
+            len(between),
+            "".join(report_table(r) for r in between),
+            heading="h3",
+        )
+        if between
+        else ""
+    )
+    return f"{head}{table_html}{fold_html}</section>"
 
 
 def render_history(
@@ -186,13 +290,15 @@ def render_history(
     notes: Sequence[str] = (),
     present: Sequence[str] = ("history",),
     rendered_at: datetime | None = None,
+    reports: Sequence[WaveReport] = (),
+    ledger: Ledger | None = None,
 ) -> str:
     """The page: same inputs, same bytes. The timeline, the finished waves and the authored
     fragments in the order *resolved* (the manifest) gives; *rendered_at* is the moment the
     masthead states (triage-pages-ux R5)."""
     generated = {
         "timeline": lambda: _timeline(snapshots),
-        "finished-waves": lambda: _finished_waves(facts, judgements),
+        "finished-waves": lambda: _finished_waves(facts, judgements, reports, ledger, rendered_at),
     }
     body = splice(resolved, generated)
     title = f"History · {facts.scope}"
@@ -207,5 +313,5 @@ def render_history(
         f'<ul class="notes">{notes_html}</ul></header>\n'
         f"{page_header('history', present)}\n"
         + "\n".join(body)
-        + f"\n</main>\n<script>{PAGE_SCRIPT}</script>\n</body>\n</html>\n"
+        + f"\n</main>\n<script>{PAGE_SCRIPT}{SCRIPT}</script>\n</body>\n</html>\n"
     )

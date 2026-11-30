@@ -16,6 +16,7 @@ from fr.triage import kanban_render
 from fr.triage.components import GUTTER_CSS, PAGE_SCRIPT, TOKENS_CSS
 from fr.triage.kanban import Board, Card, EventRow, build_board, cutoff_hidden_waves
 from fr.triage.kanban_render import CSS, SCRIPT, render_board
+from fr.triage.wave_report import WaveReport
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
 from tests.unit.triage_fixtures import forbidden_imports
@@ -912,8 +913,8 @@ def test_the_cutoff_script_hides_the_marked_wave_blocks_too() -> None:
 # ------------------------------- finished waves leave the page (history-page-ux R1)
 
 
-def _report(repo: str, wave: int | None, key: str) -> "WaveReport":  # noqa: UP037
-    from fr.triage.wave_report import PrReport, WaveReport
+def _report(repo: str, wave: int | None, key: str) -> WaveReport:
+    from fr.triage.wave_report import PrReport
 
     return WaveReport(repo, wave, (PrReport(key, "landed", cycles=1),))
 
@@ -922,9 +923,7 @@ def _queue_html(page: str) -> str:
     return page[page.index('<section class="queue">') :].split("</section>")[0]
 
 
-def test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo() -> (
-    None
-):
+def test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo() -> None:  # noqa: E501  # fmt: skip
     from fr.triage.kanban import ColumnView
 
     board = Board(
@@ -950,9 +949,7 @@ def test_time_per_wave_omits_finished_waves() -> None:
     cards, ledger = _two_waves()
     board = _board_of(cards)
     board = replace(board, finished=frozenset({"1"}))
-    page = render_board(
-        board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], dwell=ledger
-    )
+    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], dwell=ledger)
     section = page[page.index('<section class="wave-time">') :].split("</section>")[0]
     assert 'data-wave="2"' in section and 'data-wave="1"' not in section
 

@@ -77,13 +77,79 @@ def test_the_timeline_is_the_moved_snapshot_timeline() -> None:
     assert "UTC" in tl
 
 
-def test_finished_waves_are_tabs_with_the_highest_finished_selected() -> None:
+def _waves_section(page: str) -> str:
+    return page[page.index('id="finished-waves"') :]
+
+
+def test_finished_waves_are_one_table_row_per_wave() -> None:
     page = _page(*_finished())
-    sect = page[page.index('id="finished-waves"') :]
-    assert "data-tabs" in sect
-    assert re.search(r'id="history-wave-tab-2"[^>]*aria-selected="true"', sect)
-    assert re.search(r'id="history-wave-tab-1"[^>]*aria-selected="false"', sect)
-    assert "history-wave-tab-3" not in sect  # wave 3 still has live work: not finished
+    sect = _waves_section(page)
+    assert "history-wave-tab" not in sect
+    heads = re.findall(r"<th(?: [^>]*)?>(.*?)</th>", sect[: sect.index("</thead>")], re.S)
+    assert heads == [
+        "Wave", "First dispatch", "End", "Merged / cancelled / other", "Wall time", "CI cycles",
+        "Longest batch",
+    ]  # fmt: skip
+    rows = re.findall(r'<tr class="wave-row" data-wave="(\d+)">(.*?)</tr>', sect, re.S)
+    assert [r[0] for r in rows] == ["1", "2"]  # wave 3 still has live work
+    one = rows[0][1]
+    assert "2026-10-01 10:00 UTC" in one and "2026-10-02 10:00 UTC" in one
+    assert "0 / 1 / 0" in one and "1d 0h" in one
+    assert "<td>—</td>" in one  # no queue report: no CI cycles
+
+
+def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
+    from fr.triage.dwell import Entry, Ledger
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    f, jd = _finished()
+    t = datetime(2026, 10, 1, 10, 0, tzinfo=UTC)
+    entry = Entry(
+        column="running", column_since=t, column_first_seen=True,
+        wait=None, wait_since=t, wait_first_seen=True,
+    )  # fmt: skip
+    ledger = Ledger(batches={"a": entry})
+    report = WaveReport("example-org/widgets", 1, (PrReport("a", "landed", cycles=2),))
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[report], ledger=ledger,
+        rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
+    )  # fmt: skip
+    sect = _waves_section(page)
+    btn = re.search(r'<button[^>]*aria-controls="(wave-detail-1)"[^>]*>', sect)
+    assert btn and 'aria-expanded="false"' in btn.group(0)
+    start = sect.index('<tr class="wave-detail" id="wave-detail-1" hidden>')
+    mid = sect.index('<tr class="wave-detail" id="wave-detail-2" hidden>')
+    one, two = sect[start:mid], sect[mid:]
+    assert 'data-batch="a"' in one  # the batch table
+    assert '<div class="wave-report">' in one  # the report
+    assert 'class="wave-time-block"' in one  # the time
+    assert "No queue report" in two and "No time measured" in two
+
+
+def test_between_waves_reports_fold_after_the_table_per_repo() -> None:
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    def rep(repo: str, key: str) -> WaveReport:
+        return WaveReport(repo, None, (PrReport(key, "landed"),))
+
+    f, jd = _finished()
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[],
+        reports=[rep("a/one", "early"), rep("b/two", "bee"), rep("a/one", "late")],
+    )  # fmt: skip
+    sect = _waves_section(page)
+    m = re.search(r'<details id="between-waves" class="fold">(.*?)</details>', sect, re.S)
+    assert m and sect.index("</table>") < m.start()
+    assert "late" in m.group(1) and "bee" in m.group(1) and "early" not in m.group(1)
+
+
+def test_an_unreadable_dwell_ledger_is_a_note_and_the_page_still_renders(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    (state / "dwell.json").write_text("not json", encoding="utf-8")
+    result = _run(state)
+    assert result.exit_code == 0, result.output
+    page = (state / "history.html").read_text(encoding="utf-8")
+    assert "dwell times start over" in page and 'id="finished-waves"' in page
 
 
 def test_batch_links_point_at_the_board() -> None:
@@ -102,7 +168,7 @@ def test_with_no_finished_wave_the_page_says_so() -> None:
         )
     ]
     assert "No wave is finished yet" in sect
-    assert "data-tabs" not in sect
+    assert "data-tabs" not in sect and "<table" not in sect
 
 
 def test_manifest_fragments_render_at_their_position() -> None:
@@ -152,7 +218,7 @@ def test_the_command_writes_history_html_and_prints_the_path(tmp_path: Path) -> 
     assert out.is_file() and str(out) in result.output.replace("\n", "")
     page = out.read_text(encoding="utf-8")
     assert len(re.findall(r'id="snapshot-tab-', page)) == 2
-    assert "history-wave-tab-2" in page
+    assert 'class="wave-row" data-wave="2"' in page
 
 
 def test_the_command_reads_the_history_manifest(tmp_path: Path) -> None:
@@ -195,8 +261,8 @@ def test_a_wave_whose_batches_were_all_cancelled_is_labelled_cancelled() -> None
     nothing, so it is not shown as if it had."""
     page = _page(*_finished())
     sect = page[page.index('id="finished-waves"') :]
-    assert re.search(r'id="history-wave-tab-1"[^>]*>Wave 1 · cancelled</button>', sect)
-    assert re.search(r'id="history-wave-tab-2"[^>]*>Wave 2</button>', sect)
+    assert re.search(r'data-wave="1">.*?Wave 1</button> · cancelled', sect, re.S)
+    assert not re.search(r"Wave 2</button> · cancelled", sect)
 
 
 # ------------------------------------------------------- folds and the PR column (R9, R16)

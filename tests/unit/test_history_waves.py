@@ -49,7 +49,9 @@ def _the(jd: Judgements, bid: str) -> Batch:
 
 
 def _merged_world(events: list[dict[str, Any]], merged_at: str | None = MERGED_AT):  # type: ignore[no-untyped-def]
-    merged = pr(10, "feat/batch-a", state="MERGED", **({"merged_at": merged_at} if merged_at else {}))
+    merged = pr(
+        10, "feat/batch-a", state="MERGED", **({"merged_at": merged_at} if merged_at else {})
+    )
     return _world(
         [batch("a", [1], wave=1, events=events)],
         issues=[issue(1, state="closed", prs=[merged])],
