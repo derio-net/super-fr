@@ -963,3 +963,33 @@ def test_the_verdict_names_the_run_bookkeeping_trusts(capsys: pytest.CaptureFixt
     line = capsys.readouterr().out.strip()
     assert len(line.splitlines()) == 1
     assert "bookkeeping" in line and "trusts run 46318842489" in line
+
+
+LIVE_NOTICE: list[dict[str, Any]] = json.loads(
+    (FIXTURES / "annotations_ci_ok_notice.json").read_text("utf-8")
+)
+
+
+def test_the_live_ci_lane_notice_reads_as_the_lane_and_tree() -> None:
+    # Review p2-r6: GitHub returns a `::notice title=ci-lane::` line printed in ci-ok as an
+    # annotation on ci-ok's check run, title and message untouched. The capture is that
+    # run's real annotation list; only the job list's ci-ok conclusion is set to success.
+    jobs = json.loads(json.dumps(JOBS_PAYLOAD))
+    ci_ok = next(j for j in jobs["jobs"] if j["name"] == "ci-ok")
+    ci_ok["conclusion"] = "success"
+    ci_ok["check_run_url"] = (
+        "https://api.github.com/repos/derio-net/super-fr/check-runs/141695978448"
+    )
+
+    def runner(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        path = argv[-1]
+        body = LIVE_NOTICE if "/annotations" in path else jobs
+        return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
+
+    text, conclusion = ci_lane._ci_ok_record(runner, BASE_REPO, 46372706345)
+    assert conclusion == "success"
+    parsed = ci_lane.parse_notice(text)
+    assert parsed is not None
+    lane, tree = parsed
+    assert lane == "full"
+    assert len(tree) == 64 and all(c in "0123456789abcdef" for c in tree)

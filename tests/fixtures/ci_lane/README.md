@@ -44,3 +44,9 @@ test's fixture repo, so its code tree can be read (review p2-r1).
 `ci_lane.py` now lists `actions/workflows/ci.yml/runs` (review p2-r3), which returns
 `ci.yml`'s runs only. The capture is from the wider `actions/runs` list and keeps the
 acceptance-report runs, which exercise the `path` filter `ci_lane.py` still applies.
+
+`annotations_ci_ok_notice.json` — `check-runs/141695978448/annotations`, unprojected: the ci-ok
+of CI run 46372706345 on this repo's PR 1807, the first run whose ci-ok printed a `ci-lane`
+notice (review p2-r6). It holds that notice, `annotation_level: notice`, `title: ci-lane`,
+`message: full <tree>`, beside the failure annotation of that run's red ci-ok (its site-build
+job failed). The test that reads it changes only the job list's ci-ok conclusion.
