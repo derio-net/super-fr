@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from fr.triage.errors import TriageError
@@ -58,3 +58,35 @@ def unclone_reasons(repos: Iterable[str], known: Mapping[str, Path]) -> dict[str
         for r in set(repos)
         if r.lower() not in known
     }
+
+
+def default_clone(
+    scope: Scope,
+    checkouts: dict[str, Path],
+    names: set[str],
+    *,
+    yes: bool,
+    toplevel: Path | None,
+    origin_of: Callable[[Path], str | None],
+) -> str | None:
+    """Resolve a single-repo scope's unmapped clone to the working directory's *toplevel*
+    when its origin is the scope repo (spec 2026-11-30-queue-followups-2 R1, R2); the
+    repo otherwise stays absent. Returns the refusal under `--yes` when a batch of the
+    repo is to be driven and no clone was found, else None."""
+    key = scope.target.lower()
+    if scope.kind != "repo" or key in checkouts:
+        return None
+    why = "the working directory is in no git clone"
+    if toplevel is not None:
+        try:
+            origin = origin_of(toplevel)
+        except TriageError as exc:
+            origin, why = None, str(exc)
+        else:
+            why = f"the working directory's clone has origin {origin or 'not a forge repo'}"
+        if origin is not None and origin.lower() == key:
+            checkouts[key] = toplevel
+            return None
+    if yes and any(n.lower() == key for n in names):
+        return f"{why}, not {scope.target}: give --checkout {scope.target}=PATH"
+    return None

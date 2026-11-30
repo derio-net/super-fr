@@ -175,7 +175,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.checkouts import checkout_map
+from fr.triage.checkouts import checkout_map, default_clone
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -2766,29 +2766,6 @@ def command_ports() -> DriverPorts:
     )
 
 
-def _default_clone(scope: Scope, checkouts: dict[str, Path], names: set[str], *, yes: bool) -> None:
-    """Resolve a single-repo scope's unmapped clone to the working directory's toplevel when
-    its origin is the scope repo (spec 2026-11-30-queue-followups-2 R1, R2). Otherwise the
-    repo stays absent, and `--yes` with a batch of it to drive refuses naming the cause."""
-    key = scope.target.lower()
-    if scope.kind != "repo" or key in checkouts:
-        return
-    top = _default_toplevel()
-    why = "the working directory is in no git clone"
-    if top is not None:
-        try:
-            origin = make_checkout(top).origin_repo()
-        except TriageError as exc:
-            origin, why = None, str(exc)
-        else:
-            why = f"the working directory's clone has origin {origin or 'not a forge repo'}"
-        if origin is not None and origin.lower() == key:
-            checkouts[key] = top
-            return
-    if yes and any(n.lower() == key for n in names):
-        _fail(f"{why}, not {scope.target}: give --checkout {scope.target}=PATH")
-
-
 def build_driver(
     scope: Scope,
     target: Path,
@@ -2821,7 +2798,11 @@ def build_driver(
         checkouts = checkout_map(checkout, scope, names)
     except TriageError as exc:
         _fail(str(exc))
-    _default_clone(scope, checkouts, names, yes=yes)
+    if why := default_clone(
+        scope, checkouts, names, yes=yes, toplevel=_default_toplevel(),
+        origin_of=lambda top: make_checkout(top).origin_repo(),
+    ):  # fmt: skip
+        _fail(why)
     return WaveDriver(
         scope,
         target,

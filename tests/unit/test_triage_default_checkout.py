@@ -13,6 +13,7 @@ from fr.commands import triage_batch_cmd
 from fr.triage.checkouts import checkout_map
 from fr.triage.model import Scope
 
+from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     REPO,
     DriveCheckout,
@@ -25,7 +26,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     runner_fixture,
     world_fixture,
 )
-from tests.unit.test_triage_batch_dispatch import FakeRunner
 
 SCOPE = Scope(kind="repo", target=REPO)
 
