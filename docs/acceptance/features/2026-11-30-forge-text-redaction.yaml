@@ -99,3 +99,10 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: super-fr-admits-own-app
+    op: retire
+    base: 0
+    notes: 'retired before merge: R10 removed'
+    why: 'R10 removed by the operator''s corrected answer (q-own-app-admit-only): no
+      standing trust for frank''s app.'
