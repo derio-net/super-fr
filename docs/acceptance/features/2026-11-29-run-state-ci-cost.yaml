@@ -34,9 +34,14 @@ rows:
     - spec:2026-11-29-run-state-ci-cost#R5
     - spec:2026-11-29-run-state-ci-cost#R16
     - spec:2026-11-29-run-state-ci-cost#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_lane_deferred.py#test_a_same_repo_draft_without_the_label_defers
+      - super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    status: walk-owed
+    notes: 'Unit-pinned: classification, the deferred verdict and the workflow conditions.
+      Seen live on PR #1807 (runs cancelled on draft pushes without ci:run). The post-merge
+      tester walk on the next batch draft PR is owed.'
     verify: live
   - id: ci-request-on-demand
     capability: CI cost of run state
