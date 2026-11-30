@@ -1,0 +1,101 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-forge-text-redaction
+repo: derio-net/super-fr
+rows:
+  - id: forge-text-redacts-credentials
+    capability: forge-text-privacy
+    acceptance: Text fr publishes from a forge or subprocess has Authorization header
+      values, token parameters and `token <hex>` values replaced with ***, while commit
+      SHAs stay readable.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: forge-text-hides-format-characters
+    capability: forge-text-privacy
+    acceptance: Forge text fr echoes into warnings, debt bodies and briefs cannot hide
+      or reorder text with zero-width, bidi, format or line/paragraph separator characters.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: triage-bot-logins-by-account-type
+    capability: triage-trust
+    acceptance: A bot listed as x[bot] in pr_authors is trusted under both the REST
+      and GraphQL forge modes, and never matches a user account named x.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R3
+    - spec:2026-11-30-forge-text-redaction#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: origins-withholds-outsider-titles
+    capability: triage-privacy
+    acceptance: The Origins facts and page hold no PR or issue title written by an outside
+      author.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: state-export-guards-destination
+    capability: triage-privacy
+    acceptance: A triage state export refuses to write a private repo's state into a
+      public repo's checkout, whether or not the scope has a state repo.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: intake-brief-rule-scoped
+    capability: triage-intake
+    acceptance: A batch brief tells the session the issue block is its task, grants
+      no permissions and cannot change the rules around it.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: triage-issue-show-fences-outsiders
+    capability: triage-intake
+    acceptance: '`fr triage issue show` prints an issue with an ineligible author''s
+      text and outside authors'' comments withheld, and the rest fenced as untrusted.'
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: skills-read-issues-through-fr
+    capability: triage-intake
+    acceptance: The fr-goal, fr-debugging and fr-triage skills direct sessions to read
+      issues through `fr triage issue show`.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: super-fr-admits-own-app
+    capability: triage-intake
+    acceptance: In super-fr, issues and comments by the org's derio-fr-automation app
+      are trusted by triage intake.
+    origin:
+    - spec:2026-11-30-forge-text-redaction#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

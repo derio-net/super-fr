@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-forge-text-redaction
+captures:
+- host: h-27bb8c93
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T19:56:34+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c82f36fb-2dde-45fa-a097-a91d0bdd4513
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 92
+        cache_write: 375088
+        cache_read: 7542909
+        output: 36268
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 27
+      other:
+        usd: null
+        turns: 9
+      paperwork:
+        usd: null
+        turns: 8
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 10
+        cache_write: 111676
+        cache_read: 415368
+        output: 724
+      brainstorm:
+        usd: null
+        turns: 40
+        input: 82
+        cache_write: 263412
+        cache_read: 7127541
+        output: 35544
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 10
+          cache_write: 111676
+          cache_read: 415368
+          output: 724
+        brainstorm:
+          usd: null
+          turns: 40
+          input: 82
+          cache_write: 263412
+          cache_read: 7127541
+          output: 35544
