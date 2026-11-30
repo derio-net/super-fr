@@ -529,7 +529,9 @@ def list_repos(
 ISSUE_LIST_FIELDS = "number,title,labels,createdAt,updatedAt,url,body"
 # `fr triage origins` alone needs how an issue ended; `stateReason` wants a newer gh, so no
 # other issue-list verb asks for it.
-ORIGINS_ISSUE_LIST_FIELDS = ISSUE_LIST_FIELDS + ",state,closedAt,stateReason"
+ORIGINS_ISSUE_LIST_FIELDS = (
+    ISSUE_LIST_FIELDS + ",state,closedAt,stateReason,author,authorAssociation"
+)
 # `author` and `isCrossRepository` are who opened a PR and whether from a fork: a batch
 # PR is attributed by them, never by its head branch name alone (gh#936).
 PR_LIST_FIELDS = (

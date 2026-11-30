@@ -510,13 +510,14 @@ def _admitted(raw: dict[str, Any], trusted: frozenset[str]) -> bool:
 
 
 def _association_read(
-    forge: Forge, repo: str, limit: int, cache: Associations
+    forge: Forge, repo: str, limit: int, cache: Associations, state: str = "open"
 ) -> dict[int, str] | None:
-    """The repo's open-issue associations, read once per collect. A failed or unsupported
-    read is one stderr line and caches `None`: the association stays unread, never admitted."""
+    """The repo's associations (open issues, or *state*'s), read once per collect. A failed
+    or unsupported read is one stderr line and caches `None`: the association stays unread,
+    never admitted."""
     if repo not in cache:
         try:
-            cache[repo] = forge.issue_associations(repo=repo, state="open", limit=limit)
+            cache[repo] = forge.issue_associations(repo=repo, state=state, limit=limit)
         except ForgeError as exc:
             print(f"fr triage: {repo}: author associations not read: {exc}", file=sys.stderr)
             cache[repo] = None
@@ -548,6 +549,7 @@ def _with_associations(
     trusted: frozenset[str],
     limit: int,
     cache: Associations,
+    state: str = "open",
 ) -> list[dict[str, Any]]:
     """*issues* with each record's `authorAssociation` filled in where the list lacked it
     (spec 2026-11-17-triage-intake R1).
@@ -559,7 +561,7 @@ def _with_associations(
     """
     if all("authorAssociation" in raw or _admitted(raw, trusted) for raw in issues):
         return issues
-    found = _association_read(forge, repo, limit, cache)
+    found = _association_read(forge, repo, limit, cache, state)
     if found is None:
         return issues
     return [

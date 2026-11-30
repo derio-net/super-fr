@@ -11,8 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from fr.triage.errors import ForgeError
+
 REPO = "example-org/widgets"
 SINCE = "2026-09-01"
+MAINTAINER = "maintainer"  # the viewer: its issues and PRs keep their titles
 
 # (n, created, closed, state reason, category, source, pr)
 ROWS: list[tuple[int, str, str | None, str, str, str, str | None]] = [
@@ -38,6 +41,7 @@ def raw_issue(n: int, created: str, closed: str | None, reason: str) -> dict[str
     return {
         "number": n,
         "title": f"Widget defect {n}",
+        "author": {"login": MAINTAINER},
         "labels": [{"name": "bug"}],
         "createdAt": created,
         "url": f"https://github.com/{REPO}/issues/{n}",
@@ -52,6 +56,7 @@ def raw_pr(n: int, merged: bool, closes: list[int]) -> dict[str, Any]:
     return {
         "number": n,
         "title": f"Widget change {n}",
+        "author": {"login": MAINTAINER},
         "state": "MERGED" if merged else "CLOSED",
         "isDraft": False,
         "createdAt": "2026-09-01T00:00:00Z",
@@ -65,7 +70,32 @@ def raw_pr(n: int, merged: bool, closes: list[int]) -> dict[str, Any]:
     }
 
 
-class OriginsForge:
+class ViewerReads:
+    """The reads a collect makes besides the lists: the viewer, the repo's triage config
+    (none: a 404) and the associations of issues whose author the login does not admit."""
+
+    viewer = MAINTAINER
+    config_body: str | None = None
+    associations: dict[int, str]
+    association_calls: list[tuple[str, int]]
+    association_error: Exception | None = None
+
+    def viewer_login(self) -> str:
+        return self.viewer
+
+    def read_file_at_ref(self, *, repo: str, path: str, ref: str) -> str:
+        if path.endswith("triage.yaml") and self.config_body is not None and ref != "fr-config":
+            return self.config_body
+        raise ForgeError("gh: HTTP 404: Not Found")
+
+    def issue_associations(self, *, repo: str, state: str, limit: int) -> dict[int, str]:
+        self.association_calls.append((state, limit))
+        if self.association_error is not None:
+            raise self.association_error
+        return self.associations
+
+
+class OriginsForge(ViewerReads):
     """Serves the fifteen issues plus one filed before the window, and three PRs."""
 
     def __init__(self) -> None:
@@ -77,6 +107,8 @@ class OriginsForge:
             raw_pr(303, False, [4]),  # closed unmerged: never "closed it"
         ]
         self.calls: list[tuple[str, str]] = []
+        self.associations = {}
+        self.association_calls = []
 
     def list_repos(self, *, owner: str, limit: int) -> list[dict[str, Any]]:
         return [{"name": "widgets", "isArchived": False}]
