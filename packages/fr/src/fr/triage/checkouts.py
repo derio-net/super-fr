@@ -66,10 +66,10 @@ def default_clone(
     names: set[str],
     *,
     yes: bool,
-    toplevel: Path | None,
+    toplevel: Callable[[], Path | None],
     origin_of: Callable[[Path], str | None],
 ) -> str | None:
-    """Resolve a single-repo scope's unmapped clone to the working directory's *toplevel*
+    """Resolve a single-repo scope's unmapped clone to the working directory's toplevel (`toplevel()`, read only for a single-repo scope)
     when its origin is the scope repo (spec 2026-11-30-queue-followups-2 R1, R2); the
     repo otherwise stays absent. Returns the refusal under `--yes` when a batch of the
     repo is to be driven and no clone was found, else None."""
@@ -77,15 +77,16 @@ def default_clone(
     if scope.kind != "repo" or key in checkouts:
         return None
     why = "the working directory is in no git clone"
-    if toplevel is not None:
+    top = toplevel()
+    if top is not None:
         try:
-            origin = origin_of(toplevel)
+            origin = origin_of(top)
         except TriageError as exc:
             origin, why = None, str(exc)
         else:
             why = f"the working directory's clone has origin {origin or 'not a forge repo'}"
         if origin is not None and origin.lower() == key:
-            checkouts[key] = toplevel
+            checkouts[key] = top
             return None
     if yes and any(n.lower() == key for n in names):
         return f"{why}, not {scope.target}: give --checkout {scope.target}=PATH"

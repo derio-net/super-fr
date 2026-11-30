@@ -2799,7 +2799,7 @@ def build_driver(
     except TriageError as exc:
         _fail(str(exc))
     if why := default_clone(
-        scope, checkouts, names, yes=yes, toplevel=_default_toplevel(),
+        scope, checkouts, names, yes=yes, toplevel=_default_toplevel,
         origin_of=lambda top: make_checkout(top).origin_repo(),
     ):  # fmt: skip
         _fail(why)
