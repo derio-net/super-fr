@@ -107,6 +107,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-11-30T00:42:28+00:00'
+          agent: a3ed90a585e1ea0dd
           harness: claude-code
           model: claude-opus-5-5
           session: 149a609c-11b3-47cf-96fb-b33a71a3b569
