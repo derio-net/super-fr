@@ -225,3 +225,78 @@ rerun_actions is shared by the batch and close-out branches from the start; noth
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 the snapshot's two read sites share one helper (_cancelled_only); nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · read_verdict makes red final per head on a read that is not finished (phase 3)
+
+read_verdict makes red final per head on a read that is not finished
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · the wait after a POST has no bound, and a restart loses memo.done so a second POST is refused and handed back red while the re-run goes (phase 3)
+
+the wait after a POST has no bound, and a restart loses memo.done so a second POST is refused and handed back red while the re-run goes
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md's example 'when a newer push replaced a run' is wrong (phase 3)
+
+fr-wave-driver.md's example 'when a newer push replaced a run' is wrong
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · fr-wave-driver.md covers: does not name triage/ci_rerun.py or handback_plan.py (phase 3)
+
+fr-wave-driver.md covers: does not name triage/ci_rerun.py or handback_plan.py
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · test gaps: summary.pending/done/stalled for ci-rerun; snapshot wiring; executor ci-rerun branch (phase 3)
+
+test gaps: summary.pending/done/stalled for ci-rerun; snapshot wiring; executor ci-rerun branch
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · batch_drive.py's ci-rerun pending increment is redundant and its comment overstates its role (phase 3)
+
+batch_drive.py's ci-rerun pending increment is redundant and its comment overstates its role
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-11-30T21:59:25+00:00 phase=3 state=open review_scope=out -->
+### p3-r7 · finding [open] (reviewer: out of scope) · the board (needs_you, built from facts) still shows a cancelled-only PR the driver will re-run as a failing-ci Need (phase 3)
+
+the board (needs_you, built from facts) still shows a cancelled-only PR the driver will re-run as a failing-ci Need
+
+<!-- fr:journal kind=review scope=plan id=review-p3-1 created=2026-11-30T21:59:25+00:00 phase=3 -->
+### review-p3-1 · review · phase 3 code review: R10-R16 as specified, the memo deviation sound; 6 minor in-scope findings fixed, 1 out of scope (phase 3)
+
+Independent reviewer over df225fe8..c8f6f58f: R10/R11 rule by rule, errors caught locally, handed-back heads not read, pass state, R15 untouched, tripwires green. Findings p3-r1..p3-r6 (in scope) verified against the code and fixed with tests; p3-r7 out of scope (board Need predates this change).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: read_verdict makes red final per head on a read that is not finished (phase 3)
+
+ci_rerun.settled: red is memoised only when a gate failed and every check of its run finished; test_a_red_read_of_an_unsettled_run_is_not_final, test_a_live_read_with_no_failing_gate_is_not_final.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: the wait after a POST has no bound, and a restart loses memo.done so a second POST is refused and handed back red while the re-run goes (phase 3)
+
+memo.done records when each run was re-run; a re-run unseen after RERUN_SHOWN_S (30 min) is handed back, said once; a refusal saying 'already running' records the run and waits; test_the_wait_after_a_rerun_is_bounded, test_an_already_running_refusal_waits_instead_of_handing_back.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: fr-wave-driver.md's example 'when a newer push replaced a run' is wrong (phase 3)
+
+The example is now a job that ran out of time or a lost runner (also in ci_rerun.py's docstring); the paragraph names the 30-minute bound.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: fr-wave-driver.md covers: does not name triage/ci_rerun.py or handback_plan.py (phase 3)
+
+covers: now names packages/fr/src/fr/triage/handback_plan.py and ci_rerun.py.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: test gaps: summary.pending/done/stalled for ci-rerun; snapshot wiring; executor ci-rerun branch (phase 3)
+
+test_drive_pass_counts_a_ci_rerun_as_pending_work asserts not done and not stalled; test_a_ci_rerun_action_is_routed_to_the_rerun_executor drives WaveDriver._act; the snapshot read path is covered by test_the_driver_fills_rerun_only_for_a_failing_unhanded_head (handed flag, non-failing).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: batch_drive.py's ci-rerun pending increment is redundant and its comment overstates its role (phase 3)
+
+Kept as belt and braces; the comment now says a ci-rerun's batch is already in flight or closing and the count keeps that true if either changes.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-11-30T21:59:25+00:00 phase=3 state=open resolves=p3-r7 out_of_scope=true -->
+### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: the board (needs_you, built from facts) still shows a cancelled-only PR the driver will re-run as a failing-ci Need (phase 3)
+
+Not caused by this change: needs_you built its snapshot from facts before this PR and showed every failing PR as a Need; R1-R16 do not touch the board. Filed as a follow-up at deliver.
