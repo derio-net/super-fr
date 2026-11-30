@@ -67,9 +67,17 @@ rows:
     - spec:2026-11-30-batch-driver-truth#R10
     - spec:2026-11-30-batch-driver-truth#R10a
     - spec:2026-11-30-batch-driver-truth#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_queue_exec.py#test_a_conflict_or_red_eject_owes_the_handback_before_it_records_the_eject
+      - super-fr:tests/unit/test_triage_eject_owed.py#test_a_red_handback_does_not_discharge_an_owed_conflict_and_vice_versa
+      - super-fr:tests/unit/test_triage_eject_owed.py#test_owed_actions_plans_one_eject_handback_per_open_pr_and_counts_it_pending
+      - super-fr:tests/unit/test_triage_eject_owed.py#test_a_handback_owed_need_appears_after_thirty_minutes_and_not_before
+      - super-fr:tests/unit/test_triage_eject_owed.py#test_a_failed_messenger_leaves_the_owed_handback_planned_until_one_is_delivered
+    status: ci
+    notes: 'R8-R10a proven: the executor owes before it ejects, discharge by matching
+      later event or moved head, the pass plans and counts it, a Need after 30 minutes,
+      and a failed messenger is retried to a delivered red_handback'
     verify: none
   - id: herdr-handback-by-pane
     capability: herdr runner
