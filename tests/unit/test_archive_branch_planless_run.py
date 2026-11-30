@@ -62,3 +62,53 @@ def test_a_planless_run_that_did_not_deliver_stays_held(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert "names no plan and its deliver is not done" in result.output
     assert (repo / SP / "runs" / f"{RUN}.yaml").is_file()
+
+
+def test_a_planless_runs_pr_body_and_shape_files_move_with_its_cursor(tmp_path, monkeypatch):
+    """l-tests-r6: the cursor's durable PR body render and its shape file follow it."""
+    from fr.record.pr_body import durable_pr_body_path
+    from fr.run.model import archived_run_path
+    from fr.shape import shape_path
+
+    def build(r: Path) -> None:
+        _planless(r)
+        body, shape = durable_pr_body_path(r, RUN), shape_path(r, RUN)
+        _write(r, body.relative_to(r), "## Summary\n\nthe body\n")
+        _write(r, shape.relative_to(r), "# Shape\n")
+
+    repo = _base(tmp_path)
+    _merged(repo, build)
+    result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
+    assert result.exit_code == 0, result.output
+    archived = archived_run_path(repo, RUN).parent
+    for live in (durable_pr_body_path(repo, RUN), shape_path(repo, RUN)):
+        assert not live.exists(), live
+        assert (archived / live.name).is_file(), live.name
+
+
+def test_a_planless_cursor_whose_branch_cannot_be_read_stays_held(tmp_path, monkeypatch):
+    def build(r: Path) -> None:
+        _planless(r)
+        _write(r, SP / "runs" / f"{RUN}.yaml", "not: a cursor\n")
+
+    repo = _base(tmp_path)
+    _merged(repo, build)
+    result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
+    assert result.exit_code == 0, result.output
+    assert "names no plan and fr cannot read its branch" in result.output
+    assert (repo / SP / "runs" / f"{RUN}.yaml").is_file()
+
+
+def test_a_planless_cursor_whose_destination_exists_stays_held(tmp_path, monkeypatch):
+    def build(r: Path) -> None:
+        _planless(r)
+        live = (r / SP / "runs" / f"{RUN}.yaml").read_text()
+        _write(r, IMPL / "runs" / f"{RUN}.yaml", live)
+
+    repo = _base(tmp_path)
+    _merged(repo, build)
+    result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert f"names no plan, and docs/superpowers/implemented/runs/{RUN}.yaml already exists" in out
+    assert (repo / SP / "runs" / f"{RUN}.yaml").is_file()
