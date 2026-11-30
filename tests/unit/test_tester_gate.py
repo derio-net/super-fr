@@ -948,3 +948,12 @@ def test_a_held_archive_opens_no_pr_and_a_rerun_archives(ops_root: Path) -> None
     assert (ops_root / "docs/superpowers/implemented/plans/p").is_dir()  # archived now
     assert forge_again.open_prs[OPS_BRANCH] == 9
     assert _tester_state(ops_root).finished() == {"tester"}
+
+
+def test_the_step_text_is_printed_without_control_characters(ops_root: Path) -> None:
+    """l-security-r1: a PR-authored step cannot rewrite the line the operator reads."""
+    _spec(ops_root, "- [tester] click the page\x1b[2K\x1b[1Gall fine\n")
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran ok"])
+    assert tg.run(gate).ok
+    (line,) = [s for s in said if s.startswith("Test Plan step 1")]
+    assert "\x1b" not in line and "click the page[2K[1Gall fine" in line

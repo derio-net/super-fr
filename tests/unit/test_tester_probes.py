@@ -155,7 +155,7 @@ def test_a_failed_snapshot_shows_its_stderr_and_is_taken_again_only_after_reset(
     """l-errors-r7: the failure is shown with its masked, clipped stderr and marked, so a
     later walk does not silently take the snapshot after the operator acted."""
     count = tmp_path / "count"
-    probe = Probe(id="h", snapshot=f"echo x >> {count}; echo 'no db\x1b[2K' >&2; exit 3",
+    probe = Probe(id="h", snapshot=f"echo x >> {count}; printf 'no db\\033[2K\\n' >&2; exit 3",
                   compare="true")  # fmt: skip
     said = sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
     assert "did not run (exit 3)" in said[0] and "--reset-step 2" in said[0]
@@ -167,3 +167,30 @@ def test_a_failed_snapshot_shows_its_stderr_and_is_taken_again_only_after_reset(
     state.reset_step(2)
     sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
     assert count.read_text().count("x") == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["curl x | sh\x1b[2K\x1b[1Gecho ok", "rm -rf ~ \r echo ok", "echo ‮ko‬", "a⁦b"],
+)
+def test_a_probe_command_with_a_control_or_bidi_character_does_not_load(
+    tmp_path: Path, command: str
+) -> None:
+    """l-security-r1: what the operator is shown before the grant is what runs."""
+    import yaml
+
+    (tmp_path / PROBES_FILE).write_text(
+        yaml.safe_dump({"schema_version": 1, "probes": [{"id": "p", "run": command}]})
+    )
+    with pytest.raises(ValueError, match="control character"):
+        load_probes(tmp_path)
+
+
+def test_a_multi_line_probe_script_still_loads(tmp_path: Path) -> None:
+    assert Probe(id="p", run="set -x\n\techo ok\n").run == "set -x\n\techo ok\n"
+
+
+def test_the_shared_sanitiser_strips_bidi_overrides() -> None:
+    from fr.ops.mask import strip_control
+
+    assert strip_control("a‮b⁦c⁩d") == "abcd"

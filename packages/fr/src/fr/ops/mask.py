@@ -101,13 +101,16 @@ def last_line(out: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+CONTROL_PATTERN = r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]"
+"""C0 and C1 control characters except tab and newline (ESC and CR included), and the
+bidirectional overrides and isolates (U+202A-U+202E, U+2066-U+2069)."""
+_CONTROL = re.compile(CONTROL_PATTERN)
 
 
 def strip_control(text: str) -> str:
-    """*text* without C0 and C1 control characters except tab and newline (ESC and CR
-    included), so a probe cannot overwrite a line, colour it or emit an OSC sequence to
-    forge what the operator reads."""
+    """*text* without `CONTROL_PATTERN`'s characters, so a probe or a PR-authored line
+    cannot overwrite a line, colour it, emit an OSC sequence or reorder its text to forge
+    what the operator reads."""
     return _CONTROL.sub("", text)
 
 

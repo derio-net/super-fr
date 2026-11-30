@@ -9,6 +9,7 @@ the commands.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from pydantic import (
@@ -19,6 +20,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    field_validator,
     model_validator,
 )
 
@@ -37,6 +39,22 @@ class Probe(BaseModel):
     compare: StrictStr | None = Field(default=None, min_length=1)
     since: StrictBool = False
     timeout: StrictInt | StrictFloat | None = Field(default=None, gt=0)
+
+    @field_validator("run", "snapshot", "compare")
+    @classmethod
+    def _printable(cls, value: str | None) -> str | None:
+        """A command the operator is shown before granting it must read as it runs: a
+        control character (an escape that erases the line, a carriage return) or a
+        bidirectional override could make the shown text differ from what runs. Tab and
+        newline stay (a multi-line script)."""
+        from fr.ops.mask import CONTROL_PATTERN
+
+        if value is not None and (bad := re.search(CONTROL_PATTERN, value)) is not None:
+            raise ValueError(
+                f"holds the control character U+{ord(bad.group()):04X}; a probe command is "
+                "shown to the operator before it is trusted, so it must print as it runs"
+            )
+        return value
 
     @model_validator(mode="after")
     def _paired(self) -> Probe:

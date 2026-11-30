@@ -45,6 +45,7 @@ from fr.ops.gate import (
     push_branch,
     valid_sha,
 )
+from fr.ops.mask import strip_control
 from fr.tester import probes as step_probes
 from fr.tester.probes_model import Probe, load_probes
 from fr.tester.state import HostTesterState, TesterStateError
@@ -368,7 +369,7 @@ def _walk_step(gate: TesterGate, tree: OpsTree, step: Any, kind: str | None) -> 
     (R20)."""
     started = gate.tester.start(step.n)
     mine = gate.probes_of(step)
-    gate.say(f"Test Plan step {step.n} ({gate.instance}): {step.text}")
+    gate.say(f"Test Plan step {step.n} ({gate.instance}): {strip_control(step.text)}")
     gate.say(f"  started {started}" + (f"; rows {', '.join(step.rows)}" if step.rows else ""))
     results: list[step_probes.ProbeResult] = []
     if mine and gate.may_run_probes(tree):

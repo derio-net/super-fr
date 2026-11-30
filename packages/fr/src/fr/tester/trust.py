@@ -106,7 +106,14 @@ def _unreadable(exc: OSError) -> str:
 
 
 def describe(probes: Sequence[Probe], workdir: Path) -> list[str]:
-    """Every probe command, its timeout and the files the fingerprint hashes."""
+    """Every probe command, its timeout and the files the fingerprint hashes, control
+    characters stripped (the model refuses them; this is the second guard)."""
+    from fr.ops.mask import strip_control
+
+    return [strip_control(line) for line in _describe(probes, workdir)]
+
+
+def _describe(probes: Sequence[Probe], workdir: Path) -> list[str]:
     lines: list[str] = []
     for p in probes:
         flags = (["since"] if p.since else []) + ([f"timeout {p.timeout:g} s"] if p.timeout else [])
