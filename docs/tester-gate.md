@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -47,8 +47,11 @@ The exit code tells you what happened:
 | Exit | Meaning |
 |---|---|
 | 0 | The walk finished, or it handed off to the next walker |
-| 1 | You stopped the walk, or something is still owed |
-| 2 | A refusal: nothing was recorded |
+| 1 | The walk stopped before its end. You stopped it, something is still owed, you did not confirm the pass, the archive held, or a command failed (`fr gate pass`, `fr archive`, a record, or the housekeeping PR). A rerun resumes |
+| 2 | A refusal. The walk does nothing more. What it recorded before the refusal stays recorded. For example, a refused push or a refused `fr gate pass` comes after the outcomes are recorded |
+
+A PR label set that the forge does not return is a refusal. fr never reads it as no
+labels. A forge error is a refusal that names the error.
 
 ## What are the stages?
 
@@ -63,6 +66,12 @@ The walker takes the next held tester instance and runs seven stages:
 | 5. rows | Asks about each acceptance row of the instance that is not walked yet |
 | 6. pass | Shows `fr gate pass --gate <instance>`, asks you to confirm, and runs it |
 | 7. publish | Commits, pushes the evidence branch, and opens the housekeeping PR when this is the last instance |
+
+When this is the last instance, `fr archive` runs before the push. `fr archive` exits 0 when
+it holds the plan, for example over an unticked manual phase. Then the walker pushes the
+evidence but opens no housekeeping PR. It lists each `held:` reason and exits with 1. The
+instance stays passed but not published. Clear the hold, then run the walker again. The
+rerun archives and opens the PR.
 
 The walker records each answer with `fr closeout outcome`, and each row walk with
 `fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head
@@ -132,6 +141,10 @@ A probe has an `id`, and one of three forms:
   act. Its standard output is saved with mode 0600 in your state directory. The `compare`
   command runs after you say the step is done, and it gets `FR_SNAPSHOT`, the saved file.
 
+A snapshot command that fails shows its masked, clipped standard error. The walker marks a
+failed snapshot, and a snapshot that is too large. A later walk does not take a marked
+snapshot again, because you can have acted since. Only `--reset-step <n>` takes it again.
+
 For a step with granted probes, the walker takes the snapshots, then asks "Do step N now.
 Confirm when it is done (its probes run then)". If you answer no, the walk stops with exit 1
 and records nothing.
@@ -141,7 +154,10 @@ killed and reads "does not confirm: timed out after <n> s".
 
 `fr plan self-review` refuses a pointer that names a probe the plan does not declare. It
 also refuses a probe pointer on a devops step. A `probes.yaml` with an unknown key is
-refused by name.
+refused by name. A `run`, `snapshot` or `compare` command that holds a control character or
+a bidirectional override is refused too. Tab and newline are allowed. The trust prompt then
+shows each command as it runs, and the walker strips the same characters from each step it
+shows you.
 
 ### What does the evidence say?
 
@@ -171,8 +187,11 @@ committed code tree, with the same fingerprint as `fr ops trust` for ops.
   name, so each instance asks again when its set differs.
 - If you decline, no probe runs, and you walk the steps without probes.
 - fr checks the grant again before every probe run, `retry` included. If the workspace or the
-  probe set changed since the grant, no probe runs for the rest of the walk. Run the walker
+  probe set changed since the grant, no probe runs for the rest of the walk. The walker says
+  why: uncommitted paths, a new commit, a changed probe set, or no grant. Run the walker
   again to be asked.
+- A stored grant file that fr cannot read grants nothing. The walker names the file and asks
+  again.
 
 ## What changes with environments?
 
@@ -206,10 +225,12 @@ gate: tester@prod
 You walk it with the two walkers in turn:
 
 1. `fr ops gate --run <id> --yes` runs stages 1, 2 and 3, then 4 to 6 for `devops@staging`.
-   It stops and prints `next: fr tester gate --run <id>`.
+   Then it runs stage 7 for `tester@staging`, which keeps `gate:tester@staging` because step 2
+   is not walked. It stops and prints `next: fr tester gate --run <id>`.
 2. `fr tester gate --run <id> --yes` walks step 2 and passes `tester@staging`. It prints
    `next: fr ops gate --run <id>`.
-3. `fr ops gate --run <id> --yes` walks `devops@prod`, then hands off again.
+3. `fr ops gate --run <id> --yes` walks `devops@prod` and runs stage 7 for `tester@prod`. At
+   stage 8 it only pushes the ops branch. Then it hands off again.
 4. `fr tester gate --run <id> --yes` walks step 4 and passes `tester@prod`. It is the last held
    instance, so it archives the run and opens the housekeeping PR.
 
