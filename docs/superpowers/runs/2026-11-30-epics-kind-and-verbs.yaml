@@ -127,7 +127,15 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: pending
+    state: running
+    at: '2026-11-30T05:44:01+00:00'
+    units:
+      step/lens-review:
+        attempts:
+        - dispatched: '2026-11-30T05:44:01+00:00'
+          harness: claude-code
+          model: claude-fable-5-2
+          session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
   deliver:
     state: pending
 driver: standalone
