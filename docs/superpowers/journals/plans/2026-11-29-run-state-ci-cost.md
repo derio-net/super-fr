@@ -81,3 +81,71 @@ p1-r1. The orchestrator checked the fixture capture holds only derio-net names.
 `test_the_light_lane_passes_with_defer_skipped` and
 `test_the_verdict_fixtures_name_exactly_ci_oks_needs`, which reads ci-ok's needs from
 ci.yml so the two cannot drift again.
+
+<!-- fr:journal kind=decision scope=plan id=p2-bookkeeping-run-prefilter created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-bookkeeping-run-prefilter · decision · bookkeeping_run also requires the candidate run's own conclusion to be success (phase 2)
+
+Beyond the plan's filters (path, PR number, head repository, not this run, ci-ok
+success, full/light lane, equal tree), a candidate whose workflow run did not conclude
+`success` is skipped before any jobs or annotations read. It is stricter (a run whose
+ci-ok succeeded concludes success anyway) and saves two forge reads per deferred,
+cancelled or failed run. The notices mapping is read lazily with `.get`, newest first,
+so classify stops reading at the first trusted run.
+
+<!-- fr:journal kind=decision scope=plan id=p2-record-warns-not-fails created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-record-warns-not-fails · decision · ci_lane.py record never fails ci-ok (phase 2)
+
+An unknown lane or an unreadable commit prints a `::warning title=ci-lane::` line and
+exits 0 instead of a notice. A run that records nothing is never trusted, so the next
+push falls back to its diff lane; failing ci-ok over a missing record would turn a
+bookkeeping gap into a red check. A record's notice is only ever trusted together with
+a successful ci-ok, so a recorded lane whose verdict then fails is not trusted either.
+A ci-lane annotation list with more than one notice, or none, is untrusted.
+
+<!-- fr:journal kind=decision scope=plan id=p2-artifact-tests-in-other-lanes created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-artifact-tests-in-other-lanes · decision · how each lane treats artifact-tests (phase 2)
+
+artifact-tests runs only in the bookkeeping lane (pinned for every lane x event).
+full and landed accept it skipped or succeeded (any job may skip by its own
+condition); light adds it to LIGHT_SKIPPABLE; deferred never passes; bookkeeping
+requires it to succeed with classify, validate-artifacts, docs-check and site-build.
+test_ci_lanes_workflow.py evaluates each job's `if` per lane and pins that full,
+light, landed and deferred run exactly the jobs they ran before.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-fr-reads-the-marker-in-the-worktree created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-fr-reads-the-marker-in-the-worktree · discovery · fr.run.code_tree refuses a repo whose working tree holds an invalid .fr-isolation marker (phase 2)
+
+`code_tree` calls `_artifact_prefixes` -> `outside_repo`, which reads a `.fr-isolation`
+found at the toplevel for the placement and raises SettingsError on one it cannot
+parse. The agreement test therefore commits the marker (so ls-tree sees it) and then
+deletes it from the working tree. ci_lane.py mirrors the repo placement only (under
+quiet fr leaves no prefix out); a repo whose CI runs ci_lane.py keeps its artifacts in
+the product, which the module comment states.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-pull-requests-empty-after-merge created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-pull-requests-empty-after-merge · discovery · actions/runs lists a run's pull_requests only while the PR is open (phase 2)
+
+Captured 2026-11-30: the runs of a merged PR (feat/batch-release-app-hardening-2) carry
+`pull_requests: []`, while an open PR's (1811) carry its number. The bookkeeping lane
+only ever looks up an open PR's own runs, so this does not bite, and an empty list
+trusts nothing. The fixtures are captured from open PR 1811 (derio-net only); no
+ci-lane notice existed yet, so the notice is derived from a captured ci-ok annotation
+by changing level, title and message (README says so).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-acceptance-row-left-for-later created=2026-11-30T04:59:27+00:00 phase=2 -->
+### p2-acceptance-row-left-for-later · discovery · row ci-bookkeeping-lane still reads not-implemented (phase 2)
+
+The row is `verify: live`, and this step's record allows no `acceptance:` section, so
+its unit levels (tests/unit/test_ci_lane_bookkeeping.py, test_ci_lanes_workflow.py)
+and its move to walk-owed are left to the orchestrator or phase 3, like phase 1's rows.
+The change fragment for the packages/fr docstring edit is phase 3's (03.yaml).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T04:59:27+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+code_tree is one ls-tree read, a filter and a hash that must stay byte-for-byte fr's; there was no second shape to merge
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T04:59:27+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+refactored: verdict's per-lane branches became one LANE_RULES table (lane -> required jobs, skippable set or any), which the fifth lane joined as a row
