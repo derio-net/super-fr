@@ -16980,6 +16980,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T09:53:58.687966Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18753,6 +18760,10 @@ batches:
     patch_id: 3d61771273870b3a25f94decfc2f5f39f0478f21
   - kind: post_merge
     at: '2026-11-30T09:44:21.204596Z'
+  - kind: claims_released
+    at: '2026-11-30T09:54:03.817807Z'
+    keys:
+    - super-fr#1522
 - id: tester-gate-walker
   title: An interactive, idempotent fr tester gate walker
   ids:

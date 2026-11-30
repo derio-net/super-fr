@@ -77,6 +77,24 @@
       "intervals": [],
       "truncated": false
     },
+    "hygiene-sweep": {
+      "column": "proposed",
+      "column_since": "2026-11-30T09:54:06.734678Z",
+      "column_first_seen": false,
+      "wait": "queue",
+      "wait_since": "2026-11-30T09:54:06.734678Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-11-29T00:39:02.134294Z",
+          "end": "2026-11-30T09:54:06.734678Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
     "closeout-stale-migrate": {
       "column": "waiting",
       "column_since": "2026-11-30T09:12:06.480746Z",
@@ -88,16 +106,6 @@
       "truncated": false
     },
     "gate-blockers-shared": {
-      "column": "waiting",
-      "column_since": "2026-11-29T00:39:02.134294Z",
-      "column_first_seen": true,
-      "wait": "dependency",
-      "wait_since": "2026-11-29T00:39:02.134294Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "hygiene-sweep": {
       "column": "waiting",
       "column_since": "2026-11-29T00:39:02.134294Z",
       "column_first_seen": true,
@@ -197,87 +205,6 @@
           "wait": "background",
           "start": "2026-11-30T00:25:58.862097Z",
           "end": "2026-11-30T08:53:45.112924Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "arch-plan-ops-record": {
-      "column": "needs-reviewer",
-      "column_since": "2026-11-30T09:12:06.480746Z",
-      "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-11-28T18:56:47.896741Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-11-28T13:42:47.572419Z",
-          "end": "2026-11-28T17:44:07.462352Z",
-          "first_seen": true
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-11-28T17:44:07.462352Z",
-          "end": "2026-11-28T17:49:05.657221Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-11-28T17:49:05.657221Z",
-          "end": "2026-11-28T17:53:53.225335Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-11-28T17:53:53.225335Z",
-          "end": "2026-11-28T17:58:04.753227Z",
-          "first_seen": false
-        },
-        {
-          "column": "needs-developer",
-          "wait": "you",
-          "start": "2026-11-28T17:58:04.753227Z",
-          "end": "2026-11-28T18:38:19.718142Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "agent",
-          "start": "2026-11-28T18:38:19.718142Z",
-          "end": "2026-11-28T18:42:40.947021Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "ci",
-          "start": "2026-11-28T18:42:40.947021Z",
-          "end": "2026-11-28T18:51:43.296565Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "agent",
-          "start": "2026-11-28T18:51:43.296565Z",
-          "end": "2026-11-28T18:56:47.896741Z",
-          "first_seen": false
-        },
-        {
-          "column": "needs-reviewer",
-          "wait": "you",
-          "start": "2026-11-28T18:56:47.896741Z",
-          "end": "2026-11-30T09:03:22.589630Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "you",
-          "start": "2026-11-30T09:03:22.589630Z",
-          "end": "2026-11-30T09:12:06.480746Z",
           "first_seen": false
         }
       ],
@@ -598,6 +525,94 @@
           "wait": "you",
           "start": "2026-11-29T22:17:14.094298Z",
           "end": "2026-11-29T22:50:06.726788Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "arch-plan-ops-record": {
+      "column": "closing-out",
+      "column_since": "2026-11-30T09:54:06.734678Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-11-30T09:54:06.734678Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-11-28T17:44:07.462352Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-28T17:44:07.462352Z",
+          "end": "2026-11-28T17:49:05.657221Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-11-28T17:49:05.657221Z",
+          "end": "2026-11-28T17:53:53.225335Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-28T17:53:53.225335Z",
+          "end": "2026-11-28T17:58:04.753227Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-developer",
+          "wait": "you",
+          "start": "2026-11-28T17:58:04.753227Z",
+          "end": "2026-11-28T18:38:19.718142Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-11-28T18:38:19.718142Z",
+          "end": "2026-11-28T18:42:40.947021Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "ci",
+          "start": "2026-11-28T18:42:40.947021Z",
+          "end": "2026-11-28T18:51:43.296565Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-11-28T18:51:43.296565Z",
+          "end": "2026-11-28T18:56:47.896741Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-11-28T18:56:47.896741Z",
+          "end": "2026-11-30T09:03:22.589630Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "you",
+          "start": "2026-11-30T09:03:22.589630Z",
+          "end": "2026-11-30T09:12:06.480746Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2026-11-30T09:12:06.480746Z",
+          "end": "2026-11-30T09:54:06.734678Z",
           "first_seen": false
         }
       ],
