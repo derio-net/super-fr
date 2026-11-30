@@ -804,8 +804,7 @@ def _refactor_check(plan: Any, phase_n: int, overlay: _Overlay) -> None:
 
 
 def _check_plan_parses(plan_dir: Path, overlay: _Overlay) -> None:
-    """Parse the plan as it WILL be, in a scratch copy — the post-write
-    re-parse `plan_ops.tick` does, moved before any byte lands."""
+    """Parse the plan as it WILL be, in a scratch copy, before any byte lands."""
     from fr.parser import PlanSchemaError, parse
 
     with tempfile.TemporaryDirectory() as tmp:
