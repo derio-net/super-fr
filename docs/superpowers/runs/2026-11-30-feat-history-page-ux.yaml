@@ -179,6 +179,14 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
           lenses: docs-accuracy=7:l-docs-accuracy-r1,l-docs-accuracy-r2;security=4:none;tests=5:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
   deliver:
-    state: pending
+    state: running
+    at: '2026-11-30T12:25:43+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-11-30T12:25:43+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 2acdcc2d-5db7-4687-af21-6cf040ee213e
 driver: standalone
 fr_version: 9.1.0rc11
