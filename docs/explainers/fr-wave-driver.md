@@ -465,7 +465,7 @@ scope's repo has no usable clone, Architecture renders with no measurement and t
 says so once. It never shows a remembered one.
 
 The driver also stores a snapshot, the record that the Backlog's "Since last report" and the
-History timeline read. It stores one on the first page-writing pass of a scope that has no
+History replay read. It stores one on the first page-writing pass of a scope that has no
 page memory yet, when the board differs from the last stored snapshot. After that it stores
 one each time a wave finishes, and at no other time.
 

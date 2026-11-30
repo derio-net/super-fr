@@ -21,7 +21,7 @@ regenerated.
 | `<page>/manifest.yaml` | by hand | per page (`backlog/`, `issues/`, `origins/`, `architecture/`, `history/`; Backlog and Issues each read an older `board/` when their own directory is absent): the section order, generated sections and authored fragments interleaved |
 | `<page>/*.html` | `authored-src/build.py` (`architecture/pipeline.html`), or by hand (`history/archive/`, the frozen 2026-10-02 page) | the authored fragments a manifest lists; they travel with the state |
 | `drive-pages.json` | the driver | the unfinished waves and whether a snapshot is owed, so a restarted or re-homed driver carries on; no line counts. Travels in the state ref; not exported |
-| `snapshots/` | `fr triage backlog`, and the driver | one per change the board shows when `fr triage backlog` runs by hand; from the driver, one on its first page-writing pass when it has no `drive-pages.json` (and the board differs from the latest) and one each time a wave finishes. The backlog page's "Since last report" and the history page's timeline. Not reproducible |
+| `snapshots/` | `fr triage backlog`, and the driver | one per change the board shows when `fr triage backlog` runs by hand; from the driver, one on its first page-writing pass when it has no `drive-pages.json` (and the board differs from the latest) and one each time a wave finishes. The backlog page's "Since last report" and the history page's replay (its slider marks and snapshot panel). Not reproducible |
 | `authored-src/` | by hand | the sources of the built fragments (below) |
 | `exported-files` | `fr triage state export` | every durable file this folder held after the last export, each with its sha256; the next export refuses a file changed since. Not state: import never reads it |
 
