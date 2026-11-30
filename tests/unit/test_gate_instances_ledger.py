@@ -425,3 +425,24 @@ def test_rest_client_lists_label_names_by_prefix() -> None:
         "gate:tester",
         "gate:tester@prod",
     ]
+
+
+def test_an_unreadable_ops_carrier_passes_no_devops_instance_on_rows() -> None:
+    """l-errors-r4: the ops could not be read, so devops@<env> may be one they promote:
+    walked rows pass no devops instance, scoped or not; tester instances still pass."""
+    from fr.triage.batch_drive_types import GatedRow, GateLedger
+    from fr.triage.pr_gates import gate_actions
+
+    rows = (
+        GatedRow("rs", "tester@prod", walked=True),
+        GatedRow("rd", "devops@prod", walked=True),
+    )
+    labels = frozenset({"gate:devops", "gate:devops@prod", "gate:tester@prod"})
+    ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
+                        promoted=frozenset({"devops"}), promotion_unknown=True)  # fmt: skip
+    passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
+    assert passes == ["tester@prod"]
+    known = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
+                       promoted=frozenset({"devops"}))  # fmt: skip
+    passes = [a.gate for a in gate_actions("b1", REPO, known, (), set()) if a.kind == "gate-pass"]
+    assert passes == ["devops@prod", "tester@prod"]  # read: only the unscoped one is the ops'

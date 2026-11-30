@@ -59,6 +59,8 @@ class LedgerRead:
     pass`'s, which folds the op evidence, never the walked rows'."""
     promoted: frozenset[str] = frozenset()
     """The devops instances the plan's ops promote (R2a): walked rows never pass these."""
+    promotion_unknown: bool = False
+    """The plan's ops could not be read: walked rows pass no devops instance (l-errors-r4)."""
     run: str | None = None
     """The run id, named in a refused pass's walker command."""
     envs: tuple[str, ...] | None = ()
@@ -223,6 +225,7 @@ def gated_rows_at(
         inherited,
         exit_.ops_promoted,
         promoted=exit_.promoted,
+        promotion_unknown=exit_.promotion_unknown,
         run=run,
         envs=exit_.envs,
     )

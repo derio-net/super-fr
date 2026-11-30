@@ -47,12 +47,12 @@ def gate_actions(
     for gate in ordered_instances(held, ledger.envs or ()):
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
-        if gate in ledger.promoted or (
-            ledger.ops_promoted
-            and not ledger.promoted
-            and GateInstance.parse(gate).gate == "devops"
-        ):
-            continue  # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a)
+        devops = GateInstance.parse(gate).gate == "devops"
+        unknown = ledger.promotion_unknown or (ledger.ops_promoted and not ledger.promoted)
+        if gate in ledger.promoted or (devops and unknown):
+            # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a); with
+            # the ops unreadable, every devops instance may be one (l-errors-r4)
+            continue
         mine = [r for r in rows if r.gate == gate]
         if mine and all(r.walked for r in mine):
             ids = ", ".join(r.id for r in mine)

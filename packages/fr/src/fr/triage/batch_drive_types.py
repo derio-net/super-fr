@@ -167,6 +167,8 @@ class GateLedger:
     ops_promoted: bool = False
     # The devops instances the ops promote (tester-gate-walker R2a): never passed by rows.
     promoted: frozenset[str] = frozenset()
+    # The plan's ops could not be read (l-errors-r4): no devops instance passes by rows.
+    promotion_unknown: bool = False
     run: str | None = None  # the run id, for a refused pass's walker command
     # The run's spec's environment order (tester-gate-walker R6a); None: no run read.
     envs: tuple[str, ...] | None = None

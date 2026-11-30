@@ -68,6 +68,9 @@ class Exit:
     R2a): only these pass by the ops' evidence; any other devops instance passes by rows."""
     envs: tuple[str, ...] = ()
     """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R1)."""
+    promotion_unknown: bool = False
+    """The plan's ops carrier cannot be read: which devops instances its ops promote is
+    unknown, so none passes on walked rows alone (fail closed, l-errors-r4)."""
 
     @property
     def is_gated(self) -> bool:
@@ -145,16 +148,24 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
     """R13: a devops instance beside the declared gates whenever the run's plan has any
     op: `devops@<env>` per op environment, the unscoped `devops` for an op with none
     (spec 2026-11-29-tester-gate-walker R2a)."""
-    from fr.ops.load import plan_op_instances
+    from fr.ops.load import plan_op_promotion
     from fr.settings import disabled
 
     if disabled(repo_root, "gates"):
         return exit_
     plan_dir = run_plan_dir(repo_root, state)
-    instances = plan_op_instances(repo_root, plan_dir) if plan_dir is not None else frozenset()
+    if plan_dir is None:
+        return exit_
+    instances, unknown = plan_op_promotion(repo_root, plan_dir)
     if not instances:
         return exit_
-    return replace(exit_, gates=exit_.gates | instances, ops_promoted=True, promoted=instances)
+    return replace(
+        exit_,
+        gates=exit_.gates | instances,
+        ops_promoted=True,
+        promoted=instances,
+        promotion_unknown=unknown,
+    )
 
 
 def run_exit(repo_root: Path, state: RunState) -> Exit:

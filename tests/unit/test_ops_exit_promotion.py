@@ -216,3 +216,13 @@ def test_exit_gated_holds_for_a_run_gated_only_by_tester_at_prod(tmp_path: Path)
     assert exit_.gates == frozenset({"tester@prod"})
     assert exit_.is_gated
     assert exit_.envs == ("prod",)
+
+
+def test_an_unreadable_ops_carrier_marks_the_promotion_unknown(tmp_path: Path) -> None:
+    """l-errors-r4: the exit carries the unknown promotion to every ledger reader."""
+    state = _repo(tmp_path)
+    (tmp_path / PLAN / "ops.yaml").write_text("ops: [\n")
+    exit_ = run_exit(tmp_path, state)
+    assert "devops" in exit_.gates and exit_.promotion_unknown
+    ok = tmp_path / "ok"
+    assert not run_exit(ok, _repo(ok, ops="post-merge")).promotion_unknown
