@@ -264,3 +264,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p3 created=2026-11-30T23:35:52+00:00 -->
 ### phase-split-2026-12-01-gate-blockers-shared-p3 · decision · ask: quiet/stealth run lookup and acting for the feature (R11-R13, R17)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p4 created=2026-11-30T23:35:56+00:00 -->
+### phase-split-2026-12-01-gate-blockers-shared-p4 · decision · risk-first: the evidence boundary (R7, R8) lands before any publish path runs under quiet/stealth
