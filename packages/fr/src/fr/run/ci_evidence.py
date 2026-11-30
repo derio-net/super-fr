@@ -279,6 +279,24 @@ def declared_tests_mode(repo_root: Path) -> Literal["ci"] | None:
     return "ci"
 
 
+def declared_request_label(repo_root: Path) -> str | None:
+    """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` at HEAD
+    (spec 2026-11-29-run-state-ci-cost R6), stripped; None when the file or the key is
+    missing, or its value is not a non-empty string.
+
+    Read under the `repo` placement only: under quiet and stealth fr never reads the key
+    from a configuration branch's tip, so it is not a guarded key (`GUARDED_CI_KEYS`) and
+    this answers None. `scripts/ci_lane.py` reads the same line from the checkout with the
+    stdlib (`request_label`); a test pins that the two agree."""
+    if _pinned(repo_root) is not None:
+        return None
+    data = _ci_yaml_at_head(repo_root)
+    value = None if data is None else data.get("request_label")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 FAST_TIER_PLACEHOLDER = "base"
 """The one placeholder a declared `fast_tier` may carry: the run's default ref."""
 

@@ -624,3 +624,86 @@ def test_a_code_change_then_its_revert_breaks_the_walk_at_the_change(tmp_path: P
         verify_ci(repo, client)
 
     assert ("commit_checks", {"repo": REPO, "sha": tested}) not in client.calls
+
+
+# --- the declared request label (spec 2026-11-29-run-state-ci-cost R6) --------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n', "ci:run"),
+        ("gate_checks: [ci-ok]\nrequest_label: ' ci:run '\n", "ci:run"),
+        ("gate_checks: [ci-ok]\n", None),
+        ('gate_checks: [ci-ok]\nrequest_label: ""\n', None),
+        ("gate_checks: [ci-ok]\nrequest_label: '  '\n", None),
+        ("gate_checks: [ci-ok]\nrequest_label: 3\n", None),
+        ("gate_checks: [ci-ok]\nrequest_label: [ci:run]\n", None),
+        ("", None),
+    ],
+)
+def test_the_request_label_is_read_at_head_under_repo(
+    tmp_path: Path, body: str, want: str | None
+) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    assert declared_request_label(_with_ci_yaml(tmp_path, body)) == want
+
+
+def test_no_ci_yaml_declares_no_request_label(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    assert declared_request_label(_with_ci_yaml(tmp_path, None)) is None
+
+
+def test_quiet_ignores_the_request_label(tmp_path: Path) -> None:
+    """R6: fr never reads `request_label` from a configuration branch's tip."""
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_config_protection_executors import _quiet_with_config
+
+    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": 'request_label: "ci:run"\n'})
+    assert declared_request_label(root) is None
+
+
+def test_stealth_ignores_the_request_label(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R6 under stealth: the space is a configuration branch (its `ref` is set), so the key
+    is not read. The space is stubbed: only its placement and ref matter here."""
+    from fr.config.space import ConfigSpace
+    from fr.run import ci_evidence
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    space = ConfigSpace(
+        placement="stealth",
+        dir=root / ".fr",
+        checkout=root,
+        product=root,
+        ref="origin/main-config",
+    )
+    monkeypatch.setattr(ci_evidence, "config_space", lambda r: space)
+    assert ci_evidence.declared_request_label(root) is None
+
+
+def test_request_label_is_not_a_guarded_key() -> None:
+    from fr.run.ci_evidence import GUARDED_CI_KEYS
+
+    assert "request_label" not in GUARDED_CI_KEYS
+
+
+def test_this_checkouts_request_label_agrees_with_ci_lane() -> None:
+    """R6: `ci.yml` (through `scripts/ci_lane.py`) and fr read the same label."""
+    import sys
+
+    from fr.run.ci_evidence import declared_request_label
+
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "scripts"))
+    import ci_lane
+
+    assert declared_request_label(root) == ci_lane.request_label(root) == "ci:run"

@@ -1,0 +1,314 @@
+"""Requesting CI on a PR — spec 2026-11-29-run-state-ci-cost R7-R10, §B.
+
+A same-repo draft without the repo's request label (`.fr/ci.yaml`'s `request_label`) takes
+`ci.yml`'s `deferred` lane: its `ci-ok` is cancelled, not passed. `request_ci` is the one
+operation that lifts that: it adds the label to the PR (creating it on the repository when
+it has none), then re-runs the Actions run holding the head's cancelled gate check when no
+other check of its workflow and name replaces it. It never removes the label.
+
+Where fr may not write (`forge.labels: off`, quiet, stealth, a forge other than GitHub) it
+writes nothing and returns the two lines a person would run instead (`manual`). Without a
+request label fr never requests CI.
+
+The callers: `fr push` and `fr pr create` (`request_at_call_site`, which warns and goes on),
+the debt sweep's PR opener, `fr pr request-ci`, and the CI witness and `fr pr settle`
+(R9), which wait only when the request changed something.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+import yaml
+
+from fr.ghclient import HostRefusedError, UnsupportedForgeOperation
+from fr.hostclient import FORGE_ERRORS
+from fr.labels import LabelDef
+
+if TYPE_CHECKING:
+    from fr.run.model import RunState
+    from fr.settings.model import Settings
+
+REQUEST_LABEL_COLOR = "1d76db"
+REQUEST_LABEL_DESCRIPTION = "Runs CI on this draft PR: fr adds it when it needs CI"
+
+_FORGE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, HostRefusedError)
+"""A forge read or write that failed (as `fr.verification.labels` names them)."""
+
+DELIVER_STEP = "deliver"
+"""The step from which a run's pushes and PR want CI (R8)."""
+
+
+class CiRequestError(Exception):
+    """The request could not be made: a forge refusal, or a configuration fr cannot read."""
+
+
+@dataclass(frozen=True)
+class RequestReport:
+    """What `request_ci` did (R7). `label` is `added`, `present` (the PR carried it), or
+    `manual` (fr wrote nothing: `manual_lines` say what a person would do, and are empty
+    when the repo declares no request label). `rerun` is the Actions run re-run, if any."""
+
+    label: Literal["added", "present", "manual"]
+    rerun: int | None = None
+    manual_lines: tuple[str, ...] = ()
+
+    @property
+    def changed(self) -> bool:
+        """The label was added or a re-run started: a new CI run is on its way."""
+        return self.label == "added" or self.rerun is not None
+
+    def lines(self) -> list[str]:
+        """The report as `fr pr request-ci` prints it (R10)."""
+        rerun = str(self.rerun) if self.rerun is not None else "none"
+        return [f"label: {self.label}", f"rerun: {rerun}", *self.manual_lines]
+
+    def summary(self) -> str:
+        """One clause naming what changed, for a pending line."""
+        did = []
+        if self.label == "added":
+            did.append("label added")
+        if self.rerun is not None:
+            did.append(f"re-run {self.rerun} started")
+        return ", ".join(did) or "nothing changed"
+
+
+def checkout_label(repo_root: Path) -> str | None:
+    """The request label the checkout's own `.fr/ci.yaml` names, the file `ci.yml` reads
+    (`scripts/ci_lane.py`); shown to a person under quiet and stealth, never trusted."""
+    try:
+        data = yaml.safe_load((repo_root / ".fr" / "ci.yaml").read_text("utf-8"))
+    except OSError, UnicodeDecodeError, yaml.YAMLError:
+        return None
+    value = data.get("request_label") if isinstance(data, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _manual(label: str, pr: int, why: str, run_ids: Sequence[int]) -> RequestReport:
+    run = str(run_ids[0]) if run_ids else "<the cancelled run's id>"
+    return RequestReport(
+        label="manual",
+        manual_lines=(
+            f"fr writes nothing here ({why}): add the label {label} to PR #{pr}",
+            f"then re-run its cancelled CI run: gh run rerun {run}",
+        ),
+    )
+
+
+def _finished(check: dict[str, Any]) -> bool:
+    return check.get("status") == "completed"
+
+
+def stranded_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> list[int]:
+    """The Actions runs to re-run (R7): each one holding a gate check that is cancelled,
+    that no check of its workflow and name replaces, and whose run has nothing unfinished
+    (a run still going cannot be re-run, and may yet replace it)."""
+    from fr.run.ci_evidence import _superseded, _unreplaced
+
+    every = list(checks)
+    busy = {int(c.get("run_id") or 0) for c in every if not _finished(c)}
+    found = {
+        int(c.get("run_id") or 0)
+        for c in _unreplaced(every)
+        if c.get("name") in gates and _superseded(c)
+    }
+    return sorted(r for r in found if r > 0 and r not in busy)
+
+
+def _gates(repo_root: Path, client: Any, repo: str, base: str) -> list[str]:
+    """The gate set, as the CI witness reads it: `.fr/ci.yaml` at base ∪ HEAD, else the
+    names *base* requires. Empty when neither names one (nothing is re-run then)."""
+    from fr.run.ci_evidence import declared_gates
+
+    declared = declared_gates(repo_root, base or None)
+    if declared is not None:
+        return declared
+    return list(client.required_check_names(repo, base)) if base else []
+
+
+def _settings(repo_root: Path, settings: Settings | None) -> Settings:
+    from fr.settings import SettingsError, load_settings
+
+    if settings is not None:
+        return settings
+    try:
+        return load_settings(repo_root).settings
+    except SettingsError as e:
+        raise CiRequestError(f"the settings cannot be read: {e}") from e
+
+
+def _why_not(repo_root: Path, settings: Settings) -> str | None:
+    """Why fr may not write the request here, or None when it may (R7)."""
+    from fr.services.resolve import resolve_services
+    from fr.settings import setting_block
+
+    if settings.placement != "repo":
+        return f"placement {settings.placement}"
+    off = setting_block(settings.forge, "labels")
+    if off is not None:
+        return off
+    forge = resolve_services(repo_root, lenient=True).forge.type
+    if forge != "github":
+        return f"the forge is {forge}"
+    return None
+
+
+def request_ci(
+    repo_root: Path,
+    pr: int,
+    client: Any = None,
+    *,
+    settings: Settings | None = None,
+    sha: str | None = None,
+) -> RequestReport:
+    """Request CI on PR *pr* (R7): add the request label, then re-run the run holding the
+    head's (or *sha*'s) unreplaced cancelled gate check. *client* is the repo's `GhClient`
+    (`fr.hostclient.client_for` when None). A forge refusal raises `CiRequestError`."""
+    from fr._hosts import origin_slug
+    from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
+
+    chosen = _settings(repo_root, settings)
+    try:
+        if chosen.placement == "repo":
+            label = declared_request_label(repo_root)
+        else:
+            label = checkout_label(repo_root)
+    except CiEvidenceRefused as e:
+        raise CiRequestError(str(e)) from e
+    if label is None:
+        return RequestReport(label="manual")
+    why = _why_not(repo_root, chosen)
+    repo = origin_slug(repo_root)
+    if why is not None:
+        return _manual(label, pr, why, _runs_to_name(repo_root, client, repo, pr, sha, why))
+    if not repo:
+        raise CiRequestError("cannot tell the GitHub repo (no `origin` remote)")
+    try:
+        if client is None:
+            from fr.hostclient import client_for
+
+            client = client_for(repo_root)
+        view = client.pr_view(repo, pr)
+        have = view.get("labels")
+        if have is not None and label in {str(n) for n in have}:
+            state: Literal["added", "present"] = "present"
+        else:
+            client.ensure_labels(
+                repo, [LabelDef(label, REQUEST_LABEL_COLOR, REQUEST_LABEL_DESCRIPTION)]
+            )
+            client.edit_pr_labels(repo, pr, add=frozenset({label}), remove=frozenset())
+            state = "added"
+        head = sha or str(view.get("head_oid") or "")
+        runs: list[int] = []
+        if head:
+            gates = _gates(repo_root, client, repo, str(view.get("base_ref") or ""))
+            runs = stranded_runs(client.commit_checks(repo, head), gates)
+        for run in runs:
+            client.rerun_workflow_run(repo, run)
+    except UnsupportedForgeOperation as e:
+        return _manual(label, pr, f"the forge cannot: {e}", [])
+    except _FORGE_FAILURES as e:
+        raise CiRequestError(f"the forge refused the request: {e}") from e
+    except CiEvidenceRefused as e:
+        raise CiRequestError(str(e)) from e
+    return RequestReport(label=state, rerun=runs[0] if runs else None)
+
+
+def _runs_to_name(
+    repo_root: Path, client: Any, repo: str | None, pr: int, sha: str | None, why: str
+) -> list[int]:
+    """The run ids a manual line can name: read (never written) from a GitHub forge when
+    it answers; empty on any failure, or on another forge."""
+    from fr.run.ci_evidence import CiEvidenceRefused
+
+    if not repo or why.startswith("the forge is"):
+        return []
+    try:
+        if client is None:
+            from fr.hostclient import client_for
+
+            client = client_for(repo_root)
+        view = client.pr_view(repo, pr)
+        head = sha or str(view.get("head_oid") or "")
+        if not head:
+            return []
+        gates = _gates(repo_root, client, repo, str(view.get("base_ref") or ""))
+        return stranded_runs(client.commit_checks(repo, head), gates)
+    except _FORGE_FAILURES:
+        return []
+    except UnsupportedForgeOperation, CiEvidenceRefused:
+        return []
+
+
+def reached_deliver(repo_root: Path, state: RunState) -> bool:
+    """Whether *state*'s cursor is at `deliver` or a later step of its shape (R8). A shape
+    without a `deliver` step, or one fr cannot read, has not reached it."""
+    from fr.run.model import RunStateError
+    from fr.run.steps import resolve_manifest_for_read
+    from fr.workflow.model import WorkflowError
+
+    try:
+        manifest = resolve_manifest_for_read(repo_root, state, lambda _say: None)
+    except RunStateError, WorkflowError, OSError:
+        return False
+    ids = [s.id for s in manifest.steps]
+    cursor = next(
+        (s.id for s in manifest.steps if state.cursor in {s.id, *(m.id for m in s.steps)}),
+        None,
+    )
+    if DELIVER_STEP not in ids or cursor is None:
+        return False
+    return ids.index(cursor) >= ids.index(DELIVER_STEP)
+
+
+def wants_ci(repo_root: Path, runs: Sequence[RunState], *, no_run: bool) -> bool:
+    """Whether a command on this branch requests CI (R8): a run at `deliver` or later, or,
+    when *no_run* is True, a branch with no run at all (a PR fr opens outside a run)."""
+    if not runs:
+        return no_run
+    return any(reached_deliver(repo_root, s) for s in runs)
+
+
+def request_at_call_site(
+    repo_root: Path,
+    say: Callable[[str], None],
+    *,
+    pr: int | None = None,
+    branch: str | None = None,
+    client: Any = None,
+    request: Callable[..., RequestReport] = request_ci,
+) -> RequestReport | None:
+    """R8's call sites (`fr push`, `fr pr create`, the debt sweep's opener): request CI on
+    PR *pr*, or on *branch*'s open PR, and say what happened. A failed request is a warning
+    and never stops the command: the CI witness retries it (R9). None when nothing was
+    requested (no PR open yet, or the request failed)."""
+    from fr._hosts import origin_slug
+
+    try:
+        if pr is None:
+            repo = origin_slug(repo_root)
+            if not repo or branch is None:
+                return None
+            if client is None:
+                from fr.hostclient import client_for
+
+                client = client_for(repo_root)
+            found = client.open_pr_for_head(repo, branch)
+            if not found:
+                return None
+            pr = int(found["number"])
+        report = request(repo_root, pr, client)
+    except _FORGE_FAILURES as e:
+        say(f"warning: fr could not request CI on the PR ({e}); the CI witness asks again")
+        return None
+    except (CiRequestError, UnsupportedForgeOperation) as e:
+        say(f"warning: fr could not request CI on the PR ({e}); the CI witness asks again")
+        return None
+    if report.changed:
+        say(f"requested CI on PR #{pr}: {report.summary()}")
+    for line in report.manual_lines:
+        say(line)
+    return report

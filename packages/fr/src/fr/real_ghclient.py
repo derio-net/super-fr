@@ -444,6 +444,12 @@ class RealGhClient:
         _gh._run_gh(["pr", "ready", str(number), "--repo", repo])
 
     @_hosted
+    def rerun_workflow_run(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun` through `gh api` (spec 2026-11-29-run-state-ci-cost
+        R7), on this client's host."""
+        _gh._run_gh(["api", "-X", "POST", f"repos/{repo}/actions/runs/{int(run_id)}/rerun"])
+
+    @_hosted
     def label_exists(self, repo: str, name: str) -> bool:
         from fr.real_ghrestclient import _is_404
 

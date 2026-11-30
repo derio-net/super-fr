@@ -99,8 +99,11 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "conclusion": "success",
         "url": records["ci-ok"]["url"],
         "base_sha": BASE,
+        "run_id": 37794967352,
     }
-    assert records["ci-ok"]["url"].startswith("https://github.com/derio-net/super-fr/actions/runs/")
+    assert records["ci-ok"]["url"].startswith(
+        f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
+    )
     assert records["matrix"]["workflow"] == "acceptance-report"
     assert all(r["conclusion"] == "success" for r in records.values())
     assert all("graphql" not in " ".join(c) for c in fake.calls)
@@ -168,6 +171,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "conclusion": "success",
         "url": "https://ci.example.invalid/2",
         "base_sha": "",
+        "run_id": 0,
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -303,3 +307,15 @@ def test_glab_and_tea_refuse_the_ci_evidence_reads(client: Any, op: str, call: A
     with pytest.raises(UnsupportedForgeOperation) as exc:
         call(client)
     assert exc.value.op == op
+
+
+def test_each_check_run_names_the_actions_run_that_holds_it(client_for_moments) -> None:
+    """Run-state-ci-cost R7: `run_id` is the Actions run of the check run's suite (what a
+    re-run re-runs). In the captured green head every check run's URL names its run."""
+    client, _ = client_for_moments("green-head")
+
+    records = client.commit_checks(REPO, _sha("green-head"))
+
+    runs = [r for r in records if r["workflow"]]
+    assert runs and all(r["run_id"] > 0 for r in runs)
+    assert all(f"/actions/runs/{r['run_id']}/" in r["url"] for r in runs)

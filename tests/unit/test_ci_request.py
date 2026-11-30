@@ -1,0 +1,314 @@
+"""`fr.ci_request` — requesting CI on a PR (spec 2026-11-29-run-state-ci-cost R7, R8).
+
+Each test runs over the CI-witness fixture world (`test_run_ci_evidence._world`: a tmp repo
+whose `origin` is a bare repo at `../derio-net/super-fr.git`) and a `FakeGhClient` serving
+check records read from the CAPTURED fixtures (`tests/fixtures/github_rest/commit_checks/`)
+through the real REST client. A cancelled gate is DERIVED from the captured green head, as
+the witness tests derive it, and says so.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr import gh as _gh
+from fr.ci_request import (
+    CiRequestError,
+    RequestReport,
+    request_at_call_site,
+    request_ci,
+    stranded_runs,
+)
+from fr.ghclient import GhClient, UnsupportedBatchOps, UnsupportedForgeOperation
+from fr.real_ghclient import RealGhClient
+from fr.real_ghrestclient import RealGhRestClient
+from fr.settings.model import parse_settings
+
+from tests.unit.config_paths import profiles_file
+from tests.unit.fakes import FakeGhClient
+from tests.unit.github_rest_support import FixtureGh, R, parse_api
+from tests.unit.test_run_ci_evidence import BRANCH, REPO, _captured, _commit, _git, _with, _world
+
+pytestmark = pytest.mark.own_artifacts
+
+DECLARED = 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n'
+CI_RUN = 37794967352
+"""The captured green head's `CI` Actions run, the one holding `ci-ok`."""
+
+
+def _pr_world(
+    tmp_path: Path, *, ci_yaml: str | None = DECLARED, labels: tuple[str, ...] = ()
+) -> tuple[Path, FakeGhClient, str]:
+    repo, client, head = _world(tmp_path, ci_yaml=ci_yaml)
+    with_default_branch(repo)
+    client.prs[(REPO, 7)].update({"head_oid": head, "draft": True, "labels": list(labels)})
+    return repo, client, head
+
+
+def with_default_branch(repo: Path) -> None:
+    """Give the fixture's origin a `main` and `origin/HEAD`, which the settings read."""
+    _git(repo, "push", "-q", "origin", f"{BRANCH}:main")
+    _git(repo, "fetch", "-q", "origin")
+    _git(repo, "remote", "set-head", "origin", "main")
+
+
+def _cancelled(client: FakeGhClient, head: str) -> None:
+    """DERIVED: the captured green head with `ci-ok` cancelled (a deferred run)."""
+    client.commit_checks_by_sha[(REPO, head)] = _with("green-head", "ci-ok", conclusion="cancelled")
+
+
+def _writes(client: FakeGhClient) -> list[str]:
+    return [
+        n for n, _ in client.calls if n in {"ensure_labels", "edit_pr_labels", "rerun_workflow_run"}
+    ]
+
+
+# --- the forge seams --------------------------------------------------------------------
+
+
+def test_the_rest_client_posts_the_rerun_route() -> None:
+    fake = FixtureGh(writes={("POST", f"{R}/actions/runs/{CI_RUN}/rerun"): ""})
+    assert RealGhRestClient(run=fake).rerun_workflow_run(REPO, CI_RUN) is None
+    assert [parse_api(a)[:3] for a in fake.calls] == [
+        ("POST", None, f"{R}/actions/runs/{CI_RUN}/rerun")
+    ]
+
+
+def test_the_gh_client_posts_the_rerun_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_gh, "_run_gh", lambda argv: calls.append(list(argv)) or "")
+    RealGhClient().rerun_workflow_run(REPO, CI_RUN)
+    assert calls == [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{CI_RUN}/rerun"]]
+
+
+def test_the_rerun_is_on_the_protocol_and_unsupported_elsewhere() -> None:
+    assert "rerun_workflow_run" in GhClient.__dict__
+
+    class _Ops(UnsupportedBatchOps):
+        backend = "gitlab"
+
+    with pytest.raises(UnsupportedForgeOperation, match="rerun_workflow_run"):
+        _Ops().rerun_workflow_run(REPO, 1)
+
+
+# --- the label --------------------------------------------------------------------------
+
+
+def test_a_pr_without_the_label_gets_it_created_and_added(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+
+    report = request_ci(repo, 7, client)
+
+    assert report == RequestReport(label="added", rerun=None)
+    assert report.changed
+    assert "ci:run" in client.repo_labels[REPO]
+    assert client.pr_labels[(REPO, 7)] == {"ci:run"}
+    assert _writes(client) == ["ensure_labels", "edit_pr_labels"]
+
+
+def test_a_labelled_pr_with_a_green_gate_is_left_alone(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path, labels=("ci:run", "gate:tester"))
+
+    report = request_ci(repo, 7, client)
+
+    assert report == RequestReport(label="present", rerun=None)
+    assert not report.changed
+    assert _writes(client) == []
+
+
+def test_the_label_is_never_removed(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    _cancelled(client, head)
+
+    request_ci(repo, 7, client)
+
+    edits = [c for n, c in client.calls if n == "edit_pr_labels"]
+    assert all(not c["remove"] for c in edits)
+
+
+# --- the re-run -------------------------------------------------------------------------
+
+
+def test_an_unreplaced_cancelled_gate_is_re_run(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    _cancelled(client, head)
+
+    report = request_ci(repo, 7, client)
+
+    assert report == RequestReport(label="present", rerun=CI_RUN)
+    assert report.changed
+    assert ("rerun_workflow_run", {"repo": REPO, "run_id": CI_RUN}) in client.calls
+
+
+def test_the_label_goes_on_before_the_re_run(tmp_path: Path) -> None:
+    """R7's order: a re-run on an unlabelled draft would defer again."""
+    repo, client, head = _pr_world(tmp_path)
+    _cancelled(client, head)
+
+    assert request_ci(repo, 7, client) == RequestReport(label="added", rerun=CI_RUN)
+    assert _writes(client) == ["ensure_labels", "edit_pr_labels", "rerun_workflow_run"]
+
+
+def test_a_cancelled_gate_a_green_one_replaces_is_not_re_run(tmp_path: Path) -> None:
+    """DERIVED: the captured green head plus a cancelled copy of `ci-ok`."""
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    records = _captured("green-head")
+    gate = next(r for r in records if r["name"] == "ci-ok")
+    client.commit_checks_by_sha[(REPO, head)] = [{**gate, "conclusion": "cancelled"}, *records]
+
+    assert request_ci(repo, 7, client).rerun is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"status": "in_progress", "conclusion": ""}, {"conclusion": "success"}],
+    ids=["running", "green"],
+)
+def test_a_running_or_green_gate_is_not_re_run(tmp_path: Path, fields: dict[str, Any]) -> None:
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    client.commit_checks_by_sha[(REPO, head)] = _with("green-head", "ci-ok", **fields)
+
+    assert request_ci(repo, 7, client).rerun is None
+    assert "rerun_workflow_run" not in _writes(client)
+
+
+def test_a_cancelled_gate_whose_run_still_runs_is_not_re_run() -> None:
+    """DERIVED: the captured green head, `ci-ok` cancelled and another job of its run going."""
+    records = _with("green-head", "ci-ok", conclusion="cancelled")
+    lint = next(r for r in records if r["name"] == "lint")
+    lint.update(status="in_progress", conclusion="")
+    assert stranded_runs(records, ["ci-ok"]) == []
+
+
+def test_the_witness_sha_overrides_the_head(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    client.commit_checks_by_sha[(REPO, "f" * 40)] = _with(
+        "green-head", "ci-ok", conclusion="cancelled"
+    )
+
+    assert request_ci(repo, 7, client, sha="f" * 40).rerun == CI_RUN
+
+
+# --- manual: fr writes nothing ------------------------------------------------------------
+
+
+def _assert_manual(report: RequestReport, client: FakeGhClient) -> None:
+    assert report.label == "manual" and report.rerun is None and not report.changed
+    assert len(report.manual_lines) == 2
+    assert "ci:run" in report.manual_lines[0] and "#7" in report.manual_lines[0]
+    assert "gh run rerun" in report.manual_lines[1]
+    assert _writes(client) == []
+
+
+def test_labels_off_writes_nothing_and_names_the_run(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path)
+    _cancelled(client, head)
+    settings = parse_settings({"forge": {"labels": "off"}}, source="test")
+
+    report = request_ci(repo, 7, client, settings=settings)
+
+    _assert_manual(report, client)
+    assert "forge.labels: off" in report.manual_lines[0]
+    assert f"gh run rerun {CI_RUN}" in report.manual_lines[1]
+
+
+@pytest.mark.parametrize("placement", ["quiet", "stealth"])
+def test_quiet_and_stealth_write_nothing(tmp_path: Path, placement: str) -> None:
+    """The checkout's own `.fr/ci.yaml` names the label shown (what `ci.yml` reads)."""
+    repo, client, _ = _pr_world(tmp_path)
+    settings = parse_settings({"placement": placement}, source="test")
+
+    report = request_ci(repo, 7, client, settings=settings)
+
+    _assert_manual(report, client)
+    assert f"placement {placement}" in report.manual_lines[0]
+
+
+def test_a_real_quiet_checkout_writes_nothing(tmp_path: Path) -> None:
+    from tests.unit.test_config_protection_executors import _quiet_with_config
+
+    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": DECLARED})
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "ci.yaml").write_text(DECLARED)
+    client = FakeGhClient()
+
+    report = request_ci(root, 7, client)
+
+    assert report.label == "manual" and len(report.manual_lines) == 2
+    assert "placement quiet" in report.manual_lines[0]
+    assert _writes(client) == []
+
+
+def test_a_gitlab_remote_writes_nothing_and_reads_nothing(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+    (repo / ".devcontainer").mkdir()
+    profiles_file(repo).write_text(
+        "schema_version: 2\nforge: {type: gitlab, host: gitlab.example.com}\n"
+    )
+    _commit(repo, "gitlab")
+    client.calls.clear()
+
+    report = request_ci(repo, 7, client)
+
+    _assert_manual(report, client)
+    assert "the forge is gitlab" in report.manual_lines[0]
+    assert "<the cancelled run's id>" in report.manual_lines[1]
+    assert client.calls == []
+
+
+def test_no_declared_label_requests_nothing(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path, ci_yaml="gate_checks: [ci-ok]\n")
+    client.calls.clear()
+
+    report = request_ci(repo, 7, client)
+
+    assert report == RequestReport(label="manual")
+    assert report.manual_lines == () and not report.changed
+    assert client.calls == []
+
+
+def test_a_forge_refusal_is_a_request_error(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+    client.fail_on_mutation = 0
+
+    with pytest.raises(CiRequestError, match="configured failure"):
+        request_ci(repo, 7, client)
+
+
+def test_the_report_prints_label_rerun_and_manual_lines() -> None:
+    assert RequestReport(label="added", rerun=5).lines() == ["label: added", "rerun: 5"]
+    manual = RequestReport(label="manual", manual_lines=("a", "b"))
+    assert manual.lines() == ["label: manual", "rerun: none", "a", "b"]
+
+
+# --- the call sites' wrapper (R8) ---------------------------------------------------------
+
+
+def test_the_call_site_finds_the_branchs_pr_and_says_what_changed(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+    said: list[str] = []
+
+    report = request_at_call_site(repo, said.append, branch=BRANCH, client=client)
+
+    assert report is not None and report.label == "added"
+    assert said == ["requested CI on PR #7: label added"]
+
+
+def test_the_call_site_warns_on_a_failed_request_and_returns_none(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+    client.fail_on_mutation = 0
+    said: list[str] = []
+
+    assert request_at_call_site(repo, said.append, pr=7, client=client) is None
+    assert len(said) == 1 and said[0].startswith("warning: fr could not request CI")
+
+
+def test_the_call_site_does_nothing_without_an_open_pr(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "other")
+    said: list[str] = []
+
+    assert request_at_call_site(repo, said.append, branch="other", client=client) is None
+    assert said == [] and _writes(client) == []
