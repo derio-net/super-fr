@@ -554,3 +554,63 @@ each case has a test, including test_the_archive_runs_once_across_both_walkers a
 ### p4-evidence-workspace-not-refreshed-resolved · finding [fixed] · resolves p4-evidence-workspace-not-refreshed: The walker does not bring the evidence workspace up to the default branch before recording (phase 4) (phase 4)
 
 a reused non-devops evidence workspace fetches the default branch and merges its tip unless already an ancestor, refusing exit 2 naming the paths on a conflict (the devops case requires stage 3, p4-r2); three tests in test_tester_gate.py (a7915f6df).
+
+<!-- fr:journal kind=decision scope=plan id=p5-grant-rechecked-before-every-probe-run created=2026-11-30T10:53:27+00:00 phase=5 -->
+### p5-grant-rechecked-before-every-probe-run · decision · The probe trust grant is re-checked against the workspace before every probe run, retries included (phase 5)
+
+A review found a time-of-check/time-of-use gap: the grant was checked once per walk,
+and snapshots, the run after `done` and each `retry` ran later with no new check, so a
+workspace that moved in between (a refresh, a merge, an edit) could run probe code
+nobody granted. `TesterGate.may_run_probes` now calls `fr.tester.trust.still_granted`
+before every take_snapshots/run_probes call: no uncommitted path, and the same
+fingerprint (probe texts, named files, committed code-tree digest) as the stored grant.
+On a mismatch the grant is dropped for the rest of the walk, nothing runs, and the
+operator is told to re-run to be asked again; it never prompts mid-step and never runs.
+Pinned by `test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry`.
+
+<!-- fr:journal kind=decision scope=plan id=p5-probe-grant-store-is-its-own created=2026-11-30T10:53:27+00:00 phase=5 -->
+### p5-probe-grant-store-is-its-own · decision · The probe grant has its own store root and fingerprint keys, never fr.ops.trust's store (phase 5)
+
+`fr/tester/trust.py` stores `{sha256, ops, granted, tree}` as fr.ops.trust does but under
+`FR_TESTER_TRUST_DIR` (default `~/.local/state/fr/tester-trust`), keyed by repo and plan
+slug, with keys `probe:<id>`, `file:<path>` and `code:tree`. An ops grant therefore
+never loads as a probe grant and the reverse. No journal audit entry is written, since
+the walker's workspace is the evidence branch.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-scenario-answers-and-order-refusal created=2026-11-30T10:53:27+00:00 phase=5 -->
+### p5-scenario-answers-and-order-refusal · discovery · The tester-gate-walk scenario shows the order refusal only once the earlier evidence is closed (phase 5)
+
+`fr gate pass` checks a run's recorded evidence before the gate order, so a pass of
+tester@prod with step 4 unrecorded is refused for the evidence, not the order. The
+scenario records step 4 by hand on the feature branch first, after tester@staging
+passed, so the refusal that remains names devops@prod. Acceptance levels accept only
+unit/api/int/ui, so the scenario sits under `int`.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-acceptance-check-stale-base created=2026-11-30T10:53:27+00:00 phase=5 -->
+### p5-acceptance-check-stale-base · discovery · fr acceptance check fails on other features' rows because the branch base is behind origin/main (phase 5)
+
+The check folds fragments over the fetched default ref. Rows of other features (the
+epics-architect, queue-overlap-authority, release-app-hardening-2 and retire-plan-ops-tick
+rows, and tests their refs name) landed on main after this branch's base, so their specs
+and tests do not resolve in this tree. No tgw row is among the errors (only the
+expected tgw-live-walk walk-owed warning). It clears once the branch merges main.
+
+<!-- fr:journal kind=finding scope=plan id=p5-docs-pages-stale-resolved created=2026-11-30T10:53:27+00:00 phase=5 state=fixed resolves=p5-docs-pages-stale -->
+### p5-docs-pages-stale-resolved · finding [fixed] · resolves p5-docs-pages-stale: the gate-ledger pages are stale for this branch (carried from p2-docs-pages-stale) (phase 5)
+
+Edited to describe the change (gate instances, environments, tags, order refusal, per-instance DevOps stage and hand-off, fr tester gate): docs/tester-gate.md (new), docs/explainers/fr-devops-gate.md, fr-exit-gates.md, fr-triage.md, fr-wave-driver.md, fr-brainstorming-and-plan.md (spec fr_schema 3), docs/verification-strategies.md, docs/gate-backfill.md, docs/reference/workflow-shapes.md and docs/ops.md (sentence lengths only). Stamped still true with a note after reading the page against the code: docs/explainers/index.md, docs/reference/dispatch-lifecycle.md, docs/herdr-control-sessions.md. `fr docs check` is clean; the writing-standard check passes against the pinned blog-craft checkout.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-11-30T10:53:27+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+fr/tester/probes.py is a new module over fr.ops.probe and fr.ops.mask; nothing was left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-11-30T10:53:27+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+fr/tester/trust.py reuses fr.ops.trust's fingerprint helpers and store writer; only the store root and the probe fingerprint are new
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t3 created=2026-11-30T10:53:27+00:00 phase=5 -->
+### no-refactor-p5-t3 · discovery · no-refactor-because P5.T3 (phase 5)
+
+the scenario is a new file that reuses _common.sh and fr-ops-gate-stage.sh's driver shape; nothing to clean

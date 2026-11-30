@@ -175,15 +175,20 @@ steps:
           visual: none
           findings: p4-evidence-workspace-not-refreshed,p4-r1,p4-r2,p4-r3,p4-r4,p4-r5,p4-r6,p4-r7,p4-r8,p4-r9,p4-r10
       phase/5/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T10:22:07+00:00'
           agent: acdeccea47a82fa0f
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
+          model: claude-sonnet-5-5
           tier: standard
           bound: claude-sonnet-5
           session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
+          returned: '2026-11-30T10:53:29+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
