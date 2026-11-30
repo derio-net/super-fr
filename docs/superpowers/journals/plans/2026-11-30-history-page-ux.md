@@ -101,3 +101,38 @@ _timeline was deleted outright and renamed handling is one branch of resolve_man
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 docs, row amendments and a scenario script: no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-30T12:03:55+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Replay snapshot panel showed only at the exact snapshot second, so drag, steps and play practically never revealed it (R8) (phase 2)
+
+history.py REPLAY_SCRIPT show() matched ms(s.at) === at.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-30T12:03:55+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · batch_wall was unused: _wave_row re-derived wall time and the history_waves docstring claimed the replay read it (phase 2)
+
+history_waves.py:78; a second definition of wall time.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-30T12:03:55+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · An archived close-out mark had no pill, so a cancelled batch lost its cancelled pill once its close-out was archived (phase 2)
+
+replay.py _marks loop; untested.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-11-30T12:03:55+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 3 findings (p2-r1..r3), all in scope, all fixed; no correctness or security defect (phase 2)
+
+Dispatched reviewer ran the unit files (115 passed), the candidate scenario (passed), node --check and the script under a DOM stub; verified escaping, the single innerHTML, determinism, rename map, archive listing, rows and explainer. Fixes in cd0a5a289 plus the explainer line.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-30T12:03:55+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Replay snapshot panel showed only at the exact snapshot second, so drag, steps and play practically never revealed it (R8) (phase 2)
+
+latestSnapshot(snapshots, at) shows the latest snapshot at or before the slider, headed with its moment (as text); spec R8 and the explainer say so; node-run test test_the_panel_shows_the_latest_snapshot_at_or_before_the_slider.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-30T12:03:55+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: batch_wall was unused: _wave_row re-derived wall time and the history_waves docstring claimed the replay read it (phase 2)
+
+_wave_row computes each wall with batch_wall(b, facts, end); docstring corrected; test_wave_rows_longest_is_batch_wall_at_the_batch_end.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-30T12:03:55+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: An archived close-out mark had no pill, so a cancelled batch lost its cancelled pill once its close-out was archived (phase 2)
+
+The archived close-out mark carries the stage's pill for cancelled and partial; test_a_cancelled_batch_keeps_its_pill_after_its_closeout_is_archived (fails without the fix).
