@@ -247,6 +247,11 @@ one artifact kind.
   - `fr lenses show`: Print one lens's instruction text.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
+- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, close).
+  - `fr epic create`: Write an empty epic file and its journal.
+  - `fr epic check`: Fail (exit 1) when an epic has a problem.
+  - `fr epic status`: Print each sub-feature's issue, spec, plan and run.
+  - `fr epic close`: Move a delivered epic and its journal to the archive.
 - `fr gate`: Post-merge gates: record that a gate passed on its PR (the gate ledger).
   - `fr gate pass`: Comment why PR <n>'s gate <g> passed, then swap gate:<g> for gate:<g>-passed.
   - `fr gate backfill`: Bring pre-v6 owed work into the gate lanes.
