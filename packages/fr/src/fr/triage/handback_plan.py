@@ -3,18 +3,21 @@
 A red hand-back goes out only once the PR's run has delivered at its live head (or has no
 run cursor at all, which today's driver already treats as the driver's to act on). While the
 run's own loop is still at a step, or the cursor cannot be read, the hand-back waits and the
-reason is said once per head and state.
+reason is said once per head and state. A run at a step whose session is gone (`absent`) has
+no loop left to own it: that red PR is handed back as before (lens review l-errors-r1), which
+records `red_handback delivered: none` and shows a `red-pr` Need.
 
 Pure: no git, no forge, no clock.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING
 
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.handback_rules import owed_handback
+from fr.triage.model import Batch, RedHandbackEvent
 
 if TYPE_CHECKING:
     from fr.triage.batch_drive import Snapshot
@@ -40,12 +43,34 @@ def red_action(bid: str, pr: LivePr) -> Action:
                   checks=pr.failing)  # fmt: skip
 
 
+def red_session(batch: Batch, pr: LivePr, sessions: Mapping[str, str]) -> str | None:
+    """The status of *batch*'s session as the pass knows it (*sessions*, the snapshot's,
+    by batch id). Where the pass read none (the board's facts-only snapshot), a red
+    hand-back recorded at this PR and head with no session to take it says `absent`: the
+    driver found the session gone there. None: not known."""
+    if (status := sessions.get(batch.id)) is not None:
+        return status
+    gone = any(
+        isinstance(e, RedHandbackEvent) and (e.pr, e.head) == (pr.number, pr.head)
+        and e.delivered == "none"
+        for e in batch.events
+    )  # fmt: skip
+    return "absent" if gone else None
+
+
 def red_actions(
-    bid: str, pr: LivePr, delivered: Delivered, warned: Collection[str]
+    bid: str,
+    pr: LivePr,
+    delivered: Delivered,
+    warned: Collection[str],
+    session: str | None = None,
 ) -> list[Action]:
     """The actions for batch *bid*'s failing PR: the red hand-back when its run delivered
-    (or names no cursor), else one non-red warn per head and state, said once (*warned*)."""
-    if delivered.state in ("delivered", "no-cursor"):
+    (or names no cursor), or is at a step with its *session* `absent` (l-errors-r1: no loop
+    is left to own it), else one non-red warn per head and state, said once (*warned*)."""
+    if delivered.state in ("delivered", "no-cursor") or (
+        delivered.state == "at-step" and session == "absent"
+    ):
         return [red_action(bid, pr)]
     key = f"{RED_WAIT}{bid}\0{pr.head}\0{delivered.state}"
     if key in warned:

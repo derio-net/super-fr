@@ -156,12 +156,14 @@ def drive_snapshot(
     max_inflight: int = DEFAULT_MAX_INFLIGHT,
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
+    sessions: Mapping[str, str] | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts alone: each
     open batch PR as the facts show it (no forge read), every stage derived, the
     release commit unknown (so a close-out falls back to the ten-minute rule). A PR of
     a repo in *ci_none* (its default branch declares `ci none`, known only from a
-    clone) is green on its checks as the driver judges it (R4, p1-r2)."""
+    clone) is green on its checks as the driver judges it (R4, p1-r2). *sessions* are the
+    batch sessions' statuses by batch id where the caller read them (none by default)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -227,6 +229,7 @@ def drive_snapshot(
             r for r in set(repos.values()) if facts.config_for(r).post_merge
         ),
         closeouts=tuple(judgements.closeouts),  # the driver's and the board's one source
+        session_status=dict(sessions or {}),
     )
 
 
@@ -342,6 +345,7 @@ def needs_you(
     stops: Mapping[str, MergeStop] | None = None,
     driver: DriverRecord | None = None,
     last_pass: datetime | None = None,
+    sessions: Mapping[str, str] | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -349,8 +353,10 @@ def needs_you(
     *stops* are the driver's recorded merge stops (`merge_stops.load_stops`): a
     conflicting export PR's, keyed `export:<repo>`, is a row (merge-truth R12). *driver*
     is the scope's `driver.yaml` and *last_pass* the lease's: a refusal newer than the last
-    pass is a stopped driver, the first row (batch-train-truth R8)."""
-    snap = drive_snapshot(facts, judgements, ci_none=ci_none)
+    pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
+    sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
+    its session's (l-errors-r2)."""
+    snap = drive_snapshot(facts, judgements, ci_none=ci_none, sessions=sessions)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     foreign = {
@@ -505,10 +511,12 @@ def needs_you(
         live_pr = snap.live.get(b.id)
         owed = owed_handback(b, live_pr.head) if live_pr and live_pr.state == "OPEN" else None
         if owed is not None and snap.now - owed.at > HANDBACK_OWED_AFTER:
+            status = snap.session_status.get(b.id)  # what is in the way, when known
             out.append(
                 Need("handback-owed", b.id,
                      f"hand-back owed since {owed.at.isoformat()}: PR #{owed.pr} at "
-                     f"{owed.head[:12]} ({owed.reason})", f"#batch-{b.id}")
+                     f"{owed.head[:12]} ({owed.reason})"
+                     + (f"; its session is {status}" if status else ""), f"#batch-{b.id}")
             )  # fmt: skip
 
     out.extend(archive_conflict_needs(facts, judgements, snap.repos, stops or {}))

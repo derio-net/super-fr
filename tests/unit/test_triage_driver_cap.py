@@ -34,10 +34,6 @@ from tests.unit.test_triage_batch_drive_cmd import (
 from tests.unit.test_wave_queue_drive import MAIN, _queued, _record
 
 
-def test_cap_occupants_is_importable() -> None:
-    assert callable(cap_occupants)
-
-
 def _wave28_snapshot() -> tuple[Snapshot, list[str]]:
     batches = [
         _dispatched("d1", 1, wave=27),

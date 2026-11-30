@@ -349,3 +349,151 @@ def test_a_retry_that_sends_nothing_is_no_action(
     assert line.count("combination red") == 1 and "its session is working" in line, out
     assert "handed" not in line and messenger.messages == [], out
     assert not [e for e in _b1_events(tmp_path) if e.kind == "red_handback"]
+
+
+class _StopDriveError(Exception):
+    """Ends a loop-mode drive from its sleep: the output so far is the evidence."""
+
+
+def _owing_b1(tmp_path: Path, world: World, reason: str = "red", extra: str = "") -> None:
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    owed = (
+        "      - {kind: handback_owed, at: '2026-10-01T10:30:00Z', pr: 101, head: sha-101, "
+        f"reason: {reason}, detail: 'eject b1: combination {reason}', checks: [ci-ok], "
+        f"decision: handback{extra}}}\n"
+    )
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + owed))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text("utf-8").replace("schema: 3\n", "schema: 15\n"), "utf-8")
+
+
+def test_a_retry_says_one_cause_once_and_a_new_cause_again(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Lens review l-errors-r2: one driver, four passes. The owed hand-back's line while the
+    session works is said once, however many passes repeat it; when the cause changes (the
+    session is now blocked) the new line is said too."""
+    from fr.triage.model import QueueBlock
+    from fr.triage.wave_driver import WaveDriver
+
+    _owing_b1(tmp_path, world)
+    monkeypatch.setattr(WaveDriver, "_queue_block", staticmethod(lambda facts, repo: QueueBlock()))
+    messenger.status[BATCH_ITEM_B1] = "working"
+    sleeps: list[float] = []
+
+    def _sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 3:
+            messenger.status[BATCH_ITEM_B1] = "blocked"
+        if len(sleeps) == 4:
+            raise _StopDriveError
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", _sleep)
+    _, out = _drive(tmp_path, "--yes", "--interval", "5")
+    assert len(sleeps) == 4, out
+    said = [x for x in _lines(out, "eject-handback") if "its session is" in x]
+    assert [("working" in x, "blocked" in x) for x in said] == [(True, False), (False, True)], out
+    assert messenger.messages == []
+
+
+def test_the_handback_owed_need_names_the_sessions_status_when_known() -> None:
+    """l-errors-r2: the Need says what is in the way when the pass read the session."""
+    facts, jd = _busy_owing(31)
+    (need,) = [
+        n for n in needs_you(facts, jd, sessions={"c-red": "working"}) if n.kind == "handback-owed"
+    ]
+    assert need.text.endswith("(red); its session is working")
+    (bare,) = [n for n in needs_you(facts, jd) if n.kind == "handback-owed"]
+    assert bare.text.endswith("(red)")
+
+
+# ------------------------------------------------- a real eject, owe to hand-back (R8, R9)
+
+
+def test_a_real_red_eject_owes_then_ejects_then_hands_back_and_the_next_pass_owes_nothing(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """Lens review l-tests-r1: the driver's own `QueuePorts` (the writer, `owe` and the
+    hand-back, all real) under the real `QueueExecutor._eject`, for a red eject whose
+    session is idle. The calls run owe, eject, hand-back, each one's write lands in the
+    state file, and the next pass has no owed hand-back to retry."""
+    from dataclasses import replace
+
+    from fr.triage.model import QueueOpenEvent
+    from fr.triage.queue_exec import QueueExecutor
+
+    ports = _pass_then_ports(tmp_path, world)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), wave=1, base="m0" * 20)
+    order: list[str] = []
+
+    def spy(name: str, real: Any) -> Any:
+        def call(arg: Any, *args: Any, **kw: Any) -> Any:
+            order.append(name if name != "record" else f"record:{arg.kind}")
+            return real(arg, *args, **kw)
+
+        return call
+
+    spied = replace(
+        ports, owe=spy("owe", ports.owe), record=spy("record", ports.record),
+        hand_back=spy("hand_back", ports.hand_back),
+    )  # fmt: skip
+    (record,) = load_judgements(tmp_path / "judgements.yaml").queues
+    line = QueueExecutor(spied)._eject(_eject("b1"), record)
+
+    assert order == ["owe", "record:queue_eject", "hand_back"], line
+    assert "handed back" in line or "handed-back" in line, line
+    kinds = [e.kind for e in _b1_events(tmp_path)]
+    assert kinds[kinds.index("handback_owed") :] == ["handback_owed", "red_handback"]
+    (red,) = [e for e in _b1_events(tmp_path) if e.kind == "red_handback"]
+    assert (red.pr, red.head, red.delivered) == (101, "sha-101", "session")
+    (queued,) = load_judgements(tmp_path / "judgements.yaml").queues
+    assert [e.kind for e in queued.events] == ["queue_open", "queue_eject"]
+    ((target, text),) = messenger.messages
+    assert target == BATCH_ITEM_B1 and "ci-ok" in text
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert _lines(out, "eject-handback") == [], out
+    batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
+    assert owed_handback(batch, "sha-101") is None
+    assert len(messenger.messages) == 1
+
+
+def test_an_owed_conflict_handback_is_retried_with_the_conflict_brief_onto_its_slot(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """Lens review l-tests-r2: an owed hand-back whose reason is `conflict` (its base, slot
+    and paths recorded) is retried to the idle session as the conflict brief, naming the
+    commit to merge and the slot ref to fetch it from; its `conflict` event at the owed head
+    discharges it, so the next pass plans nothing."""
+    from fr.triage.model import load_facts
+    from fr.triage.queue_handback import slot_name
+    from fr.triage.scope_config import scope_id
+
+    base = "c0" * 20
+    _owing_b1(tmp_path, world, "conflict", f", base: '{base}', slots: [2], paths: [src/a.py]")
+    messenger.status[BATCH_ITEM_B1] = "idle"
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    ((target, text),) = messenger.messages
+    assert target == BATCH_ITEM_B1, out
+    scope = scope_id(load_facts(tmp_path / "facts.json").scope)
+    assert base in text and slot_name(scope, 2) in text and "src/a.py" in text, text
+    (event,) = [e for e in _b1_events(tmp_path) if e.kind == "conflict"]
+    assert (event.head, event.paths, event.delivered) == ("sha-101", ["src/a.py"], "session")
+    assert event.onto == base
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert _lines(out, "eject-handback") == [], out
+    assert len(messenger.messages) == 1
+
+
+def test_the_backlog_page_carries_the_session_status_into_the_need() -> None:
+    from fr.triage.render import render_backlog
+
+    facts, jd = _busy_owing(31)
+    assert "its session is working" in render_backlog(facts, jd, sessions={"c-red": "working"})
+    assert "its session is" not in render_backlog(facts, jd)

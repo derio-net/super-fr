@@ -587,8 +587,9 @@ class ExecuteMixin(DriverState):
         line, did = self._queue_hand_back_did(queued, facts, repo)
         if not line:
             return "", did  # nothing new this pass (the hand-back's line names the eject)
-        # a retry that sent nothing is said once per owed head, not on every pass
-        return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}", line)), did
+        # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
+        # line is not repeated every pass, a new one (the session now blocked) is said
+        return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}\0{line}", line)), did
 
     def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""

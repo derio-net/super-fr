@@ -75,7 +75,7 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
-from fr.triage.handback_plan import owed_actions, red_actions
+from fr.triage.handback_plan import owed_actions, red_actions, red_session
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
     CLOSEOUT_HANDBACKS,
@@ -1138,7 +1138,10 @@ def _member_reports(
         if pr is None or pr.state != "OPEN":
             continue
         if pr.checks == "failing":  # wherever it sits: reported now, not when it leads
-            actions.extend(red_actions(bid, pr, delivered(entry.batch, pr, qs), snap.warned))
+            session = red_session(entry.batch, pr, snap.session_status)
+            actions.extend(
+                red_actions(bid, pr, delivered(entry.batch, pr, qs), snap.warned, session)
+            )
             continue
         r = batch_readiness(entry.batch, qs)
         if r.admits:

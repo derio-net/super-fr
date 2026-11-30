@@ -7,6 +7,7 @@ combination's checks under the required-checks rule, and when landings pause.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -350,3 +351,20 @@ def test_an_eject_that_owes_nothing_calls_no_owe(reason: str, decision: str, owe
     _eject(_eject_ports(calls, owe=owe), _eject_action(reason, decision))
     assert not [c for c in calls if c.startswith("owe:")]
     assert "queue_eject" in calls
+
+
+def test_an_owe_that_raises_stops_the_eject_before_anything_is_recorded_or_sent() -> None:
+    """l-tests-r5: the owed event is the eject's first write. When it cannot be written the
+    error reaches the caller (the pass fails and the next one plans the eject again): no
+    `queue_eject` is recorded and no hand-back is sent, so the eject is never half-done."""
+    calls: list[str] = []
+    ports = _eject_ports(calls)
+
+    def refused(action: QueueAction) -> None:
+        calls.append("owe")
+        raise OSError("judgements.yaml is read-only")
+
+    ports = replace(ports, owe=refused)
+    with pytest.raises(OSError, match="read-only"):
+        _eject(ports, _eject_action("red"))
+    assert calls == ["owe"]

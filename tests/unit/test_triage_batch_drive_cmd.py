@@ -180,7 +180,7 @@ class World(TrustAnswers):
             cursor=p.get("cursor", DELIVERED)
             if p["state"] == "OPEN" and p.get("delivered", True)
             else None,
-            cursor_read="read" if p["state"] == "OPEN" else None,
+            cursor_read=p.get("cursor_read", "read") if p["state"] == "OPEN" else None,
         )
 
     # -- the GhClient adapter
@@ -5362,6 +5362,52 @@ def test_a_red_pr_mid_run_is_no_need_and_no_hand_back(
     assert messenger.messages == [], out
     assert _red_events(tmp_path) == []
     assert "its own loop owns it" in out
+
+
+def test_a_red_pr_mid_run_whose_session_is_gone_is_handed_back_and_needs_you(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """Lens review l-errors-r1: a run at a step owns its red head only while its session is
+    there. With the session `absent` nobody will fix it: the red hand-back runs as before,
+    records `delivered: none`, and the board shows a `red-pr` Need, not silence."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    messenger.status[BATCH_ITEM_B1] = "absent"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    (event,) = _red_events(tmp_path)
+    assert (event.pr, event.head, event.delivered) == (101, "sha-101", "none"), out
+    assert "its own loop owns it" not in out
+    assert _red_needs(tmp_path) == ["red-pr"]
+
+
+@pytest.mark.parametrize(
+    ("read", "cursor"),
+    [
+        ("unread", None),
+        ("no-clone", None),
+        ("read", "at-step"),  # the run's own loop owns it: the one red the board drops
+    ],
+)
+def test_only_a_red_pr_mid_run_leaves_the_board_without_a_failing_ci_need(
+    tmp_path: Path, world: World, read: str, cursor: str | None
+) -> None:
+    """Lens review l-tests-r3: the board drops a red PR's `failing-ci` Need only while its
+    run is at a step (its own loop owns it). A cursor nobody could read (no clone, a failed
+    read) owns nothing: that red PR stays a `failing-ci` Need."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path, cursor_read=read)
+    if cursor is not None:
+        world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == ([] if cursor else ["failing-ci"])
 
 
 def test_a_red_pr_at_an_fr_made_head_with_a_moved_base_is_handed_back_never_updated(

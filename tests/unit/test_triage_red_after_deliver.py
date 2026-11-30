@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from fr.triage.batch_drive import drive_pass
-from fr.triage.handback_plan import red_actions
+from fr.triage.handback_plan import red_actions, run_owns_red
 from fr.triage.model import CursorPosition
 from fr.triage.readiness import Delivered
 
@@ -26,6 +26,16 @@ def test_at_step_waits_for_its_own_loop() -> None:
     assert a.kind == "warn" and not a.red
     assert a.detail.endswith("run R is at implement: its own loop owns it")
     assert a.head == f"red-wait\0b1\0{PR.head}\0at-step"
+
+
+def test_at_step_with_its_session_absent_is_handed_back() -> None:
+    """l-errors-r1: no session, no loop to own the red head: the old red hand-back."""
+    d = Delivered("at-step", "run R is at implement")
+    (a,) = red_actions("b1", PR, d, frozenset(), "absent")
+    assert a.red and a.head == PR.head
+    for status in ("idle", "working", "blocked", "done", "unknown", None):
+        (w,) = red_actions("b1", PR, d, frozenset(), status)
+        assert not w.red and w.detail.endswith("its own loop owns it")
 
 
 @pytest.mark.parametrize("state", ["unread", "stale-head", "no-clone"])
@@ -55,3 +65,16 @@ def test_drive_pass_plans_no_red_action_while_the_run_is_at_a_step() -> None:
     done = CursorPosition(run="r", step="deliver", kind="deliver-done")
     ready = drive_pass(_snap([b], stages, live=live, cursors={"b1": (head, done, "read")}))
     assert [a for a in ready.actions if a.red]
+
+
+def test_a_red_pr_whose_cursor_was_read_at_another_head_stays_a_need() -> None:
+    """l-tests-r3, the stale-head case: the facts' cursor is always read at the facts' head,
+    so the board meets it only through the driver's plan: its warn is no run-owned one."""
+    live = {"b1": _live(1001, "h2", checks="failing", failing=("lint",))}
+    at_step = CursorPosition(run="r", step="implement", kind="none")
+    plan = drive_pass(
+        _snap([_dispatched("b1", 1)], {"b1": "pr-open"}, live=live,
+              cursors={"b1": ("h1", at_step, "read")})
+    )  # fmt: skip
+    (warn,) = [a for a in plan.actions if a.kind == "warn" and a.batch == "b1"]
+    assert "the run cursor was read at h1" in warn.detail and not run_owns_red(warn.head)

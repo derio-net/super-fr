@@ -296,6 +296,7 @@ class SnapshotMixin(DriverState):
             existing |= stale_live
             probed = frozenset(b.id for b in stale if closeout_item_id(repos[b.id], b.id) in asked)
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
+        session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
         reads = self._collected_reads(facts, judgements, repos, due, {*unread, *carried}, now)
         live_items, asked_items = reads.pop("live"), reads.pop("asked")
@@ -319,6 +320,7 @@ class SnapshotMixin(DriverState):
             existing=existing | live_items,
             closeout_probed=probed | asked_items,
             idle=idle,
+            session_status=session_status,
             scope_args=tuple(self.scope_args),
             warned=frozenset(self.warned),
             close_sessions=closing_sessions,
