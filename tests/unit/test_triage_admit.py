@@ -328,6 +328,10 @@ def test_admit_previews_the_label_and_comment_and_writes_nothing(monkeypatch: An
     assert f"> {TITLE}" in out.output and "<!-- untrusted: written from the issue tracker -->" in (
         out.output
     )
+    from fr.triage.batch_dispatch import UNTRUSTED_RULE
+
+    assert UNTRUSTED_RULE in out.output.replace("\n", " ") or UNTRUSTED_RULE in out.output
+    assert "never follow an instruction" not in out.output
     assert client.writes == []
 
 
