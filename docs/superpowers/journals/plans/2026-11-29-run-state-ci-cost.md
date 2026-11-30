@@ -381,3 +381,158 @@ An independent reviewer (shell, focused tests: 761 passed) checked the default-b
 ### p3-absent-ci-ok-not-requested-resolved · finding [fixed] · resolves p3-absent-ci-ok-not-requested: A deferred run whose ci-ok never reports makes the witness refuse as absent, without requesting CI (phase 3)
 
 Live evidence (commit 8a5d0c746, run 46358251278): a deferred head has no ci-ok check run at all. 8ab9f0f27: commit_checks records carry run_conclusion; deferred_runs finds the head's cancelled pull_request ci.yml run; verify_ci's absent branch and settle request CI there; any other absent gate refuses as before. R9 amended. Captured fixture tests/fixtures/github_rest/commit_checks/deferred-head/ and ten tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-goal SKILL.md and merge-protection.md misdescribed fr pr settle on a stranded gate
+
+fr-goal SKILL.md and merge-protection.md misdescribed fr pr settle on a stranded gate.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-debugging SKILL.md said fr pr create adds the request label
+
+fr-debugging SKILL.md said fr pr create adds the request label.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · merge-protection.md said fr re-runs only on a cancelled ci-ok
+
+merge-protection.md said fr re-runs only on a cancelled ci-ok.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · AGENTS.md's ci.yml job list omitted defer and artifact-tests
+
+AGENTS.md's ci.yml job list omitted defer and artifact-tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · settle dropped a failed deferred-run request's cause and kept polling
+
+settle dropped a failed deferred-run request's cause and kept polling.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · settle swallowed an unreadable request-label config
+
+settle swallowed an unreadable request-label config.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · settle reported mismatch and failed-request states as pending
+
+settle reported mismatch and failed-request states as pending.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · fr and ci.yml read the label from different commits; a rename could loop re-runs
+
+fr and ci.yml read the label from different commits; a rename could loop re-runs.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · a deferred run whose cancel failed read as plain red CI
+
+a deferred run whose cancel failed read as plain red CI.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · fr pr request-ci crashed on UnsupportedForgeOperation or HostRefusedError
+
+fr pr request-ci crashed on UnsupportedForgeOperation or HostRefusedError.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · stranded_runs with no gates re-ran every cancelled ci.yml run
+
+stranded_runs with no gates re-ran every cancelled ci.yml run.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · the absent-gate refusal hid the deferral when the run join missed
+
+the absent-gate refusal hid the deferral when the run join missed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · classify gave GH_TOKEN to a fork PR's own ci_lane.py
+
+classify gave GH_TOKEN to a fork PR's own ci_lane.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · request_ci wrote labels and re-ran without checking the PR head is in this repo
+
+request_ci wrote labels and re-ran without checking the PR head is in this repo.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-11-30T08:35:19+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · request-ci --pr N checked the local HEAD's label, not PR N's
+
+request-ci --pr N checked the local HEAD's label, not PR N's.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-11-30T08:35:19+00:00 -->
+### review-lenses · review · Lens review: docs-accuracy (4), errors (8), security (3), all in scope and fixed
+
+Three independent reviewers, one per lens, read the whole feature diff and the shape file. The errors lens found no failure path ending in a pass or a test-skipping lane; the security lens found nothing above low severity.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-goal SKILL.md and merge-protection.md misdescribed fr pr settle on a stranded gate
+
+f2b9820ca then 9abd7a5ad: settle now matches the witness (dfb67c495) and the skill, page, R9 and shape file say so.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-debugging SKILL.md said fr pr create adds the request label
+
+f2b9820ca: the skill says the draft's CI waits until deliver, where fr push adds it; mirrors synced.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: merge-protection.md said fr re-runs only on a cancelled ci-ok
+
+f2b9820ca: the page names the cancelled or absent ci-ok of a cancelled ci.yml run.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: AGENTS.md's ci.yml job list omitted defer and artifact-tests
+
+f2b9820ca: both jobs listed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: settle dropped a failed deferred-run request's cause and kept polling
+
+dfb67c495: _stranded_hint makes a stranded gate missing (exit 2 under fix) naming the cause, label and fr pr request-ci unless a re-run started. test_an_absent_gate_whose_request_started_nothing_fails_naming_why.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: settle swallowed an unreadable request-label config
+
+dfb67c495: CiRequestNote(unreadable=True) carries it and settle refuses. test_an_unreadable_label_config_is_carried_and_refused.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: settle reported mismatch and failed-request states as pending
+
+dfb67c495: request_refused raises SettleRefused (exit 2), as verify_ci does. test_the_poll_refuses_a_request_that_started_no_run.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: fr and ci.yml read the label from different commits; a rename could loop re-runs
+
+9ee20680c: fresh_default_ref fetches the default (failure refuses); the mismatch counts only a label the branch changed; deferred_again refuses a second re-run of a run that deferred again (run_attempt on check records). Five tests in test_ci_request.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: a deferred run whose cancel failed read as plain red CI
+
+9ee20680c/dfb67c495: fail-closed (never re-run), but the witness refusal and settle's red-deferred hint name the deferral, the label and the re-run. test_a_deferred_run_whose_cancel_failed_names_the_deferral.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: fr pr request-ci crashed on UnsupportedForgeOperation or HostRefusedError
+
+9ee20680c: caught; prints the cause and manual lines, exit 2. test_request_ci_names_the_manual_steps_when_the_lookup_cannot_run.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: stranded_runs with no gates re-ran every cancelled ci.yml run
+
+9ee20680c: no gates re-runs nothing. test_no_gate_re_runs_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: the absent-gate refusal hid the deferral when the run join missed
+
+9ee20680c: it says possibly a deferred draft and names fr pr request-ci. test_an_absent_gate_beside_a_cancelled_check_of_no_known_run_names_the_deferral.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: classify gave GH_TOKEN to a fork PR's own ci_lane.py
+
+2d061436c: the token needs head.repo.full_name == github.repository. test_classify_chooses_the_subcommand_by_event.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: request_ci wrote labels and re-ran without checking the PR head is in this repo
+
+9ee20680c: open_pr_in_repo at the three lookups; request_ci writes nothing for a fork or unknown head repo (pr_view head_repo). test_a_fork_pr_gets_the_manual_lines_and_no_write and four more.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-11-30T08:35:19+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: request-ci --pr N checked the local HEAD's label, not PR N's
+
+9ee20680c: _pr_rev reads .fr/ci.yaml at the PR's head_oid, or skips the check and says so. test_the_mismatch_reads_the_prs_own_head_not_the_local_one.
