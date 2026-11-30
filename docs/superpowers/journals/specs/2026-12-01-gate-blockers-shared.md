@@ -258,3 +258,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p2 created=2026-11-30T23:35:48+00:00 -->
+### phase-split-2026-12-01-gate-blockers-shared-p2 · decision · ask: DevOps stage fixes at repo placement (R6, R9, R10)
