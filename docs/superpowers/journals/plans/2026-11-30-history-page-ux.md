@@ -207,3 +207,8 @@ One dispatched reviewer per lens over the diff from ad9a74540 to HEAD, each give
 ### l-tests-r4-resolved · finding [out-of-scope] · resolves l-tests-r4: The scenario never loads the replay page in a browser
 
 The spec's Out of scope names a headless-browser test of the replay; the operator chose candidate verification. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved-2 created=2026-11-30T12:27:57+00:00 state=open resolves=l-tests-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1834 -->
+### l-tests-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1834] · resolves l-tests-r4: The scenario never loads the replay page in a browser
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1834.
