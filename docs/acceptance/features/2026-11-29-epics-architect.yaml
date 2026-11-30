@@ -373,3 +373,11 @@ amendments:
     issues:
     - derio-net/super-fr#1658
     why: set-status not-implemented
+  - row: epic-triage
+    op: set-status
+    base: 1
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet
