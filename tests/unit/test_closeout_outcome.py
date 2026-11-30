@@ -876,3 +876,29 @@ def test_a_walk_line_keeps_the_status_of_a_row_still_owed_on_another_harness(
     out = " ".join(res.output.split())
     assert "(it stays walk-owed: still owed on b)" in out
     assert "fr acceptance set-status --id r2 --status walk-owed --walk E --harness a" in out
+
+
+def test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk hints run after the outcome is written: an unreadable matrix is one warning
+    line, never silence and never a refusal."""
+    from fr.acceptance.model import AcceptanceError
+
+    root = _walk_repo(tmp_path)
+    before = _commits(root)
+
+    def broken(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        raise AcceptanceError("the fold cannot be read")
+
+    monkeypatch.setattr("fr.requirements.load_spec_matrix", broken)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E")
+
+    assert res.exit_code == 0, res.output
+    assert _commits(root) == before + 1
+    out = " ".join(res.output.split())
+    assert (
+        f"warning: fr could not read the rows citing {W_SPEC} (the fold cannot be read); "
+        "check walk-owed rows with fr acceptance status"
+    ) in out

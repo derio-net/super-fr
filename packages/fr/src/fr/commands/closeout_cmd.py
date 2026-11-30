@@ -386,8 +386,9 @@ def _spec_rows(
     root: Path, run: str | None, spec_path: Path, *, strict: bool = True
 ) -> tuple[str, dict[str, Any], Any] | None:
     """`(spec path, the rows citing the spec by id, its verification)`, or `None` when
-    acceptance is off (R8). Refuses on an unreadable matrix or Verification section; with
-    `strict=False` (the walk hints, printed after the outcome is recorded) that is `None`."""
+    acceptance is off (R8). Refuses on an unreadable settings, matrix or Verification
+    section; with `strict=False` (the walk hints, printed after the outcome is recorded)
+    that is `None` after one warning line (l-errors-r3)."""
     from fr.acceptance.model import AcceptanceError
     from fr.archive import display_path
     from fr.requirements import load_spec_matrix, rows_citing
@@ -395,21 +396,29 @@ def _spec_rows(
     from fr.verification.rows import spec_verification
     from fr.verification.spec_section import SectionError
 
+    spec_rel = display_path(root, spec_path)
+
+    def unreadable(e: Exception) -> None:
+        if strict:
+            raise _refuse(str(e)) from e
+        # l-errors-r3: the outcome is recorded; say the hints could not be read
+        typer.echo(
+            f"warning: fr could not read the rows citing {spec_rel} ({e}); check walk-owed "
+            "rows with fr acceptance status"
+        )
+
     try:
         if disabled(root, "acceptance"):
             return None
     except SettingsError as e:
-        if not strict:
-            return None
-        raise _refuse(str(e)) from e
-    spec_rel = display_path(root, spec_path)
+        unreadable(e)
+        return None
     try:
         matrix, spec_ref = load_spec_matrix(root, spec_rel)
         verification = spec_verification(root, spec_rel, _shape_default(root, run))
     except (AcceptanceError, SectionError) as e:
-        if not strict:
-            return None
-        raise _refuse(str(e)) from e
+        unreadable(e)
+        return None
     return spec_rel, {r.id: r for r in rows_citing(matrix, spec_ref)}, verification
 
 
