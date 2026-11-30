@@ -57,9 +57,12 @@ rows:
       author.
     origin:
     - spec:2026-11-30-forge-text-redaction#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_origins_redaction.py#test_issue_titles_follow_intake
+      - super-fr:tests/unit/test_triage_origins_redaction.py#test_pr_titles_follow_the_claim_trust_set
+    status: ci
+    notes: CI unit tests on origins collect withholding issue and PR titles
     verify: none
   - id: state-export-guards-destination
     capability: triage-privacy
