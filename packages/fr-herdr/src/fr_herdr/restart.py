@@ -13,6 +13,15 @@ The herdr surfaces parsed here are recorded from live herdr 0.9.1 under
 first draft did not know: `← N agent` is on the status line of every idle Claude, so it
 is not evidence of background work (`N shells`, `N monitors` and the agent panel are);
 and herdr accepts the pane's own agent name again right after `/exit`.
+
+Claude Code 2.1.332 (spec 2026-11-30-herdr-restart-truth, probed live 2026-11-30) added
+three more: a running subagent shows `↓ to manage` on the status line (with or without
+`N shells`), its panel row can start with any glyph, and `/exit` with background work up
+opens a "Background work is running" dialog whose option 2 moves the session to the
+background (the pane is then a shell, and `claude attach <id>` resumes it). A restart
+therefore never reads "claude left the foreground" as "the session ended": the shell must be
+in front, the screen is read for what `/exit` really did, and a resume counts only once the
+planned session id has held with the input box showing.
 """
 
 from __future__ import annotations
@@ -42,6 +51,8 @@ EXIT_TIMEOUT = 30.0
 """Seconds `claude` gets to leave the pane's foreground after `/exit` (R3)."""
 RESUME_TIMEOUT = 90.0
 """Seconds the relaunched `claude` gets to report the same session id (R3)."""
+RESUME_HOLD = 5.0
+"""Seconds the planned session id must stay reported, with the input box up (R6)."""
 POLL_INTERVAL = 1.0
 
 _sleep = time.sleep
@@ -215,24 +226,32 @@ def _next_faint(faint: bool, params: str) -> bool:
 
 _SHELLS = re.compile(r"\b\d+ (?:shells?|monitors?)\b")
 _AGENTS = re.compile(r"← (\d+) agents?\b")
-_PANEL_ROW = re.compile(r"^\s*◯\s")
+_MANAGE = re.compile(r"↓ to manage")
+_PANEL_HEAD = "⏺ main"
 
 
 def has_background_work(screen: str) -> bool:
-    """The status line under the prompt names running shells or monitors, or the agent
-    panel lists a subagent. `← 1 agent` alone is on every idle Claude, so only a count
-    above one counts."""
+    """Something still runs under this Claude, read from the prompt line down (spec
+    2026-11-30-herdr-restart-truth R1): the status line names shells or monitors, or says
+    `↓ to manage` (a running subagent), or counts more than one agent (`← 1 agent` alone is on
+    every idle Claude), or the agent panel (`⏺ main`) has a row under it, whatever glyph the row
+    starts with. A `↓ to manage` in the conversation above the prompt is history, not evidence."""
     lines = _LINES.split(screen)
     idx = _live_prompt_index(lines)
     if idx is None:
         return False
-    below = [_ANSI.sub("", line) for line in lines[idx:]]
-    for line in below:
-        if _SHELLS.search(line) or _PANEL_ROW.match(line):
+    panel = False
+    for line in lines[idx:]:
+        text = _ANSI.sub("", line)
+        if _SHELLS.search(text) or _MANAGE.search(text):
             return True
-        found = _AGENTS.search(line)
+        found = _AGENTS.search(text)
         if found and int(found.group(1)) > 1:
             return True
+        if panel and text.strip():
+            return True
+        if text.strip() == _PANEL_HEAD:
+            panel = True
     return False
 
 
@@ -284,6 +303,8 @@ class Outcome:
     ok: bool
     reason: str
     resume: str | None = None
+    # what to do instead, when there is no command for it (a failure with its own recovery)
+    hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -352,30 +373,62 @@ def _shell_cwd(info: dict[str, Any]) -> str | None:
 
 
 _EXIT_DIALOG = re.compile(r"unsent feedback draft|Enter to review & send")
+_BACKGROUND_DIALOG = re.compile(r"Background work is running")
+_MOVED = re.compile(r"moved to the background")
+_BACKGROUNDED = re.compile(r"backgrounded · (\w+)")
+_ESC_RETURNS = re.compile(r"esc returns to it")
+
+
+def _shell_in_front(info: dict[str, Any]) -> bool:
+    """The pane's own shell is a foreground process (its pid is `shell_pid`): what a pane
+    that really left Claude shows, and what a pane that merely lost `claude` does not."""
+    pinfo = info.get("result", {}).get("process_info", {})
+    shell = pinfo.get("shell_pid")
+    return shell is not None and any(
+        p.get("pid") == shell for p in pinfo.get("foreground_processes", [])
+    )
 
 
 def _exit_state(pane: str) -> tuple[str, str | None] | None:
-    """`("gone", shell cwd)` once no claude runs in the foreground, `("dialog", None)` if
-    Claude's exit dialog is up (an unsent feedback draft), else None."""
+    """What `/exit` did (spec 2026-11-30-herdr-restart-truth R3-R5), read from the screen as
+    well as the processes: `("dialog", None)` for the unsent-feedback dialog,
+    `("background-dialog", None)` for "Background work is running", `("backgrounded", <id or
+    None>)` for a session moved to the background (wins over gone), `("gone", shell cwd)` once
+    no claude runs and the shell is in front, else None."""
     info = _run_herdr(["pane", "process-info", "--pane", pane])
-    if _claude_process(info) is None:
+    text = _ANSI.sub(
+        "", str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
+    )
+    if _EXIT_DIALOG.search(text):
+        return "dialog", None
+    if _BACKGROUND_DIALOG.search(text):
+        return "background-dialog", None
+    if _MOVED.search(text) or _BACKGROUNDED.search(text):
+        found = _BACKGROUNDED.search(text)
+        return "backgrounded", found.group(1) if found else None
+    if _claude_process(info) is None and _shell_in_front(info):
         return "gone", _shell_cwd(info)
-    text = str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
-    return ("dialog", None) if _EXIT_DIALOG.search(text) else None
+    return None
 
 
-def _same_session(pane: str, session_id: str) -> bool | None:
-    """True once the pane runs a claude in the foreground AND `agent list` reports it on
-    *session_id*. The process check matters: `agent list` can still show the pre-exit
-    registration for a moment, which says nothing about the relaunch."""
+def _resume_state(pane: str, planned: str) -> tuple[str, str | None] | None:
+    """R6: `("match", None)` when claude is in front, shows its input box and `agent list`
+    reports *planned* for the pane; `("mismatch", <id>)` when claude is in front and the pane
+    reports another session; else None. Nothing before claude is in front counts: `agent list`
+    can still show the pre-exit registration, or none yet."""
     if _claude_process(_run_herdr(["pane", "process-info", "--pane", pane])) is None:
         return None
     agents = _run_herdr(["agent", "list"]).get("result", {}).get("agents", [])
-    for agent in agents:
-        if agent.get("pane_id") == pane and agent.get("agent") == "claude":
-            if (agent.get("agent_session") or {}).get("value") == session_id:
-                return True
-    return None
+    entry = next(
+        (a for a in agents if a.get("pane_id") == pane and a.get("agent") == "claude"), None
+    )
+    reported = (entry.get("agent_session") or {}).get("value") if entry else None
+    if not reported:
+        return None
+    if reported != planned:
+        return "mismatch", str(reported)
+    screen = str(_run_herdr(["pane", "read", pane, "--source", "visible", "--ansi"]).get("raw", ""))
+    return ("match", None) if has_prompt(screen) else None
 
 
 def _start_named(plan: Plan) -> bool:
@@ -420,8 +473,10 @@ def _restore_name(plan: Plan) -> str | None:
 
 
 def restart(plan: Plan) -> Outcome:
-    """Restart one pane in place (R3): `/exit`, wait for claude to leave, relaunch on
-    `--resume` from the cwd claude had, wait for the same session id. Never raises: any
+    """Restart one pane in place (R3): `/exit`, read what it did, relaunch on `--resume` from
+    the cwd claude had, and count it ok only once the planned session id has held (spec
+    2026-11-30-herdr-restart-truth). Background work is never touched: the dialog gets one Esc
+    and a failure, a session moved to the background is never relaunched. Never raises: any
     failure is an Outcome."""
     pane = plan.pane_id
     command = shlex.join(["claude", *plan.kept, "--resume", plan.session_id])
@@ -432,8 +487,15 @@ def restart(plan: Plan) -> Outcome:
     step = "send /exit"
     sent = False
 
-    def fail(reason: str) -> Outcome:
-        return Outcome(pane, False, reason, hand[0] if sent else None)
+    def fail(
+        reason: str, *, resume: str | None = None, bare: bool = False, hint: str = ""
+    ) -> Outcome:
+        """*bare*: the failure has no command to hand over, only the *hint*."""
+        by_hand = None if bare else resume or (hand[0] if sent else None)
+        return Outcome(pane, False, reason, by_hand, hint)
+
+    def esc() -> None:
+        _run_herdr(["pane", "send-keys", pane, "esc"])
 
     try:
         if cd:
@@ -447,6 +509,21 @@ def restart(plan: Plan) -> Outcome:
             return fail("exit-timeout")
         if state[0] == "dialog":
             return fail("exit-dialog")
+        if state[0] == "background-dialog":
+            step = "cancel the background-work dialog"
+            esc()
+            return fail(
+                "exit-background-work",
+                bare=True,
+                hint="wait for the background work to end, then rerun fr-herdr restart-idle --yes",
+            )
+        if state[0] == "backgrounded":
+            step = "cancel the move to the background"
+            screen = str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
+            if _ESC_RETURNS.search(screen):
+                esc()
+            attach = f"claude attach {state[1]}" if state[1] else "open it from claude agents"
+            return fail("moved-to-background", resume=attach)
         shell_cwd = state[1]
         if cd and shell_cwd and shell_cwd != plan.cwd:
             # claude ran in a directory the shell is no longer in (it `cd`ed, or was
@@ -462,8 +539,22 @@ def restart(plan: Plan) -> Outcome:
             _run_herdr(["pane", "send-text", pane, command])
             _run_herdr(["pane", "send-keys", pane, "enter"])
         step = "wait for resume"
-        if not _poll(lambda: _same_session(pane, plan.session_id), timeout=RESUME_TIMEOUT):
+        held: list[float] = []  # when the planned id was first seen; empty = not held
+
+        def resumed() -> tuple[str, str | None] | None:
+            seen = _resume_state(pane, plan.session_id)
+            if seen is None or seen[0] != "match":
+                held.clear()
+                return seen
+            if not held:
+                held.append(_clock())
+            return seen if _clock() - held[0] >= RESUME_HOLD else None
+
+        result = _poll(resumed, timeout=RESUME_TIMEOUT)
+        if result is None:
             return fail("resume-timeout")
+        if result[0] == "mismatch":
+            return fail(f"resumed {result[1]}, planned {plan.session_id}")
     except Exception as exc:  # noqa: BLE001  one pane's failure never stops the run (R4)
         return fail(f"{step}: {exc}")
     lost = _restore_name(plan)
@@ -544,7 +635,8 @@ def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:
                     PaneLine(pane, tab, "ok", "", note=note if note != "restarted" else "")
                 )
             else:
-                report.lines.append(PaneLine(pane, tab, "fail", outcome.reason, outcome.resume))
+                detail = f"{outcome.reason}; {outcome.hint}" if outcome.hint else outcome.reason
+                report.lines.append(PaneLine(pane, tab, "fail", detail, outcome.resume))
     return report
 
 

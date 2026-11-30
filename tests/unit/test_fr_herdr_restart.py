@@ -150,6 +150,51 @@ def test_background_work_comes_from_shells_monitors_and_the_agent_panel() -> Non
     assert _reason(_classify(screen=_screen("screen-background.json"))) == "background-work"
 
 
+def _no_shell(raw: str) -> str:
+    return raw.replace("1 shell · ", "")
+
+
+def _status_only(raw: str) -> str:
+    """The screen cut after the status line: no agent panel under it."""
+    lines = raw.split("\n")
+    last = max(i for i, line in enumerate(lines) if "↓ to manage" in line)
+    return "\n".join(lines[: last + 1])
+
+
+def test_r1_the_manage_hint_below_the_prompt_is_background_work() -> None:
+    live = _screen("screen-manage.json")
+    assert "1 shell · ← 1 agent · ↓ to manage" in restart._ANSI.sub("", live)
+    assert restart.has_background_work(live)
+    # the derived variant: no shell segment, no panel, only the hint
+    bare = _status_only(_no_shell(restart._ANSI.sub("", live)))
+    assert "shell" not in bare.split("❯\xa0")[-1] and "◯" not in bare
+    assert restart.has_background_work(bare)
+    assert _reason(_classify(screen=bare)) == "background-work"
+
+
+@pytest.mark.parametrize("glyph", ["●", "⠋", "◐"])
+def test_r1_a_panel_row_with_any_glyph_is_background_work(glyph: str) -> None:
+    live = _screen("screen-background.json")
+    assert "◯" in live
+    assert restart.has_background_work(live.replace("◯", glyph))
+
+
+def test_r1_the_manage_hint_above_the_prompt_is_not_evidence() -> None:
+    idle = _screen("screen-idle-agent.json")
+    assert "Backgrounded agent" in idle and "↓ to manage" in idle and "← 1 agent" in idle
+    assert not restart.has_background_work(idle)
+
+
+def test_r1_one_agent_alone_and_a_finished_panel_are_not_work() -> None:
+    assert not restart.has_background_work(_screen("screen-idle-agent.json"))
+    finished = _screen("screen-finished.json")
+    assert "/tasks to see subagents · ← 1 agent" in finished
+    assert not restart.has_background_work(finished)
+    assert restart.has_background_work(
+        _boxed("❯\xa0").replace("  status", "  ⏵⏵ auto mode on · ← 2 agents")
+    )
+
+
 def test_self_and_excluded_panes_are_skipped_last() -> None:
     assert _reason(_classify(self_pane="w2:p9")) == "self"
     assert _reason(_classify(excluded=frozenset({"w2:p9"}))) == "excluded"
@@ -275,15 +320,13 @@ class FakeHerdr:
 
 
 def _procs(*argvs: list[str]) -> dict[str, Any]:
-    return {
-        "result": {
-            "process_info": {
-                "foreground_processes": [
-                    {"argv": a, "argv0": a[0], "cwd": "/home/user/proj"} for a in argvs
-                ]
-            }
-        }
-    }
+    """A process-info capture's shape; a login shell (`-zsh`) is the pane's `shell_pid`."""
+    procs = [
+        {"argv": a, "argv0": a[0], "cwd": "/home/user/proj", "pid": 100 + n}
+        for n, a in enumerate(argvs)
+    ]
+    shell = next((p["pid"] for p in procs if str(p["argv"][0]).startswith("-")), 1)
+    return {"result": {"process_info": {"foreground_processes": procs, "shell_pid": shell}}}
 
 
 CLAUDE_UP = _procs(["node", "mcp"], ["claude", "--resume", "sess-1"])
@@ -431,8 +474,7 @@ def test_an_unnamed_pane_is_relaunched_by_send_text(monkeypatch: pytest.MonkeyPa
 
 
 def test_the_resume_wait_gives_up_after_ninety_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
-    other = _agents(_agent(pane_id="w2:p9", agent_session={"value": "other"}))
-    fake = _install(monkeypatch, {**OK_SCRIPT, "agent list": [other]})
+    fake = _install(monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, SHELL_ONLY]})
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "resume-timeout")
     assert 90 <= fake.now < 92
@@ -459,6 +501,162 @@ def test_a_failure_before_exit_was_sent_has_no_resume_line(
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.resume) == (False, None)
     assert outcome.reason == "send /exit: gone"
+
+
+def _json(name: str) -> dict[str, Any]:
+    return _load(name)
+
+
+BACKGROUND_DIALOG = {"raw": _screen("screen-exit-background.json")}
+BACKGROUNDED = {"raw": _screen("screen-backgrounded.json")}
+MOVED = {"raw": "Your session moved to the background · enter opens it · esc returns to it\r\n"}
+BACKGROUND_ID = "3f9c2a71"
+
+
+def _esc(fake: FakeHerdr) -> list[list[str]]:
+    return [c for c in fake.keys_sent() if c[:2] == ["pane", "send-keys"] and c[3] == "esc"]
+
+
+def test_r3_gone_needs_the_shell_in_front(monkeypatch: pytest.MonkeyPatch) -> None:
+    # no claude, but nothing is the shell either: still waiting, until the exit timeout
+    nobody = _procs(["node", "mcp"])
+    fake = _install(monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, nobody]})
+    outcome = restart.restart(PLAN)
+    assert (outcome.ok, outcome.reason) == (False, "exit-timeout")
+    assert 30 <= fake.now < 32 and "agent start" not in fake.verbs()
+    # the captured post-exit process-info (one process, pid == shell_pid) reads gone
+    exited = _json("process-info-exited.json")
+    _install(monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, exited, CLAUDE_UP]})
+    assert restart.restart(PLAN).ok
+
+
+def test_r4_the_background_work_dialog_gets_one_esc_and_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [BACKGROUND_DIALOG]},
+    )
+    outcome = restart.restart(PLAN)
+    assert (outcome.ok, outcome.reason) == (False, "exit-background-work")
+    assert [c[:2] for c in fake.keys_sent()] == [["pane", "send-text"], ["pane", "send-keys"]] + [
+        ["pane", "send-keys"]
+    ]
+    assert fake.keys_sent()[1][3] == "enter" and len(_esc(fake)) == 1
+    assert "agent start" not in fake.verbs()
+    assert not any(c[:2] == ["pane", "send-text"] and c[3] != "/exit" for c in fake.calls)
+    assert fake.now == 0.0
+
+
+def test_r5_a_backgrounded_session_is_never_relaunched(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "pane process-info": [_json("process-info-exited.json")],
+            "pane read": [BACKGROUNDED],
+        },
+    )
+    outcome = restart.restart(PLAN)
+    assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
+    assert outcome.resume == f"claude attach {BACKGROUND_ID}"
+    assert "agent start" not in fake.verbs()
+    assert len(fake.keys_sent()) == 2 and not _esc(fake)
+
+
+def test_r5_the_moved_to_the_background_screen_gets_one_esc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _install(
+        monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [MOVED]}
+    )
+    outcome = restart.restart(PLAN)
+    assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
+    assert outcome.resume is not None and "claude agents" in outcome.resume
+    assert len(_esc(fake)) == 1 and "agent start" not in fake.verbs()
+
+
+def test_r5_the_feedback_draft_dialog_still_sends_nothing_further(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [{"raw": DIALOG}]},
+    )
+    assert restart.restart(PLAN).reason == "exit-dialog"
+    assert len(fake.keys_sent()) == 2 and not _esc(fake)
+
+
+def _listing_then(first: list[str], then: str) -> Any:
+    """`agent list` answers: the ids in *first* one poll each, then *then* for ever."""
+    answers = [_back(session=s) for s in first] + [_back(session=then)]
+    return answers
+
+
+def test_r6_a_match_must_hold_before_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "agent list": [_back(), _back(), _back(session="other-sess")]},
+    )
+    outcome = restart.restart(PLAN)
+    assert not outcome.ok
+    assert "resumed other-sess" in outcome.reason and "planned sess-1" in outcome.reason
+    assert fake.now < restart.RESUME_HOLD + 3
+
+
+def test_r6_a_held_match_with_the_input_box_is_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(monkeypatch, OK_SCRIPT)
+    assert restart.restart(PLAN).ok
+    assert fake.now >= restart.RESUME_HOLD
+
+
+def test_r6_no_input_box_is_not_a_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(monkeypatch, {**OK_SCRIPT, "pane read": [{"raw": "loading..."}]})
+    outcome = restart.restart(PLAN)
+    assert (outcome.ok, outcome.reason) == (False, "resume-timeout")
+    assert 90 <= fake.now < 92
+
+
+def test_r6_the_send_text_fallback_reads_no_false_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The typed command registers late: the pane is unlisted until claude is in front."""
+    plan = restart.Plan("w2:p9", None, "sess-1", "/home/user/proj", ())
+    unlisted = _agents()
+    fake = _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "pane process-info": [CLAUDE_UP, SHELL_ONLY, SHELL_ONLY, CLAUDE_UP],
+            "agent list": [unlisted, unlisted, _back(name=None)],
+        },
+    )
+    assert restart.restart(plan).ok
+    assert "agent start" not in fake.verbs()
+
+
+def test_r7_each_failure_names_its_own_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(
+        monkeypatch,
+        {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [BACKGROUND_DIALOG]},
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.reason == "exit-background-work"
+    assert outcome.resume is None
+    assert "wait" in outcome.hint and "fr-herdr restart-idle --yes" in outcome.hint
+    _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "pane process-info": [_json("process-info-exited.json")],
+            "pane read": [BACKGROUNDED],
+        },
+    )
+    assert restart.restart(PLAN).resume == f"claude attach {BACKGROUND_ID}"
+    _install(monkeypatch, {**OK_SCRIPT, "pane read": [{"raw": "loading..."}]})
+    assert restart.restart(PLAN).resume == "claude --model m --resume sess-1"
+    _install(monkeypatch, {**OK_SCRIPT, "agent list": [_back(session="other")]})
+    assert restart.restart(PLAN).resume == "claude --model m --resume sess-1"
 
 
 # --- restart_idle ----------------------------------------------------------------
@@ -880,7 +1078,7 @@ def test_a_listing_that_names_no_pane_is_a_note_and_never_a_raise(
     Outcome whose reason says the name was not restored, and sends no rename."""
     fake = _install(
         monkeypatch,
-        {**OK_SCRIPT, "agent start": [TAKEN], "agent list": [_back(name=None), listing]},
+        {**OK_SCRIPT, "agent start": [TAKEN], "agent list": [*[_back(name=None)] * 6, listing]},
     )
     outcome = restart.restart(PLAN)
     assert outcome.ok is True

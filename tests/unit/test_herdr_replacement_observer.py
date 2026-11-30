@@ -115,7 +115,8 @@ def test_unknown_identity_or_foreground_refuses(source, monkeypatch, defect):
 
 
 @pytest.mark.parametrize(
-    "screen", ["screen-draft.json", "screen-background.json", "screen-subagent.json"]
+    "screen",
+    ["screen-draft.json", "screen-background.json", "screen-subagent.json", "screen-manage.json"],
 )
 def test_claude_uses_existing_input_and_background_rules(source, screen):
     d, responses, _ = source

@@ -99,6 +99,20 @@ def test_an_idle_claude_pane_with_a_shell_is_background_and_nothing_else_is_read
     assert sorted(herdr.reads) == ["p0", "p3"]
 
 
+def test_r1_an_idle_pane_showing_the_manage_hint_is_background(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """spec 2026-11-30-herdr-restart-truth R1: the board reads `↓ to manage` too."""
+    items = [run_item(run_id="a")]
+    herdr = _Herdr(
+        tabs=[_tab(items[0].id, "t0", "idle")],
+        agents=[_agent("t0", "p0")],
+        screens={"p0": _screen("screen-manage.json")},
+    )
+    herdr.install(monkeypatch)
+    assert HerdrRunner().session_background(items) == frozenset({items[0].id})
+
+
 def test_one_unreadable_pane_never_loses_another_items_background_mark(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
