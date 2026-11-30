@@ -223,3 +223,10 @@ amendments:
     ref: super-fr:tests/unit/test_spec_requirements_table_migration.py#test_the_kind_is_at_two_and_reaches_it_from_one_hop_by_hop
     why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
       the chain-endpoint test was renamed
+  - row: spec-requirements-table-migrate
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_spec_requirements_table_migration.py#test_the_kind_reaches_three_from_one_hop_by_hop
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
