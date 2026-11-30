@@ -365,3 +365,11 @@ amendments:
     issues:
     - derio-net/super-fr#1658
     why: scenario named at plan time; nothing built yet
+  - row: epic-forge-live
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: ''
+    issues:
+    - derio-net/super-fr#1658
+    why: set-status not-implemented
