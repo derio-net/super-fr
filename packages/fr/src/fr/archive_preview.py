@@ -93,6 +93,7 @@ WRITES = frozenset(
         "edit_pr",
         "delete_branch",
         "dispatch_workflow",
+        "rerun_workflow_run",
     }
 )
 

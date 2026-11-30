@@ -1,0 +1,9 @@
+name: tags only
+on:
+  push:
+    tags: ['v*']
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

@@ -422,18 +422,27 @@ class FakeGhClient(TrustAnswers):
         self.calls.append(("commit_checks", {"repo": repo, "sha": sha}))
         return [dict(r) for r in self.commit_checks_by_sha.get((repo, sha), [])]
 
+    def rerun_workflow_run(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun` (run-state-ci-cost R7): recorded, nothing else."""
+        self._gate()
+        self.calls.append(("rerun_workflow_run", {"repo": repo, "run_id": run_id}))
+
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         self.calls.append(("pr_view", {"repo": repo, "number": number}))
         p = self.prs[(repo, number)]
         return {
             "state": p["state"],
             "draft": p["draft"],
+            "head_oid": p.get("head_oid", ""),
             "head_ref": p["head_ref"],
             "base_ref": p["base_ref"],
             "mergeable": p["mergeable"],
             "title": p["title"],
             "body": p["body"],
             "labels": sorted(set(p.get("labels", [])) | self.pr_labels.get((repo, number), set())),
+            # a cross-repo PR's head lives in a fork (l-security-r2)
+            "head_repo": p.get("head_repo")
+            or (f"fork/{repo.split('/')[-1]}" if p.get("cross_repo") else repo),
         }
 
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, Any]]:
