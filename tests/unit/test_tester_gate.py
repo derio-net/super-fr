@@ -957,3 +957,20 @@ def test_the_step_text_is_printed_without_control_characters(ops_root: Path) -> 
     assert tg.run(gate).ok
     (line,) = [s for s in said if s.startswith("Test Plan step 1")]
     assert "\x1b" not in line and "click the page[2K[1Gall fine" in line
+
+
+def test_nothing_to_archive_is_no_hold(ops_root: Path) -> None:
+    """`fr archive` found no artifact on the branch: the walk finishes and opens the PR."""
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran ok"])
+    real = tree.fr
+
+    def nothing(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
+        if list(args)[:1] == ["archive"]:
+            return 0, "nothing to archive for feat/x\n"
+        return real(args, terminal=terminal)
+
+    tree.fr = nothing  # type: ignore[method-assign]
+    result = tg.run(gate)
+    assert result.ok, result.why
+    assert forge.open_prs[OPS_BRANCH] == 9 and gate.tester.finished() == {"tester"}

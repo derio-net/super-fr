@@ -1888,8 +1888,8 @@ def archive_and_publish(
     `gate.branch`, then the push, then the PR from that branch unless one is open. The
     archive is skipped when the plan directory is already gone (the other walker ran it).
     `fr archive` exits 0 on a hold (R15), so the plan directory is checked: returns its
-    `held:` lines, [] when it archived. On a hold the PR is opened only with
-    *open_when_held*, and its body never claims the archive."""
+    `held:` lines, [] when it archived or found nothing to archive. On a hold the PR is
+    opened only with *open_when_held*, and its body never claims the archive."""
     from fr.run.closeout import archive_issue_args
 
     t = gate.target
@@ -1902,9 +1902,12 @@ def archive_and_publish(
         if code != 0:
             raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
         tree.commit_paths(["docs"], f"chore({hk.scope}): archive {t.slug}")
-        if (tree.path / t.plan_rel).is_dir():
-            held = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
-            held = held or ["held: the plan directory is still in place"]
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
+        # "nothing to archive": the branch carries no artifact to move, which is no hold (a
+        # rerun would change nothing)
+        nothing = not lines and "nothing to archive" in out
+        if (tree.path / t.plan_rel).is_dir() and not nothing:
+            held = lines or ["held: the plan directory is still in place"]
             gate.say("archive held:")
             for line in held:
                 gate.say(f"  {line}")
@@ -1957,7 +1960,10 @@ def stage_8(gate: Gate) -> None:
     )
     # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
-    archived = "archive held (" + "; ".join(held) + ")" if held else "archived"
+    if held:
+        archived = "archive held (" + "; ".join(held) + ")"
+    else:
+        archived = "nothing to archive" if (tree.path / t.plan_rel).is_dir() else "archived"
     gate.finish(tree, 8, f"{archived}; housekeeping PR from {t.ops_branch}")
 
 
