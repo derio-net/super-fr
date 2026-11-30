@@ -292,3 +292,8 @@ test_a_plan_with_no_name_sends_no_rename, the parametrised listing cases, and te
 ### p2-r4-resolved-2 · finding [deferred → derio-net/super-fr#1827] · resolves p2-r4: drift.py re-homes only status == idle, so a done session is never re-homed
 
 Same defect as spec-review s9 (drift re-homes only idle sessions, so a done one is never re-homed); tracked by #1827.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved-2 created=2026-11-30T11:15:24+00:00 state=fixed resolves=p2-r3 answered_by=operator -->
+### p2-r3-resolved-2 · finding [fixed] · resolves p2-r3: needs_you turned the new mid-run red warn into a failing-ci Need that says the run owns it
+
+Operator authorized: fixed in this branch (bcf: views.needs_you skips a red warn whose run is at a step via handback_plan.run_owns_red); proven by test_a_red_pr_mid_run_is_no_need_and_no_hand_back.
