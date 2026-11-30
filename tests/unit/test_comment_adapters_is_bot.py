@@ -129,3 +129,48 @@ def test_graphql_reads_a_pull_request_through_issue_or_pull_request(
     assert "issueOrPullRequest" in query and "... on PullRequest" in query
     assert "... on Issue" in query and "number=1807" in fake.calls[0]
     assert len(got) == 2
+
+
+def _empty(has_next: bool, cursor: str | None) -> dict[str, Any]:
+    return {
+        "data": {
+            "repository": {
+                "issueOrPullRequest": {
+                    "comments": {
+                        "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+                        "nodes": [],
+                    }
+                }
+            }
+        }
+    }
+
+
+def test_graphql_reads_an_issue_with_no_comments_in_one_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    got, fake = _read(monkeypatch, [_empty(False, None)])
+    assert got == []
+    assert len(fake.calls) == 1
+
+
+def test_graphql_sends_owner_and_name_as_strings(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, fake = _read(monkeypatch, [_empty(False, None)])
+    args = fake.calls[0]
+    assert args[args.index("owner=derio-net") - 1] == "-f"
+    assert args[args.index("name=super-fr") - 1] == "-f"
+    assert args[args.index("number=1758") - 1] == "-F"
+
+
+def test_graphql_refuses_a_next_page_without_a_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(_gh.GhError, match="next page but no cursor"):
+        _read(monkeypatch, [_empty(True, None)])
+
+
+def test_graphql_failure_raises_gh_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(args: list[str], *rest: Any, **kw: Any) -> str:
+        raise _gh.GhError("gh: Could not resolve to an issue or pull request", returncode=1)
+
+    monkeypatch.setattr(_gh, "_run_gh", boom)
+    with pytest.raises(_gh.GhError):
+        RealGhClient().list_issue_comments(REPO, 999999)

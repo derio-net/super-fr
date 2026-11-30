@@ -409,19 +409,25 @@ class RealGhClient:
         records: list[dict[str, Any]] = []
         cursor: str | None = None
         while True:
-            args = ["api", "graphql", "-f", f"query={_COMMENTS_QUERY}", "-F", f"owner={owner}",
-                    "-F", f"name={name}", "-F", f"number={number}"]  # fmt: skip
+            # `-f` sends a string as is; `-F` would turn an all-digit or `true`/`null` repo
+            # name into another JSON type (p2-r1). Only the number is typed.
+            args = ["api", "graphql", "-f", f"query={_COMMENTS_QUERY}", "-f", f"owner={owner}",
+                    "-f", f"name={name}", "-F", f"number={number}"]  # fmt: skip
             if cursor is not None:
-                args += ["-F", f"cursor={cursor}"]
+                args += ["-f", f"cursor={cursor}"]
             out = _gh._run_gh(args)
             data: dict[str, Any] = json.loads(out) if out else {}
             node = ((data.get("data") or {}).get("repository") or {}).get("issueOrPullRequest")
             conn = (node or {}).get("comments") or {}
             records += [_graphql_comment(c) for c in conn.get("nodes") or [] if c]
             page = conn.get("pageInfo") or {}
-            cursor = page.get("endCursor")
-            if not page.get("hasNextPage") or not cursor:
+            if not page.get("hasNextPage"):
                 return records
+            cursor = page.get("endCursor")
+            if not cursor:  # an unread page would leave an outside comment unpinned (p2-r2)
+                raise _gh.GhError(
+                    f"{repo}#{number}: the comment list has a next page but no cursor"
+                )
 
     @_hosted
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
