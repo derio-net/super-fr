@@ -127,3 +127,28 @@ a new event type and a schema bump; the pins moved to 15 in the same step, nothi
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 owe is one optional port and one call in _eject; nothing left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-30T10:35:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · eject-handback _act always reported acted and a line every pass (phase 3)
+
+_queue_hand_back dropped the did flag from _conflict/_recover and turned an empty line into 'handed to the red recovery', so --once / drive pass exited 0 while a hand-back merely waited.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-30T10:35:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · R7's 'name not restored' never reached the operator (phase 3)
+
+restart_idle built an ok PaneLine with an empty detail and render hid ok details; the summary only counted ok lines.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-30T10:35:24+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: 2 findings, both fixed (phase 3)
+
+Independent reviewer (feature-dev:code-reviewer) over spec R6-R11 and R10a, plan phase 3 and the code: R6-R11 hold (owe before queue_eject, skip/operator/non-batch owe nothing, matching-kind discharge, no double hand-back, schema 15 gate and pins, budgets and layering). p3-r1 and p3-r2 in scope and fixed. Also taken from below its bar: owed_handback judges only the latest owed event (R10), and the _start_named docstring no longer says messages go by name.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-30T10:35:24+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: eject-handback _act always reported acted and a line every pass (phase 3)
+
+_queue_hand_back_did returns (line, did); the retry returns that did and keeps an empty line empty; a retry that sent nothing is said once per owed head; the eject detail is no longer doubled. test_a_retry_that_sends_nothing_is_no_action proves --once exits 3 (fails under the old always-acted code).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-30T10:35:24+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: R7's 'name not restored' never reached the operator (phase 3)
+
+PaneLine gains a note rendered on every verdict; restart_idle carries a non-plain restart reason into it; the summary adds 'N name(s) not restored'. test_a_restart_that_lost_the_name_says_so_in_its_line_and_summary.
