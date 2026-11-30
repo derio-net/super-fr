@@ -17503,6 +17503,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T21:25:28.431322Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19781,6 +19788,12 @@ batches:
     - tests/unit/test_run_closeout.py
     delivered: session
     handle: derio-net/super-fr/run/batch-closeout-across-release
+  - kind: approval
+    at: '2026-11-30T21:19:45.440860Z'
+    pr: 1817
+    head: 3265e0238812962ea8def2812be55f6342f219d9
+    voided_at: f47be9bf58cc9e79c666fac23b2ee2938214f3a3
+    patch_id: e17edd732277ba259b40a34cc84cb12f86078cdc
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
@@ -19823,6 +19836,17 @@ batches:
     - tests/unit/test_run_ci_evidence.py
     delivered: session
     handle: derio-net/super-fr/run/batch-ci-evidence-truth
+  - kind: approval
+    at: '2026-11-30T21:19:45.440860Z'
+    pr: 1811
+    head: dd4c7842b10d58fad36844c484547bc4d3962bd4
+    voided_at: 14c36f5af4ccc5d7a1b61a510ff6a5ab6258c516
+    patch_id: 8c18d0f9889891e35d617f08d99c16460d8165d5
+  - kind: approval
+    at: '2026-11-30T21:20:56.873787Z'
+    pr: 1811
+    head: 14c36f5af4ccc5d7a1b61a510ff6a5ab6258c516
+    patch_id: 2bb88a0b0cee0472f88fab4506f3536badbbbecc
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -22288,6 +22312,12 @@ queues:
     patch_id: a96ed930f3c292886ab987d06e2c2ec41ef54a19
     base: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
     parent: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
+  - kind: queue_land
+    at: '2026-11-30T21:25:15.274732Z'
+    main: 84f5506474963be90d973e23a63abf70a0e466fb
+    entries:
+    - pr: 1841
+      kind: closeout
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
