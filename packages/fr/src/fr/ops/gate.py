@@ -617,12 +617,21 @@ class Gate:
         return self.instance if self.instance is not None else base
 
     def tester_held(self, instance: str) -> bool:
-        """Whether the PR, read afresh, holds *instance* unpassed: not passed by this run,
-        no `gate:<i>-passed` label, and either labelled `gate:<i>` or still owed work."""
-        labels = {str(n) for n in self.view(fresh=True).get("labels") or []}
-        if instance in self.passed_here or f"gate:{instance}-passed" in labels:
+        """Whether the tester *instance* is still held: never once this run passed it;
+        always while it owes work or a refresh forgot its stage 7; otherwise while the PR,
+        read afresh, has no `gate:<i>-passed` label and either labels `gate:<i>` or names
+        it as the run's gate."""
+        if instance in self.passed_here:
             return False
-        return f"gate:{instance}" in labels or bool(_tester_owes(self, self.tree(), instance))
+        tree = self.tree()
+        # owed work or a stage 7 a refresh forgot holds it whatever its labels say (p3-r4):
+        # a `-passed` label from before the refresh never covers a step added since
+        if _owed_items(self, tree, instance) or 7 in self.state.forgotten(instance):
+            return True
+        labels = {str(n) for n in self.view(fresh=True).get("labels") or []}
+        if f"gate:{instance}-passed" in labels:
+            return False
+        return f"gate:{instance}" in labels or bool(_tester_owes(self, tree, instance))
 
     # -- helpers the stages share ---------------------------------------------
 

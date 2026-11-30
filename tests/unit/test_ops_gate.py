@@ -506,6 +506,14 @@ def _record_stages(root: Path, *ns: int, head: str = HEAD) -> None:
         _host(root).mark(n, head=head if n == 1 else None)
 
 
+def _tester_walked(root: Path, forge: FakeForge) -> None:
+    """The Tester gate's step 2 walked and its instance passed, as the tester walker
+    leaves them: the DevOps stage is then the last walker and archives (tester-gate-walker
+    R8)."""
+    FakeTree(root).fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])
+    forge.pr["labels"].append("gate:tester-passed")
+
+
 def _pre_merge_closed(root: Path) -> None:
     """Stage 1's evidence, for a test that records stage 1 without running it: stage 6
     folds every op before it runs the pass (ops-gate-truth R14)."""
@@ -548,7 +556,8 @@ def test_a_full_run_walks_every_stage_in_order(ops_root: Path) -> None:
     assert first.waiting and first.ran == (1, 2) and not first.ok and first.code == 0
     assert result.ok, said
     assert result.ran == (3, 4, 5, 6, 7, 8)
-    assert _host(ops_root).stages() == {1, 3, 4, 5, 6, 7, 8}  # stage 2 is never recorded
+    # stage 2 is never recorded; stage 8 only pushed, since gate:tester is held (p3-r1)
+    assert _host(ops_root).stages() == {1, 3, 4, 5, 6, 7}
 
     argvs = [a for a, _ in host.calls]
     # stage 1: the ops workspace is cut from the PR head on the ops profile
@@ -880,6 +889,7 @@ def test_a_ready_probe_that_fails_stops_stage_3(ops_root: Path) -> None:
 
 def test_a_rerun_of_a_complete_stage_does_nothing(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _gate(ops_root)
+    _tester_walked(ops_root, forge)
     assert run(gate).ok
     n_host, n_tree = len(host.calls), len(tree.calls)
     again = run(Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root)))
@@ -918,7 +928,7 @@ def test_stage_7_keeps_gate_tester_and_the_pass_comment_lists_its_steps(ops_root
 def test_stage_8_reuses_an_open_housekeeping_pr(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
     forge = FakeForge(state="MERGED")
-    forge.pr["labels"].append("gate:tester-passed")  # no tester instance held: stage 8 is last
+    _tester_walked(ops_root, forge)  # no tester instance held: stage 8 is last
     forge.open_prs["chore/ops-p"] = 7
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
     assert run(gate).ok
@@ -2008,7 +2018,7 @@ def test_stage_7_reports_the_tester_gates_rows_and_steps(ops_root: Path) -> None
 def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
     forge = FakeForge(state="MERGED")
-    forge.pr["labels"].append("gate:tester-passed")  # no tester instance held: stage 8 is last
+    _tester_walked(ops_root, forge)  # no tester instance held: stage 8 is last
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=forge)
     real = tree.fr
 

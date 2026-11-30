@@ -300,7 +300,9 @@ grep -q '"gate:tester"' "$work/forge.json" || fail "gate:tester was dropped"
 git --git-dir "$ORIGIN" rev-parse -q --verify refs/heads/chore/ops-p >/dev/null || fail "the ops branch was not pushed"
 gate run-p
 require_exit 0 "$OUT"
-expect_grep 'every stage is already done; nothing ran' "$OUT" "a rerun of a complete stage does nothing"
+refuse_grep 'stage [1-7] \(' "$OUT" "a rerun re-ran a recorded stage"
+refuse_grep 'FAKE-FORGE pr_create' "$OUT" "a rerun archived while gate:tester is held"
+expect_grep 'next: fr tester gate --run run-p' "$OUT" "a rerun hands the held tester instance off again"
 
 # --- run-q: an owed devops step is refused at stage 6 --------------------------------
 touch "$MARKS/allow-q"

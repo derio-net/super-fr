@@ -33,6 +33,7 @@ from tests.unit.test_ops_gate import (
     _host,
     _record_stages,
     _state,
+    _tester_walked,
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
@@ -233,8 +234,9 @@ def test_a_rerun_after_the_tester_pass_resumes_at_stage_4_of_the_next_instance(
     ops_root: Path,
 ) -> None:
     _env_root(ops_root)
-    gate, *_ = _env_gate(ops_root)
+    gate, host, tree, *_ = _env_gate(ops_root)
     run(gate)
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])  # the walker's
     gate, host, tree, forge, said = _env_gate(
         ops_root, labels=[*ENV_LABELS, "gate:tester@staging-passed"]
     )
@@ -320,7 +322,7 @@ def test_a_hand_passed_tester_instance_is_archived_by_the_next_rerun(ops_root: P
 def test_stage_8_archives_and_opens_the_pr_when_last(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 3, 4, 5, 6, 7)
     forge = FakeForge(state="MERGED")
-    forge.pr["labels"] = ["gate:devops", "gate:tester", "gate:tester-passed"]
+    _tester_walked(ops_root, forge)
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=forge)
     result = run(gate)
     assert result.ok and result.handoff is None, said
@@ -389,3 +391,18 @@ def test_an_old_state_files_forgotten_stages_hold_for_every_instance(tmp_path: P
     state.mark(6, instance="devops")
     assert 6 not in state.forgotten("devops")
     assert 6 in state.forgotten("devops@prod")
+
+
+def test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work(ops_root: Path) -> None:
+    """p3-r4: a `gate:tester@<env>-passed` label from before a refresh never releases the
+    instance while it owes a step (one the refresh added) or its stage 7 was forgotten."""
+    _env_root(ops_root)
+    labels = [*ENV_LABELS, "gate:tester@staging-passed"]
+    gate, *_ = _env_gate(ops_root, labels=labels)
+    assert gate.tester_held("tester@staging")  # step 2 has no outcome
+    gate.tree().fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])
+    assert not gate.tester_held("tester@staging")
+    gate.state.forget(4)  # a refresh: stage 7 must run again before the label is trusted
+    assert gate.tester_held("tester@staging")
+    gate.state.mark(7, instance="tester@staging")
+    assert not gate.tester_held("tester@staging")
