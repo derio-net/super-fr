@@ -137,3 +137,10 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_origins.py#test_facts_are_schema_2_and_origins_yaml_loads_1_and_2
     why: forge-text-redaction R5 moved origins facts to schema 2 and renamed the test
+  - row: triage-origins-schema-2
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_origins.py#test_facts_stay_schema_1_and_origins_yaml_loads_1_and_2
+    why: the test was renamed when origins facts moved to schema 2 (forge-text-redaction
+      R5)
