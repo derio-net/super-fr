@@ -366,7 +366,8 @@ the ops workspace and re-run the stage:
 
 ```bash
 fr isolation exec --branch chore/ops-<slug> -- \
-  fr closeout outcome --run <run-id> --step <n> --ran --evidence "<what it showed>" --supersede
+  fr closeout outcome --run <run-id> --step <n> --ran --evidence "<what it showed>" \
+  --supersede --no-discharge
 fr ops gate --run <run-id> --yes
 ```
 
@@ -376,7 +377,8 @@ already there, owed included, only with `--supersede`. An owed step may already 
 `fr:owed` issue, so it is never overwritten silently. Stage 6 prints the command with the
 flag already on it.
 
-The stage's own call records the outcome without resolving the owed entry. Outside the stage,
+The stage's own call records the outcome without resolving the owed entry. The recovery
+command above does the same, with `--no-discharge`. Outside the stage,
 `--ran` or `--na` with `--supersede` over an owed step also resolves that entry `fixed` in the
 same commit, and closes its `fr:owed` issue or prints the `Closes` line for it. An owed entry
 names that command as its discharge.

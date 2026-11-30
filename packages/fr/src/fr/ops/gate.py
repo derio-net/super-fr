@@ -1233,9 +1233,9 @@ def _record_outcome(
         argv += ["--pr-head", gate.pinned_head()]
     if kind is not None:  # an outcome the PR carries, or an owed one: record over it
         argv.append("--supersede")
-    # The stage closes owed entries itself; its outcome never discharges one, ran or
-    # n/a alike, since a printed `Closes` line here reaches no PR body
-    # (closeout-across-release R7, review p2-r1).
+    # The stage's outcome never discharges an owed entry, ran or n/a alike, so the
+    # DevOps stage behaves as it did before `fr closeout outcome` learned to discharge
+    # (closeout-across-release R7: the stage is unchanged; review p2-r1).
     argv.append("--no-discharge")
     code, out = tree.fr(argv)
     if code != 0:
@@ -1678,7 +1678,7 @@ def _recovery(gate: Gate, tree: OpsTree) -> str:
     # outcome may already be filed as an fr:owed issue, so it is never overwritten silently.
     lines = [
         f"{exec_}closeout outcome --run {t.run.run} --step {s.n} --ran --evidence "
-        "'<what it showed>'" + (" --supersede" if kind is not None else "")
+        "'<what it showed>'" + (" --supersede" if kind is not None else "") + " --no-discharge"
         for s, kind in open_steps
     ]
     # R14: each unwalked devops row, one command per harness it still owes (head-free)
