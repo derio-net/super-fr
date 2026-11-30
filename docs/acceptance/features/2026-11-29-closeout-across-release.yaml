@@ -71,9 +71,12 @@ rows:
       walk command for each walk-owed row citing the spec
     origin:
     - spec:2026-11-29-closeout-across-release#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_outcome.py#test_ran_on_a_step_naming_no_rows_prints_a_walk_line_for_each_walk_owed_row
+    status: ci
+    notes: a ran step naming no rows prints one set-status line per walk-owed row; none
+      under acceptance off
   - id: migration-carry-line
     capability: artifact-migration
     acceptance: The stale-artifact refusal tells the operator to run fr migrate artifacts
