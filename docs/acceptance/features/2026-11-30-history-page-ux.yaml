@@ -138,3 +138,16 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_history.py#test_the_timeline_is_a_closed_fold_with_its_count
     why: the snapshot timeline section is gone (R8)
+  - row: history-board-replay
+    op: reword
+    base: 0
+    acceptance: 'The History page replays the batch board over time with a draggable
+      slider, play/pause and a step selector, on the Batches board''s own columns: the
+      board fits the page width, each column folds and opens, and each column header
+      shows how many issues it holds at that moment; each card shows its wall time and
+      a line in a shade of its wave''s colour (kept at every step), and a column''s
+      title takes the colour of its newest card; each wave shows its elapsed time; snapshots
+      are ticks that show their figures and diff; time before the dwell ledger is rebuilt
+      from events and marked reconstructed.'
+    why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
+      and colours cards by wave'
