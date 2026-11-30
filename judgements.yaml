@@ -21667,3 +21667,9 @@ queue_requests:
   pr: 1807
   by: YiannisDermitzakis
   preapproved: true
+- kind: queue_remove
+  at: '2026-11-30T09:41:19.713222Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1807
+  by: YiannisDermitzakis
