@@ -58,3 +58,65 @@ Negative, ordering, line-break, Digest, linear-time and debt_cmd tests added.
 ### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: camelCase token parameters (refreshToken=, apiToken:) are not masked (phase 1)
 
 Not caused by this change: the spec scopes R1 to `*_token` names; camelCase parameter names are a separate follow-up.
+
+<!-- fr:journal kind=decision scope=plan id=p2-d1 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### p2-d1 · decision · R3 sites route through logins.matches; issue and PR records pass is_bot None, comment records and gh author dicts pass their is_bot (phase 2)
+
+`logins.matches(login, is_bot, logins)` is the one predicate at every R3 site this phase owns:
+admit.pinned, claims.trusted_author (so admit.latest_admit, claims.read_claims and
+queue_comment._marked inherit it), intake._admitted_otherwise (trusted and BOT_LOGINS
+clauses), collect._admitted (is_bot from the raw `author` dict) and
+_withhold_untrusted_pr_titles, triage.debt.is_trusted_digest, batch.distrust (so batch_adopt's
+_untrusted inherits it), batch_adopt's supersede comment (extracted as `_supersede_noted` so it
+is testable alone), operator_entries._preapprove's adder, triage_queue_cmd's preapproval adder
+warning and triage_admit_cmd's already-eligible check. Issue and PR records spell a bot in the
+login (`app/x`, `x[bot]`), so those sites pass None (spec §C). `record_is_bot(record)` reads a
+record's `is_bot` as a bool or None. The pre-lowered `allowed = {t.lower() ...}` copies in
+admit.latest_admit, claims.read_claims and queue_comment._marked stay: they are harmless now
+that matches lowercases, and removing them is churn outside R3.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-x1 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### p2-x1 · discovery · Login comparisons that stay exact, and why (phase 2)
+
+Grep of packages/fr/src/fr/triage and commands/triage_*.py for login comparisons after the
+change: `label_trust.author_trusted` reads a write permission per login from the forge (no
+configured or derived set), so it is not an R3 site; it treats `x[bot]` as a bot but not
+`app/x`, which only matters if a label event's actor is ever spelled `app/x` (REST events give
+`x[bot]`). `claims.read_claims`' `authors` list deduplicates untrusted logins for display, not
+trust. `batch_merge`'s `allowed` sets are merge methods. The R3 sites in origins and
+`fr triage issue show` belong to later phases (R5, R8).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-x2 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### p2-x2 · discovery · Two scenario fake gh scripts served list_issue_comments through `gh issue view --json comments` (phase 2)
+
+tests/scenarios/fixtures/{gate-backfill-apply,printed-commands-run}/bin/gh answered the old
+read; gatebackfill calls list_issue_comments, so both now answer `gh api graphql` with the
+paged comments shape (nodes + pageInfo), and the dead `--json comments` branch is gone. The
+unit tests that faked the old argv (test_real_ghclient, test_forge_adapter_batch_ops) and the
+REST record's key set (test_real_ghrestclient) were moved to the new shape.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-x3 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### p2-x3 · discovery · Fixtures captured once from public derio-net/super-fr#1758 (phase 2)
+
+tests/fixtures/github_rest/issue_1758_comments.json (REST) and
+tests/fixtures/gh/issue_1758_comments_graphql.json (the adapter's own GraphQL query), captured
+2026-11-30. The issue has two comments, both by a User, so the Bot, Organization and null-author
+cases and the two-page split edit named fields of a copy, as each test's docstring says. The
+GraphQL and REST records of the capture are asserted equal field for field, which pins
+"every other field keeps its value". A REST comment with no `user` now reports is_bot None
+(unknown), not False.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+logins.py was written once to the spec's shape (Account, account, listed, matches) plus one reader, record_is_bot, that the sites share; nothing duplicated to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the GraphQL record builder is one function (_graphql_comment) and the query one constant; the REST record gained one key; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-11-30T21:24:02+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+no code change was needed: the tests passed on the Task 2/3 code, so there was nothing to refactor
