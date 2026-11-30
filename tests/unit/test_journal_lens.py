@@ -114,7 +114,7 @@ def test_a_journal_stamped_three_is_stamped_four_by_a_lens_write(tmp_path: Path)
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=3 -->\n# Journal: p\n")
     append_journal_entry(path, "p", _lens())
-    assert ARTIFACT_KINDS["journal"].read_version(path) == 4
+    assert ARTIFACT_KINDS["journal"].read_version(path) == ARTIFACT_KINDS["journal"].current_version
     assert validate_journal(path) == []
 
 
@@ -136,13 +136,14 @@ def test_a_journal_stamped_four_accepts_a_lens_entry(tmp_path: Path) -> None:
 # --- the journal kind 3 -> 4 ----------------------------------------------------
 
 
-def test_the_journal_kind_is_at_version_four() -> None:
-    assert ARTIFACT_KINDS["journal"].current_version == 4
+def test_the_journal_kind_is_at_version_four_or_later() -> None:
+    """5 since spec 2026-11-29-epics-architect R5 (`test_journal_epic_scope.py`)."""
+    assert ARTIFACT_KINDS["journal"].current_version >= 4
 
 
 def test_the_journal_chain_from_one_reaches_four_hop_by_hop() -> None:
     chain = MIGRATIONS.chain("journal", 1)
-    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2), (2, 3), (3, 4)]
+    assert [(m.from_version, m.to_version) for m in chain][:3] == [(1, 2), (2, 3), (3, 4)]
     hop = MIGRATIONS.chain("journal", 3)[0]
     assert hop.fn.__module__ == "fr.artifacts.journal_lens"
 
@@ -160,7 +161,8 @@ def test_a_v3_journal_migrates_byte_identically_apart_from_its_stamp(tmp_path: P
     path.write_text("<!-- fr:journal-schema=3 -->\n" + _BODY)
     report = run_migrations(tmp_path, dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == "<!-- fr:journal-schema=4 -->\n" + _BODY
+    current = ARTIFACT_KINDS["journal"].current_version  # the chain runs on past 4
+    assert path.read_text() == f"<!-- fr:journal-schema={current} -->\n" + _BODY
 
 
 def test_a_v3_journal_already_holding_a_lens_entry_is_refused_and_left_alone(

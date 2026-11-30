@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-26-spec-requirements-table
 
 <!-- fr:journal kind=decision scope=plan id=plan-one-phase created=2026-11-28T09:31:29+00:00 -->

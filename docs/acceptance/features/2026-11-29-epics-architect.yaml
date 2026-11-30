@@ -16,9 +16,14 @@ rows:
     - spec:2026-11-29-epics-architect#R2
     - spec:2026-11-29-epics-architect#R3
     - spec:2026-11-29-epics-architect#R4
-    levels: {}
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_validate.py#test_a_valid_epic_has_no_problems
+      - super-fr:tests/unit/test_epic_paths.py#test_the_paths_table_names_the_epic_directories
     status: not-implemented
-    notes: scenario named at plan time; nothing built yet
+    notes: Kind, paths and validator are unit-pinned (R2-R4). The row waits on R1's
+      placement refusal of every fr epic verb and on the scenario, both of which land
+      with the verbs in phase 2 (review p1-r6).
     verify: candidate
     scenario: tests/scenarios/epics.sh
   - id: epic-decisions-journal

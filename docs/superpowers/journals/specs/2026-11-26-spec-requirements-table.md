@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-26-spec-requirements-table
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-26T10:59:51+00:00 input=true -->

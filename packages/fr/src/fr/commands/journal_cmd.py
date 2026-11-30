@@ -31,6 +31,7 @@ from fr.journal.model import (
     EffectiveFindingState,
     JournalEntry,
     JournalParseError,
+    JournalScope,
     effective_finding_states,
     journal_now,
     journal_path,
@@ -57,7 +58,7 @@ console = Console(highlight=False)
 err_console = Console(stderr=True, highlight=False)
 
 journal_app = typer.Typer(
-    help="Scope-keyed durable run-state (spec|plan|debug): add / render / check.",
+    help="Scope-keyed durable run-state (spec|plan|debug|epic): add / render / check.",
     no_args_is_help=True,
 )
 
@@ -74,10 +75,10 @@ def _load(path: Path) -> list[JournalEntry]:
 
 
 def _validate_scope(scope: str) -> None:
-    if scope not in {"spec", "plan", "debug"}:
-        err_console.print(
-            f"[red]invalid journal scope: {scope!r} (expected spec, plan, or debug)[/red]"
-        )
+    scopes = get_args(JournalScope)
+    if scope not in scopes:
+        expected = ", ".join(scopes[:-1]) + f", or {scopes[-1]}"
+        err_console.print(f"[red]invalid journal scope: {scope!r} (expected {expected})[/red]")
         raise typer.Exit(2)
 
 
@@ -144,7 +145,7 @@ def _validate_answered_by(answered_by: str | None) -> None:
 
 
 def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: bool) -> str | None:
-    """Why a spec/plan journal for `slug` would be an orphan, or None (gh#639).
+    """Why a spec/plan/epic journal for `slug` would be an orphan, or None (gh#639).
 
     A journal filed under a slug that names no spec or plan (a run id, say) is
     read by nothing and archived by nothing. A debug journal owns its slug.
@@ -152,9 +153,15 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
     (`--input`) is recorded before exploring, so before its spec exists
     (fr-brainstorming); it starts the journal the spec then joins.
     """
-    if scope == "debug" or path.exists() or (scope == "spec" and is_input):
+    # An epic's brief, like a spec's, is recorded before its file exists (spec
+    # 2026-11-29-epics-architect R22); every other epic entry needs the epic.
+    if scope == "debug" or path.exists() or (scope in ("spec", "epic") and is_input):
         return None
-    if scope == "spec":
+    if scope == "epic":
+        epics = kind_dir("epic", space_for(root))
+        known = sorted(p.stem for p in epics.glob("*.md"))
+        where = f"{KIND_DIRS['epic']}/{slug}.md"
+    elif scope == "spec":
         specs = kind_dir("spec", space_for(root))
         known = sorted({spec_journal_slug(p.stem) for p in specs.glob("*.md")})
         where = f"{KIND_DIRS['spec']}/{slug}-design.md"
@@ -172,8 +179,8 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
 
 @journal_app.command("add")
 def add(
-    scope: str = typer.Option(..., "--scope", help="spec | plan | debug."),
-    slug: str = typer.Option(..., "--slug", help="Journal slug (spec/plan/debug slug)."),
+    scope: str = typer.Option(..., "--scope", help="spec | plan | debug | epic."),
+    slug: str = typer.Option(..., "--slug", help="Journal slug (spec/plan/debug/epic slug)."),
     kind: str = typer.Option(..., "--kind", help="Entry kind (see spec §A)."),
     title: str = typer.Option(..., "--title", help="One-line entry title."),
     body: str = typer.Option("", "--body", help="Entry body (Markdown)."),
@@ -213,7 +220,7 @@ def add(
     is_input: bool = typer.Option(
         False,
         "--input",
-        help="--scope spec --kind discovery only: this entry is the operator's brief, "
+        help="--scope spec|epic --kind discovery only: this entry is the operator's brief, "
         "verbatim after third-party redaction, stored for the record at brainstorm.",
     ),
     gate: str | None = typer.Option(
@@ -233,6 +240,17 @@ def add(
         "--lens",
         help="--kind lens only: the effective lens (`fr lenses list`) to add to the "
         "feature; --title is the reason. fr assigns the id (lens-<id>-<n>).",
+    ),
+    supersedes: str | None = typer.Option(
+        None,
+        "--supersedes",
+        help="--scope epic --kind decision only: the id of the decision this one replaces.",
+    ),
+    imported: str | None = typer.Option(
+        None,
+        "--imported",
+        help="--scope epic --kind decision only: the entry it was copied from, "
+        "<scope>:<slug>#<entry id>.",
     ),
 ) -> None:
     """Append one entry to ``docs/superpowers/journals/<slug>.md``."""
@@ -326,6 +344,8 @@ def add(
             gate=gate,
             narrows=narrowed,
             lens=lens,
+            supersedes=supersedes,
+            imported=imported,
         )
     except ValueError as e:
         err_console.print(f"[red]invalid entry:[/red] {escape(str(e))}")
@@ -374,6 +394,8 @@ def add(
             "input": is_input,
             "gate": gate,
             "narrows": narrowed,
+            "supersedes": supersedes,
+            "imported": imported,
         }
     )
     outcome = _apply(
