@@ -171,7 +171,9 @@ def check_cmd(
     folded = _load_effective(root)
     matrix = folded.matrix
     try:
-        result = check(matrix, root, sibling_root, retired=folded.retired)
+        from fr.acceptance.fold import held_refs
+
+        result = check(matrix, root, sibling_root, retired=folded.retired, held=held_refs(root))
         added = _added_since(root, added_since, matrix) if added_since else []
     except AcceptanceError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}")

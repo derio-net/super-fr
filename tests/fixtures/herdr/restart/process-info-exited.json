@@ -1,0 +1,23 @@
+{
+ "id": "cli:pane:process_info",
+ "result": {
+  "process_info": {
+   "foreground_process_group_id": 88120,
+   "foreground_processes": [
+    {
+     "argv": [
+      "-zsh"
+     ],
+     "argv0": "zsh",
+     "cmdline": "-zsh",
+     "cwd": "/tmp",
+     "name": "zsh",
+     "pid": 88120
+    }
+   ],
+   "pane_id": "w38:p1Y",
+   "shell_pid": 88120
+  },
+  "type": "pane_process_info"
+ }
+}

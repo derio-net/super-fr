@@ -59,3 +59,24 @@ def test_the_light_paths_plan_section_stays() -> None:
     body = _body(AGENT.read_text())
     assert "## When the brief names a plan too (`spec-plan-review`)" in body
     assert "target: spec|plan" in body
+
+
+def test_its_return_ends_with_a_review_findings_block_of_its_s_ids() -> None:
+    """Spec 2026-11-29-batch-ci-evidence-truth R10: after the record YAML, the
+    return ENDS with the fenced block fr checks at resolve — the same `s<k>` ids
+    and tags as the YAML, or `none` — and the block's example parses with the
+    spec grammar."""
+    from fr.run.review_return import SPEC_FINDING_ID_RE, parse_review_findings
+
+    body = _body(AGENT.read_text())
+    flat = " ".join(body.split())
+    assert "END with a fenced `review-findings` block" in flat
+    assert "`s<k> | in|out | <one-line summary>`" in flat
+    assert "same ids and tags as the YAML" in flat
+    assert body.index("```yaml\njournal:") < body.index("```review-findings")
+    # the suggested lenses come before the block, which stays last
+    assert body.index("suggested lenses:") < body.rindex("```review-findings")
+    example = body[body.rindex("```review-findings") :]
+    assert parse_review_findings(example, id_re=SPEC_FINDING_ID_RE) == [
+        ("s1", "in", "<one-line summary>")
+    ]
