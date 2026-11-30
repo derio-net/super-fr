@@ -8,6 +8,8 @@ CLI sits underneath (decision d2).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 
 class TriageError(Exception):
     """A user-facing triage failure: a bad state file, a bad scope."""
@@ -21,3 +23,13 @@ class ConfigError(TriageError):
     """A repo's or the scope's triage config that fr refuses strictly (a merge method the
     repo does not allow, a bad known key): only its owner can fix it, so a looping driver
     stops on it as a refusal (spec 2026-11-19-batch-train-truth R2)."""
+
+
+class NewerStateSchema(TriageError):
+    """A state file (`facts.json`, `judgements.yaml`) stamped with an integer schema above
+    every schema this fr reads: a newer fr wrote it, and only newer code can read it (spec
+    2026-11-30-batch-driver-resilience R4)."""
+
+    def __init__(self, path: Path, found: int, reads_max: int, message: str) -> None:
+        super().__init__(message)
+        self.path, self.found, self.reads_max = path, found, reads_max
