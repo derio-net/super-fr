@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-28-alacarte-settings
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-28T08:21:58+00:00 input=true -->

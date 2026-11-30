@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-batch-gitea-ci
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-28T23:32:08+00:00 input=true -->

@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-epics-kind-and-verbs
 
 <!-- fr:journal kind=decision scope=plan id=plan-scope-one-of-four created=2026-11-29T23:54:24+00:00 -->

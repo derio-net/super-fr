@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-release-app-hardening-2
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-29T19:03:32+00:00 input=true -->

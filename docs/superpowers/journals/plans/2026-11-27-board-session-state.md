@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-27-board-session-state
 
 <!-- fr:journal kind=discovery scope=plan id=p1-wrap created=2026-11-27T20:36:26+00:00 phase=1 -->

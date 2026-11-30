@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-release-app-hardening-2
 
 <!-- fr:journal kind=discovery scope=plan id=p1-public-repo-permission-read created=2026-11-29T20:15:16+00:00 phase=1 -->
