@@ -280,7 +280,10 @@ def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path
     from fr.artifacts.paths import outside_repo
     from fr.git import default_branch_answer
 
-    if outside_repo(root) is not None or default_branch_answer(root) is False:
+    if outside_repo(root) is not None:
+        return
+    on_default = default_branch_answer(root)
+    if on_default is False:
         return
     if run is not None:
         from fr.run.closeout import run_housekeeping_branch
@@ -291,11 +294,22 @@ def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path
             raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
     else:
         housekeeping = f"chore/closeout-{spec_slug_of(spec_path)}"
+    isolation = (
+        f"  fr isolation up --branch {escape(housekeeping)}   "
+        "# then run this command again inside it"
+    )
+    if on_default is None:  # l-errors-r1: an unreadable default ref, not the default branch
+        err_console.print(
+            "[red]refusing to record: fr cannot tell whether HEAD is the default branch (its "
+            "default ref or git cannot be read), and the outcome must be committed with the "
+            "close-out.[/red]\n"
+            "  git remote set-head origin -a   # or set checkout.defaultRemote\n" + isolation,
+            soft_wrap=True,
+        )
+        raise typer.Exit(2)
     err_console.print(
         "[red]refusing to record on the default branch: the outcome must be committed "
-        "with the close-out.[/red]\n"
-        f"  fr isolation up --branch {escape(housekeeping)}   "
-        "# then run this command again inside it",
+        "with the close-out.[/red]\n" + isolation,
         soft_wrap=True,
     )
     raise typer.Exit(2)

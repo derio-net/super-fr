@@ -274,8 +274,14 @@ def test_outcome_refuses_on_the_default_branch_before_writing(
     res = _outcome("--step", "1", "--na", "--reason", "r")
 
     assert res.exit_code == 2, res.output
-    assert "refusing to record on the default branch" in res.output
-    assert f"fr isolation up --branch chore/closeout-{RUN_ID}" in res.output
+    out = " ".join(res.output.split())
+    if answer is True:
+        assert "refusing to record on the default branch" in out
+    else:  # l-errors-r1: an unreadable default ref is not "on the default branch"
+        assert "on the default branch" not in out
+        assert "fr cannot tell whether HEAD is the default branch" in out
+        assert "git remote set-head origin -a" in out and "checkout.defaultRemote" in out
+    assert f"fr isolation up --branch chore/closeout-{RUN_ID}" in out
     assert journal.read_bytes() == before
 
     res = runner.invoke(
