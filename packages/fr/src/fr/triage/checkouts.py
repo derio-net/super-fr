@@ -10,13 +10,13 @@ from fr.triage.errors import TriageError
 from fr.triage.model import Scope
 
 
-def checkout_map(values: list[str] | None, scope: Scope, repos: set[str]) -> dict[str, Path | None]:
+def checkout_map(values: list[str] | None, scope: Scope, repos: set[str]) -> dict[str, Path]:
     """`--checkout REPO=PATH`, repeatable, keyed by lower-cased OWNER/REPO.
 
-    A single-repo scope defaults to the current git toplevel (None), as `batch
-    dispatch` does; any other scope needs a mapping for every repo with a batch to
-    drive, refused before anything runs."""
-    out: dict[str, Path | None] = {}
+    A single-repo scope's own repo may stay absent: `build_driver` resolves the default
+    (the working directory's clone, when its origin is the scope repo). Any other scope
+    needs a mapping for every repo with a batch to drive, refused before anything runs."""
+    out: dict[str, Path] = {}
     for value in values or []:
         name, sep, where = value.partition("=")
         if not sep or name.count("/") != 1 or not where:
@@ -31,7 +31,6 @@ def checkout_map(values: list[str] | None, scope: Scope, repos: set[str]) -> dic
                 f"--checkout names {', '.join(stray)}, which is not this scope's repo "
                 f"{scope.target}"
             )
-        out.setdefault(scope.target.lower(), None)
         return out
     if scope.kind == "group":
         stray = sorted(set(out) - {r.lower() for r in scope.repos})
@@ -50,7 +49,7 @@ def checkout_map(values: list[str] | None, scope: Scope, repos: set[str]) -> dic
     return out
 
 
-def unclone_reasons(repos: Iterable[str], known: Mapping[str, Path | None]) -> dict[str, str]:
+def unclone_reasons(repos: Iterable[str], known: Mapping[str, Path]) -> dict[str, str]:
     """Why each of *repos* with no entry in *known* cannot be driven: a repo that left the
     scope at startup (no clone was asked for) and is back now. Drive never guesses its
     clone (the current directory's may be another repo's), so its batches sit out."""

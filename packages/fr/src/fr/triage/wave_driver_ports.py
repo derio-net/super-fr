@@ -138,7 +138,7 @@ class DriverState(Protocol):
     max_inflight: int
     workspace_prefix: str
     keep_sessions: bool
-    checkout_paths: dict[str, Path | None]
+    checkout_paths: dict[str, Path]
     single_pass: SinglePass | None
     planned_dispatch: bool
     statuses: Any
