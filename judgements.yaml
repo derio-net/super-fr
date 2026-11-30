@@ -1,5 +1,5 @@
 schema: 14
-ranked_at: 2026-11-29
+ranked_at: 2026-11-30
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,45 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1821:
+    tier: 1
+    theme: wave-driver
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: 'Planner (`batch_drive.py` step 4) leaves R36-waiting delivered PRs out of the cap; the executor
+      (`wave_driver_execute.py:253`) counts every `LIVE_STAGES` batch. Each pass plans dispatches the executor
+      refuses: wave 28 never starts.'
+  super-fr#1822:
+    tier: 1
+    theme: wave-driver
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: 'Status read by tab label, prompt sent by agent name (`fr_herdr/runner.py:288,290`); restarts
+      drop the name (`restart.py` `_start_named` fallback). An eject''s failed hand-back is never retried
+      (`queue_exec._eject`). #1789 sat idle ~28h.'
+  super-fr#1823:
+    tier: 1
+    theme: wave-driver
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: '`red_decision` maps herdr `done` (turn finished, pane unfocused) to `needs_you` (`handback_rules.py:137`;
+      conflict path `wave_driver_recovery.py:179,392`) and records `delivered: none`, so the head is skipped
+      for good. Also red hand-backs fire before `deliver`.'
+  super-fr#1812:
+    tier: 2
+    theme: closeout
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: '`batch_closeout._migrate_first` migrates only archived paths; `release_pending` reads any stale-artifact
+      refusal as ''waits for the release'', which never comes in a consumer repo.'
   super-fr#1800:
     tier: 4
     theme: code-hygiene
