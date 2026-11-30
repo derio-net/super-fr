@@ -1,0 +1,71 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-herdr-restart-truth
+repo: derio-net/super-fr
+rows:
+  - id: herdr-restart-background-work
+    capability: herdr runner
+    acceptance: 'A Claude pane whose status line shows the "↓ to manage" hint, or whose
+      agent panel lists any row after "⏺ main", is read as having background work: restart-idle
+      skips it, the board marks it, and replacement waits; "← 1 agent" alone is not
+      work'
+    origin:
+    - spec:2026-11-30-herdr-restart-truth#R1
+    - spec:2026-11-30-herdr-restart-truth#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-restart-exit-truth
+    capability: herdr runner
+    acceptance: A restart counts an /exit done only when the pane shell is back in front;
+      Claude's background-work exit dialog gets one Esc and the pane is reported fail
+      exit-background-work; a session that moved to the background is never relaunched
+      and is reported fail moved-to-background with its attach command
+    origin:
+    - spec:2026-11-30-herdr-restart-truth#R3
+    - spec:2026-11-30-herdr-restart-truth#R4
+    - spec:2026-11-30-herdr-restart-truth#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-restart-resumed-session
+    capability: herdr runner
+    acceptance: A restart is ok only when herdr reports the planned session id with
+      the input box shown across a hold; a different id fails at once naming both ids,
+      and every failure after /exit names a by-hand recovery command that the wave driver
+      prints
+    origin:
+    - spec:2026-11-30-herdr-restart-truth#R6
+    - spec:2026-11-30-herdr-restart-truth#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-restart-truth-live
+    capability: herdr runner
+    acceptance: On a live herdr with Claude Code, restart-idle skips a pane with running
+      background work and restarts an idle one onto the same session id, held
+    origin:
+    - spec:2026-11-30-herdr-restart-truth#R1
+    - spec:2026-11-30-herdr-restart-truth#R6
+    levels: {}
+    status: walk-owed
+    notes: ''
+    verify: live
+amendments:
+  - row: herdr-restart-idle-live
+    op: reword
+    base: 1
+    acceptance: A restarted pane resumes the same Claude session id in the same pane
+      and tab, with the same label, herdr agent name and --model; a pane at the feedback-draft
+      exit dialog is reported, never answered, and a pane at the background-work exit
+      dialog gets one Esc and is reported
+    why: 'spec 2026-11-30-herdr-restart-truth R4: the background-work exit dialog is
+      cancelled with one Esc (operator decision q3); the feedback-draft dialog stays
+      unanswered'

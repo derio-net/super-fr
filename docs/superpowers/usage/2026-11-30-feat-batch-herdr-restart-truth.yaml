@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-herdr-restart-truth
+captures:
+- host: h-517a175a
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T20:48:39+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 3980ba6f-c9ae-4e19-919f-667fed19c78a
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 76
+        cache_write: 187785
+        cache_read: 6139354
+        output: 30413
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 6
+      other:
+        usd: null
+        turns: 19
+      paperwork:
+        usd: null
+        turns: 11
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 110303
+        cache_read: 142598
+        output: 726
+      brainstorm:
+        usd: null
+        turns: 34
+        input: 70
+        cache_write: 77482
+        cache_read: 5996756
+        output: 29687
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 110303
+          cache_read: 142598
+          output: 726
+        brainstorm:
+          usd: null
+          turns: 34
+          input: 70
+          cache_write: 77482
+          cache_read: 5996756
+          output: 29687
