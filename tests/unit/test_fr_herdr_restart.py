@@ -41,9 +41,17 @@ def test_live_fixtures_load() -> None:
         "screen-empty.json",
         "screen-draft.json",
         "screen-background.json",
+        "screen-manage.json",
+        "screen-idle-agent.json",
+        "screen-finished.json",
     ):
         raw = _load(name)["raw"]
         assert any(line.startswith("❯") for line in raw.splitlines()), name
+    for name in ("screen-exit-background.json", "screen-backgrounded.json"):
+        assert isinstance(_load(name)["raw"], str) and _load(name)["raw"], name
+    exited = _load("process-info-exited.json")["result"]["process_info"]
+    assert len(exited["foreground_processes"]) == 1
+    assert exited["foreground_processes"][0]["pid"] == exited["shell_pid"]
 
     taken = _load("agent-start-name-taken.json")
     assert taken["error"]["code"] == "agent_name_taken"
