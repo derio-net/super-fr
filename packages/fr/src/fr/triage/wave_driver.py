@@ -134,6 +134,7 @@ class WaveDriver(
         self._unfinished: frozenset[str] | None = None
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
+        self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
         self._export_refusals = 0  # per pass: owed exports refused before any write
         self._after_lines = []  # output lines owed after the current action's
         self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)

@@ -49,6 +49,7 @@ from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
 from tests.unit.config_paths import profiles_file
+from tests.unit.fakes import TrustAnswers
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.triage_driver_helpers import make_driver
 
@@ -69,7 +70,7 @@ DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done
 DELIVERED_FILE = "docs/superpowers/runs/r-delivered.yaml"
 
 
-class World:
+class World(TrustAnswers):
     """The forge: issues and PRs, served to the adapter and to re-collect."""
 
     def __init__(self) -> None:
@@ -5044,6 +5045,38 @@ def test_the_driver_holds_an_unlabelled_green_pr_and_says_it_awaits_approval(
     assert code == 3, out
     assert world.merged == [] and not _opened(world)
     assert _approvals(tmp_path, "b1") == []
+
+
+def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Spec 2026-11-29-release-app-hardening-2 R1 (review p1-r1): a green batch PR whose
+    `approved-fr` a read-permission login added records no approval, is not admitted to the
+    queue on any later pass, merges nothing, and the driver's snapshot shows no approval."""
+    from fr.triage.approval import Unlabelled
+    from fr.triage.readiness import snapshot_readiness
+
+    snaps: list[Any] = []
+    real = WaveDriver.snapshot
+
+    def recorded(self: Any, *a: Any, **kw: Any) -> Any:
+        snaps.append(real(self, *a, **kw))
+        return snaps[-1]
+
+    monkeypatch.setattr(WaveDriver, "snapshot", recorded)
+    _pr_open(world, tmp_path)
+    world.trust_adder, world.trust_perms = "tri", {"tri": "read"}
+    for _ in range(2):
+        code, out = _drive(tmp_path, "--once", "--yes")
+        assert world.merged == [] and not _opened(world), out
+        assert _approvals(tmp_path, "b1") == []
+    assert "tri holds read permission" in out
+    snap = next(x for x in reversed(snaps) if "b1" in x.approvals)
+    assert isinstance(snap.approvals["b1"], Unlabelled)
+    batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
+    fact = snapshot_readiness(snap, batch).facts.approval  # l-errors-r2b: the board says why
+    assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
 def test_a_session_push_after_labelling_voids_the_approval(

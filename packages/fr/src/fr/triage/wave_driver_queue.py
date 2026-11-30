@@ -16,7 +16,12 @@ from typing import Any
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import FR_AWAITING_LIVE, QUEUE_POSTMERGE_DONE, QUEUE_RELEASE
 from fr.triage import batch_closeout as collected
-from fr.triage.approval import read_release_marker, settle_postmerge_done, settle_release
+from fr.triage.approval import (
+    marker_writer,
+    read_release_marker,
+    settle_postmerge_done,
+    settle_release,
+)
 from fr.triage.batch import (
     batch_branch,
     batch_pr,
@@ -575,11 +580,15 @@ class QueueMixin(DriverState):
             client = self.client(facts, where)
             # the stage's marker names what it verified (R26); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
-            marker = read_release_marker(self.ports.read_comments(client, where, pr.number))
+            trust = self.trust(facts, where)
+            marker = read_release_marker(
+                self.ports.read_comments(client, where, pr.number), marker_writer(trust),
+                self._marker_ignored(where, pr.number),
+            )  # fmt: skip
             if settle_release(
                 client, partial(writer, where), where, ref,
                 pr.number, mine, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-                patch_id_of=self._patch_id_of(facts, where), marker=marker,
+                patch_id_of=self._patch_id_of(facts, where), marker=marker, trust=trust,
             ):  # fmt: skip
                 released.add(e.batch.id)
         for repo in sorted(set(repos.values()) - skipped):
@@ -595,8 +604,10 @@ class QueueMixin(DriverState):
                 if QUEUE_POSTMERGE_DONE.name in {str(n) for n in view.get("labels") or ()}:
                     comments = self.ports.read_comments(client, repo, pr_row.number)
                 if settle_postmerge_done(
-                    partial(writer, repo), QueueEntryRef(batch=key), view,
-                    self.ports.say, now=self.ports.now(), dry_run=not self.yes, comments=comments,
+                    partial(writer, repo), QueueEntryRef(batch=key), view, self.ports.say,
+                    trust=self.trust(facts, repo), number=pr_row.number, now=self.ports.now(),
+                    dry_run=not self.yes, comments=comments,
+                    ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
                 clone = self.path_of(repo)

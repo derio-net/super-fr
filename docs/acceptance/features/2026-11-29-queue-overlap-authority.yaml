@@ -1,0 +1,74 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-queue-overlap-authority
+repo: derio-net/super-fr
+rows:
+  - id: queue-overlap-plan-paths
+    capability: triage-overlap
+    acceptance: Overlap reports compare a dispatched batch with no PR by its plan's
+      files, match a literal path against a plan glob, and name each side's source.
+    origin:
+    - spec:2026-11-29-queue-overlap-authority#R1
+    - spec:2026-11-29-queue-overlap-authority#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-overlap-order
+    capability: wave-merge-queue
+    acceptance: In an open wave queue, unbuilt entries that overlap an entry ahead are
+      placed behind those that overlap none; built entries and the close-out keep their
+      places.
+    origin:
+    - spec:2026-11-29-queue-overlap-authority#R3
+    - spec:2026-11-29-queue-overlap-authority#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-trial-handback
+    capability: wave-merge-queue
+    acceptance: 'A waiting entry that overlaps one ahead and really conflicts with the
+      queue''s tip is handed back by a trial merge before it is built, as a normal conflict
+      hand-back; a clean or failed trial changes nothing; no trial runs under land:
+      merge or rebase.'
+    origin:
+    - spec:2026-11-29-queue-overlap-authority#R5
+    - spec:2026-11-29-queue-overlap-authority#R6
+    - spec:2026-11-29-queue-overlap-authority#R7
+    - spec:2026-11-29-queue-overlap-authority#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-request-authority
+    capability: wave-merge-queue
+    acceptance: Whether a queue add, remove or preapproval is the operator's is decided
+      by one authority, which today behaves as before, and the help and skill say requests
+      are not yet operator-only; queue add keeps every refusal.
+    origin:
+    - spec:2026-11-29-queue-overlap-authority#R9
+    - spec:2026-11-29-queue-overlap-authority#R10
+    - spec:2026-11-29-queue-overlap-authority#R11
+    - spec:2026-11-29-queue-overlap-authority#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-overlap-live
+    capability: wave-merge-queue
+    acceptance: In a real wave, an overlapping, really conflicting entry is ordered
+      behind the others, handed back by a trial before its build, and lands after its
+      session's merge with no second hand-back.
+    origin:
+    - spec:2026-11-29-queue-overlap-authority#R3
+    - spec:2026-11-29-queue-overlap-authority#R5
+    - spec:2026-11-29-queue-overlap-authority#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live

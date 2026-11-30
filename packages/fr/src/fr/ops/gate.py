@@ -218,6 +218,12 @@ class GateForge(Protocol):
 
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None: ...
 
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]: ...
+
+    def repo_permission(self, repo: str, login: str) -> str: ...
+
+    def viewer_login(self) -> str: ...
+
 
 class GatePrompt(Protocol):
     def confirm(self, text: str) -> bool: ...
@@ -898,10 +904,23 @@ def _checks_green(gate: Gate) -> None:
         raise StageFailed(f"PR #{t.pr}'s checks are {verdict}: {', '.join(names)}")
 
 
-def add_queue_label(gate: Gate, label: LabelDef) -> None:
+def queue_label_untrusted(gate: Gate, label: LabelDef) -> str | None:
+    """Why *label*, already on the PR, does not count as fr's word (release-app-hardening-2
+    R1, review p1-r2): its latest adder holds less than write, is a bot, or cannot be read.
+    None when the adder holds write permission."""
+    from fr.triage.approval import untrusted_label
+    from fr.triage.label_trust import TrustReader
+
+    t = gate.target
+    return untrusted_label(TrustReader(gate.forge, t.repo), t.pr, label.name)
+
+
+def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) -> None:
     """Say a word to the wave merge queue (R26): create *label* on the repo when it is
     missing, then add it to the PR. The DevOps stage reads no triage state and calls no
-    merge; the driver settles the label into a queue event on its next pass."""
+    merge; the driver settles the label into a queue event on its next pass. *readd* is why
+    the label already on the PR does not count (`queue_label_untrusted`): the stage removes
+    it first and adds it as fr, so the newest `labeled` event is fr's own."""
     from fr.settings import SettingsError, ledger_block
 
     t = gate.target
@@ -916,7 +935,23 @@ def add_queue_label(gate: Gate, label: LabelDef) -> None:
         )
     try:
         gate.forge.ensure_labels(t.repo, [label])
+        if readd is not None:
+            gate.say(f"PR #{t.pr}: {readd}; the stage removes it and adds it again")
+            gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset(), remove=frozenset({label.name}))
+            try:
+                gate.forge.edit_pr_labels(
+                    t.repo, t.pr, add=frozenset({label.name}), remove=frozenset()
+                )
+            except Exception as exc:  # noqa: BLE001 — l-errors-r2a: the removal stood
+                raise StageFailed(
+                    f"the stage removed the label {label.name} from PR #{t.pr} and the forge "
+                    f"refused to add it again ({exc}): run `gh pr edit {t.pr} --repo {t.repo} "
+                    f"--add-label {label.name}`, or run the stage again"
+                ) from exc
+            return
         gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset({label.name}), remove=frozenset())
+    except StageFailed:
+        raise
     except UnsupportedForgeOperation as exc:
         raise StageFailed(
             f"{exc}: add the label {label.name} to PR #{t.pr} by hand in the forge"
@@ -943,10 +978,14 @@ def write_postmerge_marker(gate: Gate, head: str) -> None:
 
 def _write_marker(gate: Gate, prefix: str, body: str) -> None:
     """Post *body*, or edit in place the last comment that is its own form (it starts with
-    *prefix*) AND from a trusted author (l-security-r3: never overwrite a stranger's
-    comment). The ledger's `comments` setting decides, as it does for the label."""
+    *prefix*), from a trusted author (l-security-r3: never overwrite a stranger's comment)
+    AND written by fr itself: its own `viewer_login`, or, when that cannot be read, an author
+    holding write permission (release-app-hardening-2 lens l-security-r1: a marker a
+    read-level member planted is never rewritten, since the readers would still ignore it).
+    The ledger's `comments` setting decides, as it does for the label."""
     from fr.settings import SettingsError, ledger_block
     from fr.triage.claims import trusted_author
+    from fr.triage.label_trust import Trusted, TrustReader, author_trusted
 
     t = gate.target
     try:
@@ -959,10 +998,22 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
             f"post `{body}` on it by hand if the queue is to act"
         )
     try:
+        own: str | None = str(gate.forge.viewer_login())
+    except Exception:  # noqa: BLE001 — unreadable: fall back to the write-permission rule
+        own = None
+    reader = TrustReader(gate.forge, t.repo)
+
+    def written_by_fr(c: dict[str, Any]) -> bool:
+        author = str(c.get("author") or "")
+        if own is not None:
+            return author == own
+        return isinstance(author_trusted(reader, author), Trusted)
+
+    try:
         mine = [
             c for c in gate.forge.list_issue_comments(t.repo, t.pr)
             if str(c.get("body") or "").lstrip().startswith(prefix) and c.get("id")
-            and trusted_author(c, frozenset())
+            and trusted_author(c, frozenset()) and written_by_fr(c)
         ]  # fmt: skip
         if mine:
             try:
@@ -978,11 +1029,18 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
 
 
 def _release_marker_now(gate: Gate) -> tuple[str, str] | None:
-    from fr.triage.approval import read_release_marker
+    """The release marker on the PR now, counted only from a write-permission author
+    (release-app-hardening-2 R2), read through `GateForge`."""
+    from fr.triage.approval import marker_writer, read_release_marker
+    from fr.triage.label_trust import TrustReader
 
     t = gate.target
     try:
-        return read_release_marker(gate.forge.list_issue_comments(t.repo, t.pr))
+        return read_release_marker(
+            gate.forge.list_issue_comments(t.repo, t.pr),
+            marker_writer(TrustReader(gate.forge, t.repo)),
+            lambda line: gate.say(f"PR #{t.pr} not released by its marker: {line}"),
+        )
     except Exception:  # noqa: BLE001 — unreadable: not marked
         return None
 
@@ -1031,7 +1089,9 @@ def stage_2(gate: Gate) -> None:
             "nothing released"
         )
     has_label = QUEUE_RELEASE.name in {str(n) for n in view.get("labels") or ()}
-    if has_label and _release_marker_now(gate) == (head, patch_id):
+    # p1-r2: a label someone without write permission added is no release, whatever marker
+    untrusted = queue_label_untrusted(gate, QUEUE_RELEASE) if has_label else None
+    if has_label and untrusted is None and _release_marker_now(gate) == (head, patch_id):
         return  # already released: the queue has it, or has not read the label yet
     lines = [f"  {lo.op.id}: {rows[lo.op.id].get('label')}" for lo in pre] or [
         "  (no pre-merge op)"
@@ -1043,8 +1103,8 @@ def stage_2(gate: Gate) -> None:
     if not gate.prompt.confirm(text):  # its own confirmation, --yes or not
         raise StageFailed(f"the release of PR #{t.pr} was not confirmed; nothing released")
     write_release_marker(gate, head, patch_id)  # first: the label then implies a marker
-    if not has_label:
-        add_queue_label(gate, QUEUE_RELEASE)
+    if not has_label or untrusted is not None:
+        add_queue_label(gate, QUEUE_RELEASE, readd=untrusted)
     gate.say(
         f"PR #{t.pr} released to the merge queue ({QUEUE_RELEASE.name} at {head[:12]}): the "
         "driver lands it as the last entry of its push, then `fr ops gate --run "
@@ -1110,6 +1170,8 @@ def stage_4(gate: Gate) -> None:
     labels = {str(n) for n in view.get("labels") or ()}
     if QUEUE_POSTMERGE_DONE.name not in labels:  # added by hand under `forge.labels: off`
         add_queue_label(gate, QUEUE_POSTMERGE_DONE)
+    elif (untrusted := queue_label_untrusted(gate, QUEUE_POSTMERGE_DONE)) is not None:
+        add_queue_label(gate, QUEUE_POSTMERGE_DONE, readd=untrusted)  # p1-r2
     gate.finish(gate.tree(), 4, "post-merge ops closed")
     gate.state.clear_reopened()  # applied again: a later refresh decides afresh (R6)
 

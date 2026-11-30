@@ -21,6 +21,11 @@ captured runs carry) with `strict_required_status_checks_policy: true` to the ca
 ruleset list, in the captured rules' own key shape. `queue` likewise adds a `merge_queue`
 rule (the documented ruleset parameters: the repo's own ruleset has none, so the shape is not
 a capture) for the merge-train-queue scenario.
+
+Who added a label (spec 2026-11-29-release-app-hardening-2 R1): the PR's events re-serve
+PR 1797's captured `labeled` event once per label the world holds, renamed, its actor the
+captured operator (`user.json`'s login, the login fr acts as); every permission read
+answers the operator's captured `admin`.
 """
 
 from __future__ import annotations
@@ -99,6 +104,12 @@ def check_runs(world: dict, sha: str) -> dict:
     return runs
 
 
+def label_events(world: dict) -> list:
+    raw = cap("repo_issues_1797_events-per_page-100-page-1.json")
+    template = next(e for e in raw if e["event"] == "labeled")
+    return [{**template, "label": {**template["label"], "name": n}} for n in world["pr"]["labels"]]
+
+
 def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> object:
     parts = urlsplit(route)
     path, query = unquote(parts.path), parse_qs(parts.query)
@@ -135,6 +146,10 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
             return cap("repo_pulls_1080_files-per_page-100-page-1.json") if page == 1 else []
         if path == f"{REPO}/pulls/1080/reviews":
             return []
+        if path == f"{REPO}/issues/1080/events":
+            return label_events(world) if page == 1 else []
+        if path.startswith(f"{REPO}/collaborators/") and path.endswith("/permission"):
+            return cap("repo_collaborators_YiannisDermitzakis_permission.json")
         if path.startswith(f"{REPO}/commits/") and path.endswith("/check-runs"):
             sha = path.split("/")[-2]
             return check_runs(world, sha) if page == 1 else {"check_runs": []}

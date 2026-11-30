@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
+    from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
     from fr.triage.model import (
         Batch,
@@ -195,6 +196,7 @@ class DriverState(Protocol):
     _queue_needs: dict[str, list[str]]
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
+    _trust: dict[str, TrustReader]  # per pass: who added a label (release-app-hardening-2 R1)
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
@@ -226,6 +228,10 @@ class DriverState(Protocol):
     def checkout(self, repo: str) -> Checkout: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
+
+    def trust(self, facts: Facts, repo: str) -> TrustReader: ...
+
+    def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
     def path_of(self, repo: str) -> Path | None: ...
 
