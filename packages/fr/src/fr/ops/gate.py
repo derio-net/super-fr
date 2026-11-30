@@ -46,6 +46,7 @@ from fr.journal.model import (
     resolve_journal_read_path,
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
+from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk
@@ -1243,37 +1244,15 @@ def stage_4(gate: Gate) -> None:
     gate.state.clear_reopened(_instance_op_ids(gate, instance))
 
 
-_KEYWORD = re.compile(
-    r"^\s*(ran|n/a|na|owed|retry)(?=$|\s|:|-\s)\s*(?:(?::|-(?=\s))\s*)?(.*?)\s*$", re.I | re.S
-)
-_GRAMMAR = {
-    "ran": "`ran <evidence>`",
-    "na": "`na <reason>`",
-    "owed": "`owed <why>`",
-    "retry": "`retry`",
-}
-MAX_ANSWERS = 3
-
-
 def _ask_outcome(gate: Gate, text: str, allowed: Sequence[str]) -> tuple[str, str]:
-    """Ask until the answer is `<keyword>[:|-] <argument>` for an allowed keyword (R10):
-    `retry` takes no argument and the others need one. A miss is echoed with the grammar
-    and re-asked; the third in a row fails the stage with that same echo."""
-    expected = ", ".join(_GRAMMAR[k] for k in allowed)
-    shown = text
-    for attempt in range(MAX_ANSWERS):
-        answer = gate.prompt.ask(shown) or ""
-        m = _KEYWORD.match(answer)
-        if m is not None:
-            how = "na" if m.group(1).lower() == "n/a" else m.group(1).lower()
-            arg = m.group(2).strip()
-            if how in allowed and bool(arg) == (how != "retry"):
-                return how, arg
-        echo = f"Not understood: {answer!r}. Expected {expected}."
-        if attempt == MAX_ANSWERS - 1:
-            raise StageFailed(f"{echo} Three answers in a row did not match.")
-        shown = f"{echo}\n{text}"
-    raise AssertionError("unreachable")  # pragma: no cover
+    """Ask until the answer is `<keyword>[:|-] <argument>` for an allowed keyword (R10;
+    the grammar is `fr.ops.answers`', shared with the tester walker): `retry` takes no
+    argument and the others need one. A miss is echoed with the grammar and re-asked; the
+    third in a row fails the stage with that same echo."""
+    try:
+        return ask_answer(gate.prompt.ask, text, allowed)
+    except TooManyMisses as exc:
+        raise StageFailed(str(exc)) from exc
 
 
 def _record_outcome(
@@ -1482,16 +1461,17 @@ def row_walk_argv(
     walks: Sequence[Walk] | None = None,
     harness: str = "operator",
     model: str = "human",
+    by: str = "the DevOps stage",
 ) -> list[str]:
     """`fr acceptance set-status --walk` recording a walk of *row* on *harness* in the
-    DevOps stage (ops-gate-truth R13): `walked` when no other harness is still owed over
+    DevOps stage, or in *by* (ops-gate-truth R13): `walked` when no other harness is still owed over
     *walks* (the head-free walks, R12), else its current status."""
     from fr.acceptance.walks import owed_harnesses
 
     status = row.status if set(owed_harnesses(row, walks)) - {harness} else "walked"
     return ["acceptance", "set-status", "--id", row.id, "--status", status, "--walk", evidence,
             "--harness", harness, "--model", model, "--strategy", strategy,
-            "--notes", f"walked in the DevOps stage of run {run.run}",
+            "--notes", f"walked in {by} of run {run.run}",
             "--feature", _feature(run) or ""]  # fmt: skip
 
 
@@ -1514,7 +1494,9 @@ def recovery_argvs(
     return out
 
 
-def _ask_rows(gate: Gate, tree: OpsTree, instance: str = "devops") -> list[str]:
+def _ask_rows(
+    gate: Gate, tree: OpsTree, instance: str = "devops", by: str = "the DevOps stage"
+) -> list[str]:
     """R13: each devops row that is not walked, judged head-free (R12), is asked about
     after the steps; a walk this stage's own `fr closeout outcome` wrote has already
     discharged it when it is walked. `ran <evidence>` walks it, `owed <why>` sets
@@ -1540,7 +1522,7 @@ def _ask_rows(gate: Gate, tree: OpsTree, instance: str = "devops") -> list[str]:
             ("ran", "owed"),
         )
         if how == "ran":
-            argv = row_walk_argv(t.run, r, strategy, text, walks=head_free_walks(r, skip))
+            argv = row_walk_argv(t.run, r, strategy, text, walks=head_free_walks(r, skip), by=by)
         else:
             argv = ["acceptance", "set-status", "--id", r.id, "--status", "walk-owed",
                     "--notes", text, "--feature", _feature(t.run) or ""]  # fmt: skip

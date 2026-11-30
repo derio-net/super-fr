@@ -887,6 +887,20 @@ def test_a_ready_probe_that_fails_stops_stage_3(ops_root: Path) -> None:
     assert result.failed == 3 and "ready" in result.why
 
 
+@pytest.mark.parametrize("answer", ["dev it differed", "fail it broke", "stop"])
+def test_the_devops_stage_offers_no_dev_fail_or_stop(ops_root: Path, answer: str) -> None:
+    """The grammar table is shared with the tester walker (R13), but the DevOps stage offers
+    only its own keywords: the new ones are echoed as not understood and never recorded."""
+    gate, host, tree, forge, prompt, _ = _gate(
+        ops_root, prompt=FakePrompt(answers=[answer, "ran it worked"])
+    )
+    run(gate)
+    asked_again = next(q for q in prompt.asked if q.startswith("Not understood"))
+    assert f"Not understood: {answer!r}" in asked_again
+    assert "`dev" not in asked_again and "`fail" not in asked_again and "`stop`" not in asked_again
+    assert "`ran <evidence>`" in asked_again
+
+
 def test_a_rerun_of_a_complete_stage_does_nothing(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _gate(ops_root)
     _tester_walked(ops_root, forge)
