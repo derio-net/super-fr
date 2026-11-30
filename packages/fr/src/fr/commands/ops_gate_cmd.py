@@ -384,7 +384,11 @@ def gate(
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
     )
     if not yes:
-        for line in engine.preview(g):
+        try:
+            lines = engine.preview(g)
+        except engine.StageFailed as exc:  # an unread label set, a refused read: named
+            _refuse(exc.why)
+        for line in lines:
             typer.echo(line)
         return
     result = engine.run(g)

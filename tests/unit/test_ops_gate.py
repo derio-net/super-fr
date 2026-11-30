@@ -1432,6 +1432,21 @@ def test_gh1275_stage_7_passes_nothing_when_the_pr_has_no_gate_tester(ops_root: 
     assert 7 in _host(ops_root).stages()
 
 
+def test_stage_7_refuses_unread_labels_and_records_nothing(ops_root: Path) -> None:
+    """l-errors-r1: an unread label set is never "no gate:tester", so stage 7 is not done."""
+    _devops_only_spec(ops_root)
+    forge = FakeForge(state="MERGED")
+    forge.pr["labels"] = None
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+
+    with pytest.raises(gate_mod.StageFailed, match="labels could not be read") as caught:
+        gate_mod.stage_7(gate)
+
+    assert caught.value.code == 2
+    assert _gate_passes(tree) == [] and 7 not in _host(ops_root).stages()
+
+
 def test_the_merges_check_read_reports_a_cancelled_check_pending_not_failed() -> None:
     """Spec 2026-11-24-ci-economy R3: `_checks_green` reads the `cancel` bucket as pending."""
     from types import SimpleNamespace

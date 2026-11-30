@@ -548,6 +548,17 @@ class Gate:
             self._view = self.forge.pr_view(self.target.repo, self.target.pr)
         return self._view
 
+    def labels(self, *, fresh: bool = False) -> list[str]:
+        """The PR's label names. A label set the forge did not return is unread, never
+        "no labels": a refusal (exit 2), so no held instance reads as passed or released
+        (l-errors-r1)."""
+        raw = self.view(fresh=fresh).get("labels")
+        if raw is None:
+            raise StageFailed(
+                f"PR #{self.target.pr}'s labels could not be read; nothing done", code=2
+            )
+        return [str(n) for n in raw]
+
     def refreshed(self) -> Gate:
         """This gate with the PR re-read from the forge on its next `view`."""
         self.view(fresh=True)
@@ -634,7 +645,7 @@ class Gate:
         # a `-passed` label from before the refresh never covers a step added since
         if _owed_items(self, tree, instance) or 7 in self.state.forgotten(instance):
             return True
-        labels = {str(n) for n in self.view(fresh=True).get("labels") or []}
+        labels = set(self.labels(fresh=True))
         if f"gate:{instance}-passed" in labels:
             return False
         return f"gate:{instance}" in labels or bool(_tester_owes(self, tree, instance))
@@ -1817,9 +1828,7 @@ def stage_7(gate: Gate) -> None:
             gate.say(f"  {line}")
         gate.say(f"  walk them with `{handoff_command(gate)}`")
         body = f"{instance} work handed off to `{handoff_command(gate)}`: " + "; ".join(owed)
-    elif instance in held_gates(
-        str(n) for n in gate.forge.pr_view(t.repo, t.pr).get("labels") or []
-    ):
+    elif instance in held_gates(gate.labels(fresh=True)):
         notes = (
             f"DevOps stage of run {t.run.run}: no Test Plan step or unwalked row belongs to "
             f"the Tester gate's {instance}"
@@ -1946,8 +1955,7 @@ def _passed(gate: Gate, recorded: set[int]) -> bool:
 
 
 def _pass_labelled(gate: Gate) -> bool:
-    passed = f"gate:{gate.instance_of('devops')}-passed"
-    return passed in {str(n) for n in gate.view().get("labels") or []}
+    return f"gate:{gate.instance_of('devops')}-passed" in gate.labels()
 
 
 STAGES: tuple[Stage, ...] = (
@@ -2026,7 +2034,7 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
     tree = gate.tree()
     t = gate.target
     exit_ = _gate_exit(tree, t.run)
-    labels = [str(n) for n in gate.view().get("labels") or []]
+    labels = gate.labels()
     named = set(exit_.gates) | held_gates(labels) | passed_gates(labels)
     walk: list[str] = []
     try:

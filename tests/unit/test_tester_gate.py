@@ -840,3 +840,43 @@ def test_no_probe_runs_before_a_grant(ops_root: Path, trusted_probes: None) -> N
     assert tg.run(gate).ok
     assert seen == [False]  # nothing had run when the grant was asked for
     assert not marker.exists() and gate.tester.snapshot(1, "up") is None
+
+
+# ------------------------------------------------------------- lens-review fixes
+
+
+def test_unread_labels_refuse_and_leave_the_host_state_alone(ops_root: Path) -> None:
+    """l-errors-r1: a label set the forge did not return is never "no labels"."""
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root)
+    gate.tester.mark_passed("tester")
+    gate.tester.mark_finished("tester")
+    forge.pr["labels"] = None
+    before = gate.tester.path.read_text()
+    result = tg.run(gate)
+    assert result.code == 2 and "labels could not be read" in result.why
+    assert gate.tester.path.read_text() == before  # nothing forgotten
+    assert tree.calls == [] and forge.open_prs == {}
+    from fr.ops.gate import StageFailed
+
+    with pytest.raises(StageFailed, match="labels could not be read"):
+        tg.preview(gate)
+
+
+def test_unread_labels_at_publish_archive_and_open_nothing(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran ok"])
+    real = forge.pr_view
+
+    def view(repo: str, number: int) -> dict[str, Any]:
+        out = real(repo, number)
+        if any(c[0] == "fr" and c[1][0][:2] == ["gate", "pass"] for c in tree.calls):
+            out["labels"] = None  # the read after the pass comes back without labels
+        return out
+
+    forge.pr_view = view  # type: ignore[method-assign]
+    result = tg.run(gate)
+    assert result.code == 2 and "labels could not be read" in result.why
+    assert _fr(tree, "archive") == [] and forge.open_prs == {}
+    assert ("push", OPS_BRANCH) not in tree.calls
+    assert gate.tester.finished() == set()

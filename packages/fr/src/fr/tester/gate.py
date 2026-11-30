@@ -65,6 +65,16 @@ def _read_errors() -> tuple[type[Exception], ...]:
 WALK_ERRORS: tuple[type[Exception], ...] = (TesterStateError, *_read_errors())
 
 
+def _exit_errors() -> tuple[type[Exception], ...]:
+    from fr.ops.load import OpsLoadError
+
+    return (*_read_errors(), OpsLoadError, OSError)
+
+
+EXIT_ERRORS: tuple[type[Exception], ...] = _exit_errors()
+"""What reading the run's exit raises, its plan's ops included (the R13 promotion)."""
+
+
 class EvidenceTree(OpsTree, Protocol):
     """The evidence workspace: the ops tree plus the branch it has checked out."""
 
@@ -162,19 +172,12 @@ class TesterGate(Gate):
 # -------------------------------------------------------------------- the reads
 
 
-def _labels(gate: TesterGate, *, fresh: bool = False) -> list[str]:
-    return [str(n) for n in gate.view(fresh=fresh).get("labels") or []]
-
-
 def _envs(gate: TesterGate) -> tuple[str, ...]:
-    from fr.acceptance.model import AcceptanceError
-    from fr.settings import SettingsError
     from fr.verification.exit import run_exit
-    from fr.verification.spec_section import SectionError
 
     try:
         return run_exit(gate.root, gate.target.run).envs
-    except (AcceptanceError, SectionError, SettingsError, OSError) as exc:
+    except EXIT_ERRORS as exc:
         raise StageFailed(f"the run's exit cannot be read: {exc}", code=2) from exc
 
 
@@ -186,7 +189,7 @@ def held_instances(gate: TesterGate, *, fresh: bool = False) -> tuple[str, ...]:
     from fr.gates import ordered_instances
     from fr.labels import held_gates, passed_gates
 
-    labels = _labels(gate, fresh=fresh)
+    labels = gate.labels(fresh=fresh)
     named = set(held_gates(labels))
     if gate.host.workspace(gate.branch) is not None:
         named |= {i for i in passed_gates(labels) if _is_tester(i) and gate.tester_held(i)}
@@ -207,7 +210,7 @@ def pick_instance(gate: TesterGate) -> str:
 
     run = gate.target.run.run
     held = held_instances(gate, fresh=True)
-    labels = _labels(gate)
+    labels = gate.labels()
     for inst in sorted(gate.tester.passed() | gate.tester.finished()):
         if inst in held or f"gate:{inst}-passed" not in labels:
             gate.tester.forget_instance(inst)  # the PR holds it again: walk it afresh (p4-r3)
@@ -422,7 +425,7 @@ def _pass(gate: TesterGate, tree: OpsTree, instance: str) -> bool:
         for item in owed:
             gate.say(f"  {item.line}")
         return False
-    if f"gate:{instance}-passed" in _labels(gate, fresh=True):
+    if f"gate:{instance}-passed" in gate.labels(fresh=True):
         gate.say(f"gate:{instance}-passed is already on PR #{t.pr}")
         return True
     notes = (
@@ -473,9 +476,9 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
     from fr.verification.labels import walker_command
 
     t = gate.target
+    remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
     try:
         tree.commit_paths(["docs"], f"chore(tester): {t.slug} {instance} outcomes")
-        remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
         if not remaining:
             _archive(gate, tree)
         try:
@@ -553,7 +556,7 @@ def _preview(gate: TesterGate) -> list[str]:
     t = gate.target
     lines = [f"Tester gate of run {t.run.run}: PR #{t.pr} of {t.repo}, evidence branch "
              f"{gate.branch}"]  # fmt: skip
-    labels = _labels(gate, fresh=True)
+    labels = gate.labels(fresh=True)
     held = held_instances(gate)
     waiting = sorted(gate.tester.passed() - gate.tester.finished() - set(held))
     for inst in ordered_instances({*held, *passed_gates(labels)}, _envs(gate)):
