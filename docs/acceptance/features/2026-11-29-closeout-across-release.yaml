@@ -83,6 +83,8 @@ rows:
       --yes in the new workspace rather than promising that any next command migrates
     origin:
     - spec:2026-11-29-closeout-across-release#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_migration_trigger.py#test_the_carry_line_names_the_migrate_command_to_run_in_the_new_workspace
+    status: ci
+    notes: the carry line names fr migrate artifacts --yes in the new workspace
