@@ -54,9 +54,14 @@ rows:
       walks it.
     origin:
     - spec:2026-11-29-tester-gate-walker#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_pass_order.py#test_pass_refuses_while_an_earlier_instance_is_held
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-ops-gate-per-env
