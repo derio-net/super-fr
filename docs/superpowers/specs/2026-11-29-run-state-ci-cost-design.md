@@ -423,3 +423,4 @@ gate: tester
 | Plan | Repo | File | Depends on |
 |---|---|---|---|
 | 2026-11-29-run-state-ci-cost | `derio-net/super-fr` | `2026-11-29-run-state-ci-cost` | — |
+| 2026-11-30-bookkeeping-lane-cost | `derio-net/super-fr` | `2026-11-30-bookkeeping-lane-cost` | — |
