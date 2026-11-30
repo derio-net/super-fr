@@ -59,18 +59,32 @@ def fingerprint(probes: Sequence[Probe], workdir: Path, *, code_tree: str) -> di
     return dict(sorted(out.items()))
 
 
-def load_grant(repo_root: Path, plan_slug: str) -> ops_trust.Trusted | None:
-    """The operator's grant for this plan's probes, from the store; never from a repo."""
+def read_grant(repo_root: Path, plan_slug: str) -> tuple[ops_trust.Trusted | None, str | None]:
+    """`(grant, why)`: the operator's grant for this plan's probes, from the store, never
+    from a repo; *why* says a stored grant file exists but cannot be read (it then grants
+    nothing, and the operator is told rather than silently asked again)."""
+    path = store_path(repo_root, plan_slug)
     try:
-        data = json.loads(store_path(repo_root, plan_slug).read_text())
+        text = path.read_text()
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        return None, f"your stored probe grant {path} cannot be read ({exc})"
+    try:
+        data = json.loads(text)
         return ops_trust.Trusted(
             sha256=str(data["sha256"]),
             ops=dict(data["ops"]),
             granted=str(data["granted"]),
             tree=dict(data.get("tree") or {}),
-        )
-    except OSError, ValueError, KeyError, TypeError:
-        return None
+        ), None
+    except (ValueError, KeyError, TypeError) as exc:
+        return None, f"your stored probe grant {path} cannot be read ({exc!r})"
+
+
+def load_grant(repo_root: Path, plan_slug: str) -> ops_trust.Trusted | None:
+    """The operator's grant for this plan's probes, or None (none stored, or unreadable)."""
+    return read_grant(repo_root, plan_slug)[0]
 
 
 def store_grant(
@@ -138,9 +152,11 @@ def ensure_grant(
     except OSError as exc:
         say(f"  probes do not run: {_unreadable(exc)} unreadable")
         return False
-    granted = load_grant(repo_root, plan_slug)
+    granted, unreadable = read_grant(repo_root, plan_slug)
     if granted is not None and granted.sha256 == ops_trust.set_hash(fp):
         return True
+    if unreadable:
+        say(f"  {unreadable}; asking again")
     say("  the probes of this walk run code from the repository on your machine:")
     for line in describe(probes, workdir):
         say(line)
@@ -159,25 +175,38 @@ def ensure_grant(
     return True
 
 
-def still_granted(workdir: Path, repo_root: Path, plan_slug: str, probes: Sequence[Probe]) -> bool:
-    """Whether the standing grant still covers *probes* and the workspace as it is NOW:
-    no uncommitted path, and the fingerprint (probe texts, named files, committed code tree)
-    equals the stored grant's. Asks nothing; any doubt (git unreadable, no grant) is False.
-    Called immediately before every probe run, so a tree that moved since the grant (a
-    refresh, a merge, an edit during a retry) never runs code nobody granted."""
+def grant_problem(
+    workdir: Path, repo_root: Path, plan_slug: str, probes: Sequence[Probe]
+) -> str | None:
+    """Why the standing grant no longer covers *probes* and the workspace as it is NOW, or
+    None while it does: no uncommitted path, and the fingerprint (probe texts, named files,
+    committed code tree) equals the stored grant's. Asks nothing; any doubt (git unreadable,
+    no grant, an unreadable grant file) is a reason. Called immediately before every probe
+    run, so a tree that moved since the grant (a refresh, a merge, an edit during a retry)
+    never runs code nobody granted."""
     from fr.git import GitUnavailableError
 
     try:
-        if ops_trust.dirty_paths(workdir):
-            return False
+        dirty = ops_trust.dirty_paths(workdir)
+        if dirty:
+            return f"the workspace has uncommitted paths since the grant: {', '.join(dirty)}"
         tree = ops_trust.head_tree(workdir)
-    except GitUnavailableError:
-        return False
-    granted = load_grant(repo_root, plan_slug)
+    except GitUnavailableError as exc:
+        return f"git cannot read the workspace ({exc})"
+    granted, unreadable = read_grant(repo_root, plan_slug)
     if granted is None:
-        return False
+        return unreadable or "no probe grant is stored"
     try:
         fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
-    except OSError:
-        return False
-    return granted.sha256 == ops_trust.set_hash(fp)
+    except OSError as exc:
+        return f"{_unreadable(exc)} unreadable"
+    if granted.sha256 == ops_trust.set_hash(fp):
+        return None
+    if fp.get(ops_trust.CODE_KEY) != granted.ops.get(ops_trust.CODE_KEY):
+        return "the committed code tree changed since the grant"
+    return "the probe set or a file it names changed since the grant"
+
+
+def still_granted(workdir: Path, repo_root: Path, plan_slug: str, probes: Sequence[Probe]) -> bool:
+    """Whether `grant_problem` finds none."""
+    return grant_problem(workdir, repo_root, plan_slug, probes) is None

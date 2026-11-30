@@ -74,8 +74,9 @@ def test_a_compare_with_no_snapshot_does_not_confirm(
     tmp_path: Path, state: HostTesterState
 ) -> None:
     result = _run(Probe(id="h", snapshot="exit 1", compare="true"), tmp_path, state)
-    assert sp.take_snapshots([Probe(id="h", snapshot="exit 1", compare="true")],
-                             tmp_path, state, 2, STARTED)[0].endswith("(exit 1)")  # fmt: skip
+    said = sp.take_snapshots([Probe(id="h", snapshot="exit 1", compare="true")],
+                             tmp_path, state, 2, STARTED)  # fmt: skip
+    assert said[0].endswith("(exit 1); `--reset-step 2` takes it again")
     assert not result.supports and "no snapshot" in result.verdict
 
 
@@ -145,3 +146,24 @@ def test_an_oversized_snapshot_is_not_saved_and_compare_does_not_confirm(
     assert state.snapshot(2, "big") is None
     result = _run(probe, tmp_path, state)
     assert not result.supports and result.verdict == "does not confirm: snapshot too large"
+    assert sp.take_snapshots([probe], tmp_path, state, 2, STARTED) == []  # not re-taken
+
+
+def test_a_failed_snapshot_shows_its_stderr_and_is_taken_again_only_after_reset(
+    tmp_path: Path, state: HostTesterState
+) -> None:
+    """l-errors-r7: the failure is shown with its masked, clipped stderr and marked, so a
+    later walk does not silently take the snapshot after the operator acted."""
+    count = tmp_path / "count"
+    probe = Probe(id="h", snapshot=f"echo x >> {count}; echo 'no db\x1b[2K' >&2; exit 3",
+                  compare="true")  # fmt: skip
+    said = sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
+    assert "did not run (exit 3)" in said[0] and "--reset-step 2" in said[0]
+    assert said[1] == "    | no db[2K"  # the escape stripped, the text kept
+    assert sp.take_snapshots([probe], tmp_path, state, 2, STARTED) == []
+    assert count.read_text().count("x") == 1
+    result = _run(probe, tmp_path, state)
+    assert not result.supports and "its snapshot did not run (exit 3)" in result.verdict
+    state.reset_step(2)
+    sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
+    assert count.read_text().count("x") == 2

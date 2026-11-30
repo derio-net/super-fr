@@ -161,11 +161,11 @@ class TesterGate(Gate):
         if not self.granted:
             return False
         t = self.target
-        if trust.still_granted(tree.path, t.primary, t.slug, list(self.granted.values())):
+        problem = trust.grant_problem(tree.path, t.primary, t.slug, list(self.granted.values()))
+        if problem is None:
             return True
         self.granted = {}
-        self.say("  probes do not run: the workspace or the probe set changed since the grant; "
-                 "re-run `fr tester gate` to be asked again")  # fmt: skip
+        self.say(f"  probes do not run: {problem}; re-run `fr tester gate` to be asked again")
         return False
 
     def probes_of(self, step: Any) -> list[Probe]:

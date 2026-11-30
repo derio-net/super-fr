@@ -208,3 +208,30 @@ def test_read_failure_of_a_named_file_says_so_and_runs_nothing(
                for s in asker.said)  # fmt: skip
     assert asker.asked == []
     assert _still(repo) is False
+
+
+def _problem(repo: Path, probes: list[Probe] = PROBES) -> str | None:
+    return trust.grant_problem(repo, repo, "plan-x", probes)
+
+
+def test_the_re_check_names_its_reason(repo: Path) -> None:
+    """l-errors-r8: each cause is told apart, never one "something changed"."""
+    assert _problem(repo) == "no probe grant is stored"
+    assert _ensure(repo, Asker(True))
+    assert _problem(repo) is None
+    changed = _problem(repo, [Probe(id="check", run="./scripts/check.sh --full")])
+    assert changed == "the probe set or a file it names changed since the grant"
+    (repo / "app.py").write_text("print(2)\n")
+    assert "uncommitted paths since the grant: app.py" in (_problem(repo) or "")
+    _git(repo, "commit", "-qam", "move the tree")
+    assert _problem(repo) == "the committed code tree changed since the grant"
+
+
+def test_an_unreadable_grant_file_is_named_not_read_as_no_grant(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    path = trust.store_path(repo, "plan-x")
+    path.write_text("{not json")
+    assert f"stored probe grant {path} cannot be read" in (_problem(repo) or "")
+    asker = Asker(False)
+    assert _ensure(repo, asker) is False
+    assert any("cannot be read" in s and "asking again" in s for s in asker.said)

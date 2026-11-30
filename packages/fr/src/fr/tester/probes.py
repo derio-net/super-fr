@@ -28,6 +28,11 @@ SNAPSHOT_MAX = 4 * 1024 * 1024
 """The most a saved snapshot may hold, in bytes."""
 TOO_LARGE = ".toolarge"
 """The marker name beside a snapshot that went past `SNAPSHOT_MAX` and was not saved."""
+FAILED = ".failed"
+"""The marker name beside a snapshot whose command failed; it holds why. A marked snapshot
+is not taken again on a later walk (the operator may have acted since), only after
+`--reset-step <n>`."""
+MARKERS = ("", TOO_LARGE, FAILED)
 
 
 @dataclass(frozen=True)
@@ -77,21 +82,28 @@ def take_snapshots(
 ) -> list[str]:
     """Run each probe's `snapshot` as step *n* starts and save its stdout (mode 0600). A
     snapshot taken on an earlier walk of the step is kept: the operator may already have
-    acted. The lines say what could not be taken."""
+    acted. So is a failed or too-large one, by its marker: only `--reset-step <n>` takes it
+    again. The lines say what could not be taken, with the command's masked, clipped
+    stderr."""
     said: list[str] = []
+    again = f"`--reset-step {n}` takes it again"
     for probe in probes:
-        if probe.snapshot is None or state.snapshot(n, probe.id) is not None:
+        if probe.snapshot is None or any(
+            state.snapshot(n, probe.id + m) is not None for m in MARKERS
+        ):
             continue
-        code, out, _ = ops_probe.run_probe_full(
+        code, out, err = ops_probe.run_probe_full(
             probe.snapshot, cwd, extra=_env(probe, started), timeout=_timeout(probe)
         )
         if code != 0:
             why = "timed out" if code == ops_probe.TIMED_OUT else f"exit {code}"
-            said.append(f"  probe {probe.id}: its snapshot did not run ({why})")
+            state.save_snapshot(n, probe.id + FAILED, why)
+            said.append(f"  probe {probe.id}: its snapshot did not run ({why}); {again}")
+            said += [f"    | {line}" for line in mask.clip_output(err, ()).splitlines()]
             continue
         if len(out.encode()) > SNAPSHOT_MAX:
             state.save_snapshot(n, probe.id + TOO_LARGE, "")
-            said.append(f"  probe {probe.id}: its snapshot is too large to keep")
+            said.append(f"  probe {probe.id}: its snapshot is too large to keep; {again}")
             continue
         state.save_snapshot(n, probe.id, out)
         said.append(f"  probe {probe.id}: snapshot saved")
@@ -112,11 +124,13 @@ def run_probes(
         if probe.compare is not None:
             saved = state.snapshot(n, probe.id)
             if saved is None:
-                why = (
-                    "snapshot too large"
-                    if state.snapshot(n, probe.id + TOO_LARGE) is not None
-                    else "no snapshot was taken"
-                )
+                failed_at = state.snapshot(n, probe.id + FAILED)
+                if state.snapshot(n, probe.id + TOO_LARGE) is not None:
+                    why = "snapshot too large"
+                elif failed_at is not None:
+                    why = f"its snapshot did not run ({failed_at.read_text().strip()})"
+                else:
+                    why = "no snapshot was taken"
                 failed = ProbeResult(probe.id, False, f"does not confirm: {why}", "", "")
             else:
                 steps.append((probe.compare, _env(probe, started, {SNAPSHOT_ENV: str(saved)})))
