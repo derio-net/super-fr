@@ -72,7 +72,8 @@ def ci_requester(
 ) -> Callable[[], CiRequestNote | None]:
     """The poll's CI request (spec 2026-11-29-run-state-ci-cost R9): None (today's advice)
     when the repo declares no request label; else what `fr.ci_request.request_ci` (or
-    *request*) did, a failure read as a request that started no run."""
+    *request*) did, a failure read as a request that started no run. A label fr cannot read
+    is a note naming why, never "no label" (review l-errors-r2)."""
 
     def ask() -> CiRequestNote | None:
         from fr.ci_request import (
@@ -85,8 +86,14 @@ def ci_requester(
 
         try:
             label = declared_request_label(repo_root)
-        except CiEvidenceRefused:
-            return None
+        except CiEvidenceRefused as e:
+            return CiRequestNote(
+                label="",
+                changed=False,
+                did=f"fr cannot read the request label ({e}): fix that, then run "
+                "`fr pr request-ci`",
+                unreadable=True,
+            )
         if label is None:
             why = deferral_mismatch(repo_root, None)  # review p3-r1: the branch's label
             if why is None:
@@ -101,6 +108,17 @@ def ci_requester(
         return CiRequestNote(label=label, changed=report.changed, did=report.summary())
 
     return ask
+
+
+def _label_or_none(repo_root: Path) -> str | None:
+    """The declared request label, or None when there is none or fr cannot read it: it only
+    names the label in a red line's deferral hint (review l-errors-r5)."""
+    from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
+
+    try:
+        return declared_request_label(repo_root)
+    except CiEvidenceRefused:
+        return None
 
 
 def read_verdict(
@@ -145,6 +163,7 @@ def read_verdict(
             committed_at=lambda sha: target.committed_at(repo_root, sha),
             first_view=view,
             request=ci_requester(repo_root, client, pr),
+            deferral_label=lambda: _label_or_none(repo_root),
         )
     except UnsupportedForgeOperation as e:
         # Review p2-r2: with no head from the forge, the local HEAD, never an empty `@`.

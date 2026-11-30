@@ -8,7 +8,8 @@ States (R2). Conflicts: `clean`, `conflicting` (`fr.triage.mergeability.conflict
 has not computed mergeability or the merge state yet). CI: `green`, `red` (with the
 failing check names), `pending` (a check has not finished, or none has reported, or a
 declared gate has not, and the head is younger than `NO_CI_WAIT_SECONDS`), `missing` (none
-reported after that, or a gate still absent then, each with its own hint), `unrunnable`
+reported after that, or a gate still absent then, each with its own hint; or a stranded gate
+whose CI request started no re-run, which the poll refuses under `fix`), `unrunnable`
 (a conflicting PR: the forge runs no pull-request workflow for it), `none` (the repo's
 services say `ci none`). A concern under `off` is not evaluated and reads `off`.
 
@@ -59,6 +60,7 @@ _HINTS: Final[dict[tuple[str, str], str]] = {
         "failing: {failing}; fix it with an ordinary commit, push with `fr push`, then run "
         "`fr pr settle` again"
     ),
+    ("ci", "red-deferred"): "failing: {failing}; {deferral}, then run `fr pr settle` again",
     ("ci", "pending"): "checks are still running",
     ("ci", "cancelled"): (
         "cancelled with no newer run: {cancelled}; re-run the workflow (the PR's checks "
@@ -79,6 +81,12 @@ _HINTS: Final[dict[tuple[str, str], str]] = {
     ("ci", "absent-requested"): (
         "gate check {absent} never reported: a deferred run was cancelled before it ran; fr "
         "requested CI ({did}), so a new run is on its way: run `fr pr settle` again"
+    ),
+    ("ci", "absent-request"): (
+        "gate check {absent} never reported: a deferred run was cancelled before it ran, and "
+        "fr's request started no run{did}; a plain re-run of a deferred draft defers again: "
+        "add the label {label} and re-run it with `fr pr request-ci`, then run `fr pr settle` "
+        "again"
     ),
     ("ci", "absent-mismatch"): (
         "gate check {absent} never reported: a deferred run was cancelled before it ran; "
@@ -252,7 +260,43 @@ def _line(key: str, km: KeyMode, state: str, hint_key: str = "", **fmt: Any) -> 
 def _did(note: CiRequestNote | None) -> str:
     if note is None or not note.did:
         return ""
-    return note.did if note.changed or note.mismatch else f" ({note.did})"
+    return note.did if note.changed or note.says_why else f" ({note.did})"
+
+
+def _stranded_hint(
+    hint_key: str, checks: Sequence[Mapping[str, Any]], note: CiRequestNote | None
+) -> tuple[CiState, str] | None:
+    """Spec 2026-11-29-run-state-ci-cost R9, as the CI witness reads it (review l-errors-r1,
+    r3): a stranded gate (cancelled, or absent beside a cancelled deferred run) with a note
+    from fr's request is pending only when the request started a re-run; otherwise it is
+    `missing`, naming why. None when *note* is None (no request label: today's reading)."""
+    if note is None:
+        return None
+    if hint_key == "cancelled":
+        kind = "cancelled"
+    elif hint_key in _ABSENT_HINTS and _only_cancelled_unfinished(checks):
+        kind = "absent"
+    else:
+        return None
+    if note.changed:
+        return "pending", f"{kind}-requested"
+    return "missing", f"{kind}-mismatch" if note.says_why else f"{kind}-request"
+
+
+def request_refused(note: CiRequestNote | None) -> bool:
+    """Whether a stranded read with *note* is a refusal under `fix` (review l-errors-r3): a
+    request that started no re-run, as the CI witness refuses it (exit 2)."""
+    return note is not None and not note.changed
+
+
+def failed_deferral(checks: Sequence[Mapping[str, Any]]) -> bool:
+    """A `defer` check failed: a deferred run could not cancel itself, so its `ci-ok` fails
+    (review l-errors-r5). The checks read here name no workflow; the name is `ci.yml`'s."""
+    from fr.ci_request import DEFER_JOB
+
+    return any(
+        c.get("name") == DEFER_JOB and bucket_verdict(c.get("bucket")) == "fail" for c in checks
+    )
 
 
 def _witness(modes: Modes, c_state: str, ci_state: str, head: str) -> str:
@@ -270,12 +314,14 @@ def evaluate(
     now: float,
     head_time_estimated: bool = False,
     ci_request: CiRequestNote | None = None,
+    deferral_label: str | None = None,
 ) -> Verdict:
     """The verdict for one read of the PR (*view* is `GhClient.pr_view`, *checks*
     `GhClient.pr_checks`; *gate_names* None reads every check). *head_committed_at* is
     None when it could not be read; *head_time_estimated* when it is local HEAD's.
-    *ci_request* is what the caller's request for CI did (R9); it changes only the
-    `cancelled` hint, never the state or the code."""
+    *ci_request* is what the caller's request for CI did (R9): on a stranded gate it is
+    pending only when the request started a re-run, else `missing` (review l-errors-r3).
+    *deferral_label* is the request label a red read names when a `defer` check failed."""
     head = str(view.get("head_oid") or "")
     base = str(view.get("base_ref") or "the base")
     raw_conflict = _conflict_state(view)
@@ -289,24 +335,14 @@ def evaluate(
         ci_state, failing, hint_key, named = _ci_state(
             raw_conflict == "conflicting", checks, gate_names, ci_none=ci_none, age=age
         )
-    if hint_key == "cancelled" and ci_request is not None:
-        hint_key = (
-            "cancelled-mismatch"
-            if ci_request.mismatch
-            else "cancelled-requested"
-            if ci_request.changed
-            else "cancelled-request"
-        )
-    if (
-        hint_key in _ABSENT_HINTS
-        and ci_request is not None
-        and (ci_request.changed or ci_request.mismatch)
-        and _only_cancelled_unfinished(checks)
-    ):
-        # p3-absent-ci-ok-not-requested: the request re-ran the deferred run, or says why
-        # it would only defer again. Otherwise the gate stays absent, as before.
-        ci_state = "pending"
-        hint_key = "absent-mismatch" if ci_request.mismatch else "absent-requested"
+    stranded = _stranded_hint(hint_key, checks, ci_request)
+    if stranded is not None:
+        ci_state, hint_key = stranded
+    deferral = ""
+    if hint_key == "red" and failed_deferral(checks):
+        from fr.ci_request import deferral_failed_line
+
+        hint_key, deferral = "red-deferred", deferral_failed_line(deferral_label, None)
     if hint_key == "unrunnable" and modes.conflicts.mode != "fix":
         hint_key = "unrunnable-relaxed"  # l-tests-r6: the two keys are coupled
     codes = [_code(modes.conflicts, c_state), _code(modes.ci, ci_state)]
@@ -330,6 +366,7 @@ def evaluate(
             minutes=int((age or 0) // 60),
             label=ci_request.label if ci_request is not None else "",
             did=_did(ci_request),
+            deferral=deferral,
         ),
     )
     if head_time_estimated and hint_key in _AGED:

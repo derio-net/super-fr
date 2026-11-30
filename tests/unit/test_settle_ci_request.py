@@ -35,8 +35,9 @@ def test_a_request_that_changed_something_is_pending_and_says_so() -> None:
 
 
 def test_a_request_that_changed_nothing_names_the_label_and_request_ci() -> None:
+    """l-errors-r3: as the witness, a request that started no run is not pending."""
     v = _eval(CiRequestNote(label="ci:run", changed=False, did="nothing changed"))
-    assert v.ci_state == "pending" and v.exit_code == 75
+    assert v.ci_state == "missing" and v.exit_code == 4 and v.settled
     assert "ci:run" in v.lines[1] and "fr pr request-ci" in v.lines[1]
 
 
@@ -118,7 +119,8 @@ def test_the_requester_reports_what_the_request_did(
 
 MISMATCH = (
     "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not declare: "
-    "mark the PR ready, or add `ci:run` by hand and re-run"
+    "add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, or merge the "
+    "default branch if it renamed the label"
 )
 
 
@@ -127,7 +129,7 @@ def test_a_label_added_with_no_re_run_is_not_on_its_way(
 ) -> None:
     """p3-r2: a `labeled` event starts no run, so settle never says one is coming."""
     monkeypatch.setattr("fr.run.ci_evidence.declared_request_label", lambda root: "ci:run")
-    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda root: "ci:run")
+    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda r, v="HEAD": "ci:run")
 
     note = ci_requester(tmp_path, object(), 7, lambda *a, **k: RequestReport(label="added"))()
 
@@ -144,7 +146,7 @@ def test_a_branch_label_the_default_lacks_is_named_and_not_requested(
     from fr.ci_request import CiRequestMismatchError
 
     monkeypatch.setattr("fr.run.ci_evidence.declared_request_label", lambda root: declared)
-    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda root: "ci:run")
+    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda r, v="HEAD": "ci:run")
 
     def request(*a: Any, **kw: Any) -> RequestReport:
         raise CiRequestMismatchError(MISMATCH)
@@ -153,9 +155,9 @@ def test_a_branch_label_the_default_lacks_is_named_and_not_requested(
 
     assert note is not None and note.mismatch and not note.changed
     v = _eval(note)
-    assert v.exit_code == 75
+    assert v.ci_state == "missing" and v.exit_code == 4  # l-errors-r3: never pending
     assert v.lines[1] == (
-        f"ci (fix, default): pending — cancelled with no newer run: ci-ok; {MISMATCH}, then "
+        f"ci (fix, default): missing — cancelled with no newer run: ci-ok; {MISMATCH}, then "
         "run `fr pr settle` again"
     )
 
@@ -193,13 +195,30 @@ def test_an_absent_gate_on_a_deferred_run_whose_request_re_ran_is_pending() -> N
     assert "fr requested CI (re-run 5 started)" in v.lines[1] and "on its way" in v.lines[1]
 
 
-def test_an_absent_gate_whose_request_started_nothing_reads_as_today() -> None:
-    """A cancelled check beside an absent gate reads as pending (ci-economy review p1-r2):
-    a request that re-ran nothing leaves that line, never "on its way"."""
-    today = _eval_absent(None)
-    v = _eval_absent(CiRequestNote(label="ci:run", changed=False, did="label added"))
-    assert v.lines == today.lines and v.exit_code == today.exit_code
+def test_an_absent_gate_with_no_request_label_reads_as_today() -> None:
+    """With no request label declared, a cancelled check beside an absent gate reads as
+    pending (ci-economy review p1-r2), as before this feature."""
+    v = _eval_absent(None)
+    assert v.ci_state == "pending" and v.exit_code == 75
     assert "on its way" not in v.lines[1]
+
+
+@pytest.mark.parametrize(
+    "note",
+    [CiRequestNote(label="ci:run", changed=False, did="label added"),
+     CiRequestNote(label="ci:run", changed=False, did="the request failed: HTTP 502")],
+    ids=["label-only", "failed"],
+)  # fmt: skip
+def test_an_absent_gate_whose_request_started_nothing_fails_naming_why(
+    note: CiRequestNote,
+) -> None:
+    """l-errors-r1, l-errors-r3: as the witness, no run is on its way, so the gate is not
+    pending: the line names what the request did, the label and `fr pr request-ci`."""
+    v = _eval_absent(note)
+    assert v.ci_state == "missing" and v.exit_code == 4
+    line = v.lines[1]
+    assert note.did in line and "ci:run" in line and "fr pr request-ci" in line
+    assert "on its way" not in line
 
 
 def test_an_absent_gate_with_no_cancelled_check_stays_absent_and_is_not_requested() -> None:
@@ -219,3 +238,90 @@ def test_the_poll_requests_on_an_absent_gate_beside_a_cancelled_check() -> None:
 
     assert asked.calls == 1
     assert v.ci_state == "green"
+
+
+# --- lens review: settle refuses as the witness does --------------------------------------
+
+
+@pytest.mark.parametrize("checks", [CANCELLED, DEFERRED], ids=["cancelled", "absent"])
+def test_the_poll_refuses_a_request_that_started_no_run(checks: Any) -> None:
+    """l-errors-r3: exit 2 with the reason, once; the poll does not wait on nothing."""
+    from fr.settle.model import SettleRefused
+
+    asked = _Asked(CiRequestNote(label="ci:run", changed=False, did="label added"))
+    with pytest.raises(SettleRefused) as exc:
+        _gated(ReadOnlyForge([(_view(), checks)]), asked)
+
+    assert asked.calls == 1
+    words = str(exc.value)
+    assert "label added" in words and "ci:run" in words and "fr pr request-ci" in words
+
+
+def test_a_report_concern_prints_the_failure_and_exits_0() -> None:
+    from fr.settle.poll import settle
+    from fr.settle.target import HeadTime
+
+    clock = Clock()
+    v = settle(
+        ReadOnlyForge([(_view(), CANCELLED)]), "o/r", 7, gate_names=["ci-ok"],
+        modes=_modes(ci="report"), ci_none=False, wait=300, clock=clock.now,
+        sleep=clock.sleep, committed_at=lambda _sha: HeadTime(OLD),
+        request=_Asked(CiRequestNote(label="ci:run", changed=False, did="label added")),
+    )  # fmt: skip
+    assert v.ci_state == "missing" and v.exit_code == 0 and "fr pr request-ci" in v.lines[1]
+
+
+def test_an_unreadable_label_config_is_carried_and_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: a `.fr/ci.yaml` fr cannot read is not "no label": it is named."""
+    from fr.run.ci_evidence import CiEvidenceRefused
+    from fr.settle.model import SettleRefused
+
+    def unreadable(root: Path) -> str | None:
+        raise CiEvidenceRefused("fr could not fetch origin/main: offline")
+
+    monkeypatch.setattr("fr.run.ci_evidence.declared_request_label", unreadable)
+    note = ci_requester(tmp_path, object(), 7, lambda *a, **k: RequestReport(label="added"))()
+
+    assert note is not None and note.unreadable and not note.changed
+    assert "fr could not fetch origin/main: offline" in note.did
+    v = _eval(note)
+    assert v.ci_state == "missing" and "fr could not fetch origin/main: offline" in v.lines[1]
+    assert "fr pr request-ci" in v.lines[1]
+    with pytest.raises(SettleRefused, match="offline"):
+        _gated(ReadOnlyForge([(_view(), CANCELLED)]), _Asked(note))
+
+
+def test_a_failed_deferral_is_named_on_red_ci() -> None:
+    """l-errors-r5: `defer` failed, so `ci-ok` failed: a deferral, named, not only red."""
+    checks = [_check("ci-ok", "fail"), _check("defer", "fail"), _check("classify", "pass")]
+    v = evaluate(
+        _view(), checks, ["ci-ok"], _modes(), ci_none=False, head_committed_at=OLD, now=NOW,
+        deferral_label="ci:run",
+    )  # fmt: skip
+    assert v.ci_state == "red" and v.exit_code == 4
+    assert "a deferred run whose cancel failed" in v.lines[1]
+    assert "`ci:run`" in v.lines[1] and "fr pr request-ci" in v.lines[1]
+
+
+def test_the_poll_reads_the_label_only_for_a_failed_deferral() -> None:
+    from fr.settle.poll import settle
+    from fr.settle.target import HeadTime
+
+    seen: list[int] = []
+
+    def label() -> str | None:
+        seen.append(1)
+        return "ci:run"
+
+    for checks, want in (([_check("ci-ok", "fail")], 0),
+                         ([_check("ci-ok", "fail"), _check("defer", "fail")], 1)):  # fmt: skip
+        seen.clear()
+        clock = Clock()
+        v = settle(
+            ReadOnlyForge([(_view(), checks)]), "o/r", 7, gate_names=["ci-ok"], modes=_modes(),
+            ci_none=False, wait=0, clock=clock.now, sleep=clock.sleep,
+            committed_at=lambda _sha: HeadTime(OLD), deferral_label=label,
+        )  # fmt: skip
+        assert len(seen) == want and v.ci_state == "red"

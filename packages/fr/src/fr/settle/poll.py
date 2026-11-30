@@ -19,6 +19,8 @@ from fr.ghclient import UnsupportedForgeOperation
 from fr.settle.evaluate import (
     absent_beside_cancelled,
     evaluate,
+    failed_deferral,
+    request_refused,
     stranded_cancelled,
     unsupported_verdict,
 )
@@ -56,16 +58,22 @@ def settle(
     committed_at: Callable[[str], HeadTime],
     first_view: dict[str, Any] | None = None,
     request: Callable[[], CiRequestNote | None] | None = None,
+    deferral_label: Callable[[], str | None] | None = None,
 ) -> Verdict:
     """Poll PR *pr* of *repo* until it settles or *wait* seconds pass. *committed_at*
     gives a head sha's commit time (the no-CI wait reads it); *first_view* is a
-    `pr_view` the caller already read, used for the first round instead of a read."""
+    `pr_view` the caller already read, used for the first round instead of a read.
+    A stranded gate whose request started no re-run refuses under `fix` (`SettleRefused`,
+    exit 2), as the CI witness does (review l-errors-r3). *deferral_label* gives the
+    request label, read once, when a `defer` check failed (review l-errors-r5)."""
     check_wait(wait)
     read_checks = modes.ci.mode != "off" and not ci_none
     deadline = clock() + wait
     pending_view = first_view
     note: CiRequestNote | None = None
     asked = request is None
+    label: str | None = None
+    labelled = deferral_label is None
     while True:
         view: dict[str, Any] = {}
         try:
@@ -83,12 +91,15 @@ def settle(
         head = str(view.get("head_oid") or "")
         now = clock()
         head_time = committed_at(head) if head else HeadTime(None)
-        if not asked and (
-            stranded_cancelled(view, checks, gate_names, ci_none=ci_none)
-            or absent_beside_cancelled(view, checks, gate_names, ci_none=ci_none)
-        ):
+        stranded = stranded_cancelled(
+            view, checks, gate_names, ci_none=ci_none
+        ) or absent_beside_cancelled(view, checks, gate_names, ci_none=ci_none)
+        if not asked and stranded:
             asked = True
             note = request() if request is not None else None
+        if not labelled and failed_deferral(checks):
+            labelled = True
+            label = deferral_label() if deferral_label is not None else None
         verdict = evaluate(
             view,
             checks,
@@ -99,7 +110,10 @@ def settle(
             head_time_estimated=head_time.estimated,
             now=now,
             ci_request=note,
+            deferral_label=label,
         )
+        if stranded and modes.ci.mode == "fix" and request_refused(note):
+            raise SettleRefused(verdict.lines[-1])
         left = deadline - now
         if verdict.settled or left <= 0:
             return verdict

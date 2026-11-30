@@ -104,9 +104,17 @@ class CiRequestNote(_Closed):
     2026-11-29-run-state-ci-cost R9): the declared request label, whether the request
     started a re-run (a label alone starts none, review p3-r2), and what it did or why it
     failed. *mismatch*: the branch's own `.fr/ci.yaml` defers on a label the default branch
-    does not declare, so fr requested nothing and `did` says why (review p3-r1)."""
+    does not declare, so fr requested nothing and `did` says why (review p3-r1). *unreadable*:
+    fr could not read the declared label at all, and `did` names why (review l-errors-r2).
+    Any note that did not start a re-run fails the stranded gate (review l-errors-r3)."""
 
     label: str
     changed: bool
     did: str = ""
     mismatch: bool = False
+    unreadable: bool = False
+
+    @property
+    def says_why(self) -> bool:
+        """`did` is the whole reason fr requested nothing (a mismatch, an unreadable file)."""
+        return self.mismatch or self.unreadable
