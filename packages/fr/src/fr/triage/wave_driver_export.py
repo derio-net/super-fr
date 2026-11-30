@@ -44,6 +44,7 @@ from fr.triage.model import (
     Judgements,
     load_judgements,
 )
+from fr.triage.privacy import EXPORT_DESTINATION, durable_files, guard_state
 from fr.triage.scope_config import scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.wave_driver_ports import DriverState
@@ -234,6 +235,19 @@ class ExportMixin(DriverState):
         that fails stops the export for this pass; a later pass tries again."""
         config = facts.config_for(repo).export
         assert config is not None
+        try:  # R6: the repo the export lands in, read live, before any worktree or write
+            client = self.ports.visibility_client()
+            guard_state(
+                self.target,
+                scope=self.scope,
+                state_repo=repo,
+                client_for=lambda _r: client,
+                carried=durable_files(self.target),
+                target_kind=EXPORT_DESTINATION,
+            )
+        except TriageError as exc:  # PrivacyError, VisibilityUnreadable: owed, never retried
+            self._export_refusals += 1
+            return f"refused, nothing committed or pushed: {exc}"
         checkout = self.checkout(repo)
         where = self.target / "export" / wave
         branch = export_branch(wave, scope_id(self.scope))

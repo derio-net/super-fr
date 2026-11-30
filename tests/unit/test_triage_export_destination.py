@@ -134,3 +134,63 @@ def test_the_default_refusal_texts_name_the_state_repo() -> None:
     assert "this export destination acme/x is public" in refusal(
         "k#1", "acme/y", "acme/x", "export destination"
     )
+
+
+# ---- fail-closed review fixes (p3-sec-export-guard)
+
+
+def test_a_checkout_with_remotes_but_no_origin_checks_every_remote(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", None)
+    _git(dest, "remote", "add", "upstream", f"https://github.com/{PUBLIC}.git")
+    code, out = _export(state, dest)
+    assert code == 2 and f"export destination {PUBLIC}" in out
+    assert NO_ORIGIN not in out
+
+
+def test_a_push_url_on_a_public_repo_is_refused_though_the_fetch_url_is_private(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PRIVATE}.git")
+    _git(dest, "remote", "set-url", "--push", "origin", f"https://github.com/{PUBLIC}.git")
+    code, out = _export(state, dest)
+    assert code == 2 and f"export destination {PUBLIC}" in out
+    assert not (dest / SCOPE.name).exists()
+
+
+def test_a_push_url_on_another_host_is_refused(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PRIVATE}.git")
+    _git(dest, "remote", "set-url", "--push", "origin", "https://gitlab.example.com/acme/x.git")
+    code, out = _export(state, dest)
+    assert code == 2 and "gitlab.example.com" in out
+
+
+def test_a_nested_checkout_under_to_is_the_one_judged(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    outer = _checkout(tmp_path / "d", f"https://github.com/{PRIVATE}.git")
+    _checkout(outer / SCOPE.name, f"https://github.com/{PUBLIC}.git")
+    code, out = _export(state, outer)
+    assert code == 2 and f"export destination {PUBLIC}" in out
+
+
+def test_a_git_failure_other_than_not_a_repository_refuses(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import triage_state_cmd
+
+    state = _state(tmp_path / "s")
+    real = triage_state_cmd._git
+
+    def broken(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        if args[:1] == ("rev-parse",):
+            return subprocess.CompletedProcess(args, 128, "", "fatal: detected dubious ownership")
+        return real(cwd, *args)
+
+    monkeypatch.setattr(triage_state_cmd, "_git", broken)
+    code, out = _export(state, tmp_path / "d")
+    assert code == 2 and "refusing to export" in out
+    assert NO_ORIGIN not in out

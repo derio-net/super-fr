@@ -78,59 +78,101 @@ def _print(report: SyncReport) -> None:
     )
 
 
-def _destination_toplevel(to: Path) -> Path | None:
-    """The git toplevel of *to*, or of its nearest existing ancestor; None in no checkout."""
-    start = to.resolve()
+def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+    )
+
+
+def _destination_toplevel(write_root: Path) -> Path | None:
+    """The git toplevel of *write_root*, or of its nearest existing ancestor. None only when
+    git ran and said the directory is in no repository; any other git failure is a refusal,
+    so a broken git never reads as "no checkout"."""
+    start = write_root.resolve()
     while not start.exists() and start != start.parent:
         start = start.parent
-    if not start.is_dir():
-        return None
     try:
-        done = subprocess.run(
-            ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
+        done = _git(start, "rev-parse", "--show-toplevel")
+    except OSError as exc:
+        raise VisibilityUnreadable(
+            f"cannot run git to find the checkout of the {EXPORT_DESTINATION} {write_root}: "
+            f"{exc}; refusing to export (cloud-triage R8)"
+        ) from exc
+    if done.returncode == 0 and done.stdout.strip():
+        return Path(done.stdout.strip())
+    if "not a git repository" in done.stderr.lower():
         return None
-    top = done.stdout.strip() if done.returncode == 0 else ""
-    return Path(top) if top else None
+    raise VisibilityUnreadable(
+        f"git could not read the checkout of the {EXPORT_DESTINATION} {write_root} "
+        f"({done.stderr.strip() or 'no output'}); refusing to export (cloud-triage R8)"
+    )
+
+
+def _git_lines(top: Path, what: str, *args: str) -> list[str]:
+    done = _git(top, *args)
+    if done.returncode != 0:
+        raise VisibilityUnreadable(
+            f"git could not read the {what} of the {EXPORT_DESTINATION} checkout {top} "
+            f"({done.stderr.strip() or 'no output'}); refusing to export (cloud-triage R8)"
+        )
+    return [line.strip() for line in done.stdout.splitlines() if line.strip()]
+
+
+def _remote_slugs(top: Path, remotes: list[str]) -> list[str]:
+    """The `owner/repo` each URL a write could reach names: for every remote, its fetch URLs
+    and every push URL. Each must be on github.com and name a repo, else the visibility
+    cannot be read and the export is refused."""
+    slugs: list[str] = []
+    for remote in remotes:
+        urls = [
+            *_git_lines(top, "fetch URL", "remote", "get-url", "--all", remote),
+            *_git_lines(top, "push URL", "remote", "get-url", "--push", "--all", remote),
+        ]
+        for url in urls:
+            m = _hosts._REMOTE_HOST_RE.match(url)
+            host = m.group(1) if m else None
+            slug = _hosts.slug_from_url(url)
+            if host is None or host.lower() != "github.com" or slug is None:
+                raise VisibilityUnreadable(
+                    f"cannot read the visibility of the {EXPORT_DESTINATION} remote "
+                    f"{remote} ({host or 'unknown host'}): only github.com repos can be read; "
+                    "refusing to export state that may hold private issues to it "
+                    "(cloud-triage R8)"
+                )
+            if slug not in slugs:
+                slugs.append(slug)
+    return slugs
 
 
 def _guard_destination(target: Path, to: Path, scope: Scope) -> None:
-    """Refuse an export into a destination checkout the guard cannot show is not public
-    while the state names a private repo (spec 2026-11-30-forge-text-redaction R6).
+    """Refuse an export into a destination the guard cannot show is not public while the
+    state names a private repo (spec 2026-11-30-forge-text-redaction R6).
 
-    The destination is the checkout holding *to*: its `origin` is the repo the export
-    lands in (never the scope's state repo, which is not written). A forge other than
-    GitHub, or an origin whose path cannot be read, refuses as unreadable. A destination in
-    no checkout, or with no origin, is allowed and says so: nothing names a repo to read."""
-    top = _destination_toplevel(to)
-    host = _hosts.origin_hostname(top) if top is not None else None
-    if top is None or host is None:
+    The checkout judged is the one holding the real write root, `<to>/<scope name>` (or its
+    nearest existing ancestor). Every remote of it is checked, its fetch URL and every push
+    URL, each against the visibility read live. Only a destination in no checkout, or in
+    a checkout with no remote at all, is allowed unchecked, and says so; any other failure to
+    read git or a remote refuses."""
+    write_root = to / check_scope_name(scope.name)
+    top = _destination_toplevel(write_root)
+    remotes = _git_lines(top, "remotes", "remote") if top is not None else []
+    if top is None or not remotes:
         console.print(
             f"{to} has no origin remote: its visibility was not checked",
             markup=False,
             soft_wrap=True,
         )
         return
-    slug = _hosts.origin_slug(top)
-    if host.lower() != "github.com" or slug is None:
-        raise VisibilityUnreadable(
-            f"cannot read the visibility of the {EXPORT_DESTINATION} {slug or to} from "
-            f"{host}: only github.com repos can be read; refusing to export state that may "
-            "hold private issues to it (cloud-triage R8)"
-        )
     client = triage_cmd.make_visibility_client()
-    guard_state(
-        target,
-        scope=scope,
-        state_repo=slug,
-        client_for=lambda _r: client,
-        carried=durable_files(target),
-        target_kind=EXPORT_DESTINATION,
-    )
+    for slug in _remote_slugs(top, remotes):
+        guard_state(
+            target,
+            scope=scope,
+            state_repo=slug,
+            client_for=lambda _r: client,
+            carried=durable_files(target),
+            target_kind=EXPORT_DESTINATION,
+        )
 
 
 @state_app.command("export")
