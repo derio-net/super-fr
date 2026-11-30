@@ -31,6 +31,7 @@ from fr.journal.model import (
     EffectiveFindingState,
     JournalEntry,
     JournalParseError,
+    JournalScope,
     effective_finding_states,
     journal_now,
     journal_path,
@@ -74,10 +75,10 @@ def _load(path: Path) -> list[JournalEntry]:
 
 
 def _validate_scope(scope: str) -> None:
-    if scope not in {"spec", "plan", "debug", "epic"}:
-        err_console.print(
-            f"[red]invalid journal scope: {scope!r} (expected spec, plan, debug, or epic)[/red]"
-        )
+    scopes = get_args(JournalScope)
+    if scope not in scopes:
+        expected = ", ".join(scopes[:-1]) + f", or {scopes[-1]}"
+        err_console.print(f"[red]invalid journal scope: {scope!r} (expected {expected})[/red]")
         raise typer.Exit(2)
 
 

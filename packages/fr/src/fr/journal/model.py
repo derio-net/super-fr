@@ -107,11 +107,10 @@ IMPLEMENTED_JOURNALS_REL = Path(KIND_DIRS["journal-archived"])
 # Each scope gets its own subdirectory so a bare `ls journals/` tells you which
 # journal is which at a glance (a debug-slug and a plan-slug can otherwise look
 # identical). Mirrors the `specs/` + `plans/` split of the parent tree.
+# Derived from `JournalScope` (a type-level vocabulary), so the scopes are listed once
+# and no runtime literal re-enumerates artifact kinds (test_tripwire_artifact_kinds.py).
 SCOPE_DIRS: dict[str, str] = {
-    "spec": "specs",
-    "plan": "plans",
-    "debug": "debug",
-    "epic": "epics",
+    scope: scope if scope == "debug" else f"{scope}s" for scope in get_args(JournalScope)
 }
 
 # Specs are written `<YYYY-MM-DD-slug>-design.md`, but the spec-scope journal is
