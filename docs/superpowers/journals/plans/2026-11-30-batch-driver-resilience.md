@@ -185,3 +185,43 @@ release_lease runs _warn_unpushed_state on that path too; test_unpushed_state_is
 ### p2-r5-resolved · finding [fixed] · resolves p2-r5: unpushed_changes treats a recorded base missing from the clone as an empty tree, warning falsely (phase 2)
 
 unpushed_changes returns False when the recorded base is not a commit in the clone; test_a_base_missing_from_the_clone_is_not_unpushed_state.
+
+<!-- fr:journal kind=decision scope=plan id=p3-memo-key-repo-head created=2026-11-30T21:51:29+00:00 phase=3 -->
+### p3-memo-key-repo-head · decision · the re-run memo is keyed (repo, head), not (repo, head, run_id, attempt) (phase 3)
+
+The spec keys a finished verdict by run id and attempt, which are unknown until commit_checks is read, so a lookup keyed by them could not avoid the read. The memo keeps only final red verdicts, keyed (repo, head), plus the runs the driver already re-ran. A re-run is never memoised as a verdict, so the attempt-2 result is read afresh and judged red.
+
+<!-- fr:journal kind=decision scope=plan id=p3-rerun-verdict-type-in-types created=2026-11-30T21:51:29+00:00 phase=3 -->
+### p3-rerun-verdict-type-in-types · decision · RerunVerdict lives in batch_drive_types, re-used by ci_rerun (phase 3)
+
+test_triage_drive_split.py requires batch_drive_types to import the standard library only, even under TYPE_CHECKING, and LivePr must carry the verdict. The dataclass is defined there; fr.triage.ci_rerun imports it.
+
+<!-- fr:journal kind=decision scope=plan id=p3-rerun-already-done-waits created=2026-11-30T21:51:29+00:00 phase=3 -->
+### p3-rerun-already-done-waits · decision · a re-run the driver made but the forge still shows at attempt 1 waits, never re-runs (phase 3)
+
+The forge can lag after rerun-failed-jobs. The memo records each (repo, head, run) re-run, and read_verdict turns a rerun verdict whose runs were all re-run into wait, so a second POST (and its refusal read as a red hand-back) cannot happen.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-acceptance-rows-owed created=2026-11-30T21:51:29+00:00 phase=3 -->
+### p3-acceptance-rows-owed · discovery · four acceptance rows of this spec are still not-implemented (phase 3)
+
+fr acceptance check lists driver-restarts-on-new-code, driver-newer-state-stops-or-restarts, driver-lease-release-without-state and driver-reruns-cancelled-ci-once as not-implemented. Tests now exist for all four across phases 1-3; moving them is a set-status the orchestrator owns at deliver.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-30T21:51:29+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+one method added to four client classes beside rerun_workflow_run, and one rename; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-30T21:51:29+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+a new pure module; nothing existing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-30T21:51:29+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+rerun_actions is shared by the batch and close-out branches from the start; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-11-30T21:51:29+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+the snapshot's two read sites share one helper (_cancelled_only); nothing to clean
