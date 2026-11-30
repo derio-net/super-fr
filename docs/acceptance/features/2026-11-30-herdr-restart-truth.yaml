@@ -56,9 +56,15 @@ rows:
     origin:
     - spec:2026-11-30-herdr-restart-truth#R6
     - spec:2026-11-30-herdr-restart-truth#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_r6_a_match_must_hold_before_ok
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_l_tests_r3_a_non_match_between_matches_restarts_the_hold
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_l_tests_r4_restart_idle_folds_the_hint_into_the_line_and_the_summary
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_r7_the_summary_failure_reason_names_the_recovery
+    status: ci
+    notes: CI unit tests over the held resume, the mismatch naming both ids, and the
+      recovery folded into the driver's summary (R6, R7)
     verify: none
   - id: herdr-restart-truth-live
     capability: herdr runner
