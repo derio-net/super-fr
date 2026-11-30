@@ -152,7 +152,10 @@ def test_the_body_names_the_scope_the_column_state_is_kept_under() -> None:
 
 
 def test_the_script_remembers_each_column_under_a_scope_key_and_guards_every_access() -> None:
-    assert '"fr-triage:" + ' in SCRIPT and '":col:"' in SCRIPT
+    # The key is "fr-triage:<scope>:col:<column>": the Batches board names no data-columns,
+    # so its kind is the default "col" and the keys it kept before gh#1842 still apply.
+    assert '"fr-triage:" + scope + ":" + kind + ":" + col.dataset.column' in SCRIPT
+    assert '|| "col"' in SCRIPT and "data-columns" not in _page()
     # Every localStorage read or write sits inside a try block.
     for m in re.finditer(r"localStorage\.(getItem|setItem)", SCRIPT):
         before = SCRIPT[: m.start()]

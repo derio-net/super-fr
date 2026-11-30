@@ -15,18 +15,22 @@ import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from urllib.parse import quote
 
 from fr.triage.batch import BATCH_STAGES, batch_pr
 from fr.triage.components import (
     BASE_CSS,
+    BOARD_CSS,
     CHROME_CSS,
+    COLUMN_SCRIPT,
     GRID_CSS,
     GUTTER_CSS,
     PAGE_CSS,
     PAGE_SCRIPT,
     TOKENS_CSS,
     Linker,
+    board_column,
     fold,
     page,
     page_header,
@@ -87,14 +91,16 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 .replay-tick { position: absolute; width: 8px; height: 14px; margin-left: -4px; padding: 0;
   border: 0; border-radius: 2px; background: var(--accent); cursor: pointer; }
 #replay-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
-.replay-board { display: flex; gap: 8px; overflow-x: auto; align-items: flex-start; }
-.replay-col { min-width: 150px; flex: 0 0 150px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
-.replay-col h3 { font-size: .85rem; margin: 2px 0 6px; }
-.replay-card { border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px;
+/* The replay board takes the page's whole width, as the Batches board does (gh#1842); the
+   rest of the page keeps the reading width. */
+main { max-width: none; }
+main > :not(#replay) { max-width: 1040px; margin-left: auto; margin-right: auto; }
+.replay-card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+  padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
 .replay-card .meta { display: block; color: var(--muted); }
 """
+    + BOARD_CSS
     + CHROME_CSS
     + PAGE_CSS
     + GUTTER_CSS
@@ -215,16 +221,10 @@ REPLAY_SCRIPT = r"""
   }
 
   var columns = {};
-  data.columns.forEach(function (c) {
-    var col = document.createElement("div");
-    col.className = "replay-col";
-    var title = document.createElement("h3");
-    title.textContent = c[1];
-    var cards = document.createElement("div");
-    col.appendChild(title);
-    col.appendChild(cards);
-    board.appendChild(col);
-    columns[c[0]] = cards;
+  var sections = {};
+  Array.prototype.forEach.call(board.querySelectorAll("section.col"), function (col) {
+    sections[col.dataset.column] = col;
+    columns[col.dataset.column] = col.querySelector(".col-body");
   });
 
   var marks = {};
@@ -273,6 +273,7 @@ REPLAY_SCRIPT = r"""
     var at = start + seconds * 1000;
     whenEl.textContent = new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     Object.keys(columns).forEach(function (k) { columns[k].textContent = ""; });
+    var counts = {};
     var onBoard = {};
     data.batches.forEach(function (b) {
       var s = covering(b.spans, at);
@@ -288,6 +289,10 @@ REPLAY_SCRIPT = r"""
       if (s[4]) { info += " \u00b7 " + s[4]; }
       card.appendChild(line(info, "meta"));
       columns[s[0]].appendChild(card);
+      counts[s[0]] = (counts[s[0]] || 0) + 1;
+    });
+    Object.keys(sections).forEach(function (k) {
+      frColumns.count(sections[k], counts[k] || 0, true);
     });
     legend.textContent = "";
     legendWaves(data.waves, onBoard, at).forEach(function (text) {
@@ -368,7 +373,13 @@ def _safe_json(data: Mapping[str, object]) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def _replay(data: Mapping[str, object]) -> str:
+def _replay(data: Mapping[str, object], scope: str) -> str:
+    """The replay section: controls, the board's columns (the shared component, empty until
+    the script fills them) and the data the script reads."""
+    titles = cast("list[list[str]]", data["columns"])
+    columns = "".join(
+        board_column(key, title, 0, "", id_prefix="replay-col-") for key, title in titles
+    )
     steps = (
         ("3600", "1 hour"), ("21600", "6 hours"), ("86400", "1 day"), ("604800", "1 week"),
         ("next", "next change"),
@@ -387,7 +398,9 @@ def _replay(data: Mapping[str, object]) -> str:
         '<div class="replay-slider"><div id="replay-ticks"></div><div id="replay-shade"></div>'
         '<input type="range" id="replay-range" min="0" max="0" step="1" value="0" '
         'aria-label="Replay moment"></div><div id="replay-shade-label"></div>'
-        '<div id="replay-legend"></div><div id="replay-board" class="replay-board"></div>'
+        '<div id="replay-legend"></div>'
+        f'<div class="board" id="replay-board" data-columns="replay-col" data-scope="{esc(scope)}">'
+        f"{columns}</div>"
         '<div id="replay-panel"></div>'
         "<noscript><p>The replay needs JavaScript.</p></noscript>"
         f'<script type="application/json" id="replay-data">{_safe_json(data)}</script></section>'
@@ -540,7 +553,7 @@ def render_history(
     now = rendered_at or parse_aware(facts.collected_at) or datetime.fromtimestamp(0, UTC)
     data = replay_data(facts, judgements, ledger or Ledger(), snapshots, now, panel=_snapshot_panel)
     generated = {
-        "replay": lambda: _replay(data),
+        "replay": lambda: _replay(data, facts.scope),
         "finished-waves": lambda: _finished_waves(facts, judgements, reports, ledger, rendered_at),
         "archive": lambda: _archive(archives),
     }
@@ -557,6 +570,6 @@ def render_history(
         f'<ul class="notes">{notes_html}</ul></header>\n'
         f"{page_header('history', present)}\n{_NAV}\n"
         + "\n".join(body)
-        + f"\n</main>\n<script>{PAGE_SCRIPT}{SCRIPT}</script>\n"
+        + f"\n</main>\n<script>{COLUMN_SCRIPT}{PAGE_SCRIPT}{SCRIPT}</script>\n"
         f"<script>{REPLAY_SCRIPT}</script>\n</body>\n</html>\n"
     )

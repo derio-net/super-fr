@@ -355,6 +355,101 @@ PAGE_SCRIPT = TABS_SCRIPT + FOLD_SCRIPT
 its tab before the fold script opens what is around it and scrolls."""
 
 
+BOARD_CSS = """
+.board { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px;
+  align-items: start; margin-top: 16px; }
+.col { background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 8px;
+  padding: 10px; min-width: 0; margin: 0; }
+.col > h2 { margin: 0 0 8px; font-size: .95rem; font-weight: 600; display: flex;
+  justify-content: space-between; gap: 6px; }
+.count { color: var(--muted); font-weight: 400; }
+/* A column's header carries its toggle and its count (R10, gh#1842). `.collapsed` is the
+   column's own state: an empty column starts with it, a viewer can set or clear it on any
+   column, and the script keeps it per scope and per board. In the wide layout a collapsed
+   column is a strip with its title turned on its side (gh#1417); in the narrow layouts it
+   only hides its cards. */
+button.coltoggle { font: inherit; color: inherit; background: transparent; border: 0; padding: 0;
+  cursor: pointer; text-align: left; font-weight: 600; }
+button.coltoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.coltoggle::before { content: "\\25BE\\00a0"; color: var(--muted); }
+.col.collapsed button.coltoggle::before { content: "\\25B8\\00a0"; }
+.col.collapsed .col-body, .col.collapsed .owners { display: none; }
+@media (min-width: 1101px) {
+  .board { display: flex; }
+  .col { flex: 1 1 0; }
+  .col.collapsed { flex: 0 0 2.4rem; padding: 10px 6px; }
+  .col.collapsed h2 { writing-mode: vertical-rl; transform: rotate(180deg);
+    margin: 0 auto; gap: 8px; white-space: nowrap; justify-content: flex-start; }
+}
+@media (max-width: 1100px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
+"""
+"""The board's columns, shared by the Batches board and the History replay (gh#1842): every
+column takes an equal share of the page's width, so a board never scrolls sideways."""
+
+COLUMN_SCRIPT = """
+var frColumns = (function () {
+  function key(col) {
+    var board = col.closest(".board");
+    var scope = (board && board.dataset.scope) || document.body.dataset.scope || "";
+    var kind = (board && board.dataset.columns) || "col";
+    return "fr-triage:" + scope + ":" + kind + ":" + col.dataset.column;
+  }
+  function remembered(col) {
+    try { return localStorage.getItem(key(col)); } catch (e) { return null; }
+  }
+  function remember(col, collapsed) {
+    try { localStorage.setItem(key(col), collapsed ? "1" : "0"); } catch (e) { /* unavailable */ }
+  }
+  function set(col, collapsed) {
+    col.classList.toggle("collapsed", collapsed);
+    var toggle = col.querySelector("button.coltoggle");
+    if (toggle) { toggle.setAttribute("aria-expanded", collapsed ? "false" : "true"); }
+  }
+  // A column's count; with *settle*, a column the viewer never toggled follows its count
+  // the way the server renders it (collapsed when empty).
+  function count(col, n, settle) {
+    var el = col.querySelector(".count");
+    if (el) { el.textContent = String(n); }
+    var was = remembered(col);
+    if (settle && was !== "1" && was !== "0") { set(col, n === 0); }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
+    var was = remembered(col);
+    if (was === "1" || was === "0") { set(col, was === "1"); }
+    var toggle = col.querySelector("button.coltoggle");
+    if (toggle) {
+      toggle.addEventListener("click", function () {
+        var collapsed = !col.classList.contains("collapsed");
+        set(col, collapsed);
+        remember(col, collapsed);
+      });
+    }
+  });
+  return { count: count };
+})();
+"""
+"""The columns' collapse toggles, each kept in `localStorage` under its scope, its board
+(`data-columns` on the `.board`, `col` by default) and its column key."""
+
+
+def board_column(
+    key: str, title: str, count: int, body: str, *, header_extra: str = "", id_prefix: str = "col-"
+) -> str:
+    """One board column: a toggle and a count in its header, *header_extra* (trusted HTML)
+    under it, then *body* (trusted HTML) in the region the toggle controls. An empty column
+    starts collapsed."""
+    collapsed = count == 0
+    k = _esc(key)
+    return (
+        f'<section class="col{" collapsed" if collapsed else ""}" data-column="{k}">'
+        f'<h2><button type="button" class="coltoggle" '
+        f'aria-expanded="{"false" if collapsed else "true"}" aria-controls="{id_prefix}{k}">'
+        f'{_esc(title)}</button> <span class="count">{count}</span></h2>'
+        f'{header_extra}<div class="col-body" id="{id_prefix}{k}">{body}</div></section>'
+    )
+
+
 def _esc(s: str) -> str:
     return html.escape(s, quote=True)
 
