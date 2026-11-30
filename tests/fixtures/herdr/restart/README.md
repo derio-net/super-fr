@@ -48,9 +48,10 @@ live from a pane's shell, 2026-10-06.
 - herdr refuses a name only when ANOTHER pane still holds it (`agent_name_taken`). That
   refusal is the fallback trigger (send-text) the engine handles.
 - A `--resume` needs a transcript: a session that never took a turn has none.
-- Findings that corrected the spec: `← N agent` appears in the status line of every
+- Findings that corrected the spec: `← 1 agent` appears in the status line of every
   idle session, fresh ones included (it never changed with a running subagent), so it
-  is not background-work evidence; `N shells` / `N monitors` and the agent panel are.
+  alone is not background-work evidence; `N shells` / `N monitors` and the agent panel are
+  (and, since spec 2026-11-30-herdr-restart-truth, `↓ to manage` and a count above one).
   herdr also reports `done`, not `idle`, for a pane with background work and a settled
   turn. While a draft is typed, the status line's trailing hint segments disappear and
   herdr still says `idle`, which is why a draft cannot be read from the status.

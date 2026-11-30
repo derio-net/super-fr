@@ -13,7 +13,10 @@ packages/fr-herdr/src/fr_herdr/
                - _same_session
                + _resume_state: match | mismatch(id) | None;  held RESUME_HOLD = 5 s
                ~ Outcome + hint (a failure with no command to type)
-  runner.py    ~ restart_idle: failure reason += "; recover with: <cmd or hint>"
+               ~ exit-timeout says (claude still in front) -> no command | (shell not in front)
+               ~ a failed Esc -> no command, "press Esc in pane <p> (never Enter)"
+               ~ restart_idle: a fail line's detail = "<reason>; <hint>" when hinted
+  runner.py    ~ restart_idle: summary reason += "; recover with: <cmd>" when a command is set
 tests/fixtures/herdr/restart/
   + screen-manage, screen-idle-agent, screen-finished, screen-exit-background,
     screen-backgrounded (.json), process-info-exited.json; README rows
@@ -22,6 +25,8 @@ tests/unit/
     test_session_activity.py, test_herdr_replacement_observer.py
 docs/herdr-control-sessions.md  ~ restart paragraph: subagent skip, the two Esc cases,
                                   held resume, per-failure recovery
+docs/explainers/fr-dispatch.md, docs/reference/dispatch-lifecycle.md  ~ reviewed stamps only
+packages/fr-herdr/README.md     ~ restart-idle skips panes with running subagents
 .changes/feat-batch-herdr-restart-truth.yaml  + patch
 
 restart(plan)

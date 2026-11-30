@@ -10,8 +10,9 @@ failing check names the reason), `kept_args` (which launch flags survive a resta
 
 The herdr surfaces parsed here are recorded from live herdr 0.9.1 under
 `tests/fixtures/herdr/restart/` (see its README). Two things it found that the spec's
-first draft did not know: `← N agent` is on the status line of every idle Claude, so it
-is not evidence of background work (`N shells`, `N monitors` and the agent panel are);
+first draft did not know: `← 1 agent` is on the status line of every idle Claude, so it
+alone is not evidence of background work (`N shells`, `N monitors`, the agent panel and a
+count above one are);
 and herdr accepts the pane's own agent name again right after `/exit`.
 
 Claude Code 2.1.332 (spec 2026-11-30-herdr-restart-truth, probed live 2026-11-30) added
@@ -377,6 +378,7 @@ _EXIT_DIALOG = re.compile(r"unsent feedback draft|Enter to review & send")
 _BACKGROUND_DIALOG = (re.compile(r"Background work is running"), re.compile(r"Move to background"))
 _MOVED = re.compile(r"moved to the background")
 _BUSY_HINT = "wait for the background work to end, then rerun fr-herdr restart-idle --yes"
+_AGENTS_HINT = "open the session from claude agents"
 _ESC_RETURNS = re.compile(r"esc returns to it")
 # The two reports Claude leaves in the shell when it leaves the pane: a clean exit's resume
 # hint, or the id of a session it moved to the background. The LAST one on the screen is this
@@ -405,15 +407,19 @@ class ExitState:
     esc: bool = False
 
 
-def _exit_state(pane: str) -> ExitState | None:
+def _exit_state(pane: str, seen: list[str] | None = None) -> ExitState | None:
     """Read processes and the visible screen once. While claude is in front, only a screen
     with no input box can be one of its exit screens (each replaces the box), so text quoted
     in a conversation never counts. Once claude is gone and the shell is in front, the last
-    exit report on the screen decides between a clean exit and a backgrounded session."""
+    exit report on the screen decides between a clean exit and a backgrounded session.
+    A poll that decides nothing records in *seen* whether claude still owned the pane, so a
+    timeout can say which state it gave up in (l-errors-r2)."""
     info = _run_herdr(["pane", "process-info", "--pane", pane])
     raw = str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
     text = _ANSI.sub("", raw)
     if _claude_process(info) is not None:
+        if seen is not None:
+            seen[:] = ["claude still in front"]
         if has_prompt(raw):
             return None
         if _EXIT_DIALOG.search(text):
@@ -424,6 +430,8 @@ def _exit_state(pane: str) -> ExitState | None:
             return ExitState("backgrounded", None, bool(_ESC_RETURNS.search(text)))
         return None
     if not _shell_in_front(info):
+        if seen is not None:
+            seen[:] = ["shell not in front"]
         return None
     reports = list(_EXIT_REPORT.finditer(text))
     if reports and reports[-1].group(1):
@@ -492,6 +500,18 @@ def _restore_name(plan: Plan) -> str | None:
     return None
 
 
+def _esc_failed(outcome: Outcome, exc: Exception) -> Outcome:
+    """The Esc did not reach the pane, so it is still on Claude's dialog or background list,
+    where Enter stops the work or opens another session: hand over no command, only the one
+    safe key (l-errors-r1)."""
+    return replace(
+        outcome,
+        reason=f"{outcome.reason} (esc failed: {exc})",
+        resume=None,
+        hint=f"press Esc in pane {outcome.pane_id} (never Enter), then {_BUSY_HINT}",
+    )
+
+
 def restart(plan: Plan) -> Outcome:
     """Restart one pane in place (R3): `/exit`, read what it did, relaunch on `--resume` from
     the cwd claude had, and count it ok only once the planned session id has held (spec
@@ -524,9 +544,17 @@ def restart(plan: Plan) -> Outcome:
         sent = True
         _run_herdr(["pane", "send-keys", pane, "enter"])
         step = "wait for exit"
-        state = _poll(lambda: _exit_state(pane), timeout=EXIT_TIMEOUT)
+        seen: list[str] = []
+        state = _poll(lambda: _exit_state(pane, seen), timeout=EXIT_TIMEOUT)
         if state is None:
-            return fail("exit-timeout")
+            if seen == ["claude still in front"]:
+                # claude still owns the pane: a typed command would reach it as a message
+                return fail(
+                    "exit-timeout (claude still in front)",
+                    bare=True,
+                    hint=f"look at pane {pane}: claude still runs there and nothing was relaunched",
+                )
+            return fail(f"exit-timeout ({seen[0]})" if seen else "exit-timeout")
         if state.kind == "dialog":
             return fail("exit-dialog")
         if state.kind == "background-dialog":
@@ -539,19 +567,21 @@ def restart(plan: Plan) -> Outcome:
             )
             try:
                 esc()
-            except Exception as exc:  # noqa: BLE001 - the state's own recovery still holds
-                return replace(busy, reason=f"{busy.reason} (esc failed: {exc})")
+            except Exception as exc:  # noqa: BLE001 - the pane is left on the dialog
+                return _esc_failed(busy, exc)
             return busy
         if state.kind == "backgrounded":
             # The session runs outside the pane: never relaunch it here (R5).
-            attach = f"claude attach {state.value}" if state.value else "open it from claude agents"
-            moved = fail("moved-to-background", resume=attach)
+            if state.value:
+                moved = fail("moved-to-background", resume=f"claude attach {state.value}")
+            else:
+                moved = fail("moved-to-background", bare=True, hint=_AGENTS_HINT)
             if not state.esc:
                 return moved
             try:
                 esc()
-            except Exception as exc:  # noqa: BLE001 - the state's own recovery still holds
-                return replace(moved, reason=f"{moved.reason} (esc failed: {exc})")
+            except Exception as exc:  # noqa: BLE001 - the pane is left on Claude's own screen
+                return _esc_failed(moved, exc)
             # Esc brought the session back to the pane, still busy: nothing to type (R7).
             return fail("moved-to-background", bare=True, hint=_BUSY_HINT)
         shell_cwd = state.value
