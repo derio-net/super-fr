@@ -146,3 +146,64 @@ the archive is one frozen page written once; the fragments it replaces are delet
 ### review-p3 · review · phase 3 review: no findings (phase 3)
 
 Dispatched reviewer compared the archive against the three pre-commit fragments (two byte-identical substrings, origins differs only by the dropped claude.ai anchor), checked text and links for third-party names (only github.com/derio-net and font hosts), the deletions, manifest resolution (three entries, nothing missing), build.py and README accuracy, and ran tests/unit/test_triage_archive_page.py (4 passed).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T12:25:42+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/triage/README.md snapshots row still said the history page's timeline, which this change removed
+
+Now the replay's slider marks and snapshot panel.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T12:25:42+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md said snapshots are read by the History timeline, which no longer exists
+
+Page untouched and its covers do not reach history.py, so fr docs check could not catch it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-30T12:25:42+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · REPLAY_SCRIPT covering/wall/move/legend logic was never executed by a test
+
+Only node --check, a latestSnapshot probe and source-grep assertions.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-30T12:25:42+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · replay.py _overlay pill carry, multi-span and boundary intervals, _tidy non-merge, unmet or unknown dependency waits were untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-30T12:25:42+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · replay_data tested only with tiny ordered inputs; unsorted snapshots and eventless batches untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-30T12:25:42+00:00 state=open review_scope=out -->
+### l-tests-r4 · finding [open] (reviewer: out of scope) · The scenario never loads the replay page in a browser
+
+True, but not a defect of this change: the spec puts a headless-browser test out of scope and the operator chose candidate-only verification with no browser test.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-11-30T12:25:42+00:00 -->
+### lens-review · review · lens review: security none; docs-accuracy 2 (fixed); tests 3 in scope (fixed) and 1 out of scope
+
+One dispatched reviewer per lens over the diff from ad9a74540 to HEAD, each given only its lens brief, return rule and the shape file. Fixes: 7eda68b9c (docs), 4728d3a35 (behavioural node probes of covering/wallText/stepTo/legendWaves after a behaviour-preserving extraction, 18 replay table and property tests, every guarded behaviour mutation-checked).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T12:25:42+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/triage/README.md snapshots row still said the history page's timeline, which this change removed
+
+7eda68b9c: the row names the history page's replay (slider marks and snapshot panel).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T12:25:42+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md said snapshots are read by the History timeline, which no longer exists
+
+7eda68b9c: History timeline -> History replay.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-30T12:25:42+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: REPLAY_SCRIPT covering/wall/move/legend logic was never executed by a test
+
+4728d3a35: covering, wallText, stepTo and legendWaves are named functions probed under node (boundary, gap, after end, dash, tilde, next change, clamps, legend filters); mutations of each killed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-30T12:25:42+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: replay.py _overlay pill carry, multi-span and boundary intervals, _tidy non-merge, unmet or unknown dependency waits were untested
+
+4728d3a35: overlay pill carry and boundary tests, tidy join/no-join/drop tests, dependency timing and unknown-id tests, and a sorted-contiguous property test; mutations killed, one equivalent mutant closed with an empty-remnant test.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-30T12:25:42+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: replay_data tested only with tiny ordered inputs; unsorted snapshots and eventless batches untested
+
+4728d3a35: out-of-order snapshots give the panel the earlier as previous; an eventless batch appears at now.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-30T12:25:42+00:00 state=open resolves=l-tests-r4 out_of_scope=true -->
+### l-tests-r4-resolved · finding [out-of-scope] · resolves l-tests-r4: The scenario never loads the replay page in a browser
+
+The spec's Out of scope names a headless-browser test of the replay; the operator chose candidate verification. Filed as a follow-up at deliver.
