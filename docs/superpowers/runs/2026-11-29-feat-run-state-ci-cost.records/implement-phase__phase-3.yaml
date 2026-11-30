@@ -80,5 +80,17 @@ journal:
       `ruff format --check` on the touched files and `mypy packages/fr/src` are clean;
       `fr docs check --base origin/main` reports 33 pages current. scripts/check-writing-standards.sh
       was not run (no pinned blog-craft checkout here); CI's site-build runs it.
+  - kind: discovery
+    id: p3-fast-tier
+    phase: 3
+    title: "Fast tier: 2 failed, 13955 passed, 118 skipped (82 min); both fixed, their files rerun green"
+    body: |
+      `uv run pytest --fr-scope origin/main -n 2 -q --no-cov` failed two tripwires this phase
+      tripped: `test_archive_dry_run.py::test_every_protocol_method_is_in_exactly_one_set`
+      (the new `rerun_workflow_run` was in neither READS nor WRITES of `fr.archive_preview`; it
+      is a write) and `test_tripwire_config_space.py::test_no_fr_path_is_built_outside_the_resolver`
+      (`checkout_label` built `.fr/ci.yaml` by hand; it now uses `CI_CONFIG`). Both were fixed in
+      one commit and those files plus test_ci_request.py rerun green (76 passed, 1 skipped);
+      ruff, format and mypy clean after it. The whole fast tier was not rerun (82 min).
 resolves: []
 evidence: {}
