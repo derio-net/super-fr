@@ -17031,6 +17031,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T10:32:53.201187Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T10:32:58.609645Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19337,6 +19352,13 @@ batches:
     runner: herdr
     handle: w38:p1V
     branch: feat/batch-driver-truth
+  - kind: red_handback
+    at: '2026-11-30T10:32:50.297748Z'
+    pr: 1825
+    head: 542b25a03dfcd0bbc53408a1536cdf9ce58f523d
+    checks:
+    - ci-ok
+    delivered: none
 - id: closeout-stale-migrate
   title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
     a release
