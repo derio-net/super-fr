@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # History page UX: waves at a glance, a board replay, and a frozen archive
 
