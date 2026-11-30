@@ -1,0 +1,346 @@
+"""Where fr requests CI (spec 2026-11-29-run-state-ci-cost R8, R10): `fr push` at `deliver`,
+`fr pr create`, the debt sweep's PR opener and `fr pr request-ci`.
+
+The push and PR tests run `fr` against a real clone of a local bare origin (the
+`test_git_policy_push` harness); the forge is a `FakeGhClient`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.ci_request import RequestReport, reached_deliver
+from fr.cli import app
+from fr.git_policy import push as push_mod
+from typer.testing import CliRunner
+
+from tests.unit.fakes import FakeGhClient, FakeGhError
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_git_policy_push import (
+    ASK,
+    _answered,
+    _approve,
+    _commit,
+    _feature,
+    _push,
+    _request_id,
+    _seed_run,
+)
+
+pytestmark = pytest.mark.own_artifacts
+
+runner = CliRunner()
+SLUG = "derio-net/demo"
+DECLARED = 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n'
+
+
+def _declare(repo: Path, settings: str | None = None) -> None:
+    """`.fr/ci.yaml` (and optionally settings) on the default branch, as a merge put it."""
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "ci.yaml").write_text(DECLARED)
+    if settings is not None:
+        (repo / ".fr" / "settings.yaml").write_text(settings)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ci")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "main")
+
+
+def _at(repo: Path, cursor: str) -> None:
+    runs = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    runs.write_text(runs.read_text().replace("cursor: implement", f"cursor: {cursor}"))
+    git(repo, "commit", "-qam", f"chore(fr): run r1 — at {cursor}")
+
+
+def _repo(tmp_path: Path, cursor: str | None = "deliver", settings: str | None = None) -> Path:
+    repo = make_repo(tmp_path)
+    _declare(repo, settings)
+    _feature(repo)
+    if cursor is not None:
+        _seed_run(repo)
+        if cursor != "implement":
+            _at(repo, cursor)
+    _commit(repo, "a", "feat(x): a")
+    return repo
+
+
+@pytest.fixture
+def events(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """`request` when fr requests CI, `push` when git pushes, in order."""
+    seen: list[str] = []
+    real = push_mod.run_git
+
+    def recording(cwd: Path, args: Sequence[str], env=None, stdin=None):  # type: ignore[no-untyped-def]
+        if args and args[0] == "push":
+            seen.append("push")
+        return real(cwd, args, env, stdin)
+
+    def request(repo_root: Path, say: Any, **kw: Any) -> RequestReport:
+        seen.append("request")
+        return RequestReport(label="added")
+
+    monkeypatch.setattr(push_mod, "run_git", recording)
+    monkeypatch.setattr("fr.ci_request.request_at_call_site", request)
+    return seen
+
+
+# --- the cursor -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cursor", "want"),
+    [("implement", False), ("lens-review", False), ("deliver", True), ("nope", False)],
+)
+def test_reached_deliver_reads_the_shapes_step_order(
+    tmp_path: Path, cursor: str, want: bool
+) -> None:
+    from fr.run.model import parse_run_state
+
+    repo = _repo(tmp_path, cursor="implement")
+    text = (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text()
+    state = parse_run_state(text.replace("cursor: implement", f"cursor: {cursor}"))
+    assert reached_deliver(repo, state) is want
+
+
+# --- fr push ----------------------------------------------------------------------------
+
+
+def test_push_at_deliver_requests_ci_before_the_push(tmp_path: Path, events: list[str]) -> None:
+    result = _push(_repo(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert events == ["request", "push"]
+
+
+def test_push_before_deliver_requests_nothing(tmp_path: Path, events: list[str]) -> None:
+    result = _push(_repo(tmp_path, cursor="implement"))
+
+    assert result.exit_code == 0, result.output
+    assert events == ["push"]
+
+
+def test_push_with_no_run_requests_nothing(tmp_path: Path, events: list[str]) -> None:
+    result = _push(_repo(tmp_path, cursor=None))
+
+    assert result.exit_code == 0, result.output
+    assert events == ["push"]
+
+
+def test_push_requests_only_after_the_approval(
+    tmp_path: Path, events: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R8: after the `git.push: ask` approval. A push the ask refuses requests nothing."""
+    repo = _repo(tmp_path, settings=ASK)
+    _answered(monkeypatch, True)
+
+    refused = _push(repo)
+    assert refused.exit_code == 2, refused.output
+    assert events == []
+
+    _approve(repo, _request_id(refused.output))
+    result = _push(repo)
+    assert result.exit_code == 0, result.output
+    assert events == ["request", "push"]
+
+
+def test_push_requests_only_after_the_subject_check(tmp_path: Path, events: list[str]) -> None:
+    repo = _repo(tmp_path)
+    _commit(repo, "b", "not a conventional subject")
+
+    result = _push(repo)
+
+    assert result.exit_code == 2, result.output
+    assert events == []
+
+
+def test_a_failed_request_warns_and_the_push_happens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    forge = FakeGhClient()
+    forge.add_pr(SLUG, 7, head_ref="feat/x")
+    forge.fail_on_mutation = 0  # the label write fails
+    monkeypatch.setattr("fr.hostclient.client_for", lambda root: forge)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    pushes: list[list[str]] = []
+    real = push_mod.run_git
+
+    def recording(cwd: Path, args: Sequence[str], env=None, stdin=None):  # type: ignore[no-untyped-def]
+        if args and args[0] == "push":
+            pushes.append(list(args))
+        return real(cwd, args, env, stdin)
+
+    monkeypatch.setattr(push_mod, "run_git", recording)
+
+    result = _push(repo)
+
+    assert result.exit_code == 0, result.output
+    assert "warning: fr could not request CI" in result.output
+    assert "configured failure" in result.output
+    assert pushes == [["push", "-u", "origin", "feat/x"]]
+
+
+def test_a_raising_request_warns_and_the_push_happens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    forge = FakeGhClient()
+    forge.add_pr(SLUG, 7, head_ref="feat/x")
+    monkeypatch.setattr("fr.hostclient.client_for", lambda root: forge)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+
+    def boom(*a: Any, **kw: Any) -> RequestReport:
+        raise FakeGhError("HTTP 502")
+
+    monkeypatch.setattr("fr.ci_request.request_ci", boom)
+
+    result = _push(repo)
+
+    assert result.exit_code == 0, result.output
+    assert "warning: fr could not request CI" in result.output and "HTTP 502" in result.output
+    assert "pushed" in result.output
+
+
+# --- fr pr create -----------------------------------------------------------------------
+
+
+def _create(repo: Path, tmp_path: Path):
+    (tmp_path / "body.md").write_text("Body.\n")
+    return runner.invoke(
+        app,
+        ["pr", "create", "--title", "t", "--body-file", str(tmp_path / "body.md")],
+        env={"FR_REPO_ROOT": str(repo)},
+    )
+
+
+@pytest.fixture
+def forge(monkeypatch: pytest.MonkeyPatch) -> FakeGhClient:
+    from fr.commands import pr_cmd
+
+    fake = FakeGhClient()
+    monkeypatch.setattr(pr_cmd, "client_for", lambda root: fake)
+    monkeypatch.setattr(pr_cmd, "origin_slug", lambda root: SLUG)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    return fake
+
+
+@pytest.mark.parametrize(
+    ("cursor", "labelled"), [("deliver", True), (None, True), ("implement", False)]
+)
+def test_pr_create_labels_at_deliver_and_outside_a_run(
+    tmp_path: Path, forge: FakeGhClient, cursor: str | None, labelled: bool
+) -> None:
+    repo = _repo(tmp_path, cursor=cursor)
+    git(repo, "push", "-q", "origin", "feat/x")
+
+    result = _create(repo, tmp_path)
+
+    assert result.exit_code == 0, result.output
+    names = [c[0] for c in forge.calls]
+    assert names[0] == "create_pr"
+    assert ("edit_pr_labels" in names) is labelled
+    if labelled:
+        assert forge.pr_labels[(SLUG, 100)] == {"ci:run"}
+        assert "requested CI on PR #100: label added" in result.output
+
+
+def test_pr_create_warns_when_the_request_fails_and_the_pr_stays_open(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    repo = _repo(tmp_path, cursor=None)
+    forge.fail_on_mutation = 1  # create_pr is mutation 0; the label write fails
+    result = _create(repo, tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert "warning: fr could not request CI" in result.output
+    assert "opened draft PR" in result.output
+
+
+# --- the debt sweep's opener ------------------------------------------------------------
+
+
+def test_the_debt_sweep_pr_is_labelled_at_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.commands import debt_cmd
+
+    repo = _repo(tmp_path, cursor=None)
+    fake = FakeGhClient()
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
+
+    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+
+    names = [c[0] for c in fake.calls]
+    assert names[:2] == ["open_pr_in_repo", "create_pr"] or names[0] == "create_pr"
+    assert fake.pr_labels[(SLUG, 100)] == {"ci:run"}
+
+
+def test_the_debt_sweep_warns_when_the_label_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.commands import debt_cmd
+
+    repo = _repo(tmp_path, cursor=None)
+    fake = FakeGhClient()
+    fake.fail_on_mutation = 1
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
+
+    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+
+    err = capsys.readouterr().err
+    assert "fr debt: warning: fr could not request CI" in err
+
+
+# --- fr pr request-ci (R10) -------------------------------------------------------------
+
+
+def _request_ci(repo: Path, *args: str):
+    return runner.invoke(app, ["pr", "request-ci", *args], env={"FR_REPO_ROOT": str(repo)})
+
+
+def test_request_ci_finds_the_branchs_pr_and_prints_the_report(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    repo = _repo(tmp_path, cursor="implement")
+    forge.add_pr(SLUG, 7, head_ref="feat/x")
+
+    result = _request_ci(repo)
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[:2] == ["label: added", "rerun: none"]
+
+
+def test_request_ci_takes_a_pr_number(tmp_path: Path, forge: FakeGhClient) -> None:
+    repo = _repo(tmp_path, cursor="implement")
+    forge.add_pr(SLUG, 9, head_ref="other", labels=["ci:run"])
+
+    result = _request_ci(repo, "--pr", "9")
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[:2] == ["label: present", "rerun: none"]
+
+
+def test_request_ci_with_no_pr_for_the_branch_exits_2_naming_pr(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    result = _request_ci(_repo(tmp_path, cursor="implement"))
+
+    assert result.exit_code == 2, result.output
+    assert "--pr" in result.output
+
+
+def test_request_ci_refuses_a_forge_failure(tmp_path: Path, forge: FakeGhClient) -> None:
+    repo = _repo(tmp_path, cursor="implement")
+    forge.add_pr(SLUG, 7, head_ref="feat/x")
+    forge.fail_on_mutation = 0
+
+    result = _request_ci(repo)
+
+    assert result.exit_code == 2, result.output
+    assert "configured failure" in result.output

@@ -268,6 +268,7 @@ one artifact kind.
 - `fr pr`: Pull requests fr opens (always drafts).
   - `fr pr create`: Open this run's PR as a draft and record it on the run cursor.
   - `fr pr settle`: Wait until this branch's PR merges cleanly and its CI has finished.
+  - `fr pr request-ci`: Request CI on this branch's PR: add the request label, re-run a cancelled run.
 <!-- /generated:cli-tree -->
 
 `scripts/sync-readme.py` generates the list above from the command tree. A test fails when

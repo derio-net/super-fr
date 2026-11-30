@@ -647,6 +647,17 @@ def _push(root: Path) -> None:
     )
 
 
+def _request_ci(root: Path, client: GhClient, number: object) -> None:
+    """R8 (spec 2026-11-29-run-state-ci-cost): the sweep's PR, opened outside any run, is
+    labelled at creation so its CI runs. A failed request warns; the PR stays open."""
+    from fr.ci_request import request_at_call_site
+
+    if isinstance(number, int) and not isinstance(number, bool):
+        request_at_call_site(
+            root, lambda line: typer.echo(f"fr debt: {line}", err=True), pr=number, client=client
+        )
+
+
 def _open_or_refresh(
     root: Path,
     client: GhClient,
@@ -667,6 +678,7 @@ def _open_or_refresh(
             slug, head=sw.BRANCH, base=base, title=sw.PR_TITLE, body=body, draft=True
         )
         typer.echo(f"opened draft PR: {_clean(made.get('url') or made.get('number'), 300)}")
+        _request_ci(root, client, made.get("number"))
         return
     number = existing.get("number")
     text = str(number)
