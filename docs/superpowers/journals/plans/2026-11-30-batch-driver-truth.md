@@ -97,3 +97,33 @@ Kept out of scope as tagged (the failing-ci Need for an un-handed-back red PR pr
 ### p2-r4-resolved · finding [out-of-scope] · resolves p2-r4: drift.py re-homes only status == idle, so a done session is never re-homed (phase 2)
 
 Version-drift re-homing is a restart policy outside the hand-back paths this change touches; filed with s9 at deliver.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-owed-is-the-only-sender-for-a-green-pr created=2026-11-30T10:22:26+00:00 phase=3 -->
+### p3-owed-is-the-only-sender-for-a-green-pr · discovery · A queue red eject is about the combination, so the PR itself is green (phase 3)
+
+The ordinary red path only fires on a red PR, so for a combination-red eject the owed hand-back is the only thing that asks the session. The retry test seeds a green PR with an owed red event for that reason.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-docs-triage-judgements-stays-14 created=2026-11-30T10:22:26+00:00 phase=3 -->
+### p3-docs-triage-judgements-stays-14 · discovery · docs/triage/derio-net--super-fr/judgements.yaml keeps schema 14 (phase 3)
+
+It is this repo's own durable triage copy and still loads (reads 1-15); only the engine rewrites it, so it was left alone.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-30T10:22:26+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+message gained one helper (_agent_pane) and lost a duplicated prompt line; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-30T10:22:26+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+one small helper (_restore_name) added after the resume poll; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-30T10:22:26+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+a new event type and a schema bump; the pins moved to 15 in the same step, nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-11-30T10:22:26+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+owe is one optional port and one call in _eject; nothing left to clean
