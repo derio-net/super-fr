@@ -396,3 +396,71 @@ HostGateState.mark and forget split an older file's flat forgotten list into for
 ### p3-r4-resolved · finding [fixed] · resolves p3-r4: tester_held trusted a tester@<env>-passed label after a refresh forgot stage 7 and new tester work was owed (phase 3)
 
 Gate.tester_held treats an instance as held while it owes items or its stage 7 is in its forgotten set, before reading the -passed label (5f398f648; test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work).
+
+<!-- fr:journal kind=decision scope=plan id=p4-tester-gate-subclasses-gate created=2026-11-30T10:09:14+00:00 phase=4 -->
+### p4-tester-gate-subclasses-gate · decision · TesterGate is a kw_only subclass of fr.ops.gate.Gate, overriding tree, pinned_head and publish (phase 4) (phase 4)
+
+The walker needs the DevOps stage's reads (default branch cross-check, the PR view,
+tester_held, _owed_items, _head_exclusions, _ask_rows, _record_outcome), all of which
+take a Gate. TesterGate overrides `tree()` (the evidence workspace), `pinned_head()`
+(the merged PR's head the forge names, since there is no stage 1 in a tester-only run)
+and `publish()` (the shared lease, R8a), so none of those helpers is copied. The
+answers grammar is `fr/ops/answers.py`, one table; the DevOps stage offers only its
+own keywords through `allowed`. `row_walk_argv`/`_ask_rows` gained a `by` argument so a
+tester row walk's note names the Tester gate, not the DevOps stage.
+
+<!-- fr:journal kind=decision scope=plan id=p4-evidence-branch-from-the-base-exit created=2026-11-30T10:09:14+00:00 phase=4 -->
+### p4-evidence-branch-from-the-base-exit · decision · The evidence branch is chosen from the base checkout's exit (devops_gated), the instance from the PR's labels (phase 4) (phase 4)
+
+The workspace has to be chosen before it can be read, so the evidence branch (R8) is
+`chore/ops-<slug>` when `fr.run.closeout.devops_gated(root, run)` (the exit or a plan op
+names a devops instance), else `chore/archive-<plan-slug>`. The next tester instance and
+the "an earlier instance is held" refusal (R10) are read from the PR's labels with
+R3's order, so those refusals change nothing and bring nothing up.
+
+<!-- fr:journal kind=decision scope=plan id=p4-resume-after-a-pass created=2026-11-30T10:09:14+00:00 phase=4 -->
+### p4-resume-after-a-pass · decision · The walker keeps passed and finished instances, so a rerun after a failed push publishes only (phase 4) (phase 4)
+
+HostTesterState records `passed` right after `fr gate pass` and `finished` after the
+push. An instance passed but not finished is picked first on the next run and goes
+straight to the publish stage, because the PR no longer holds it by label and the
+selection would otherwise refuse "holds no tester instance" with the evidence unpushed.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-probe-seam created=2026-11-30T10:09:14+00:00 phase=4 -->
+### p4-probe-seam · discovery · Probes and the trust grant are a no-op seam in phase 4 (phase 4) (phase 4)
+
+`TesterGate.probes_granted(steps)` returns False and `walk_steps` says which steps name
+probes that do not run; `retry` re-asks with "no probe to run". Phase 5 replaces the
+method and adds the snapshot/compare around `_walk_step`. HostTesterState already keeps
+the step start time and the snapshot files (R17, R19).
+
+<!-- fr:journal kind=finding scope=plan id=p4-evidence-workspace-not-refreshed created=2026-11-30T10:09:14+00:00 phase=4 state=open review_scope=in -->
+### p4-evidence-workspace-not-refreshed · finding [open] (reviewer: in scope) · The walker does not bring the evidence workspace up to the default branch before recording (phase 4) (phase 4)
+
+The DevOps stages 4-7 run fr.ops.refresh (merge the default branch, reopen ops that
+changed) before they read; the tester walker reuses a workspace that is only as fresh as
+the last walker left it. A freshly cut `chore/archive-<slug>` is current; a reused one
+(the second tester instance, a rerun days later) can lag the default branch, which
+matters only if a Test Plan step or row was added to the spec since. The check is cheap
+to add (a rebase or merge of origin/<default> in `workspace()`), but the merge-conflict
+handling belongs with the DevOps stage's refresh and was left out of this phase.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-11-30T10:09:14+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+a new module with one small class; nothing was left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-11-30T10:09:14+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+TesterGate is the DevOps stage's Gate with four overrides, so the stage-5 helpers (head exclusions, head walks, owed items, row asks) are shared, not copied; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-11-30T10:09:14+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+the grammar table move (fr/ops/answers.py) was the green step itself; both walkers read it and nothing else was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t4 created=2026-11-30T10:09:14+00:00 phase=4 -->
+### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
+
+the command reuses ops_gate_cmd's ports (HostCheckout, forge, prompt); only the wiring is new

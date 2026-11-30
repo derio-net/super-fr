@@ -146,16 +146,20 @@ steps:
           visual: none
           findings: p3-ops-gate-stages-unscoped,p3-r1,p3-r2,p3-r3,p3-r4
       phase/4/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T09:53:08+00:00'
           agent: a1aa6c6eb4ffde8f9
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
-          model: claude-sonnet-5
+          model: claude-sonnet-5-5
           tier: standard
           bound: claude-sonnet-5
           session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
+          returned: '2026-11-30T10:09:16+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
