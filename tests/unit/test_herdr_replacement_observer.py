@@ -130,6 +130,22 @@ def test_claude_uses_existing_input_and_background_rules(source, screen):
         replacement.source_eligible(d)
 
 
+def test_claude_replacement_waits_on_a_panel_row_of_any_glyph(source):
+    """spec 2026-11-30-herdr-restart-truth R1/R2 (review p1-r5): a row the old `◯` rule
+    missed, on a screen with no `N shells`, is background work for replacement too."""
+    d, responses, _ = source
+    d = d.model_copy(update={"harness": "claude"})
+    responses["list"]["result"]["agents"][0]["agent"] = "claude"
+    responses["process-info"]["result"]["process_info"]["foreground_processes"][0]["argv"][0] = (
+        "claude"
+    )
+    raw = json.loads((FIXTURES / "restart" / "screen-subagent.json").read_text())["raw"]
+    assert "◯" in raw and "shell" not in raw.split("❯")[-1]
+    responses["read"] = {"raw": raw.replace("◯", "●")}
+    with pytest.raises(managed.ManagedError):
+        replacement.source_eligible(d)
+
+
 def test_scope_lock_excludes_independent_writer_and_releases(
     tmp_path, native_herdr_cache, monkeypatch
 ):

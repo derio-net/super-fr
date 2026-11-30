@@ -34,11 +34,15 @@ replayed or given an unverified Enter.
 
 Caller/excluded panes and unknown layouts/processes are skipped. A pane with running
 subagents is skipped too: `↓ to manage` on the status line, or any row in the agent
-panel, shows them. The runner never clears drafts or answers dialogs, with one
-exception. If `/exit` opens Claude's "Background work is running" dialog, the runner
-sends one Esc, reports `exit-background-work`, and does not restart that pane. Wait for
-the work to end, then run the restart again. A session that moved to the background is
-never relaunched. The report names `claude attach <id>` for it. A restart counts as done
+panel, shows them. The runner never clears drafts or answers dialogs. It sends
+Esc in two cases only, and Esc cancels the screen without stopping any work. If `/exit` opens
+Claude's "Background work is running" dialog, the runner sends one Esc, reports
+`exit-background-work`, and does not restart that pane. Wait for the work to end, then run
+the restart again. A session that moved to the background is never relaunched, and the
+report says `moved-to-background`. If Claude offers "esc returns to it", the runner sends
+one Esc, which brings the session back to the pane: wait, then run the restart again.
+Otherwise the report names `claude attach <id>`, or tells you to open the session from
+`claude agents` when Claude showed no id. A restart counts as done
 only when the pane reports the planned session id for five seconds with the input box
 showing. If the pane reports another id, the report names both ids. Failed restarts leave
 non-active descriptors and recovery instructions, and each failure names its own

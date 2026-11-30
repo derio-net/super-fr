@@ -572,7 +572,8 @@ def test_r5_the_moved_to_the_background_screen_gets_one_esc(
     )
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
-    assert outcome.resume is not None and "claude agents" in outcome.resume
+    # the Esc brought the busy session back to the pane: nothing to type, wait and rerun
+    assert outcome.resume is None and "fr-herdr restart-idle --yes" in outcome.hint
     assert len(_esc(fake)) == 1 and "agent start" not in fake.verbs()
 
 
@@ -1117,3 +1118,94 @@ def test_a_refused_rename_reaches_the_summary_through_restart_idle(
     assert line.verdict == "ok" and "(name not restored: rename refused)" in line.render()
     assert report.summary() == "1 restarted, 0 skipped, 0 failed, 1 name(s) not restored"
     assert ["agent", "rename", "a", "b-demo-a"] in fake.calls
+
+
+# --- review p1-r1..r4: what /exit did is read from this exit's screen only ------------------
+
+RESUME_REPORT = "Resume this session with:\r\nclaude --resume sess-1\r\n"
+
+
+def test_p1_r1_an_old_backgrounded_report_in_shell_history_does_not_beat_a_clean_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pane where an earlier session was backgrounded still shows that report; the last
+    exit report on the screen is this exit's, and it says the session left cleanly."""
+    stale = {"raw": _screen("screen-backgrounded.json") + RESUME_REPORT + "❯ \r\n"}
+    fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "pane read": [stale, EMPTY_SCREEN]},
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.ok, outcome
+    assert "agent start" in fake.verbs()
+
+
+def test_p1_r1_a_conversation_quoting_the_dialog_is_not_the_dialog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """While claude is in front with its input box, quoted dialog text is conversation."""
+    quoted = {
+        "raw": "Background work is running\r\n2. Move to background and exit\r\n"
+        + _screen("screen-empty.json")
+    }
+    fake = _install(
+        monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [quoted]}
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.reason == "exit-timeout"
+    assert not _esc(fake)
+
+
+def test_p1_r2_the_dialog_needs_both_of_its_lines(monkeypatch: pytest.MonkeyPatch) -> None:
+    half = {"raw": "Background work is running\r\n  ❯ 1. Exit and stop tasks\r\n"}
+    fake = _install(
+        monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [half]}
+    )
+    assert restart.restart(PLAN).reason == "exit-timeout"
+    assert not _esc(fake)
+
+
+def test_p1_r3_a_failed_esc_keeps_the_states_own_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def keys(args: list[str]) -> Any:
+        return HerdrError("send failed") if args[3] == "esc" else {}
+
+    _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "pane send-keys": [keys],
+            "pane process-info": [CLAUDE_UP],
+            "pane read": [BACKGROUND_DIALOG],
+        },
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.reason.startswith("exit-background-work (esc failed:")
+    assert outcome.resume is None and "--resume" not in outcome.hint
+    _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "pane send-keys": [keys],
+            "pane process-info": [CLAUDE_UP],
+            "pane read": [MOVED],
+        },
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.reason.startswith("moved-to-background (esc failed:")
+    assert outcome.resume is not None and "--resume" not in outcome.resume
+
+
+def test_p1_r4_a_styled_esc_key_name_still_offers_the_way_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    styled = {
+        "raw": "Your session moved to the background · enter opens it · "
+        "\x1b[1mesc\x1b[0m returns to it\r\n"
+    }
+    fake = _install(
+        monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP], "pane read": [styled]}
+    )
+    assert restart.restart(PLAN).reason == "moved-to-background"
+    assert len(_esc(fake)) == 1

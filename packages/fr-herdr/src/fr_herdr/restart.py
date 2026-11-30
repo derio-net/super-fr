@@ -30,7 +30,7 @@ import os
 import re
 import shlex
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -373,10 +373,15 @@ def _shell_cwd(info: dict[str, Any]) -> str | None:
 
 
 _EXIT_DIALOG = re.compile(r"unsent feedback draft|Enter to review & send")
-_BACKGROUND_DIALOG = re.compile(r"Background work is running")
+# Claude's background-work exit dialog: both lines, so a conversation quoting one is not it.
+_BACKGROUND_DIALOG = (re.compile(r"Background work is running"), re.compile(r"Move to background"))
 _MOVED = re.compile(r"moved to the background")
-_BACKGROUNDED = re.compile(r"backgrounded · (\w+)")
+_BUSY_HINT = "wait for the background work to end, then rerun fr-herdr restart-idle --yes"
 _ESC_RETURNS = re.compile(r"esc returns to it")
+# The two reports Claude leaves in the shell when it leaves the pane: a clean exit's resume
+# hint, or the id of a session it moved to the background. The LAST one on the screen is this
+# exit's; an earlier one is shell history from another session.
+_EXIT_REPORT = re.compile(r"Resume this session with|backgrounded · (\w+)")
 
 
 def _shell_in_front(info: dict[str, Any]) -> bool:
@@ -389,26 +394,41 @@ def _shell_in_front(info: dict[str, Any]) -> bool:
     )
 
 
-def _exit_state(pane: str) -> tuple[str, str | None] | None:
-    """What `/exit` did (spec 2026-11-30-herdr-restart-truth R3-R5), read from the screen as
-    well as the processes: `("dialog", None)` for the unsent-feedback dialog,
-    `("background-dialog", None)` for "Background work is running", `("backgrounded", <id or
-    None>)` for a session moved to the background (wins over gone), `("gone", shell cwd)` once
-    no claude runs and the shell is in front, else None."""
+@dataclass(frozen=True)
+class ExitState:
+    """What `/exit` did (spec 2026-11-30-herdr-restart-truth R3-R5). *kind* is `gone`,
+    `dialog`, `background-dialog` or `backgrounded`; *value* is the shell cwd (gone) or the
+    background id (backgrounded, when shown); *esc* is whether the screen offers Esc back."""
+
+    kind: str
+    value: str | None = None
+    esc: bool = False
+
+
+def _exit_state(pane: str) -> ExitState | None:
+    """Read processes and the visible screen once. While claude is in front, only a screen
+    with no input box can be one of its exit screens (each replaces the box), so text quoted
+    in a conversation never counts. Once claude is gone and the shell is in front, the last
+    exit report on the screen decides between a clean exit and a backgrounded session."""
     info = _run_herdr(["pane", "process-info", "--pane", pane])
-    text = _ANSI.sub(
-        "", str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
-    )
-    if _EXIT_DIALOG.search(text):
-        return "dialog", None
-    if _BACKGROUND_DIALOG.search(text):
-        return "background-dialog", None
-    if _MOVED.search(text) or _BACKGROUNDED.search(text):
-        found = _BACKGROUNDED.search(text)
-        return "backgrounded", found.group(1) if found else None
-    if _claude_process(info) is None and _shell_in_front(info):
-        return "gone", _shell_cwd(info)
-    return None
+    raw = str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
+    text = _ANSI.sub("", raw)
+    if _claude_process(info) is not None:
+        if has_prompt(raw):
+            return None
+        if _EXIT_DIALOG.search(text):
+            return ExitState("dialog")
+        if all(rule.search(text) for rule in _BACKGROUND_DIALOG):
+            return ExitState("background-dialog")
+        if _MOVED.search(text):
+            return ExitState("backgrounded", None, bool(_ESC_RETURNS.search(text)))
+        return None
+    if not _shell_in_front(info):
+        return None
+    reports = list(_EXIT_REPORT.finditer(text))
+    if reports and reports[-1].group(1):
+        return ExitState("backgrounded", reports[-1].group(1))
+    return ExitState("gone", _shell_cwd(info))
 
 
 def _resume_state(pane: str, planned: str) -> tuple[str, str | None] | None:
@@ -507,24 +527,34 @@ def restart(plan: Plan) -> Outcome:
         state = _poll(lambda: _exit_state(pane), timeout=EXIT_TIMEOUT)
         if state is None:
             return fail("exit-timeout")
-        if state[0] == "dialog":
+        if state.kind == "dialog":
             return fail("exit-dialog")
-        if state[0] == "background-dialog":
-            step = "cancel the background-work dialog"
-            esc()
-            return fail(
+        if state.kind == "background-dialog":
+            # The session is still in front with its work: never hand over a command, even
+            # when the Esc itself fails (R7).
+            busy = fail(
                 "exit-background-work",
                 bare=True,
-                hint="wait for the background work to end, then rerun fr-herdr restart-idle --yes",
+                hint=_BUSY_HINT,
             )
-        if state[0] == "backgrounded":
-            step = "cancel the move to the background"
-            screen = str(_run_herdr(["pane", "read", pane, "--source", "visible"]).get("raw", ""))
-            if _ESC_RETURNS.search(screen):
+            try:
                 esc()
-            attach = f"claude attach {state[1]}" if state[1] else "open it from claude agents"
-            return fail("moved-to-background", resume=attach)
-        shell_cwd = state[1]
+            except Exception as exc:  # noqa: BLE001 - the state's own recovery still holds
+                return replace(busy, reason=f"{busy.reason} (esc failed: {exc})")
+            return busy
+        if state.kind == "backgrounded":
+            # The session runs outside the pane: never relaunch it here (R5).
+            attach = f"claude attach {state.value}" if state.value else "open it from claude agents"
+            moved = fail("moved-to-background", resume=attach)
+            if not state.esc:
+                return moved
+            try:
+                esc()
+            except Exception as exc:  # noqa: BLE001 - the state's own recovery still holds
+                return replace(moved, reason=f"{moved.reason} (esc failed: {exc})")
+            # Esc brought the session back to the pane, still busy: nothing to type (R7).
+            return fail("moved-to-background", bare=True, hint=_BUSY_HINT)
+        shell_cwd = state.value
         if cd and shell_cwd and shell_cwd != plan.cwd:
             # claude ran in a directory the shell is no longer in (it `cd`ed, or was
             # started from elsewhere): `--resume` only finds the transcript from claude's.
