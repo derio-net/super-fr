@@ -87,7 +87,7 @@ branch landed (`_require_landed`), so the same rule applies there.
 
 | ID | Requirement |
 |----|-------------|
-| R1 | When a branch's fork point would be the recorded `start` (the tip is an ancestor of the base and the landing walk ends at the tip), fr walks the merges on the branch's first-parent line from `start` to the tip, oldest first, starting with fork = `start`. A merge's non-first parent `p` moves the fork to `p` when `p` is on the base's first-parent line and `merge-base(p, <merge>^1)` is the current fork or an ancestor of it. Changes that reached the branch only through such a merge of the base are not judged as the branch's own. |
+| R1 | When a branch's fork point would be the recorded `start` (the tip is an ancestor of the base and the landing walk ends at the tip), fr walks the merges on the branch's first-parent line from `start` to the tip, oldest first, starting with fork = `start`. A merge's non-first parent `p` moves the fork to `p` when `p` is on the base's first-parent line and every best common ancestor of `p` and `<merge>^1` (`git merge-base --all`) is the current fork or an ancestor of it. Changes that reached the branch only through such a merge of the base are not judged as the branch's own. |
 | R2 | A merged parent that fails either test (a side topic, or a base commit that holds an earlier landing of this branch) is never a fork. The walk keeps the fork it has reached. A failed git call raises, as today. |
 | R3 | `verify-merge` with the workspace up, `verify-merge` after the workspace is reaped, `fr isolation down` and `fr archive --branch` give the same verdict for a branch that merged its base and then landed, including across a release that rewrote a line the branch got by that merge. A change the branch made itself that is not on the base still reads as missing, including a change made in a merged side topic and a change from an earlier landing of the branch, each later reverted on the base. |
 | R4 | `fr archive --branch <b>` archives a run cursor (and with it the run's usage file, PR body render and shape file) that names no plan, when the cursor's `branch` is `<b>` and its `deliver` step is done. Otherwise it stays held, with a reason saying which condition failed. |
@@ -116,8 +116,9 @@ if ancestor.returncode == 0:
    <start>..<base_ref>` gives the base's first-parent line after `start`, as a set. A
    failed call raises `IsolationError`.
 2. `fork = start`. For each `M`, oldest first, and each non-first parent `p` of `M`: when `p`
-   is in that set, and `git merge-base <p> <M>^1` is `fork` or
-   `git merge-base --is-ancestor <that> <fork>` exits 0, then `fork = p`. Exit 1 skips `p`.
+   is in that set, and every line of `git merge-base --all <p> <M>^1` is `fork` or
+   passes `git merge-base --is-ancestor <it> <fork>` (exit 0), then `fork = p`. Plain
+   `merge-base` prints one of several bases on a criss-cross, chosen by date (review p1-r1). Exit 1 skips `p`.
    Any other exit, or a failed `merge-base`, raises.
 3. Return `fork`.
 

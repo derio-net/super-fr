@@ -226,3 +226,73 @@ def test_a_failing_git_call_in_the_walk_raises(tmp_path: Path) -> None:
 
     with pytest.raises(IsolationError, match=r"rev-list --merges .*boom"):
         branch_changes_present(failing, t.repo, t.tip, "main", start=t.start)
+
+
+def _dated_git(repo: Path, clock: list[int], *args: str) -> str:
+    """`_git` with a committer and author date that move 100 s per call, so git's
+    choice among several merge bases (it goes by date) is the same on every host."""
+    import os
+
+    clock[0] += 100
+    stamp = f"{clock[0]} +0000"
+    env = {**os.environ, "GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_DATE": stamp}
+    res = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    return res.stdout.strip()
+
+
+@pytest.mark.parametrize("order", ["branch-first", "base-first"])
+def test_a_criss_cross_landing_reverted_still_reads_missing(tmp_path: Path, order: str) -> None:
+    """Review p1-r1: the branch merges base commit F (moving the fork to F), the
+    base then lands the branch's A on its own with --no-ff and moves to P, the
+    branch merges P and lands again through a PR head that merged the base; the
+    base reverts A. `merge-base --all P M0` is {F, A}: plain `merge-base` may print
+    F (base-first order), and the fork would move past A. Every base must pass."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    clock = [1_700_000_000]
+
+    def commit(msg: str, files: dict[str, str]) -> str:
+        for name, content in files.items():
+            (repo / name).write_text(content)
+        _dated_git(repo, clock, "add", "-A")
+        _dated_git(repo, clock, "commit", "-qm", msg)
+        return _dated_git(repo, clock, "rev-parse", "HEAD")
+
+    def merge(into: str, what: str, msg: str) -> str:
+        _dated_git(repo, clock, "checkout", "-q", into)
+        _dated_git(repo, clock, "merge", "-q", "--no-ff", "-m", msg, what)
+        return _dated_git(repo, clock, "rev-parse", "HEAD")
+
+    start = commit("S", {"a.txt": "orig\n", "v.txt": "v1\n", "f.txt": "orig\n"})
+    if order == "branch-first":
+        _dated_git(repo, clock, "checkout", "-q", "-b", "feature")
+        a = commit("A", {"a.txt": "mine\n"})
+        _dated_git(repo, clock, "checkout", "-q", "main")
+        commit("F", {"f.txt": "F\n"})
+    else:
+        commit("F", {"f.txt": "F\n"})
+        _dated_git(repo, clock, "checkout", "-q", "-b", "feature", start)
+        a = commit("A", {"a.txt": "mine\n"})
+    merge("feature", "main", "M0: merge F")
+    _dated_git(repo, clock, "checkout", "-q", "main")
+    _dated_git(repo, clock, "merge", "-q", "--no-ff", "-m", "L1: land A", a)
+    commit("P", {"v.txt": "v2\n"})
+    merge("feature", "main", "M: merge P")
+    tip = commit("C", {"b.txt": "more\n"})
+    _dated_git(repo, clock, "checkout", "-q", "main")
+    commit("B2", {"o.txt": "o\n"})
+    _dated_git(repo, clock, "checkout", "-q", "-b", "pr-head", tip)
+    merge("pr-head", "main", "H: merge the base")
+    merge("main", "pr-head", "L2: land the PR")
+    commit("revert A", {"a.txt": "orig\n"})
+
+    verdict = branch_changes_present(subprocess_runner, repo, tip, "main", start=start)
+
+    assert verdict.missing == ["a.txt"]

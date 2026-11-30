@@ -460,8 +460,8 @@ def _past_base_merges(run: Runner, repo_root: Path, start: str, branch: str, bas
 
     Each merge `M` on the branch's first-parent line in `start..branch`, oldest
     first: a non-first parent `p` moves the fork to `p` when `p` is on the
-    base's first-parent line after `start` and `merge-base(p, M^1)` is the fork
-    or an ancestor of it. Under `_fork_point`'s precondition every parent is an
+    base's first-parent line after `start` and every `merge-base --all p M^1`
+    is the fork or an ancestor of it. Under `_fork_point`'s precondition every parent is an
     ancestor of the base, so ancestry alone cannot tell the base from a merged
     side topic (not on the base's line) or from a base commit that holds an
     earlier landing of this branch (its merge-base with `M^1` is newer than the
@@ -489,24 +489,34 @@ def _past_base_merges(run: Runner, repo_root: Path, start: str, branch: str, bas
         for parent in others:
             if parent not in base_line:
                 continue  # a side topic: it reached the base only through this branch
-            common = _git_out(
+            # EVERY best common ancestor (`--all`): on a criss-cross, plain
+            # `merge-base` prints one of several, chosen by commit date, and the
+            # one it skips may hold an earlier landing of this branch (p1-r1).
+            commons = _git_out(
                 run,
                 repo_root,
-                ["merge-base", parent, first],
-                f"git merge-base {parent[:12]} {merge[:12]}^1",
+                ["merge-base", "--all", parent, first],
+                f"git merge-base --all {parent[:12]} {merge[:12]}^1",
                 nonempty=True,
-            )
-            if common != fork:
-                older = run(["git", "merge-base", "--is-ancestor", common, fork], cwd=repo_root)
-                if older.returncode == 1:
-                    continue  # holds an earlier landing of this branch
-                if older.returncode != 0:
-                    raise IsolationError(
-                        f"git merge-base --is-ancestor {common[:12]} {fork[:12]} failed "
-                        f"(exit {older.returncode}): {(older.stderr or '').strip()}"
-                    )
-            fork = parent
+            ).split()
+            if all(_at_or_below(run, repo_root, common, fork) for common in commons):
+                fork = parent
     return fork
+
+
+def _at_or_below(run: Runner, repo_root: Path, commit: str, fork: str) -> bool:
+    """`commit` is `fork` or an ancestor of it; any git failure but "no" raises."""
+    if commit == fork:
+        return True
+    older = run(["git", "merge-base", "--is-ancestor", commit, fork], cwd=repo_root)
+    if older.returncode == 0:
+        return True
+    if older.returncode == 1:
+        return False  # newer than the fork: it holds an earlier landing of this branch
+    raise IsolationError(
+        f"git merge-base --is-ancestor {commit[:12]} {fork[:12]} failed "
+        f"(exit {older.returncode}): {(older.stderr or '').strip()}"
+    )
 
 
 def _landing_fork(run: Runner, repo_root: Path, merge_base: str, branch: str, base_ref: str) -> str:
