@@ -209,3 +209,13 @@ def test_batches_of_different_repos_never_overlap_though_they_cite_one_path() ->
     )
     assert wave_overlaps([a, b], j, facts) == []
     assert wave_overlaps([a, _batch("c", 1)], j, facts) != []
+
+
+def test_batches_of_one_repo_spelled_in_two_cases_are_compared() -> None:
+    # `Batch` lowercases member ids on load, so the spellings meet as one repo name
+    j = _judged(**{"1": "touches a/same.py", "2": "touches a/same.py"})
+    a = Batch.model_validate({"id": "a", "title": "a", "ids": ["Super-FR#1"], "wave": 1})
+    b = _batch("b", 2)
+    assert a.repo_name == b.repo_name
+    (o,) = wave_overlaps([a, b], j, _facts(_issue(1), _issue(2)))
+    assert o.paths == ("a/same.py",)
