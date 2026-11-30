@@ -174,3 +174,29 @@ def test_graphql_failure_raises_gh_error(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(_gh, "_run_gh", boom)
     with pytest.raises(_gh.GhError):
         RealGhClient().list_issue_comments(REPO, 999999)
+
+
+def test_graphql_reads_an_unknown_author_typename_as_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-tests-r2: a type fr does not name is neither bot nor user, so a listed `x[bot]`
+    never matches it."""
+    payload = copy.deepcopy(GRAPHQL)
+    _connection(payload)["nodes"][0]["author"]["__typename"] = "Mannequin"
+    got, _ = _read(monkeypatch, [payload])
+    assert got[0]["is_bot"] is None
+
+
+@pytest.mark.parametrize(
+    ("user", "is_bot"),
+    [
+        (None, None),
+        ({"login": "x", "type": "Mannequin"}, None),
+        ({"login": "x"}, None),
+        ({"login": "x", "type": "Organization"}, False),
+    ],
+)
+def test_the_rest_record_with_no_user_or_an_unknown_type(user: Any, is_bot: bool | None) -> None:
+    raw = copy.deepcopy(REST[0])
+    raw["user"] = user
+    assert _comment_record(raw)["is_bot"] is is_bot

@@ -3677,7 +3677,8 @@ def test_an_export_whose_origin_is_another_repo_than_the_guarded_one_is_refused(
 def test_an_export_whose_visibility_client_cannot_be_built_is_refused(
     tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """p3-r3: a client that fails to build is an export refusal, never a crashed pass."""
+    """p3-r3, l-errors-r1: a client that fails to build is a failed write this pass (tried
+    again later), never a crashed pass and never an operator-only refusal."""
 
     def no_client() -> object:
         raise OSError("gh: not found")
@@ -3686,7 +3687,9 @@ def test_an_export_whose_visibility_client_cannot_be_built_is_refused(
     added = _spy_worktrees(git_checkout)
     state = _finished_wave(tmp_path, world)
     code, out = _export_drive(state, "--once", "--yes")
-    assert "refused, nothing committed or pushed" in out and "gh: not found" in out
+    assert "stopped:" in out and "gh: not found" in out
+    assert "refused, nothing committed or pushed" not in out
+    assert code == 1  # a failed write: `--once` says so
     assert added == []
     assert _exports(state) == []
 

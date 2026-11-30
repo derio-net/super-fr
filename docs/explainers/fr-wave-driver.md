@@ -261,9 +261,11 @@ is true now, not from what it remembers. In order, a pass:
     same way: the row then names the record or the file and says to mend or remove it, or
     to run the `--force` export, which rewrites a damaged record. The next export that finds
     no such problem clears the row. Before the export, the driver also checks where the files
-    would go. If that repo is public and the files hold private text, or fr cannot read the
-    repo's visibility, it exports nothing and shows the refusal. That refusal does not clear
-    by trying again.
+    would go. If that repo is public and the files hold private text, or the forge does not
+    say how visible the repo is, it exports nothing and shows the refusal. It also refuses
+    when the clone's `origin` fetches from or pushes to any repo other than that one. A
+    refusal does not clear by trying again. A forge or network error during the check is
+    different: the export stops for this pass and the next pass tries again.
 
 4. **Dispatches what may start.** It counts the batches in flight (dispatched, or with an
    open pull request) over every batch in the state file. A batch whose pull request is open

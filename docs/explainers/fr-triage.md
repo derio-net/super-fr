@@ -116,6 +116,13 @@ ahead and writes the first one. A damaged record (not JSON, the wrong shape, a l
 name that is not a durable file) also stops the export, with no import to offer: mend or
 remove it in the repo, or run the `--force` export, which rewrites it.
 
+Before it writes, an export checks where the files would go. It finds the git checkout that
+holds `<dir>/<scope>` and reads every remote's fetch and push address. Each one must be a
+GitHub repo whose visibility fr can read, and the guard below runs against each. A remote on
+another host, an address fr cannot read, or a git error stops the export. A directory in no
+checkout, or a checkout with no remote, is not published anywhere, so the export goes ahead
+and says that it did not check.
+
 The state branch lives in a repo that fr picks once per scope. A scope first collected from a
 stealth workspace uses its tracking repo. Otherwise a scope of one repo uses that repo, and fr
 asks for any other scope. A one-repo scope can name its own: `triage.state_repo:
