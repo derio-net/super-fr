@@ -29,9 +29,12 @@ rows:
       or reorder text with zero-width, bidi, format or line/paragraph separator characters.
     origin:
     - spec:2026-11-30-forge-text-redaction#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_forge_body.py#test_hidden_is_true_for_invisible_characters
+      - super-fr:tests/unit/test_forge_body.py#test_replace_hidden_and_no_control_constant
+    status: ci
+    notes: CI unit tests on the category predicate and its callers
     verify: none
   - id: triage-bot-logins-by-account-type
     capability: triage-trust
