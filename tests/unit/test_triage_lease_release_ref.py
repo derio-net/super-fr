@@ -153,13 +153,13 @@ def test_release_pushes_nothing_when_the_base_lease_is_another_holders(
     tmp_path: Path, origin: Path
 ) -> None:
     clone, state, base = _held(tmp_path, origin, holder=OTHER)
-    assert _release(clone, state, origin, base) == "nothing"
+    assert _release(clone, state, origin, base) == "foreign"
     assert _git(origin, "rev-parse", ref_name(SID)) == base
 
 
 def test_release_pushes_nothing_when_the_base_has_no_lease(tmp_path: Path, origin: Path) -> None:
     clone, state, base = _held(tmp_path, origin, holder=None)
-    assert _release(clone, state, origin, base) == "nothing"
+    assert _release(clone, state, origin, base) == "absent"
     assert _git(origin, "rev-parse", ref_name(SID)) == base
 
 
@@ -314,7 +314,7 @@ def test_each_release_outcome_says_why(tmp_path: Path, origin: Path) -> None:
     """p2-r2: the reason names the cause, never the bare outcome."""
     clone, state, base = _held(tmp_path, origin, holder=OTHER)
     outcome, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=base, repo=clone)
-    assert outcome == "nothing" and "another holder" in why
+    assert outcome == "foreign" and "another holder" in why
     _, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=None, repo=clone)
     assert "never fetched or pushed" in why
 
@@ -347,7 +347,7 @@ def test_unpushed_state_is_named_even_when_the_local_lease_is_not_ours(
     driver, _console = _driver(tmp_path, release=lambda *_a: ("pushed", ""))
     (tmp_path / "lease.yaml").unlink()
     asked: list[int] = []
-    monkeypatch.setattr(driver, "_warn_unpushed_state", lambda: asked.append(1))
+    monkeypatch.setattr(driver, "warn_unpushed_state", lambda: asked.append(1))
     driver.release_lease()
     assert asked == [1]
 
@@ -360,3 +360,78 @@ def test_a_base_missing_from_the_clone_is_not_unpushed_state(tmp_path: Path, ori
     assert not unpushed_changes(state, repo=clone)
     _write_base(state, "0" * 40, remote=str(origin), ref=ref_name(SID))
     assert not unpushed_changes(state, repo=clone)
+
+
+# ------------------------------------------------------- lens review fixes (errors lens)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason", "said"),
+    [
+        ("pushed", "", ""),
+        ("local", "the scope has no state repo", ""),
+        ("absent", "the ref holds no lease", ""),
+        ("foreign", "the ref's lease is another holder's (x)", "is not this driver's"),
+        ("pushed", "the local base record was not updated: disk", "was released; the local base"),
+        ("lost", "moved", "left to expire (moved)"),
+        ("nothing", "unreadable", "left to expire (unreadable)"),
+    ],
+)
+def test_the_release_line_is_worded_per_outcome(
+    tmp_path: Path, outcome: str, reason: str, said: str
+) -> None:
+    """l-errors-r4: nothing is said for no lease; another holder's lease is not 'left to
+    expire'; a push that landed is never reported as not done."""
+    driver, console = _driver(tmp_path, release=lambda *_a: (outcome, reason))
+    driver.release_lease()
+    lease_lines = [line for line in console.lines if "remote lease" in line]
+    if said:
+        assert said in " ".join(lease_lines)
+    else:
+        assert lease_lines == []
+
+
+def test_a_landed_release_whose_base_write_fails_is_still_pushed(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import state_ref
+
+    clone, state, base = _held(tmp_path, origin)
+
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(state_ref, "_write_base", boom)
+    outcome, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=base, repo=clone)
+    assert outcome == "pushed" and "disk full" in why
+    assert _git(origin, "rev-parse", ref_name(SID)) != base
+
+
+def test_an_r9_check_that_cannot_be_made_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r3: a failed check is never read as clean."""
+    from fr.triage import state_ref
+
+    (tmp_path / "scope-durable.yaml").write_text("state_repo: o/r\n")
+
+    def boom(*_a: Any, **_k: Any) -> bool:
+        raise OSError("unreadable tree")
+
+    monkeypatch.setattr(state_ref, "unpushed_changes", boom)
+    driver, console = _driver(tmp_path, release=lambda *_a: ("pushed", ""))
+    driver.warn_unpushed_state()
+    assert "could not tell whether local state was pushed" in console.said
+    assert "unreadable tree" in console.said and "fr triage state push" in console.said
+
+
+def test_a_driver_holding_no_lease_still_names_unpushed_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: R9 on every stop, also when the driver holds no lease."""
+    driver, _console = _driver(tmp_path, release=lambda *_a: ("pushed", ""))
+    driver.leased = False
+    asked: list[int] = []
+    monkeypatch.setattr(driver, "warn_unpushed_state", lambda: asked.append(1))
+    driver.release_lease()
+    assert asked == [1]

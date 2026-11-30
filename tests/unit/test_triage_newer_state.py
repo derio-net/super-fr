@@ -230,3 +230,18 @@ def test_the_ledger_records_the_newer_schema_class(
     failure = classify(_newer(tmp_path))
     triage_drive_loop._ledger_failure(SimpleNamespace(), failure)  # type: ignore[arg-type]
     assert seen == ["NewerStateSchema"]
+
+
+def test_an_unread_installed_identity_is_named_in_the_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sleeps: list[float],
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """lens l-errors-r1: 'install an fr' may be wrong advice when the read failed: say why."""
+    from fr.triage.code_identity import IdentityUnread
+
+    _hits_newer_state(monkeypatch, tmp_path)
+    driver = _Loop(tmp_path, IdentityUnread("`fr --identity` did not answer within 30 s"))
+    assert triage_batch_cmd._host_loop(driver, once=False, interval=60) == LoopEnd(2)
+    err = " ".join(capsys.readouterr().err.split())
+    assert "identity could not be read" in err
+    assert "did not answer within 30 s" in err

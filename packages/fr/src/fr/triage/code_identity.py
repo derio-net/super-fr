@@ -56,10 +56,18 @@ def parse_identity(line: str) -> tuple[str, str] | None:
     return version, where.strip()
 
 
-def changed(start: CodeIdentity | None, now: CodeIdentity | None) -> str | None:
+@dataclass(frozen=True)
+class IdentityUnread:
+    """The installed fr's identity could not be read, and why (lens l-errors-r1): never a
+    restart, but said, so a driver left on old code is never silent."""
+
+    reason: str
+
+
+def changed(start: CodeIdentity | None, now: CodeIdentity | IdentityUnread | None) -> str | None:
     """What differs between the code a driver started on and the installed code, as R3's
-    `<what>`; None when either is unknown or all three parts are equal."""
-    if start is None or now is None or start == now:
+    `<what>`; None when either is unknown or unread, or all three parts are equal."""
+    if start is None or not isinstance(now, CodeIdentity) or start == now:
         return None
     if start.version != now.version:
         return f"fr {now.version}"

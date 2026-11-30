@@ -301,32 +301,37 @@ class ReachMixin(DriverState):
         removed there is a warning, and it expires on its own. The state the last push did
         not carry is named, with the command that pushes it (R9)."""
         if not self.leased or self.lease is None:
+            if self.yes:
+                self.warn_unpushed_state()  # R9 on every stop (l-errors-r2)
             return
         self.leased = False
         try:
             if not release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
-                self._warn_unpushed_state()  # R9 belongs to the stop, not the release (p2-r4)
+                self.warn_unpushed_state()  # R9 belongs to the stop, not the release (p2-r4)
                 return
             outcome, reason = self.ports.release_now(self.scope, self.target, self.lease.identity)
         except (TriageError, OSError) as exc:  # soft, also inside the stop's handler (p2-r3)
             outcome, reason = "nothing", str(exc)
-        if outcome not in ("pushed", "local"):  # "local": there is no remote lease (p2-r1)
-            self.ports.err_console(
-                "[yellow]warning:[/yellow] the remote lease was left to expire"
-                f" ({escape(reason or outcome)})",
-                soft_wrap=True,
-            )
-        self._warn_unpushed_state()
+        line = _release_line(outcome, reason)  # worded per outcome (l-errors-r4)
+        if line:
+            self.ports.err_console(f"[yellow]warning:[/yellow] {escape(line)}", soft_wrap=True)
+        self.warn_unpushed_state()
 
-    def _warn_unpushed_state(self) -> None:
-        """R9: local state the last push did not carry stays local until a push succeeds."""
+    def warn_unpushed_state(self) -> None:
+        """R9, on every stop: local state the last push did not carry stays local until a
+        push succeeds. A check that cannot be made says so (l-errors-r3)."""
         from fr.triage.scope_config import load_durable
         from fr.triage.state_ref import unpushed_changes
 
         try:
             if load_durable(self.target).state_repo is None or not unpushed_changes(self.target):
                 return
-        except TriageError, OSError:
+        except (TriageError, OSError) as exc:
+            self.ports.err_console(
+                f"[yellow]warning:[/yellow] could not tell whether local state was pushed "
+                f"({escape(str(exc))}); run `fr triage state push` to be sure",
+                soft_wrap=True,
+            )
             return
         self.ports.err_console(
             "[yellow]warning:[/yellow] local state was not pushed; it stays local until a "
@@ -432,3 +437,15 @@ class ReachMixin(DriverState):
                     f"[yellow]warning:[/yellow] held: {escape(str(exc))}", soft_wrap=True
                 )
             return None
+
+
+def _release_line(outcome: str, reason: str) -> str:
+    """The stop's line for a lease release *outcome* (l-errors-r4): "" when there is nothing
+    to say (released, a local-only scope, no lease on the ref)."""
+    if outcome in ("local", "absent") or (outcome == "pushed" and not reason):
+        return ""
+    if outcome == "pushed":
+        return f"the remote lease was released; {reason}"
+    if outcome == "foreign":
+        return f"the remote lease is not this driver's, so it was left as it is ({reason})"
+    return f"the remote lease was left to expire ({reason or outcome})"

@@ -364,3 +364,24 @@ def test_an_unfingerprintable_start_runs_on_without_restarting(
     assert result.exit_code == 2, result.output
     assert "could not be fingerprinted" in result.output
     assert "Traceback" not in result.output
+
+
+def test_a_refusal_stop_still_names_unpushed_state(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    execs: list[list[str]], sleeps: list[float],
+) -> None:  # fmt: skip
+    """lens l-errors-r2 / l-docs-accuracy-r1: a refusal (exit 2) keeps its lease but still
+    runs the R9 check, so local state that stayed local is named."""
+    from fr.triage.wave_driver import WaveDriver
+
+    asked: list[int] = []
+    monkeypatch.setattr(WaveDriver, "warn_unpushed_state", lambda self: asked.append(1))
+    _newer_state_pass(monkeypatch, tmp_path)
+    from fr import __version__
+
+    # the installed code is the running code: nothing newer to restart on, so it refuses
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as(__version__))
+    result = _drive_named(tmp_path, "--yes")
+    assert result.exit_code == 2, result.output
+    assert execs == []
+    assert asked == [1]

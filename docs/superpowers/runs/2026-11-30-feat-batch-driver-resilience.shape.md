@@ -1,6 +1,7 @@
 ```text
 packages/fr/src/fr/
-  binary_identity.py            + installed_identity(): `python -m fr --identity` (30 s, safe env) + fingerprint
+  binary_identity.py            + installed_identity(): `python -m fr --identity` (30 s, safe env) + fingerprint,
+                                  else IdentityUnread(reason)
   ghclient.py, real_ghclient.py, real_ghrestclient.py
                                 + rerun_failed_jobs (POST actions/runs/{id}/rerun-failed-jobs)
   archive_preview.py            ~ WRITES names rerun_failed_jobs
@@ -12,7 +13,7 @@ packages/fr/src/fr/
     triage_cmd.py               + release_now(scope, target, identity) -> (outcome, reason)
     triage_batch_cmd.py         ~ ports installed_code, release_now (one line each); _installed_version gone
   triage/
-    code_identity.py            + CodeIdentity, fingerprint, running, parse_identity, changed (pure)
+    code_identity.py            + CodeIdentity, IdentityUnread, fingerprint, running, parse_identity, changed (pure)
     errors.py                   + NewerStateSchema(TriageError)
     model.py                    ~ _check_schema: an integer schema above every read one -> NewerStateSchema
     drive_errors.py             + newer_schema(exc) walk (cause, context, exception originals)
@@ -20,7 +21,8 @@ packages/fr/src/fr/
     wave_driver.py              ~ start_code (None: never restart), RerunMemo
     wave_driver_ports.py        + RestartCause; ports installed_code, release_now
     wave_driver_recovery.py     ~ _post_merge: restart_to = RestartCause("post_merge", changed(...))
-    wave_driver_reach.py        ~ release_lease -> release_now; warns unless pushed/local; R9 on every stop
+    wave_driver_reach.py        ~ release_lease -> release_now; per-outcome line (silent: pushed, local, absent)
+                                ~ warn_unpushed_state (R9) on every --yes stop: clean, refusal, no lease
     state_ref.py                + release_lease_ref (base tree − lease.yaml, our lease only, CAS once)
                                 + unpushed_changes (False when the base left the clone)
     gitseam.py                  + commit_tree_without (temp index, subset check)
@@ -49,9 +51,11 @@ pass fails ─ newer_schema(chain)? ─ no ─► classify as before
 
 stop ─ local lease ours? ─ no ─► R9 check
           └ yes ─ release_now ─ no state repo ─► local, silent
-                               └ base lease ours ─► base tree − lease.yaml ─ CAS once ─► pushed | lost(why)
-                               └ else ─► nothing(why) ─► warn "remote lease left to expire"
-        ─► R9: local REF_FILES ≠ base tree ─► warn "fr triage state push"
+                               └ ref holds no lease ─► absent, silent
+                               └ another holder's ─► foreign ─► warn "not this driver's"
+                               └ ours ─► base tree − lease.yaml ─ CAS once ─► pushed | lost(why)
+refusal stop ─► lease kept
+every --yes stop ─► R9: local REF_FILES ≠ base tree, or cannot tell ─► warn "fr triage state push"
 
 failing PR head, not handed back ─ commit_checks ─ rerun_verdict
    ├ rerun (gates only, ci.yml PR run, attempt 1, cancelled sibling) ─► rerun_failed_jobs ─► wait (≤ 30 min)

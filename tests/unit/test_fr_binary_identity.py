@@ -219,8 +219,24 @@ def _failing(kind: str, tmp_path: Path):  # noqa: ANN202
     return run
 
 
-@pytest.mark.parametrize("kind", ["exit", "timeout", "oserror", "garbage", "nodir"])
-def test_installed_identity_is_none_on_failure(kind: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("kind", "says"),
+    [
+        ("exit", "exited 1 boom"),
+        ("timeout", "did not answer within 30 s"),
+        ("oserror", "could not start: gone"),
+        ("garbage", "printed 'garbage'"),
+        ("nodir", "does not exist"),
+    ],
+)
+def test_installed_identity_says_why_it_could_not_be_read(
+    kind: str, says: str, tmp_path: Path
+) -> None:
+    """An unread identity never restarts, and carries its reason (lens l-errors-r1)."""
     from fr.binary_identity import installed_identity
+    from fr.triage.code_identity import IdentityUnread, changed, running
 
-    assert installed_identity(run=_failing(kind, tmp_path)) is None
+    got = installed_identity(run=_failing(kind, tmp_path))
+    assert isinstance(got, IdentityUnread)
+    assert says in got.reason
+    assert changed(running(), got) is None

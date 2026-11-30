@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
     from fr.triage.ci_rerun import RerunMemo
     from fr.triage.claim_sync import ClaimEnv, SyncResult
-    from fr.triage.code_identity import CodeIdentity
+    from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
@@ -481,7 +481,7 @@ class DriverPorts:
     event_writer: Callable[..., EventWriter]
     save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
-    installed_code: Callable[[], CodeIdentity | None]
+    installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
 

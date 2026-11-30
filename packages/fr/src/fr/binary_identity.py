@@ -45,7 +45,7 @@ from fr import __version__
 from fr.artifacts.trigger import _asks_for_help
 from fr.cloud import CLOUD_ENV
 from fr.safe_spawn import fr_argv, safe_fr_env
-from fr.triage.code_identity import CodeIdentity, fingerprint, parse_identity
+from fr.triage.code_identity import CodeIdentity, IdentityUnread, fingerprint, parse_identity
 
 PIN_ENV = "FR_HARNESS_FR"
 SKIP_ENV = "FR_SKIP_IDENTITY"
@@ -66,10 +66,11 @@ def current_identity() -> str:
 
 def installed_identity(
     *, timeout: float = 30, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-) -> CodeIdentity | None:
+) -> CodeIdentity | IdentityUnread:
     """The identity of the `fr` a restart would run (this interpreter's `python -m fr
-    --identity`) with its package directory fingerprinted; None when the child fails, times
-    out, or prints something unparseable (spec 2026-11-30-batch-driver-resilience R2)."""
+    --identity`) with its package directory fingerprinted; `IdentityUnread` with the reason
+    when the child fails, times out, or prints something unparseable (spec
+    2026-11-30-batch-driver-resilience R2; lens l-errors-r1)."""
     try:
         done = run(
             fr_argv("--identity"),
@@ -79,21 +80,24 @@ def installed_identity(
             env=safe_fr_env(),
             check=False,
         )
-    except OSError, subprocess.SubprocessError:
-        return None
+    except subprocess.TimeoutExpired:
+        return IdentityUnread(f"`fr --identity` did not answer within {timeout:g} s")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return IdentityUnread(f"`fr --identity` could not start: {exc}")
     if done.returncode != 0:
-        return None
+        tail = (done.stderr or "").strip().splitlines()[-1:] or [""]
+        return IdentityUnread(f"`fr --identity` exited {done.returncode} {tail[0]}".rstrip())
     parsed = parse_identity(done.stdout)
     if parsed is None:
-        return None
+        return IdentityUnread(f"`fr --identity` printed {done.stdout.strip()[:80]!r}")
     version, where = parsed
     package_dir = Path(where)
     if not package_dir.is_dir():
-        return None
+        return IdentityUnread(f"the installed fr's directory {where} does not exist")
     try:
         return CodeIdentity(version, where, fingerprint(package_dir))
-    except OSError:
-        return None
+    except OSError as exc:
+        return IdentityUnread(f"the installed fr could not be fingerprinted: {exc}")
 
 
 def runs_from_venv(env: Mapping[str, str], prefix: str) -> bool:

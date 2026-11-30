@@ -429,7 +429,7 @@ def release_lease_ref(
     *,
     expected_old: str | None,
     repo: Path | None = None,
-) -> tuple[Literal["pushed", "nothing", "lost"], str]:
+) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost"], str]:
     """Remove *holder*'s lease from the scope's ref, and nothing else (spec
     2026-11-30-batch-driver-resilience R8, gh#1835): a commit on *expected_old* (the base
     *state_dir* last fetched or pushed) whose tree is that base's tree minus `lease.yaml`,
@@ -451,7 +451,7 @@ def release_lease_ref(
         return "nothing", f"the base {expected_old[:12]} is not in the state clone"
     blobs = {rel: blob for _m, blob, rel in gitseam.tree_files(cwd, expected_old)}
     if LEASE_FILE not in blobs:
-        return "nothing", "the ref holds no lease"
+        return "absent", "the ref holds no lease"
     try:
         lease = Lease.model_validate(
             yaml.safe_load(gitseam.blob_bytes(cwd, blobs[LEASE_FILE]).decode("utf-8"))
@@ -459,7 +459,7 @@ def release_lease_ref(
     except ValueError, yaml.YAMLError, ValidationError:
         return "nothing", "the ref's lease cannot be read"
     if lease.holder != holder_of(scope_id, holder):
-        return "nothing", f"the ref's lease is another holder's ({lease.holder})"
+        return "foreign", f"the ref's lease is another holder's ({lease.holder})"
     sha = gitseam.commit_tree_without(
         cwd, parent=expected_old, path=LEASE_FILE, message=f"fr triage state {ref}: release lease"
     )
@@ -469,7 +469,10 @@ def release_lease_ref(
         return "lost", f"{remote_repo} refused the push: {exc}"
     if not landed:
         return "lost", f"{ref} moved or is gone on {remote_repo}: another writer pushed it"
-    _write_base(state_dir, sha, remote=remote_repo, ref=ref)
+    try:
+        _write_base(state_dir, sha, remote=remote_repo, ref=ref)
+    except OSError as exc:  # it landed: never report it as not done (l-errors-r4)
+        return "pushed", f"the local base record was not updated: {exc}"
     return "pushed", ""
 
 

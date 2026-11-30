@@ -810,3 +810,28 @@ def test_a_failed_remote_branch_read_for_a_dispatch_does_not_end_the_loop(
     assert isinstance(result.exception, _StopError), result.output
     assert result.output.count("Could not resolve host") == 1
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b1"]
+
+
+def test_an_unread_installed_identity_after_post_merge_is_said(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """lens l-errors-r1: a driver that cannot read what post_merge installed says so, and
+    does not restart."""
+    from fr.triage.code_identity import IdentityUnread, running
+
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    monkeypatch.setattr(
+        triage_batch_cmd, "installed_identity", lambda: IdentityUnread("`fr --identity` exited 1")
+    )
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
+        max_inflight=4, yes=True,
+    )  # fmt: skip
+    driver.start_code = running()
+    driver.run_pass()
+    assert driver.restart_to is None
+    err = " ".join(capsys.readouterr().err.split())
+    assert "could not read the installed fr's identity" in err and "exited 1" in err

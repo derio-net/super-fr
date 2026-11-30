@@ -220,7 +220,8 @@ is true now, not from what it remembers. In order, a pass:
     check failed only because a job in the same CI run was cancelled, for example when a job ran
     out of time or its runner was lost. The session cannot fix that, and a re-run clears it. When every
     failing check is a gate check, each of those runs is a finished pull-request run of
-    `ci.yml` on its first attempt, and no job in them failed for another reason, the driver
+    `ci.yml` on its first attempt, at least one job in it was cancelled, and no job in them
+    failed for another reason, the driver
     re-runs the failed jobs of those runs instead of handing the pull request back. It does
     this once for each head. While that re-run goes, the driver says once that it waits and
     hands nothing back. If the forge still does not show the re-run after 30 minutes, the
@@ -460,15 +461,18 @@ A `post_merge` often installs new code, because it runs the repo's install step.
 notes the code it started with: the fr version, where the package lives and a fingerprint of
 its files. After a `post_merge` that ran, it asks the installed fr for the same three facts.
 If any of them changed, it ends its loop and restarts on the new code, and it says why on one
-line. If none changed, or if it cannot read the answer within 30 seconds, it runs on. Driver
-runs that cannot restart themselves, such as the cloud pass and `batch merge`, never do this.
+line. If none changed, it runs on. If it cannot read the answer (no answer within 30 seconds,
+or an answer it cannot use), it runs on and says once why it could not read it. Driver runs
+that cannot restart themselves, such as the cloud pass and `batch merge`, never do this.
 
-When the driver stops, it releases the scope's lease by pushing one commit that removes only
-`lease.yaml` from the state ref. It builds that commit on the ref state it last fetched or
-pushed, and pushes it only if the ref has not moved. The release reads no state file except the
-lease and the file that names the state repo, so a state file that a newer fr wrote cannot
-block a stop. If it cannot push, the stop says that the remote lease was left to expire. If the
-state directory holds changes its last push did not carry, the stop also says so and names
+When the driver stops cleanly, or stops to restart, it releases the scope's lease by pushing
+one commit that removes only `lease.yaml` from the state ref. It builds that commit on the ref
+state it last fetched or pushed, and pushes it only if the ref has not moved and its lease is
+this driver's. The release reads no state file except the lease and the file that names the
+state repo, so a state file that a newer fr wrote cannot block it. If it cannot push, the stop
+says that the remote lease was left to expire, and why. A refusal keeps its lease, as above.
+On every stop, a refusal too, the driver checks whether the state directory holds changes its
+last push did not carry. If it does, or if it cannot tell, the stop says so and names
 `fr triage state push`.
 
 In loop mode it waits `--interval` seconds between passes (the flag's default applies when

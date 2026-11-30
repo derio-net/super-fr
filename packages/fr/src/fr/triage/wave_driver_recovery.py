@@ -25,7 +25,7 @@ from fr.triage.batch import (
 from fr.triage.batch_dispatch import conflict_brief, red_brief
 from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
-from fr.triage.code_identity import changed
+from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
@@ -530,11 +530,16 @@ class RecoveryMixin(DriverState):
             for other in also:
                 write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
         # a driver with no start identity never restarts: read nothing for it (p1-r2)
-        what = (
-            None
-            if self.start_code is None
-            else changed(self.start_code, self.ports.installed_code())
-        )
+        what = None
+        if self.start_code is not None:
+            now = self.ports.installed_code()
+            what = changed(self.start_code, now)
+            if isinstance(now, IdentityUnread):  # never silent on old code (l-errors-r1)
+                self._report_once(
+                    f"identity\0{now.reason}",
+                    f"could not read the installed fr's identity ({now.reason}); this driver "
+                    "keeps its code and does not restart on what post_merge installed",
+                )
         if what is not None:
             self.restart_to = RestartCause("post_merge", what)  # after this pass (gh#998)
         if facts.config_for(repo).post_merge_restart == "idle":

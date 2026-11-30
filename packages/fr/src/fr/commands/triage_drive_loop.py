@@ -34,7 +34,7 @@ from rich.markup import escape
 
 from fr import __version__
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
-from fr.triage.code_identity import changed, running
+from fr.triage.code_identity import IdentityUnread, changed, running
 from fr.triage.drive_errors import (
     DriverRefusal,
     TransientPassFailure,
@@ -373,9 +373,18 @@ def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None)
                 _stop(driver, stop, ledgered=failure)  # the cause stays transient (p1a-r10)
                 return LoopEnd(stop.code)
             if failure.cause == "state:newer-schema":  # state a newer fr wrote (R5)
-                what = changed(driver.start_code, driver.ports.installed_code())
+                now = driver.ports.installed_code()
+                what = changed(driver.start_code, now)
                 if what is not None:  # the newer code is installed: restart on it
                     return LoopEnd(0, RestartCause("newer-state", what))
+                if isinstance(now, IdentityUnread) and isinstance(failure, DriverRefusal):
+                    failure = DriverRefusal(  # the advice may be wrong: say why (l-errors-r1)
+                        failure.cause,
+                        f"{failure.message}; the installed fr's identity could not be read "
+                        f"({now.reason}), so a newer fr may already be installed",
+                        failure.resume, failure.code, said=failure.said,
+                        original=failure.original,
+                    )  # fmt: skip
             if isinstance(failure, DriverRefusal):
                 _stop(driver, failure)
                 return LoopEnd(failure.code)
@@ -628,6 +637,8 @@ def _run_driver(
             driver.warn_single_pass()
         if end.code != 2:  # a clean stop; a refusal keeps what it found
             driver.release_lease()
+        elif driver.yes:  # a refusal keeps its lease, but says what stayed local (R9)
+            driver.warn_unpushed_state()
     if end.code:
         raise typer.Exit(code=end.code)
     restart = end.restart_to
