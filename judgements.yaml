@@ -17611,6 +17611,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T22:34:57.328600Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19829,6 +19836,11 @@ batches:
     runner: herdr
     handle: w45:p5
     branch: feat/batch-herdr-restart-truth
+  - kind: approval
+    at: '2026-11-30T22:32:11.574701Z'
+    pr: 1844
+    head: ea93adf8d57dd06a44ce499c4b3a2186fb3261de
+    patch_id: c743ac2b4512376e98b9b267242e3f2165a5e9d6
 - id: opencode-child-guard
   title: 'OpenCode plugin: child sessions are gated by their parent''s pipeline sentinel'
   ids:
