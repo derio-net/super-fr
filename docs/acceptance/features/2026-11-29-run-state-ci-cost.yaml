@@ -70,9 +70,15 @@ rows:
     - spec:2026-11-29-run-state-ci-cost#R13
     - spec:2026-11-29-run-state-ci-cost#R14
     - spec:2026-11-29-run-state-ci-cost#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_code_tree_equals_frs_on_the_same_commit
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_bookkeeping_lane_trusts_a_recorded_equal_tree
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_classify_emits_bookkeeping_and_the_trusted_run
+    status: walk-owed
+    notes: 'Unit-pinned: the code-tree mirror against fr.run.code_tree, the trust rules
+      (head-tree binding) and classify. The post-merge tester walk (a bookkeeping-only
+      push on a labelled draft) is owed.'
     verify: live
 amendments:
   - row: ci-landed-skip
