@@ -4411,7 +4411,8 @@ def test_a_conflict_the_pass_handles_is_no_failed_write(
     assert "ejected; stopped: PR #101" in _lines(out, "queue-eject")[0]
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_live_session_starts_a_fresh_one(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     train: type[RecordingQueue], status: str,
@@ -5312,7 +5313,8 @@ def test_a_red_pr_whose_session_is_working_waits_and_records_nothing(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_pr_with_no_session_to_take_it_needs_you_once(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5417,7 +5419,8 @@ def test_a_red_unapproved_draft_whose_session_is_working_waits(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_unapproved_draft_with_no_session_needs_you(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5532,7 +5535,8 @@ def test_a_new_base_or_head_between_passes_is_trial_merged_again(
     assert trials == [1, 2, 2]  # a second trial for the new key, none for the same one again
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_session_to_take_it_is_held(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5906,7 +5910,8 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
     assert "nothing sent, retried next pass" in out
 
 
-@pytest.mark.parametrize("status", ["done", "absent"])
+# `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.
+@pytest.mark.parametrize("status", ["absent"])
 def test_archive_conflict_starts_a_fresh_item_when_the_closeout_is_done(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     status: str,
@@ -6837,3 +6842,56 @@ def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
     assert live.number == 300
     (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
     assert (opened.wave, opened.entries) == (None, ("operator#300",))
+
+
+# ------------------------------------- `done` takes a message (batch-driver-truth R3)
+
+
+def test_a_done_session_takes_the_merge_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    train: type[RecordingQueue],
+) -> None:  # fmt: skip
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    train.script[101] = _conflict_error()
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", BATCH_ITEM_B1)
+    assert "no session can take it" not in out
+
+
+def test_a_done_session_takes_the_probe_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _dirty_draft(world, tmp_path, checkout)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1]
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_red_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _red(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    (event,) = _red_events(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_archive_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _conflicting_archive(world, tmp_path)
+    messenger.status[CLOSEOUT_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [CLOSEOUT_B1], out
+    assert messenger.dispatched == []
+    (event,) = _archive_conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", CLOSEOUT_B1)

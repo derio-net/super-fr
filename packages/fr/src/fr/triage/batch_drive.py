@@ -75,6 +75,7 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
+from fr.triage.handback_plan import red_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
     CLOSEOUT_HANDBACKS,
@@ -1118,14 +1119,6 @@ def _probe_action(bid: str, pr: LivePr) -> Action:
                   pr=pr.number, head=pr.head)  # fmt: skip
 
 
-def _red_action(bid: str, pr: LivePr) -> Action:
-    # Said on every pass: the command's recovery (§C) decides whether this pass has
-    # anything new to report, from the recorded events, not from memory.
-    return Action("warn", bid, f"PR #{pr.number} CI failing at {pr.head[:12]}: "
-                  f"{', '.join(pr.failing)}", pr=pr.number, head=pr.head, red=True,
-                  checks=pr.failing)  # fmt: skip
-
-
 def _member_reports(
     entries: Sequence[QueueEntry], snap: Snapshot, repo: str
 ) -> tuple[list[Action], list[str], list[str]]:
@@ -1133,7 +1126,7 @@ def _member_reports(
     the queue's own snapshot (R4): failing is a red `warn` wherever it sits; unapproved is
     *awaiting* (an unapproved draft is no member); approved but not delivered (readiness R2)
     or gated (fr-ops R14) is *awaiting* and `held`. Only what the queue admits is ready."""
-    from fr.triage.readiness import batch_readiness, gated
+    from fr.triage.readiness import batch_readiness, delivered, gated
 
     qs = queue_snapshot(snap, repo)
     actions: list[Action] = []
@@ -1145,7 +1138,7 @@ def _member_reports(
         if pr is None or pr.state != "OPEN":
             continue
         if pr.checks == "failing":  # wherever it sits: reported now, not when it leads
-            actions.append(_red_action(bid, pr))
+            actions.extend(red_actions(bid, pr, delivered(entry.batch, pr, qs), snap.warned))
             continue
         r = batch_readiness(entry.batch, qs)
         if r.admits:

@@ -104,6 +104,16 @@ RED_HANDBACKS_PER_DISPATCH = 2
 
 RedDecisionKind = Literal["handback", "wait", "needs_you", "skip"]
 
+TAKES_MESSAGE: frozenset[str] = frozenset({"idle", "done"})
+"""R3: the session statuses that can take a message. A runner reports `done` for a turn that
+finished and a session that can still be messaged (herdr, claude-cloud); `absent` is no
+session."""
+
+
+def takes_message(status: str | None) -> bool:
+    """Whether a session in *status* can be messaged a hand-back."""
+    return status in TAKES_MESSAGE
+
 
 def red_decision(
     events: Sequence[object],
@@ -118,8 +128,8 @@ def red_decision(
     1. a `red_handback` event exists for (pr, head): `skip`;
     2. `RED_HANDBACKS_PER_DISPATCH` delivered hand-backs have gone out since the latest
        dispatch: `needs_you`;
-    3. the session's *status*: `idle` is a `handback`, `absent` or `done` a `needs_you`,
-       anything else `wait`.
+    3. the session's *status*: one that takes a message (`idle`, `done`) is a `handback`,
+       `absent` a `needs_you`, anything else `wait`.
 
     The rule that updated a red head fr itself made (R9's `reupdate`) is gone: the wave
     merge queue never updates a PR branch (spec 2026-11-19-wave-merge-queue R13, R22).
@@ -132,9 +142,9 @@ def red_decision(
     )
     if handed >= RED_HANDBACKS_PER_DISPATCH:
         return "needs_you"
-    if status == "idle":
+    if takes_message(status):
         return "handback"
-    return "needs_you" if status in ("absent", "done") else "wait"
+    return "needs_you" if status == "absent" else "wait"
 
 
 def held_conflict(batch: Batch) -> ConflictEvent | None:
