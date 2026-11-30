@@ -285,3 +285,52 @@ Before any move, `close --yes` refuses a source that is untracked or differs fro
 ### p2-r6-resolved · finding [fixed] · resolves p2-r6: create --title with a newline writes an epic that fails validate_epic (phase 2)
 
 `create_epic` refuses a title that is empty or holds a line break. Test. Commit 2a3e83dff.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-11-30T05:46:17+00:00 -->
+### lens-review · review · Lens review under docs-accuracy: five findings, all in scope, all fixed
+
+One reviewer read the feature's whole diff under the docs-accuracy lens: `docs/epics.md`
+line by line against `fr/epic`, `commands/epic_cmd.py`, `validate_epic`, the journal
+model and the logical references, plus the changed lines of the other touched pages,
+AGENTS.md and the versioning rule, and the run's shape file. Four claims on the epics
+page were imprecise and the shape file named one anchor form wrongly.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T05:46:17+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/epics.md says status --offline prints a dash in the issue column; a sub-feature with no issue prints `no issue`
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T05:46:17+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/epics.md omits that the front-matter `issue` must be owner/repo#n
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-30T05:46:17+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/epics.md says an orphan has no later superseding entry; the check counts a superseding entry in any position
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-11-30T05:46:17+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/epics.md says --ready --offline always refuses; it refuses only for needed sub-features that have an issue
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-11-30T05:46:17+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · the shape file names the logical anchor `#S<slug>`; the code accepts `#D<n>` and `#S<n>`
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T05:46:17+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/epics.md says status --offline prints a dash in the issue column; a sub-feature with no issue prints `no issue`
+
+The page now says a sub-feature with an issue shows a dash offline and one without shows `no issue`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T05:46:17+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/epics.md omits that the front-matter `issue` must be owner/repo#n
+
+The page now gives the front-matter form, `<owner>/<repo>#<n>`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-30T05:46:17+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/epics.md says an orphan has no later superseding entry; the check counts a superseding entry in any position
+
+The page now says no other entry supersedes it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-11-30T05:46:17+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/epics.md says --ready --offline always refuses; it refuses only for needed sub-features that have an issue
+
+The page now limits the offline refusal to needed sub-features that have an issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-11-30T05:46:17+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: the shape file names the logical anchor `#S<slug>`; the code accepts `#D<n>` and `#S<n>`
+
+The shape file now reads `#S<n>`.
