@@ -1,3 +1,6 @@
+---
+fr_schema: 2
+---
 # Retire `plan_ops.tick` and `complete_phase` onto the record engine
 
 Issue: derio-net/super-fr#1522 (slice 4 of the `plan_ops.py` slices from the
@@ -45,16 +48,18 @@ where the old path only staged, and (d) the error type and wording.
 
 ## Requirements
 
-R1. `fr.plan_ops` no longer defines `tick` or `complete_phase`. The record engine (`fr.record.apply.apply_record`) is the only writer of a plan's step ticks and phase completions.
-R2. A tripwire test fails when any Python file under `packages/` or `tests/` imports `tick` or `complete_phase` from `fr.plan_ops`, or reads either as an attribute of the `plan_ops` module. It reads the syntax tree (`ast`), runs no subprocess, and names the file and line.
-R3. Tests that used the two functions only to set up plan state use one shared test helper, `tests/plan_state.py`, which builds a `StepRecord` (`TickItem` / `CompleteItem`) and calls `apply_record` with `RecordTarget(plan_dir=…)`, choosing the repo root exactly as `fr plan edit` does (`parse(plan_dir).repo_root`, else the plan directory). It raises the engine's own errors.
-R4. When the refactor gate refuses a test fixture's completion, the fixture is changed (a refactor step, or a `no-refactor-because` reason in the plan journal). The helper never bypasses or disables a gate.
-R5. Each refusal and property the old functions' own tests pinned stays pinned, now against the engine through the helper: a re-tick with the same state keeps its `ticked_at`; a skip (`-`) without a note is refused; an unknown step id is refused; completing a manual phase without a note is refused; completing an agentic phase with unticked steps is refused; a tick or completion leaves every byte outside the `state:` block unchanged (including a `|-` block scalar and a flow-style `state:` block). A test matches the engine's error type and wording. A property an existing engine test already pins is not tested twice; the plan names each one dropped and the test that already pins it.
-R6. A new test proves the write-order change with a refusal from the stage the old path ran only after writing: a tick whose result would not parse (the engine's scratch-parse refusal, "the ticks would leave the plan unparseable") leaves every phase file of the plan byte-identical. A second case does the same for a completion the refactor gate refuses.
-R7. `fr plan edit --tick` and `--complete-phase` keep their output, exit codes and commit unchanged; their existing tests pass unchanged.
-R8. Comments and docstrings in `packages/` that name the retired functions (for example `_check_plan_parses`'s docstring, `record/apply.py:808`) are reworded. Archived documents and the audit report are not rewritten.
-R9. This change supersedes R9 of `docs/superpowers/specs/2026-11-27-plan-ops-split-design.md` for `tick` and `complete_phase` only: they are no longer importable from `fr.plan_ops`. `test_plan_ops_keeps_its_writers` (`tests/unit/test_plan_ops_split.py`) drops those two cases and keeps the rest.
-R10. The PR adds the change fragment `.changes/feat-batch-arch-plan-ops-record.yaml` with `bump: patch`: the two functions were never part of a CLI surface or an artifact shape, and no released caller outside this repo is known.
+| ID | Requirement |
+|----|-------------|
+| R1 | `fr.plan_ops` no longer defines `tick` or `complete_phase`. The record engine (`fr.record.apply.apply_record`) is the only writer of a plan's step ticks and phase completions. |
+| R2 | A tripwire test fails when any Python file under `packages/` or `tests/` imports `tick` or `complete_phase` from `fr.plan_ops`, or reads either as an attribute of the `plan_ops` module. It reads the syntax tree (`ast`), runs no subprocess, and names the file and line. |
+| R3 | Tests that used the two functions only to set up plan state use one shared test helper, `tests/plan_state.py`, which builds a `StepRecord` (`TickItem` / `CompleteItem`) and calls `apply_record` with `RecordTarget(plan_dir=…)`, choosing the repo root exactly as `fr plan edit` does (`parse(plan_dir).repo_root`, else the plan directory). It raises the engine's own errors. |
+| R4 | When the refactor gate refuses a test fixture's completion, the fixture is changed (a refactor step, or a `no-refactor-because` reason in the plan journal). The helper never bypasses or disables a gate. |
+| R5 | Each refusal and property the old functions' own tests pinned stays pinned, now against the engine through the helper: a re-tick with the same state keeps its `ticked_at`; a skip (`-`) without a note is refused; an unknown step id is refused; completing a manual phase without a note is refused; completing an agentic phase with unticked steps is refused; a tick or completion leaves every byte outside the `state:` block unchanged (including a `\|-` block scalar and a flow-style `state:` block). A test matches the engine's error type and wording. A property an existing engine test already pins is not tested twice; the plan names each one dropped and the test that already pins it. |
+| R6 | A new test proves the write-order change with a refusal from the stage the old path ran only after writing: a tick whose result would not parse (the engine's scratch-parse refusal, "the ticks would leave the plan unparseable") leaves every phase file of the plan byte-identical. A second case does the same for a completion the refactor gate refuses. |
+| R7 | `fr plan edit --tick` and `--complete-phase` keep their output, exit codes and commit unchanged; their existing tests pass unchanged. |
+| R8 | Comments and docstrings in `packages/` that name the retired functions (for example `_check_plan_parses`'s docstring, `record/apply.py:808`) are reworded. Archived documents and the audit report are not rewritten. |
+| R9 | This change supersedes R9 of `docs/superpowers/specs/2026-11-27-plan-ops-split-design.md` for `tick` and `complete_phase` only: they are no longer importable from `fr.plan_ops`. `test_plan_ops_keeps_its_writers` (`tests/unit/test_plan_ops_split.py`) drops those two cases and keeps the rest. |
+| R10 | The PR adds the change fragment `.changes/feat-batch-arch-plan-ops-record.yaml` with `bump: patch`: the two functions were never part of a CLI surface or an artifact shape, and no released caller outside this repo is known. |
 
 ## Design
 
