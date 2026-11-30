@@ -300,3 +300,78 @@ Kept as belt and braces; the comment now says a ci-rerun's batch is already in f
 ### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: the board (needs_you, built from facts) still shows a cancelled-only PR the driver will re-run as a failing-ci Need (phase 3)
 
 Not caused by this change: needs_you built its snapshot from facts before this PR and showed every failing PR as a Need; R1-R16 do not touch the board. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md said every stop releases the lease and the newer-state file cannot block a stop; a refusal keeps its lease and skipped R9
+
+fr-wave-driver.md said every stop releases the lease and the newer-state file cannot block a stop; a refusal keeps its lease and skipped R9
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md's re-run conditions omitted the cancelled job
+
+fr-wave-driver.md's re-run conditions omitted the cancelled job
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · shape file said 'R9 on every stop' while the code ran it only through release_lease
+
+shape file said 'R9 on every stop' while the code ran it only through release_lease
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · installed_identity() failure was silent and the newer-schema refusal could give wrong advice
+
+installed_identity() failure was silent and the newer-schema refusal could give wrong advice
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · R9 was never said on refusal stops or lease-less stops
+
+R9 was never said on refusal stops or lease-less stops
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · _warn_unpushed_state swallowed its own failure
+
+_warn_unpushed_state swallowed its own failure
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-11-30T22:11:27+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · 'remote lease was left to expire' was false for no lease, another holder's, and a landed push whose base write failed
+
+'remote lease was left to expire' was false for no lease, another holder's, and a landed push whose base write failed
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-11-30T22:11:27+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy 3, errors 4, security none — all fixed
+
+Three reviewers over the diff 5035286e..HEAD with the shape file: docs-accuracy (l-docs-accuracy-r1..r3), errors (l-errors-r1..r4), security (none: the lease-only release carries no new byte, CAS onto the base, no recreate; the re-run is int-cast, --yes only, gates from the base). Every finding fixed in code, docs, shape or spec, with tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-wave-driver.md said every stop releases the lease and the newer-state file cannot block a stop; a refusal keeps its lease and skipped R9
+
+The paragraph now says a clean or restarting stop releases the lease, a refusal keeps it, and R9 runs on every stop (code changed to match: _run_driver calls warn_unpushed_state on a refusal).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md's re-run conditions omitted the cancelled job
+
+The condition list now includes 'at least one job in it was cancelled' (ci_rerun.rerun_verdict, spec R11).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: shape file said 'R9 on every stop' while the code ran it only through release_lease
+
+Code now runs R9 on every --yes stop (clean, refusal, no lease) and the shape names warn_unpushed_state and the per-outcome release line.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: installed_identity() failure was silent and the newer-schema refusal could give wrong advice
+
+installed_identity returns IdentityUnread(reason); _post_merge says once why it could not read it; the newer-state refusal names the reason; spec R2 amended. Tests: test_installed_identity_says_why_it_could_not_be_read, test_an_unread_installed_identity_after_post_merge_is_said, test_an_unread_installed_identity_is_named_in_the_refusal.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: R9 was never said on refusal stops or lease-less stops
+
+_run_driver runs warn_unpushed_state on a refusal; release_lease runs it when the driver holds no lease; spec R9 amended. Tests: test_a_refusal_stop_still_names_unpushed_state, test_a_driver_holding_no_lease_still_names_unpushed_state.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: _warn_unpushed_state swallowed its own failure
+
+warn_unpushed_state says it could not tell, with the reason, and names fr triage state push; test_an_r9_check_that_cannot_be_made_says_so.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-11-30T22:11:27+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: 'remote lease was left to expire' was false for no lease, another holder's, and a landed push whose base write failed
+
+release_lease_ref returns absent / foreign, and pushed with a note when _write_base fails; _release_line words each outcome; spec R8 amended. Tests: test_the_release_line_is_worded_per_outcome, test_a_landed_release_whose_base_write_fails_is_still_pushed.

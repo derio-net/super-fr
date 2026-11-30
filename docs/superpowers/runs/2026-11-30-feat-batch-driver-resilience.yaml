@@ -3,7 +3,7 @@ run: 2026-11-30-feat-batch-driver-resilience
 workflow: fr-goal@1
 branch: feat/batch-driver-resilience
 started: '2026-11-30T19:55:29+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -155,8 +155,8 @@ steps:
     stdout: |
       1 out-of-scope finding(s): p3-r7
   lens-review:
-    state: running
-    at: '2026-11-30T21:59:31+00:00'
+    state: done
+    at: '2026-11-30T22:11:27+00:00'
     units:
       step/lens-review:
         attempts:
@@ -164,6 +164,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 846b8948-c92f-4f09-8aee-fe66d3033c40
+          returned: '2026-11-30T22:11:27+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=a64ad26a3d7c66593,errors=abe59cdd594a5cca0,security=aa00a038eeb619089
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4
+          lenses: docs-accuracy=21:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3;errors=19:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4;security=20:none
   deliver:
     state: pending
 fr_version: 9.1.0rc11
