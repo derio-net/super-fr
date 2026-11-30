@@ -275,3 +275,29 @@ amendments:
     ref: super-fr:tests/unit/test_epic_cmd.py#test_status_offline_prints_a_dash_for_the_issue_state
     why: status is built and unit-pinned (R11, offline prints a dash); the forge half
       (publish, the index, R12 and R13) is the next plan.
+  - row: epic-close-invariant
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-close-invariant
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_close.py#test_it_refuses_while_a_sub_feature_is_undelivered
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-close-invariant
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_close_refuses_while_a_sub_feature_is_undelivered
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
