@@ -14,9 +14,14 @@ rows:
       SHAs stay readable.
     origin:
     - spec:2026-11-30-forge-text-redaction#R1
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_render.py#test_redact_forge_credentials
+      - super-fr:tests/unit/test_debt_render.py#test_redact_keeps_only_a_known_scheme
+      - super-fr:tests/unit/test_debt_render.py#test_redact_edge_cases
+    status: ci
+    notes: CI unit tests over every Authorization form, known schemes, token parameters
+      and kept SHAs
     verify: none
   - id: forge-text-hides-format-characters
     capability: forge-text-privacy
