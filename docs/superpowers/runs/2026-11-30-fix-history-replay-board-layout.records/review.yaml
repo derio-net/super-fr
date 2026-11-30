@@ -1,0 +1,44 @@
+schema_version: 12
+run: 2026-11-30-fix-history-replay-board-layout
+step: review
+outcome: done
+journal:
+  - kind: review
+    id: review-1
+    title: "Independent review of the shared board-column fix: no regression, three low findings"
+    body: |
+      A code reviewer read components.py, history.py, kanban_render.py and the new tests.
+      Passed: localStorage keys unchanged for Batches (kind defaults to col), script order
+      (frColumns before REPLAY_SCRIPT), CSS specificity over BASE_CSS section rules, the
+      held-elsewhere count, cutoff counts never auto-collapse, escaping, aria ids. A card
+      (batch) count per column satisfies the member count and matches Batches.
+      Findings d-r1, d-r2, d-r3 (all low, in scope).
+  - kind: finding
+    id: d-r1
+    review_scope: in
+    title: "Replay settle ignores the count once a viewer has toggled a column"
+    body: "count(col, n, settle) follows the count only while the column has no remembered state; after one click the state is fixed for every slider position. Intended? Undocumented."
+  - kind: finding
+    id: d-r2
+    review_scope: in
+    title: "Tests pin strings, not behaviour; one negative assertion is whitespace-brittle"
+    body: "No test runs frColumns or REPLAY_SCRIPT; the no-scroll claim rests on CSS substrings; the negative check on the old toggle code and the replay-col check are brittle or cryptic."
+  - kind: finding
+    id: d-r3
+    review_scope: in
+    title: "main > :not(#replay) gives the reading-width rule id-level specificity"
+    body: "(1,0,1) overrides lower-specificity max-width/margin on every direct child of main; the lede and snapshot panel inside #replay stretch to full width."
+resolves:
+  - id: d-r1
+    state: fixed
+    body: "Intended: it is the Batches rule (a viewer's choice wins over the server default). Now pinned by test_settle_follows_the_count_only_for_a_column_the_viewer_never_toggled and stated in docs/explainers/fr-triage.md (a column you fold or open stays that way as the slider moves)."
+  - id: d-r2
+    state: deferred
+    tracked_by: derio-net/super-fr#1834
+    body: "The brittle assertions are replaced (no `button.coltoggle` outside COLUMN_SCRIPT on Batches; no `class=\"replay-col` element) and the key and settle lines are pinned. Running the scripts needs a browser harness the repo does not have; #1834 tracks loading the replay page in a browser. Checked by hand with headless Chromium on the live state: page width equals the viewport at 1440/1200/900/390px, the toggle folds Done, counts follow the slider."
+  - id: d-r3
+    state: fixed
+    body: "The rule is now main > :not(.wide) (0,1,1) and the replay section carries class wide; `.wide > .lede, #replay-panel` keep max-width 1040px. Pinned in test_the_replay_section_is_not_held_to_the_reading_width."
+evidence:
+  review: review-1
+  reviewer: a3502039d8f3e2ac4
