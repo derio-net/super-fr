@@ -584,7 +584,8 @@ the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accept
 `tests: ci` needs valid `gate_checks` in the same file. `--fr-scope` also names, on
 one line, the changed paths no test reaches beyond the smoke set, and on another the
 test files `ast` could not parse.
-**CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17). `ci.yml`'s first job,
+**CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
+`2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,
 never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks. The
 **light** lane is a pull request that changes nothing installable, nothing under `tests/`
@@ -592,7 +593,20 @@ and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against t
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
 `validate-artifacts` (strict) and `ci-ok` run again, and `ci-ok` names the run it trusts.
-Everything else is **full**. A newer push to a pull request cancels its older run.
+The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
+(`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
+`classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
+force-cancels its own run and checks nothing out) and `ci-ok` start, and `ci-ok` ends
+cancelled or unreported, never passed. fr lifts it with `fr.ci_request.request_ci` (adds
+the label, which it reads at the default branch and refuses when it is one of fr's own,
+then re-runs the cancelled run, since `ci.yml` does not take `labeled`) from `fr push` at
+`deliver`, `fr pr create`, the debt sweep, the CI witness, `fr pr settle` and
+`fr pr request-ci`. The **bookkeeping** lane is a PR run whose tested code tree equals the
+one an earlier green `full`/`light` run of the same PR recorded on its `ci-ok` (a `notice`
+annotation `<lane> <tree>`), with GitHub-reported PR heads of equal code trees: only
+`classify`, `validate-artifacts`, `docs-check`, `site-build`, `artifact-tests` (the
+`own_artifacts` tests) and `ci-ok` run, and `ci-ok` names the run it trusts. Everything
+else is **full**. A newer push to a pull request cancels its older run.
 
 **The CI time-budget watcher** (`.github/workflows/ci-budget.yml` +
 `scripts/ci_budget.py`, spec `2026-09-26-ci-time-budget-design.md`) files (and
