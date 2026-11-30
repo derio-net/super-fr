@@ -906,3 +906,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1828.
 ### p5-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1829] · resolves p5-r8: plan_rel from the run cursor is not validated, so probes.yaml could be read from outside the workspace (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1829.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved-2 created=2026-11-30T12:27:32+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1830 -->
+### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1830] · resolves l-security-r2: the wave driver auto-passes a tester instance on rows walked at the default tip, counting walks the merged PR head carried and ignoring the instance's Test Plan steps
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1830.
