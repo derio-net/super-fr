@@ -55,9 +55,17 @@ rows:
     - spec:2026-11-29-run-state-ci-cost#R8
     - spec:2026-11-29-run-state-ci-cost#R9
     - spec:2026-11-29-run-state-ci-cost#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_request.py#test_the_label_goes_on_before_the_re_run
+      - super-fr:tests/unit/test_ci_request.py#test_quiet_and_stealth_write_nothing
+      - super-fr:tests/unit/test_ci_request.py#test_a_reserved_request_label_is_refused_with_no_forge_write
+      - super-fr:tests/unit/test_ci_request_call_sites.py#test_push_at_deliver_requests_ci_before_the_push
+      - super-fr:tests/unit/test_ci_request_call_sites.py#test_request_ci_finds_the_branchs_pr_and_prints_the_report
+    status: ci
+    notes: 'Unit-tested in CI: the label then re-run order, idempotence, labels off
+      and quiet/stealth writing nothing, the reserved-label refusal, the call sites
+      (deliver push, pr create, fr pr request-ci) and settle.'
     verify: none
   - id: ci-bookkeeping-lane
     capability: CI cost of run state
