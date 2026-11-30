@@ -683,3 +683,216 @@ pre-existing in fr.ops.trust, shared with the ops stage since spec 2026-10-22-fr
 ### p5-r8-resolved · finding [out-of-scope] · resolves p5-r8: plan_rel from the run cursor is not validated, so probes.yaml could be read from outside the workspace (phase 5)
 
 the ops gate has read plan_rel from the cursor this way since the DevOps stage landed; the tester walker reuses that input and still fingerprints and shows the probe texts, so trust is not bypassed. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-11-30T12:16:02+00:00 -->
+### lens-review · review · Lens review: docs-accuracy, errors, security, simplicity over the whole diff
+
+Four lens reviewers, one per lens, over 26cb07f6..HEAD with the shape file. 23 in-scope findings: 22 fixed by one fixer in 13 commits (2f499ea40..b82085df2) and one by the orchestrator (5bcde9ae5); none refuted. Three out-of-scope findings are filed as follow-ups at deliver. Checks on the final tree: 2,500 targeted unit tests and 3 scenarios passed; ruff, mypy, fr docs check and fr validate artifacts clean.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · the probe trust prompt and step text printed PR-authored commands raw, so terminal escapes could show a harmless command while bash ran another
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-11-30T12:16:02+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · the wave driver auto-passes a tester instance on rows walked at the default tip, counting walks the merged PR head carried and ignoring the instance's Test Plan steps
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-11-30T12:16:02+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · fr ops trust's describe prints op commands and probes without stripping control characters
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · the tester walker read an unread PR label set as none, forgetting host state and letting _publish archive while instances were held
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · forge errors escaped fr tester gate's run() and preview() as tracebacks
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · tester_cmd called devops_gated unguarded, so SettingsError or OpsLoadError crashed it
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · an unreadable ops carrier promoted only the unscoped devops, so the driver could pass devops@<env> on walked rows with its ops unread
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · a held fr archive in the tester walker still exited 0, marked the instance finished and opened a PR claiming the archive
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · _ensure_head dropped each fetch's error from its refusal
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · a failed snapshot hid its output and was silently re-taken on a later walk
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · still_granted reported every cause as 'workspace or probe set changed'
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · the ops gate preview swallowed a walk_instances failure and showed the default walk
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-11-30T12:16:02+00:00 state=open review_scope=out -->
+### l-errors-r10 · finding [open] (reviewer: out of scope) · a malformed gate:<x>@<Env> label is silently not a gate label
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · instance gate/env parsed by hand about ten times; GateInstance.base aliased .gate
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · archive and housekeeping-PR opening written twice
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · one-line lease wrappers and a copied TesterGate.publish
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · TesterGate.instance_walked repeated Gate.instance
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · handoff_command rebuilt walker_command
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · the PR label read was open-coded in five places
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · ops/gate.py run() could not be read in one pass
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · three keys plus an in-place copy for the forgotten stages
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · stage_7's pass note was two near-identical strings
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md said an env-instance PR sits in the lane of its first instance in the pass order
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · tester-gate.md's exit table overstated exit 2 and understated exit 1
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · tester-gate.md's walkthrough left out stage 7 before the hand-off
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-11-30T12:16:02+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · the shape file's sequence diagram called fr ops gate without --yes
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: the probe trust prompt and step text printed PR-authored commands raw, so terminal escapes could show a harmless command while bash ran another
+
+a Probe validator refuses C0/C1 and bidi override/isolate characters in run/snapshot/compare (tab and newline allowed); strip_control also strips bidi and both describe() and the step line print through it (d219b38d1; parametrized load-refusal, forged-describe and stripped-step tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-11-30T12:16:02+00:00 state=open resolves=l-security-r2 out_of_scope=true -->
+### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: the wave driver auto-passes a tester instance on rows walked at the default tip, counting walks the merged PR head carried and ignoring the instance's Test Plan steps
+
+the rows-walked auto-pass and its default-tip read predate this change (spec 2026-11-28-tester-gate-auto-pass); this change only lets it name an environment instance. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-11-30T12:16:02+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: fr ops trust's describe prints op commands and probes without stripping control characters
+
+pre-existing in fr.ops.trust (spec 2026-10-22-fr-ops); not touched by this change. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: the tester walker read an unread PR label set as none, forgetting host state and letting _publish archive while instances were held
+
+Gate.labels(fresh) raises StageFailed code 2 for an unread set, used by every label read of both walkers; _publish reads the held set before it commits (3b2d8c45a; host state byte-identical, no archive/PR/push/finish on None at publish).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: forge errors escaped fr tester gate's run() and preview() as tracebacks
+
+FORGE_ERRORS become exit 2 'the forge refused: …' in run() and preview() (777d1dbd3; pr_view and list_prs_by_head tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: tester_cmd called devops_gated unguarded, so SettingsError or OpsLoadError crashed it
+
+EXIT_ERRORS around devops_gated give exit 2 'the run's exit cannot be read' (777d1dbd3; SettingsError and OpsLoadError tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: an unreadable ops carrier promoted only the unscoped devops, so the driver could pass devops@<env> on walked rows with its ops unread
+
+plan_op_promotion returns (instances, unknown) and promotion_unknown travels Exit -> LedgerRead -> GateLedger, so gate_actions skips every devops instance (8adea60e3; gate_actions and run_exit tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: a held fr archive in the tester walker still exited 0, marked the instance finished and opened a PR claiming the archive
+
+one archive_and_publish helper for both walkers; on a hold the tester walker pushes its evidence, opens no PR, leaves the instance unfinished and exits 1 naming the rerun, and the DevOps PR body says the archive is held (3faeed8d4, b82085df2; held-then-rerun, stage-8 body and nothing-to-archive tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: _ensure_head dropped each fetch's error from its refusal
+
+the refusal names each fetch's error (777d1dbd3; the existing test asserts both).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: a failed snapshot hid its output and was silently re-taken on a later walk
+
+a failed snapshot shows its masked, clipped stderr; .failed and .toolarge markers stop a re-take until --reset-step (a1c156155; failed and oversized snapshot tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: still_granted reported every cause as 'workspace or probe set changed'
+
+grant_problem returns the reason (uncommitted paths, git unreadable, no grant, unreadable grant file, tree moved, set changed) and read_grant names a corrupt file (a1c156155; per-cause and corrupt-file tests).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: the ops gate preview swallowed a walk_instances failure and showed the default walk
+
+the preview adds 'gate instances unreadable: <why>; --yes refuses' (6bdfce115; tested).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-11-30T12:16:02+00:00 state=open resolves=l-errors-r10 out_of_scope=true -->
+### l-errors-r10-resolved · finding [out-of-scope] · resolves l-errors-r10: a malformed gate:<x>@<Env> label is silently not a gate label
+
+any non-exact gate label was ignored the same way before this change (fr.labels); filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: instance gate/env parsed by hand about ten times; GateInstance.base aliased .gate
+
+gate_of/env_of in fr.gates at every site, .base removed (2f499ea40).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: archive and housekeeping-PR opening written twice
+
+one archive_and_publish helper in fr.ops.gate used by both walkers (3faeed8d4).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: one-line lease wrappers and a copied TesterGate.publish
+
+Gate.branch plus one Gate.publish; the wrappers and the override are gone (7a08deaf1).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: TesterGate.instance_walked repeated Gate.instance
+
+deleted (7a08deaf1).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: handoff_command rebuilt walker_command
+
+uses walker_command (7a08deaf1).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: the PR label read was open-coded in five places
+
+Gate.labels is the one read; _envs catches EXIT_ERRORS (3b2d8c45a).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: ops/gate.py run() could not be read in one pass
+
+run() is _run_units for stages 1-3, walk_instances, then _run_units for the walk; a restart re-enters from the top with the cap, the stage-2 wait and the hand-off kept (2f9d7d3d7).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: three keys plus an in-place copy for the forgotten stages
+
+forgotten_by_instance with a '*' default; an older flat or forgotten_scoped file reads as forgotten for every instance and a wrong-shaped record forgets every stage (58d7ca747; new fail-closed test, the per-instance refresh tests green).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: stage_7's pass note was two near-identical strings
+
+one f-string (7a08deaf1).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md said an env-instance PR sits in the lane of its first instance in the pass order
+
+the page says unscoped first, environments by name, devops before tester within one (3364ec275).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: tester-gate.md's exit table overstated exit 2 and understated exit 1
+
+2 is a refusal after which earlier records stay; 1 also covers a declined pass, a held archive and the failed commands (3364ec275).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: tester-gate.md's walkthrough left out stage 7 before the hand-off
+
+the example says stage 7 runs for each tester instance before the hand-off (3364ec275).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-11-30T12:16:02+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the shape file's sequence diagram called fr ops gate without --yes
+
+both fr ops gate calls carry --yes (5bcde9ae5).
