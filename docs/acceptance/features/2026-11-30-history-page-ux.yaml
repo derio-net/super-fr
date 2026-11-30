@@ -91,3 +91,9 @@ amendments:
       (wave, base, entries and their state, hold) and the reports of unfinished waves,
       and an approved queued PR never reads as awaiting approval.
     why: R1 moved finished waves' queue reports to History
+  - row: triage-history-page
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_history.py#test_finished_waves_are_tabs_with_the_highest_finished_selected
+    why: phase 1 replaced the tabs with a table; test renamed
