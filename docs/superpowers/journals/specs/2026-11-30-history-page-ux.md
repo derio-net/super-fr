@@ -198,3 +198,10 @@ Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, ty
 Step: pre-merge — CI: `batch_end` for every terminal stage, `batch_wall`, `wave_rows` counts and `≈`, the refactored `wave_time` unchanged on the Batches page, the ledger-unreadable note (R2, R3, R5a) (row `history-waves-table`).
 
 Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R2, R3, R5a tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-30T23:27:30+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: pre-merge — CI: every row of the rebuild table, re-dispatch after cancel, waiting on a merged and on an obsolete dependency, ledger overlay with `first_seen` and `truncated`, start spanning snapshots and ledger, snapshot ticks and panels, JSON escaping and byte-identical renders, the script parsed by `node --check` when node is present (R4–R9) (row `history-board-replay`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R4-R9 tests are in that suite
