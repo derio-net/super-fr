@@ -312,3 +312,18 @@ amendments:
     why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
       tests/scenarios/epics.sh walks create, check, validate and close on the installed
       candidate.
+  - row: epic-spec-link
+    op: set-status
+    base: 4
+    status: ci
+    notes: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+    why: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+  - row: epic-spec-link
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_live_spec_naming_no_epic_is_refused
+    why: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
