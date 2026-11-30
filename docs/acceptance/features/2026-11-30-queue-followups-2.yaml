@@ -1,0 +1,79 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-queue-followups-2
+repo: derio-net/super-fr
+rows:
+  - id: drive-default-checkout
+    capability: wave driver checkouts
+    acceptance: A single-repo wave driver started from its clone with no --checkout
+      reads delivered batch PRs' run cursors from that clone and admits them to the
+      queue; started outside a matching clone it refuses at startup naming --checkout.
+    origin:
+    - spec:2026-11-30-queue-followups-2#R1
+    - spec:2026-11-30-queue-followups-2#R2
+    - spec:2026-11-30-queue-followups-2#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-land-readback
+    capability: wave merge queue landing
+    acceptance: After a landing the queue re-reads briefly before reporting a PR not
+      yet marked merged, and never calls a PR the forge is still catching up on unmerged.
+    origin:
+    - spec:2026-11-30-queue-followups-2#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-release-stated
+    capability: wave merge queue release
+    acceptance: A repo whose queue block leaves release unstated is told at once, by
+      the driver and by fr triage check, how to state it, instead of its queue sitting
+      drained for release_wait_hours.
+    origin:
+    - spec:2026-11-30-queue-followups-2#R5
+    - spec:2026-11-30-queue-followups-2#R6
+    - spec:2026-11-30-queue-followups-2#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-merge-ref-trust
+    capability: wave merge queue CI economy
+    acceptance: A lone queue entry whose combination has the same parents and tree as
+      its PR's green merge ref lands without a second CI run, recorded as a queue_trusted
+      event; any doubt falls back to the combination's own CI.
+    origin:
+    - spec:2026-11-30-queue-followups-2#R8
+    - spec:2026-11-30-queue-followups-2#R9
+    - spec:2026-11-30-queue-followups-2#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: wave-overlap-case-blind
+    capability: wave overlap check
+    acceptance: Two batches of one repo are checked for path overlap however their ids
+      spell the repo name.
+    origin:
+    - spec:2026-11-30-queue-followups-2#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: state-import-pass-lock
+    capability: triage state import
+    acceptance: 'fr triage state import never writes the state directory during a running
+      driver''s pass: it waits for the pass, or refuses with nothing written.'
+    origin:
+    - spec:2026-11-30-queue-followups-2#R12
+    - spec:2026-11-30-queue-followups-2#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

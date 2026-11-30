@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-queue-followups-2
+captures:
+- host: h-3563bf7a
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T22:31:01+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 3ab7dad9-8644-4bbe-ba9c-d09e6f3a2435
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 92
+        cache_write: 375970
+        cache_read: 7585148
+        output: 32627
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 24
+      other:
+        usd: null
+        turns: 10
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 112229
+        cache_read: 279427
+        output: 685
+      brainstorm:
+        usd: null
+        turns: 41
+        input: 84
+        cache_write: 263741
+        cache_read: 7305721
+        output: 31942
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 112229
+          cache_read: 279427
+          output: 685
+        brainstorm:
+          usd: null
+          turns: 41
+          input: 84
+          cache_write: 263741
+          cache_read: 7305721
+          output: 31942
