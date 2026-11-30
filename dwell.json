@@ -118,13 +118,21 @@
       "truncated": false
     },
     "driver-truth": {
-      "column": "running",
-      "column_since": "2026-11-30T09:03:22.589630Z",
-      "column_first_seen": true,
+      "column": "pr-open",
+      "column_since": "2026-11-30T09:20:22.526111Z",
+      "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-11-30T09:03:22.589630Z",
       "wait_first_seen": true,
-      "intervals": [],
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-30T09:03:22.589630Z",
+          "end": "2026-11-30T09:20:22.526111Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "tester-gate-walker": {
