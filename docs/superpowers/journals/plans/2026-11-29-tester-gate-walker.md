@@ -916,3 +916,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1830.
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1832] · resolves l-security-r3: fr ops trust's describe prints op commands and probes without stripping control characters
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1832.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved-2 created=2026-11-30T12:27:50+00:00 state=open resolves=l-errors-r10 tracked_by=https://github.com/derio-net/super-fr/issues/1833 -->
+### l-errors-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1833] · resolves l-errors-r10: a malformed gate:<x>@<Env> label is silently not a gate label
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1833.
