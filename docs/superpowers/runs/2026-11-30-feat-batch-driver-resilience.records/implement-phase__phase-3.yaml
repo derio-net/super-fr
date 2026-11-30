@@ -1,0 +1,34 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-driver-resilience
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T3.S2, P3.T4.S1, P3.T4.S2, P3.T5.S1, P3.T6.S1]
+refactor:
+  P3.T1: "one method added to four client classes beside rerun_workflow_run, and one rename; nothing to clean"
+  P3.T2: "a new pure module; nothing existing to clean"
+  P3.T3: "rerun_actions is shared by the batch and close-out branches from the start; nothing to clean"
+  P3.T4: "the snapshot's two read sites share one helper (_cancelled_only); nothing to clean"
+journal:
+  - kind: decision
+    id: p3-memo-key-repo-head
+    title: the re-run memo is keyed (repo, head), not (repo, head, run_id, attempt)
+    body: "The spec keys a finished verdict by run id and attempt, which are unknown until commit_checks is read, so a lookup keyed by them could not avoid the read. The memo keeps only final red verdicts, keyed (repo, head), plus the runs the driver already re-ran. A re-run is never memoised as a verdict, so the attempt-2 result is read afresh and judged red."
+    phase: 3
+  - kind: decision
+    id: p3-rerun-verdict-type-in-types
+    title: RerunVerdict lives in batch_drive_types, re-used by ci_rerun
+    body: "test_triage_drive_split.py requires batch_drive_types to import the standard library only, even under TYPE_CHECKING, and LivePr must carry the verdict. The dataclass is defined there; fr.triage.ci_rerun imports it."
+    phase: 3
+  - kind: decision
+    id: p3-rerun-already-done-waits
+    title: a re-run the driver made but the forge still shows at attempt 1 waits, never re-runs
+    body: "The forge can lag after rerun-failed-jobs. The memo records each (repo, head, run) re-run, and read_verdict turns a rerun verdict whose runs were all re-run into wait, so a second POST (and its refusal read as a red hand-back) cannot happen."
+    phase: 3
+  - kind: discovery
+    id: p3-acceptance-rows-owed
+    title: four acceptance rows of this spec are still not-implemented
+    body: "fr acceptance check lists driver-restarts-on-new-code, driver-newer-state-stops-or-restarts, driver-lease-release-without-state and driver-reruns-cancelled-ci-once as not-implemented. Tests now exist for all four across phases 1-3; moving them is a set-status the orchestrator owns at deliver."
+    phase: 3
+resolves: []
+evidence: {}
