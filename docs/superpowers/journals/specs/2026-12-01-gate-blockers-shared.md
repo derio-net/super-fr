@@ -270,3 +270,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p5 created=2026-11-30T23:36:02+00:00 -->
 ### phase-split-2026-12-01-gate-blockers-shared-p5 · decision · ask: publishing, stage 3/8, refresh and trust under quiet/stealth (R14-R16)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-gate-blockers-shared-p3 created=2026-11-30T23:36:07+00:00 -->
+### tier-2026-12-01-gate-blockers-shared-p3 · decision · hard: changes who may write into a feature's artifact space and what evidence counts inside a gate stage (security boundary every stage caller relies on)
