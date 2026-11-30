@@ -18,6 +18,17 @@ from fr.triage.batch_drive_types import Action, LivePr
 if TYPE_CHECKING:
     from fr.triage.readiness import Delivered
 
+RED_WAIT = "red-wait\0"
+"""The key prefix of a red head whose hand-back waits on the run (R5): carried in the warn's
+`head` and said once per key."""
+
+
+def run_owns_red(head: str) -> bool:
+    """Whether a warn's *head* is the R5 key of a red head whose run is still at a step: the
+    run's own loop owns it, so it is no Need. A red head whose cursor could not be read stays
+    a `failing-ci` Need, since nothing will hand it back until the cursor reads."""
+    return head.startswith(RED_WAIT) and head.endswith("\0at-step")
+
 
 def red_action(bid: str, pr: LivePr) -> Action:
     # Said on every pass: the command's recovery (§C) decides whether this pass has
@@ -34,7 +45,7 @@ def red_actions(
     (or names no cursor), else one non-red warn per head and state, said once (*warned*)."""
     if delivered.state in ("delivered", "no-cursor"):
         return [red_action(bid, pr)]
-    key = f"red-wait\0{bid}\0{pr.head}\0{delivered.state}"
+    key = f"{RED_WAIT}{bid}\0{pr.head}\0{delivered.state}"
     if key in warned:
         return []
     tail = (

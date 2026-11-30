@@ -66,6 +66,7 @@ from fr.triage.batch_drive_types import LivePr
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
+from fr.triage.handback_plan import run_owns_red
 from fr.triage.handback_rules import conflict_at, held_archive_conflict, held_conflict
 from fr.triage.intake import rejected_by_batch
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
@@ -394,6 +395,8 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
+            if run_owns_red(action.head):
+                continue  # batch-driver-truth R5: a red head mid-run is the run's own loop's
             failing_pr = batch_pr(by_id[action.batch], facts)
             url = failing_pr.url if failing_pr else None
             # R11: a red hand-back delivered at this head means its session has it in hand,

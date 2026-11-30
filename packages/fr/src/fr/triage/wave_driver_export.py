@@ -86,7 +86,8 @@ class ExportMixin(DriverState):
     def _hand_back_archive(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
     ) -> tuple[str, bool]:
-        """Deliver the brief to the close-out: its idle session, else nothing while it is
+        """Deliver the brief to the close-out: its session when it takes a
+        message (idle or done, R3), else nothing while it is
         working or blocked, else a fresh archive-conflict session (R12)."""
         assert action.pr is not None
         event = closeout_event(batch)

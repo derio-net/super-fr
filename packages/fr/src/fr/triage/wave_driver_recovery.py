@@ -358,9 +358,9 @@ class RecoveryMixin(DriverState):
         repo: str,
         brief: str = "",
     ) -> tuple[str, bool]:
-        """Deliver the brief (*brief*, else the conflict brief): to the target's idle session,
-        else nothing while it is working or blocked, else to a fresh conflict session (R20,
-        R23)."""
+        """Deliver the brief (*brief*, else the conflict brief): to the target's session when
+        it takes a message (idle or done, R3), else nothing while it is working or blocked,
+        else to a fresh conflict session (R20, R23)."""
         last = last_dispatch(batch)
         name, target, launch = self._hand_back_target(facts, batch, repo)
         branch = last.branch if last else batch_branch(batch)

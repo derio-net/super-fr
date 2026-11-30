@@ -177,7 +177,9 @@ class World(TrustAnswers):
             author=p["author"],
             cross_repo=p["cross_repo"],
             labels=list(p["labels"]) if p["state"] == "OPEN" else None,
-            cursor=DELIVERED if p["state"] == "OPEN" and p.get("delivered", True) else None,
+            cursor=p.get("cursor", DELIVERED)
+            if p["state"] == "OPEN" and p.get("delivered", True)
+            else None,
             cursor_read="read" if p["state"] == "OPEN" else None,
         )
 
@@ -5340,6 +5342,26 @@ def test_a_delivered_hand_back_suppresses_failing_ci_on_the_board(
     world.prs[101]["head_oid"] = "sha-newer"  # a new red head is not covered
     (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
     assert _red_needs(tmp_path) == ["failing-ci"]
+
+
+def test_a_red_pr_mid_run_is_no_need_and_no_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """batch-driver-truth R5 (review p2-r3): a red head whose run is still at a step is the
+    run's own loop's: no hand-back, no event, and no `failing-ci` Need on the board."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == []
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    assert _red_events(tmp_path) == []
+    assert "its own loop owns it" in out
 
 
 def test_a_red_pr_at_an_fr_made_head_with_a_moved_base_is_handed_back_never_updated(
