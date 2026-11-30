@@ -16,9 +16,16 @@ rows:
     - spec:2026-11-30-batch-driver-resilience#R1
     - spec:2026-11-30-batch-driver-resilience#R2
     - spec:2026-11-30-batch-driver-resilience#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_code_identity.py#test_changed_names_new_code_when_only_the_tree_or_dir_moved
+      - super-fr:tests/unit/test_fr_binary_identity.py#test_installed_identity_says_why_it_could_not_be_read
+      - super-fr:tests/unit/test_triage_batch_drive_disruption.py#test_a_driver_without_start_code_never_restarts
+      - super-fr:tests/unit/test_triage_batch_drive_disruption.py#test_an_unread_installed_identity_after_post_merge_is_said
+    status: ci
+    notes: 'CI unit tests: code identity and fingerprint, installed identity read and
+      its reasons, post_merge restart on a code-only change, no restart when nothing
+      changed or start code is unknown, the R3 line and exec'
     verify: none
   - id: driver-newer-state-stops-or-restarts
     capability: triage wave driver
