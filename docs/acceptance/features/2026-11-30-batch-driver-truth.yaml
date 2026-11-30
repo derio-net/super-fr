@@ -78,9 +78,16 @@ rows:
     origin:
     - spec:2026-11-30-batch-driver-truth#R6
     - spec:2026-11-30-batch-driver-truth#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_message_prompts_the_pane_of_the_one_agent_in_the_labelled_tab
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_message_with_zero_or_several_agent_panes_sends_nothing
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_a_resumed_agent_without_its_name_is_renamed
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_a_failed_rename_keeps_the_restart_ok_and_says_so
+    status: ci
+    notes: 'R6/R7 proven by unit tests over the faked herdr CLI: message prompts the
+      labelled tab''s one agent pane (zero or several refuse), a restart re-applies
+      the name and keeps ok when rename fails'
     verify: none
   - id: herdr-handback-live
     capability: herdr runner
