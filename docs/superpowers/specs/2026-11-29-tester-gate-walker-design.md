@@ -323,7 +323,7 @@ gate: tester
 gate: tgw-gate-instances=tester
 gate: tgw-ledger-instances=tester
 gate: tgw-gate-pass-order=tester
-gate: tgw-ops-gate-per-env=none
+gate: tgw-ops-gate-per-env=tester
 gate: tgw-walker=none
 gate: tgw-answers=none
 gate: tgw-handoffs=none
