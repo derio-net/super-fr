@@ -152,7 +152,8 @@ def request_label(checkout: Path) -> str | None:
 def deferred_lane(pr_json: object, request_label: str | None, base_repo: str) -> bool:
     """Whether a pull request run defers (R3): *pr_json* (`GET repos/{o}/{r}/pulls/{n}`) is
     a draft whose head repository is *base_repo* and whose labels do not hold the declared
-    *request_label*. Any other shape, a fork and an undeclared label never defer."""
+    *request_label*, compared case-insensitively as GitHub compares label names (review
+    p3-r4). Any other shape, a fork and an undeclared label never defer."""
     if not isinstance(pr_json, dict) or not isinstance(request_label, str) or not request_label:
         return False
     if pr_json.get("draft") is not True:
@@ -164,8 +165,12 @@ def deferred_lane(pr_json: object, request_label: str | None, base_repo: str) ->
     labels = pr_json.get("labels")
     if not isinstance(labels, list):
         return False
-    names = {label.get("name") for label in labels if isinstance(label, dict)}
-    return request_label not in names
+    names = {
+        label["name"].casefold()
+        for label in labels
+        if isinstance(label, dict) and isinstance(label.get("name"), str)
+    }
+    return request_label.casefold() not in names
 
 
 def pr_deferred(checkout: Path, pr: str, repo: str, *, runner: Runner) -> bool:

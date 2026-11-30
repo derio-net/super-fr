@@ -176,13 +176,15 @@ def refuse_closed_pr(repo_root: Path) -> None:
             )
 
 
-def request_ci_before_push(repo_root: Path, branch: str) -> None:
+def request_ci_before_push(repo_root: Path, branch: str, *, moves_head: bool) -> None:
     """Request CI on the branch's open PR when its run is at `deliver` or later (spec
-    2026-11-29-run-state-ci-cost R8). A failed request warns; the push goes on."""
+    2026-11-29-run-state-ci-cost R8). A failed request warns; the push goes on. When the
+    push *moves_head*, only the label is added: the push's own run would cancel a re-run of
+    the old head (review p3-r3)."""
     from fr.ci_request import request_at_call_site, wants_ci
 
     if wants_ci(repo_root, branch_runs(repo_root), no_run=False):
-        request_at_call_site(repo_root, _say, branch=branch)
+        request_at_call_site(repo_root, _say, branch=branch, rerun=not moves_head)
 
 
 def _say(line: str) -> None:
@@ -255,8 +257,9 @@ def push_cmd() -> None:
                 )
         # R8 (run-state-ci-cost): after the refusals and the approval, before the push, so
         # the push's own run sees the request label and is not deferred.
-        request_ci_before_push(repo_root, branch)
-        pushed = push_product_branch(repo_root, remote, branch, code=_code_pending(rng))
+        code = _code_pending(rng)
+        request_ci_before_push(repo_root, branch, moves_head=code)
+        pushed = push_product_branch(repo_root, remote, branch, code=code)
         if settings.git.push == "ask":
             consume(git_dir, "push", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:

@@ -29,9 +29,9 @@ def _eval(note: CiRequestNote | None) -> Any:
 
 
 def test_a_request_that_changed_something_is_pending_and_says_so() -> None:
-    v = _eval(CiRequestNote(label="ci:run", changed=True, did="label added"))
+    v = _eval(CiRequestNote(label="ci:run", changed=True, did="re-run 5 started"))
     assert v.ci_state == "pending" and v.exit_code == 75
-    assert "fr requested CI (label added)" in v.lines[1]
+    assert "fr requested CI (re-run 5 started)" in v.lines[1]
 
 
 def test_a_request_that_changed_nothing_names_the_label_and_request_ci() -> None:
@@ -96,8 +96,8 @@ def test_the_requester_reads_nothing_without_a_declared_label(
 
 @pytest.mark.parametrize(
     ("outcome", "changed"),
-    [(RequestReport(label="added"), True), (RequestReport(label="present"), False),
-     (CiRequestError("HTTP 502"), False)],
+    [(RequestReport(label="added", rerun=5), True), (RequestReport(label="present"), False),
+     (RequestReport(label="added"), False), (CiRequestError("HTTP 502"), False)],
 )  # fmt: skip
 def test_the_requester_reports_what_the_request_did(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: Any, changed: bool
@@ -112,3 +112,49 @@ def test_the_requester_reports_what_the_request_did(
 
     note = ci_requester(tmp_path, object(), 7, request)()
     assert note is not None and note.label == "ci:run" and note.changed is changed
+
+
+# --- review p3 ------------------------------------------------------------------------------
+
+MISMATCH = (
+    "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not declare: "
+    "mark the PR ready, or add `ci:run` by hand and re-run"
+)
+
+
+def test_a_label_added_with_no_re_run_is_not_on_its_way(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p3-r2: a `labeled` event starts no run, so settle never says one is coming."""
+    monkeypatch.setattr("fr.run.ci_evidence.declared_request_label", lambda root: "ci:run")
+    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda root: "ci:run")
+
+    note = ci_requester(tmp_path, object(), 7, lambda *a, **k: RequestReport(label="added"))()
+
+    assert note is not None and note.changed is False
+    line = _eval(note).lines[1]
+    assert "on its way" not in line and "label added" in line and "fr pr request-ci" in line
+
+
+@pytest.mark.parametrize("declared", [None, "ci:old"])
+def test_a_branch_label_the_default_lacks_is_named_and_not_requested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, declared: str | None
+) -> None:
+    """p3-r1: the run defers on the branch's label; a re-run would only defer again."""
+    from fr.ci_request import CiRequestMismatchError
+
+    monkeypatch.setattr("fr.run.ci_evidence.declared_request_label", lambda root: declared)
+    monkeypatch.setattr("fr.run.ci_evidence.branch_request_label", lambda root: "ci:run")
+
+    def request(*a: Any, **kw: Any) -> RequestReport:
+        raise CiRequestMismatchError(MISMATCH)
+
+    note = ci_requester(tmp_path, object(), 7, request)()
+
+    assert note is not None and note.mismatch and not note.changed
+    v = _eval(note)
+    assert v.exit_code == 75
+    assert v.lines[1] == (
+        f"ci (fix, default): pending — cancelled with no newer run: ci-ok; {MISMATCH}, then "
+        "run `fr pr settle` again"
+    )

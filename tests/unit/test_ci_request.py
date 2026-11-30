@@ -102,7 +102,7 @@ def test_a_pr_without_the_label_gets_it_created_and_added(tmp_path: Path) -> Non
     report = request_ci(repo, 7, client)
 
     assert report == RequestReport(label="added", rerun=None)
-    assert report.changed
+    assert report.did_something and not report.changed  # a label alone starts no run
     assert "ci:run" in client.repo_labels[REPO]
     assert client.pr_labels[(REPO, 7)] == {"ci:run"}
     assert _writes(client) == ["ensure_labels", "edit_pr_labels"]
@@ -355,3 +355,142 @@ def test_reserved_label_names_only_frs_own_labels() -> None:
     assert reserved_label("ci:run") is None
     assert reserved_label("needs-ci") is None
     assert reserved_label("approved-fr") is not None
+
+
+# --- review p3: the branch's label, a label alone, case, which runs -------------------------
+
+
+def _branch_declares(repo: Path, body: str) -> None:
+    """The branch's own `.fr/ci.yaml` (what `ci.yml`'s `classify` reads) departs from the
+    default branch's."""
+    (repo / ".fr" / "ci.yaml").write_text(body)
+    _commit(repo, "branch ci.yaml")
+
+
+def test_a_branch_label_the_default_branch_lacks_refuses_before_any_write(
+    tmp_path: Path,
+) -> None:
+    """p3-r1: the default branch declares no label, the branch does (as on the PR that
+    adopts the key): a re-run would only defer again, so fr says why and writes nothing."""
+    from fr.ci_request import CiRequestMismatchError
+
+    repo, client, head = _pr_world(tmp_path, ci_yaml="gate_checks: [ci-ok]\n")
+    _branch_declares(repo, DECLARED)
+    _cancelled(client, head)
+    client.calls.clear()
+
+    with pytest.raises(CiRequestMismatchError) as exc:
+        request_ci(repo, 7, client)
+
+    assert str(exc.value) == (
+        "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
+        "declare: mark the PR ready, or add `ci:run` by hand and re-run"
+    )
+    assert _writes(client) == []
+
+
+def test_a_renamed_branch_label_refuses_while_the_pr_lacks_it(tmp_path: Path) -> None:
+    """p3-r1: the branch renames the label; the default's label would not lift deferral."""
+    from fr.ci_request import CiRequestMismatchError
+
+    repo, client, head = _pr_world(tmp_path)
+    _branch_declares(repo, 'gate_checks: [ci-ok]\nrequest_label: "ci:go"\n')
+    _cancelled(client, head)
+
+    with pytest.raises(CiRequestMismatchError, match="defers on `ci:go`"):
+        request_ci(repo, 7, client)
+    assert _writes(client) == []
+
+
+def test_a_renamed_branch_label_the_pr_carries_is_re_run(tmp_path: Path) -> None:
+    """p3-r1 and p3-r4: the PR carries the branch's label (in another case): its runs do
+    not defer, so the cancelled run is re-run."""
+    repo, client, head = _pr_world(tmp_path, labels=("CI:Go",))
+    _branch_declares(repo, 'gate_checks: [ci-ok]\nrequest_label: "ci:go"\n')
+    _cancelled(client, head)
+
+    assert request_ci(repo, 7, client).rerun == CI_RUN
+
+
+def test_the_label_is_present_whatever_its_case(tmp_path: Path) -> None:
+    """p3-r4: GitHub compares label names case-insensitively."""
+    repo, client, _ = _pr_world(tmp_path, labels=("CI:Run",))
+
+    assert request_ci(repo, 7, client) == RequestReport(label="present", rerun=None)
+    assert _writes(client) == []
+
+
+def test_a_label_added_with_no_re_run_is_not_a_change(tmp_path: Path) -> None:
+    """p3-r2: a `labeled` event starts no run, so a label alone puts no run on its way."""
+    repo, client, _ = _pr_world(tmp_path)
+
+    report = request_ci(repo, 7, client)
+
+    assert report == RequestReport(label="added", rerun=None)
+    assert not report.changed
+    assert RequestReport(label="present", rerun=5).changed
+
+
+def test_no_rerun_adds_only_the_label(tmp_path: Path) -> None:
+    """p3-r3: a push about to move the head would cancel the re-run with its own run."""
+    repo, client, head = _pr_world(tmp_path)
+    _cancelled(client, head)
+
+    assert request_ci(repo, 7, client, rerun=False) == RequestReport(label="added", rerun=None)
+    assert _writes(client) == ["ensure_labels", "edit_pr_labels"]
+
+
+def test_only_ci_yml_pull_request_runs_are_re_run() -> None:
+    """p3-r5 (DERIVED): a cancelled gate in another workflow's run, or in a `ci.yml` run of
+    another event, is never re-run."""
+    records = _with("green-head", "ci-ok", conclusion="cancelled")
+    matrix = next(r for r in records if r["name"] == "matrix")
+    matrix.update(conclusion="cancelled")
+    assert matrix["run_path"] == ".github/workflows/acceptance-report.yml"
+    assert stranded_runs(records, ["ci-ok", "matrix"]) == [CI_RUN]
+
+    pushed = _with("green-head", "ci-ok", conclusion="cancelled", run_event="push")
+    assert stranded_runs(pushed, ["ci-ok"]) == []
+
+
+def test_a_head_declared_gate_in_another_workflow_is_not_re_run(tmp_path: Path) -> None:
+    """p3-r5: the branch adds a gate named after another workflow's check; the re-run's
+    gates are the base's, and only `ci.yml`'s pull_request runs are re-run."""
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    _branch_declares(repo, 'gate_checks: [ci-ok, matrix]\nrequest_label: "ci:run"\n')
+    records = _captured("green-head")
+    for r in records:
+        if r["name"] == "matrix":
+            r.update(conclusion="cancelled")
+    client.commit_checks_by_sha[(REPO, head)] = records
+
+    assert request_ci(repo, 7, client).rerun is None
+    assert "rerun_workflow_run" not in _writes(client)
+
+
+@pytest.mark.parametrize(
+    ("witness", "want"),
+    [(True, "the CI witness asks again"), (False, "run `fr pr request-ci --pr 7`")],
+)
+def test_the_call_site_warning_names_who_asks_again(
+    tmp_path: Path, witness: bool, want: str
+) -> None:
+    """p3-r6: where no witness follows, the warning names the command that asks again."""
+    repo, client, _ = _pr_world(tmp_path)
+    client.fail_on_mutation = 0
+    said: list[str] = []
+
+    request_at_call_site(repo, said.append, pr=7, client=client, witness=witness)
+
+    assert len(said) == 1 and want in said[0]
+    assert ("witness" in said[0]) is witness
+
+
+def test_the_call_site_warns_on_a_branch_label_mismatch(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(tmp_path, ci_yaml="gate_checks: [ci-ok]\n")
+    _branch_declares(repo, DECLARED)
+    said: list[str] = []
+
+    assert request_at_call_site(repo, said.append, pr=7, client=client) is None
+    assert len(said) == 1 and "defers on `ci:run`" in said[0]
+    assert _writes(client) == []

@@ -91,6 +91,8 @@ def test_a_same_repo_draft_without_the_label_defers() -> None:
         (_pr(head_repo="someone/super-fr"), LABEL),  # a fork
         (_pr(head_repo=None), LABEL),  # a deleted fork
         (_pr(labels=["gate:tester", LABEL]), LABEL),  # CI requested
+        (_pr(labels=["CI:Run"]), LABEL),  # GitHub compares names case-insensitively (p3-r4)
+        (_pr(labels=[LABEL]), "CI:RUN"),
         (_pr(draft=False), LABEL),  # ready for review
         (_pr(), None),  # no request label declared
         (_pr(), ""),

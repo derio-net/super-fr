@@ -102,8 +102,11 @@ class Verdict(_Closed):
 class CiRequestNote(_Closed):
     """What fr's request for CI did on a PR whose gate was cancelled with no newer run (spec
     2026-11-29-run-state-ci-cost R9): the declared request label, whether the request
-    changed anything (a label added, a re-run started), and what it did or why it failed."""
+    started a re-run (a label alone starts none, review p3-r2), and what it did or why it
+    failed. *mismatch*: the branch's own `.fr/ci.yaml` defers on a label the default branch
+    does not declare, so fr requested nothing and `did` says why (review p3-r1)."""
 
     label: str
     changed: bool
     did: str = ""
+    mismatch: bool = False

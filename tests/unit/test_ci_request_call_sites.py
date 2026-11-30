@@ -344,3 +344,113 @@ def test_request_ci_refuses_a_forge_failure(tmp_path: Path, forge: FakeGhClient)
 
     assert result.exit_code == 2, result.output
     assert "configured failure" in result.output
+
+
+# --- review p3: re-run only what the push will not replace; who asks again ------------------
+
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The keyword arguments of every call-site request, in order."""
+    seen: list[dict[str, Any]] = []
+
+    def request(repo_root: Path, say: Any, **kw: Any) -> RequestReport:
+        seen.append(kw)
+        return RequestReport(label="added")
+
+    monkeypatch.setattr("fr.ci_request.request_at_call_site", request)
+    return seen
+
+
+def test_a_push_that_moves_the_head_adds_only_the_label(
+    tmp_path: Path, asked: list[dict[str, Any]]
+) -> None:
+    """p3-r3: the push's own `synchronize` run would cancel a re-run of the old head."""
+    result = _push(_repo(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert [kw.get("rerun") for kw in asked] == [False]
+
+
+def test_a_push_with_nothing_to_push_may_re_run(
+    tmp_path: Path, asked: list[dict[str, Any]]
+) -> None:
+    repo = _repo(tmp_path)
+    assert _push(repo).exit_code == 0
+
+    result = _push(repo)
+
+    assert result.exit_code == 0, result.output
+    assert [kw.get("rerun") for kw in asked] == [False, True]
+    assert all(kw.get("witness", True) for kw in asked)  # a run at deliver: its witness asks
+
+
+@pytest.mark.parametrize(("cursor", "witness"), [("deliver", True), (None, False)])
+def test_pr_create_says_whether_a_witness_follows(
+    tmp_path: Path, forge: FakeGhClient, asked: list[dict[str, Any]], cursor: str | None,
+    witness: bool,
+) -> None:  # fmt: skip
+    """p3-r6: outside a run no CI witness follows, so the warning names `fr pr request-ci`."""
+    repo = _repo(tmp_path, cursor=cursor)
+    git(repo, "push", "-q", "origin", "feat/x")
+
+    assert _create(repo, tmp_path).exit_code == 0
+    assert [kw.get("witness") for kw in asked] == [witness]
+
+
+def test_the_debt_sweep_warning_names_request_ci(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.commands import debt_cmd
+
+    repo = _repo(tmp_path, cursor=None)
+    fake = FakeGhClient()
+    fake.fail_on_mutation = 1
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
+
+    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+
+    err = capsys.readouterr().err
+    assert "run `fr pr request-ci --pr 100` to ask again" in err
+    assert "witness" not in err
+
+
+def test_the_debt_sweep_requests_again_when_it_refreshes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p3-r6: the refresh force-pushed the branch; its PR is asked again, not left deferred."""
+    from fr.commands import debt_cmd
+    from fr.debt import sweep as sw
+
+    repo = _repo(tmp_path, cursor=None)
+    fake = FakeGhClient()
+    fake.add_pr(SLUG, 12, head_ref=sw.BRANCH)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
+    monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
+
+    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+
+    assert fake.pr_labels[(SLUG, 12)] == {"ci:run"}
+
+
+def test_request_ci_explains_a_branch_label_the_default_lacks(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """p3-r1: the explanation, never a bare `label: manual` / `rerun: none`."""
+    repo = make_repo(tmp_path)
+    _feature(repo)
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "ci.yaml").write_text(DECLARED)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ci: adopt the request label")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "remote", "set-head", "origin", "main")
+    forge.add_pr(SLUG, 7, head_ref="feat/x")
+
+    result = _request_ci(repo)
+
+    assert result.exit_code == 2, result.output
+    assert "defers on `ci:run`, which the default branch does not declare" in result.output
+    assert "label: manual" not in result.output
+    assert [c[0] for c in forge.calls if c[0] in {"edit_pr_labels", "rerun_workflow_run"}] == []

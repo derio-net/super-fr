@@ -69,9 +69,12 @@ _HINTS: Final[dict[tuple[str, str], str]] = {
         "on its way: run `fr pr settle` again"
     ),
     ("ci", "cancelled-request"): (
-        "cancelled with no newer run: {cancelled}, and fr's request changed nothing{did}; a "
+        "cancelled with no newer run: {cancelled}, and fr's request started no run{did}; a "
         "plain re-run of a deferred draft defers again: add the label {label} and re-run it "
         "with `fr pr request-ci`, then run `fr pr settle` again"
+    ),
+    ("ci", "cancelled-mismatch"): (
+        "cancelled with no newer run: {cancelled}; {did}, then run `fr pr settle` again"
     ),
     ("ci", "gate-pending"): "waiting on gate check {absent}, which has not reported yet",
     ("ci", "gate-awaiting"): "waiting on gate check {absent}, which has not reported yet",
@@ -214,7 +217,7 @@ def _line(key: str, km: KeyMode, state: str, hint_key: str = "", **fmt: Any) -> 
 def _did(note: CiRequestNote | None) -> str:
     if note is None or not note.did:
         return ""
-    return note.did if note.changed else f" ({note.did})"
+    return note.did if note.changed or note.mismatch else f" ({note.did})"
 
 
 def _witness(modes: Modes, c_state: str, ci_state: str, head: str) -> str:
@@ -252,7 +255,13 @@ def evaluate(
             raw_conflict == "conflicting", checks, gate_names, ci_none=ci_none, age=age
         )
     if hint_key == "cancelled" and ci_request is not None:
-        hint_key = "cancelled-requested" if ci_request.changed else "cancelled-request"
+        hint_key = (
+            "cancelled-mismatch"
+            if ci_request.mismatch
+            else "cancelled-requested"
+            if ci_request.changed
+            else "cancelled-request"
+        )
     if hint_key == "unrunnable" and modes.conflicts.mode != "fix":
         hint_key = "unrunnable-relaxed"  # l-tests-r6: the two keys are coupled
     codes = [_code(modes.conflicts, c_state), _code(modes.ci, ci_state)]

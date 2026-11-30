@@ -72,10 +72,15 @@ def ci_requester(
 ) -> Callable[[], CiRequestNote | None]:
     """The poll's CI request (spec 2026-11-29-run-state-ci-cost R9): None (today's advice)
     when the repo declares no request label; else what `fr.ci_request.request_ci` (or
-    *request*) did, a failure read as a request that changed nothing."""
+    *request*) did, a failure read as a request that started no run."""
 
     def ask() -> CiRequestNote | None:
-        from fr.ci_request import CiRequestError, request_ci
+        from fr.ci_request import (
+            CiRequestError,
+            CiRequestMismatchError,
+            deferral_mismatch,
+            request_ci,
+        )
         from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
 
         try:
@@ -83,9 +88,14 @@ def ci_requester(
         except CiEvidenceRefused:
             return None
         if label is None:
-            return None
+            why = deferral_mismatch(repo_root, None)  # review p3-r1: the branch's label
+            if why is None:
+                return None
+            return CiRequestNote(label="", changed=False, did=why, mismatch=True)
         try:
             report = (request or request_ci)(repo_root, pr, client)
+        except CiRequestMismatchError as e:
+            return CiRequestNote(label=label, changed=False, did=str(e), mismatch=True)
         except CiRequestError as e:
             return CiRequestNote(label=label, changed=False, did=f"the request failed: {e}")
         return CiRequestNote(label=label, changed=report.changed, did=report.summary())

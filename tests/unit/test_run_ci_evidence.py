@@ -833,3 +833,49 @@ def test_the_witness_requests_through_request_ci_by_default(tmp_path: Path) -> N
 
     assert client.pr_labels[(REPO, 7)] == {"ci:run"}
     assert ("rerun_workflow_run", {"repo": REPO, "run_id": 37794967352}) in client.calls
+
+
+def test_a_stranded_gate_whose_request_only_added_the_label_refuses(tmp_path: Path) -> None:
+    """Review p3-r2: a `labeled` event starts no run, so a label alone is not pending."""
+    from fr.ci_request import RequestReport
+
+    repo, client, _ = _stranded(tmp_path)
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=_Request(RequestReport(label="added")))
+
+    words = str(exc.value)
+    assert "label added" in words and "started no run" in words
+    assert "fr pr request-ci" in words
+
+
+def test_a_stranded_gate_on_a_branch_label_the_default_lacks_names_it(tmp_path: Path) -> None:
+    """Review p3-r1: the default branch declares no label, the branch does: a re-run would
+    defer again, so the witness requests nothing and says why."""
+    repo, client, head = _stranded(tmp_path, declared=False)
+    (repo / ".fr" / "ci.yaml").write_text('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    _commit(repo, "adopt the request label")
+    _git(repo, "push", "-q", "origin", BRANCH)
+    client.commit_checks_by_sha[(REPO, _git(repo, "rev-parse", "HEAD"))] = (
+        client.commit_checks_by_sha[(REPO, head)]
+    )
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert (
+        "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
+        "declare: mark the PR ready, or add `ci:run` by hand and re-run" in str(exc.value)
+    )
+    assert request.calls == []
+
+
+def test_a_mismatch_the_request_finds_is_a_refusal_naming_it(tmp_path: Path) -> None:
+    from fr.ci_request import CiRequestMismatchError
+
+    repo, client, _ = _stranded(tmp_path)
+    request = _Request(error=CiRequestMismatchError("this branch's .fr/ci.yaml defers on `ci:go`"))
+
+    with pytest.raises(CiEvidenceRefused, match="defers on `ci:go`"):
+        verify_ci(repo, client, request=request)

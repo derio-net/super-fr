@@ -325,6 +325,25 @@ def declared_request_label(repo_root: Path) -> str | None:
         return None
 
 
+def branch_request_label(repo_root: Path) -> str | None:
+    """`request_label` as HEAD's own `.fr/ci.yaml` declares it: the file `ci.yml`'s
+    `classify` reads to decide whether this PR's runs defer (review p3-r1). Never a label
+    fr writes (that is `declared_request_label`'s); read only to tell when the two differ.
+    None under quiet and stealth, and when HEAD has no file, no key or an unreadable one."""
+    if _pinned(repo_root) is not None:
+        return None
+    try:
+        res = git_answer(repo_root, "show", f"HEAD:{CI_CONFIG}")
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e
+    if res.returncode != 0:
+        return None
+    try:
+        return request_label_of(yaml.safe_load(res.stdout))
+    except yaml.YAMLError:
+        return None
+
+
 FAST_TIER_PLACEHOLDER = "base"
 """The one placeholder a declared `fast_tier` may carry: the run's default ref."""
 
@@ -542,18 +561,26 @@ def _request_or_refuse(
 ) -> None:
     """Spec 2026-11-29-run-state-ci-cost R9, at the stranded branch: with a declared request
     label, request CI (`fr.ci_request.request_ci`) and wait (`CiPending`) only when that
-    changed something; otherwise refuse naming the label and `fr pr request-ci`, because a
-    plain re-run of a deferred draft defers again. With no label, *plain* (today's refusal)."""
+    started a re-run (a label alone starts no run, review p3-r2); otherwise refuse naming the
+    label and `fr pr request-ci`, because a plain re-run of a deferred draft defers again.
+    When the branch's own `.fr/ci.yaml` defers on a label the default branch does not
+    declare, refuse naming it (review p3-r1). With no label anywhere, *plain*."""
+    from fr.ci_request import CiRequestError, CiRequestMismatchError, deferral_mismatch, request_ci
+
+    cancelled = f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} were cancelled"
     label = declared_request_label(repo_root)
     if label is None:
-        raise CiEvidenceRefused(plain)
-    from fr.ci_request import CiRequestError, request_ci
-
+        mismatch = deferral_mismatch(repo_root, None)
+        if mismatch is None:
+            raise CiEvidenceRefused(plain)
+        raise CiEvidenceRefused(f"{cancelled}: {mismatch}, then resolve again.")
     ask = request if request is not None else request_ci
     manual: tuple[str, ...] = ()
     why = ""
     try:
         report = ask(repo_root, pr, client, sha=ci_sha)
+    except CiRequestMismatchError as e:
+        raise CiEvidenceRefused(f"{cancelled}: {e}, then resolve again.") from e
     except CiRequestError as e:
         why = f" (the request failed: {e})"
     else:
@@ -563,11 +590,11 @@ def _request_or_refuse(
                 f"requested CI on PR #{pr} ({report.summary()}); waiting on {', '.join(gates)}",
             )
         manual = tuple(report.manual_lines)
+        why = f" ({report.summary()})"
     raise CiEvidenceRefused(
-        f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} were cancelled and "
-        f"fr's request changed nothing{why}: a plain re-run of a deferred draft defers again, "
-        f"so add the label {label} and re-run it with `fr pr request-ci`, then resolve again."
-        + "".join(f"\n  {line}" for line in manual)
+        f"{cancelled} and fr's request started no run{why}: a plain re-run of a deferred "
+        f"draft defers again, so add the label {label} and re-run it with `fr pr request-ci`, "
+        "then resolve again." + "".join(f"\n  {line}" for line in manual)
     )
 
 

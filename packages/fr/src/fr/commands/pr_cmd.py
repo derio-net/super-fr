@@ -110,6 +110,7 @@ def _request_ci_after_create(repo_root: Path, runs: list[Any], made: dict[str, A
         lambda line: err_console.print(escape(f"fr pr create: {line}"), soft_wrap=True),
         pr=number,
         client=client_for(repo_root),
+        witness=bool(runs),  # outside a run no CI witness asks again (review p3-r6)
     )
 
 
