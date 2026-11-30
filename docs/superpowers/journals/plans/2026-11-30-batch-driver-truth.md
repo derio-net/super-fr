@@ -39,3 +39,13 @@ The executor test now runs the real planner over the real R36 snapshot against a
 ### p1-r2-resolved · finding [fixed] · resolves p1-r2: views.next_up kept a third in-flight count without R36 (phase 1)
 
 next_up reads len(plan.occupants) + the batches the pass starts; test_next_up_carries_tier_size_dependencies_and_the_reason pins '(3 of 3 in flight)' (it read '0 of 3' before).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T09:52:26+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+takes_message replaced four scattered idle/done tests in one pass; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T09:52:26+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+a one-condition change in _whose_move; nothing to clean
