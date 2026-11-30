@@ -16,7 +16,7 @@ Running units must be explicitly reconciled before redispatch.
 
 Descriptors live in `~/.cache/fr/herdr` (`FR_HERDR_CACHE_DIR` overrides), keyed by
 the inherited server socket and pane. Missing, corrupt or non-active descriptors,
-busy/self/excluded panes, drafts, overlays, unknown processes/models and unsupported
+busy/self/excluded panes, panes with running subagents, drafts, overlays, unknown processes/models and unsupported
 input layouts are skipped without input. Observation supports the captured OpenCode
 1.18.35 and 2.1.4 default-theme full TUI captures, not arbitrary versions/themes/mini mode.
 
