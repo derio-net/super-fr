@@ -17449,6 +17449,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T20:20:38.622152Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19675,6 +19682,12 @@ batches:
   rationale: 'Tier 2: S2''s git.push setting is ignored by placement move (#1770) and four other writers
     (#1769).'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-30T20:21:01.204188Z'
+    runner: herdr
+    handle: w45:p7
+    branch: feat/batch-push-settings-gate
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -21301,6 +21314,15 @@ closeouts:
   - arch-triage-ports
   - arch-plan-ops-record
   closed: true
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-11-30-2
+  branch: chore/closeout-2026-11-30-2
+  at: '2026-11-30T20:20:43.896844Z'
+  runner: herdr
+  handle: w43:p7
+  planned:
+  - arch-triage-ports
+  - arch-plan-ops-record
 queues:
 - repo: derio-net/super-fr
   wave: 22
