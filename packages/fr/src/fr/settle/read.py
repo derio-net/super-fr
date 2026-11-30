@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
-from fr.settle.model import Modes, SettlePending, SettleRefused, Verdict
+from fr.settle.model import CiRequestNote, Modes, SettlePending, SettleRefused, Verdict
 
 TRANSIENT_FORGE_KINDS: Final = frozenset({"warn", "rate_limit"})
 """`forge_error_kind`s a retry may answer: exit 75 on them, 2 on the rest."""
@@ -67,6 +67,32 @@ def forge_repo(slug: str | None, client: Any) -> str:
     raise SettleRefused("cannot read the forge repository from the origin remote")
 
 
+def ci_requester(
+    repo_root: Path, client: Any, pr: int, request: Callable[..., Any] | None = None
+) -> Callable[[], CiRequestNote | None]:
+    """The poll's CI request (spec 2026-11-29-run-state-ci-cost R9): None (today's advice)
+    when the repo declares no request label; else what `fr.ci_request.request_ci` (or
+    *request*) did, a failure read as a request that changed nothing."""
+
+    def ask() -> CiRequestNote | None:
+        from fr.ci_request import CiRequestError, request_ci
+        from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
+
+        try:
+            label = declared_request_label(repo_root)
+        except CiEvidenceRefused:
+            return None
+        if label is None:
+            return None
+        try:
+            report = (request or request_ci)(repo_root, pr, client)
+        except CiRequestError as e:
+            return CiRequestNote(label=label, changed=False, did=f"the request failed: {e}")
+        return CiRequestNote(label=label, changed=report.changed, did=report.summary())
+
+    return ask
+
+
 def read_verdict(
     repo_root: Path,
     client: Any,
@@ -108,6 +134,7 @@ def read_verdict(
             sleep=sleep,
             committed_at=lambda sha: target.committed_at(repo_root, sha),
             first_view=view,
+            request=ci_requester(repo_root, client, pr),
         )
     except UnsupportedForgeOperation as e:
         # Review p2-r2: with no head from the forge, the local HEAD, never an empty `@`.

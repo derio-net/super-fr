@@ -36,6 +36,7 @@ from fr.settle.model import (
     EXIT_PENDING,
     FAILING,
     UNSETTLED,
+    CiRequestNote,
     CiState,
     ConflictState,
     KeyMode,
@@ -62,6 +63,15 @@ _HINTS: Final[dict[tuple[str, str], str]] = {
     ("ci", "cancelled"): (
         "cancelled with no newer run: {cancelled}; re-run the workflow (the PR's checks "
         "page), then run `fr pr settle` again"
+    ),
+    ("ci", "cancelled-requested"): (
+        "cancelled with no newer run: {cancelled}; fr requested CI ({did}), so a new run is "
+        "on its way: run `fr pr settle` again"
+    ),
+    ("ci", "cancelled-request"): (
+        "cancelled with no newer run: {cancelled}, and fr's request changed nothing{did}; a "
+        "plain re-run of a deferred draft defers again: add the label {label} and re-run it "
+        "with `fr pr request-ci`, then run `fr pr settle` again"
     ),
     ("ci", "gate-pending"): "waiting on gate check {absent}, which has not reported yet",
     ("ci", "gate-awaiting"): "waiting on gate check {absent}, which has not reported yet",
@@ -167,6 +177,21 @@ def _ci_state(
     return "green", (), "green", ()
 
 
+def stranded_cancelled(
+    view: Mapping[str, Any],
+    checks: Sequence[Mapping[str, Any]],
+    gate_names: Sequence[str] | None,
+    *,
+    ci_none: bool,
+) -> bool:
+    """Whether this read is the `cancelled` hint: every unfinished relevant check is a
+    cancelled one no newer run replaced (R9: the moment fr requests CI)."""
+    is_conflicting = _conflict_state(view) == "conflicting"
+    return (
+        _ci_state(is_conflicting, checks, gate_names, ci_none=ci_none, age=None)[2] == "cancelled"
+    )
+
+
 def _code(concern: KeyMode, state: str) -> int:
     if concern.mode != "fix":
         return EXIT_OK
@@ -186,6 +211,12 @@ def _line(key: str, km: KeyMode, state: str, hint_key: str = "", **fmt: Any) -> 
     return f"{head} — {hint.format(**fmt)}" if hint else head
 
 
+def _did(note: CiRequestNote | None) -> str:
+    if note is None or not note.did:
+        return ""
+    return note.did if note.changed else f" ({note.did})"
+
+
 def _witness(modes: Modes, c_state: str, ci_state: str, head: str) -> str:
     return f"{modes.conflicts.mode}/{modes.ci.mode}:{c_state}/{ci_state}@{head}"
 
@@ -200,10 +231,13 @@ def evaluate(
     head_committed_at: float | None,
     now: float,
     head_time_estimated: bool = False,
+    ci_request: CiRequestNote | None = None,
 ) -> Verdict:
     """The verdict for one read of the PR (*view* is `GhClient.pr_view`, *checks*
     `GhClient.pr_checks`; *gate_names* None reads every check). *head_committed_at* is
-    None when it could not be read; *head_time_estimated* when it is local HEAD's."""
+    None when it could not be read; *head_time_estimated* when it is local HEAD's.
+    *ci_request* is what the caller's request for CI did (R9); it changes only the
+    `cancelled` hint, never the state or the code."""
     head = str(view.get("head_oid") or "")
     base = str(view.get("base_ref") or "the base")
     raw_conflict = _conflict_state(view)
@@ -217,6 +251,8 @@ def evaluate(
         ci_state, failing, hint_key, named = _ci_state(
             raw_conflict == "conflicting", checks, gate_names, ci_none=ci_none, age=age
         )
+    if hint_key == "cancelled" and ci_request is not None:
+        hint_key = "cancelled-requested" if ci_request.changed else "cancelled-request"
     if hint_key == "unrunnable" and modes.conflicts.mode != "fix":
         hint_key = "unrunnable-relaxed"  # l-tests-r6: the two keys are coupled
     codes = [_code(modes.conflicts, c_state), _code(modes.ci, ci_state)]
@@ -238,6 +274,8 @@ def evaluate(
             absent=", ".join(named),
             cancelled=", ".join(named),
             minutes=int((age or 0) // 60),
+            label=ci_request.label if ci_request is not None else "",
+            did=_did(ci_request),
         ),
     )
     if head_time_estimated and hint_key in _AGED:

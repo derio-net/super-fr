@@ -2,8 +2,10 @@
 
 `settle` reads the PR, evaluates it, and reads again every `POLL_INTERVAL` seconds while
 a concern under `report` or `fix` is `unknown` or `pending`, until the wait ends. A
-concern under `off` is not read. It only ever reads: no push, no PR edit, no ready, no
-merge. The clock, the sleeper and the head's commit time are injected.
+concern under `off` is not read. It never pushes, readies or merges. Its one write is
+*request* (spec 2026-11-29-run-state-ci-cost R9): when a gate is cancelled with no newer
+run, it requests CI once per call, and the verdict says what that did. The clock, the
+sleeper, the head's commit time and the request are injected.
 """
 
 from __future__ import annotations
@@ -13,8 +15,8 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final
 
 from fr.ghclient import UnsupportedForgeOperation
-from fr.settle.evaluate import evaluate, unsupported_verdict
-from fr.settle.model import Modes, SettleRefused, Verdict
+from fr.settle.evaluate import evaluate, stranded_cancelled, unsupported_verdict
+from fr.settle.model import CiRequestNote, Modes, SettleRefused, Verdict
 from fr.settle.target import HeadTime
 
 DEFAULT_WAIT: Final = 300
@@ -47,6 +49,7 @@ def settle(
     sleep: Callable[[float], None],
     committed_at: Callable[[str], HeadTime],
     first_view: dict[str, Any] | None = None,
+    request: Callable[[], CiRequestNote | None] | None = None,
 ) -> Verdict:
     """Poll PR *pr* of *repo* until it settles or *wait* seconds pass. *committed_at*
     gives a head sha's commit time (the no-CI wait reads it); *first_view* is a
@@ -55,6 +58,8 @@ def settle(
     read_checks = modes.ci.mode != "off" and not ci_none
     deadline = clock() + wait
     pending_view = first_view
+    note: CiRequestNote | None = None
+    asked = request is None
     while True:
         view: dict[str, Any] = {}
         try:
@@ -72,6 +77,9 @@ def settle(
         head = str(view.get("head_oid") or "")
         now = clock()
         head_time = committed_at(head) if head else HeadTime(None)
+        if not asked and stranded_cancelled(view, checks, gate_names, ci_none=ci_none):
+            asked = True
+            note = request() if request is not None else None
         verdict = evaluate(
             view,
             checks,
@@ -81,6 +89,7 @@ def settle(
             head_committed_at=head_time.at,
             head_time_estimated=head_time.estimated,
             now=now,
+            ci_request=note,
         )
         left = deadline - now
         if verdict.settled or left <= 0:

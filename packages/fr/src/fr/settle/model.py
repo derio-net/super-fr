@@ -97,3 +97,13 @@ class Verdict(_Closed):
     """`<conflicts mode>/<ci mode>:<conflict state>/<ci state>@<head>` (R8)."""
     settled: bool
     """No concern under `report` or `fix` is `unknown` or `pending`: the poll stops."""
+
+
+class CiRequestNote(_Closed):
+    """What fr's request for CI did on a PR whose gate was cancelled with no newer run (spec
+    2026-11-29-run-state-ci-cost R9): the declared request label, whether the request
+    changed anything (a label added, a re-run started), and what it did or why it failed."""
+
+    label: str
+    changed: bool
+    did: str = ""

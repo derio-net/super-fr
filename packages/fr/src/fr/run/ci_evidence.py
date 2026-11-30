@@ -531,12 +531,59 @@ def _committed_at(repo_root: Path) -> float:
     return float(_git(repo_root, "log", "-1", "--format=%ct", "HEAD").strip())
 
 
-def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] = time.time) -> str:
+def _request_or_refuse(
+    repo_root: Path,
+    client: Any,
+    pr: int,
+    ci_sha: str,
+    gates: list[str],
+    plain: str,
+    request: Callable[..., Any] | None,
+) -> None:
+    """Spec 2026-11-29-run-state-ci-cost R9, at the stranded branch: with a declared request
+    label, request CI (`fr.ci_request.request_ci`) and wait (`CiPending`) only when that
+    changed something; otherwise refuse naming the label and `fr pr request-ci`, because a
+    plain re-run of a deferred draft defers again. With no label, *plain* (today's refusal)."""
+    label = declared_request_label(repo_root)
+    if label is None:
+        raise CiEvidenceRefused(plain)
+    from fr.ci_request import CiRequestError, request_ci
+
+    ask = request if request is not None else request_ci
+    manual: tuple[str, ...] = ()
+    why = ""
+    try:
+        report = ask(repo_root, pr, client, sha=ci_sha)
+    except CiRequestError as e:
+        why = f" (the request failed: {e})"
+    else:
+        if report.changed:
+            raise CiPending(
+                ci_sha,
+                f"requested CI on PR #{pr} ({report.summary()}); waiting on {', '.join(gates)}",
+            )
+        manual = tuple(report.manual_lines)
+    raise CiEvidenceRefused(
+        f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} were cancelled and "
+        f"fr's request changed nothing{why}: a plain re-run of a deferred draft defers again, "
+        f"so add the label {label} and re-run it with `fr pr request-ci`, then resolve again."
+        + "".join(f"\n  {line}" for line in manual)
+    )
+
+
+def verify_ci(
+    repo_root: Path,
+    client: Any = None,
+    *,
+    now: Callable[[], float] = time.time,
+    request: Callable[..., Any] | None = None,
+) -> str:
     """The `tests: ci` witness for a `done` resolve, or raise (§I steps 1-6).
 
     *client* is the repo's `GhClient` (`fr.hostclient.client_for` when None,
     resolved only after the checks that need no forge); *now* the clock the
-    no-CI wait reads (p2-r5)."""
+    no-CI wait reads (p2-r5); *request* the CI request a stranded cancelled gate makes
+    (run-state-ci-cost R9; `fr.ci_request.request_ci` when None)."""
     from fr._hosts import origin_slug
     from fr.run.code_tree import code_tree
 
@@ -549,7 +596,7 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
         from fr.hostclient import client_for
 
         client = client_for(repo_root)
-    _pr, checks_page, base = _open_pr(client, repo, branch)
+    pr, checks_page, base = _open_pr(client, repo, branch)
     gates = _gate_names(repo_root, client, repo, base)
     ci_sha, checks, walked = _ci_sha(repo_root, client, repo, gates)
     if not ci_sha:
@@ -612,10 +659,16 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
                 if _superseded(c) and c.get("url")
             }
         )
-        raise CiEvidenceRefused(
+        _request_or_refuse(
+            repo_root,
+            client,
+            pr,
+            ci_sha,
+            stranded,
             f"tests: ci — gate check(s) {', '.join(stranded)} on {ci_sha[:12]} were cancelled "
             "and no run replaced them: re-run the workflow"
-            f"{' (' + ', '.join(urls) + ')' if urls else ''}, then resolve again."
+            f"{' (' + ', '.join(urls) + ')' if urls else ''}, then resolve again.",
+            request,
         )
     waiting = unfinished + [c for c in checks if c.get("name") in gates and _superseded(c)]
     running = [

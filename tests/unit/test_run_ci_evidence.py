@@ -744,3 +744,92 @@ def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane() -> None:
 
     mine = request_label_of(yaml.safe_load((root / ".fr" / "ci.yaml").read_text()))
     assert mine == ci_lane.request_label(root) == "ci:run"
+
+
+# --- a stranded cancelled gate requests CI first (run-state-ci-cost R9) ---------------------
+
+
+def _stranded(tmp_path: Path, *, declared: bool = True) -> tuple[Path, FakeGhClient, str]:
+    """DERIVED from the captured green head: `ci-ok` cancelled, nothing running (a deferred
+    run). With *declared*, the default branch declares `request_label: "ci:run"`."""
+    body = 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n' if declared else None
+    repo, client, head = _world(tmp_path, **({"ci_yaml": body} if body else {}))
+    _git(repo, "push", "-q", "origin", f"{BRANCH}:main")
+    _git(repo, "fetch", "-q", "origin")
+    _git(repo, "remote", "set-head", "origin", "main")
+    client.commit_checks_by_sha[(REPO, head)] = _with("green-head", "ci-ok", conclusion="cancelled")
+    return repo, client, head
+
+
+class _Request:
+    def __init__(self, report: Any = None, error: Exception | None = None) -> None:
+        self.report, self.error, self.calls = report, error, []
+
+    def __call__(self, repo_root: Path, pr: int, client: Any, *, sha: str | None = None) -> Any:
+        self.calls.append((pr, sha))
+        if self.error is not None:
+            raise self.error
+        return self.report
+
+
+def test_a_stranded_gate_with_a_request_that_changed_something_is_pending(
+    tmp_path: Path,
+) -> None:
+    from fr.ci_request import RequestReport
+
+    repo, client, head = _stranded(tmp_path)
+    request = _Request(RequestReport(label="added", rerun=37794967352))
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert request.calls == [(7, head)]
+    assert "requested CI on PR #7" in str(exc.value) and "37794967352" in str(exc.value)
+
+
+@pytest.mark.parametrize("how", ["unchanged", "failed"])
+def test_a_stranded_gate_whose_request_changed_nothing_names_the_label(
+    tmp_path: Path, how: str
+) -> None:
+    from fr.ci_request import CiRequestError, RequestReport
+
+    repo, client, _ = _stranded(tmp_path)
+    request = (
+        _Request(RequestReport(label="present"))
+        if how == "unchanged"
+        else _Request(error=CiRequestError("HTTP 502"))
+    )
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    words = str(exc.value)
+    assert "ci:run" in words and "fr pr request-ci" in words
+    assert ("HTTP 502" in words) is (how == "failed")
+
+
+def test_a_stranded_gate_with_no_request_label_refuses_as_before(tmp_path: Path) -> None:
+    repo, client, head = _stranded(tmp_path, declared=False)
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    url = next(r["url"] for r in client.commit_checks_by_sha[(REPO, head)] if r["name"] == "ci-ok")
+    assert str(exc.value) == (
+        f"tests: ci — gate check(s) ci-ok on {head[:12]} were cancelled and no run replaced "
+        f"them: re-run the workflow ({url}), then resolve again."
+    )
+    assert request.calls == []
+
+
+def test_the_witness_requests_through_request_ci_by_default(tmp_path: Path) -> None:
+    """No injected request: `fr.ci_request.request_ci` labels the PR and re-runs the run."""
+    repo, client, head = _stranded(tmp_path)
+    client.prs[(REPO, 7)]["head_oid"] = head
+
+    with pytest.raises(CiPending):
+        verify_ci(repo, client)
+
+    assert client.pr_labels[(REPO, 7)] == {"ci:run"}
+    assert ("rerun_workflow_run", {"repo": REPO, "run_id": 37794967352}) in client.calls
