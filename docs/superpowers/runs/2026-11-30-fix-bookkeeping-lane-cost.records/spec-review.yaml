@@ -1,0 +1,114 @@
+schema_version: 12
+run: 2026-11-30-fix-bookkeeping-lane-cost
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s2-r1
+  title: 'R23: reuse compares the merge CODE tree, which a base move of records alone leaves equal, so reused skips every
+    records check over a new records combination'
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r2
+  title: R21's budget at the current 20-minute timeout is 2,400 worker-seconds and would have passed the selection that failed
+    (~2,390)
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r3
+  title: R22's cited durations (188 s / 155 s) disagree with .test_durations (66 s / 38 s), which R21 sums; the corpus test
+    is unnamed; the markers act in every session
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r4
+  title: R20's audit misses reads at collection time, through scoped fixtures and caches, and depends on test order under
+    xdist and pytest-split
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r5
+  title: R20 leaves unstated that an audit hook cannot be removed, and its 'no measurable time' claim contradicts disc-hang-named
+    and has no check
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r6
+  title: docs/merge-protection.md still describes artifact-tests as the own_artifacts tests, and neither R18 nor the amendment's
+    Design shape covers the reused lane or the new selection
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r7
+  title: 'Test Plan gaps for R21-R23: merge_group, ci-ok naming the reused run, the two timeout overrides, the five slowest
+    names, validate-artifacts skipped in reused'
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r8
+  title: reused (and bookkeeping) can trust an older green run while ignoring a newer red run on identical inputs
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: in
+- kind: finding
+  id: s2-r9
+  title: AGENTS.md's CI lanes paragraph names only light, landed and full
+  body: 'See the spec-review return (s2-review); target: spec.'
+  review_scope: out
+- kind: review
+  id: s2-review
+  title: 'independent spec review (amendment 2026-11-30): 9 findings, 8 in scope'
+  body: 'Reviewer checked the amendment (R12-R15, R18-R23, design shape, Design E, Verification, Test Plan) against the 2026-11-30
+    decisions and the code (scripts/ci_lane.py, ci.yml, pyproject.toml, tests/conftest.py, the tripwire, .test_durations,
+    fold.py, merge-protection.md). Findings s2-r1..s2-r8 in scope, s2-r9 out. Trust rule: with an identical head sha, ci.yml,
+    ci_lane.py and the head''s records are byte-identical to the trusted run''s; the only way to a green ci-ok without testing
+    the merged inputs was a base moved by records alone (s2-r1), now closed.'
+resolves:
+- id: s2-r1
+  state: fixed
+  body: 'Spec amended: R12''s notice gains a third token, the merge commit''s full tree; R23 requires the identical head sha
+    AND the identical full merge tree, so a base moved by records alone gives no reuse; a two-token notice is trusted for
+    bookkeeping only. Design E, the picture and the Test Plan say the same.'
+- id: s2-r2
+  state: fixed
+  body: 'Spec amended: artifact-tests'' timeout-minutes drops to 10 (R13), so R21''s budget is 1,200 worker-seconds and the
+    old ~2,390 selection fails it; R21 names the collection mechanism (a --collect-only subprocess with addopts replaced,
+    so scenario-marked readers count).'
+- id: s2-r3
+  state: fixed
+  body: 'Spec amended: R21 states it trusts .test_durations and why the half covers the measured 2.8-4x slowdown; R22 names
+    both tests by node id with recorded and shard figures, uses reads_records(timeout=300), and conftest turns that into a
+    timeout mark only in a session that passes --timeout, so no other job or local run gets a per-test limit.'
+- id: s2-r4
+  state: fixed
+  body: 'Spec amended: R20 charges collection-time reads to every item of the module, realpaths both sides, and states the
+    cached-fixture/process-cache limit (charged to the first test in a worker, so the failing test can differ between shards)
+    beside the subprocess limit. Flagging subprocess cwd was considered and not taken: most tests run git in the checkout,
+    and a records reader through fr''s API also opens working-tree files in process, which the hook sees.'
+- id: s2-r5
+  state: fixed
+  body: 'Spec amended: one hook per process behind a module-level guard; the hook''s tests use runpytest_subprocess; the ''no
+    measurable time'' claim is replaced by its stated cost and a measured comparison of the full lane''s shard durations with
+    and without the hook, recorded in the PR (above 5% is a finding).'
+- id: s2-r6
+  state: fixed
+  body: 'Spec amended: R18 now requires docs/merge-protection.md and ci.yml''s lane comments to state the reads_records selection
+    and audit, the per-test timeout and the reused lane''s trust rule; the Design shape lists merge-protection.md, code_tree.py''s
+    docstring and uv.lock.'
+- id: s2-r7
+  state: fixed
+  body: 'Spec amended: the Test Plan covers merge_group, ci-ok naming the reused run (unit), the two timeout overrides, the
+    budget guard''s failure message, validate-artifacts skipped in reused, the records-only base move and the two-token notice.'
+- id: s2-r8
+  state: fixed
+  body: 'Spec amended: R23 requires that the newest completed ci.yml pull_request run of the PR on the same head sha and full
+    merge tree be the green one, so a newer red run on identical inputs is never masked; bookkeeping''s older behaviour is
+    unchanged (out of this amendment).'
+- id: s2-r9
+  state: out-of-scope
+  body: AGENTS.md's CI lanes paragraph already omitted deferred and bookkeeping after PR 1807 merged; this amendment did not
+    cause the gap. Filed at deliver.
+acceptance: []
+evidence:
+  review: s2-review
+  reviewer: ae3e167f78532db6b
