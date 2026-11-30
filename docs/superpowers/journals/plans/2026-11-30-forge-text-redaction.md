@@ -373,3 +373,68 @@ Not caused by this change: the redact-then-print convention is admit's and preda
 ### p4-r7-resolved · finding [fixed] · resolves p4-r7: issue show passed a `..` repo segment to the forge, which could walk the API's routes (phase 4)
 
 Strict owner/repo check before any read; tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · the export remote-URL check was described on no page
+
+fr-wave-driver.md and fr-triage.md now say the export checks every remote's fetch and push address (the driver: origin's must name the guarded repo), and that a forge or network error retries next pass while a refusal does not.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a transient forge or OS error on the export guard counted as an operator-only refusal
+
+wave_driver_export.py: _GUARD_UNREADABLE errors now go through _export_failed (a failed write, retried next pass, --once exits 1); policy refusals stay refusals; test updated.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · redact kept an unschemed credential as the 'scheme' when another word followed
+
+debt/render.py: only a known scheme (_AUTH_SCHEMES) is kept; any other value is masked to the closing quote, the next quote or the end of the line (Digest: end of line). Spec R1 and §A updated; tests for `-H Authorization:SECRET -H ...`, a 40-hex value followed by prose, a custom scheme, NTLM and lower-case bearer.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · the export remote refusal printed the raw origin URL, which can carry user:token@
+
+wave_driver_export.py names the slug only.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · the real Checkout.remote_urls was never run; every export test stubbed it
+
+test_triage_gitseam.py: a real clone with a fetch URL and two pushurls, and a missing remote raising GitError.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-30T22:25:50+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · no test for an unknown account type giving is_bot None
+
+GraphQL unknown __typename and REST missing user / unknown type tested; REST now reads an unknown type as unknown (None), as GraphQL does, instead of False.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-11-30T22:25:50+00:00 -->
+### lens-review-1 · review · lens review: 4 lenses, 6 findings (all in scope, fixed)
+
+One reviewer per lens over the whole diff from ff4dd957 with the shape file: docs-accuracy, errors, security (Opus), tests. Each found the shape file matching the diff. Fixed in 'fix(triage): transient export-guard errors retry, REST reads an unknown account type as unknown; document the remote URL check' and 'fix(redaction): keep only a known Authorization scheme; name the slug, never the URL, in the export remote refusal'; 106 redaction and 199 adapter/gitseam/login tests pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: the export remote-URL check was described on no page
+
+Both pages describe the remote-URL check and the retry rule.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a transient forge or OS error on the export guard counted as an operator-only refusal
+
+Transient errors are a failed write, retried; test.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: redact kept an unschemed credential as the 'scheme' when another word followed
+
+Only a known scheme is kept; spec and tests updated.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: the export remote refusal printed the raw origin URL, which can carry user:token@
+
+The refusal names the slug, never the URL.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: the real Checkout.remote_urls was never run; every export test stubbed it
+
+Real-clone remote_urls tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-30T22:25:50+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: no test for an unknown account type giving is_bot None
+
+Unknown-type tests; REST aligned with GraphQL.
