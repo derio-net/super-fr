@@ -44,8 +44,20 @@ uv workspace monorepo, version lockstepped across every manifest (see
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/superpowers/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
-    structure validator `fr.artifacts.structure.validate_epic` (R3). Pure: no `typer`,
-    no `fr.commands`.
+    structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
+    (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
+    rules, R9, one function per rule group; `Problem`), `ready.py` (`IssueStates`, the
+    one port through which an issue's state enters, `OfflineIssues`, `delivered`,
+    `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
+    `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
+    spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
+    group (`create`, `check`, `status`, `close`; `render` and `publish` come with the forge
+    plan) and adapts the forge client to `IssueStates`; every verb refuses outside the
+    `repo` placement first (R1). `epic` is a logical reference kind
+    (`fr.acceptance.logical`, `epic:<slug>#D<n>|#S<n>`, the anchor checked, R8). Pure:
+    `fr.epic` imports no `typer`, no `rich.console`, no `fr.commands`
+    (`tests/unit/test_epic_layering.py`). Not in `READ_ONLY_COMMANDS`: the artifact
+    trigger gates it. Author doc: `docs/epics.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
