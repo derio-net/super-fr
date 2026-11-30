@@ -503,6 +503,9 @@ class Pass:
     # One plan per repo the wave merge queue drives (spec 2026-11-19-wave-merge-queue §A):
     # its report actions are in `actions`, the rest are the queue executor's.
     queues: tuple[QueuePlan, ...] = ()
+    # The batches that held an in-flight slot when this pass planned its dispatches (before
+    # them): the executor counts the cap from this set, never from the stages (R2).
+    occupants: frozenset[str] = frozenset()
 
 
 # ------------------------------------------------------- idle sessions (R7, R8)
@@ -1362,6 +1365,22 @@ def _queue_plans(
             for repo in sorted(snap.wave_queues)]  # fmt: skip
 
 
+def cap_occupants(
+    snap: Snapshot, stages: Mapping[str, BatchStage], open_waves: Mapping[str, int | None]
+) -> frozenset[str]:
+    """The batches holding an in-flight slot: the ONE rule the planner's dispatch cap and
+    the executor's both read (spec 2026-11-30-batch-driver-truth R1)."""
+    from fr.triage.wave_queue import waits_on_queue
+
+    return frozenset(
+        b.id for b in snap.batches
+        if stages.get(b.id) in IN_FLIGHT
+        # R36: a delivered PR waiting on a later queue than the open one takes no slot
+        and not ((repo := snap.repos.get(b.id, "")) in open_waves
+                 and waits_on_queue(b, stages.get(b.id), open_wave=open_waves[repo]))
+    )  # fmt: skip
+
+
 def drive_pass(snap: Snapshot) -> Pass:
     """One pass: report foreign PRs, plan the queue and the close-outs, archive, dispatch,
     close sessions, then report duplicate candidates of newly finished waves — in that
@@ -1687,15 +1706,10 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 4. Dispatch.
     # The cap counts every batch in flight, selected or not (review rg-3); the
     # summary's own figure is the selection's, which is what this drive waits on.
-    from fr.triage.wave_queue import operator_work, waits_on_queue
+    from fr.triage.wave_queue import operator_work
 
-    occupants = {
-        b.id for b in snap.batches
-        if stages.get(b.id) in IN_FLIGHT
-        # R36: a delivered PR waiting on a later queue than the open one takes no slot
-        and not ((repo := snap.repos.get(b.id, "")) in open_waves
-                 and waits_on_queue(b, stages.get(b.id), open_wave=open_waves[repo]))
-    }  # fmt: skip
+    occupants = set(cap_occupants(snap, stages, open_waves))
+    before = frozenset(occupants)
     driven = {b.id for b in chosen}
     in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
     by_id = {b.id: b for b in snap.batches}
@@ -1801,6 +1815,7 @@ def drive_pass(snap: Snapshot) -> Pass:
             held=len(held_by),
             gated=gated,
         ),
+        occupants=before,
         awaiting=frozenset(awaiting),
         ready=frozenset(ready_members),
         admitted={a.key: a for a in admitted},

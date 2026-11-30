@@ -131,6 +131,8 @@ class DriverState(Protocol):
     reported: set[str]
     _export_failures: int
     _export_refusals: int
+    _cap_refused: bool
+    _plan_occupants: frozenset[str]
     named: list[str] | None
     yes: bool
     max_inflight: int

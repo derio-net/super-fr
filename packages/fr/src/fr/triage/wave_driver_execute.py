@@ -195,6 +195,8 @@ class ExecuteMixin(DriverState):
         self._restart = {}
         self._conflicts = {}
         self._export_refusals = 0
+        self._cap_refused = False
+        self._plan_occupants = frozenset()
         self._export_failures = 0
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
@@ -250,7 +252,9 @@ class ExecuteMixin(DriverState):
         self.held_by = plan.held_by
         self._unfinished = unfinished_waves(snap)
         acted = False
-        in_flight = sum(1 for b in snap.batches if snap.stages[b.id] in LIVE_STAGES)
+        # the plan's own count: the executor and the planner read one cap rule (R1, R2)
+        self._plan_occupants = plan.occupants
+        in_flight = len(plan.occupants)
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -290,8 +294,9 @@ class ExecuteMixin(DriverState):
                 refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if self._export_refusals > refused:  # refused before any write: a warning
-                    action = replace(action, kind="warn")
+                if self._export_refusals > refused or self._cap_refused:  # refused before
+                    action = replace(action, kind="warn")  # any write: a warning
+                self._cap_refused = False
                 if (
                     outcome
                     or action.kind
@@ -650,7 +655,10 @@ class ExecuteMixin(DriverState):
             return action.detail, True, in_flight
         if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
             self._held += 1  # lands on a later one, so a slot frees only then)
-            return "held: the in-flight cap is reached", False, in_flight
+            self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
+            return (f"planned, but the executor counts {in_flight} in flight against the cap "
+                    f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",
+                    False, in_flight)  # fmt: skip
         try:
             # dispatch_batch's own plan: one line per action here
             with self.ports.capture_console():
