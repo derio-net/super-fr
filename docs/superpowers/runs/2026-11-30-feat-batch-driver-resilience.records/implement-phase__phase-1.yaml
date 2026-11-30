@@ -1,0 +1,16 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-driver-resilience
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T6.S1, P1.T6.S2, P1.T7.S1]
+refactor:
+  P1.T1: "a new pure module and a fragment; nothing existing to clean"
+  P1.T2: "functions added to the new module; nothing to clean"
+  P1.T3: "one function added beside current_identity; nothing to clean"
+  P1.T4: "the old _installed_version helper and its importlib.metadata import were removed in the same change; nothing further"
+  P1.T5: "one error class, one walker and one early return in classify; nothing to clean"
+  P1.T6: "one branch in the loop boundary; nothing to clean"
+journal: []
+resolves: []
+evidence: {}
