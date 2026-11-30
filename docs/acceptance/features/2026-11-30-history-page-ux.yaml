@@ -172,3 +172,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_board_columns.py#test_each_batch_carries_one_tone_for_the_whole_replay
     why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
       and colours cards by wave'
+  - row: history-board-replay
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_columns.py#test_every_wave_hue_is_a_shared_token_readable_on_both_themes
+    why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
+      and colours cards by wave'
