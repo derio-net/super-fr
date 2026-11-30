@@ -136,6 +136,7 @@ def corpus_census() -> Census:
     )
 
 
+@pytest.mark.reads_records
 def test_agentic_steps_yields_slug_id_state_and_text():
     steps = list(agentic_steps())
     assert steps, "no agentic steps found in the corpus"
@@ -148,6 +149,7 @@ def test_agentic_steps_yields_slug_id_state_and_text():
         assert step.text.strip()
 
 
+@pytest.mark.reads_records
 def test_every_corpus_root_contributes():
     """Aggregate floors do not defend the roots individually.
 
@@ -215,6 +217,7 @@ def dispatch_gate_hits() -> list[tuple[str, str]]:
     ]
 
 
+@pytest.mark.reads_records(timeout=300)
 def test_the_dispatch_gate_scores_zero_on_this_repos_own_plans():
     """Zero VERDICTS over every plan folder this repo has ever written.
 
