@@ -77,3 +77,10 @@ amendments:
       date, and its dated notes fold; the waves table holds the summary and there is
       no timeline fold.
     why: R8 removed the snapshot timeline section, so its fold is gone
+  - row: batch-wave-time-summary
+    op: reword
+    base: 0
+    acceptance: The Batches page shows per wave the time its batches spent per column
+      and per wait party and the longest batch per column, for waves that are not finished;
+      finished waves show their time on the History page.
+    why: R1 moved finished waves' time to History
