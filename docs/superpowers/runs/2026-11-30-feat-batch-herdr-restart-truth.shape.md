@@ -9,7 +9,6 @@ packages/fr-herdr/src/fr_herdr/
                                  ("Resume this session with" = gone | "backgrounded · id")
                ~ restart: background-dialog -> one Esc, fail exit-background-work (no command)
                           backgrounded      -> [one Esc], fail moved-to-background, no relaunch
-                          a failed Esc keeps the state's own recovery
                - _same_session
                + _resume_state: match | mismatch(id) | None;  held RESUME_HOLD = 5 s
                ~ Outcome + hint (a failure with no command to type)
