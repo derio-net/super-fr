@@ -39,8 +39,6 @@ from fr.ops.gate import (
     _ask_rows,
     _owed_items,
     _record_outcome,
-    ops_branch_lease,
-    record_ops_branch_push,
     valid_sha,
 )
 from fr.tester import probes as step_probes
@@ -88,7 +86,6 @@ class TesterGate(Gate):
     root: Path  # the base checkout the run, its spec and its exit are read from
     devops: bool  # the run's exit holds a devops instance: the evidence branch is the ops one
     tester: HostTesterState
-    instance_walked: str | None = field(default=None, repr=False)
     granted: dict[str, Probe] = field(default_factory=dict, repr=False)
 
     # -- the evidence branch (R8, R11) ------------------------------------------
@@ -117,18 +114,6 @@ class TesterGate(Gate):
         (R12)."""
         head = str(self.view().get("head_oid") or "")
         return valid_sha(head, f"PR #{self.target.pr}'s head")
-
-    def publish(self, tree: OpsTree) -> None:
-        """Push the evidence branch with the lease the DevOps stage keeps (R8a); the sha
-        pushed becomes the lease of whoever pushes next."""
-        try:
-            tree.push(self.branch, lease=ops_branch_lease(self.state))
-        except Exception as exc:  # noqa: BLE001 — git's own words
-            raise StageFailed(
-                f"the push of {self.branch} was refused ({exc}); nothing more was done",
-                code=2,
-            ) from exc
-        record_ops_branch_push(self.state, tree.head())
 
     def probes_granted(self, tree: OpsTree, steps: Sequence[Any]) -> bool:
         """Whether the probes the steps name may run (R21): they are declared in the plan's
@@ -374,7 +359,7 @@ def _walk_step(gate: TesterGate, tree: OpsTree, step: Any, kind: str | None) -> 
     (R20)."""
     started = gate.tester.start(step.n)
     mine = gate.probes_of(step)
-    gate.say(f"Test Plan step {step.n} ({gate.instance_walked}): {step.text}")
+    gate.say(f"Test Plan step {step.n} ({gate.instance}): {step.text}")
     gate.say(f"  started {started}" + (f"; rows {', '.join(step.rows)}" if step.rows else ""))
     results: list[step_probes.ProbeResult] = []
     if mine and gate.may_run_probes(tree):
@@ -493,7 +478,13 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
         remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
         if not remaining:
             _archive(gate, tree)
-        gate.publish(tree)
+        try:
+            gate.publish(tree)
+        except Exception as exc:  # noqa: BLE001 — git's own words
+            raise StageFailed(
+                f"the push of {gate.branch} was refused ({exc}); nothing more was done",
+                code=2,
+            ) from exc
         if not remaining and gate.forge.open_pr_for_head(t.repo, gate.branch) is None:
             title = f"chore: Tester gate of {t.slug} (run {t.run.run})"
             body = (
@@ -603,7 +594,6 @@ def _run(gate: TesterGate) -> GateResult:
     gate.host.fetch(t.feature)
     _ensure_head(gate)
     instance = pick_instance(gate)
-    gate.instance_walked = instance
     gate.instance = instance
     tree = workspace(gate)
     if instance not in gate.tester.passed():

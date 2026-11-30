@@ -330,20 +330,12 @@ def test_stage_8_archives_and_opens_the_pr_when_last(ops_root: Path) -> None:
     assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
 
 
-def test_lease_helpers_read_and_write_the_pushed_sha(tmp_path: Path) -> None:
-    state = HostGateState(tmp_path / "s.json")
-    assert gate_mod.ops_branch_lease(state) is None
-    gate_mod.record_ops_branch_push(state, "d" * 40)
-    assert gate_mod.ops_branch_lease(state) == "d" * 40
-    assert state.pushed() == "d" * 40
-
-
 def test_publish_pushes_with_the_shared_lease(ops_root: Path) -> None:
     gate, host, tree, *_ = _gate(ops_root, up=True)
-    gate_mod.record_ops_branch_push(gate.state, "e" * 40)  # the tester walker's last push
+    gate.state.set_pushed("e" * 40)  # the tester walker's last push
     gate.publish(tree)
     assert tree.leases == ["e" * 40]
-    assert gate_mod.ops_branch_lease(gate.state) == tree.head()
+    assert gate.state.pushed() == tree.head()
 
 
 def test_a_refresh_that_reopens_both_instances_keeps_the_second_distrusting_its_label(

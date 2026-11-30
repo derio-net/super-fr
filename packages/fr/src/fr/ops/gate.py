@@ -480,17 +480,6 @@ def _scoped(instance: str | None) -> bool:
     return env_of(instance) is not None
 
 
-def ops_branch_lease(state: GateState) -> str | None:
-    """The ops branch's sha fr last pushed: the lease of the next push, by either walker
-    (spec 2026-11-29-tester-gate-walker R8a)."""
-    return state.pushed()
-
-
-def record_ops_branch_push(state: GateState, sha: str) -> None:
-    """Record *sha* as the ops branch's pushed head after a push, by either walker (R8a)."""
-    state.set_pushed(sha)
-
-
 def valid_sha(sha: str, what: str) -> str:
     """*sha* when it is a full hex object id; a refusal (exit 2) otherwise, so nothing a
     forge or a file says reaches git as an option."""
@@ -599,16 +588,23 @@ class Gate:
                 code=2,
             )
 
+    @property
+    def branch(self) -> str:
+        """The branch this walker records on and pushes: the ops branch."""
+        return self.target.ops_branch
+
     def publish(self, tree: OpsTree) -> None:
-        """Push the ops branch (only once stage 3 rebased it onto the default branch, so it
-        never carries unmerged PR code), leased on the sha fr last pushed."""
-        tree.push(self.target.ops_branch, lease=ops_branch_lease(self.state))
-        record_ops_branch_push(self.state, tree.head())
+        """Push `branch` (the ops branch only once stage 3 rebased it onto the default
+        branch, so it never carries unmerged PR code), leased on the sha fr last pushed by
+        either walker; the sha pushed becomes the next push's lease (spec
+        2026-11-29-tester-gate-walker R8a)."""
+        tree.push(self.branch, lease=self.state.pushed())
+        self.state.set_pushed(tree.head())
 
     def tree(self) -> OpsTree:
-        tree = self.host.workspace(self.target.ops_branch)
+        tree = self.host.workspace(self.branch)
         if tree is None:
-            raise StageFailed(f"the ops workspace {self.target.ops_branch} is not up")
+            raise StageFailed(f"the ops workspace {self.branch} is not up")
         return tree
 
     def recorded(self) -> set[int]:
@@ -1790,7 +1786,9 @@ def _tester_owes(gate: Gate, tree: OpsTree, instance: str) -> list[str]:
 
 def handoff_command(gate: Gate) -> str:
     """The command that walks the run's tester steps (spec 2026-11-29-tester-gate-walker R22)."""
-    return f"fr tester gate --run {gate.target.run.run}"
+    from fr.verification.labels import walker_command
+
+    return walker_command("tester", gate.target.run.run)
 
 
 def stage_7(gate: Gate) -> None:
@@ -1818,9 +1816,6 @@ def stage_7(gate: Gate) -> None:
         notes = (
             f"DevOps stage of run {t.run.run}: no Test Plan step or unwalked row belongs to "
             f"the Tester gate's {instance}"
-            if "@" in instance
-            else f"DevOps stage of run {t.run.run}: no Test Plan step or unwalked row belongs "
-            "to the Tester gate"
         )
         code, out = tree.fr(["gate", "pass", "--repo", t.repo, "--pr", str(t.pr), "--gate",
                              instance, "--run", t.run.run, "--notes", notes,
