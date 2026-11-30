@@ -1,0 +1,23 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-gate-blockers-shared
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2, P1.T5.S3]
+refactor:
+  P1.T2: "read_cursors gained two raises where it had two continues; no duplication or structure to clean."
+  P1.T3: "the new fields and helpers (_journal_paths, _blockers) are single-purpose and sit beside the code they extend; nothing to clean."
+  P1.T5: "a one-clause constant (TESTER_HINT) replaced an inline conditional; nothing further to clean."
+journal:
+  - kind: discovery
+    id: gate-held-only-when-rows-walked
+    phase: 1
+    title: gate-held is planned only where a gate-pass would have been
+    body: |
+      pr_gates plans `gate-held` at the one site a `gate-pass` would be appended (every row
+      walked, instance not run-level or ops-promoted). A gate whose rows are not all walked
+      still plans nothing, as before: the walker is what it waits for. The existing tests that
+      built walked ledgers now carry `NO_BLOCKERS` (tests/unit/triage_board_fixtures.py), and
+      their `gated_rows_at` mocks accept `**kw` for `blockers=True`.
+resolves: []
+evidence: {}
