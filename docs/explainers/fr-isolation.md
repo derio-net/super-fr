@@ -15,7 +15,7 @@ covers:
   - plugins/super-fr/hooks/fr-isolation-guard.sh
   - packages/fr/src/fr/isolation/**
   - packages/fr/src/fr/config/**
-reviewed: 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo
+reviewed: 2026-11-28 the transition to the new configuration homes ends in fr 9.2, when old paths and per-kind variables are refused, the old settings copy is retired, and `fr settings sync` exits 2 (S1 follow-ups R1-R8); 2026-11-28 still true; under stealth a configuration-change PR follows the tracking file's own git.pr, which the page does not name (alacarte R8); 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo
 ---
 
 ## What are the two boundaries and the bridge?
@@ -183,8 +183,8 @@ There are three ways around the gate, all deliberate:
 - **`.fr/isolation-allow`**: a glob-list for operator-managed paths (data, caches,
   memory) that legitimately live outside isolation. It sits in the working tree of the
   checkout it governs, under every placement, tracked or not. An older repo has it at the
-  root as `.fr-isolation-allow`. fr reads that file while the new one is absent, and the
-  migration renames it.
+  root as `.fr-isolation-allow`. Before fr 9.2, fr reads that file while the new one is
+  absent. From 9.2 the gate does not read it. The migration renames it at every version.
 - **Self-heal**: the Bash guard's sentinel records every workspace your session bound. It
   stays armed while any survives, and retires once they are all gone, so it never
   deadlocks you.
@@ -227,15 +227,27 @@ The migration moves only the bytes that the default branch has committed. It doe
 a file that git does not track. It removes a file from the product only when the fetched branch holds the same bytes. If the push is refused, nothing leaves
 the product. Under stealth the product file stays, and fr prints the `git rm` you can run.
 
+**The transition ends in fr 9.2.** The old forms work now so that you can move a repo at
+your own pace. They stop working in fr 9.2, or earlier when you set `FR_OLD_PATHS=refuse`.
+From then on, fr refuses a configuration file that exists only at its old path, and it
+names the new path and `fr migrate artifacts --yes`. It refuses a per-kind variable such as
+`FR_SHIPPED_WORKFLOWS_DIR` and names `FR_SHIPPED_DEFAULTS_DIR`. The edit gate and
+`scripts/validate-plans.sh` stop reading the old allowlist, the old switch and the old
+plan format. A repo that has only the old switch stays gated, but it is never quiet, so
+none of its worktrees is a write target. The migration, `fr repair` and `fr repos sync`
+still read the old forms at every version, so a refusal never strands a repo.
+
 **Older fr.** An fr from before this change reads the switch only from the old file, the
-root `settings.yaml` on `fr`. So fr keeps that old copy identical to the new
-`.fr/settings.yaml`. After a reviewed change merges, the old copy is one step behind, and
+root `settings.yaml` on `fr`. So, before fr 9.2, fr keeps that old copy identical to the
+new `.fr/settings.yaml`. After a reviewed change merges, the old copy is one step behind, and
 fr refuses to act until you bring it in step. `fr settings sync` shows both copies and the
 commits between them. `fr settings sync --yes --expect <tip>` then writes the old copy from
 the tip you checked. fr writes it without `--expect` only when the forge protects the
 configuration branch. A write can also stop half way: fr pushed the new copy, and then
 the remote refused the old one. The same sync finishes it. Its preview says the old copy
-is absent, and `fr settings init` names that sync when you run it again.
+is absent, and `fr settings init` names that sync when you run it again. From fr 9.2 fr
+writes and reads only the new file. It never changes or deletes the old copy, no message
+names the sync, and `fr settings sync` exits 2 and says that it is retired.
 
 **Configuration that runs commands.** Some files run commands or decide what merges: the
 candidate install, the command keys of `.fr/triage.yaml`, `.fr/ops.yaml`, and three keys of

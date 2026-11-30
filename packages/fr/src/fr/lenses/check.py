@@ -11,13 +11,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from fr.lenses.model import LensError, PathRule
-from fr.lenses.resolve import load_config, shipped_lenses
+from fr.lenses.resolve import load_config, shipped_lens_dir, shipped_lenses
 from fr.lenses.rules import rules_in_force_at
 
 
 def check_config(root: Path, rules: tuple[PathRule, ...] | None = None) -> list[str]:
     """Every problem with `<root>/.fr/lenses.yaml` against the path rules in force
     (`rules`, default: the default branch's together with the branch's, R6)."""
+    # The lookup of the shipped directory runs first and outside the `try`: its `LensError`
+    # (a per-kind variable refused from fr 9.2, spec 2026-11-28-s1-followups R6) is not a
+    # problem with `.fr/lenses.yaml`, so it reaches the command, which exits 2 as `list` and
+    # `show` do. A malformed shipped manifest stays a reported problem.
+    shipped_lens_dir()
     try:
         config = load_config(root)
         shipped = set(shipped_lenses())

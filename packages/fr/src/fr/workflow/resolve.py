@@ -20,8 +20,9 @@ repo's checkout contains. The walk is `fr._shipped`'s, one for every kind:
    override, which wins wholesale (under quiet/stealth only from the protected
    branch's reviewed tip, else the shipped shape is used: `fr.config.degraded`);
 2. `$FR_SHIPPED_DEFAULTS_DIR/workflows/<name>.yaml`, then the older
-   `$FR_SHIPPED_WORKFLOWS_DIR/<name>.yaml` (R16, with a notice) — the explicit
-   escape, for tests and for any harness that is not Claude Code;
+   `$FR_SHIPPED_WORKFLOWS_DIR/<name>.yaml` (R16, with a notice; before fr 9.2 only,
+   refused after it) — the explicit escape, for tests and for any harness that is not
+   Claude Code;
 3. the copy **inside the `fr` wheel** (`fr/defaults/workflows/`,
    `packaged_shipped_workflows_dir()`) — version-matched with the running
    `fr` by construction;
@@ -97,7 +98,27 @@ def shipped_workflow_dirs(shipped_root: Path | None = None) -> list[Path]:
         "workflows",
         packaged=packaged_shipped_workflows_dir(),
         shipped_root=shipped_root,
+        error=WorkflowError,
     )
+
+
+def search_dirs(repo_root: Path, shipped_dir: Path | None = None) -> list[Path]:
+    """Every directory `resolve_workflow` would look in, in the same order.
+
+    Derived from `shipped_workflow_dirs` rather than restated, so discovery
+    and resolution cannot disagree about where a shape lives.
+    """
+    return [repo_workflows_dir(repo_root), *shipped_workflow_dirs(shipped_dir)]
+
+
+def discover_names(repo_root: Path, shipped_dir: Path | None = None) -> list[str]:
+    """Every shape name `resolve_workflow` could resolve, sorted: the one list
+    `fr workflow check --all`, `fr settings check` and the disabled refusal read."""
+    names: set[str] = set()
+    for d in search_dirs(repo_root, shipped_dir):
+        if d.is_dir():
+            names |= {p.stem for p in d.glob("*.yaml")}
+    return sorted(names)
 
 
 def resolve_workflow(

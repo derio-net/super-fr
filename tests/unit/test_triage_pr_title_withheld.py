@@ -10,6 +10,7 @@ from fr.triage.batch_drive_types import LivePr
 from fr.triage.kanban import GatedCard
 from fr.triage.model import Batch, PullRequest
 from fr.triage.render import TITLE_WITHHELD, _pr_cell, _pr_row
+from fr.triage.wave_driver import WaveDriver
 
 
 def _pr(title: str) -> PullRequest:
@@ -70,15 +71,18 @@ def test_the_queue_subject_of_a_batch_pr_with_no_title_uses_the_batchs_title(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from fr.commands import triage_batch_cmd
+    from fr.triage import wave_driver_queue, wave_driver_snapshot
     from fr.triage.queue_exec import _subject
 
     batch = Batch(id="lifecycle", title="Lifecycle fixes", ids=["outside#1"])
     pr = _pr("").model_copy(update={"head_ref": "feat/x"})
     monkeypatch.setattr(triage_batch_cmd, "batch_pr", lambda b, f: pr)
+    monkeypatch.setattr(wave_driver_snapshot, "batch_pr", lambda b, f: pr)  # R9
+    monkeypatch.setattr(wave_driver_queue, "batch_pr", lambda b, f: pr)  # R9
     me: Any = SimpleNamespace(
         _queue_live={"lifecycle": LivePr(12, "OPEN", False, "abc", head_ref="feat/x")},
         _queue_batch=lambda key: batch,
     )
-    entry = triage_batch_cmd._Driver._queue_entry(me, None, "lifecycle")  # type: ignore[arg-type]
+    entry = WaveDriver._queue_entry(me, None, "lifecycle")  # type: ignore[arg-type]
     assert entry is not None
     assert _subject(entry, "squash") == "Lifecycle fixes (#12)"  # type: ignore[arg-type]

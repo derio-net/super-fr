@@ -38,6 +38,8 @@ from fr.run.adopt import AdoptError, adopt_run, adoptable_plans
 from fr.run.model import load_run_state, run_path
 from typer.testing import CliRunner
 
+from tests.unit.shipped_env import defaults_root
+
 pytestmark = pytest.mark.own_artifacts
 
 runner_cli = CliRunner()
@@ -102,7 +104,7 @@ def _as_linked_worktree(repo: Path) -> Path:
 def _write_spec(repo: Path, rel: str = SPEC_REL) -> str:
     path = repo / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("# Thermosiphon rebuild\n\nStatus: design\n")
+    path.write_text("---\nfr_schema: 2\n---\n# Thermosiphon rebuild\n\nStatus: design\n")
     return rel
 
 
@@ -165,7 +167,11 @@ def _commit_all(repo: Path) -> None:
 
 
 def _invoke(repo: Path, shipped: Path, argv: list[str]):
-    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SHIPPED_WORKFLOWS_DIR": str(shipped)}
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(repo),
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
     return runner_cli.invoke(app, argv, env=env)
 
 
@@ -1438,7 +1444,11 @@ def test_the_adopt_command_prints_the_read_failure_on_stderr(
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: _RaisingForge())
     cli = CliRunner()
 
-    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SHIPPED_WORKFLOWS_DIR": str(shipped)}
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(repo),
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
     result = cli.invoke(
         app,
         [
@@ -1474,7 +1484,11 @@ def test_migrate_adoption_prints_the_read_failure_on_stderr(
 
     monkeypatch.setattr("fr.run.adopt.adopt_run", adopting)
     cli = CliRunner()
-    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SHIPPED_WORKFLOWS_DIR": str(shipped)}
+    env = {
+        **os.environ,
+        "FR_REPO_ROOT": str(repo),
+        "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
+    }
 
     result = cli.invoke(app, ["migrate", "artifacts", "--yes", "--adopt"], env=env)
 

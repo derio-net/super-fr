@@ -271,6 +271,21 @@ def _ci() -> bool:
     return in_ci()
 
 
+def _ci_named_unfetched(repo_root: Path) -> tuple[str, str] | None:
+    """`(remote, branch)` when the CI names this checkout's default branch but no default
+    ref resolved, so the refusal can name the fetch (review l-errors-r3); else None."""
+    from fr.git import GitUnavailableError, ci_default_branch, remote_name
+
+    try:
+        named = ci_default_branch(repo_root)
+        remote = remote_name(repo_root)
+    except GitUnavailableError:
+        return None
+    if isinstance(named, str) and isinstance(remote, str):
+        return remote, named
+    return None
+
+
 def _has_remote(repo_root: Path) -> bool:
     """Whether *repo_root* is a git repo naming any remote (two remotes with no
     default count: the default ref is then unresolvable, not absent)."""
@@ -326,11 +341,19 @@ def branch_refusals(repo_root: Path, *, fetch: bool = True) -> BranchCheck:
         # failed fetch does; a laptop is warned. A repo with no remote has nothing
         # merged to judge against, and keeps no refusal.
         line = (
-            "the repo has a remote but no default ref (no `<remote>/HEAD`, no "
+            "the repo has a remote but no default ref (no `<remote>/HEAD`, no default "
+            "branch the CI names (`CI_DEFAULT_BRANCH`, the event's "
+            "`repository.default_branch`), no "
             "`<remote>/{main,master,trunk,develop}`), so merged rows and stale bases "
             "cannot be judged: fetch the default branch (`git fetch <remote> <branch>`, "
             "`git remote set-head <remote> --auto`), or check out with `fetch-depth: 0` in CI"
         )
+        named = _ci_named_unfetched(root)
+        if named:
+            remote, branch = named
+            line += (
+                f"; the CI names `{branch}`, which is not fetched: `git fetch {remote} {branch}`"
+            )
         if _ci():
             out.errors.append(f"{line}; refused")
             return out

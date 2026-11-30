@@ -236,3 +236,45 @@ Its own ask in the input; a separate review surface (telemetry/evidence gates).
 ### phase-split-2026-09-29-fr-goal-light-path-p3 · decision · ask: the fr-goal-light shape and its prose (R1-R3, R7)
 
 Its own ask in the input (fold plan review into spec review for one-phase plans).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-28T19:12:23+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: **Shape (R1, R2, R3).** `fr-goal-light` resolves and passes `fr workflow check`. Rebind at brainstorm succeeds, and it is refused after brainstorm, onto a shape with a different first step, or onto an unknown shape. A two-agentic-phase plan is refused at the light `plan` step and a one-phase plus `[manual]` plan passes. `spec-plan-review` is refused without a reviewer, review entry, or closed findings.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-28T19:12:23+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: **One call (R4, R5).** `resolve --record` prints the next brief. It runs `plan-review` or `journal-check` inline and stops at the next agent step. It exits 1 on a chained cli failure with the record committed. `--no-advance` restores today's behaviour. A `failed` or `blocked` record doesn't chain and opens no new dispatch. A single `advance` from `plan-review` prints `implement-phase`'s brief.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-28T19:12:23+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: **Reuse (R6).** A phase record without `tests` still resolves. A phase log written by the holder is recorded with its tree hash. A hand-written log is refused, and so is a stale log (older than a changed code file). `deliver` `tests: reuse` passes on an unchanged code tree, is refused after a code change, and passes after bookkeeping-only commits.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-28T19:12:23+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: **Record kind v5.** The migration chain reaches 5 from 1, a v4 record migrates, and a v5 record carrying `shape:` loads.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-11-28T19:12:23+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: **Prose (R7).** The skill, agent, and mirror tripwires stay green. A content test pins the Light path section and the executor's `tests_log` return key.
+
+Evidence: Automated (CI) step, as the spec's Test Plan files it. Proven by PR #820's own CI, green at merge on head bc0b5e99d: ci-ok, lint, typecheck, validate-artifacts and every test shard SUCCESS (read with gh pr view on 2026-11-28).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-28T19:12:26+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: **Benchmark (R8).** Rerun the super-fr-3 feature-C brief on the light path, with the same base and models as take 9 (or take 10). Compare cost and wall-clock time against plain. Pass when cost ≤ 2× and time ≤ 2.5×, with `deliver`'s evidence verified. Record the result on #780. R8's acceptance row (`light-path-benchmark`) carries `verify: post-merge`, so `deliver`'s `requirement-rows` gate counts it without refusing, and the PR body lists it under `## Post-merge verification owed`.
+
+Evidence: Walk light-path-benchmark (2026-11-28T15:04Z, recorded by #1784): operator attestation that the super-fr-3 feature-C benchmark ran on the light path within 2x plain's cost and 2.5x its time, with deliver's evidence verified. On the operator's word, not observed by this session.

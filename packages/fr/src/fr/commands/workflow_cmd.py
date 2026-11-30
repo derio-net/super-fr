@@ -15,7 +15,9 @@ nothing was installed: the exact state the step exists to detect (review
 r5-b5).
 
 Exit codes: 0 clean, 1 any manifest failed to resolve or validate — or `--all`
-found nothing to validate at all, 2 usage (neither a name nor `--all` given).
+found nothing to validate at all, 2 usage (neither a name nor `--all` given) or the
+lookup itself refused (a per-kind `FR_SHIPPED_WORKFLOWS_DIR` from fr 9.2, spec
+2026-11-28-s1-followups R6): that is a problem with the lookup, not with a shape.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from fr._shipped import DEFAULTS_ENV_VAR
 from fr.commands.common import resolve_repo_root
@@ -31,8 +34,9 @@ from fr.workflow.check import check_workflow
 from fr.workflow.model import WorkflowError
 from fr.workflow.resolve import (
     REPO_WORKFLOWS_REL,
-    repo_workflows_dir,
+    discover_names,
     resolve_workflow,
+    search_dirs,
     shipped_workflow_dirs,
 )
 
@@ -43,23 +47,6 @@ workflow_app = typer.Typer(
     help="Workflow shape manifests: resolve (repo > shipped) and validate.",
     no_args_is_help=True,
 )
-
-
-def _search_dirs(repo_root: Path, shipped_dir: Path | None) -> list[Path]:
-    """Every directory `resolve_workflow` would look in, in the same order.
-
-    Derived from `shipped_workflow_dirs` rather than restated, so discovery
-    and resolution cannot disagree about where a shape lives.
-    """
-    return [repo_workflows_dir(repo_root), *shipped_workflow_dirs(shipped_dir)]
-
-
-def _discover_names(repo_root: Path, shipped_dir: Path | None) -> list[str]:
-    names: set[str] = set()
-    for d in _search_dirs(repo_root, shipped_dir):
-        if d.is_dir():
-            names |= {p.stem for p in d.glob("*.yaml")}
-    return sorted(names)
 
 
 def _check_one(name: str, repo_root: Path, shipped_dir: Path | None) -> list[str]:
@@ -80,8 +67,17 @@ def check_cmd(
     # No explicit root: the one walk `fr run start` resolves through (`fr._shipped`).
     shipped_dir: Path | None = None
 
+    # Resolve the shipped directories once, up front, for one name and for `--all`: a
+    # per-kind variable refused past fr 9.2 (R6) is a refusal of the lookup (exit 2),
+    # never a failure of the one shape checked.
+    try:
+        shipped_workflow_dirs(shipped_dir)
+    except WorkflowError as e:
+        err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
+
     if all_:
-        names = _discover_names(repo_root, shipped_dir)
+        names = discover_names(repo_root, shipped_dir)
         if not names:
             # Exit 1, not 0 (review r5-b5). "Nothing to validate" is a broken
             # installation, not a clean bill of health, and reporting it as
@@ -89,7 +85,7 @@ def check_cmd(
             # against a host with no shapes installed at all.
             err_console.print("[red]no workflow shapes found — nothing to validate.[/red]")
             err_console.print("Searched:")
-            for d in _search_dirs(repo_root, shipped_dir):
+            for d in search_dirs(repo_root, shipped_dir):
                 # soft_wrap: these are paths the operator inspects and pastes;
                 # rich's default folding would break one across lines.
                 err_console.print(f"  {d}", soft_wrap=True)

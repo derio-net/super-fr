@@ -22,6 +22,7 @@ from fr.commands import triage_batch_cmd
 from fr.isolation import adopt as isolation_adopt
 from fr.isolation.sessions import attach, read_session_index
 from fr.isolation.types import IsolationError, load_state
+from fr.triage import batch_adopt
 from fr.triage.gitseam import Checkout
 
 from tests.unit.fakes import FakeGhClient
@@ -314,7 +315,9 @@ def test_a_failed_mark_resumes_the_workspace_and_finishes(
         entered.append(branch)
         return real(root, branch)
 
-    monkeypatch.setattr(triage_batch_cmd, "enter_workspace", counting)
+    monkeypatch.setattr(
+        batch_adopt, "enter_workspace", counting
+    )  # R9: the moved body reads it here
     gh.fail_on_mutation = None
     code, out = _adopt(tmp_path, *_main_args("--yes", "--no-hold"))
     assert code == 0, out

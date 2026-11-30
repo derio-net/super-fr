@@ -966,3 +966,103 @@ def test_a_rollup_holding_only_a_cancelled_check_is_pending() -> None:
         _check_row({"__typename": "StatusContext", "context": "x", "state": "error"})["bucket"]
         == "fail"
     )
+
+
+# ------------------------------- who added a label (release-app-hardening-2 R1-R3)
+
+# Both GitHub clients answer from the same captures (README: issue 1797's events, the
+# operator's and octocat's permission, a login that is no user): the gh-CLI client's
+# `_run_gh` is the same argv -> stdout seam as the REST client's runner.
+
+
+def _both(fake: FixtureGh, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    from fr import gh as _gh
+    from fr.real_ghclient import RealGhClient
+
+    monkeypatch.setattr(_gh, "_run_gh", fake)
+    return [RealGhRestClient(run=fake), RealGhClient()]
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_label_events_keeps_label_events_only(which: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FixtureGh()
+    client = _both(fake, monkeypatch)[which]
+    raw = load(f"{R}/issues/1797/events?per_page=100&page=1")
+    got = client.label_events(REPO, 1797)
+    assert got == [
+        {
+            "event": e["event"],
+            "label": e["label"]["name"],
+            "actor": e["actor"]["login"],
+            "created_at": e["created_at"],
+        }
+        for e in raw
+        if e["event"] in {"labeled", "unlabeled"}
+    ]
+    assert {"event": "unlabeled", "label": "approved-fr"}.items() <= next(
+        e for e in got if e["event"] == "unlabeled"
+    ).items()
+    assert fake.routes() == [f"{R}/issues/1797/events?per_page=100&page=1"]
+    _assert_rest_only(fake)
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_repo_permission_reads_the_collaborator_permission(
+    which: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FixtureGh()
+    client = _both(fake, monkeypatch)[which]
+    assert client.repo_permission(REPO, "YiannisDermitzakis") == "admin"
+    # a public repo answers `read` for an account that is no collaborator
+    assert client.repo_permission(REPO, "octocat") == "read"
+    # a login that is no user is 404: no permission at all
+    assert client.repo_permission(REPO, "no-such-user-fr-test-xyz") == "none"
+    _assert_rest_only(fake)
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_the_trust_reads_raise_any_other_failure(
+    which: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = _both(FixtureGh(fail=forbidden), monkeypatch)[which]
+    with pytest.raises(GhError, match="403"):
+        client.label_events(REPO, 1797)
+    with pytest.raises(GhError, match="403"):
+        client.repo_permission(REPO, "octocat")
+
+
+@pytest.mark.parametrize("which", ["rest", "gh"])
+def test_label_events_pages_and_reads_a_deleted_actor_as_empty(
+    which: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both clients page the events route past page 1 (lens l-tests-r3): with a page size
+    of 2 the labeler of the second page is read, and a deleted actor reads as `""`."""
+    from fr import gh as _gh
+    from fr.real_ghclient import RealGhClient
+
+    labeled = {"event": "labeled", "label": {"name": "x"}, "created_at": "t1"}
+    pages = [
+        [{**labeled, "actor": {"login": "a"}}, {"event": "closed", "actor": None}],
+        [{**labeled, "actor": None, "created_at": "t2"},
+         {**labeled, "actor": {"login": "b"}, "created_at": "t3"}],
+        [],
+    ]  # fmt: skip
+    asked: list[str] = []
+
+    def run(argv: list[str]) -> str:
+        route = argv[-1]
+        asked.append(route)
+        page = int(route.rsplit("page=", 1)[1])
+        return json.dumps(pages[page - 1] if page <= len(pages) else [])
+
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
+    monkeypatch.setattr(RealGhClient, "PER_PAGE", 2)
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client: Any = RealGhRestClient(run=run) if which == "rest" else RealGhClient()
+    got = client.label_events(REPO, 5)
+    assert got == [
+        {"event": "labeled", "label": "x", "actor": "a", "created_at": "t1"},
+        {"event": "labeled", "label": "x", "actor": "", "created_at": "t2"},
+        {"event": "labeled", "label": "x", "actor": "b", "created_at": "t3"},
+    ]
+    assert asked == [f"{R}/issues/5/events?per_page=2&page={n}" for n in (1, 2, 3)]

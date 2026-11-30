@@ -1,4 +1,4 @@
-"""R19: `_Driver._fetched_reader` fetches each repo at most once per pass, a failed fetch
+"""R19: `WaveDriver._fetched_reader` fetches each repo at most once per pass, a failed fetch
 included: the failure is recorded and every later read of that repo in the pass raises the
 same `GitError` again, so each caller's own handler decides."""
 
@@ -10,6 +10,9 @@ import pytest
 from fr.commands import triage_batch_cmd
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
+from fr.triage.wave_driver import WaveDriver
+
+from tests.unit.triage_driver_helpers import make_driver
 
 REPO = "derio-net/super-fr"
 
@@ -25,10 +28,8 @@ class _Clone:
             raise GitError("could not read from remote repository")
 
 
-def _driver(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: _Clone
-) -> triage_batch_cmd._Driver:
-    driver = triage_batch_cmd._Driver(
+def _driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: _Clone) -> WaveDriver:
+    driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
         yes=True,
     )  # fmt: skip

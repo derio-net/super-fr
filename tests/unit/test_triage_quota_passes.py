@@ -22,6 +22,7 @@ from fr.triage import pacing_state
 from fr.triage.model import FACTS_SCHEMA, Scope
 from fr.triage.pacing_state import PacingState
 from fr.triage.probe import QUOTA_HOLD, checks_probes, issues_probe, judgements_digest
+from fr.triage.wave_driver import WaveDriver
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
@@ -78,15 +79,15 @@ class Rig:
         monkeypatch.setattr(triage_batch_cmd, "_now", lambda: self.clock[0])
         monkeypatch.setattr(triage_batch_cmd, "recollect", self.recollect)
         monkeypatch.setattr(triage_batch_cmd, "_sleep", self.nap)
-        monkeypatch.setattr(triage_batch_cmd._Driver, "_write_board", lambda d: self.board())
-        monkeypatch.setattr(triage_batch_cmd._Driver, "_write_pages", lambda d, w: self.page())
-        real_take = triage_batch_cmd._Driver.take_lease
+        monkeypatch.setattr(WaveDriver, "_write_board", lambda d: self.board())
+        monkeypatch.setattr(WaveDriver, "_write_pages", lambda d, w: self.page())
+        real_take = WaveDriver.take_lease
 
         def take(driver: Any) -> None:
             self.leases += 1
             real_take(driver)
 
-        monkeypatch.setattr(triage_batch_cmd._Driver, "take_lease", take)
+        monkeypatch.setattr(WaveDriver, "take_lease", take)
 
     def recollect(self, scope: Any, target: Path, **kw: Any) -> dict[str, Any]:
         only = kw.get("only")

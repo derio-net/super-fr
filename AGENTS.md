@@ -205,8 +205,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
     (stages, open-batch rule, the one writer, the §3.F merge order),
-    `batch_dispatch.py` (brief, marker comment), `batch_version.py`
-    (reservations) and `batch_merge.py` (reconcile, refusals, execution).
+    `batch_dispatch.py` (brief, marker comment, and since #1520 step 5 the verb's body,
+    `dispatch_batch`), `batch_version.py` (reservations) and `batch_merge.py` (reconcile,
+    refusals, execution).
     `dispatch`, `merge` and `cancel` write the forge only with `--yes`, only
     through the `GhClient` adapter (§3.J; glab/tea raise
     `UnsupportedForgeOperation`, gh#611); git runs only in
@@ -214,6 +215,30 @@ uv workspace monorepo, version lockstepped across every manifest (see
     that globs every `batch*` module. `triage_batch_cmd.py` is `fr`'s second
     `find_spec`-guarded soft point into `fr_dispatch`
     (`test_import_direction.py` `_SOFT_POINTS`).
+    **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
+    spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
+    `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
+    snapshot,reads,execute,recovery,queue,export}.py` (plus `wave_driver_items.py`, the
+    close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
+    alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
+    effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
+    and the structural protocols the moved code types against (`RunnerLike` and the session
+    copies). `triage_batch_cmd.command_ports()` is the composition root: it fills each field
+    with a call-time lookup of the command module's own name, so a test that patches
+    `triage_batch_cmd.<name>` reaches the driver before or after it is built. `operator_entries.py`,
+    `batch_dispatch.py` (the `dispatch_batch` verb body), `batch_preflight.py` (the intake,
+    claim and tracking refusals that dispatch, adopt, the driver and the other verbs share)
+    and `batch_adopt.py` (`adopt_batch` and its helpers) take `ports` the same way: a helper
+    that refuses or prints takes `ports` first (`ports.fail`, `ports.say`), and
+    `_run_adopt_steps` tells a refusal apart with `ports.is_refusal`. None of these modules
+    imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each but
+    `operator_entries.py` stays under 1,000 lines: `tests/unit/test_triage_driver_layering.py`
+    enforces both. The drive-pass
+    boundary tripwire reads `wave_driver.py` and every `wave_driver_*.py` module, and the forge
+    ban and git-seam tripwires glob `batch*.py`, so the moved code stays under them. The
+    command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`
+    and the rest its other callers and tests reach by name) that pass `command_ports()`;
+    replace and recovery stay there, behind their own `find_spec` guard.
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from facts alone, so the board and `drive_pass` read the same
     inputs), `snapshot.py` stores/diffs the per-render snapshots (`render.py` reads no clock; the command passes it),
@@ -247,7 +272,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
     re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
-    through `fr.triage.queue_exec`, dispatches through `dispatch_batch`,
+    through `fr.triage.queue_exec`, dispatches through `batch_dispatch.dispatch_batch`,
     fast-forwards and runs the repo's `post_merge` argument list through
     `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
     `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
@@ -262,7 +287,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
     `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
-    drives the same engine in the foreground (`_Driver.queue_only`). Old `update` and
+    drives the same engine in the foreground (`WaveDriver.queue_only`). Old `update` and
     `enqueue` events are still read (the approval verdict's `reaches` keeps judging an
     approval recorded before schema 13); nothing writes them.
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a
@@ -358,8 +383,23 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `degraded.py` is what an unprotected branch's workflows, strategies and `profiles.yaml`
     degrade to; `change.py` opens the pull request for every change after creation
     (`fr-config-change/<kind>-<hash>`); `migrate.py` is the moved-kinds table and the
-    cross-space move (configuration branch first, then the product). The old settings copy
-    is brought in step only by `fr settings sync` (preview, `--yes --expect <tip>`).
+    cross-space move (configuration branch first, then the product). Before fr 9.2 the old
+    settings copy is brought in step only by `fr settings sync` (preview, `--yes --expect <tip>`).
+    **The transition ends in fr 9.2** (2026-11-28 spec `s1-followups`): `fr.config.transition`'s
+    `refusing()` (fr at or above 9.2, or `FR_OLD_PATHS=refuse`) makes readers refuse an old
+    path (naming `fr migrate artifacts --yes`), a per-kind `FR_SHIPPED_*_DIR` (naming
+    `FR_SHIPPED_DEFAULTS_DIR`) and an old-only switch; fr stops writing the old settings copy
+    and `fr settings sync` exits 2; the movers (`fr.config.movers`: `migrate artifacts`,
+    `repair`, `repos sync`, `settings init --quiet`) still read the old forms. The shell
+    library, `marker.ts` and `validate-plans.sh` decide the end from their own release
+    (`FR_REFUSE_FROM`, `REFUSE_FROM`, `FR_OLD_PATHS_ENDED`), `tests/unit/test_transition_gate.py`
+    keeping the three `9.2`s equal. A test of transition behaviour states its side
+    (`s1_open`; `pytest --fr-ended` runs the suite past the gate; scenarios force it with
+    `FR_OLD_PATHS=refuse`), and only `tests/unit/test_shipped_defaults_resolve.py` and the two
+    scenarios `config-homes.sh` and `s1-followups.sh` may set a per-kind variable
+    (`tests/unit/test_tripwire_shipped_env.py`; every other test uses `FR_SHIPPED_DEFAULTS_DIR`,
+    see `tests/unit/shipped_env.py`). The dormant transition code is removed once a 9.2 final
+    has shipped (owed entry `s1-remove-transition-code` in the spec journal).
     Operator-facing: `docs/explainers/fr-isolation.md`.
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,
@@ -677,7 +717,8 @@ tripwire will catch drift anyway:
   repo `.fr/<kind>/<name>.yaml` (workflows and verifications only; under quiet/stealth
   read through `fr.config.degraded`, which falls back to the shipped file),
   `$FR_SHIPPED_DEFAULTS_DIR/<kind>/`, the per-kind `$FR_SHIPPED_{WORKFLOWS,VERIFICATIONS,LENSES}_DIR`
-  (kept until R14's release, with one notice per process), the wheel, the marketplace
+  (before fr 9.2 only, with one notice per process; from 9.2 a set one is refused, naming
+  `FR_SHIPPED_DEFAULTS_DIR`), the wheel, the marketplace
   clone's `plugins/super-fr/defaults/<kind>/`. The tree rides install.sh's
   wholesale marketplace rsync (no per-file `cp`, unlike skills/rules — see the
   comment above that rsync in `install.sh`); `test_install_copies_{workflows,verifications,lenses}.py`
@@ -752,7 +793,11 @@ the `release` environment secret `FR_AUTOMATION_APP_KEY` by a sha-pinned `action
 step, scoped to this repo with contents and issues write only, never persisted by
 checkout and stripped from the staged test run), and falls back to `GITHUB_TOKEN` when it is unset. The two differ in one
 way: a `GITHUB_TOKEN` push runs no CI on the release commit, an app push does,
-and `release.yml` then runs once more as a no-op. Only `prepare` and `publish` name
+and `release.yml` then runs once more as a no-op. A `guard` job runs first (holds no
+secret, names no environment; `scripts/release_guard.py`, spec `2026-11-29-release-app-hardening-2`)
+and refuses a ref other than `main` and a `release` environment that is missing, not
+limited to `main` alone or bypassable by admins, in both token modes: the environment is required in both,
+and `prepare` needs the guard. Only `prepare` and `publish` name
 the `release` environment, whose branch policy allows `main` alone (spec
 `2026-11-21-release-app-hardening`; `test_release_workflow.py` pins it). One script,
 `scripts/setup-release-app.sh`, makes the app check, the environment, the key, the

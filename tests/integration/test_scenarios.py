@@ -64,12 +64,12 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     assert link_state(real) == before
 
 
-def _scenario(name: str, prefix: Path, tmp_path: Path) -> None:
+def _scenario(name: str, prefix: Path, tmp_path: Path, **extra_env: str) -> None:
     script = SCENARIOS / f"{name}.sh"
     assert script.is_file() and os.access(script, os.X_OK), script
     fixture = tmp_path / "fixture"
     fixture.mkdir()
-    env = _env(prefix)
+    env = {**_env(prefix), **extra_env}
     subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
     done = subprocess.run(
         [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
@@ -203,6 +203,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "triage-closed-recovery",
+        "s1-followups",
         "acceptance-reports-derived-published",
         "herdr-closed-recovery-live",
         "verification-strategy-resolution",
@@ -224,6 +225,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-resolver",
         "placement-quiet",
         "placement-stealth",
+        "alacarte-settings",
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
@@ -288,6 +290,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "archive-dry-run",
         "wave-queue-release-hold",
         "config-homes",
+        "spec-requirements-table",
     }
     assert on_disk == here
 
@@ -298,12 +301,30 @@ def test_config_homes(installed: Path, tmp_path: Path) -> None:
     _scenario("config-homes", installed, tmp_path)
 
 
+def test_config_homes_past_the_gate(installed: Path, tmp_path: Path) -> None:
+    """The same scenario with S1's transition ended (`FR_OLD_PATHS=refuse`, what fr 9.2 does by
+    itself): it asserts the refusals where the pre-9.2 run asserted the transition
+    (spec 2026-11-28-s1-followups R10)."""
+    _scenario("config-homes", installed, tmp_path, FR_OLD_PATHS="refuse")
+
+
+def test_s1_followups(installed: Path, tmp_path: Path) -> None:
+    """S1's follow-ups with the transition ended: old paths and per-kind variables refused,
+    the old settings copy retired, the shell readers and `validate-plans.sh` past it, and
+    `.fr/` programs run from the fetched tip (spec 2026-11-28-s1-followups R1-R8, R11, R12)."""
+    _scenario("s1-followups", installed, tmp_path)
+
+
 def test_verification_strategy_resolution(installed: Path, tmp_path: Path) -> None:
     _scenario("verification-strategy-resolution", installed, tmp_path)
 
 
 def test_shipped_verification_strategies(installed: Path, tmp_path: Path) -> None:
     _scenario("shipped-verification-strategies", installed, tmp_path)
+
+
+def test_spec_requirements_table(installed: Path, tmp_path: Path) -> None:
+    _scenario("spec-requirements-table", installed, tmp_path)
 
 
 def test_spec_verification_section(installed: Path, tmp_path: Path) -> None:
@@ -372,6 +393,10 @@ def test_placement_quiet(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_stealth(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-stealth", installed, tmp_path)
+
+
+def test_alacarte_settings(installed: Path, tmp_path: Path) -> None:
+    _scenario("alacarte-settings", installed, tmp_path)
 
 
 def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:

@@ -197,11 +197,60 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
     suite run with `GITHUB_ACTIONS=true`, so without this a test that classifies
     from the environment would be green locally and red in CI. A test that
     wants CI sets the marker itself.
+
+    The names a CI gives its default branch and checkout (`CI_DEFAULT_BRANCH`,
+    `CI_PROJECT_DIR`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE`) go too: a CI shard
+    sets them, and `fr.git.remote_default_ref` reads them in CI, so a fixture repo
+    would otherwise resolve against the shard's own branch.
     """
     from fr.artifacts.trigger import CI_ENV_VARS, NON_INTERACTIVE_ENV_VAR
 
-    for name in (*CI_ENV_VARS, NON_INTERACTIVE_ENV_VAR):
+    for name in (
+        *CI_ENV_VARS,
+        NON_INTERACTIVE_ENV_VAR,
+        "CI_DEFAULT_BRANCH",
+        "CI_PROJECT_DIR",
+        "GITHUB_EVENT_PATH",
+        "GITHUB_WORKSPACE",
+    ):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _s1_transition_side(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Which side of S1's transition gate a test runs on (spec 2026-11-28-s1-followups R10).
+
+    No inherited `FR_OLD_PATHS` reaches a test. A test marked `s1_open` runs on the pre-9.2
+    side in process (`fr.config.transition.refusing` forced False; a test that wants the
+    ended side patches `refusing` itself, after this fixture). A test marked
+    `s1_open_subprocess` drives an `fr` subprocess on the open side, which no patch reaches,
+    so it is skipped whenever the gate has ended for real (fr at 9.2 or above) or under
+    `--fr-ended`.
+
+    `--fr-ended` proves that a release into 9.2 turns no test red: every test not marked
+    `s1_open` runs with `fr.__version__` patched to 9.2.0 and `FR_OLD_PATHS=refuse` in the
+    environment, so an `fr` subprocess is past the gate too; an `s1_open` test gets the same
+    environment (its in-process gate stays open), so one that drives an `fr` subprocess
+    shows up and is marked `s1_open_subprocess`.
+    """
+    from fr.config import transition
+
+    monkeypatch.delenv(transition.ENV, raising=False)
+    ended = request.config.getoption("--fr-ended")
+    if request.node.get_closest_marker("s1_open_subprocess") is not None:
+        if ended or transition.refusing():
+            pytest.skip("drives an fr subprocess on the pre-9.2 side of S1's transition gate")
+        return
+    if request.node.get_closest_marker("s1_open") is not None:
+        monkeypatch.setattr(transition, "refusing", lambda: False)
+        if ended:  # an fr subprocess is past the gate: such a test needs s1_open_subprocess
+            monkeypatch.setenv(transition.ENV, "refuse")
+        return
+    if ended:
+        import fr
+
+        monkeypatch.setattr(fr, "__version__", "9.2.0")
+        monkeypatch.setenv(transition.ENV, "refuse")
 
 
 @pytest.fixture(autouse=True)
@@ -831,6 +880,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "fast advisory tier: only the tests the changes since the merge-base with "
             "BASE (default: the remote default ref) reach, plus the smoke set; never "
             "deliver evidence (tests/fr_scope.py)"
+        ),
+    )
+    parser.addoption(
+        "--fr-ended",
+        action="store_true",
+        default=False,
+        help=(
+            "run every test not marked s1_open past S1's transition gate (fr.__version__ "
+            "9.2.0 and FR_OLD_PATHS=refuse), proving a release into 9.2 turns none red "
+            "(spec 2026-11-28-s1-followups R10)"
         ),
     )
 

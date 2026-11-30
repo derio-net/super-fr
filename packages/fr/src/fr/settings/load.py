@@ -30,6 +30,9 @@ from fr.settings.model import PLACEMENTS, Settings, parse_settings
 SETTINGS_PATH: Final = rel("settings")
 SERVABLE_PLACEMENTS: Final = frozenset({"repo", "quiet", "stealth"})
 """The placements this fr can serve."""
+STEALTH_GIT: Final = {"push": "ask", "pr": "ask"}
+"""The git keys stealth sets itself (epic D7, alacarte R7): `fr push` of the product
+branch and `fr pr create` wait for the operator's confirmation."""
 
 Source = Literal["remote", "local", "head", "defaults", "quiet", "stealth"]
 """Where the policy came from: R2 step 1, step 2, the CI exception, nowhere, (quiet) the
@@ -48,8 +51,12 @@ class EffectiveSettings:
     source: Source = "defaults"
     """Which R2 step supplied `ref` (`fr settings show` reports it)."""
     contrary: tuple[str, ...] = ()
-    """Under stealth, the forge keys the tracking file sets explicitly to something other
-    than stealth's own value (R5 refuses them, `stealth-forge-explicit`)."""
+    """Under stealth, the forge keys (and `git.push`/`git.pr`) the tracking file sets
+    explicitly to something other than stealth's own value (R5 refuses them,
+    `stealth-forge-explicit`)."""
+    config_pr: str | None = None
+    """Under stealth, the tracking file's own `git.pr`, before stealth forces `ask`: the
+    configuration-change PRs fr opens on the tracking repo follow it (alacarte R8)."""
 
 
 _CACHE: dict[tuple[str, str], tuple[Settings, dict[str, str]]] = {}
@@ -279,7 +286,7 @@ def _servable(settings: Settings, source: str) -> Settings:
 
 def _repo_file(settings: Settings) -> Settings:
     """`.fr/settings.yaml` is the `repo` placement's file, so it says `repo` (§3.A: the
-    placement must match where the file lives). Quiet is switched on by the `fr` branch."""
+    placement must match where the file lives). Quiet is switched on by `fr-config`."""
     if settings.placement == "stealth":
         raise SettingsError(
             f"{SETTINGS_PATH}: placement: stealth cannot be set in repo settings: stealth is "
@@ -289,8 +296,8 @@ def _repo_file(settings: Settings) -> Settings:
     if settings.placement != "repo":
         raise SettingsError(
             f"{SETTINGS_PATH}: placement: {settings.placement} is not set here: this file is "
-            "the `repo` placement's. Quiet is switched on by the `fr` branch's root "
-            "settings.yaml (`fr settings init --quiet`)"
+            "the `repo` placement's. Quiet is switched on by .fr/settings.yaml on the "
+            "orphan `fr-config` branch (`fr settings init --quiet`)"
         )
     return settings
 
@@ -326,10 +333,13 @@ def _stealth(root: Path) -> EffectiveSettings | None:
     repo's `<branch>-config`, read by commit in the configuration clone (spec
     2026-11-19-event-driven-a-la-carte R5), or the old `<target-dir>/settings.yaml` on the
     tracking ref when the configuration branch holds none (R13); the two differing
-    refuses, naming both (R6). A target's `.fr/settings.yaml` is ignored
-    and fr prints that it was. Stealth sets the forge keys itself (R5, R24): the
-    effective values are always the quiet ones, and an explicit contrary value is
-    reported in `contrary` for `fr settings check` and `fr run start` to refuse."""
+    refuses, naming both (R6). Past the end of S1's transition (fr 9.2) the old file is not
+    read: a target whose settings are only there is refused naming the migration, and the
+    two are never compared (spec 2026-11-28-s1-followups R4). A target's
+    `.fr/settings.yaml` is ignored and fr prints that it was. Stealth sets the forge keys
+    itself (R5, R24): the effective values are always the quiet ones, and an explicit
+    contrary value is reported in `contrary` for `fr settings check` and `fr run start`
+    to refuse."""
     from fr.placement.stealth import (
         LEGACY_TARGET_SETTINGS,
         QUIET_FORGE,
@@ -371,22 +381,36 @@ def _stealth(root: Path) -> EffectiveSettings | None:
         text, rel_path, sha, source = new_text, new_rel, new_sha, f"{cref.text}:{new_rel}"
         qualified = f"refs/remotes/origin/{cref.branch}"
     else:
+        from fr.config import transition
+
+        if old_text is not None and transition.refuses_old_read():
+            # Past the end of S1's transition (spec 2026-11-28-s1-followups R4).
+            raise transition.old_path_refusal(f"{ref.text}:{old_rel}", f"{cref.text}:{new_rel}")
         text, rel_path, source = old_text, old_rel, f"{ref.text}:{old_rel}"
     data, settings = parse_target_text(text, source)
     contrary = tuple(
         f"forge.{key}"
         for key, value in QUIET_FORGE.items()
         if _present(data, f"forge.{key}") and getattr(settings.forge, key) != value
+    ) + tuple(
+        # D7 (alacarte R7): code reaches the target only after the operator confirms.
+        f"git.{key}"
+        for key, value in STEALTH_GIT.items()
+        if _present(data, f"git.{key}") and getattr(settings.git, key) != value
     )
+    config_pr = settings.git.pr
     settings = settings.model_copy(
         update={
             "placement": "stealth",
             "forge": settings.forge.model_copy(update=dict(QUIET_FORGE)),
+            "git": settings.git.model_copy(update=dict(STEALTH_GIT)),
         }
     )
     sources = {k: ("stealth" if _present(data, k) else "default") for k in _leaf_keys(settings)}
     for key in QUIET_FORGE:
         sources[f"forge.{key}"] = "stealth"
+    for key in STEALTH_GIT:
+        sources[f"git.{key}"] = "stealth"
     note = f"stealth: read from {source} ({sha[:12]}); the forge keys are stealth's own"
     try:
         _, own, _, _ = _resolve_source(root)
@@ -402,7 +426,16 @@ def _stealth(root: Path) -> EffectiveSettings | None:
                 f"the tracking repo's {rel_path} wins (R24)",
                 file=sys.stderr,
             )
-    return EffectiveSettings(settings, sources, qualified, note, None, "stealth", contrary=contrary)
+    return EffectiveSettings(
+        settings,
+        sources,
+        qualified,
+        note,
+        None,
+        "stealth",
+        contrary=contrary,
+        config_pr=config_pr,
+    )
 
 
 def parse_settings_text(text: str | None, *, source: str, servable: bool = True) -> Settings:
