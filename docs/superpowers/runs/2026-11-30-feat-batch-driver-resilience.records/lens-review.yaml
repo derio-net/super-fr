@@ -1,0 +1,91 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-driver-resilience
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  title: fr-wave-driver.md said every stop releases the lease and the newer-state file cannot block a
+    stop; a refusal keeps its lease and skipped R9
+  body: fr-wave-driver.md said every stop releases the lease and the newer-state file cannot block a stop;
+    a refusal keeps its lease and skipped R9
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-docs-accuracy-r2
+  title: fr-wave-driver.md's re-run conditions omitted the cancelled job
+  body: fr-wave-driver.md's re-run conditions omitted the cancelled job
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-docs-accuracy-r3
+  title: shape file said 'R9 on every stop' while the code ran it only through release_lease
+  body: shape file said 'R9 on every stop' while the code ran it only through release_lease
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-errors-r1
+  title: installed_identity() failure was silent and the newer-schema refusal could give wrong advice
+  body: installed_identity() failure was silent and the newer-schema refusal could give wrong advice
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-errors-r2
+  title: R9 was never said on refusal stops or lease-less stops
+  body: R9 was never said on refusal stops or lease-less stops
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-errors-r3
+  title: _warn_unpushed_state swallowed its own failure
+  body: _warn_unpushed_state swallowed its own failure
+  review_scope: in
+  global: true
+- kind: finding
+  id: l-errors-r4
+  title: '''remote lease was left to expire'' was false for no lease, another holder''s, and a landed
+    push whose base write failed'
+  body: '''remote lease was left to expire'' was false for no lease, another holder''s, and a landed push
+    whose base write failed'
+  review_scope: in
+  global: true
+- kind: review
+  id: lens-review-1
+  global: true
+  title: "lens review: docs-accuracy 3, errors 4, security none \u2014 all fixed"
+  body: 'Three reviewers over the diff 5035286e..HEAD with the shape file: docs-accuracy (l-docs-accuracy-r1..r3),
+    errors (l-errors-r1..r4), security (none: the lease-only release carries no new byte, CAS onto the
+    base, no recreate; the re-run is int-cast, --yes only, gates from the base). Every finding fixed in
+    code, docs, shape or spec, with tests.'
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: 'The paragraph now says a clean or restarting stop releases the lease, a refusal keeps it, and
+    R9 runs on every stop (code changed to match: _run_driver calls warn_unpushed_state on a refusal).'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: The condition list now includes 'at least one job in it was cancelled' (ci_rerun.rerun_verdict,
+    spec R11).
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: Code now runs R9 on every --yes stop (clean, refusal, no lease) and the shape names warn_unpushed_state
+    and the per-outcome release line.
+- id: l-errors-r1
+  state: fixed
+  body: 'installed_identity returns IdentityUnread(reason); _post_merge says once why it could not read
+    it; the newer-state refusal names the reason; spec R2 amended. Tests: test_installed_identity_says_why_it_could_not_be_read,
+    test_an_unread_installed_identity_after_post_merge_is_said, test_an_unread_installed_identity_is_named_in_the_refusal.'
+- id: l-errors-r2
+  state: fixed
+  body: '_run_driver runs warn_unpushed_state on a refusal; release_lease runs it when the driver holds
+    no lease; spec R9 amended. Tests: test_a_refusal_stop_still_names_unpushed_state, test_a_driver_holding_no_lease_still_names_unpushed_state.'
+- id: l-errors-r3
+  state: fixed
+  body: warn_unpushed_state says it could not tell, with the reason, and names fr triage state push; test_an_r9_check_that_cannot_be_made_says_so.
+- id: l-errors-r4
+  state: fixed
+  body: 'release_lease_ref returns absent / foreign, and pushed with a note when _write_base fails; _release_line
+    words each outcome; spec R8 amended. Tests: test_the_release_line_is_worded_per_outcome, test_a_landed_release_whose_base_write_fails_is_still_pushed.'
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=a64ad26a3d7c66593,errors=abe59cdd594a5cca0,security=aa00a038eeb619089
