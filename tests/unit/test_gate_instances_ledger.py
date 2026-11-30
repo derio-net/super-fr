@@ -393,3 +393,35 @@ def test_a_run_gated_only_by_a_devops_instance_is_devops_gated(tmp_path: Path) -
     state = state.model_copy(update={"steps": {"brainstorm": state.steps["brainstorm"]}})
     root = _env_repo(tmp_path)
     assert devops_gated(root, state)  # rd's devops@staging, with no plan ops at all
+
+
+def test_collect_finds_a_pr_held_only_by_an_env_instance_label() -> None:
+    """Review finding p2-collect-misses-env-only-gate-labels (R5): no unscoped label at all."""
+    from fr.triage.collect import collect_facts
+
+    from tests.unit.test_triage_collect import GATED_SCOPE, _gated_forge, _gated_pr
+    from tests.unit.triage_fixtures import NOW as COLLECT_NOW
+
+    repo = "example-org/alpha"
+    only_env = _gated_pr(3, [PROD])
+    passed = _gated_pr(4, [STAGING, f"{STAGING}-passed"])
+    forge = _gated_forge(gated={repo: [only_env, passed]})
+    facts = collect_facts(forge, GATED_SCOPE, now=COLLECT_NOW)
+    assert [p.number for p in facts.gated_prs] == [3]
+    read = [kw["label"] for name, kw in forge.calls if name == "list_merged_prs_by_label"]
+    assert PROD in read and f"{STAGING}-passed" not in read
+
+
+def test_rest_client_lists_label_names_by_prefix() -> None:
+    from fr.real_ghrestclient import RealGhRestClient
+
+    client = RealGhRestClient.__new__(RealGhRestClient)
+    client._paged = lambda route, **_: [  # type: ignore[method-assign]
+        {"name": "gate:tester@prod"},
+        {"name": "bug"},
+        {"name": "gate:tester"},
+    ]
+    assert client.list_label_names("example-org/alpha", "gate:") == [
+        "gate:tester",
+        "gate:tester@prod",
+    ]

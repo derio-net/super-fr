@@ -668,6 +668,10 @@ class RealGhClient:
         return cast("list[dict[str, Any]]", _gh.list_open_prs(repo=repo, limit=limit))
 
     @_hosted
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        return _gh.list_label_names(repo=repo, prefix=prefix)
+
+    @_hosted
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         return cast(
             "list[dict[str, Any]]",

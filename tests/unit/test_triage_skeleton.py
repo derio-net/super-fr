@@ -48,6 +48,9 @@ class FixtureForge:
     ) -> list[dict[str, Any]]:
         return []
 
+    def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
+        return []
+
     def issue_associations(self, *, repo: str, state: str, limit: int) -> dict[int, str]:
         return {}
 
