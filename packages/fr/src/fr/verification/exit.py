@@ -63,6 +63,9 @@ class Exit:
     remap_problem: str | None = None
     ops_promoted: bool = False
     """`devops` was added because the run's plan carries ops (spec 2026-10-22-fr-ops R13)."""
+    promoted: frozenset[str] = frozenset()
+    """The devops instances the plan's ops promoted (spec 2026-11-29-tester-gate-walker
+    R2a): only these pass by the ops' evidence; any other devops instance passes by rows."""
     envs: tuple[str, ...] = ()
     """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R1)."""
 
@@ -151,7 +154,7 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
     instances = plan_op_instances(repo_root, plan_dir) if plan_dir is not None else frozenset()
     if not instances:
         return exit_
-    return replace(exit_, gates=exit_.gates | instances, ops_promoted=True)
+    return replace(exit_, gates=exit_.gates | instances, ops_promoted=True, promoted=instances)
 
 
 def run_exit(repo_root: Path, state: RunState) -> Exit:

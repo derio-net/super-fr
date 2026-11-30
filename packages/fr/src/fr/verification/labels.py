@@ -253,7 +253,13 @@ def pass_gate(
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
     if labels is None:
-        labels = [str(n) for n in client.pr_view(repo, pr).get("labels") or []]
+        read = client.pr_view(repo, pr).get("labels")
+        if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
+            raise GateOrderRefused(
+                f"PR #{pr}'s labels could not be read, so the gate order cannot be checked: "
+                "nothing was passed; try again"
+            )
+        labels = [str(n) for n in read]
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)

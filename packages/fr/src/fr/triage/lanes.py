@@ -67,7 +67,8 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
 
 
 def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | None:
-    """The lane a MERGED PR's held post-merge gate puts it in: Tester first, else DevOps;
+    """The lane a MERGED PR's held post-merge gate puts it in: Tester first, else DevOps
+    (with an environment-scoped instance held, the first instance in the pass order);
     None when no gate is held (none labelled, or each passed) or its labels were never
     read. The ONE held-gate rule: `lane_of`'s landed batches and the board's gate-labelled
     PRs outside batches (gate-backfill R13) both ask it.
@@ -77,7 +78,14 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     (*in_batch*) has a run cursor naming its branch, which refuses that escape, so its
     devops command names neither flag and `fr gate pass` resolves the run itself."""
     held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
-    gates = sorted(held, key=lambda i: (i.base != "tester", i.env or ""))  # tester first
+    if all(i.env is None for i in held):
+        gates = sorted(held, key=lambda i: i.base != "tester")  # unscoped: tester first
+    else:
+        # Review p2-r4: with an environment in play the pass order is R3's (unscoped devops,
+        # unscoped tester, then devops before tester per environment). The board reads no
+        # spec, so environments are grouped by name: within one environment the lane never
+        # leads with a tester instance its devops instance still blocks.
+        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.base != "devops"))
     if not gates:
         return None
     owed = "; ".join(

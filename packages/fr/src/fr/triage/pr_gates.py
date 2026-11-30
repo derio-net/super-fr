@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from fr.gates import GateInstance
+from fr.gates import GateInstance, ordered_instances
 from fr.labels import held_gates
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
@@ -42,18 +42,24 @@ def gate_actions(
             labelled.add(ref)
             out.append(Action("awaiting-live", owner, f"label {ref} fr:awaiting-live",
                               pr=ledger.pr, key=ref, repo=where))  # fmt: skip
-    for gate in sorted(held):
+    # R3's order (review p2-r3): an earlier instance is tried first, so a pass the order
+    # check would refuse is not planned ahead of the one that unblocks it.
+    for gate in ordered_instances(held, ledger.envs or ()):
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
-        if GateInstance.parse(gate).base == "devops" and ledger.ops_promoted:
-            continue  # fr-ops R13: the ops' evidence passes it, through `fr gate pass`
+        if gate in ledger.promoted or (
+            ledger.ops_promoted
+            and not ledger.promoted
+            and GateInstance.parse(gate).base == "devops"
+        ):
+            continue  # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a)
         mine = [r for r in rows if r.gate == gate]
         if mine and all(r.walked for r in mine):
             ids = ", ".join(r.id for r in mine)
             why = f"every row the {gate} gate gates reads walked ({ids})"
             out.append(
                 Action("gate-pass", owner, f"PR #{ledger.pr}: {why}", pr=ledger.pr, gate=gate,
-                       repo=where, envs=ledger.envs)
+                       repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
     return out
 

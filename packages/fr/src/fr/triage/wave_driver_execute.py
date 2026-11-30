@@ -709,10 +709,17 @@ class ExecuteMixin(DriverState):
         try:
             pass_gate(
                 self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None, envs=action.envs,
+                comment=comments_off is None, envs=action.envs, run=action.run,
             )  # fmt: skip
         except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
-            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", True
+            # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
+            # per PR, instance and reason, not on every pass.
+            line = f"PR #{action.pr}: gate:{action.gate} not passed: {exc}"
+            key = f"gate-order\0{repo}\0{action.pr}\0{action.gate}\0{exc}"
+            if key in self.warned:
+                return "", False
+            self.warned.add(key)
+            return line, False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False

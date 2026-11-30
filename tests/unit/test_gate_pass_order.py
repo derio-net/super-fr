@@ -197,3 +197,46 @@ def test_the_driver_gate_pass_obeys_the_order(
     assert "gate:tester@staging not passed: gate:devops@staging still holds" in out
     assert not [c for c in gworld.calls if c.startswith(("pr labels", "pr comment"))]
     assert gworld.prs[101]["labels"] == SCOPED
+
+
+def test_pass_gate_refuses_when_the_labels_are_unread() -> None:
+    """Review p2-r1: `labels: None` is unread, never "no labels": the order is unknown."""
+    fake = _fake(SCOPED)
+    real_view = fake.pr_view
+    fake.pr_view = lambda repo, pr: {**real_view(repo, pr), "labels": None}  # type: ignore[method-assign]
+    with pytest.raises(GateOrderRefused, match="could not be read"):
+        pass_gate(fake, REPO, 5, "tester@staging", why="w", envs=("staging",))
+    assert _writes(fake) == []
+
+
+def test_gate_actions_plan_in_r3_order_with_the_run_and_only_promoted_devops_skipped() -> None:
+    """Review p2-r3 and p2-r5: R3's order, the run carried, and only the promoted devops
+    instance left to the ops' evidence."""
+    from fr.triage.batch_drive_types import GatedRow, GateLedger
+    from fr.triage.pr_gates import gate_actions
+
+    labels = frozenset({"gate:devops@staging", "gate:devops@prod", "gate:tester"})
+    rows = (
+        GatedRow("a", "devops@staging", True),
+        GatedRow("b", "devops@prod", True),
+        GatedRow("c", "tester", True),
+    )
+    ledger = GateLedger(
+        pr=5, labels=labels, rows=rows, ops_promoted=True,
+        promoted=frozenset({"devops@prod"}), run="r9", envs=("staging", "prod"),
+    )  # fmt: skip
+    acts = [a for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
+    assert [a.gate for a in acts] == ["tester", "devops@staging"]
+    assert {a.run for a in acts} == {"r9"}
+
+
+def test_the_lane_leads_with_the_instance_the_order_lets_pass() -> None:
+    """Review p2-r4: an environment's devops instance comes before its tester instance."""
+    from fr.triage.lanes import gated_pr_lane
+
+    from tests.unit.test_triage_board_lanes import _gated_pr_of
+
+    lane = gated_pr_lane(_gated_pr_of(1, ["gate:tester@staging", "gate:devops@staging"]))
+    assert lane is not None and lane.lane == "needs-devops"
+    unscoped = gated_pr_lane(_gated_pr_of(2, ["gate:tester", "gate:devops"]))
+    assert unscoped is not None and unscoped.lane == "needs-tester"  # as before
