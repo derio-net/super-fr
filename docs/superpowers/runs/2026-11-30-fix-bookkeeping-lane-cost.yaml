@@ -70,6 +70,7 @@ steps:
           returned: '2026-11-30T21:46:51+00:00'
           outcome: abandoned
         - dispatched: '2026-11-30T21:46:51+00:00'
+          agent: a196f93ddf1ff8f12
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
           tier: hard
