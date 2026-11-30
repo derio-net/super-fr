@@ -151,3 +151,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_privacy.py#test_state_export_refuses_a_private_key_into_a_public_destination
     why: 'forge-text-redaction R6: state export now guards its destination, not the
       state repo, and the test was renamed'
+  - row: cloud-triage-privacy-guard
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_privacy.py#test_state_export_refuses_a_private_key_with_a_public_state_repo
+    why: renamed when state export moved to guarding its destination (forge-text-redaction
+      R6)
