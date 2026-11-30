@@ -79,8 +79,10 @@ class RequestReport:
 def checkout_label(repo_root: Path) -> str | None:
     """The request label the checkout's own `.fr/ci.yaml` names, the file `ci.yml` reads
     (`scripts/ci_lane.py`); shown to a person under quiet and stealth, never trusted."""
+    from fr.run.ci_evidence import CI_CONFIG
+
     try:
-        data = yaml.safe_load((repo_root / ".fr" / "ci.yaml").read_text("utf-8"))
+        data = yaml.safe_load((repo_root / CI_CONFIG).read_text("utf-8"))
     except OSError, UnicodeDecodeError, yaml.YAMLError:
         return None
     value = data.get("request_label") if isinstance(data, dict) else None
