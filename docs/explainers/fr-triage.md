@@ -320,7 +320,8 @@ The **Replay** is the Batches board over time. Drag the slider, press play, or u
 right arrow keys while the slider has focus, and every batch sits in the column where it stood
 at that moment. The board is the Batches board's own columns: it takes the page's whole
 width, each column header shows how many batches the column holds at that moment, and a click
-on the header folds the column or opens it again. An empty column starts folded. The step menu sets how far one step goes: 1 hour, 6 hours, 1 day, 1 week or
+on the header folds the column or opens it again. A column you never clicked is folded while it
+is empty; one you fold or open stays that way as the slider moves. The step menu sets how far one step goes: 1 hour, 6 hours, 1 day, 1 week or
 the next change. Each card shows the batch, its title, its wave and how long it has run. Each
 stored snapshot is a mark on the slider. Click one and the figures and changes of that
 snapshot show under the board. Between marks, the panel shows the latest snapshot before the

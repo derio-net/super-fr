@@ -94,7 +94,8 @@ nav.sticky a { color: var(--accent); text-decoration: none; }
 /* The replay board takes the page's whole width, as the Batches board does (gh#1842); the
    rest of the page keeps the reading width. */
 main { max-width: none; }
-main > :not(#replay) { max-width: 1040px; margin-left: auto; margin-right: auto; }
+main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
+.wide > .lede, #replay-panel { max-width: 1040px; }
 .replay-card { background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
@@ -389,7 +390,7 @@ def _replay(data: Mapping[str, object], scope: str) -> str:
         for value, label in steps
     )
     return (
-        '<section id="replay"><h2>Replay</h2>'
+        '<section id="replay" class="wide"><h2>Replay</h2>'
         '<p class="lede">Drag the slider to see every batch where it stood then. A card marked '
         "&#8776; was rebuilt from events, not read from the dwell ledger.</p>"
         '<div class="replay-controls"><button type="button" id="replay-play">Play</button>'

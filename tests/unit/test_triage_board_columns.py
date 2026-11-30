@@ -46,9 +46,7 @@ def test_both_pages_carry_the_one_stylesheet_and_the_one_script() -> None:
     # The Batches page's own column rules and toggle wiring live only in the shared pieces.
     own = kanban_render.CSS.replace(BOARD_CSS, "")
     assert ".col.collapsed" not in own and "button.coltoggle" not in own
-    assert 'querySelectorAll("section.col"), function (col) {\n    var was' not in (
-        kanban_render.SCRIPT.replace(COLUMN_SCRIPT, "")
-    )
+    assert "button.coltoggle" not in kanban_render.SCRIPT.replace(COLUMN_SCRIPT, "")
 
 
 def test_the_board_fills_the_width_in_the_wide_layout_and_stacks_on_a_phone() -> None:
@@ -62,7 +60,8 @@ def test_the_board_fills_the_width_in_the_wide_layout_and_stacks_on_a_phone() ->
 
 
 def test_the_script_keeps_each_board_under_its_own_key_and_guards_storage() -> None:
-    assert '"fr-triage:" + ' in COLUMN_SCRIPT and "dataset.columns" in COLUMN_SCRIPT
+    assert '"fr-triage:" + scope + ":" + kind + ":" + col.dataset.column' in COLUMN_SCRIPT
+    assert '(board && board.dataset.columns) || "col"' in COLUMN_SCRIPT
     for m in re.finditer(r"localStorage\.(getItem|setItem)", COLUMN_SCRIPT):
         before = COLUMN_SCRIPT[: m.start()]
         assert before.rfind("try {") > before.rfind("}"), m.group(0)
@@ -88,7 +87,8 @@ def test_the_replay_board_is_built_from_the_shared_columns() -> None:
         replay,
     )
     assert len(cols) == 12
-    assert 'replay-col"' not in page.replace('data-columns="replay-col"', "")
+    # The script-built column of #1831 is gone: no element carries the old class.
+    assert 'class="replay-col' not in page
     assert ".replay-col" not in history.CSS and "flex: 0 0 150px" not in history.CSS
 
 
@@ -104,4 +104,10 @@ def test_the_replay_script_fills_each_column_body_and_its_count() -> None:
 def test_the_replay_section_is_not_held_to_the_reading_width() -> None:
     css = history.CSS
     assert "main { max-width: none;" in css
-    assert "main > :not(#replay) { max-width: 1040px;" in css
+    assert "main > :not(.wide) { max-width: 1040px;" in css
+    assert '<section id="replay" class="wide">' in _history()
+
+
+def test_settle_follows_the_count_only_for_a_column_the_viewer_never_toggled() -> None:
+    # A viewer's fold or open is kept (as on Batches); otherwise an empty column folds.
+    assert 'if (settle && was !== "1" && was !== "0") { set(col, n === 0); }' in COLUMN_SCRIPT
