@@ -5,8 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import pytest
 import fr.git as fr_git
+import pytest
 import yaml
 from fr.cli import app
 from fr.journal.model import journal_path, owed_fields, parse_journal
