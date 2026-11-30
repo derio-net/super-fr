@@ -27,7 +27,9 @@ packages/fr/src/fr/
   ~ run/ci_evidence.py      declared_request_label (origin/<default>), branch_request_label;
                             verify_ci: stranded gate (cancelled, or absent on a deferred
                             run) → request_ci → 75 only if a re-run started | refuse
-  ~ settle/{evaluate,poll,read,model}.py   same, at most once per call
+  ~ settle/{evaluate,poll,read,model}.py   same request, at most once per call; the
+                                             gate stays pending (75), the hint names the
+                                             label and fr pr request-ci when no re-run started
   ~ ghclient / real clients / fakes        + rerun_workflow_run; check records carry
                                              run_id, run_event, run_path, run_conclusion
   ~ commands/push_cmd.py    at deliver+: request (label only when the push moves the head)

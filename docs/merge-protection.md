@@ -281,8 +281,9 @@ never skips it. If the cancel fails, `defer` fails within its 5-minute timeout, 
 `ci-ok` fails.
 
 **How fr requests CI.** First, fr adds the label to the pull request. If the repository
-does not have the label, fr makes it. Then, if the head's `ci-ok` is cancelled and no newer
-run replaces it, fr re-runs that workflow run. It re-runs only a `pull_request` run of
+does not have the label, fr makes it. Then fr looks for the head's cancelled `ci.yml` run. Its
+`ci-ok` is cancelled, or absent because the run cancelled itself. If no newer run replaces it,
+fr re-runs it. It re-runs only a `pull_request` run of
 `ci.yml`, for a gate that the base branch declares. The label stays: fr never removes it.
 These are the points where fr requests CI:
 
@@ -299,8 +300,9 @@ A failed request at `fr push` gives only a warning, and the CI witness asks agai
 warning tells you to run `fr pr request-ci --pr <n>`.
 
 A new label does not start a run, because `ci.yml` does not listen for `labeled`. That is
-why fr re-runs the cancelled run. The witness and `fr pr settle` wait only when fr started a
-re-run.
+why fr re-runs the cancelled run. The CI witness waits only when fr started a re-run. Otherwise
+it refuses, and names the label and `fr pr request-ci`. `fr pr settle` keeps the gate
+pending. Its hint names the same label and command.
 
 To request CI yourself, run `fr pr request-ci` on the branch, or
 `fr pr request-ci --pr <n>`. It prints `label: added|present|manual` and

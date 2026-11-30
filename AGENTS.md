@@ -639,9 +639,9 @@ running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 `FR_PYTEST_WORKERS=<n>` sets the count exactly, in CI too; `tests/conftest.py`
 holds the rule.
 
-No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `lint`, `typecheck`,
+No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
-`validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
+`validate-artifacts`, `artifact-tests`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
