@@ -17441,6 +17441,14 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: claims_released
+    at: '2026-11-30T20:09:52.289008Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19256,6 +19264,10 @@ batches:
     delivered: session
   - kind: post_merge
     at: '2026-11-30T20:06:34.029775Z'
+  - kind: claims_released
+    at: '2026-11-30T20:09:52.289008Z'
+    keys:
+    - super-fr#1310
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -19628,6 +19640,12 @@ batches:
   rationale: 'Tier 2: the shell and push guards return early with no sentinel for the child''s session
     id, so a child session is never gated.'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-30T20:09:18.208145Z'
+    runner: herdr
+    handle: w45:p6
+    branch: feat/batch-opencode-child-guard
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
