@@ -156,9 +156,15 @@ rows:
       walks the steps without probes.
     origin:
     - spec:2026-11-29-tester-gate-walker#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_trust.py#test_no_probe_runs_before_a_grant
+      - super-fr:tests/unit/test_tester_gate.py#test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-handoffs
