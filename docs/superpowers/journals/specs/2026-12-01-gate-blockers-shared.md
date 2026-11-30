@@ -267,3 +267,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p4 created=2026-11-30T23:35:56+00:00 -->
 ### phase-split-2026-12-01-gate-blockers-shared-p4 · decision · risk-first: the evidence boundary (R7, R8) lands before any publish path runs under quiet/stealth
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p5 created=2026-11-30T23:36:02+00:00 -->
+### phase-split-2026-12-01-gate-blockers-shared-p5 · decision · ask: publishing, stage 3/8, refresh and trust under quiet/stealth (R14-R16)
