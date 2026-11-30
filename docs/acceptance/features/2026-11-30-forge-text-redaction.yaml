@@ -70,9 +70,12 @@ rows:
       public repo's checkout, whether or not the scope has a state repo.
     origin:
     - spec:2026-11-30-forge-text-redaction#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_export_destination.py#test_a_public_destination_is_refused_naming_it
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_write
+    status: ci
+    notes: CI unit tests on the export command's and the driver's destination guard
     verify: none
   - id: intake-brief-rule-scoped
     capability: triage-intake
