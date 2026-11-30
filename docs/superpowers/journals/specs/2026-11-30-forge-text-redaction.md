@@ -216,3 +216,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-forge-text-redaction-p4 created=2026-11-30T20:12:46+00:00 -->
 ### phase-split-2026-11-30-forge-text-redaction-p4 · decision · ask: #1758 — the intake rules, fr triage issue show and the skills
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-forge-text-redaction-p2 created=2026-11-30T20:12:49+00:00 -->
+### tier-2026-11-30-forge-text-redaction-p2 · decision · hard: phase 2 rewrites the login trust check every triage gate relies on (intake, claims, admission pinning, batch-PR authorship, preapproval)
