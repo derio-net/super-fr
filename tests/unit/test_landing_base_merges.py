@@ -355,3 +355,66 @@ def test_a_criss_cross_landing_reverted_still_reads_missing(tmp_path: Path, orde
     verdict = branch_changes_present(subprocess_runner, repo, tip, "main", start=start)
 
     assert verdict.missing == ["a.txt"]
+
+
+# --- l-tests-r4: the callers that reap and archive read the same verdict ---------------
+
+
+@pytest.mark.parametrize("recorded", [True, False], ids=["live", "reaped"])
+def test_the_reap_hazard_and_archives_landed_guard_accept_the_1711_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: bool
+) -> None:
+    """`fr isolation down`'s reap hazard and `fr archive --branch`'s `_require_landed` both
+    call `branch_changes_present`; on #1711 neither may read the release's version line as
+    the branch's unlanded work."""
+    from fr.commands import archive_cmd
+
+    t = _issue_1711(tmp_path)
+    _with_origin(t.repo)
+    _git(t.repo, "checkout", "-q", "feature")
+    target = LocalWorktreeDevcontainerTarget(t.repo, runner=subprocess_runner)
+    monkeypatch.setattr(target, "_resolve_default_branch", lambda: "main")
+    state = IsolationState(
+        repo_root=t.repo,
+        branch="feature",
+        worktree=t.repo,
+        profile="dev",
+        created_at="t",
+        base_sha=t.start if recorded else None,
+    )
+
+    assert target._reap_hazard(state) is None
+
+    monkeypatch.setattr(archive_cmd, "recorded_start", lambda root, b: state.base_sha)
+    archive_cmd._require_landed(t.repo, "feature", [t.tip], "origin/main")  # no Exit
+
+
+def _ff_after_base_merge(tmp_path: Path) -> Topology:
+    """The branch merges its base, then lands by fast-forward, then a release rewrites
+    the version line the merged base commit held.
+
+    base:    S ── B1 ─────────── (ff) ── R (release)
+              \\     \\               /
+    branch:    A ── M1=T ───────────╯
+    """
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A: the branch's own change", {**_project("rc7", "new"), "a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B1: base moves", _project("rc7b"))
+    tip = _merge(repo, "feature", "main", "M1: merge main into feature")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "R: release", _project("final", "new"))
+    return Topology(repo, s, tip, tip)
+
+
+def test_a_fast_forward_after_a_base_merge_survives_a_release(tmp_path: Path) -> None:
+    t = _ff_after_base_merge(tmp_path)
+    assert _verdict(t.repo, t.tip, t.start) == []
+
+
+def test_a_fast_forward_after_a_base_merge_then_reverted_reads_missing(tmp_path: Path) -> None:
+    t = _ff_after_base_merge(tmp_path)
+    _commit(t.repo, "revert the branch's own change", {"a.txt": "orig\n"})
+    assert _verdict(t.repo, t.tip, t.start) == ["a.txt"]
