@@ -45,3 +45,122 @@ Operator: run strategy candidate; CI rows none; herdr-handback-live walked post-
 ### q-gate · decision · Gate tester on the live row
 
 Operator: tester holds the close-out until herdr-handback-live is walked.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · An owed hand-back whose eject decision is skip can never be discharged
+
+R9 discharged only on a later event; a skip writes none, so R10 would plan it forever. Also a probe's conflict event could discharge an owed red one.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · Owed hand-backs no branch discharges are retried silently forever
+
+carries-elsewhere, a lasting blocked/unknown status and a failing status read write no event; nothing surfaces them.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · The schema bump omits the skill, docs and AGENTS.md surfaces that pin 14
+
+test_fr_triage_skill_schema pins the fr-triage skill's schema to JUDGEMENTS_SCHEMA; two docs pages and AGENTS.md state 14.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · The Test Plan step has no [tester] tag and its rows pointer is at the end
+
+spec.py reads the tag and (rows: …) only at the item's start.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R5's non-red warns are printed every pass for the same head
+
+a plain warn is planned and printed every pass; existing once-said warns key on snap.warned.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · The Design shape omits batch_drive_types.py for the new action kind
+
+ActionKind is a closed Literal; whether the action is pending work was unstated.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · owe after queue_eject loses the retry on a crash between them
+
+R8 must record the owed event before queue_eject.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-11-30T09:19:28+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · batch_drive.py has ~60 lines of budget left
+
+R5's branch and R10's planning would land in a budget-held module.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-11-30T09:19:28+00:00 state=open review_scope=out -->
+### s9 · finding [open] (reviewer: out of scope) · Version-drift re-home reads done as mid-turn
+
+drift.py re-homes only idle sessions; a done session is never re-homed. A restart, not a message: adjacent to R3.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-11-30T09:19:28+00:00 -->
+### spec-review-1 · review · independent spec review: 9 findings (8 in, 1 out)
+
+fr-spec-reviewer checked the spec against the five operator decisions, the codebase (file:line for every named symbol) and itself. s1-s8 in scope and fixed in the spec; s9 out of scope.
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: An owed hand-back whose eject decision is skip can never be discharged
+
+R8 records no owed hand-back on a skip decision; R9 discharges only on the event kind matching the reason.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: Owed hand-backs no branch discharges are retried silently forever
+
+New R10a: an owed hand-back undischarged after 30 minutes is a handback-owed Need on the board and in the driver's Needs.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: The schema bump omits the skill, docs and AGENTS.md surfaces that pin 14
+
+R11 and the Design now name the fr-triage skill and its two mirrors, docs/explainers/fr-triage.md, docs/herdr-control-sessions.md and AGENTS.md; Literal[15] and the stamp comment.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: The Test Plan step has no [tester] tag and its rows pointer is at the end
+
+Test Plan item now starts `[tester] (rows: herdr-handback-live)`.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R5's non-red warns are printed every pass for the same head
+
+R5 warns carry a red-wait key and are said once per batch, head and cursor state via snap.warned.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: The Design shape omits batch_drive_types.py for the new action kind
+
+Shape adds batch_drive_types.py (ActionKind + eject-handback) and views.py; the planned action counts as pending work (R10).
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: owe after queue_eject loses the retry on a crash between them
+
+R8 and the Design: owe is recorded first, before queue_eject; a re-eject owes again and R9 absorbs it.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-11-30T09:19:28+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: batch_drive.py has ~60 lines of budget left
+
+R5's branch and R10's planning move to the new pure module handback_plan.py; batch_drive.py keeps cap_occupants and two calls.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-11-30T09:19:28+00:00 state=open resolves=s9 out_of_scope=true -->
+### s9-resolved · finding [out-of-scope] · resolves s9: Version-drift re-home reads done as mid-turn
+
+Drift re-homing is a restart policy, not a hand-back; this change does not touch drift.py and did not cause it. To be filed at deliver.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-30T09:19:31+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  driver-cap-one-rule: none
+  driver-done-takes-handback: none
+  driver-eject-handback-owed: none
+  driver-red-after-deliver: none
+  herdr-handback-by-pane: none
+  herdr-handback-live: tester
+row_kinds:
+  driver-cap-one-rule: none
+  driver-done-takes-handback: none
+  driver-eject-handback-owed: none
+  driver-red-after-deliver: none
+  herdr-handback-by-pane: none
+  herdr-handback-live: live
+run_gate: none
+run_kind: candidate
+```
