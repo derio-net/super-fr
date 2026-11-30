@@ -16460,6 +16460,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T02:26:17.246489Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20908,6 +20915,24 @@ queues:
     main: 20bb7a369567c97f6bddb8b2bf453742f7e73444
     entries:
     - batch: release-app-hardening-2
+  - kind: approval
+    at: '2026-11-30T02:22:22.452418Z'
+    entry:
+      pr: 1805
+      kind: operator
+    head: 8c9109cf83c4a8ee950ea93489a0a2c51c54c8a1
+    patch_id: f587e4ec32a7b78a61589b3e8de98d84ae7536e7
+  - kind: queue_built
+    at: '2026-11-30T02:26:06.031803Z'
+    slot: 1
+    sha: ad9a74540da74c0a579f84df9a2d3f21f5ff72f2
+    entry:
+      pr: 1805
+      kind: operator
+    head: 8c9109cf83c4a8ee950ea93489a0a2c51c54c8a1
+    patch_id: f587e4ec32a7b78a61589b3e8de98d84ae7536e7
+    base: 20bb7a369567c97f6bddb8b2bf453742f7e73444
+    parent: 20bb7a369567c97f6bddb8b2bf453742f7e73444
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
