@@ -9,8 +9,6 @@ phase:
   acceptance:
   - history-board-replay
   - history-archive-section
-  - history-waves-table
-  - batches-unfinished-only
   tier: standard
   files:
   - packages/fr/src/fr/triage/replay.py
@@ -78,7 +76,7 @@ tasks:
       Amend the four merged rows in this feature: `uv run fr acceptance amend --feature 2026-11-30-history-page-ux --id triage-history-page --op reword --acceptance "<the history page shows the board replay, the finished-waves table and the archive links>" --why "R8 removed the snapshot timeline section"`, likewise `triage-history-pr-summary` (the waves table holds the summary; no timeline fold), `batch-wave-time-summary` (Batches shows time for unfinished waves; finished ones on History), `wave-queue-visible` (Batches shows unfinished waves' reports). Run `uv run fr acceptance check`; expect clean.
   - id: P2.T5.S3
     text: |-
-      Write tests/scenarios/history-page-ux.sh on `_common.sh` (as the other scenarios do): build a fixture state directory (facts.json, judgements.yaml with a finished wave 1 and a live wave 2 and one queue record each, a dwell.json starting mid-way, two snapshots, `history/archive/2026-10-02.html`), run the installed candidate's `fr triage batches` and `fr triage history render` with `--dir`, and assert: Batches holds wave 2's report and not wave 1's; History has a wave-1 row with its wall time and cycles; the replay JSON (extracted with python) puts each batch in the expected column at a moment before and after the ledger start; the archive is linked and its text is not in the page. Add its test to tests/integration/test_scenarios.py and set each of the four rows' scenario with `uv run fr acceptance set-status --id <row> --status not-implemented --notes "scenario written" --scenario tests/scenarios/history-page-ux.sh`. Run `uv run pytest -m scenario tests/integration/test_scenarios.py -k history_page_ux -q --no-cov`; expect green.
+      Write tests/scenarios/history-page-ux.sh on `_common.sh` (as the other scenarios do): build a fixture state directory (facts.json, judgements.yaml with a finished wave 1 and a live wave 2 and one queue record each, a dwell.json starting mid-way, two snapshots, `history/archive/2026-10-02.html`), run the installed candidate's `fr triage batches` and `fr triage history render` with `--dir`, and assert: Batches holds wave 2's report and not wave 1's; History has a wave-1 row with its wall time and cycles; the replay JSON (extracted with python) puts each batch in the expected column at a moment before and after the ledger start; the archive is linked and its text is not in the page. Add its test to tests/integration/test_scenarios.py (the four rows already name this scenario). Run `uv run pytest -m scenario tests/integration/test_scenarios.py -k history_page_ux -q --no-cov`; expect green.
   - id: P2.T5.S4
     text: |-
       Quality gate: ruff format and check, mypy over the five packages, `uv run pytest --fr-scope -n 2 -q --no-cov`. Expect green.
