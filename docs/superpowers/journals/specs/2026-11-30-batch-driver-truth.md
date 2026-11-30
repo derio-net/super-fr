@@ -167,3 +167,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-batch-driver-truth-p2 created=2026-11-30T09:22:30+00:00 -->
 ### phase-split-2026-11-30-batch-driver-truth-p2 · decision · ask: phase 2 serves its own member issue (#1823)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-batch-driver-truth-p3 created=2026-11-30T09:22:34+00:00 -->
+### phase-split-2026-11-30-batch-driver-truth-p3 · decision · ask: phase 3 serves its own member issue (#1822)
