@@ -16319,6 +16319,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T00:25:45.589740Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T00:25:54.042691Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18092,6 +18107,13 @@ batches:
     runner: herdr
     handle: w43:p5
     branch: feat/batch-tester-gate-walker
+  - kind: red_handback
+    at: '2026-11-30T00:25:41.256573Z'
+    pr: 1809
+    head: a878073b7407d983a45c2d3be617a11a4cb1e181
+    checks:
+    - ci-ok
+    delivered: none
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
