@@ -1,0 +1,37 @@
+schema_version: 12
+run: 2026-11-30-feat-history-page-ux
+step: spec-review
+outcome: done
+journal:
+  - {kind: finding, id: s1, review_scope: in, title: "New section name `waves` collides with MOVED's `waves: backlog`; MOVED cannot rename in-page", body: "high. resolve_manifest checks moved before generated (fragments.py); moved_notes calls page(key) which raises for an unknown key."}
+  - {kind: finding, id: s2, review_scope: in, title: "dwell.wave_time takes a Board, which the History command does not have", body: "high. dwell.py wave_time(ledger, board, now); triage_history_cmd builds no board."}
+  - {kind: finding, id: s3, review_scope: in, title: "No ## Test Plan although four rows were created and test_plan is on", body: "high. Rows lacked Test Plan lines and a named scenario; R11 unchecked."}
+  - {kind: finding, id: s4, review_scope: in, title: "R5 rebuild rules incomplete and without precedence", body: "high. re-dispatch after cancel, abandoned/left-scope/obsolete, waiting vs meets_dependency, PR of earlier dispatches."}
+  - {kind: finding, id: s5, review_scope: in, title: "Wall time and wave end only defined for merged/cancelled", body: "medium. abandoned/obsolete/left-scope batches grow to render time and can be 'longest'; counts lack an 'other'."}
+  - {kind: finding, id: s6, review_scope: in, title: "JSON escaping text reads as a no-op; DOM writes unspecified; wave typed two ways", body: "medium. Serialiser not named; titles must be written as text."}
+  - {kind: finding, id: s7, review_scope: in, title: "Slider start and reconstructed shading inconsistent with R5 sources and per-batch exactness", body: "low. Snapshots older than first event fall off; first_seen/truncated ledger spans read as exact."}
+  - {kind: finding, id: s8, review_scope: in, title: "§E presents the `/` refusal as new; fragments.load already refuses it", body: "low."}
+  - {kind: finding, id: s9, review_scope: in, title: "R11 data move underspecified against export's drift rule", body: "medium. Export never deletes repo files; the state must take the change by import --only."}
+  - {kind: finding, id: s10, review_scope: in, title: "claude.ai link exists in five places; privacy check covers links only; FONTS vs self-contained", body: "low."}
+  - {kind: finding, id: s11, review_scope: in, title: "Merged rows describing removed behaviour need amendments", body: "medium. triage-history-page, triage-history-pr-summary, batch-wave-time-summary, wave-queue-visible."}
+  - {kind: finding, id: s12, review_scope: in, title: "Docs-currency understated: explainer has no History section; CLI help and generated tables change", body: "low."}
+  - {kind: finding, id: s13, review_scope: in, title: "Queue scope filter, Board.finished default, dwell note, per-repo between-waves", body: "low."}
+  - {kind: review, id: spec-review, title: "independent spec review: 13 findings, all in scope, all fixed in the spec", body: "Reviewer fr-spec-reviewer verified the cited code; every finding answered by a spec edit (see resolutions)."}
+resolves:
+  - {id: s1, state: fixed, body: "Table keeps the name finished-waves; MOVED keeps waves: backlog; new resolve_manifest renamed= maps timeline to replay in place with its own note (§D)."}
+  - {id: s2, state: fixed, body: "wave_time refactored to take a batch id -> wave map; both pages pass one (§B, Design shape)."}
+  - {id: s3, state: fixed, body: "Added ## Test Plan: one CI line per row, an R11 own-artifacts check, and the candidate line naming tests/scenarios/history-page-ux.sh."}
+  - {id: s4, state: fixed, body: "R5 now: latest event at or before t wins; §C has the ordered rebuild table incl. abandoned/obsolete/left-scope (approximate), re-dispatch, waiting by meets_dependency, earlier-dispatch PR caveat."}
+  - {id: s5, state: fixed, body: "R5a defines end for every terminal stage (approximate where undated); no-end batches never longest; R2 counts merged (incl. partial)/cancelled/other with ≈."}
+  - {id: s6, state: fixed, body: "R9 and §C name the serialiser, the JSON escapes spelled out in words, textContent for values, innerHTML only for server panels; wave always the string key."}
+  - {id: s7, state: fixed, body: "start = earliest of events, snapshots, ledger intervals (R4); per-span exact flag with ≈ on cards, first_seen/truncated stay inexact (R7, §C)."}
+  - {id: s8, state: fixed, body: "§E now cites the existing refusal and adds only a pinning test."}
+  - {id: s9, state: fixed, body: "§E lists the PR's file changes; Rollout gives the post-merge state import --only in the documented direction; assembly script not committed."}
+  - {id: s10, state: fixed, body: "R11 removes the link from every docs/triage copy and uses the third-party-privacy check; archive loads FONTS only, stated."}
+  - {id: s11, state: fixed, body: "§F names the four rows and their rewordings, amended in this feature."}
+  - {id: s12, state: fixed, body: "§F and the Design shape add the explainer's History section, the Time per wave paragraph, the help text and sync-readme regeneration."}
+  - {id: s13, state: fixed, body: "§A/§B: scope_queues shared filter, Board.finished defaulted, dwell.load note shown, newest between-waves report per repo (R1, R3)."}
+acceptance: []
+evidence:
+  review: spec-review
+  reviewer: ad9db4c22b57fe4c3
