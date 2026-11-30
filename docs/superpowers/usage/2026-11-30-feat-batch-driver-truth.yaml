@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-driver-truth
+captures:
+- host: h-585b214b
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T09:11:01+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 3394ed3d-3296-4729-a123-39f1f062841d
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 78
+        cache_write: 186949
+        cache_read: 6246079
+        output: 24568
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 23
+      other:
+        usd: null
+        turns: 9
+      paperwork:
+        usd: null
+        turns: 6
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 109508
+        cache_read: 142071
+        output: 383
+      brainstorm:
+        usd: null
+        turns: 35
+        input: 72
+        cache_write: 77441
+        cache_read: 6104008
+        output: 24185
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 109508
+          cache_read: 142071
+          output: 383
+        brainstorm:
+          usd: null
+          turns: 35
+          input: 72
+          cache_write: 77441
+          cache_read: 6104008
+          output: 24185

@@ -1,0 +1,77 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-batch-driver-truth
+repo: derio-net/super-fr
+rows:
+  - id: driver-cap-one-rule
+    capability: wave driver in-flight cap
+    acceptance: The wave driver plans and executes dispatches against one in-flight
+      occupant rule, so a dispatch it plans is never silently refused on the cap.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R1
+    - spec:2026-11-30-batch-driver-truth#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-done-takes-handback
+    capability: wave driver hand-backs
+    acceptance: A batch session whose runner reports done (turn finished) receives red
+      and conflict hand-backs like an idle one, and the board calls it the session's
+      move.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R3
+    - spec:2026-11-30-batch-driver-truth#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-red-after-deliver
+    capability: wave driver hand-backs
+    acceptance: A red batch PR is handed back only once its run has delivered (or no
+      run cursor names it); a red head mid-run is reported, not handed back.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-eject-handback-owed
+    capability: wave merge queue
+    acceptance: A hand-back owed after a queue eject is recorded and retried every pass
+      until it is delivered, decided, or the PR's head moves.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R8
+    - spec:2026-11-30-batch-driver-truth#R9
+    - spec:2026-11-30-batch-driver-truth#R10
+    - spec:2026-11-30-batch-driver-truth#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-handback-by-pane
+    capability: herdr runner
+    acceptance: The herdr runner messages a batch session through the pane in its labelled
+      tab, and a restart keeps the agent's name.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R6
+    - spec:2026-11-30-batch-driver-truth#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-handback-live
+    capability: herdr runner
+    acceptance: On a live herdr server, a hand-back reaches a restarted or unnamed batch
+      agent, and restart-idle leaves the agent named.
+    origin:
+    - spec:2026-11-30-batch-driver-truth#R6
+    - spec:2026-11-30-batch-driver-truth#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
