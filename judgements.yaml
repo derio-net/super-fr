@@ -16965,6 +16965,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T09:44:30.910033Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T09:44:38.460270Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18736,6 +18751,8 @@ batches:
     pr: 1789
     head: 6614dcf35c7ed2479d8bd08270ea16e728e1dd41
     patch_id: 3d61771273870b3a25f94decfc2f5f39f0478f21
+  - kind: post_merge
+    at: '2026-11-30T09:44:21.204596Z'
 - id: tester-gate-walker
   title: An interactive, idempotent fr tester gate walker
   ids:
@@ -21493,6 +21510,11 @@ queues:
     patch_id: 3d61771273870b3a25f94decfc2f5f39f0478f21
     base: ad9a74540da74c0a579f84df9a2d3f21f5ff72f2
     parent: ad9a74540da74c0a579f84df9a2d3f21f5ff72f2
+  - kind: queue_land
+    at: '2026-11-30T09:43:55.743951Z'
+    main: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
+    entries:
+    - batch: arch-plan-ops-record
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
