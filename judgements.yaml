@@ -16430,6 +16430,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T02:02:01.788639Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T02:02:06.663353Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18615,6 +18630,11 @@ batches:
     checks:
     - 4 failing check(s)
     delivered: none
+  - kind: approval
+    at: '2026-11-30T01:59:52.447102Z'
+    pr: 1817
+    head: 3265e0238812962ea8def2812be55f6342f219d9
+    patch_id: e17edd732277ba259b40a34cc84cb12f86078cdc
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
