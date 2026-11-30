@@ -31,9 +31,15 @@ rows:
     origin:
     - spec:2026-11-30-history-page-ux#R2
     - spec:2026-11-30-history-page-ux#R3
-    levels: {}
-    status: not-implemented
-    notes: candidate scenario named at plan time; written in phase 2
+    levels:
+      unit:
+      - super-fr:tests/unit/test_history_waves.py#test_batch_end_of_a_merged_batch_is_its_pr_merged_at
+      - super-fr:tests/unit/test_triage_history.py#test_finished_waves_are_one_table_row_per_wave
+      - super-fr:tests/unit/test_triage_history.py#test_a_wave_row_expands_to_its_batches_report_and_time
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_history_page_ux
+    status: ci
+    notes: waves table and its detail rows; candidate scenario history-page-ux
     verify: candidate
     scenario: tests/scenarios/history-page-ux.sh
   - id: history-board-replay
