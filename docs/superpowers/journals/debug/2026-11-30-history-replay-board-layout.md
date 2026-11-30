@@ -62,3 +62,8 @@ The brittle assertions are replaced (no `button.coltoggle` outside COLUMN_SCRIPT
 ### d-r3-resolved · finding [fixed] · resolves d-r3: main > :not(#replay) gives the reading-width rule id-level specificity
 
 The rule is now main > :not(.wide) (0,1,1) and the replay section carries class wide; `.wide > .lede, #replay-panel` keep max-width 1040px. Pinned in test_the_replay_section_is_not_held_to_the_reading_width.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2 created=2026-11-30T21:11:00+00:00 state=fixed -->
+### fix-2 · finding [fixed] · Operator addition: the replay board is coloured by wave
+
+Per the operator's comment on #1842: components.py gains --wave-0..7 tokens in LIGHT and DARK (each >= 4.5:1 on ground and surface, pinned by test) and card_tone(wave, index, size): the wave's hue, the first card up to 35% toward ink, the last up to 15% toward surface. replay_data gives each batch its tone once per render; the replay script draws it as a 3px line under the title and colours each column's title by the card with the latest span start in it. Checked headless in light and dark on the live state: no sideways scroll at 1440px, a card's tone unchanged a day earlier.
