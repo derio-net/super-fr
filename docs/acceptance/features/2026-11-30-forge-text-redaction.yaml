@@ -108,9 +108,11 @@ rows:
       issues through `fr triage issue show`.
     origin:
     - spec:2026-11-30-forge-text-redaction#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_issue_reads.py#test_the_skill_reads_issues_through_the_verb
+    status: ci
+    notes: CI tripwire over the three skills
     verify: none
   - id: super-fr-admits-own-app
     capability: triage-intake
