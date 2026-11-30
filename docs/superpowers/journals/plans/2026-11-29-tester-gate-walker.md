@@ -285,3 +285,72 @@ fr.ops.gap reads every devops instance (test_command_steps_read_every_devops_ins
 ### p2-docs-pages-stale-resolved · finding [refuted] · resolves p2-docs-pages-stale: fr docs check reports the gate-ledger pages stale for this branch (phase 2)
 
 Not a phase 2 defect. The plan gives the operator guide and page updates to phase 5, and deliver's docs gate refuses while any page is stale. The work is carried as p5-docs-pages-stale against phase 5, so it gates that phase's review.
+
+<!-- fr:journal kind=decision scope=plan id=p3-r8-applies-without-envs created=2026-11-30T09:33:59+00:00 phase=3 -->
+### p3-r8-applies-without-envs · decision · Stage 8 archives only when no tester instance is held after the last devops instance, in a run with no environment too (phase 3)
+
+R8 states the rule with no environment condition, and its reason (one housekeeping PR
+that sees every outcome) holds for an unscoped run as well. So a no-env run whose
+`gate:tester` is still held after stage 7 now pushes the ops branch at stage 8 and ends
+with `next: fr tester gate --run <id>` (exit 0); the tester walker (phase 4) archives.
+"A run with no environment walks exactly as today" is read as the stage order, the
+labels and the per-stage output, which are unchanged (unscoped instances record in the
+flat `stages` list, no `stages_by_instance` key). Tests and the fr-ops-gate-stage
+scenario that expected the archive with gate:tester held now expect the hand-off.
+
+<!-- fr:journal kind=decision scope=plan id=p3-walk-instances created=2026-11-30T09:33:59+00:00 phase=3 -->
+### p3-walk-instances · decision · The walk is every instance the exit, the PR's gate labels or a Test Plan step names, plus the unscoped devops and tester when none of their kind is named (phase 3)
+
+`fr.ops.gate.walk_instances` (R3 order via fr.gates.ordered_instances), read once stage 3
+is done. Exit.gates holds no step-tag instances, so steps and labels are read too. A
+plan's pre-merge op (no env) promotes the unscoped `devops` (R2a), so an env run with
+pre-merge ops walks unscoped devops first; that instance owns the pre-merge ops.
+"Held" for a tester instance is: not passed (label or this run's pass) and labelled or
+still owing (Gate.tester_held).
+
+<!-- fr:journal kind=decision scope=plan id=p3-per-instance-refresh-state created=2026-11-30T09:33:59+00:00 phase=3 -->
+### p3-per-instance-refresh-state · decision · Reopened ops and forgotten stages are settled per gate instance (security review of the phase-3 commit) (phase 3)
+
+The coordinator's review found a fail-open: `forgotten` and `reopened` were run-wide,
+so walking devops@staging after a refresh cleared stage 6 from `forgotten` and every
+reopened op, and devops@prod's stale `gate:devops@prod-passed` label then read passed.
+Fix (commit "fix(ops): reopened ops and forgotten stages are settled per gate
+instance"): a scoped instance's forgotten stages are `forgotten_scoped` (set by every
+`forget`) less `remarked_by_instance[<instance>]` (added by its own `mark`); an older
+host state file with only the flat `forgotten` list reads it for every instance. The
+unscoped instance keeps the flat list exactly as before. Stage 4 clears only the
+reopened ops of its own instance (`_instance_op_ids`; the unscoped instance clears
+every reopened op no environment owns), and `_passed` still refuses the label while
+any reopened op remains. Tests:
+test_ops_gate_instances.py::test_a_refresh_that_reopens_both_instances_keeps_the_second_distrusting_its_label
+and ::test_an_old_state_files_forgotten_stages_hold_for_every_instance.
+
+<!-- fr:journal kind=finding scope=plan id=p3-ops-gate-stages-unscoped-resolved created=2026-11-30T09:33:59+00:00 phase=3 state=fixed resolves=p3-ops-gate-stages-unscoped -->
+### p3-ops-gate-stages-unscoped-resolved · finding [fixed] · resolves p3-ops-gate-stages-unscoped: fr.ops.gate stages 4-7 still pass the unscoped devops/tester instances only (carried from p2-unscoped-only-readers-left) (phase 3)
+
+fr.ops.gate.run now walks stages 4-6 once per devops instance and stage 7 once per
+tester instance in R3 order (walk_instances/_units), recording them per instance in
+HostGateState (stages_by_instance); stage 4 applies only the instance's ops, stage 5
+its steps and rows, stage 6 passes `--gate <instance>` and reads
+`gate:<instance>-passed`, stage 7 passes or hands off `gate:<instance>` naming
+`fr tester gate --run <id>`; a held tester instance before the next devops instance
+returns GateResult.handoff. Tests: tests/unit/test_ops_gate_instances.py
+(test_stage_4_applies_only_the_instances_ops,
+test_stops_after_a_devops_instance_when_a_tester_instance_is_next,
+test_a_rerun_after_the_tester_pass_resumes_at_stage_4_of_the_next_instance,
+test_stage_7_auto_passes_each_tester_instance_that_owns_nothing).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-30T09:33:59+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the per-instance walk went straight into run's unit list and the stages read gate.instance; the shared helpers (_owed_items, gated_steps, gate_items) already took instances from phases 1-2, so nothing was left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-11-30T09:33:59+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the hand-off is one helper (_handed_off) and stage 7's owed check one (_tester_owes) shared with Gate.tester_held; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-30T09:33:59+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+stage 8's push-only branch reuses Gate.finish's commit and leased publish, and the lease helpers are the only readers/writers of the pushed sha; nothing left to clean
