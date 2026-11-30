@@ -15,7 +15,9 @@
 - `bookkeeping` (spec 2026-11-29-run-state-ci-cost R11-R13): a pull request run that is
   not deferred, whose merge commit's code tree (`code_tree`, fr's definition) equals the
   tree an earlier `full` or `light` run of this PR recorded on its successful `ci-ok`
-  (`record`). Only the jobs an artifact change can break run.
+  (`record`), and whose PR head's code tree equals that run's PR head's (the sha GitHub
+  reports for it), so the notice was written by this same ci.yml and ci_lane.py. Only
+  the jobs an artifact change can break run.
 - `full`: everything else, and every answer this script cannot reach for sure.
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
@@ -23,7 +25,7 @@
 Subcommands:
 
     ci_lane.py classify --base <ref> [--pr <n> --repo <o/r> [--head-ref <ref>]
-                        [--merge-sha <sha>]]                (pull_request)
+                        [--merge-sha <sha>] [--head-sha <sha>]]   (pull_request)
     ci_lane.py landed --sha <sha> --run <id> --repo <o/r>   (push to main)
     ci_lane.py record --lane <lane> --rev <sha>             (ci-ok, before the verdict)
     ci_lane.py verdict                                      (ci-ok; reads LANE, NEEDS)
@@ -42,6 +44,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -208,11 +211,22 @@ ARTIFACT_PREFIXES: tuple[str, ...] = ("docs/superpowers/", "docs/acceptance/")
 ISOLATION_MARKER = ".fr-isolation"
 
 
-def code_tree(rev: str, cwd: Path | None) -> str:
+def code_tree(rev: str, cwd: Path | None) -> str | None:
     """sha256 over `git ls-tree -r -z --full-tree <rev>`, fr's artifact trees and the
     isolation marker removed: byte for byte what `fr.run.code_tree.code_tree` hashes.
-    Raises `subprocess.CalledProcessError` when git cannot read *rev*."""
+    Raises `subprocess.CalledProcessError` when git cannot read *rev*.
+
+    None when any path holds a carriage return or is not UTF-8 (review p2-r5). fr reads
+    `ls-tree` as text, which turns a `\r` into `\n` and refuses bytes that do not
+    decode, so its tree of such a commit is not this hash, or is none. No tree means no
+    notice and no bookkeeping lane: the diff lane, which is always safe."""
     raw = _git(["ls-tree", "-r", "-z", "--full-tree", rev], cwd, None)
+    if b"\r" in raw:
+        return None
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
     prefixes = tuple(p.encode() for p in ARTIFACT_PREFIXES)
     marker = ISOLATION_MARKER.encode()
     kept = [
@@ -230,6 +244,8 @@ _TREE = re.compile(r"[0-9a-f]{64}")
 TRUSTED_LANES = frozenset({FULL, LIGHT})
 MAX_CANDIDATES = 50
 CI_OK = "ci-ok"
+_SHA = re.compile(r"[0-9a-f]{40}")
+NO_TREE = "a path in the tree is not UTF-8 or holds a carriage return"
 
 
 def parse_notice(text: object) -> tuple[str, str] | None:
@@ -253,6 +269,8 @@ def bookkeeping_run(
     tree: str,
     base_repo: str,
     this_run: int | str,
+    head_tree: str,
+    head_tree_of: Callable[[str], str | None],
 ) -> int | None:
     """The id of the newest earlier run this one may trust for the bookkeeping lane (R11).
 
@@ -261,8 +279,15 @@ def bookkeeping_run(
     lists *pr* in `pull_requests`, ran from *base_repo* (`head_repository`), concluded
     `success` and is not *this_run*. *notices* is read with `.get(run id)`, in that order,
     so a lazy mapping reads the forge only as far as needed: `(annotation text | None,
-    ci-ok conclusion | None)`. The run is trusted when its ci-ok succeeded and its notice
-    names a `full` or `light` lane and *tree*. Any other shape trusts nothing.
+    ci-ok conclusion | None)`. The run is trusted when its ci-ok succeeded, its notice
+    names a `full` or `light` lane and *tree*, and `head_tree_of(its head_sha)` equals
+    *head_tree*, this run's PR head code tree. Any other shape trusts nothing.
+
+    The notice is written by the candidate's own code, so on its own it proves nothing: a
+    commit with a doctored ci_lane.py could print any tree (review p2-r1). `head_sha` is
+    GitHub's; equal head code trees mean the candidate ran this ci.yml and this ci_lane.py,
+    so its notice can be believed. *head_tree_of* is called only for a candidate whose
+    notice already matched, and returns None for a head it cannot read.
     """
     runs = runs_json.get("workflow_runs") if isinstance(runs_json, dict) else None
     if not isinstance(runs, list):
@@ -294,8 +319,11 @@ def bookkeeping_run(
             continue
         text, conclusion = record
         parsed = parse_notice(text)
-        if conclusion == "success" and parsed and parsed[0] in TRUSTED_LANES:
-            if parsed[1] == tree:
+        if not (conclusion == "success" and parsed and parsed[0] in TRUSTED_LANES):
+            continue
+        sha = run.get("head_sha")
+        if parsed[1] == tree and isinstance(sha, str) and _SHA.fullmatch(sha):
+            if head_tree_of(sha) == head_tree:
                 return run_id
     return None
 
@@ -374,6 +402,61 @@ class _LazyRecords(Mapping[int, "tuple[str | None, str | None]"]):
         return len(self._read)
 
 
+def _tree_for_lane(rev: str, what: str, cwd: Path | None) -> str | None:
+    """`code_tree(rev)`, or None said on stderr: a failure here means no bookkeeping lane."""
+    try:
+        tree = code_tree(rev, cwd)
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"ci_lane: git ls-tree {rev} ({what}) failed (exit {exc.returncode}); "
+            "no bookkeeping lane",
+            file=sys.stderr,
+        )
+        return None
+    except OSError as exc:
+        print(f"ci_lane: git could not run: {exc}; no bookkeeping lane", file=sys.stderr)
+        return None
+    if tree is None:
+        print(f"ci_lane: {what} {rev}: {NO_TREE}; no bookkeeping lane", file=sys.stderr)
+    return tree
+
+
+class _HeadTrees:
+    """A candidate run's PR head code tree by sha, read once each (review p2-r1).
+
+    classify's checkout has the full history of every branch, so a head this PR still
+    reaches is already here. A head a force-push left behind is in no ref, so it is fetched
+    by sha. The fetch has no `--depth`: in a full clone it brings only the missing objects,
+    and it adds no shallow boundary, which a `--depth=1` fetch would, and which could cut
+    the history the diff lane's merge base walks. A head that cannot be fetched (a private
+    repo with no credential in the checkout, a sha GitHub has collected) reads None, which
+    trusts nothing."""
+
+    def __init__(self, cwd: Path | None) -> None:
+        self._cwd = cwd
+        self._read: dict[str, str | None] = {}
+
+    def __call__(self, sha: str) -> str | None:
+        if sha not in self._read:
+            self._read[sha] = self._tree(sha)
+        return self._read[sha]
+
+    def _tree(self, sha: str) -> str | None:
+        quiet = {"GIT_TERMINAL_PROMPT": "0"}
+        try:
+            try:
+                _git(["cat-file", "-e", f"{sha}^{{commit}}"], self._cwd, quiet)
+            except subprocess.CalledProcessError:
+                _git(["fetch", "--no-tags", "--quiet", "origin", sha], self._cwd, quiet)
+            return code_tree(sha, self._cwd)
+        except subprocess.CalledProcessError as exc:
+            cause = f"git {' '.join(map(str, exc.cmd[1:3]))} failed (exit {exc.returncode})"
+        except OSError as exc:
+            cause = f"git could not run: {exc}"
+        print(f"ci_lane: candidate head {sha} could not be read: {cause}", file=sys.stderr)
+        return None
+
+
 def bookkeeping_lane(
     repo: str,
     pr: str,
@@ -383,30 +466,36 @@ def bookkeeping_lane(
     *,
     runner: Runner,
     cwd: Path | None,
+    head_sha: str | None = None,
 ) -> dict[str, str]:
     """`lane=bookkeeping` and the run it trusts, or `{}` when no run qualifies or anything
-    cannot be read (R11): the caller then takes the lane the diff gives."""
-    try:
-        tree = code_tree(merge_sha, cwd)
-    except subprocess.CalledProcessError as exc:
-        print(
-            f"ci_lane: git ls-tree {merge_sha} failed (exit {exc.returncode}); no bookkeeping lane",
-            file=sys.stderr,
-        )
+    cannot be read (R11): the caller then takes the lane the diff gives.
+
+    *head_sha* is this run's PR head (the event's `pull_request.head.sha`); without it, the
+    merge commit's second parent. A merge commit with one parent and no *head_sha* gives
+    no head to compare, so no lane."""
+    tree = _tree_for_lane(merge_sha, "merge commit", cwd)
+    if tree is None:
         return {}
-    except OSError as exc:
-        print(f"ci_lane: git could not run: {exc}; no bookkeeping lane", file=sys.stderr)
+    head_tree = _tree_for_lane(head_sha or f"{merge_sha}^2", "PR head", cwd)
+    if head_tree is None:
         return {}
+    # R11 (review p2-r3, p2-r4): ci.yml's own runs, so the 50 are ci.yml's 50 newest; the
+    # branch is percent-encoded, so a `+`, `&` or `#` in it stays one query value.
+    branch = urllib.parse.quote(head_ref, safe="")
     runs = _gh_json(
         runner,
-        f"repos/{repo}/actions/runs?event=pull_request&branch={head_ref}&per_page={MAX_CANDIDATES}",
+        f"repos/{repo}/actions/workflows/ci.yml/runs"
+        f"?event=pull_request&branch={branch}&per_page={MAX_CANDIDATES}",
     )
     if runs is None:
         print(
             "ci_lane: the PR's earlier runs could not be read; no bookkeeping lane", file=sys.stderr
         )
         return {}
-    trusted = bookkeeping_run(runs, _LazyRecords(runner, repo), pr, tree, repo, this_run)
+    trusted = bookkeeping_run(
+        runs, _LazyRecords(runner, repo), pr, tree, repo, this_run, head_tree, _HeadTrees(cwd)
+    )
     if trusted is None:
         print(
             f"ci_lane: no earlier full or light run of PR {pr} recorded code tree {tree}",
@@ -432,6 +521,8 @@ def record(lane: str, rev: str, cwd: Path | None) -> str:
         )
     except OSError as exc:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: git could not run: {exc}\n"
+    if tree is None:
+        return f"::warning title={NOTICE_TITLE}::no lane recorded: {NO_TREE}\n"
     return f"::notice title={NOTICE_TITLE}::{lane} {tree}\n"
 
 
@@ -589,6 +680,9 @@ def main(
     classify.add_argument("--repo", help="the base repository, <owner>/<repo>")
     classify.add_argument("--head-ref", help="the PR's head branch, to find its earlier runs")
     classify.add_argument("--merge-sha", help="the commit this run tests (default: $GITHUB_SHA)")
+    classify.add_argument(
+        "--head-sha", help="the PR head this run tests (default: the merge commit's 2nd parent)"
+    )
     landed = sub.add_parser("landed", help="whether a push to main already landed green")
     landed.add_argument("--sha", required=True)
     landed.add_argument("--run", required=True)
@@ -618,6 +712,7 @@ def main(
                 str(environ.get("GITHUB_RUN_ID") or ""),
                 runner=runner,
                 cwd=cwd,
+                head_sha=args.head_sha,
             )
             if found:
                 _emit(found, environ)

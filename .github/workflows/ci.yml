@@ -23,9 +23,9 @@ env:
   UV_PYTHON: "3.14"
 
 # Default token is read-only; a job's own permissions block replaces this (classify, defer,
-# scoped-tests, artifact-tests, ci-ok). Two jobs hold a write scope: defer (actions, to
-# cancel its own run; it runs no checked-out code) and ci-ok (checks, for its own lane
-# notice; it runs only the stdlib ci_lane.py).
+# scoped-tests, artifact-tests, ci-ok). One job holds a write scope: defer (actions, to
+# cancel its own run; it runs no checked-out code). ci-ok's lane notice is a workflow
+# command, which needs no token scope (run-state-ci-cost R17).
 permissions:
   contents: read
 
@@ -49,7 +49,9 @@ jobs:
   # - bookkeeping (run-state-ci-cost R11-R13): a pull request that is not deferred, whose
   #   merge commit's code tree (fr's definition: everything but docs/superpowers/,
   #   docs/acceptance/ and the isolation marker) equals the tree an earlier full or light
-  #   run of this PR recorded on its successful ci-ok. Only validate-artifacts, docs-check,
+  #   run of this PR recorded on its successful ci-ok, and whose PR head's code tree equals
+  #   that run's PR head's (GitHub's head_sha, so the notice came from this same ci.yml and
+  #   ci_lane.py). Only validate-artifacts, docs-check,
   #   site-build and artifact-tests run; every other job reads only the code tree, which
   #   the trusted run already tested. ci-ok names that run.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
@@ -83,6 +85,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # `landed` reads the forge, and a pull request reads its own PR live (draft flag,
           # labels, head repository: run-state-ci-cost R3, R17), so a re-run sees a label
           # added since, and its own earlier runs' ci-ok notices (R11). Read scopes only;
@@ -92,7 +95,7 @@ jobs:
           if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             python3 scripts/ci_lane.py landed --sha "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --repo "$REPO"
           elif [ "$EVENT" = pull_request ]; then
-            python3 scripts/ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO" --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA"
+            python3 scripts/ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO" --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA" --head-sha "$HEAD_SHA"
           else
             echo "lane=full" >> "$GITHUB_OUTPUT"
           fi
@@ -540,8 +543,9 @@ jobs:
   # it trusts, and deferred never passes (run-state-ci-cost R4, R14): it waits on defer,
   # whose force-cancel should end the run before this job starts.
   # Before the verdict, a pull request run that is not deferred records `<lane> <code
-  # tree>` as a ci-lane notice on this check run (R12): `checks: write` is for that
-  # annotation alone, and a later run's classify reads it to trust this one.
+  # tree>` as a ci-lane notice on this check run (R12). It is a workflow command, so this
+  # job needs no write scope (R17); a later run's classify reads it, with `checks: read`,
+  # to trust this one.
   ci-ok:
     if: always()
     needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
@@ -551,7 +555,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      checks: write
     steps:
       # The default ref: on a pull request, the merge commit this run tested.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

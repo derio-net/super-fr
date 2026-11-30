@@ -98,7 +98,7 @@ Verification: `strategy: none` with live post-merge rows, gate `tester`.
 | R8 | fr requests CI at these points. `fr push`, for a branch whose run cursor is at `deliver` or a later step: after the push refusals and the `git.push` approval, and before the push, so the push's own run is not deferred. `fr pr create`, for such a run or for a branch with no run (a PR fr opens outside a run, such as a debt-sweep or housekeeping PR, is labelled at creation). The debt sweep's own PR opener (`fr debt`), likewise. At the call sites above, a failed request warns and the command goes on; the CI witness retries it. |
 | R9 | **The CI witness and settle request too.** `verify_ci` (for a phase's `tests: ci` and for `deliver`'s) and `fr pr settle`, finding the head's gate check cancelled with nothing running on the CI sha, run R7 when the repo declares a request label. They return pending (exit 75) only when R7 added the label or started a re-run. Otherwise they refuse as today. Wherever R7 cannot act, their refusal names the label and `fr pr request-ci` instead of a plain re-run, because a plain re-run of a deferred run on an unlabelled draft defers again. |
 | R10 | A new command `fr pr request-ci [--pr <n>]` runs R7 for the current branch's PR, or for PR `<n>`, and prints R7's report. It is for a person or an agent outside a run, and for a person's own drafts: a same-repo draft nobody requests CI for stays deferred until it is marked ready or this command runs. That is intended. |
-| R11 | `classify` chooses a fifth lane, `bookkeeping`, for a `pull_request` run that is not `deferred`. It applies when the code tree of the commit the run tests (the PR merge commit, by fr's code-tree definition) equals the tested code tree an earlier run recorded (R12). The earlier run must be of `ci.yml` (`path`), triggered by `pull_request` for this PR (`pull_requests[].number`), from the base repository (`head_repository`), and its latest attempt's `ci-ok` must have succeeded in the `full` or `light` lane. `classify` reads at most the 50 newest such runs. The code-tree definition in `ci_lane.py` (stdlib) excludes the same prefixes as `fr.run.code_tree.FR_ARTIFACT_PREFIXES` plus the marker, and hashes the same way; a test pins the two equal over a fixture repo. Any failed read, and any recorded tree that cannot be read, gives no `bookkeeping` lane. |
+| R11 | `classify` chooses a fifth lane, `bookkeeping`, for a `pull_request` run that is not `deferred`. It applies when the code tree of the commit the run tests (the PR merge commit, by fr's code-tree definition) equals the tested code tree an earlier run recorded (R12). The earlier run must be of `ci.yml` (`path`), triggered by `pull_request` for this PR (`pull_requests[].number`), from the base repository (`head_repository`), and its latest attempt's `ci-ok` must have succeeded in the `full` or `light` lane. The code tree of the earlier run's PR head (its `head_sha`, as GitHub reports it) must also equal the code tree of this run's PR head. The recorded tree comes from the earlier run's own code, so this check is what makes it believable: equal head code trees mean that run used this same `ci.yml` and `ci_lane.py`. `classify` reads at most the 50 newest `ci.yml` runs of this PR's branch. The code-tree definition in `ci_lane.py` (stdlib) excludes the same prefixes as `fr.run.code_tree.FR_ARTIFACT_PREFIXES` plus the marker, and hashes the same way; a test pins the two equal over a fixture repo. A commit with a path that holds a carriage return or is not UTF-8 has no code tree in `ci_lane.py`, because fr reads such a path differently. Any failed read, any recorded tree that cannot be read, and either PR head that cannot be read give no `bookkeeping` lane. |
 | R12 | Every `ci.yml` run of a pull request that is not deferred records `<lane> <tested code tree>` as a `notice` annotation on its `ci-ok` check run, written before the verdict. A later run reads it with `checks: read`. A `bookkeeping` run records its lane too and is never trusted itself, so every chain of trust ends at one `full` or `light` run. |
 | R13 | In the `bookkeeping` lane, CI runs `classify`, `validate-artifacts`, `docs-check`, `site-build`, a new `artifact-tests` job and `ci-ok`. `artifact-tests` runs every test marked `own_artifacts`, which are the tests that read this checkout (ci-economy R19, R20), with `uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto`: the repo's `addopts` coverage floor does not apply to a subset. Every other job is skipped, because each one reads only the code tree, which equals the trusted run's: `lint`, `typecheck`, `plan`, `collect`, `test`, `split-check`, `coverage`, `scoped-tests`, `opencode-plugin-test`, `version-sync` and `change-fragment`. `docs-check` and `site-build` stay, because a page may link to an artifact path that this push deleted. `ci-ok`'s log names the run it trusts. |
 | R14 | `ci_lane.py verdict` reads all five lanes. `deferred`: never passes. `bookkeeping`: `classify`, `validate-artifacts`, `docs-check`, `site-build` and `artifact-tests` must have succeeded. In every lane, a needed job that failed or was cancelled fails `ci-ok`. `full`, `light` and `landed` keep their current rules (ci-economy R17). |
@@ -115,8 +115,8 @@ Verification: `strategy: none` with live post-merge rows, gate `tester`.
   ~ classify: permissions contents/actions/checks/pull-requests: read; GH_TOKEN on PRs (R3, R17)
   + defer: if lane == deferred; actions: write; no checkout; force-cancel own run,
            wait ≤3 min, else exit 1; timeout-minutes 5                             (R4)
-  ~ ci-ok: needs + defer, artifact-tests; contents read + checks: write (annotation)
-           records "<lane> <tree>" before the verdict                              (R12)
+  ~ ci-ok: needs + defer, artifact-tests; contents read only (a workflow command
+           needs no scope); records "<lane> <tree>" before the verdict          (R12, R17)
   ~ heavy jobs: lane conditions gain deferred / bookkeeping                        (R13)
   + artifact-tests: if lane == bookkeeping → pytest -o addopts=… -m own_artifacts  (R13)
 scripts/ci_lane.py
@@ -124,7 +124,8 @@ scripts/ci_lane.py
   + deferred_lane(pr_json, request_label) -> bool                                  (R3)
   + request_label(checkout) -> str | None   (stdlib read of .fr/ci.yaml)           (R6)
   + code_tree(rev) / ARTIFACT_PREFIXES      (mirror of fr.run.code_tree)           (R11)
-  + bookkeeping_run(runs_json, annotations, pr, tree) -> trusted run id | None     (R11, R12)
+  + bookkeeping_run(runs_json, annotations, pr, tree, head_tree, head_tree_of)
+      -> trusted run id | None                                                     (R11, R12)
   ~ verdict: five lanes                                                            (R14)
 .fr/ci.yaml                + request_label: "ci:run"                               (R6)
 packages/fr/src/fr/
@@ -237,15 +238,24 @@ trees of the tested commits mean equal code under test, whether the base moved o
 the same rule #1785 applies to queue combinations: compare trees, and fall back to a run on
 any doubt. `ci_lane.py` computes the tree with `git ls-tree -r` over the merge commit, leaving
 out the artifact prefixes, and hashes it the way `fr.run.code_tree` does. `ci.yml` and
-`ci_lane.py` are themselves in the code tree, so a run that trusts another ran the same
-classifier.
+`ci_lane.py` are themselves in the code tree.
+
+**Why the recorded tree can be believed.** The tree an earlier run recorded comes from that
+run's own `ci_lane.py`, which is the PR's code at that commit. On its own it proves nothing: an
+interim commit with a changed `ci_lane.py` could record any tree, and a later honest run would
+then trust it. So `classify` also compares the PR heads. It computes the code tree of the
+earlier run's `head_sha`, which GitHub reports, and of this run's PR head
+(`pull_request.head.sha`). They must be equal. Equal head code trees mean the earlier run used
+this same `ci.yml` and `ci_lane.py`, so its recorded tree is true. `classify`'s checkout has
+every branch's full history; a head that a force-push left behind is fetched by its sha, and a
+head that cannot be read gives no `bookkeeping` lane.
 
 **What is trusted.** Each PR run that is not deferred writes `<lane> <tree>` as a `notice`
 annotation on its `ci-ok` check run before the verdict (R12). `classify` lists this PR's
-earlier `ci.yml` runs (`actions/runs?event=pull_request&branch=<head ref>`, newest first, at
+earlier `ci.yml` runs (`actions/workflows/ci.yml/runs?event=pull_request&branch=<head ref>`, newest first, at
 most 50). It keeps those whose `path`, `pull_requests[].number` and `head_repository` match,
 reads each one's latest-attempt `ci-ok` and its annotation, and stops at the first that
-succeeded in `full` or `light` with an equal tree.
+succeeded in `full` or `light` with an equal tree and an equal head code tree.
 
 **What still runs, and why the rest may skip.** `validate-artifacts` checks the structure of
 every artifact. `artifact-tests` runs the `own_artifacts` tests, the ones that read this

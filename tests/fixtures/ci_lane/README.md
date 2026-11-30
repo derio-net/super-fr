@@ -38,4 +38,9 @@ to the fields the bookkeeping lane reads (spec 2026-11-29-run-state-ci-cost R11)
 No `ci-lane` notice existed yet when these were taken, so `test_ci_lane_bookkeeping.py`
 derives one from the captured annotation by changing `annotation_level`, `title` and
 `message` only, and derives the other cases from the runs and jobs by changing the fields
-each case names.
+each case names. The forge-level cases also set each run's `head_sha` to a commit of the
+test's fixture repo, so its code tree can be read (review p2-r1).
+
+`ci_lane.py` now lists `actions/workflows/ci.yml/runs` (review p2-r3), which returns
+`ci.yml`'s runs only. The capture is from the wider `actions/runs` list and keeps the
+acceptance-report runs, which exercise the `path` filter `ci_lane.py` still applies.

@@ -210,13 +210,12 @@ def test_split_check_saves_the_plan_on_main_as_before() -> None:
 
 # Lens review l-security-r2: the jobs this feature added hold read-only tokens and keep
 # no credential in the checkout that runs a pull request's code.
-# ci-ok's one write scope is `checks` (its own notice, run-state-ci-cost R12).
+# ci-ok's notice is a workflow command and needs no write scope (run-state-ci-cost R17).
 @pytest.mark.parametrize("job", ["classify", "scoped-tests", "artifact-tests", "ci-ok"])
 def test_the_lane_jobs_keep_no_credential_in_their_checkout(job: str) -> None:
     assert _checkout(job)["with"]["persist-credentials"] is False
     assert JOBS[job]["permissions"].get("contents") == "read"
-    reads = {k: v for k, v in JOBS[job]["permissions"].items() if k != "checks" or job != "ci-ok"}
-    assert set(reads.values()) == {"read"}
+    assert set(JOBS[job]["permissions"].values()) == {"read"}
 
 
 def test_ci_yml_default_token_is_read_only_contents() -> None:
@@ -353,7 +352,8 @@ def test_ci_ok_needs_artifact_tests() -> None:
 # R12: ci-ok records `<lane> <tree>` on its own check run before the verdict.
 def test_ci_ok_records_its_lane_before_the_verdict() -> None:
     ci_ok = JOBS["ci-ok"]
-    assert ci_ok["permissions"] == {"contents": "read", "checks": "write"}
+    # A `::notice` workflow command needs no token scope (R17, review p2-r2).
+    assert ci_ok["permissions"] == {"contents": "read"}
     steps = ci_ok["steps"]
     record = [i for i, s in enumerate(steps) if "ci_lane.py record" in str(s.get("run", ""))]
     verdict = [i for i, s in enumerate(steps) if "ci_lane.py verdict" in str(s.get("run", ""))]
@@ -374,21 +374,23 @@ def test_classify_passes_the_head_ref_and_the_merge_sha_on_a_pull_request() -> N
     step = next(s for s in JOBS["classify"]["steps"] if s.get("id") == "lane")
     run = step["run"]
     assert step["env"]["HEAD_REF"] == "${{ github.head_ref }}"
+    # R11 (review p2-r1): the PR head sha is GitHub's, so its code tree binds the trust.
+    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     pr_branch = run[run.index('"$EVENT" = pull_request') :]
     assert (
         'ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO"'
-        ' --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA"'
+        ' --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA" --head-sha "$HEAD_SHA"'
     ) in pr_branch
     # R16: only the pull_request branch reaches the deferred and bookkeeping code.
     assert run.count("classify") == 1 and run.count("--head-ref") == 1
 
 
-def test_only_defer_and_ci_ok_hold_a_write_permission() -> None:
+# R17: no PR-run job but defer holds a write scope (review p2-r2).
+def test_only_defer_holds_a_write_permission() -> None:
     writers = {
         job: {k: v for k, v in (spec.get("permissions") or {}).items() if v == "write"}
         for job, spec in JOBS.items()
     }
     assert {job: w for job, w in writers.items() if w} == {
         "defer": {"actions": "write"},
-        "ci-ok": {"checks": "write"},
     }
