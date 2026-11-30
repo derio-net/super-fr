@@ -18,9 +18,16 @@ rows:
     - spec:2026-11-29-tester-gate-walker#R2
     - spec:2026-11-29-tester-gate-walker#R3
     - spec:2026-11-29-tester-gate-walker#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_instances.py#test_parse_and_format_round_trip
+      - super-fr:tests/unit/test_spec_section_instances.py#test_environments_line_is_kept_in_order
+      - super-fr:tests/unit/test_spec_section_instances.py#test_an_undeclared_env_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-ledger-instances
