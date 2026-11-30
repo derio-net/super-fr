@@ -67,3 +67,8 @@ The rule is now main > :not(.wide) (0,1,1) and the replay section carries class 
 ### fix-2 · finding [fixed] · Operator addition: the replay board is coloured by wave
 
 Per the operator's comment on #1842: components.py gains --wave-0..7 tokens in LIGHT and DARK (each >= 4.5:1 on ground and surface, pinned by test) and card_tone(wave, index, size): the wave's hue, the first card up to 35% toward ink, the last up to 15% toward surface. replay_data gives each batch its tone once per render; the replay script draws it as a 3px line under the title and colours each column's title by the card with the latest span start in it. Checked headless in light and dark on the live state: no sideways scroll at 1440px, a card's tone unchanged a day earlier.
+
+<!-- fr:journal kind=finding scope=debug id=fix-3 created=2026-11-30T21:28:01+00:00 state=fixed -->
+### fix-3 · finding [fixed] · Operator follow-up: column headers count issues, not batches, on both boards
+
+The operator meant issues per column. board_column takes the issue count plus empty= (no card) for the default fold; Batches sums len(card.members) per column (a gated PR adds none) and each card carries data-issues so the cutoff recounts; the replay JSON carries issues=len(batch.ids) and its script sums them, folding only a column with no card. Pinned by test_a_column_counts_the_issues_its_batch_cards_hold, test_every_card_names_how_many_issues_it_holds, test_the_replay_counts_issues_and_folds_only_a_column_with_no_card. Rows history-board-replay and triage-batches-columns-cutoff amended. Checked headless on the live state: Tester lane 12 issues over 21 cards (gated PRs), DevOps 0 issues with a gated card stays open.
