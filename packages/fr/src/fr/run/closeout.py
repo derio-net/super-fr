@@ -435,6 +435,19 @@ def branch_closeout_brief(
     from fr.settle.instructions import CLOSEOUT_LINE
 
     lines.append(f"  open the housekeeping PR (e.g. `{pr_command(repo_root, 'fill')}`)")
+    if (
+        run_extras is not None
+        and run_extras.spec_path
+        and run_extras.has_test_plan
+        and run_extras.test_plan_steps
+    ):
+        # l-errors-r2: an outcome that discharged an owed step printed the `Closes`
+        # line the housekeeping PR carries; without it the issue stays open (R7).
+        lines.append(
+            "    its body carries every `Closes <owner/repo>#<n>` line the "
+            "`fr closeout outcome` commands above printed, or the owed issue stays "
+            "open after it merges"
+        )
     lines.append(CLOSEOUT_LINE)  # spec 2026-11-23-pr-readiness-wait R10
     lines.append(f"  fr isolation down --branch {branch}")
     # gh#825: the brief brought the housekeeping workspace up, so it takes it
