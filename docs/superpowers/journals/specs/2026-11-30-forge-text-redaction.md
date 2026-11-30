@@ -207,3 +207,6 @@ row_kinds:
 run_gate: developer
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-forge-text-redaction-p2 created=2026-11-30T20:12:40+00:00 -->
+### phase-split-2026-11-30-forge-text-redaction-p2 · decision · ask: #1788 — one login predicate and the comment adapters' account type is its own ask
