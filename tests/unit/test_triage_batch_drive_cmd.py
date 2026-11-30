@@ -5980,7 +5980,7 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
 
 # `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.
 @pytest.mark.parametrize("status", ["absent"])
-def test_archive_conflict_starts_a_fresh_item_when_the_closeout_is_absent(
+def test_archive_conflict_starts_a_fresh_item_when_the_closeout_is_done(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     status: str,
 ) -> None:  # fmt: skip
