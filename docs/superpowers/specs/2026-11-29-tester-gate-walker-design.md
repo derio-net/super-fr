@@ -320,7 +320,7 @@ stateDiagram-v2
 
 strategy: candidate
 gate: tester
-gate: tgw-gate-instances=tester
+gate: tgw-gate-instances=none
 gate: tgw-ledger-instances=tester
 gate: tgw-gate-pass-order=tester
 gate: tgw-ops-gate-per-env=tester
