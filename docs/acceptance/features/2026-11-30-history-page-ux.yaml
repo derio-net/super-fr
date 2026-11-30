@@ -109,3 +109,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_replay.py#test_a_dispatch_starts_running
     why: the replay's rebuild table
+  - row: triage-pages-folds
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_history.py#test_the_timeline_is_a_closed_fold_with_its_count
+    why: the snapshot timeline section is gone (R8)
