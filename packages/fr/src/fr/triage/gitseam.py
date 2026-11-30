@@ -7,8 +7,9 @@ only here, so the §3.J tripwire can ban `subprocess` from every batch module
 while this one module keeps it (review r2p-f11).
 
 What this module may run is closed: `git`, plus the commands a repo
-declares in its own `.fr/triage.yaml` (`version.set`, `version.relock`, run in a
-scratch worktree, and `post_merge`, run by the wave driver in the clone itself),
+declares in its own `.fr/triage.yaml` (`version.set`, `version.relock` and `mirrors`, run
+contained in a git-less export of the combination, not a sandbox, and
+`post_merge`, run by the wave driver in the clone itself),
 the scope's `publish` argument list (`run_publish`, triage-claims R14), and this
 `fr` itself (`Worktree.run_fr`: the collected close-out's own verbs, exit-gates §E).
 It never runs a forge CLI: every forge
@@ -547,14 +548,13 @@ def _kill_group(pid: int) -> None:
         pass
 
 
-def run_mirror(argv: Sequence[str], cwd: Path, timeout: float) -> None:
-    """Run one `mirrors:` argument list in *cwd*, the git-less export of a combination (spec
-    2026-11-24-ci-economy R11), with `mirror_env` as its whole environment, in a session and
-    process group of its own. Once it exits or times out the whole group is killed, so no
-    background child it left outlives the step. A non-zero exit, or a run past *timeout*
-    seconds, raises `GitError` naming the command."""
+def _run_isolated(argv: Sequence[str], cwd: Path, timeout: float, what: str) -> None:
+    """The one body of `run_mirror` and `run_contained`: *argv* in *cwd* with `mirror_env` as
+    its whole environment, in a session and process group of its own. Once it exits or times
+    out the whole group is killed, so no background child it left outlives the step. A
+    non-zero exit, or a run past *timeout* seconds, raises `GitError` naming the command."""
     if not argv:
-        raise GitError("an empty mirrors command was declared")
+        raise GitError(f"an empty {what} command was declared")
     words = shlex.join(argv)
     with (
         tempfile.TemporaryDirectory(prefix="fr-mirror-home-") as home,
@@ -579,6 +579,28 @@ def run_mirror(argv: Sequence[str], cwd: Path, timeout: float) -> None:
             out.seek(0)
             tail = " ".join(out.read().decode("utf-8", "replace").split()[-40:])
             raise GitError(f"`{words}` failed (exit {code}): {tail}")
+
+
+def run_mirror(argv: Sequence[str], cwd: Path, timeout: float) -> None:
+    """Run one `mirrors:` argument list in *cwd*, the git-less export of a combination (spec
+    2026-11-24-ci-economy R11), contained as `_run_isolated` says."""
+    _run_isolated(argv, cwd, timeout, "mirrors")
+
+
+def run_contained(command: str, cwd: Path, timeout: float, **fields: str) -> None:
+    """Run a command the repo declares in `.fr/triage.yaml` (`version.set`, `version.relock`) in
+    *cwd*, the git-less export of a combination, contained exactly like a mirror (spec
+    2026-11-29-release-app-hardening-2 R4). `{name}` placeholders are filled from *fields* after
+    splitting, so a value can never inject a second argument. No shell is involved. This is not
+    a sandbox: the command keeps the OS user, the filesystem and the network."""
+    try:
+        argv = [part.format(**fields) for part in shlex.split(command)]
+    except (KeyError, IndexError, ValueError) as exc:
+        raise GitError(
+            f"cannot fill the placeholders of `{command}`: {type(exc).__name__} {exc} "
+            f"(only {', '.join('{' + k + '}' for k in fields) or 'no placeholder'} may be named)"
+        ) from exc
+    _run_isolated(argv, cwd, timeout, "version")
 
 
 def _regular_text(path: Path) -> str:
@@ -625,18 +647,6 @@ def snapshot_export(
     for rel in ignored(asked_new) if asked_new else ():
         out.pop(rel, None)
     return out
-
-
-def run_declared(command: str, cwd: Path, **fields: str) -> None:
-    """Run a command the repo declares in `.fr/triage.yaml` (`set`, `relock`).
-
-    `{name}` placeholders are filled from *fields* after splitting, so a value
-    can never inject a second argument. No shell is involved.
-    """
-    argv = [part.format(**fields) for part in shlex.split(command)]
-    if not argv:
-        raise GitError("an empty version command was declared")
-    _run(argv, cwd)
 
 
 # ------------------------------------------------------------------ origin
@@ -1315,9 +1325,6 @@ class Worktree:
         # newline="": a CRLF file keeps its line endings through a hunk resolution.
         return target.read_text(encoding="utf-8", newline="") if target.is_file() else None
 
-    def run(self, command: str, **fields: str) -> None:
-        run_declared(command, self.path, **fields)
-
     def stage(self, version_files: Sequence[str]) -> None:
         """Stage tracked changes plus untracked files matching the declared
         *version_files* globs, never anything else (review r3-f7)."""
@@ -1401,6 +1408,10 @@ class Worktree:
         """`run_mirror` in *export*, the git-less copy this worktree's `export_tracked` made."""
         run_mirror(argv, export, timeout)
 
+    def run_contained(self, command: str, export: Path, timeout: float, **fields: str) -> None:
+        """`run_contained` in *export*, the git-less copy this worktree's `export_tracked` made."""
+        run_contained(command, export, timeout, **fields)
+
     def snapshot_export(self, export: Path, tracked: Sequence[str]) -> dict[str, str]:
         """`snapshot_export` of *export*, judged by this worktree's ignore rules."""
         return snapshot_export(export, tracked, self.ignored)
@@ -1415,6 +1426,11 @@ class Worktree:
             mode, _sha, stage = meta.split()
             out.setdefault(path, {})[int(stage)] = mode
         return out
+
+    def stage_paths(self, paths: Sequence[str]) -> None:
+        """Stage exactly *paths* (a change, an addition or a removal each)."""
+        if paths:
+            git(["add", "--all", "--", *paths], self.path)
 
     def stage_all(self) -> None:
         """Stage every change and every new file git does not ignore (what a mirror wrote)."""

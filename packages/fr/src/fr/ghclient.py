@@ -13,7 +13,7 @@ import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Final, Literal, Protocol
 
 FORGE_PARITY_ISSUE = "gh#611"
 """Where the missing non-GitHub implementations are tracked (spec
@@ -27,6 +27,34 @@ def pr_label_names(raw: Sequence[Any] | None) -> list[str]:
     both GitHub clients' `pr_view`; a payload with no `labels` key is theirs to report as
     None (unread), never passed here."""
     return [str(lb.get("name") or "") for lb in raw or [] if isinstance(lb, dict)]
+
+
+LABEL_EVENTS: Final = frozenset({"labeled", "unlabeled"})
+
+
+def label_event_records(raw: Sequence[Any]) -> list[dict[str, Any]]:
+    """The `labeled`/`unlabeled` events of `repos/<repo>/issues/<n>/events` as
+    `{event, label, actor, created_at}` (spec 2026-11-29-release-app-hardening-2 §A): the
+    label from `.label.name`, the actor from `.actor.login`, `""` for a deleted actor."""
+    out: list[dict[str, Any]] = []
+    for e in raw:
+        if not isinstance(e, dict) or e.get("event") not in LABEL_EVENTS:
+            continue
+        out.append({
+            "event": e["event"],
+            "label": str((e.get("label") or {}).get("name") or ""),
+            "actor": str((e.get("actor") or {}).get("login") or ""),
+            "created_at": str(e.get("created_at") or ""),
+        })  # fmt: skip
+    return out
+
+
+def permission_of(raw: Any) -> str | None:
+    """`.permission` of a `collaborators/<login>/permission` answer, or None when it holds
+    none. A missing one is no answer: each GitHub backend raises its `GhError` on it, so the
+    trust rule fails closed (this protocol module never imports `fr.gh`)."""
+    perm = raw.get("permission") if isinstance(raw, dict) else None
+    return perm if isinstance(perm, str) and perm else None
 
 
 @dataclass(frozen=True)
@@ -289,6 +317,20 @@ class GhClient(Protocol):
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
         """Replace the body of comment *comment_id* on *repo* (a triage claim's
         heartbeat and release edit their marker in place, never repost it)."""
+        ...
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """The `labeled` and `unlabeled` events of issue or PR *number*, oldest first, as
+        `{event, label, actor, created_at}` (`repos/<repo>/issues/<n>/events`, paged; a
+        deleted actor is `""`): who added a trust label (spec
+        2026-11-29-release-app-hardening-2 R1). Raises on any failure."""
+        ...
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        """*login*'s permission on *repo* as GitHub reports it (`admin`, `write`, `read`,
+        `none`; maintain reads as `write`, triage as `read`), from
+        `repos/<repo>/collaborators/<login>/permission`. A 404 (no such user) is `none`;
+        any other failure raises (R3: the caller records nothing on it)."""
         ...
 
     def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
@@ -584,6 +626,12 @@ class UnsupportedBatchOps:
 
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
         raise self._unsupported("edit_issue_comment")
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        raise self._unsupported("label_events")
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        raise self._unsupported("repo_permission")
 
     def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
         raise self._unsupported("list_prs_by_head")

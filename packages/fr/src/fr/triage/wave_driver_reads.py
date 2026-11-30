@@ -6,7 +6,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -487,7 +487,7 @@ class ReadsMixin(DriverState):
         verdict, _ = settle_entry_approval(
             self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
             events, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-            patch_id_of=self._patch_id_of(facts, repo),
+            patch_id_of=self._patch_id_of(facts, repo), trust=self.trust(facts, repo),
         )  # fmt: skip
         return verdict
 
@@ -631,6 +631,14 @@ class ReadsMixin(DriverState):
                 if idle is not None:
                     found.append(idle)
         return tuple(found)
+
+    def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]:
+        """Say once why a marker comment on *repo*#*number* is not counted (l-errors-r1)."""
+
+        def say(line: str) -> None:
+            self._report_once(f"marker\0{repo}\0{number}\0{line}", f"{repo}#{number}: {line}")
+
+        return say
 
     def _report_once(self, key: str, message: str) -> bool:
         """Print *message* the first time *key* is seen; whether it was printed."""

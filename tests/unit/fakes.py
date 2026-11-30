@@ -19,6 +19,28 @@ from fr.gh import GhError
 from fr.ghclient import BaseRules
 
 
+class TrustAnswers:
+    """The label-trust reads (spec 2026-11-29-release-app-hardening-2 R1-R3) for a forge
+    fake: every trust label added by `trust_adder`, each login holding `trust_perms`' entry
+    (default `admin`), and fr acting as `trust_adder`. A fake that mixes it in records an
+    approval, release or lift exactly as it did before the rule; a test about trust sets
+    the attributes."""
+
+    trust_adder = "operator"
+    trust_perms: dict[str, str] = {}  # noqa: RUF012 — read-only default; a test assigns
+    TRUST_LABELS = ("approved-fr", "fr-queue:release", "fr-queue:postmerge-done")
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return [{"event": "labeled", "label": x, "actor": self.trust_adder,
+                 "created_at": "2026-11-29T00:00:00Z"} for x in self.TRUST_LABELS]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return self.trust_perms.get(login, "admin")
+
+    def viewer_login(self) -> str:
+        return self.trust_adder
+
+
 @dataclass
 class FakeIssue:
     number: int
@@ -37,7 +59,7 @@ class FakeGhError(GhError):
         self.message = message
 
 
-class FakeGhClient:
+class FakeGhClient(TrustAnswers):
     """Test double for `GhClient`."""
 
     def __init__(self) -> None:

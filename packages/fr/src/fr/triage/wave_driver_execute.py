@@ -120,7 +120,7 @@ class ExecuteMixin(DriverState):
                 settle_approvals(
                     client, record, repo, open_prs, self.ports.say, now=self.ports.now(),
                     patch_id_of=self._patch_id_of(facts, repo), landed=landed, removed=removed,
-                    said=self._waiting_said,
+                    said=self._waiting_said, trust=self.trust(facts, repo),
                 )  # fmt: skip
                 voided |= {(repo, n) for n in removed}
         except FORGE_ERRORS as exc:
@@ -172,6 +172,7 @@ class ExecuteMixin(DriverState):
             else frozenset[str]()
         )
         self._label_seen: set[str] = set()  # one approval-label check per repo per pass (R4)
+        self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids = {}

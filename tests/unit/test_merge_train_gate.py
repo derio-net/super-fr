@@ -26,6 +26,8 @@ from fr.triage.model import (
 )
 from fr.triage.wave_queue import QueueConfig
 
+from tests.unit.fakes import TrustAnswers
+
 REPO = "derio-net/super-fr"
 DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
 NOW = datetime(2026, 10, 11, 12, 0, tzinfo=UTC)
@@ -57,7 +59,7 @@ def _approval(pr: int, head: str, voided_at: str | None = None) -> ApprovalEvent
 # ------------------------------------------------------------------ settle (R2)
 
 
-class LabelForge:
+class LabelForge(TrustAnswers):
     def __init__(self, prs: dict[int, dict[str, Any]]) -> None:
         self.prs = prs
         self.label_edits: list[tuple[int, frozenset[str], frozenset[str]]] = []

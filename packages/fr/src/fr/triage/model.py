@@ -540,7 +540,15 @@ class VersionSource(_Strict):
 
 
 class VersionBlock(_Strict):
-    """`.fr/triage.yaml`'s `version:` — the opt-in to reservations (spec §3.D)."""
+    """`.fr/triage.yaml`'s `version:` — the opt-in to reservations (spec §3.D).
+
+    `set` and `relock` run in a git-less export of the combination, like `mirrors:` (spec
+    2026-11-29-release-app-hardening-2 R4-R5): no driver credentials (a named environment and an
+    empty HOME), a timeout and a process-group kill. Only the declared `files` and lockfiles
+    may change; any other change hands the entry back. This is not a sandbox: the command keeps
+    the OS user, the filesystem and the network. A command that needs git, or a relock against
+    a registry that needs credentials, fails and hands the entry back.
+    """
 
     source: VersionSource
     files: list[str]

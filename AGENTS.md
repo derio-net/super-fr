@@ -807,7 +807,11 @@ the `release` environment secret `FR_AUTOMATION_APP_KEY` by a sha-pinned `action
 step, scoped to this repo with contents and issues write only, never persisted by
 checkout and stripped from the staged test run), and falls back to `GITHUB_TOKEN` when it is unset. The two differ in one
 way: a `GITHUB_TOKEN` push runs no CI on the release commit, an app push does,
-and `release.yml` then runs once more as a no-op. Only `prepare` and `publish` name
+and `release.yml` then runs once more as a no-op. A `guard` job runs first (holds no
+secret, names no environment; `scripts/release_guard.py`, spec `2026-11-29-release-app-hardening-2`)
+and refuses a ref other than `main` and a `release` environment that is missing, not
+limited to `main` alone or bypassable by admins, in both token modes: the environment is required in both,
+and `prepare` needs the guard. Only `prepare` and `publish` name
 the `release` environment, whose branch policy allows `main` alone (spec
 `2026-11-21-release-app-hardening`; `test_release_workflow.py` pins it). One script,
 `scripts/setup-release-app.sh`, makes the app check, the environment, the key, the
