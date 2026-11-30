@@ -195,8 +195,9 @@ why a commit there is safe.
 
 The **refuse** row covers a bridge or daemon checkout that is `reset --hard` on every
 tick (#286): a commit there is discarded *and* misleading. Its refusal
-names `fr isolation up --branch <branch>`, where the next fr command migrates and
-commits it; `fr migrate artifacts --yes` (exempt, no TTY needed) still works
+names `fr isolation up --branch <branch>`, then `fr migrate artifacts --yes` there
+(a read-only command there migrates nothing; any other fr command there migrates and
+commits it); `fr migrate artifacts --yes` (exempt, no TTY needed) still works
 anywhere you type it.
 
 Two invariants still hold in every context:
