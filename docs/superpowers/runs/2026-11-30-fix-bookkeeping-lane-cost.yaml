@@ -3,7 +3,7 @@ run: 2026-11-30-fix-bookkeeping-lane-cost
 workflow: fr-goal@1
 branch: fix/bookkeeping-lane-cost
 started: '2026-11-30T19:58:20+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,11 @@ steps:
           returned: '2026-11-30T21:46:25+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-11-30T21:46:30+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
