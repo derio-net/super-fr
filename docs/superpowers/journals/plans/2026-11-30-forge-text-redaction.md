@@ -453,3 +453,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1852.
 ### p2-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1853] · resolves p2-r4: BOT_LOGINS keeps a bare github-actions, so the account-type check never constrains the debt bot (phase 2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1853.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved-2 created=2026-11-30T23:02:00+00:00 phase=4 state=open resolves=p4-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1854 -->
+### p4-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1854] · resolves p4-r5: _URL_RE and the repo regex accept any host and a repo segment like ../.. (shared with fr triage admit) (phase 4)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1854.
