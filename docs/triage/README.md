@@ -19,7 +19,7 @@ regenerated.
 | `origins.yaml` | the `fr-origins` skill | one classification per issue since 2026-09-22; the 09-24 → 09-29 entries are the 2026-10-02 page's, imported |
 | `subsystems.yaml` | by hand | the architecture page's 15 subsystem cards: globs, `then_ref`, themes |
 | `<page>/manifest.yaml` | by hand | per page (`backlog/`, `issues/`, `origins/`, `architecture/`, `history/`; Backlog and Issues each read an older `board/` when their own directory is absent): the section order, generated sections and authored fragments interleaved |
-| `<page>/*.html` | `authored-src/build.py`, or by hand | the authored fragments a manifest lists; they travel with the state |
+| `<page>/*.html` | `authored-src/build.py` (`architecture/pipeline.html`), or by hand (`history/archive/`, the frozen 2026-10-02 page) | the authored fragments a manifest lists; they travel with the state |
 | `drive-pages.json` | the driver | the unfinished waves and whether a snapshot is owed, so a restarted or re-homed driver carries on; no line counts. Travels in the state ref; not exported |
 | `snapshots/` | `fr triage backlog`, and the driver | one per change the board shows when `fr triage backlog` runs by hand; from the driver, one on its first page-writing pass when it has no `drive-pages.json` (and the board differs from the latest) and one each time a wave finishes. The backlog page's "Since last report" and the history page's timeline. Not reproducible |
 | `authored-src/` | by hand | the sources of the built fragments (below) |
@@ -38,13 +38,13 @@ carries the same directories.
   `architecture/pipeline.html`. The pins are a table in the script, judged by hand; a pin whose
   issue has closed drops off the diagram and is named under it (and on stderr), so refresh the
   table when that list grows, but a stale table never stops the build.
-- `build.py` runs `pipeline.py` and writes the three dated fragments into `history/`: the
-  2026-10-02 closing order with its outcome (looked up with `gh`), the 2026-10-02 origins
-  analysis, and the history to 2026-10-02. If `pipeline.py` fails, the history fragments are
-  still written and `build.py` exits non-zero naming the failure.
+- `build.py` runs `pipeline.py` and nothing else; it exits non-zero naming the failure if
+  `pipeline.py` fails. The 2026-10-02 closing order with its outcome, the origins analysis and
+  the history to 2026-10-02 are no longer built: they are the frozen page
+  `history/archive/2026-10-02.html` (spec 2026-11-30-history-page-ux R11), kept by hand.
 - `old/` are the three hand-built pages published on 2026-10-02, the only source of their
   diagrams and analysis. `extracted/` holds their sections with styles inlined, made by
-  running `extract.js` in a browser on those pages; `build.py` reads these, not `old/`.
+  running `extract.js` in a browser on those pages; no build reads them now.
 
 ## Which way it flows
 
