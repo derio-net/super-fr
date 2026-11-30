@@ -1,0 +1,20 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-driver-truth
+step: review-phase
+item: phase/3
+outcome: done
+journal:
+  - {kind: finding, id: p3-r1, phase: 3, review_scope: in, title: "eject-handback _act always reported acted and a line every pass", body: "_queue_hand_back dropped the did flag from _conflict/_recover and turned an empty line into 'handed to the red recovery', so --once / drive pass exited 0 while a hand-back merely waited."}
+  - {kind: finding, id: p3-r2, phase: 3, review_scope: in, title: "R7's 'name not restored' never reached the operator", body: "restart_idle built an ok PaneLine with an empty detail and render hid ok details; the summary only counted ok lines."}
+  - kind: review
+    id: review-p3
+    phase: 3
+    title: "phase 3 review: 2 findings, both fixed"
+    body: "Independent reviewer (feature-dev:code-reviewer) over spec R6-R11 and R10a, plan phase 3 and the code: R6-R11 hold (owe before queue_eject, skip/operator/non-batch owe nothing, matching-kind discharge, no double hand-back, schema 15 gate and pins, budgets and layering). p3-r1 and p3-r2 in scope and fixed. Also taken from below its bar: owed_handback judges only the latest owed event (R10), and the _start_named docstring no longer says messages go by name."
+resolves:
+  - {id: p3-r1, state: fixed, body: "_queue_hand_back_did returns (line, did); the retry returns that did and keeps an empty line empty; a retry that sent nothing is said once per owed head; the eject detail is no longer doubled. test_a_retry_that_sends_nothing_is_no_action proves --once exits 3 (fails under the old always-acted code)."}
+  - {id: p3-r2, state: fixed, body: "PaneLine gains a note rendered on every verdict; restart_idle carries a non-plain restart reason into it; the summary adds 'N name(s) not restored'. test_a_restart_that_lost_the_name_says_so_in_its_line_and_summary."}
+evidence:
+  review: review-p3
+  reviewer: a207c6c63c54449a8
+  model: claude-opus-5-5
