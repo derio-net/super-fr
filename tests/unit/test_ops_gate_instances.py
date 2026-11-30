@@ -295,6 +295,25 @@ def test_stage_8_archives_only_when_no_held_instance_follows(ops_root: Path) -> 
     assert ("push", "chore/ops-p") in tree.calls
     assert not [a for a in _fr_calls(tree) if a[:1] == ["archive"]]
     assert not [c for c in forge.calls if c[0] == "pr_create"]
+    assert 8 not in _host(ops_root).stages()  # a rerun archives once nothing is held
+
+
+def test_a_hand_passed_tester_instance_is_archived_by_the_next_rerun(ops_root: Path) -> None:
+    """p3-r1: the push-only stage 8 is not recorded, so after the tester instance is
+    passed by hand (`fr closeout outcome` + `fr gate pass`) a rerun archives and opens the
+    housekeeping PR; until then the DevOps brief (which reads stage 8) is not finished."""
+    _record_stages(ops_root, 1, 3, 4, 5, 6, 7)
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    assert run(gate).handoff == HANDOFF
+    assert 8 not in _host(ops_root).stages()
+
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])  # by hand
+    forge.pr["labels"].append("gate:tester-passed")
+    gate, host, tree2, forge, _, said = _gate(ops_root, up=True, forge=forge)
+    result = run(gate)
+    assert result.ok and result.ran == (8,) and result.handoff is None, said
+    assert ["archive", "--branch", "feat/x", "--no-issues"] in _fr_calls(tree2)
+    assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
     assert 8 in _host(ops_root).stages()
 
 

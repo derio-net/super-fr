@@ -658,14 +658,18 @@ class Gate:
             "re-cuts the ops workspace and re-checks trust)"
         )
 
-    def finish(self, tree: OpsTree, n: int, body: str, *, head: str | None = None) -> None:
+    def finish(
+        self, tree: OpsTree, n: int, body: str, *, head: str | None = None, done: bool = True
+    ) -> None:
         """Write stage *n*'s audit line and commit the workspace's evidence on the ops
         branch; from stage 3 on, push it too (p4-r11 correction: before the stage-3 rebase
         the branch holds the UNMERGED PR head, which must never reach a base-repo branch).
-        Only then mark the stage done, so a failed commit or push leaves it to retry."""
+        Only then mark the stage done, so a failed commit or push leaves it to retry. With
+        *done* False the stage is published but left unrecorded: a rerun acts again."""
         name = STAGE_BY_NUMBER[n].name
+        what = "done" if done else "pushed, not done"
         self.audit_factory(tree.path, self.target.slug).record(
-            n, f"DevOps stage {n} done: {name}", body
+            n, f"DevOps stage {n} {what}: {name}", body
         )
         try:
             tree.commit_paths(["docs"], f"chore(ops): {self.target.slug} DevOps stage {n} — {name}")
@@ -675,6 +679,9 @@ class Gate:
             raise StageFailed(
                 f"cannot commit and push stage {n}'s record to {self.target.ops_branch}: {exc}"
             ) from exc
+        if not done:
+            self.say(f"stage {n} ({name}): pushed; not done yet")
+            return
         self.state.mark(n, head=head, instance=self.instance if n in INSTANCE_STAGES else None)
         self.say(f"stage {n} ({name}): done")
 
@@ -1848,7 +1855,10 @@ def stage_8(gate: Gate) -> None:
             f"stage 8: {', '.join(waiting)} still held; {t.ops_branch} is pushed and "
             f"`{handoff_command(gate)}` archives once it passes the last one"
         )
-        gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}")
+        # left unrecorded (p3-r1): whoever passes the last instance (the tester walker, or
+        # `fr gate pass` by hand), a rerun of this stage archives once nothing is held; an
+        # archive the tester walker already ran is skipped by the plan-directory check
+        gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}", done=False)
         return
     held: list[str] = []
     if (tree.path / t.plan_rel).is_dir():
