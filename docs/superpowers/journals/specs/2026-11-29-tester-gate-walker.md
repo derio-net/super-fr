@@ -297,3 +297,16 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-tester-gate-walker-p3 created=2026-11-29T18:54:47+00:00 -->
 ### tier-2026-11-29-tester-gate-walker-p3 · decision · hard: reworks the DevOps stage sequencer's stage state, lease and archive, a gate path operators rely on
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-1 created=2026-11-30T15:17:40+00:00 -->
+### exit-change-1 · decision · exit change: row tgw-gate-instances -> gate tester
+
+restating the row gate so the operator's none answer is recorded
+
+before: kinds ['candidate', 'live'], gates ['tester']
+after: kinds ['candidate', 'live'], gates ['tester']
+
+```yaml
+answered_by: operator
+lowered: []
+```
