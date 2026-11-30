@@ -15,7 +15,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.gates import POST_MERGE_GATES
+from fr.gates import POST_MERGE_GATES, GateInstance
 
 SIMPLE_DECISIONS = ("owed", "tick", "na", "park", "review")
 ADOPT_RE = re.compile(r"^adopt (?P<ref>[\w.-]+/[\w.-]+#\d+)$")
@@ -46,9 +46,16 @@ def split_decision(decision: str) -> tuple[str, str | None]:
 
 
 def _post_merge(v: str | None) -> str | None:
-    if v is not None and v not in POST_MERGE_GATES:
-        raise ValueError(f"gate {v!r} is not one of {', '.join(sorted(POST_MERGE_GATES))}")
-    return v
+    """A post-merge gate instance (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
+    R5), or None."""
+    if v is None:
+        return None
+    try:
+        return str(GateInstance.parse(v))
+    except ValueError:
+        raise ValueError(
+            f"gate {v!r} is not one of {', '.join(sorted(POST_MERGE_GATES))} (or `<gate>@<env>`)"
+        ) from None
 
 
 class PrHit(_Strict):

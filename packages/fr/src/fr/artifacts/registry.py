@@ -56,6 +56,7 @@ from fr.artifacts.structure import (
     validate_ops,
     validate_plan,
     validate_plan_config,
+    validate_probes,
     validate_profiles,
     validate_quiet_config,
     validate_record,
@@ -587,7 +588,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 1 -> 2: `## Requirements` is the `| ID | Requirement |` table (spec
             # `2026-11-26-spec-requirements-table-design` R4), migration
             # `fr.artifacts.spec_requirements_table` rewrites an `R<n>.` list.
-            current_version=2,
+            # 2 -> 3: `## Verification` declares `environments:` and a `gate:` line or a
+            # Test Plan tag may name a gate instance (spec
+            # `2026-11-29-tester-gate-walker-design`), migration
+            # `fr.artifacts.spec_instances`, stamp only.
+            current_version=3,
             locator=repo_glob("spec", "*.md"),
             stamp="`fr_schema:` in the front matter",
             read_stamp=_read_spec_stamp,
@@ -734,12 +739,25 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # A plan's manual operations, canonical carrier (spec
             # `2026-10-22-fr-ops-design` R1, R2, R17). Born at 1; 2 adds the
             # `none:` acknowledgement (spec 2026-11-01-ops-gate-probes R4, stamp only).
-            current_version=2,
+            # 3 adds `env:` on a post-merge op (spec 2026-11-29-tester-gate-walker R2),
+            # migration `fr.artifacts.ops_env`, stamp only.
+            current_version=3,
             locator=repo_glob("plan", "*/ops.yaml"),
             stamp="`schema_version` in `ops.yaml`",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_ops,
+        ),
+        ArtifactKind(
+            name="probes",
+            # A plan's tester probes (spec `2026-11-29-tester-gate-walker-design` R18).
+            # Born at 1, so it needs no migration.
+            current_version=1,
+            locator=repo_glob("plan", "*/probes.yaml"),
+            stamp="`schema_version` in `probes.yaml`",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_probes,
         ),
         ArtifactKind(
             name="agents",

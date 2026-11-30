@@ -632,6 +632,47 @@ class ReadsMixin(DriverState):
                     found.append(idle)
         return tuple(found)
 
+    def _batch_sessions(
+        self, facts: Facts, chosen: list[Batch], repos: dict[str, str], live: Mapping[str, LivePr]
+    ) -> dict[str, str]:
+        """The live status of each batch session a pass decides from, by batch id (the
+        Snapshot's `session_status`): an open PR whose CI fails (a run at a step whose
+        session is gone is handed back, lens review l-errors-r1) and one an eject hand-back is
+        owed at (its Need says what is in the way, l-errors-r2). Soft, like `_idle`: a runner
+        that cannot load, cannot say or raises leaves its batches out, said once. A batch
+        whose events name no runner has no session: `absent`, as the red recovery reads it."""
+        from fr.triage.handback_rules import owed_handback
+
+        out: dict[str, str] = {}
+        by_runner: dict[str, list[tuple[Batch, Any]]] = {}
+        for b in chosen:
+            pr, repo = live.get(b.id), repos.get(b.id)
+            if pr is None or repo is None or pr.state != "OPEN":
+                continue
+            if pr.checks != "failing" and owed_handback(b, pr.head) is None:
+                continue
+            name, target = self._session_target(facts, b, repo)
+            if name is None:
+                out[b.id] = "absent"
+            elif self.adapter.carries(name):
+                by_runner.setdefault(name, []).append((b, target))
+        for name, entries in sorted(by_runner.items()):
+            runner = self._try_runner(name, "its sessions' status is not read")
+            if runner is None or not self.ports.session_supports(runner, "inspector"):
+                continue
+            try:
+                statuses = runner.session_statuses([target for _, target in entries])
+            except Exception as exc:  # noqa: BLE001 - a status nobody read is not known
+                self._report_once(
+                    f"session-status\0{name}\0{exc}",
+                    f"runner `{name}` cannot report session status: {exc}",
+                )
+                continue
+            for b, target in entries:
+                if (status := statuses.get(target.id)) is not None:
+                    out[b.id] = str(status)
+        return out
+
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]:
         """Say once why a marker comment on *repo*#*number* is not counted (l-errors-r1)."""
 

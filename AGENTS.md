@@ -200,7 +200,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     {list,create,edit,cancel,suggest,dispatch,merge,drive}`
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
-     engine-appended `events` (fr reads schemas 1–14 and writes 14, see
+     engine-appended `events` (fr reads schemas 1–15 and writes 15, see
     the waves paragraph below) and `facts.json` schema 8
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
@@ -260,7 +260,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 14 (read 1–14), adding the `conflict` event's `onto` and `reissue`
+     writers stamp 15 (read 1–15), adding the `handback_owed` event (2026-11-30-batch-driver-truth R8) over 14's `conflict` event `onto` and `reissue`
      and the operator's `queue_requests:` (`queue_add`/`queue_remove`, folded by
      `fr.triage.queue_requests`; wave-queue-gaps R11, R16). The driver's queue readers
      read every collected repo a request names, batch or not (`reader_repos`), and a
@@ -584,7 +584,8 @@ the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accept
 `tests: ci` needs valid `gate_checks` in the same file. `--fr-scope` also names, on
 one line, the changed paths no test reaches beyond the smoke set, and on another the
 test files `ast` could not parse.
-**CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17). `ci.yml`'s first job,
+**CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
+`2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,
 never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks. The
 **light** lane is a pull request that changes nothing installable, nothing under `tests/`
@@ -592,7 +593,22 @@ and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against t
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
 `validate-artifacts` (strict) and `ci-ok` run again, and `ci-ok` names the run it trusts.
-Everything else is **full**. A newer push to a pull request cancels its older run.
+The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
+(`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
+`classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
+force-cancels its own run and checks nothing out) and `ci-ok` start, and `ci-ok` ends
+cancelled or unreported, never passed. fr lifts it with `fr.ci_request.request_ci` (adds
+the label, which it reads at the default branch and refuses when it is one of fr's own,
+then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml` does not
+take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
+default branch does not declare is refused with the fix, never re-run) from `fr push` at
+`deliver` (label only when the push moves the head), `fr pr create`, the debt sweep, the
+CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **bookkeeping** lane is a PR run whose tested code tree equals the
+one an earlier green `full`/`light` run of the same PR recorded on its `ci-ok` (a `notice`
+annotation `<lane> <tree>`), with GitHub-reported PR heads of equal code trees: only
+`classify`, `validate-artifacts`, `docs-check`, `site-build`, `artifact-tests` (the
+`own_artifacts` tests) and `ci-ok` run, and `ci-ok` names the run it trusts. Everything
+else is **full**. A newer push to a pull request cancels its older run.
 
 **The CI time-budget watcher** (`.github/workflows/ci-budget.yml` +
 `scripts/ci_budget.py`, spec `2026-09-26-ci-time-budget-design.md`) files (and
@@ -623,9 +639,9 @@ running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 `FR_PYTEST_WORKERS=<n>` sets the count exactly, in CI too; `tests/conftest.py`
 holds the rule.
 
-No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `lint`, `typecheck`,
+No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
-`validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
+`validate-artifacts`, `artifact-tests`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to

@@ -406,16 +406,18 @@ def _ops_floor_issues(plan: Plan) -> list[ReviewIssue]:
 
 def _gated_row_coverage_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-27-ops-gate-truth R16: a `warn` for each row citing the plan's spec
-    whose effective gate is `devops` or `tester` and that no Test Plan step of the same
-    effective gate names with `(rows: …)`, and one for each `(rows: …)` id naming no row
-    citing the spec. Effective gates include the `devops` a plan with ops adds. Nothing
+    whose effective gate is a post-merge instance (`devops`, `tester@prod`) and that no
+    Test Plan step of the same effective gate names with `(rows: …)`, and one for each
+    `(rows: …)` id naming no row citing the spec. Effective gates include the devops
+    instances a plan's ops promote. Nothing
     under `acceptance`, `test_plan` or `gates` off, or for a cross-repo spec; an
     unreadable input skips the check (its own check reports it)."""
     from fr.acceptance.model import AcceptanceError
-    from fr.ops.load import OpsLoadError, plan_has_ops
+    from fr.gates import is_instance
+    from fr.ops.load import OpsLoadError, plan_op_instances
     from fr.ops.testplan import steps_gated
     from fr.settings import SettingsError, disabled
-    from fr.spec import StepGate, TestPlanHeadingError, test_plan_steps
+    from fr.spec import TestPlanHeadingError, test_plan_steps
     from fr.verification.effective import effective_shape_default
     from fr.verification.exit import exit_for_spec
     from fr.workflow.model import WorkflowError
@@ -435,13 +437,13 @@ def _gated_row_coverage_issues(plan: Plan) -> list[ReviewIssue]:
         except WorkflowError:
             shape = None
         exit_ = exit_for_spec(root, spec_rel, shape)
-        gates = set(exit_.gates) | ({"devops"} if plan_has_ops(root, plan.dir) else set())
+        gates = set(exit_.gates) | set(plan_op_instances(root, plan.dir))
     except (ValueError, OSError, AcceptanceError, OpsLoadError, SettingsError,
             TestPlanHeadingError):  # fmt: skip
         return []
     issues: list[ReviewIssue] = []
-    order: tuple[StepGate, ...] = ("devops", "tester")
-    for gate in order:
+    # Every post-merge instance the run holds (spec 2026-11-29-tester-gate-walker R5).
+    for gate in sorted(g for g in gates if is_instance(g)):
         named = {rid for s in steps_gated(steps, gates, gate) for rid in s.rows}
         for r in exit_.gated_rows:
             if exit_.row_gates[r.id] == gate and r.id not in named:
@@ -469,6 +471,129 @@ def _gated_row_coverage_issues(plan: Plan) -> list[ReviewIssue]:
                     )
                 )
     return issues
+
+
+def _test_plan_instance_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R2: an error for a Test Plan step that names an
+    environment the spec's `## Verification` does not declare, or, in a spec that
+    declares environments, a step with no gate tag. Same-repo specs only; an unreadable
+    section or Test Plan is another check's to report."""
+    from fr.ops.testplan import TestPlanInstanceError, check_step_instances
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.verification.rows import spec_section_at
+    from fr.verification.spec_section import SectionError
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        spec_file = _plan_spec_file(plan, root)
+        if not spec_file.is_file():
+            return []
+        section = spec_section_at(root, spec_rel)
+        steps = test_plan_steps(spec_file.read_text())
+    except SectionError, TestPlanHeadingError, OSError:
+        return []
+    try:
+        check_step_instances(steps, section.envs if section is not None else ())
+    except TestPlanInstanceError as e:
+        return [ReviewIssue(severity="error", message=f"spec {spec_rel}: {e}")]
+    return []
+
+
+def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R18: an error per `(probe: …)` id that names no
+    probe the plan's `probes.yaml` declares, and per probe pointer on a step whose
+    effective gate is a devops instance (DevOps steps run their op's probes, never these).
+    A `probes.yaml` that does not read is an error too; a cross-repo spec is not read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance
+    from fr.ops.load import plan_op_instances
+    from fr.ops.testplan import effective_step_gate
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.tester.probes_model import PROBES_FILE, load_probes
+    from fr.verification.exit import exit_for_spec
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        spec_file = _plan_spec_file(plan, root)
+        steps = test_plan_steps(spec_file.read_text()) if spec_file.is_file() else []
+    except TestPlanHeadingError, OSError:
+        return []
+    pointed = [s for s in steps if s.probes]
+    if not pointed:
+        return []
+    issues: list[ReviewIssue] = []
+    try:
+        declared = load_probes(plan.dir)
+    except ValueError as e:
+        return [ReviewIssue(severity="error", message=f"{PROBES_FILE} does not read: {e}")]
+    ids = declared.ids() if declared is not None else frozenset()
+    try:
+        gates = set(exit_for_spec(root, spec_rel).gates) | plan_op_instances(root, plan.dir)
+    except ValueError, OSError, AcceptanceError:
+        gates = set()
+    for step in pointed:
+        for pid in step.probes:
+            if pid not in ids:
+                issues.append(
+                    ReviewIssue(
+                        severity="error",
+                        message=(
+                            f"Test Plan step {step.n}'s `(probe: …)` names `{pid}`, but no "
+                            f"declared probe has that id: declare it in the plan's "
+                            f"{PROBES_FILE}, or drop it from the pointer"
+                        ),
+                    )
+                )
+        gate = effective_step_gate(step, gates)
+        if gate is not None and GateInstance.parse(gate).gate == "devops":
+            issues.append(
+                ReviewIssue(
+                    severity="error",
+                    message=(
+                        f"Test Plan step {step.n} is a devops step ({gate}) with a "
+                        "`(probe: …)` pointer: probes are the tester walker's; a devops "
+                        "step checks through its op (`(op: <id>)`)"
+                    ),
+                )
+            )
+    return issues
+
+
+def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-11-29-tester-gate-walker R2: an error per op whose `env` the spec's
+    `## Verification` does not declare. An unreadable carrier or section is another
+    check's to report; a cross-repo spec is not read."""
+    from fr.ops.load import OpsLoadError, load_ops
+    from fr.verification.rows import spec_section_at
+    from fr.verification.spec_section import SectionError
+
+    root = plan.repo_root
+    spec_rel = plan.spec_path or plan.meta.spec
+    if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        ops = load_ops(plan.dir, root).ops
+        section = spec_section_at(root, spec_rel)
+    except OpsLoadError, SectionError, OSError:
+        return []
+    envs = section.envs if section is not None else ()
+    return [
+        ReviewIssue(
+            severity="error",
+            message=(
+                f"op `{lo.op.id}` names environment {lo.op.env!r}, which spec {spec_rel}'s "
+                f"## Verification does not declare (environments: {', '.join(envs) or 'none'})"
+            ),
+        )
+        for lo in ops
+        if not lo.runbook and lo.op.env is not None and lo.op.env not in envs
+    ]
 
 
 def _ops_gap_issues(plan: Plan) -> list[ReviewIssue]:

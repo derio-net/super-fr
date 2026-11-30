@@ -20,6 +20,7 @@ from fr.artifacts.paths import KIND_DIRS, artifact_root
 from fr.gatebackfill.forge import OPEN_ISSUE_LIMIT, BackfillForge, Git
 from fr.gatebackfill.model import BackfillError, Manifest, ManifestItem, PlanEntry, PlanFile, PrHit
 from fr.gatebackfill.trackers import fr_gate_marker, fr_passed_marker, is_ours
+from fr.gates import is_instance
 from fr.triage.debt import has_marker
 
 if TYPE_CHECKING:
@@ -127,7 +128,8 @@ def gate_for(
     if kind == "spec":
         if spec_run_gate is None:
             return None
-        return "devops" if spec_run_gate == "devops" else "tester"
+        # a post-merge run gate is the candidate's instance (R5); any other gate is tester's
+        return spec_run_gate if is_instance(spec_run_gate) else "tester"
     return None
 
 

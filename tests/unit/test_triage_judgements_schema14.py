@@ -44,9 +44,9 @@ def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_is_14_and_reads_1_to_14() -> None:
-    assert JUDGEMENTS_SCHEMA == 14
-    assert JUDGEMENTS_READS == tuple(range(1, 15))
+def test_judgements_schema_reads_1_to_14() -> None:
+    assert JUDGEMENTS_SCHEMA >= 14
+    assert JUDGEMENTS_READS[:14] == tuple(range(1, 15))
 
 
 def test_a_conflict_event_defaults_to_no_onto_and_no_reissue() -> None:
@@ -85,11 +85,11 @@ def test_files_stamped_3_to_14_still_load(tmp_path: Path, schema: int) -> None:
     assert load_judgements(path).schema_ == schema
 
 
-def test_writing_stamps_14(tmp_path: Path) -> None:
+def test_writing_stamps_the_current_schema(tmp_path: Path) -> None:
     path = tmp_path / "judgements.yaml"
     path.write_text(yaml.safe_dump(_doc(13)))
     batches = load_judgements(path).batches
 
     save_batches(path, batches, read=batches)
 
-    assert "\nschema: 14\n" in path.read_text("utf-8")
+    assert f"\nschema: {JUDGEMENTS_SCHEMA}\n" in path.read_text("utf-8")

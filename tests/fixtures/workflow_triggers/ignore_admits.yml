@@ -1,0 +1,9 @@
+name: ignore admits
+on:
+  push:
+    branches-ignore: [main]
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

@@ -46,8 +46,12 @@ def _scope() -> Any:
     return triage_cmd._scope(REPO, None)
 
 
+REPLAY_BLOCK = re.compile(r'(id="replay-data">).*?(</script>)', re.S)
+
+
 def _normal(text: str) -> str:
-    return STAMP.sub("rendered <stamp>", text)
+    """The render time is the only clock: the stamp, and the replay's data, which runs to it."""
+    return REPLAY_BLOCK.sub(r"\1<replay>\2", STAMP.sub("rendered <stamp>", text))
 
 
 def _command(state: Path, *argv: str) -> None:

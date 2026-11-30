@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 import yaml
 
 from fr import refs
-from fr.gates import TAG_ALTERNATION, PostMergeGate
+from fr.gates import ENV_RE, TAG_ALTERNATION, PostMergeGate
 from fr.parser import _PHASE_FILE_RE, PlanSchemaError, parse
 from fr.render import plan_locally_complete
 from fr.types import PhaseDoc
@@ -563,14 +563,21 @@ FENCE_RE = re.compile(r"^\s*(```|~~~)")
 
 
 StepGate = PostMergeGate
-_TAG_RE = re.compile(rf"^\[({TAG_ALTERNATION})\]\s+(\S.*)$")
+_TAG_RE = re.compile(rf"^\[((?:{TAG_ALTERNATION})(?:@{ENV_RE.pattern})?)\]\s+(\S.*)$")
 """A step's gate tag (spec 2026-10-22-fr-ops R12): exactly `[devops]` or `[tester]`
-leading the item, then whitespace. A checkbox or a Markdown link is not one."""
+leading the item, then whitespace, or a gate instance, `[tester@<env>]` (spec
+2026-11-29-tester-gate-walker R2). A checkbox or a Markdown link is not one."""
 
 
 _POINTER_RE = re.compile(r"^\(op:\s*(?P<id>[A-Za-z0-9][\w.-]*)\)\s+(?P<rest>\S.*)$")
 """A step's op pointer (spec 2026-11-01-ops-gate-probes R6): `(op: <id>)` leading the
 text, after the optional gate tag, then whitespace. Anywhere else it stays text."""
+
+_PROBE_RE = re.compile(
+    r"^\(probe:\s*(?P<ids>[A-Za-z0-9][\w.-]*(?:\s*,\s*[A-Za-z0-9][\w.-]*)*)\s*\)\s+(?P<rest>\S.*)$"
+)
+"""A step's probe pointer (spec 2026-11-29-tester-gate-walker R18): `(probe: <id>[, <id>…])`
+after the optional gate tag and op pointer, before or after the rows pointer."""
 
 _ROWS_RE = re.compile(
     r"^\(rows:\s*(?P<ids>[A-Za-z0-9][\w.-]*(?:\s*,\s*[A-Za-z0-9][\w.-]*)*)\s*\)\s+(?P<rest>\S.*)$"
@@ -591,7 +598,8 @@ class Step:
 
     n: int
     text: str
-    gate: StepGate | None = None
+    gate: str | None = None
+    """The gate instance its tag names (`tester`, `devops@prod`), if any."""
     raw: tuple[str, ...] = field(default=(), compare=False)
     op: str | None = None
     line: int | None = field(default=None, compare=False)
@@ -599,20 +607,29 @@ class Step:
     for the one step of a section with no list item. Not compared."""
     rows: tuple[str, ...] = ()
     """The acceptance rows its `(rows: …)` pointer names (R7), in order; empty for none."""
+    probes: tuple[str, ...] = ()
+    """The probes its `(probe: …)` pointer names (tester-gate-walker R18), in order."""
 
 
 def _step(n: int, text: str, raw: tuple[str, ...] = (), line: int | None = None) -> Step:
-    gate: StepGate | None = None
+    gate: str | None = None
     if (tag := _TAG_RE.match(text)) is not None:
-        gate, text = tag.group(1), tag.group(2)  # type: ignore[assignment]
+        gate, text = tag.group(1), tag.group(2)
     op: str | None = None
     if (pointer := _POINTER_RE.match(text)) is not None:
         op, text = pointer.group("id"), pointer.group("rest")
+    probes: tuple[str, ...] = ()
+    if (named := _PROBE_RE.match(text)) is not None:
+        probes = tuple(i.strip() for i in named.group("ids").split(","))
+        text = named.group("rest")
     rows: tuple[str, ...] = ()
     if (named := _ROWS_RE.match(text)) is not None:
         rows = tuple(i.strip() for i in named.group("ids").split(","))
         text = named.group("rest")
-    return Step(n, text, gate, raw, op, line, rows)
+    if not probes and (named := _PROBE_RE.match(text)) is not None:
+        probes = tuple(i.strip() for i in named.group("ids").split(","))
+        text = named.group("rest")
+    return Step(n, text, gate, raw, op, line, rows, probes)
 
 
 def _test_plan_span(lines: list[str], source: object = None) -> tuple[int, int] | None:

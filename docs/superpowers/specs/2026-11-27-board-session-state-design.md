@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Batches page: who each card waits for, lane owners, time per column
 

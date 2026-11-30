@@ -112,7 +112,8 @@ from fr.triage.stage import Stage, derive_stage
 # untrusted PR's title, withheld, so a `ready-fr` issue in it is ineligible until the next collect.
 FACTS_SCHEMA: Final[int] = 22
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 14 (the `conflict` event's `onto`
+# The version this fr WRITES: every engine write stamps 15 (the `handback_owed` event,
+# 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
 # `queues:` list and its events, a batch's `deferred` and `requeued` events and an
 # approval's `patch_id`, 2026-11-19-wave-merge-queue R24; 12 was recovery ownership/session
@@ -127,8 +128,8 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[14] = 14
-JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+JUDGEMENTS_SCHEMA: Literal[15] = 15
+JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
 
 ScopeKind = Literal["repo", "org", "group"]
 SCOPE_NAME_LIMIT = 80
@@ -1139,6 +1140,25 @@ class RedHandbackEvent(_Strict):
     delivered: RedDelivery
 
 
+class HandbackOwedEvent(_Strict):
+    """The wave queue ejected PR #*pr* at *head* for *reason* and owes its session the
+    hand-back (R8, written BEFORE the `queue_eject`, so a failed message is retried each
+    pass until a later event discharges it, R9). The rest is the eject's own detail, enough
+    to rebuild the hand-back. Needs judgements schema 15. Written by the engine only."""
+
+    kind: Literal["handback_owed"]
+    at: AwareDatetime
+    pr: int
+    head: str = Field(min_length=1)
+    reason: Literal["conflict", "red"]
+    detail: str = ""
+    checks: list[str] = []
+    paths: list[str] = []
+    base: str = ""
+    slots: list[int] = []
+    decision: str = ""
+
+
 class EnqueueEvent(_Strict):
     """The driver put PR #*pr* at *head* into the base's merge queue with the base at
     *base* (§D, R13). Needs judgements schema 9. Written by the engine only."""
@@ -1518,6 +1538,9 @@ SCHEMA_13_EVENTS = frozenset(
 """The event kinds only a schema 13 `judgements.yaml` may carry (wave-merge-queue R24). A
 queue's `approval` is in no set: `queues:` itself needs schema 13."""
 
+SCHEMA_15_EVENTS = frozenset({"handback_owed"})
+"""The event kinds only a schema 15 `judgements.yaml` may carry (batch-driver-truth R8)."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -1545,6 +1568,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (10, SCHEMA_10_EVENTS),
     (11, SCHEMA_11_EVENTS),
     (13, SCHEMA_13_EVENTS),
+    (15, SCHEMA_15_EVENTS),
 )
 
 
@@ -1565,7 +1589,8 @@ BatchEvent = Annotated[
     | CloseoutHoldEvent
     | ArchiveConflictEvent
     | DeferredEvent
-    | RequeuedEvent,
+    | RequeuedEvent
+    | HandbackOwedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1667,7 +1692,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] = Field(1, alias="schema")
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] = Field(1, alias="schema")
     ranked_at: date | None = None
     tiers: list[Tier] = []
     issues: dict[str, Judgement] = {}

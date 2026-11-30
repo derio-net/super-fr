@@ -90,6 +90,9 @@ GATED: dict[str, str] = {
     "fr/src/fr/triage/approval.py::ensure_approval_label": "_labels_off: client_policy(labels)",
     "fr/src/fr/triage/approval.py::void_comment":
         "_comments_off: client_policy(comments) first; unreadable posts nothing",
+    "fr/src/fr/ci_request.py::request_ci":
+        "_why_not: setting_block(forge, labels) (ledger_block's rule, R7: forge.labels off), "
+        "placement repo and a GitHub forge only, and reserved_label: else manual lines, no write",
     "fr/src/fr/ops/gate.py::_write_marker":
         "ledger_block(primary, comments): forge.comments off refuses with the marker to post",
     "fr/src/fr/ops/gate.py::add_queue_label":
@@ -153,8 +156,9 @@ GATED: dict[str, str] = {
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
     "fr/src/fr/triage/batch_closeout.py::execute":
         "the batch close-out PR: the triage driver's, R5 refuses push: ask for a driven scope",
-    "fr/src/fr/ops/gate.py::stage_8":
-        "the DevOps gate at the operator's terminal: R12's named internal opener",
+    "fr/src/fr/ops/gate.py::archive_and_publish":
+        "the housekeeping PR of the DevOps stage and `fr tester gate`, both terminal-only at "
+        "the operator's command: R12's named internal opener",
     "fr/src/fr/commands/debt_cmd.py::_open_or_refresh":
         "the debt sweep's bot-owned branch PR, opened at the operator's command",
 }  # fmt: skip

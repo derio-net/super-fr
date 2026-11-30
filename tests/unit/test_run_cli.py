@@ -5697,7 +5697,7 @@ def _plan_with_tags(
     specs.mkdir(parents=True, exist_ok=True)
     spec_rel = f"docs/superpowers/specs/{slug}-design.md"
     (repo / spec_rel).write_text(
-        "---\nfr_schema: 2\n---\n"  # current spec kind: a real `fr` must not refuse it
+        "---\nfr_schema: 3\n---\n"  # current spec kind: a real `fr` must not refuse it
         "# Tagged\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n" + DESIGN_SHAPE_SECTION
@@ -6477,7 +6477,7 @@ def test_an_already_complete_manual_phase_is_still_recorded_manual(tmp_path: Pat
     writers of `items` (`advance` and `fr run adopt`) able to agree without
     either of them consulting completion.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"

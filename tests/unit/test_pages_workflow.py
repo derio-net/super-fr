@@ -126,8 +126,11 @@ def test_the_pin_is_one_full_sha_and_no_workflow_names_it() -> None:
 def test_ci_builds_the_site_on_every_pull_request() -> None:
     ci = yaml.safe_load(CI.read_text())
     job = ci["jobs"]["site-build"]
-    # Every lane but `landed` (ci-economy R5), which only a push to main takes.
-    assert job["if"] == "needs.classify.outputs.lane != 'landed'"
+    # Every lane but `landed` (ci-economy R5), which only a push to main takes, and
+    # `deferred` (run-state-ci-cost R4), a draft whose CI was not requested.
+    assert job["if"] == (
+        "needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'"
+    )
     _pin_wiring(job["steps"])
     runs = [s["run"] for s in job["steps"] if "run" in s]
     assert any("scripts/build-site.py" in r and "--blog-craft .blog-craft" in r for r in runs)

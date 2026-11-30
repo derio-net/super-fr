@@ -131,6 +131,25 @@ def test_it_refuses_what_is_not_a_held_post_merge_gate(
     assert _writes(fake) == []
 
 
+def test_the_gate_option_takes_an_instance(forge: Any) -> None:
+    """tester-gate-walker R6: `--gate <gate>@<env>`; a pre-merge base keeps today's refusal."""
+    fake = forge(["gate:tester@staging"])
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(gate_cmd, "_run_envs", lambda state, scoped: ("staging",))
+    try:
+        result = _pass("--gate", "tester@staging")
+    finally:
+        monkey.undo()
+    assert result.exit_code == 0, result.output
+    assert "gate:tester@staging -> gate:tester@staging-passed" in result.output
+    refused = _pass("--gate", "owner@x", "--yes")
+    assert refused.exit_code == 2, refused.output
+    assert "not a post-merge gate" in refused.output
+    malformed = _pass("--gate", "tester@Prod", "--yes")
+    assert malformed.exit_code == 2 and "is not a gate instance" in malformed.output
+    assert _writes(fake) == []
+
+
 def test_gate_is_a_read_only_command() -> None:
     assert "gate" in trigger.READ_ONLY_COMMANDS
 
