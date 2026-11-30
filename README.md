@@ -101,7 +101,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr init` | Repo initialization: devcontainer profile scaffolding (driven by fr-init). |
 | `fr cloud` | Claude Code cloud sessions: check the environment, print its setup script. |
 | `fr repos` | Instrument locally-checked-out repos (driven by the operator's collection). |
-| `fr journal` | Scope-keyed durable run-state (spec\|plan\|debug): add / render / check. |
+| `fr journal` | Scope-keyed durable run-state (spec\|plan\|debug\|epic): add / render / check. |
 | `fr models` | Tier→model bindings for fr-goal subagent dispatch (harness-keyed). |
 | `fr harness` | Declared harness-parity matrix: which surfaces are wired on which harness. |
 | `fr hermes` | Install/uninstall super-fr into a Hermes Agent home. |
