@@ -18681,6 +18681,12 @@ batches:
     pr: 1789
     head: 0cbf72050c52d27f41b236b2bf16ec5f8fe983ce
     patch_id: 7bbaced6a43ca48681feb21a9169a6d1adca1e2c
+  - kind: approval
+    at: '2026-11-30T09:06:55.359098Z'
+    pr: 1789
+    head: 0cbf72050c52d27f41b236b2bf16ec5f8fe983ce
+    voided_at: 6614dcf35c7ed2479d8bd08270ea16e728e1dd41
+    patch_id: 7bbaced6a43ca48681feb21a9169a6d1adca1e2c
 - id: tester-gate-walker
   title: An interactive, idempotent fr tester gate walker
   ids:
@@ -19136,6 +19142,11 @@ batches:
     checks:
     - ci-ok
     delivered: none
+  - kind: approval
+    at: '2026-11-30T09:07:52.453623Z'
+    pr: 1811
+    head: dd4c7842b10d58fad36844c484547bc4d3962bd4
+    patch_id: 8c18d0f9889891e35d617f08d99c16460d8165d5
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -19205,6 +19216,18 @@ batches:
     runner: herdr
     handle: w38:p1V
     branch: feat/batch-driver-truth
+- id: closeout-stale-migrate
+  title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
+    a release
+  ids:
+  - super-fr#1812
+  rationale: 'The collected close-out migrates only the paths it archives (batch_closeout._migrate_first),
+    then fr archive refuses over any other stale artifact on main, and release_pending reads that as ''waits
+    for the release'', which never comes in a consumer repo (seen in derio-labs-style consumer: retried
+    every pass). After closeout-across-release, which edits the same close-out code.'
+  wave: 28
+  after:
+  - closeout-across-release
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
