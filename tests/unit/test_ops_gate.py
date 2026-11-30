@@ -573,12 +573,16 @@ def test_a_full_run_walks_every_stage_in_order(ops_root: Path) -> None:
             "--default-branch", "main"] in argvs  # fmt: skip
     assert ("rebase", ("origin/main", HEAD)) in tree.calls
     assert _exec("ops", "status", "--plan", PLAN, "--phase", "post-merge", "--ready") in argvs
-    # stage 6 from the ops workspace; stage 8 archives and opens the housekeeping PR
+    # stage 6 from the ops workspace; gate:tester stays (its step has no outcome), so stage 8
+    # only pushes the ops branch and hands off: the tester walker archives (spec
+    # 2026-11-29-tester-gate-walker R8)
     tree_args = [a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr")]
     gp = next(a for a in tree_args if a[:2] == ["gate", "pass"])
     assert gp[gp.index("--gate") + 1] == "devops" and gp[gp.index("--run") + 1] == "run-1"
-    assert ["archive", "--branch", "feat/x", "--no-issues"] in tree_args
-    assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
+    assert not [a for a in tree_args if a[:1] == ["archive"]]
+    assert not [c for c in forge.calls if c[0] == "pr_create"]
+    assert ("push", "chore/ops-p") in tree.calls
+    assert result.handoff == "fr tester gate --run run-1"
 
 
 def test_trust_is_granted_on_the_host_before_any_probe(ops_root: Path) -> None:
@@ -914,6 +918,7 @@ def test_stage_7_keeps_gate_tester_and_the_pass_comment_lists_its_steps(ops_root
 def test_stage_8_reuses_an_open_housekeeping_pr(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
     forge = FakeForge(state="MERGED")
+    forge.pr["labels"].append("gate:tester-passed")  # no tester instance held: stage 8 is last
     forge.open_prs["chore/ops-p"] = 7
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
     assert run(gate).ok
@@ -2002,7 +2007,9 @@ def test_stage_7_reports_the_tester_gates_rows_and_steps(ops_root: Path) -> None
 
 def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
-    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    forge = FakeForge(state="MERGED")
+    forge.pr["labels"].append("gate:tester-passed")  # no tester instance held: stage 8 is last
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=forge)
     real = tree.fr
 
     def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
