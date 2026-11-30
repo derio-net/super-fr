@@ -489,3 +489,18 @@ answered_by: operator
 lowered:
 - tgw-walker:gate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-15 created=2026-11-30T16:42:09+00:00 -->
+### exit-change-15 · decision · exit change: row tgw-answers -> gate none
+
+operator answer 2026-11-30: proven pre-merge by CI and the candidate walk; only tgw-live-walk holds the tester gate
+
+before: kinds ['candidate', 'live'], gates ['tester']
+after: kinds ['candidate', 'live'], gates ['tester']
+lowered with an operator answer: row tgw-answers: the `tester` gate is now `none`
+
+```yaml
+answered_by: operator
+lowered:
+- tgw-answers:gate
+```
