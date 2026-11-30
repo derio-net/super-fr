@@ -120,3 +120,56 @@ the GraphQL record builder is one function (_graphql_comment) and the query one 
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 no code change was needed: the tests passed on the Task 2/3 code, so there was nothing to refactor
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-30T21:29:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · list_issue_comments passed owner and name with gh -F, which types an all-digit or true/false/null repo name (phase 2)
+
+real_ghclient.py list_issue_comments. Fixed: -f for owner, name and cursor; -F for number only; test asserts the flags.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-30T21:29:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · GraphQL paging returned a truncated list when hasNextPage was true but endCursor missing (phase 2)
+
+An unread page would leave an outside comment unpinned. Fixed: raise GhError; test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-30T21:29:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · no test for the GraphQL read's error path or its one call for an issue with no comments (phase 2)
+
+Added: GhError propagates, zero comments costs one call, missing cursor refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-11-30T21:29:44+00:00 phase=2 state=open review_scope=out -->
+### p2-r4 · finding [open] (reviewer: out of scope) · BOT_LOGINS keeps a bare github-actions, so the account-type check never constrains the debt bot (phase 2)
+
+debt/render.py BOT_LOGINS predates this change, which widens nothing; removing the bare entry needs every reader of the bot's login checked first.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-sec-yaml-continuation created=2026-11-30T21:29:44+00:00 phase=1 -->
+### p1-sec-yaml-continuation · discovery · after phase 1's review, an automated security review flagged a YAML token value on an indented next line and /x_token= in a path (phase 1)
+
+Fixed in 'fix(redaction): mask a YAML token value on an indented next line, and *_token names after a slash' with tests; an unindented next line stays untouched (p1-r3).
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-11-30T21:29:44+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 4 findings (3 in scope, fixed; 1 out of scope) (phase 2)
+
+Dispatched feature-dev:code-reviewer on Opus (separate context, not the implementer) over spec R3/R4, the plan phase and the code. No trust widening beyond R3; canonical_comment byte-identical to main; every R3 site routed through matches; p2-x1's exact logins justified. The GraphQL read's flags, cursor truncation and error-path tests fixed in 'fix(forge): send the comment query's strings with -f and refuse a next page without a cursor'; 158 targeted tests pass.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-11-30T21:29:44+00:00 phase=2 lens=errors step=review-phase -->
+### lens-errors-1 · lens · the new GraphQL comment read and the export guard add refusal, truncation and unread paths that must fail closed (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-30T21:29:44+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: list_issue_comments passed owner and name with gh -F, which types an all-digit or true/false/null repo name (phase 2)
+
+-f for strings, -F for the number; test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-30T21:29:44+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: GraphQL paging returned a truncated list when hasNextPage was true but endCursor missing (phase 2)
+
+GhError on a next page without a cursor; test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-30T21:29:44+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: no test for the GraphQL read's error path or its one call for an issue with no comments (phase 2)
+
+Error-path, one-call and missing-cursor tests added.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-11-30T21:29:44+00:00 phase=2 state=open resolves=p2-r4 out_of_scope=true -->
+### p2-r4-resolved · finding [out-of-scope] · resolves p2-r4: BOT_LOGINS keeps a bare github-actions, so the account-type check never constrains the debt bot (phase 2)
+
+Not caused by this change: the bare github-actions entry predates it and this change widens nothing for it.
