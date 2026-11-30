@@ -111,8 +111,8 @@
       "column": "running",
       "column_since": "2026-11-30T12:24:36.528729Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-11-30T12:24:36.528729Z",
+      "wait": "you",
+      "wait_since": "2026-11-30T12:30:31.333666Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -128,6 +128,13 @@
           "start": "2026-11-29T04:33:45.388845Z",
           "end": "2026-11-30T12:24:36.528729Z",
           "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-11-30T12:24:36.528729Z",
+          "end": "2026-11-30T12:30:31.333666Z",
+          "first_seen": false
         }
       ],
       "truncated": false
@@ -136,8 +143,8 @@
       "column": "pr-open",
       "column_since": "2026-11-29T18:44:05.513015Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-11-30T12:15:37.991055Z",
+      "wait": "background",
+      "wait_since": "2026-11-30T12:30:31.333666Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -208,6 +215,13 @@
           "wait": "background",
           "start": "2026-11-30T12:06:34.519392Z",
           "end": "2026-11-30T12:15:37.991055Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-11-30T12:15:37.991055Z",
+          "end": "2026-11-30T12:30:31.333666Z",
           "first_seen": false
         }
       ],
