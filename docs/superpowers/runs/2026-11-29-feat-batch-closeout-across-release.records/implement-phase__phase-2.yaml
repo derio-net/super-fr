@@ -1,0 +1,35 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-closeout-across-release
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3]
+refactor:
+  P2.T1: "the follower's plan and planless branches share no 'already exists' check: the planless branch falls through to the one archive_run_cursor call and the one existing check below it"
+journal:
+  - kind: discovery
+    id: p2-existing-outcome-tests-on-no-remote-repos
+    title: R6 refuses where fr cannot tell, so no-remote fixtures need default_branch_answer pinned
+    phase: 2
+    body: |
+      Fixtures that run `fr closeout outcome` in a repo with no remote now hit the R6 refusal
+      (default_branch_answer is None there). test_closeout_outcome.py gets an autouse fixture
+      patching fr.git.default_branch_answer to False; test_printed_commands_run.py's World does
+      the same, since the printed closeout lines run in the housekeeping workspace.
+  - kind: discovery
+    id: p2-walk-hints-are-non-strict
+    title: The R9 walk hints never refuse
+    phase: 2
+    body: |
+      They print after the outcome is committed, so `_spec_rows(strict=False)` returns no hints
+      for an unreadable matrix or Verification section instead of exiting 2 over a recorded
+      outcome. `_row_walks` keeps the strict refusal.
+  - kind: discovery
+    id: p2-acceptance-moved-by-set-status
+    title: The five phase rows moved to ci with fr acceptance set-status
+    phase: 2
+    body: |
+      The implement-phase step has no acceptance section; each row was rewritten in place
+      (commits 8a25793 to 70ff215), level refs named by test NAME.
+resolves: []
+evidence: {}
