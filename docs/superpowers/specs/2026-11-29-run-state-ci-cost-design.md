@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Run-state pushes without a CI run each: CI on demand for drafts, a bookkeeping lane after
 
