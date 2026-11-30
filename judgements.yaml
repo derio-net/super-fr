@@ -1,4 +1,4 @@
-schema: 14
+schema: 15
 ranked_at: 2026-11-30
 tiers:
 - n: 1
@@ -22216,5 +22216,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1825
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-11-30T15:17:09.529559Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1831
   by: YiannisDermitzakis
   preapproved: true
