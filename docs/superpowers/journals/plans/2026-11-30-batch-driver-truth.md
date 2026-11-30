@@ -287,3 +287,8 @@ test_an_owe_that_raises_stops_the_eject_before_anything_is_recorded_or_sent pins
 ### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: _restore_name edge paths untested
 
 test_a_plan_with_no_name_sends_no_rename, the parametrised listing cases, and test_a_refused_rename_reaches_the_summary_through_restart_idle with the real restart (0315db46c).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved-2 created=2026-11-30T10:56:03+00:00 state=open resolves=p2-r4 tracked_by=derio-net/super-fr#1827 -->
+### p2-r4-resolved-2 · finding [deferred → derio-net/super-fr#1827] · resolves p2-r4: drift.py re-homes only status == idle, so a done session is never re-homed
+
+Same defect as spec-review s9 (drift re-homes only idle sessions, so a done one is never re-homed); tracked by #1827.
