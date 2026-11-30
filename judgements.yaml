@@ -17699,6 +17699,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T23:53:03.257016Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22607,6 +22614,16 @@ queues:
     main: 962f407bb96f09c7d60cd1e1830db5b2a152f088
     entries:
     - batch: herdr-restart-truth
+  - kind: queue_built
+    at: '2026-11-30T23:52:50.601449Z'
+    slot: 1
+    sha: 1ce3a17cc82121109a10f5de656df2011abc6584
+    entry:
+      batch: forge-text-redaction
+    head: 3311d3ebc099b7dc941c5b1b48cb39395d745b84
+    patch_id: d434cc9720889a5bbe5eb0d1df9789a085013eda
+    base: ee884cb2913885d54c615b241e7eff49c7ffdb42
+    parent: ee884cb2913885d54c615b241e7eff49c7ffdb42
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
