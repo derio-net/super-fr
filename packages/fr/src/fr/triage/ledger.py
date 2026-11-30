@@ -101,10 +101,17 @@ def read_cursors(checkout: Checkout, ref: str) -> Cursors:
             text = checkout.show(ref, f"{runs_dir}/{name}")
             if text is None:
                 continue
+            where = f"{runs_dir}/{name}"
             try:
-                texts.append((text, yaml.safe_load(text)))
-            except yaml.YAMLError:
-                continue
+                doc = yaml.safe_load(text)
+            except yaml.YAMLError as exc:
+                raise TriageError(f"run cursor {where} at {ref} cannot be read: {exc}") from exc
+            if not isinstance(doc, dict):
+                raise TriageError(
+                    f"run cursor {where} at {ref} cannot be read: "
+                    f"not a mapping ({type(doc).__name__})"
+                )
+            texts.append((text, doc))
     return texts
 
 
