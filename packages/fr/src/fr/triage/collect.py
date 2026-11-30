@@ -104,6 +104,8 @@ class Forge(Protocol):
         self, *, repo: str, label: str, limit: int
     ) -> list[dict[str, Any]]: ...
 
+    def list_label_names(self, *, repo: str, prefix: str) -> list[str]: ...
+
     def view_issue(self, *, repo: str, number: int) -> dict[str, Any]: ...
 
     def read_file_at_ref(self, *, repo: str, path: str, ref: str) -> str: ...
@@ -196,6 +198,10 @@ class ClientForge:
     ) -> list[dict[str, Any]]:
         with _forge_errors():
             return self._client.list_merged_prs_by_label(repo, label, limit)
+
+    def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
+        with _forge_errors():
+            return self._client.list_label_names(repo, prefix)
 
     def view_issue(self, *, repo: str, number: int) -> dict[str, Any]:
         with _forge_errors():
@@ -1053,6 +1059,26 @@ def collect_facts_counted(
 GATE_LABELS = ("gate:tester", "gate:devops")
 
 
+def _gate_label_names(forge: Forge, repo: str) -> list[str]:
+    """`GATE_LABELS` plus every held env-instance label *repo* defines (`gate:tester@prod`;
+    spec 2026-11-29-tester-gate-walker R5): the forge matches a label name exactly, so a PR
+    held only by an env instance is found by that instance's own label. A `-passed` label
+    and a name that is no gate instance are not read."""
+    from fr.gates import GateInstance
+
+    scoped: list[str] = []
+    for name in forge.list_label_names(repo=repo, prefix="gate:"):
+        text = name.removeprefix("gate:")
+        if "@" not in text or text.endswith("-passed"):
+            continue
+        try:
+            GateInstance.parse(text)
+        except ValueError:
+            continue
+        scoped.append(name)
+    return [*GATE_LABELS, *sorted(set(scoped))]
+
+
 def _gated_prs(
     forge: Forge, repo: str, limit: int, warnings: list[Truncation]
 ) -> tuple[list[PullRequest], list[GatedUnread]]:
@@ -1062,7 +1088,7 @@ def _gated_prs(
     as unread, never fatal and never an empty answer."""
     found: dict[int, PullRequest] = {}
     try:
-        for label in GATE_LABELS:
+        for label in _gate_label_names(forge, repo):
             raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit)
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))

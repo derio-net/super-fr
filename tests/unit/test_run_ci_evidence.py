@@ -399,11 +399,13 @@ def test_this_repo_declares_ci_ok_as_its_gate() -> None:
     data = yaml.safe_load((repo_root / ".fr" / "ci.yaml").read_text())
 
     # `tests: ci` (spec 2026-11-19-local-suite-cost R8): CI is this repo's suite
-    # evidence, and `fast_tier` its own fast tier (fr ships none).
+    # evidence, and `fast_tier` its own fast tier (fr ships none). `request_label` lifts
+    # ci.yml's deferred lane (spec 2026-11-29-run-state-ci-cost R6).
     assert data == {
         "gate_checks": ["ci-ok"],
         "tests": "ci",
         "fast_tier": "uv run pytest --fr-scope {base} -n 2 -q --no-cov",
+        "request_label": "ci:run",
     }
 
 
@@ -573,7 +575,7 @@ def test_the_open_pr_lookup_reads_no_files(tmp_path: Path) -> None:
     verify_ci(repo, client)
 
     assert "list_prs_by_head" not in _forge_calls(client)
-    assert ("open_pr_for_head", {"repo": REPO, "branch": BRANCH}) in client.calls
+    assert ("open_pr_in_repo", {"repo": REPO, "branch": BRANCH}) in client.calls
 
 
 # --- p2-r10: the walk's bounds -------------------------------------------------
@@ -622,3 +624,365 @@ def test_a_code_change_then_its_revert_breaks_the_walk_at_the_change(tmp_path: P
         verify_ci(repo, client)
 
     assert ("commit_checks", {"repo": REPO, "sha": tested}) not in client.calls
+
+
+# --- the declared request label (spec 2026-11-29-run-state-ci-cost R6) --------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n', "ci:run"),
+        ("gate_checks: [ci-ok]\nrequest_label: ' ci:run '\n", "ci:run"),
+        ("gate_checks: [ci-ok]\n", None),
+        ('gate_checks: [ci-ok]\nrequest_label: ""\n', None),
+        ("gate_checks: [ci-ok]\nrequest_label: '  '\n", None),
+        ("gate_checks: [ci-ok]\nrequest_label: 3\n", None),
+        ("gate_checks: [ci-ok]\nrequest_label: [ci:run]\n", None),
+        ("", None),
+    ],
+)
+def test_the_request_label_is_read_at_head_under_repo(
+    tmp_path: Path, body: str, want: str | None
+) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    assert declared_request_label(_with_ci_yaml(tmp_path, body)) == want
+
+
+def test_no_ci_yaml_declares_no_request_label(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    assert declared_request_label(_with_ci_yaml(tmp_path, None)) is None
+
+
+def test_quiet_ignores_the_request_label(tmp_path: Path) -> None:
+    """R6: fr never reads `request_label` from a configuration branch's tip."""
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_config_protection_executors import _quiet_with_config
+
+    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": 'request_label: "ci:run"\n'})
+    assert declared_request_label(root) is None
+
+
+def test_stealth_ignores_the_request_label(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R6 under stealth: the space is a configuration branch (its `ref` is set), so the key
+    is not read. The space is stubbed: only its placement and ref matter here."""
+    from fr.config.space import ConfigSpace
+    from fr.run import ci_evidence
+
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    space = ConfigSpace(
+        placement="stealth",
+        dir=root / ".fr",
+        checkout=root,
+        product=root,
+        ref="origin/main-config",
+    )
+    monkeypatch.setattr(ci_evidence, "config_space", lambda r: space)
+    assert ci_evidence.declared_request_label(root) is None
+
+
+def test_request_label_is_not_a_guarded_key() -> None:
+    """`GUARDED_CI_KEYS` guard a configuration branch's tip (quiet, stealth), where fr never
+    reads `request_label`; under `repo` it is read at the default branch instead."""
+    from fr.run.ci_evidence import GUARDED_CI_KEYS
+
+    assert "request_label" not in GUARDED_CI_KEYS
+
+
+def test_a_branch_only_request_label_change_is_ignored(tmp_path: Path) -> None:
+    """Security review of phase 3: fr writes the label itself, so it is read where the
+    branch cannot change it, the default branch. A branch's own value waits for its merge."""
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _git as git
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    git(root, "switch", "-q", "-c", "feat/x")
+    (root / ".fr" / "ci.yaml").write_text("gate_checks: [ci-ok]\nrequest_label: approved-fr\n")
+    git(root, "commit", "-qam", "branch-only label")
+    assert declared_request_label(root) == "ci:run"
+
+    (root / ".fr" / "ci.yaml").unlink()
+    git(root, "commit", "-qam", "a branch that drops the file")
+    assert declared_request_label(root) == "ci:run"
+
+
+def test_a_label_only_the_branch_declares_is_not_declared(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _git as git
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\n")
+    git(root, "switch", "-q", "-c", "feat/x")
+    (root / ".fr" / "ci.yaml").write_text('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    git(root, "commit", "-qam", "declare it on the branch")
+    assert declared_request_label(root) is None
+
+
+def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane() -> None:
+    """R6: `ci.yml` (through `scripts/ci_lane.py`) and fr parse the same line alike. fr reads
+    it at the default branch, so the pin compares the two parsers over this checkout's file."""
+    import sys
+
+    from fr.run.ci_evidence import request_label_of
+
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "scripts"))
+    import ci_lane
+    import yaml
+
+    mine = request_label_of(yaml.safe_load((root / ".fr" / "ci.yaml").read_text()))
+    assert mine == ci_lane.request_label(root) == "ci:run"
+
+
+# --- a stranded cancelled gate requests CI first (run-state-ci-cost R9) ---------------------
+
+
+def _stranded(tmp_path: Path, *, declared: bool = True) -> tuple[Path, FakeGhClient, str]:
+    """DERIVED from the captured green head: `ci-ok` cancelled, nothing running (a deferred
+    run). With *declared*, the default branch declares `request_label: "ci:run"`."""
+    body = 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n' if declared else None
+    repo, client, head = _world(tmp_path, **({"ci_yaml": body} if body else {}))
+    _git(repo, "push", "-q", "origin", f"{BRANCH}:main")
+    _git(repo, "fetch", "-q", "origin")
+    _git(repo, "remote", "set-head", "origin", "main")
+    client.commit_checks_by_sha[(REPO, head)] = _with("green-head", "ci-ok", conclusion="cancelled")
+    return repo, client, head
+
+
+class _Request:
+    def __init__(self, report: Any = None, error: Exception | None = None) -> None:
+        self.report, self.error, self.calls = report, error, []
+
+    def __call__(self, repo_root: Path, pr: int, client: Any, *, sha: str | None = None) -> Any:
+        self.calls.append((pr, sha))
+        if self.error is not None:
+            raise self.error
+        return self.report
+
+
+def test_a_stranded_gate_with_a_request_that_changed_something_is_pending(
+    tmp_path: Path,
+) -> None:
+    from fr.ci_request import RequestReport
+
+    repo, client, head = _stranded(tmp_path)
+    request = _Request(RequestReport(label="added", rerun=37794967352))
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert request.calls == [(7, head)]
+    assert "requested CI on PR #7" in str(exc.value) and "37794967352" in str(exc.value)
+
+
+@pytest.mark.parametrize("how", ["unchanged", "failed"])
+def test_a_stranded_gate_whose_request_changed_nothing_names_the_label(
+    tmp_path: Path, how: str
+) -> None:
+    from fr.ci_request import CiRequestError, RequestReport
+
+    repo, client, _ = _stranded(tmp_path)
+    request = (
+        _Request(RequestReport(label="present"))
+        if how == "unchanged"
+        else _Request(error=CiRequestError("HTTP 502"))
+    )
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    words = str(exc.value)
+    assert "ci:run" in words and "fr pr request-ci" in words
+    assert ("HTTP 502" in words) is (how == "failed")
+
+
+def test_a_stranded_gate_with_no_request_label_refuses_as_before(tmp_path: Path) -> None:
+    repo, client, head = _stranded(tmp_path, declared=False)
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    url = next(r["url"] for r in client.commit_checks_by_sha[(REPO, head)] if r["name"] == "ci-ok")
+    assert str(exc.value) == (
+        f"tests: ci — gate check(s) ci-ok on {head[:12]} were cancelled and no run replaced "
+        f"them: re-run the workflow ({url}), then resolve again."
+    )
+    assert request.calls == []
+
+
+def test_the_witness_requests_through_request_ci_by_default(tmp_path: Path) -> None:
+    """No injected request: `fr.ci_request.request_ci` labels the PR and re-runs the run."""
+    repo, client, head = _stranded(tmp_path)
+    client.prs[(REPO, 7)]["head_oid"] = head
+
+    with pytest.raises(CiPending):
+        verify_ci(repo, client)
+
+    assert client.pr_labels[(REPO, 7)] == {"ci:run"}
+    assert ("rerun_workflow_run", {"repo": REPO, "run_id": 37794967352}) in client.calls
+
+
+def test_a_stranded_gate_whose_request_only_added_the_label_refuses(tmp_path: Path) -> None:
+    """Review p3-r2: a `labeled` event starts no run, so a label alone is not pending."""
+    from fr.ci_request import RequestReport
+
+    repo, client, _ = _stranded(tmp_path)
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=_Request(RequestReport(label="added")))
+
+    words = str(exc.value)
+    assert "label added" in words and "started no run" in words
+    assert "fr pr request-ci" in words
+
+
+def test_a_stranded_gate_on_a_branch_label_the_default_lacks_names_it(tmp_path: Path) -> None:
+    """Review p3-r1: the default branch declares no label, the branch does: a re-run would
+    defer again, so the witness requests nothing and says why."""
+    repo, client, head = _stranded(tmp_path, declared=False)
+    (repo / ".fr" / "ci.yaml").write_text('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    _commit(repo, "adopt the request label")
+    _git(repo, "push", "-q", "origin", BRANCH)
+    client.commit_checks_by_sha[(REPO, _git(repo, "rev-parse", "HEAD"))] = (
+        client.commit_checks_by_sha[(REPO, head)]
+    )
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert (
+        "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
+        "declare: add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, "
+        "or merge the default branch if it renamed the label" in str(exc.value)
+    )
+    assert request.calls == []
+
+
+def test_a_mismatch_the_request_finds_is_a_refusal_naming_it(tmp_path: Path) -> None:
+    from fr.ci_request import CiRequestMismatchError
+
+    repo, client, _ = _stranded(tmp_path)
+    request = _Request(error=CiRequestMismatchError("this branch's .fr/ci.yaml defers on `ci:go`"))
+
+    with pytest.raises(CiEvidenceRefused, match="defers on `ci:go`"):
+        verify_ci(repo, client, request=request)
+
+
+# --- p3-absent-ci-ok-not-requested ----------------------------------------------------------
+
+DEFERRED_RUN = 46358251278
+
+
+def _deferred_head(tmp_path: Path, *, cancelled: bool = True) -> tuple[Path, FakeGhClient, str]:
+    """The captured deferred head (commit 8a5d0c746: `classify` success, `defer` cancelled,
+    no `ci-ok`) served on the fixture's head. Without *cancelled*, DERIVED: the same run
+    finished and nothing was cancelled."""
+    from tests.unit.test_commit_checks import MomentGh, _sha
+
+    repo, client, head = _stranded(tmp_path)
+    records = RealGhRestClient(run=MomentGh("deferred-head")).commit_checks(
+        REPO, _sha("deferred-head")
+    )
+    if not cancelled:
+        for r in records:
+            if r["run_id"] == DEFERRED_RUN:
+                r.update(run_conclusion="success")
+                if r["name"] == "defer":
+                    r.update(conclusion="success")
+    client.commit_checks_by_sha[(REPO, head)] = records
+    client.prs[(REPO, 7)]["head_oid"] = head
+    return repo, client, head
+
+
+def test_an_absent_gate_on_a_cancelled_deferred_run_requests_ci(tmp_path: Path) -> None:
+    repo, client, head = _deferred_head(tmp_path)
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client)
+
+    assert client.pr_labels[(REPO, 7)] == {"ci:run"}
+    assert ("rerun_workflow_run", {"repo": REPO, "run_id": DEFERRED_RUN}) in client.calls
+    assert str(DEFERRED_RUN) in str(exc.value)
+
+
+def test_an_absent_gate_on_a_deferred_run_whose_request_started_nothing_names_the_label(
+    tmp_path: Path,
+) -> None:
+    from fr.ci_request import RequestReport
+
+    repo, client, head = _deferred_head(tmp_path)
+    request = _Request(RequestReport(label="present"))
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert request.calls == [(7, head)]
+    words = str(exc.value)
+    assert "ci:run" in words and "fr pr request-ci" in words and "started no run" in words
+
+
+def test_an_absent_gate_without_a_cancelled_ci_run_still_refuses_as_absent(
+    tmp_path: Path,
+) -> None:
+    repo, client, head = _deferred_head(tmp_path, cancelled=False)
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert str(exc.value) == (
+        f"tests: ci — gate check ci-ok absent on {head[:12]}: CI finished without reporting it."
+    )
+    assert request.calls == []
+
+
+# --- lens review: a deferral fr cannot see, and one whose cancel failed ----------------------
+
+
+def test_an_absent_gate_beside_a_cancelled_check_of_no_known_run_names_the_deferral(
+    tmp_path: Path,
+) -> None:
+    """l-errors-r8: DERIVED from the captured deferred head with the run join missed (no
+    event, no path): fr cannot prove a deferral, so it says it may be one."""
+    repo, client, head = _deferred_head(tmp_path)
+    for r in client.commit_checks_by_sha[(REPO, head)]:
+        r.update(run_event="", run_path="", run_conclusion="")
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert "possibly a deferred draft: `fr pr request-ci`" in str(exc.value)
+    assert request.calls == []
+
+
+def test_a_deferred_run_whose_cancel_failed_names_the_deferral(tmp_path: Path) -> None:
+    """l-errors-r5: DERIVED from the captured green head: `defer` failed, so `ci-ok` failed.
+    The refusal names the deferral and the label, not only red CI."""
+    repo, client, head = _stranded(tmp_path)
+    records = _with("green-head", "ci-ok", conclusion="failure")
+    gate = next(r for r in records if r["name"] == "ci-ok")
+    records.append({**gate, "name": "defer", "conclusion": "failure", "url": ""})
+    client.commit_checks_by_sha[(REPO, head)] = records
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=_Request())
+
+    words = str(exc.value)
+    assert "a deferred run whose cancel failed" in words
+    assert "`ci:run`" in words and "fr pr request-ci" in words
+    assert f"gh run rerun {gate['run_id']}" in words

@@ -3,8 +3,9 @@ R11-R14, §3.C).
 
 In order: resolve the run from the branch; under `git.push: ask`, require a verified
 operator decision journalled after the request; check the unpushed subjects against
-the templates (R14); squash under `git.history: squash-unpushed` (R13); push, as a
-fast-forward, never forced. The subjects are checked BEFORE the squash so a bad one
+the templates (R14); squash under `git.history: squash-unpushed` (R13); request CI on the
+PR once the run is at `deliver` (run-state-ci-cost R8); push, as a fast-forward, never
+forced. The subjects are checked BEFORE the squash so a bad one
 refuses before anything is rewritten; the squash then only composes subjects fr
 renders itself.
 """
@@ -175,6 +176,21 @@ def refuse_closed_pr(repo_root: Path) -> None:
             )
 
 
+def request_ci_before_push(repo_root: Path, branch: str, *, moves_head: bool) -> None:
+    """Request CI on the branch's open PR when its run is at `deliver` or later (spec
+    2026-11-29-run-state-ci-cost R8). A failed request warns; the push goes on. When the
+    push *moves_head*, only the label is added: the push's own run would cancel a re-run of
+    the old head (review p3-r3)."""
+    from fr.ci_request import request_at_call_site, wants_ci
+
+    if wants_ci(repo_root, branch_runs(repo_root), no_run=False):
+        request_at_call_site(repo_root, _say, branch=branch, rerun=not moves_head)
+
+
+def _say(line: str) -> None:
+    err_console.print(escape(f"fr push: {line}"), soft_wrap=True)
+
+
 def _code_pending(rng: object) -> bool:
     """The feature branch has something to push: unpushed commits, or no remote branch."""
     return bool(getattr(rng, "commits", ())) or getattr(rng, "remote_sha", None) is None
@@ -239,7 +255,11 @@ def push_cmd() -> None:
                     "(git.history: squash-unpushed)",
                     soft_wrap=True,
                 )
-        pushed = push_product_branch(repo_root, remote, branch, code=_code_pending(rng))
+        # R8 (run-state-ci-cost): after the refusals and the approval, before the push, so
+        # the push's own run sees the request label and is not deferred.
+        code = _code_pending(rng)
+        request_ci_before_push(repo_root, branch, moves_head=code)
+        pushed = push_product_branch(repo_root, remote, branch, code=code)
         if settings.git.push == "ask":
             consume(git_dir, "push", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:

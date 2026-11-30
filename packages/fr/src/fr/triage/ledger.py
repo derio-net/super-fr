@@ -57,9 +57,19 @@ class LedgerRead:
     ops_promoted: bool = False
     """`devops` holds because the run's plan has ops (fr-ops R13): its pass is `fr gate
     pass`'s, which folds the op evidence, never the walked rows'."""
+    promoted: frozenset[str] = frozenset()
+    """The devops instances the plan's ops promote (R2a): walked rows never pass these."""
+    promotion_unknown: bool = False
+    """The plan's ops could not be read: walked rows pass no devops instance (l-errors-r4)."""
+    run: str | None = None
+    """The run id, named in a refused pass's walker command."""
+    envs: tuple[str, ...] | None = ()
+    """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R6a):
+    the order a pass of an environment-scoped instance is checked in. None: no run names
+    the branch, so no environment is known."""
 
 
-NO_RUN = LedgerRead((), "none", False)
+NO_RUN = LedgerRead((), "none", False, envs=None)
 
 
 def _plan_paths(state: object) -> tuple[str, ...]:
@@ -209,7 +219,16 @@ def gated_rows_at(
         GatedRow(r.id, exit_.row_gates[r.id], row_walked(r), tuple(r.issues))
         for r in exit_.gated_rows
     )
-    return LedgerRead(rows, exit_.run_gate, inherited, exit_.ops_promoted)
+    return LedgerRead(
+        rows,
+        exit_.run_gate,
+        inherited,
+        exit_.ops_promoted,
+        promoted=exit_.promoted,
+        promotion_unknown=exit_.promotion_unknown,
+        run=run,
+        envs=exit_.envs,
+    )
 
 
 @dataclass(frozen=True)

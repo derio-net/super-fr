@@ -636,3 +636,46 @@ def test_l_errors_r2_the_housekeeping_pr_carries_the_printed_closes_lines(
         assert flat.index("fr closeout outcome --run") < flat.index(note)
     else:
         assert note not in flat
+
+
+# --- tester-gate-walker R22: the brief names the walker ----------------------
+
+
+def _tester_spec(repo_root: Path, *, tag: str) -> None:
+    path = repo_root / SPEC_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "# Fixture\n\n## Verification\n\nstrategy: none\ngate: developer\n\n"
+        f"## Test Plan\n\n- {tag} click the page\n"
+    )
+
+
+def test_the_brief_names_fr_tester_gate_for_a_tester_instance(tmp_path: Path) -> None:
+    _tester_spec(tmp_path, tag="[tester]")
+    _plan_dir(tmp_path)
+
+    brief = closeout_brief(tmp_path, _state())
+
+    assert "fr tester gate --run r1" in brief
+    # the manual way stays: one `fr closeout outcome` line per step
+    assert "fr closeout outcome --run r1 --step 1" in brief
+    assert brief.index("fr tester gate --run r1") > brief.index("record each step's outcome")
+
+
+def test_the_brief_names_a_scoped_tester_instance_too(tmp_path: Path) -> None:
+    path = tmp_path / SPEC_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "# Fixture\n\n## Verification\n\nstrategy: none\nenvironments: staging\n"
+        "gate: developer\n\n## Test Plan\n\n- [tester@staging] click the page\n"
+    )
+    _plan_dir(tmp_path)
+
+    assert "fr tester gate --run r1" in closeout_brief(tmp_path, _state())
+
+
+def test_the_brief_names_no_tester_walker_without_a_tester_instance(tmp_path: Path) -> None:
+    _spec_file(tmp_path, with_test_plan=True)  # an untagged step, no gate: nothing is tester's
+    _plan_dir(tmp_path)
+
+    assert "fr tester gate" not in closeout_brief(tmp_path, _state())

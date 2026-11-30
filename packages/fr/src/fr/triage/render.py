@@ -982,10 +982,11 @@ def _needs_section(
     ci_none: Collection[str] = (),
     stops: Mapping[str, MergeStop] | None = None,
     driver: DriverView = (None, None),
+    sessions: Mapping[str, str] | None = None,
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
-        driver=driver[0], last_pass=driver[1],
+        driver=driver[0], last_pass=driver[1], sessions=sessions,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -1385,6 +1386,7 @@ def _sections(
     ci_none: Collection[str],
     stops: Mapping[str, MergeStop] | None,
     driver: DriverView = (None, None),
+    sessions: Mapping[str, str] | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1451,7 +1453,9 @@ def _sections(
 
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
-        "needs": lambda: _needs_section(facts, judgements, session_notes, ci_none, stops, driver),
+        "needs": lambda: _needs_section(
+            facts, judgements, session_notes, ci_none, stops, driver, sessions
+        ),
         "next-up": lambda: _next_section(facts, judgements, linker),
         "waves": lambda: _waves_section(facts, judgements, linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
@@ -1520,6 +1524,7 @@ def render_backlog(
     notes: Sequence[str] = (),
     rendered_at: Moment | None = None,
     driver: DriverView = (None, None),
+    sessions: Mapping[str, str] | None = None,
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1535,11 +1540,12 @@ def render_backlog(
     command's own page notes (a fragment-directory fallback, R3). *rendered_at* is the
     moment the masthead states (R5). *driver* is the scope's `driver.yaml` and the lease's
     last pass (`driver_record.view_inputs`): a driver stopped on a refusal is listed first
-    under Needs you now (batch-train-truth R8).
+    under Needs you now (batch-train-truth R8). *sessions* are the batch sessions' statuses
+    by batch id, where they were read: an owed hand-back's Need names its session's.
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
-        stops=stops, driver=driver,
+        stops=stops, driver=driver, sessions=sessions,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

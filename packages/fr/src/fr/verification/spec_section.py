@@ -9,6 +9,7 @@ PR body (never compared as strings by those consumers — they call
     strategy: candidate
     gate: <gate>                 (optional, run-level; spec 2026-10-14 R5)
     gate: <row-id>=<gate>        (optional, one row each)
+    environments: <env>[, <env>…] (optional, once; spec 2026-11-29-tester-gate-walker R1)
     - <row-id>: <strategy|none> — <reason>
     settle.<conflicts|ci>: <off|report|fix> — <reason>
                                  (optional, one per key; spec 2026-11-23-pr-readiness-wait R6)
@@ -27,7 +28,12 @@ spec is one of them must deliver unchanged, not fail closed.
 
 A `settle.` line overrides one key of the repo's `git.settle` for this feature's PR. Its
 reason is required, and any line that starts with `settle.` and breaks the grammar is an
-error: an override is never ignored. Settle lines are not strategy grammar (review p2-r6):
+error: an override is never ignored.
+
+An `environments:` line declares the spec's environments, in order. A post-merge gate on
+a `gate:` line may then name an instance, `<gate>@<env>`; an environment the line does not
+declare, or one on a gate that is not post-merge, is an error naming the line (spec
+2026-11-29-tester-gate-walker R2). Settle lines are not strategy grammar (review p2-r6):
 a section holding only them (and prose) is still no `## Verification` section to
 `parse_section`, so no strategy, gate or walk changes; `settle_overrides` reads them.
 """
@@ -37,7 +43,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from fr.gates import GATES
+from fr.gates import GATES, GateInstance, parse_envs
 
 _HEADING = re.compile(r"^##\s+Verification\s*$")
 _ANY_H2 = re.compile(r"^##\s")
@@ -49,7 +55,7 @@ _ROW_LINE = re.compile(
     r"(?:\s+—\s+(?P<reason>\S.*?))?\s*$"
 )
 _GATE_LINE = re.compile(
-    r"^gate:\s*(?:(?P<row>[A-Za-z0-9][A-Za-z0-9._-]*)=)?(?P<gate>[a-z][a-z0-9-]*)\s*$"
+    r"^gate:\s*(?:(?P<row>[A-Za-z0-9][A-Za-z0-9._-]*)=)?(?P<gate>[a-z][a-z0-9-]*(?:@[^\s=]*)?)\s*$"
 )
 _SETTLE_LINE = re.compile(
     r"^settle\.(?P<key>[a-z][a-z0-9_-]*):\s+(?P<mode>[a-z]+)\s+—\s+(?P<reason>\S.*?)\s*$"
@@ -85,6 +91,7 @@ class Section:
     gate: str | None = None
     row_gates: dict[str, str] = field(default_factory=dict)
     settle: dict[str, SettleOverride] = field(default_factory=dict)
+    envs: tuple[str, ...] = ()
 
 
 def _section_span(text: str) -> tuple[int, list[tuple[int, str]]] | None:
@@ -122,7 +129,10 @@ def _section_lines(text: str) -> list[tuple[int, str]] | None:
 def _is_grammar(line: str) -> bool:
     """Does `line` belong to the strategy grammar: any `strategy:` or `gate:` line, or a
     bullet the row grammar accepts? A `settle.` line does not (`settle_overrides`)."""
-    return line.startswith(("strategy:", "gate:")) or _ROW_LINE.match(line) is not None
+    return (
+        line.startswith(("strategy:", "gate:", "environments:"))
+        or _ROW_LINE.match(line) is not None
+    )
 
 
 def _settle_line(n: int, raw: str, settle: dict[str, SettleOverride]) -> None:
@@ -138,6 +148,50 @@ def _settle_line(n: int, raw: str, settle: dict[str, SettleOverride]) -> None:
     settle[m["key"]] = SettleOverride(m["mode"], m["reason"])
 
 
+def _envs(lines: list[tuple[int, str]]) -> tuple[str, ...]:
+    """The section's declared environments; a second line or a bad name is an error."""
+    envs: tuple[str, ...] | None = None
+    for n, raw in lines:
+        line = raw.strip()
+        if not line.startswith("environments:"):
+            continue
+        if envs is not None:
+            raise SectionError(f"line {n}: a second `environments:` line (already {envs!r})")
+        try:
+            envs = parse_envs(line.removeprefix("environments:"))
+        except ValueError as e:
+            raise SectionError(
+                f"line {n}: malformed `environments:` line: {raw!r} — {e}; expected "
+                "`environments: <env>[, <env>…]`"
+            ) from e
+    return envs or ()
+
+
+def _gate_value(n: int, raw: str, gate: str, envs: tuple[str, ...]) -> str:
+    """A `gate:` line's gate, checked: a gate name, or a post-merge gate instance whose
+    environment the section declares (R2)."""
+    if "@" not in gate:
+        if gate not in GATE_NAMES:
+            raise SectionError(
+                f"line {n}: malformed `gate:` line: {raw!r} — expected `gate: <gate>` or "
+                f"`gate: <row-id>=<gate>` with a gate of {sorted(GATE_NAMES)}"
+            )
+        return gate
+    try:
+        instance = GateInstance.parse(gate)
+    except ValueError as e:
+        raise SectionError(
+            f"line {n}: malformed `gate:` line: {raw!r} — {gate!r} names an environment, "
+            f"which only a post-merge gate takes: {e}"
+        ) from e
+    if instance.env not in envs:
+        raise SectionError(
+            f"line {n}: `gate:` line {raw!r} names environment {instance.env!r}, which is "
+            f"not declared (environments: {', '.join(envs) or 'none'})"
+        )
+    return gate
+
+
 def parse_section(text: str) -> Section | None:
     """The spec's `## Verification` section, or `None` when it has none (or
     only a pre-grammar prose one)."""
@@ -150,25 +204,27 @@ def parse_section(text: str) -> Section | None:
     row_gates: dict[str, str] = {}
     rows: dict[str, RowLine] = {}
     settle: dict[str, SettleOverride] = {}
+    envs = _envs(lines)
     for n, raw in lines:
         line = raw.strip()
         if line.startswith("settle."):
             _settle_line(n, raw, settle)
         elif line.startswith("gate:"):
             m = _GATE_LINE.match(line)
-            if m is None or m["gate"] not in GATE_NAMES:
+            if m is None:
                 raise SectionError(
                     f"line {n}: malformed `gate:` line: {raw!r} — expected `gate: <gate>` or "
                     f"`gate: <row-id>=<gate>` with a gate of {sorted(GATE_NAMES)}"
                 )
+            value = _gate_value(n, raw, m["gate"], envs)
             if m["row"] is None:
                 if gate is not None:
                     raise SectionError(f"line {n}: a second `gate:` line (already {gate!r})")
-                gate = m["gate"]
+                gate = value
             else:
                 if m["row"] in row_gates:
                     raise SectionError(f"line {n}: row {m['row']!r} has more than one `gate:` line")
-                row_gates[m["row"]] = m["gate"]
+                row_gates[m["row"]] = value
         elif line.startswith("strategy:"):
             m = _STRATEGY_LINE.match(line)
             if m is None:
@@ -190,7 +246,9 @@ def parse_section(text: str) -> Section | None:
             if m["row"] in rows:
                 raise SectionError(f"line {n}: row {m['row']!r} appears more than once")
             rows[m["row"]] = RowLine(m["strategy"], m["reason"])
-    return Section(strategy=strategy, rows=rows, gate=gate, row_gates=row_gates, settle=settle)
+    return Section(
+        strategy=strategy, rows=rows, gate=gate, row_gates=row_gates, settle=settle, envs=envs
+    )
 
 
 def settle_overrides(text: str) -> dict[str, SettleOverride]:
@@ -299,6 +357,22 @@ def _set_line(text: str, kind: str, row: str | None, content: str) -> str:
     return "".join(lines)
 
 
+def _checked_instance(text: str, gate: str) -> None:
+    """`fr verification set --gate <gate>@<env>`: a post-merge gate instance whose
+    environment the section already declares (R2), else `SectionError`."""
+    try:
+        instance = GateInstance.parse(gate)
+    except ValueError as e:
+        raise SectionError(str(e)) from e
+    lines = _section_lines(text)
+    envs = _envs(lines) if lines is not None else ()
+    if instance.env not in envs:
+        raise SectionError(
+            f"gate {gate!r} names environment {instance.env!r}, which the section does not "
+            f"declare (environments: {', '.join(envs) or 'none'})"
+        )
+
+
 def rewrite_section(
     text: str,
     *,
@@ -316,7 +390,9 @@ def rewrite_section(
     section, a name outside the grammar, or a reason that is not one line."""
     if strategy is not None and re.fullmatch(_NAME, strategy) is None:
         raise SectionError(f"strategy {strategy!r} is not a strategy name (lowercase, dashes)")
-    if gate is not None and gate not in GATE_NAMES:
+    if gate is not None and "@" in gate:
+        _checked_instance(text, gate)
+    elif gate is not None and gate not in GATE_NAMES:
         raise SectionError(f"gate {gate!r} is not one of {sorted(GATE_NAMES)}")
     if row is not None and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", row) is None:
         raise SectionError(f"{row!r} is not a row id")

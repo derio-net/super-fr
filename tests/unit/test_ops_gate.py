@@ -532,6 +532,14 @@ def _record_stages(root: Path, *ns: int, head: str = HEAD) -> None:
         _host(root).mark(n, head=head if n == 1 else None)
 
 
+def _tester_walked(root: Path, forge: FakeForge) -> None:
+    """The Tester gate's step 2 walked and its instance passed, as the tester walker
+    leaves them: the DevOps stage is then the last walker and archives (tester-gate-walker
+    R8)."""
+    FakeTree(root).fr(["closeout", "outcome", "--run", "run-1", "--step", "2", "--ran"])
+    forge.pr["labels"].append("gate:tester-passed")
+
+
 def _pre_merge_closed(root: Path) -> None:
     """Stage 1's evidence, for a test that records stage 1 without running it: stage 6
     folds every op before it runs the pass (ops-gate-truth R14)."""
@@ -574,7 +582,8 @@ def test_a_full_run_walks_every_stage_in_order(ops_root: Path) -> None:
     assert first.waiting and first.ran == (1, 2) and not first.ok and first.code == 0
     assert result.ok, said
     assert result.ran == (3, 4, 5, 6, 7, 8)
-    assert _host(ops_root).stages() == {1, 3, 4, 5, 6, 7, 8}  # stage 2 is never recorded
+    # stage 2 is never recorded; stage 8 only pushed, since gate:tester is held (p3-r1)
+    assert _host(ops_root).stages() == {1, 3, 4, 5, 6, 7}
 
     argvs = [a for a, _ in host.calls]
     # stage 1: the ops workspace is cut from the PR head on the ops profile
@@ -599,12 +608,16 @@ def test_a_full_run_walks_every_stage_in_order(ops_root: Path) -> None:
             "--default-branch", "main"] in argvs  # fmt: skip
     assert ("rebase", ("origin/main", HEAD)) in tree.calls
     assert _exec("ops", "status", "--plan", PLAN, "--phase", "post-merge", "--ready") in argvs
-    # stage 6 from the ops workspace; stage 8 archives and opens the housekeeping PR
+    # stage 6 from the ops workspace; gate:tester stays (its step has no outcome), so stage 8
+    # only pushes the ops branch and hands off: the tester walker archives (spec
+    # 2026-11-29-tester-gate-walker R8)
     tree_args = [a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr")]
     gp = next(a for a in tree_args if a[:2] == ["gate", "pass"])
     assert gp[gp.index("--gate") + 1] == "devops" and gp[gp.index("--run") + 1] == "run-1"
-    assert ["archive", "--branch", "feat/x", "--no-issues"] in tree_args
-    assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
+    assert not [a for a in tree_args if a[:1] == ["archive"]]
+    assert not [c for c in forge.calls if c[0] == "pr_create"]
+    assert ("push", "chore/ops-p") in tree.calls
+    assert result.handoff == "fr tester gate --run run-1"
 
 
 def test_trust_is_granted_on_the_host_before_any_probe(ops_root: Path) -> None:
@@ -1024,8 +1037,23 @@ def test_a_ready_probe_that_fails_stops_stage_3(ops_root: Path) -> None:
     assert result.failed == 3 and "ready" in result.why
 
 
+@pytest.mark.parametrize("answer", ["dev it differed", "fail it broke", "stop"])
+def test_the_devops_stage_offers_no_dev_fail_or_stop(ops_root: Path, answer: str) -> None:
+    """The grammar table is shared with the tester walker (R13), but the DevOps stage offers
+    only its own keywords: the new ones are echoed as not understood and never recorded."""
+    gate, host, tree, forge, prompt, _ = _gate(
+        ops_root, prompt=FakePrompt(answers=[answer, "ran it worked"])
+    )
+    run(gate)
+    asked_again = next(q for q in prompt.asked if q.startswith("Not understood"))
+    assert f"Not understood: {answer!r}" in asked_again
+    assert "`dev" not in asked_again and "`fail" not in asked_again and "`stop`" not in asked_again
+    assert "`ran <evidence>`" in asked_again
+
+
 def test_a_rerun_of_a_complete_stage_does_nothing(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _gate(ops_root)
+    _tester_walked(ops_root, forge)
     assert run(gate).ok
     n_host, n_tree = len(host.calls), len(tree.calls)
     again = run(Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root)))
@@ -1064,6 +1092,7 @@ def test_stage_7_keeps_gate_tester_and_the_pass_comment_lists_its_steps(ops_root
 def test_stage_8_reuses_an_open_housekeeping_pr(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
     forge = FakeForge(state="MERGED")
+    _tester_walked(ops_root, forge)  # no tester instance held: stage 8 is last
     forge.open_prs["chore/ops-p"] = 7
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
     assert run(gate).ok
@@ -1551,6 +1580,21 @@ def test_gh1275_stage_7_passes_nothing_when_the_pr_has_no_gate_tester(ops_root: 
 
     assert _gate_passes(tree) == []
     assert 7 in _host(ops_root).stages()
+
+
+def test_stage_7_refuses_unread_labels_and_records_nothing(ops_root: Path) -> None:
+    """l-errors-r1: an unread label set is never "no gate:tester", so stage 7 is not done."""
+    _devops_only_spec(ops_root)
+    forge = FakeForge(state="MERGED")
+    forge.pr["labels"] = None
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+
+    with pytest.raises(gate_mod.StageFailed, match="labels could not be read") as caught:
+        gate_mod.stage_7(gate)
+
+    assert caught.value.code == 2
+    assert _gate_passes(tree) == [] and 7 not in _host(ops_root).stages()
 
 
 def test_the_merges_check_read_reports_a_cancelled_check_pending_not_failed() -> None:
@@ -2152,7 +2196,9 @@ def test_stage_7_reports_the_tester_gates_rows_and_steps(ops_root: Path) -> None
 
 def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> None:
     _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
-    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    forge = FakeForge(state="MERGED")
+    _tester_walked(ops_root, forge)  # no tester instance held: stage 8 is last
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=forge)
     real = tree.fr
 
     def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
@@ -2162,6 +2208,9 @@ def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> N
         return real(args, terminal=terminal)
 
     tree.fr = held_archive  # type: ignore[method-assign]
+    bodies: list[str] = []
+    real_create = forge.pr_create
+    forge.pr_create = lambda repo, **k: (bodies.append(k["body"]), real_create(repo, **k))[1]  # type: ignore[method-assign]
     audits: list[tuple[int, str]] = []
     real_finish = gate.finish
     gate.finish = lambda t, n, body, **k: (audits.append((n, body)), real_finish(t, n, body, **k))  # type: ignore[method-assign]
@@ -2173,6 +2222,10 @@ def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> N
     ((n, body),) = audits
     assert n == 8 and "archive held" in body and "archived;" not in body
     assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
+    # the PR never claims an archive that held (l-errors-r5)
+    (pr_body,) = bodies
+    assert "The archive is held" in pr_body and "evidence and archive" not in pr_body
+    assert "fr ops gate --run run-1 --yes" in pr_body
 
 
 # ------------------------------------- phase 2 review: head-free row judgement (R12-R14)

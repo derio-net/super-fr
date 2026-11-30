@@ -130,3 +130,14 @@ def test_the_message_names_each_step_its_commands_and_both_fixes() -> None:
 def test_without_a_plan_the_message_says_the_steps_will_need_ops() -> None:
     msg = gap_message([CommandStep(1, "t", ("pulumi up",))], has_plan=False)
     assert "will need ops" in msg and "fr ops stub" in msg and "none:" in msg
+
+
+def test_command_steps_read_every_devops_instance() -> None:
+    """Spec 2026-11-29-tester-gate-walker R5: a `devops@<env>` step is the devops gate's."""
+    steps = _steps(
+        "- [devops@prod] run `pulumi up`",
+        "- [tester@prod] run `make check`",
+        "- [devops@staging] run `make deploy`",
+    )
+    got = command_steps(steps, {"devops@staging", "devops@prod", "tester@prod"})
+    assert [s.n for s in got] == [1, 3]

@@ -6,7 +6,11 @@ name: CI
 on:
   push:
     branches: [main, 'fr-queue/**']
+  # Named types, without `labeled` (spec 2026-11-29-run-state-ci-cost R2): a label added for
+  # any other reason (gate:*, verification:*) must start no run, which would replace a
+  # finished ci-ok on the head. `ready_for_review` runs a draft's CI once it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # A merge queue builds each group on its own branch (merge-train-safety R15).
   merge_group:
 
@@ -18,7 +22,10 @@ on:
 env:
   UV_PYTHON: "3.14"
 
-# Default token is read-only; a job's own permissions block replaces this (classify, scoped-tests, ci-ok).
+# Default token is read-only; a job's own permissions block replaces this (classify, defer,
+# scoped-tests, artifact-tests, ci-ok). One job holds a write scope: defer (actions, to
+# cancel its own run; it runs no checked-out code). ci-ok's lane notice is a workflow
+# command, which needs no token scope (run-state-ci-cost R17).
 permissions:
   contents: read
 
@@ -35,8 +42,21 @@ jobs:
   #   push. Only validate-artifacts (main's strict check) and ci-ok run again.
   # - light: a pull request that changes nothing installable, nothing under tests/ and
   #   nothing under .github/. scoped-tests runs instead of the shards.
+  # - deferred (run-state-ci-cost R3, R4): a pull request from this repository that is a
+  #   draft and does not carry .fr/ci.yaml's request_label (ci:run), read live from the
+  #   forge. Only defer runs: it force-cancels the run, so ci-ok never passes. A fork, a
+  #   failed read or a checkout with no request label never defers.
+  # - bookkeeping (run-state-ci-cost R11-R13): a pull request that is not deferred, whose
+  #   merge commit's code tree (fr's definition: everything but docs/superpowers/,
+  #   docs/acceptance/ and the isolation marker) equals the tree an earlier full or light
+  #   run of this PR recorded on its successful ci-ok, and whose PR head's code tree equals
+  #   that run's PR head's (GitHub's head_sha, so the notice came from this same ci.yml and
+  #   ci_lane.py). Only validate-artifacts, docs-check,
+  #   site-build and artifact-tests run; every other job reads only the code tree, which
+  #   the trusted run already tested. ci-ok names that run.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
-  #   answer the script cannot read for sure.
+  #   answer the script cannot read for sure. A merge group and a push to main or
+  #   fr-queue/** never take deferred or bookkeeping (R16).
   # Full history: the merge base of a pull request must be reachable.
   classify:
     runs-on: ubuntu-latest
@@ -44,6 +64,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
+      pull-requests: read
     outputs:
       lane: ${{ steps.lane.outputs.lane }}
       trusted_run: ${{ steps.lane.outputs.trusted_run }}
@@ -61,20 +83,64 @@ jobs:
           REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref }}
           REPO: ${{ github.repository }}
-          # Only `landed` reads the forge: a pull request's own ci_lane.py gets no token.
-          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.token || '' }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # `landed` reads the forge, and a same-repo pull request reads its own PR live
+          # (draft flag, labels, head repository: run-state-ci-cost R3, R17), so a re-run
+          # sees a label added since, and its own earlier runs' ci-ok notices (R11). Read
+          # scopes only; no other event gets a token. A fork PR's checkout holds the fork's
+          # own ci_lane.py, so it gets no token: its reads fail, and it does not defer.
+          GH_TOKEN: ${{ ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && github.token || '' }}
         run: |
           if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             python3 scripts/ci_lane.py landed --sha "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --repo "$REPO"
           elif [ "$EVENT" = pull_request ]; then
-            python3 scripts/ci_lane.py classify --base "$BASE_REF"
+            python3 scripts/ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO" --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA" --head-sha "$HEAD_SHA"
           else
             echo "lane=full" >> "$GITHUB_OUTPUT"
           fi
 
+  # The deferred lane's one job (run-state-ci-cost R4). A cancel from inside ci-ok would not
+  # do: ci-ok is `if: always()`, and a plain cancel still runs always() jobs, so ci-ok would
+  # fail. force-cancel skips always() conditions, and ci-ok needs this job, so it has not
+  # started when the cancel lands: it ends cancelled or never reports, which reads as
+  # pending. If the request fails, or the run is still alive 3 minutes later, this job
+  # exits 1 and ci-ok's verdict (which never passes deferred) fails. No checkout: one
+  # gh call and a bounded poll, written here.
+  defer:
+    needs: classify
+    if: needs.classify.outputs.lane == 'deferred'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run (CI was not requested for this draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "defer: a draft without the request label (.fr/ci.yaml request_label) runs no CI."
+          echo "defer: add the label, or mark the PR ready for review, to run it."
+          if ! gh api -X POST "repos/$REPO/actions/runs/${{ github.run_id }}/force-cancel"; then
+            echo "defer: the force-cancel request failed; ci-ok fails instead"
+            exit 1
+          fi
+          status=unknown
+          waited=0
+          while [ "$waited" -lt 180 ]; do
+            sleep 10
+            waited=$((waited + 10))
+            status=$(gh api "repos/$REPO/actions/runs/${{ github.run_id }}" --jq .status || echo unknown)
+            echo "defer: run status after ${waited}s: $status"
+          done
+          echo "defer: the run was not cancelled within 180 s (status $status); ci-ok fails instead"
+          exit 1
+
   lint:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -86,7 +152,7 @@ jobs:
 
   typecheck:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -291,10 +357,11 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: uv run pytest --fr-scope "origin/$BASE_REF" -q --no-cov -n auto
 
-  # Runs in every lane, the landed one included: on main it is the strict check
-  # (ci-economy R5), which an fr-queue/** run does not make.
+  # Runs in every lane but deferred, the landed one included: on main it is the strict
+  # check (ci-economy R5), which an fr-queue/** run does not make.
   validate-artifacts:
     needs: classify
+    if: needs.classify.outputs.lane != 'deferred'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -333,9 +400,29 @@ jobs:
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')
         run: fr validate artifacts --allow-migratable
 
+  # The bookkeeping lane's tests (run-state-ci-cost R13): every test marked own_artifacts,
+  # the ones that read this checkout (ci-economy R19, R20). addopts is replaced: its
+  # coverage floor does not apply to a subset. Full history: some read origin/main.
+  artifact-tests:
+    needs: classify
+    if: needs.classify.outputs.lane == 'bookkeeping'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - run: uv sync
+      - name: The tests that read this checkout's artifacts
+        run: uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto
+
   opencode-plugin-test:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -372,7 +459,7 @@ jobs:
 
   version-sync:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -385,7 +472,7 @@ jobs:
     needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed'
+    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -403,7 +490,7 @@ jobs:
   # against the default branch (R6). No `.fr/docs.yaml`: nothing to check.
   docs-check:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -424,7 +511,7 @@ jobs:
   # here, before merge, not on the deploy after it (docs-currency R15).
   site-build:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -452,20 +539,33 @@ jobs:
   # superseded run's ci-ok fails on a sha that is no pull request's head any more.
   # scripts/ci_lane.py verdict reads the lane (R17): a failed or cancelled job fails
   # every lane; full needs the shards, light needs scoped-tests and may skip only the
-  # shard jobs, landed needs validate-artifacts and names the run it trusts.
+  # shard jobs, landed needs validate-artifacts and names the run it trusts, bookkeeping
+  # needs validate-artifacts, docs-check, site-build and artifact-tests and names the run
+  # it trusts, and deferred never passes (run-state-ci-cost R4, R14): it waits on defer,
+  # whose force-cancel should end the run before this job starts.
+  # Before the verdict, a pull request run that is not deferred records `<lane> <code
+  # tree>` as a ci-lane notice on this check run (R12). It is a workflow command, so this
+  # job needs no write scope (R17); a later run's classify reads it, with `checks: read`,
+  # to trust this one.
   ci-ok:
     if: always()
-    needs: [classify, lint, typecheck, plan, collect, test, split-check, coverage,
+    needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
             scoped-tests, validate-artifacts, opencode-plugin-test, version-sync,
-            change-fragment, docs-check, site-build]
+            change-fragment, docs-check, site-build, artifact-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
+      # The default ref: on a pull request, the merge commit this run tested.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Record this run's lane and tested code tree
+        if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'deferred'
+        env:
+          LANE: ${{ needs.classify.outputs.lane }}
+        run: python3 scripts/ci_lane.py record --lane "$LANE" --rev "$GITHUB_SHA"
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       - name: Every CI job did what this run's lane asks
         env:

@@ -234,6 +234,9 @@ class RunExtras:
     test_plan_problem: str | None = None
     """The spec's Test Plan heading is a near-miss of `## Test Plan`: the line to
     fix before any step can be recorded (super-fr#1315)."""
+    tester_gated: bool = False
+    """The run holds a tester gate instance: `fr tester gate` walks its steps
+    (tester-gate-walker R22)."""
 
 
 def _housekeeping_branch(branch: str, run_extras: RunExtras | None) -> str:
@@ -373,6 +376,12 @@ def branch_closeout_brief(
                 lines.extend(
                     f"      {cmd}" for cmd in outcome_command(f"--run {run_extras.run_id}", n)
                 )
+        if run_extras.tester_gated:
+            lines.append(
+                f"  fr tester gate --run {run_extras.run_id}   "
+                "# walks the tester steps and rows at your terminal and passes the gate; the "
+                "per-step lines above stay the manual way"
+            )
 
     if run_extras is not None:
         lines.extend(run_extras.awaiting_live)
@@ -629,6 +638,7 @@ def closeout_brief(repo_root: Path, state: RunState) -> str:
         awaiting_live=awaiting_live_lines(repo_root, state, pr),
         test_plan_steps=missing,
         test_plan_problem=problem,
+        tester_gated=has_test_plan and tester_gated(repo_root, state),
     )
     from fr.run.dod import dod_section
 
@@ -660,18 +670,56 @@ def archive_issue_args(repo_root: Path, state: RunState) -> list[str]:
     return ["--issues", ",".join(qids)]
 
 
+def tester_gated(repo_root: Path, state: RunState) -> bool:
+    """Whether the run holds a tester gate instance (spec 2026-11-29-tester-gate-walker
+    R22): its exit names one, or a Test Plan step's effective gate is one. A spec or exit
+    that cannot be read names none: the brief then keeps only the manual lines."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance, is_instance
+    from fr.ops.testplan import effective_step_gate
+    from fr.requirements import run_spec
+    from fr.settings import SettingsError
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.verification.exit import run_exit
+    from fr.verification.spec_section import SectionError
+
+    def is_tester(gate: str | None) -> bool:
+        return gate is not None and is_instance(gate) and GateInstance.parse(gate).gate == "tester"
+
+    gates: set[str] = set()
+    try:
+        gates = set(run_exit(repo_root, state).gates)
+    except AcceptanceError, SectionError, SettingsError, OSError:
+        pass  # the tags of the Test Plan still name an instance
+    if any(is_tester(g) for g in gates):
+        return True
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return False
+    try:
+        steps = test_plan_steps((repo_root / spec_rel).read_text(), source=spec_rel)
+    except TestPlanHeadingError, OSError, ValueError:
+        return False
+    return any(is_tester(effective_step_gate(step, gates)) for step in steps)
+
+
 def devops_gated(repo_root: Path, state: RunState) -> bool:
-    """Whether the run's effective gates include `devops` (spec 2026-10-22-fr-ops R13): its
+    """Whether the run's effective gates include a devops instance (spec 2026-10-22-fr-ops
+    R13; tester-gate-walker R5): its
     spec declares it, or its plan carries ops. An exit that cannot be read is not known to
     be devops-gated by its spec, but a plan with ops still is (the promotion needs no
     matrix), so a broken matrix never hides the stage."""
     from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance, is_instance
     from fr.ops.load import OpsLoadError, plan_has_ops
     from fr.verification.exit import run_exit, run_plan_dir
     from fr.verification.spec_section import SectionError
 
     try:
-        return "devops" in run_exit(repo_root, state).gates
+        return any(
+            is_instance(g) and GateInstance.parse(g).gate == "devops"
+            for g in run_exit(repo_root, state).gates
+        )
     except AcceptanceError, OpsLoadError, SectionError, OSError:
         plan_dir = run_plan_dir(repo_root, state)
         return plan_dir is not None and plan_has_ops(repo_root, plan_dir)
@@ -753,7 +801,9 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
         "This run's effective gates include `devops`, so its DevOps stage replaces the",
         "close-out: the stage owns the pre-merge ops, the merge, the post-merge ops, the",
         "devops Test Plan steps, the gate pass, the tester hand-off and the archive. It",
-        "runs before or after the PR merges and resumes where it stopped.",
+        "runs before or after the PR merges and resumes where it stopped. While a tester",
+        "gate instance is still held, stage 8 only pushes the ops branch: once the last",
+        "one has passed (`fr tester gate`, or by hand), run it again and it archives.",
         "",
         "Run, at a terminal on the harness host (it refuses a non-interactive shell; it",
         "previews without --yes and acts with it):",

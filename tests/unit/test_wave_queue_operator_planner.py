@@ -280,7 +280,8 @@ def test_the_executor_records_an_operator_eject_and_hands_nothing_back() -> None
 
     written: list[Any] = []
     handed: list[Any] = []
-    ports = SimpleNamespace(record=written.append, now=lambda: NOW,
+    owed: list[Any] = []
+    ports = SimpleNamespace(record=written.append, now=lambda: NOW, owe=owed.append,
                             hand_back=lambda action: handed.append(action) or "handed")  # fmt: skip
     action = QueueAction("queue-eject", REPO, f"eject {OP}: removed", entries=(OP,),
                          reason="operator", head=f"head-{OP}")  # fmt: skip
@@ -289,4 +290,4 @@ def test_the_executor_records_an_operator_eject_and_hands_nothing_back() -> None
     (event,) = written
     assert isinstance(event, QueueEjectEvent) and event.reason == "operator"
     assert event.entry.kind == "operator" and event.entry.pr == 7
-    assert said == "ejected" and handed == []
+    assert said == "ejected" and handed == [] and owed == []

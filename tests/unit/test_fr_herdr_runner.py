@@ -223,6 +223,7 @@ def test_original_opencode_batch_message_persists_conflict_identity(
     d = managed.load(pane)
     assert d.item == item.id and d.role == "batch"
     assert d.conflict_head == "abc" and d.conflict_brief == brief
+    assert herdr.calls[-1] == ["agent", "prompt", pane, brief]  # R6: the descriptor's pane
 
 
 @pytest.mark.parametrize(
@@ -860,16 +861,56 @@ def test_focus_with_no_matching_tab_is_false_and_focuses_nothing(herdr: _Herdr) 
 # ------------------------------------------------- session messaging (R23)
 
 
-def test_message_prompts_the_items_agent_with_the_text(herdr: _Herdr) -> None:
-    """Spec 2026-10-06-verification-strategies §G: `herdr agent prompt <name> <text>`."""
+def _one_agent(item_id: str, *, name: str | None, tab: str = "w9:t1", pane: str = "w9:p3") -> Any:
+    agent: dict[str, Any] = {"agent": "claude", "pane_id": pane, "tab_id": tab}
+    if name is not None:
+        agent["name"] = name
+    return agent
+
+
+def test_message_prompts_the_pane_of_the_one_agent_in_the_labelled_tab(herdr: _Herdr) -> None:
+    """R6: `agent prompt <pane> <text>`, the pane of the item's one agent, named or not."""
     from fr_dispatch.protocols import SessionMessenger
 
     item = _item()
     runner = HerdrRunner.from_env()
     assert isinstance(runner, SessionMessenger)
+    herdr.listing = _tabs_of((item.id, "idle", "w9:t1", "w9"), ("other", "idle", "w9:t2", "w9"))
+    herdr.agents = {
+        "result": {
+            "agents": [
+                _one_agent(item.id, name=None),
+                _one_agent("x", name="other", tab="w9:t2", pane="w9:p8"),
+            ]
+        }
+    }
     assert runner.message(item, "resolve the conflict") is None
-    assert herdr.calls[-1] == ["agent", "prompt", agent_name(item.id), "resolve the conflict"]
+    assert herdr.calls[-1] == ["agent", "prompt", "w9:p3", "resolve the conflict"]
     assert sum(c[:2] == ["agent", "prompt"] for c in herdr.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "agents,fragment",
+    [
+        ([], "no agent pane in the tabs labelled"),
+        (
+            [_one_agent("a", name=None), _one_agent("a", name="n", pane="w9:p4")],
+            "2 agent panes in the tabs labelled",
+        ),
+    ],
+)
+def test_message_with_zero_or_several_agent_panes_sends_nothing(
+    herdr: _Herdr, agents: list[Any], fragment: str
+) -> None:
+    from fr_herdr._herdr import HerdrError
+
+    item = _item()
+    herdr.listing = _tabs_of((item.id, "idle", "w9:t1", "w9"))
+    herdr.agents = {"result": {"agents": agents}} if agents else {"result": {"agents": []}}
+    with pytest.raises(HerdrError, match=fragment) as err:
+        HerdrRunner.from_env().message(item, "hello")
+    assert item.id in str(err.value)
+    assert not any(c[:2] == ["agent", "prompt"] for c in herdr.calls)
 
 
 # ------------------------------------------------- idle-session restart (driver-sessions §B)

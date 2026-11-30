@@ -1,0 +1,113 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-run-state-ci-cost
+repo: derio-net/super-fr
+rows:
+  - id: state-pushes-untriggered
+    capability: CI cost of run state
+    acceptance: Under quiet and stealth, fr's run-state pushes land on refs no workflow
+      of the repo triggers on, and a tripwire fails any workflow whose push trigger
+      would match them.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R1
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_state_refs_untriggered.py#test_no_workflow_of_this_repo_starts_on_a_state_ref
+      - super-fr:tests/unit/test_tripwire_state_refs_untriggered.py#test_the_rule_on_fixture_workflows
+    status: ci
+    notes: 'The R1 tripwire runs in CI on every PR: no workflow of this repo starts
+      on fr''s state refs.'
+    verify: none
+  - id: ci-deferred-drafts
+    capability: CI cost of run state
+    acceptance: A push to a same-repo draft PR without the request label runs no CI
+      beyond the classifier, and leaves ci-ok cancelled, so the PR cannot merge and
+      every fr reader reads it pending.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R2
+    - spec:2026-11-29-run-state-ci-cost#R3
+    - spec:2026-11-29-run-state-ci-cost#R4
+    - spec:2026-11-29-run-state-ci-cost#R5
+    - spec:2026-11-29-run-state-ci-cost#R16
+    - spec:2026-11-29-run-state-ci-cost#R17
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_lane_deferred.py#test_a_same_repo_draft_without_the_label_defers
+      - super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    status: walk-owed
+    notes: 'Unit-pinned: classification, the deferred verdict and the workflow conditions.
+      Seen live on PR #1807 (runs cancelled on draft pushes without ci:run). The post-merge
+      tester walk on the next batch draft PR is owed.'
+    verify: live
+  - id: ci-request-on-demand
+    capability: CI cost of run state
+    acceptance: fr requests CI on a PR (adds the declared request label, re-runs a deferred
+      run) when a run reaches deliver, when its CI witness finds the head deferred,
+      and on fr pr request-ci, and writes nothing where labels are off, under stealth
+      or off GitHub.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R6
+    - spec:2026-11-29-run-state-ci-cost#R7
+    - spec:2026-11-29-run-state-ci-cost#R8
+    - spec:2026-11-29-run-state-ci-cost#R9
+    - spec:2026-11-29-run-state-ci-cost#R10
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_request.py#test_the_label_goes_on_before_the_re_run
+      - super-fr:tests/unit/test_ci_request.py#test_quiet_and_stealth_write_nothing
+      - super-fr:tests/unit/test_ci_request.py#test_a_reserved_request_label_is_refused_with_no_forge_write
+      - super-fr:tests/unit/test_ci_request_call_sites.py#test_push_at_deliver_requests_ci_before_the_push
+      - super-fr:tests/unit/test_ci_request_call_sites.py#test_request_ci_finds_the_branchs_pr_and_prints_the_report
+    status: ci
+    notes: 'Unit-tested in CI: the label then re-run order, idempotence, labels off
+      and quiet/stealth writing nothing, the reserved-label refusal, the call sites
+      (deliver push, pr create, fr pr request-ci) and settle.'
+    verify: none
+  - id: ci-bookkeeping-lane
+    capability: CI cost of run state
+    acceptance: A PR push whose tested code tree equals the one a green full or light
+      run of the same PR tested runs only the artifact checks and the own-artifacts
+      tests, and its green ci-ok is valid tests ci evidence.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R11
+    - spec:2026-11-29-run-state-ci-cost#R12
+    - spec:2026-11-29-run-state-ci-cost#R13
+    - spec:2026-11-29-run-state-ci-cost#R14
+    - spec:2026-11-29-run-state-ci-cost#R15
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_code_tree_equals_frs_on_the_same_commit
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_bookkeeping_lane_trusts_a_recorded_equal_tree
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_classify_emits_bookkeeping_and_the_trusted_run
+    status: walk-owed
+    notes: 'Unit-pinned: the code-tree mirror against fr.run.code_tree, the trust rules
+      (head-tree binding) and classify. The post-merge tester walk (a bookkeeping-only
+      push on a labelled draft) is owed.'
+    verify: live
+amendments:
+  - row: ci-landed-skip
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    why: the test was renamed when the deferred lane (run-state-ci-cost R4) began skipping
+      validate-artifacts on a deferred draft
+  - row: ci-landed-skip
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane
+    why: the test was renamed when the deferred lane (run-state-ci-cost R4) began skipping
+      validate-artifacts on a deferred draft
+  - row: ci-deferred-drafts
+    op: reword
+    base: 0
+    acceptance: A push to a same-repo draft PR without the request label runs no CI
+      beyond the classifier, and leaves ci-ok not passed (absent, or cancelled), so
+      the PR cannot merge and fr reads the head as deferred and requests CI.
+    why: Live on PR 1807 a deferred run's force-cancel ends it before ci-ok starts,
+      so ci-ok is absent, not cancelled (finding p3-absent-ci-ok-not-requested)

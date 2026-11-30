@@ -15,7 +15,7 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/run/dod.py
   - packages/fr/src/fr/commands/dod_cmd.py
-reviewed: 2026-11-30 still true; the stage's outcome and its printed recovery command record without discharging an owed entry, as before (closeout-across-release R7, lens review); 2026-11-29 the release and post-merge labels and their markers count only from an account with write permission, never a bot account (release-app-hardening-2 R1-R3); 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 inside the stage the PR head's walks and statuses never discharge a row, stage 6 stops before the pass while anything is owed and prints one walk command per owed harness, stage 7 passes with --run (phase 2 review); 2026-11-28 the stage walks the rows the devops gate owns (a step's rows pointer, a row question at stage 5, the owed list and the row commands at stage 6, the tester list at stage 7, a held archive at stage 8, ops-gate-truth R7-R16); 2026-11-28 a Test Plan change at stage 6 or 7 goes back to stage 5; merged-in entries never close a reopened op; an existing pass is re-checked after a restart; a no-op merge that still differs stops (phase 1 review); 2026-11-27 stages 4 to 7 first bring a stale ops workspace up to date with the default branch (a confirmed merge, never a rebase); changed ops are trusted again and reopened, and a refresh after stage 4 goes back to stage 4 (ops-gate-truth R1-R6, gh#1617); 2026-11-25 under quiet and stealth the gate reads `.fr/triage.yaml` and `.fr/ops.yaml` at the configuration branch's fetched tip and needs its protection for a `queue:` (S1 R7); 2026-11-24 still true after ci-economy phase 1 (a cancelled check now reads as pending, never failing, in every check reader; no claim here names how a cancelled check is read); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-21 stage 4 needs a marker comment beside the label; 2026-11-20 stage 2 releases the PR to the merge queue by label and merges nothing, stage 4 lifts the queue's barrier (wave merge queue R26); 2026-11-19 still true after a failed forge read of the default branch became a named refusal (batch consumer-followups, gh#1554); 2026-11-15 stage 4 records a live-DONE op; stage 7 passes a gate:tester nothing owns; pickup reports a finished stage (batch gate-truth)
+reviewed: 2026-11-30 still true; the stage's outcome and its printed recovery command record without discharging an owed entry, as before (closeout-across-release R7, lens review); 2026-11-30 lens review - a held archive's housekeeping PR says the archive is held; 2026-11-30 gate instances - stages 4-6 per devops instance, 7 per tester instance, the hand-off to `fr tester gate`, `fr gate pass --gate <instance>` and the order refusal (tester-gate-walker R2-R8, R22); 2026-11-29 the release and post-merge labels and their markers count only from an account with write permission, never a bot account (release-app-hardening-2 R1-R3); 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 inside the stage the PR head's walks and statuses never discharge a row, stage 6 stops before the pass while anything is owed and prints one walk command per owed harness, stage 7 passes with --run (phase 2 review); 2026-11-28 the stage walks the rows the devops gate owns (a step's rows pointer, a row question at stage 5, the owed list and the row commands at stage 6, the tester list at stage 7, a held archive at stage 8, ops-gate-truth R7-R16); 2026-11-28 a Test Plan change at stage 6 or 7 goes back to stage 5; 2026-11-27 stages 4 to 7 first bring a stale ops workspace up to date with the default branch (a confirmed merge, never a rebase); 2026-11-25 under quiet and stealth the gate reads `.fr/triage.yaml` and `.fr/ops.yaml` at the configuration branch's fetched tip and needs its protection for a `queue:` (S1 R7); 2026-11-24 still true after ci-economy phase 1 (a cancelled check now reads as pending, never failing, in every check reader; 2026-11-23 still true; 2026-11-21 stage 4 needs a marker comment beside the label; 2026-11-20 stage 2 releases the PR to the merge queue by label and merges nothing, stage 4 lifts the queue's barrier (wave merge queue R26); 2026-11-19 still true after a failed forge read of the default branch became a named refusal (batch consumer-followups, gh#1554); 2026-11-15 stage 4 records a live-DONE op; merged-in entries never close a reopened op; an existing pass is re-checked after a restart; a no-op merge that still differs stops (phase 1 review); changed ops are trusted again and reopened, and a refresh after stage 4 goes back to stage 4 (ops-gate-truth R1-R6, gh#1617); no claim here names how a cancelled check is read); the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); stage 7 passes a gate:tester nothing owns; pickup reports a finished stage (batch gate-truth)
 ---
 
 ## Why can a delivered PR still have work left?
@@ -75,11 +75,11 @@ Land it by its own pull request, so it does not ride the feature pull request
 | 1 | Refuses an ops gap. Brings up the ops workspace `chore/ops-<slug>` on the ops profile. Asks you to trust the op set if it changed. Then runs pre-merge status and applies each open op after its own confirmation |
 | 2 | Adds the label `fr-queue:release` to the PR, only with no open pre-merge op, green required checks and the head stage 1 verified. If the label is already there but an account without write permission added it, the stage removes it and adds it again itself. It merges nothing. The run stops until the forge reads the PR as merged |
 | 3 | Verifies the merge, rebases the ops branch onto the default branch, and runs every op's `ready:` probe |
-| 4 | Post-merge status and apply. An op whose check already passes is still recorded, so stage 6 can count it. Then it adds the label `fr-queue:postmerge-done`, or removes and adds it again when an account without write permission added it |
-| 5 | Probes each Test Plan step that points at an op, asks you about the rest, and records the outcomes. Then asks you about each devops row that is not walked |
-| 6 | Lists what the devops gate still owes and stops while anything is owed. Otherwise it runs `fr gate pass --gate devops --run <id>` from the ops workspace |
-| 7 | Keeps `gate:tester` and lists the steps and rows the Tester gate owns, or passes `gate:tester` when it owns nothing |
-| 8 | `fr archive --branch <feature>`, then opens the ops branch as the housekeeping PR. It says `archive held` when the archive held the plan |
+| 4 | Post-merge status and apply, for the ops of the instance being walked. An op whose check already passes is still recorded, so stage 6 can count it. On the first devops instance, it then adds the label `fr-queue:postmerge-done`, or removes and adds it again when an account without write permission added it |
+| 5 | Probes each Test Plan step of the instance that points at an op, asks you about the rest, and records the outcomes. Then asks you about each devops row of the instance that is not walked |
+| 6 | Lists what the devops instance still owes and stops while anything is owed. Otherwise it runs `fr gate pass --gate <instance> --run <id>` from the ops workspace (`<instance>` is `devops` when the spec declares no environment) |
+| 7 | For each tester instance, keeps its `gate:<instance>` label, lists the steps and rows the Tester gate owns there and names `fr tester gate --run <id>`, or passes the instance when it owns nothing |
+| 8 | `fr archive --branch <feature>`, then opens the ops branch as the housekeeping PR. It says `archive held` when the archive held the plan. While a tester instance is still held, it only pushes the ops branch: the walker that passes the last instance archives |
 
 fr records each stage's completion in a state directory outside every checkout. By
 default that is `~/.local/state/fr/ops-gate/`. fr commits pre-merge evidence only to the
@@ -138,6 +138,28 @@ label and adds it again. After the PR lands, the driver adds a Needs-you entry t
 `fr ops gate --run <id>`. Run it again: it resumes at stage 3. If someone pushes to the PR
 after the release, the diff changes, so fr removes the label. Run the command again to
 release the new diff.
+
+## What changes when a spec declares environments?
+
+A spec can name its environments in order, with one line in `## Verification`:
+`environments: staging, prod`. A Test Plan step then says which environment it belongs to,
+for example `[devops@staging]` or `[tester@prod]`, and each post-merge gate becomes one
+**instance** per environment, such as `gate:devops@staging`. A post-merge op takes an
+`env:` of its own, so it belongs to one instance. Without `environments:`, nothing
+changes: there is one `devops` and one `tester` gate.
+
+The command then walks the instances in a fixed order: for each environment in turn, its
+devops instance, then its tester instance. Stages 1, 2 and 3 run once. Stages 4, 5 and 6
+run once for each devops instance, and stage 7 once for each tester instance. When a tester
+instance comes before the next devops instance, the command stops with exit 0 and prints
+`next: fr tester gate --run <id>`. That is a hand-off, not a failure. Walk it there, then
+run `fr ops gate --run <id>` again: it resumes at the next devops instance. fr records each
+instance's stages separately in the state directory, and the ops branch and its push lease
+are shared with the tester walker.
+
+`fr gate pass` refuses to pass an instance while an earlier one in this order is still held.
+It names the command that walks the earlier one. See [the tester gate](../tester-gate.md)
+for the walker and the order.
 
 ## Why must you trust the probes?
 
@@ -202,7 +224,8 @@ them. Rows that are not walked, and a spec that declares `gate: tester`, keep it
 the Tester gate owns nothing, stage 7 passes `gate:tester` for the run, so the release does not wait on
 a gate that nobody owes. Stage 8 says `archived` only when the plan moved. `fr archive`
 exits 0 when it holds a plan, for example over an unticked manual phase. Then stage 8 says
-`archive held` with each reason, and still opens the housekeeping PR.
+`archive held` with each reason, and still opens the housekeeping PR. The PR's description
+then says the archive is held, and does not claim it.
 
 ## When is the stage complete?
 
@@ -253,6 +276,7 @@ discharge an item. Tick the phase or resolve the entry on the ops branch instead
 ## Where do you go next?
 
 - The [fr ops guide](../ops.md) is how to author an op.
+- [The tester gate](../tester-gate.md) is the second walker: `fr tester gate`.
 - [fr-acceptance](fr-acceptance.md) covers the rows and walks that also hold a merge's
   close-out.
 - [fr-goal](01-fr-goal.md) is the run that produces the PR this stage finishes.

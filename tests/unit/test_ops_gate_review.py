@@ -23,6 +23,7 @@ from tests.unit.test_ops_gate import (
     _gate,
     _host,
     _record_stages,
+    _tester_walked,
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
@@ -298,14 +299,16 @@ def test_stage_8_archives_with_the_out_of_scope_ids(ops_root: Path) -> None:
     append_journal_entry(path, "p", JournalEntry(
         kind="finding", scope="plan", id="p9-r1-oos", created="2026-10-22T10:01:00+00:00",
         title="t", body="b", state="open", resolves="p9-r1", out_of_scope=True))  # fmt: skip
-    gate, host, tree, *_ = _gate(ops_root)
+    gate, host, tree, forge, *_ = _gate(ops_root)
+    _tester_walked(ops_root, forge)  # the last walker archives (R8)
     assert run(gate).ok
     args = [a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr") if a[:1] == ["archive"]]
     assert args == [["archive", "--branch", "feat/x", "--issues", "plan/p/p9-r1"]]
 
 
 def test_stage_8_files_nothing_without_a_tracker_or_findings(ops_root: Path) -> None:
-    gate, host, tree, *_ = _gate(ops_root)
+    gate, host, tree, forge, *_ = _gate(ops_root)
+    _tester_walked(ops_root, forge)  # the last walker archives (R8)
     assert run(gate).ok
     args = [a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr") if a[:1] == ["archive"]]
     assert args == [["archive", "--branch", "feat/x", "--no-issues"]]
@@ -339,13 +342,14 @@ def test_a_failed_push_leaves_the_stage_not_done(ops_root: Path) -> None:
 
 
 def test_a_stage_is_committed_then_pushed_then_marked(ops_root: Path) -> None:
-    gate, host, tree, *_ = _gate(ops_root)
+    gate, host, tree, forge, *_ = _gate(ops_root)
+    _tester_walked(ops_root, forge)  # stage 8 archives, so it is marked (p3-r1)
     seen: list[str] = []
     real_mark = gate.state.mark
 
-    def mark(n: int, *, head: str | None = None) -> None:
+    def mark(n: int, *, head: str | None = None, instance: str | None = None) -> None:
         seen.append(f"mark {n} after {tree.calls[-1][0]}")
-        real_mark(n, head=head)
+        real_mark(n, head=head, instance=instance)
 
     gate.state.mark = mark  # type: ignore[method-assign]
     run(gate)

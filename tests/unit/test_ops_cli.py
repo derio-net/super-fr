@@ -250,14 +250,18 @@ def test_stub_prints_and_writes_nothing_without_yes(tmp_path: Path, monkeypatch)
     assert (root / STUB_SPEC_REL).read_text() == STUB_SPEC
 
 
-def test_stub_yes_writes_ops_yaml_at_version_2_and_the_spec(tmp_path: Path, monkeypatch) -> None:
+def test_stub_yes_writes_ops_yaml_at_the_current_version_and_the_spec(
+    tmp_path: Path, monkeypatch
+) -> None:
     import yaml
 
     root = _stub_repo(tmp_path, monkeypatch)
     result = runner.invoke(app, ["ops", "stub", "--plan", PLAN_REL, "--yes"])
     assert result.exit_code == 0, result.output
     data = yaml.safe_load((root / PLAN_REL / "ops.yaml").read_text())
-    assert data["schema_version"] == 2
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    assert data["schema_version"] == ARTIFACT_KINDS["ops"].current_version
     assert data["ops"][0]["id"] == "step-1" and data["ops"][0]["check"] == "TODO"
     assert "1. [devops] (op: step-1) converge" in (root / STUB_SPEC_REL).read_text()
 

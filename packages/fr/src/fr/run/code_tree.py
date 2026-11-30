@@ -34,9 +34,13 @@ tree.
 
 THE STATED LIMIT (spec §D): a change under these prefixes that breaks a test —
 `test_validate_artifacts` over the repo's own artifacts, say — is not seen as a
-tree change, so a reused log can vouch for it. CI still runs the suite on the
-PR, so that cannot merge red; it can only reach a draft PR the ready-guard
-holds.
+tree change, so a reused log can vouch for it. CI's bookkeeping lane uses the
+same tree (spec 2026-11-29-run-state-ci-cost R11, R15): over an artifact-only
+change the PR runs only the `own_artifacts` tests, which read this checkout, and
+the queue's full run on the combination is what runs the whole suite before a
+landing. So such a break cannot land red, though the PR's own checks can pass.
+`scripts/ci_lane.py` mirrors these prefixes, `ISOLATION_MARKER` and
+`code_tree`'s hash; `tests/unit/test_ci_lane_bookkeeping.py` keeps them equal.
 """
 
 
