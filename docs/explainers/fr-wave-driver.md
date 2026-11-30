@@ -204,8 +204,11 @@ is true now, not from what it remembers. In order, a pass:
     When a batch pull request's checks fail, the driver hands it back to the batch's session
     if that session is idle or done, at most twice per dispatch. This holds for a draft as well as
     for a ready pull request, approved or not. A red pull request is handed back only once its
-    run has delivered at that head, or has no run cursor; while the run is still at a step, or
-    its cursor cannot be read, the driver says why once and waits. A pull request with red checks is never shown
+    run has delivered at that head, or has no run cursor. While the run is still at a step, the
+    run's own loop owns the red head: the driver says so once and shows no need for it. While the
+    cursor cannot be read (no clone, a failed read, or a read at an older head), the driver says
+    once that the hand-back waits, and the pull request still shows under **Needs you now** as
+    failing CI. A pull request with red checks is never shown
     as awaiting approval. If the session is gone, or after those two hand-backs, the pull
     request shows under **Needs you now**.
     The driver never approves, and it never waits for CI inside a pass.
@@ -262,8 +265,8 @@ is true now, not from what it remembers. In order, a pass:
    finished work never starves a batch of the open wave. The planning step and the step that
    starts sessions read that one count: the plan names the batches that hold a slot, and the
    second step counts from the plan, never from batch stages. If the second step must still
-   refuse a dispatch the plan ordered, it prints a warning that names the plan's count,
-   never a plain hold. While that count is under the cap,
+   refuse a dispatch the plan ordered, it prints a warning with its own running count, the cap
+   and the batches the plan counted, never a plain hold. While that count is under the cap,
    it starts the next batch by wave, then merge order, then id. It skips any batch whose
    `after` batches have not all merged. A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
@@ -382,8 +385,9 @@ with no session to take the conflict, because it has no dispatch and no named ru
 
 When the queue ejects a batch's pull request for a conflict or a red combination, it writes
 down that the session is owed a hand-back before it writes the eject. If the message then
-fails, for example because herdr is down, the next pass sends it again. It stops when the
-session has had a hand-back of the same kind at that head, or when the head changes. A hand-back
+fails, for example because herdr is down, the next pass sends it again. It stops once a
+hand-back of the same kind is recorded at that head, whatever it delivered (to the session, to a
+fresh session, held for you, or to no one), or when the head changes. A hand-back
 still owed after 30 minutes shows under **Needs you now** as "Hand-back owed", with the pull
 request and its head.
 

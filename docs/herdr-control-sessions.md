@@ -70,7 +70,8 @@ attempt/success/failure events are audit only, not dispatch/cancel transitions.
 A hand-back goes to the pane of the one agent in the batch's labelled tab
 (`herdr agent prompt <pane>`), so an agent with no name still receives it. A tab with no
 agent, or with more than one, is an error that names the item, and nothing is sent. A
-restart gives the agent its name back when the resumed agent has none. If herdr refuses the
+restart gives the resumed agent its name back when herdr lists it under another name or none
+(and does nothing when herdr lists no agent in that pane). If herdr refuses the
 rename, the restart still counts as done and says "name not restored". When the merge queue
 ejects a pull request for a conflict or a red combination, it records the hand-back as owed
 first. A message that fails is sent again on each pass until the hand-back is recorded. After
