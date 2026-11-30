@@ -154,3 +154,4 @@ steps:
           model: claude-fable-5-2
           session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
 driver: standalone
+pr: https://github.com/derio-net/super-fr/pull/1820
