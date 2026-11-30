@@ -19821,6 +19821,12 @@ batches:
   - super-fr#1835
   - super-fr#1837
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-30T19:54:21.214987Z'
+    runner: herdr
+    handle: w38:p1X
+    branch: feat/batch-driver-resilience
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
