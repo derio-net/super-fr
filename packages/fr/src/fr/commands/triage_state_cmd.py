@@ -11,12 +11,14 @@ an `--only` path that is not plain or names no durable file (R5): nothing is rea
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
 from rich.markup import escape
 
+import fr._hosts as _hosts
 import fr.commands.triage_cmd as triage_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -30,7 +32,12 @@ from fr.commands.triage_cmd import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
-from fr.triage.privacy import durable_files, guard_state
+from fr.triage.privacy import (
+    EXPORT_DESTINATION,
+    VisibilityUnreadable,
+    durable_files,
+    guard_state,
+)
 from fr.triage.scope_config import load_durable, scope_id
 from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
 from fr.triage.state_sync import (
@@ -71,6 +78,61 @@ def _print(report: SyncReport) -> None:
     )
 
 
+def _destination_toplevel(to: Path) -> Path | None:
+    """The git toplevel of *to*, or of its nearest existing ancestor; None in no checkout."""
+    start = to.resolve()
+    while not start.exists() and start != start.parent:
+        start = start.parent
+    if not start.is_dir():
+        return None
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    top = done.stdout.strip() if done.returncode == 0 else ""
+    return Path(top) if top else None
+
+
+def _guard_destination(target: Path, to: Path, scope: Scope) -> None:
+    """Refuse an export into a destination checkout the guard cannot show is not public
+    while the state names a private repo (spec 2026-11-30-forge-text-redaction R6).
+
+    The destination is the checkout holding *to*: its `origin` is the repo the export
+    lands in (never the scope's state repo, which is not written). A forge other than
+    GitHub, or an origin whose path cannot be read, refuses as unreadable. A destination in
+    no checkout, or with no origin, is allowed and says so: nothing names a repo to read."""
+    top = _destination_toplevel(to)
+    host = _hosts.origin_hostname(top) if top is not None else None
+    if top is None or host is None:
+        console.print(
+            f"{to} has no origin remote: its visibility was not checked",
+            markup=False,
+            soft_wrap=True,
+        )
+        return
+    slug = _hosts.origin_slug(top)
+    if host.lower() != "github.com" or slug is None:
+        raise VisibilityUnreadable(
+            f"cannot read the visibility of the {EXPORT_DESTINATION} {slug or to} from "
+            f"{host}: only github.com repos can be read; refusing to export state that may "
+            "hold private issues to it (cloud-triage R8)"
+        )
+    client = triage_cmd.make_visibility_client()
+    guard_state(
+        target,
+        scope=scope,
+        state_repo=slug,
+        client_for=lambda _r: client,
+        carried=durable_files(target),
+        target_kind=EXPORT_DESTINATION,
+    )
+
+
 @state_app.command("export")
 def export_command(
     to: Annotated[
@@ -97,23 +159,15 @@ def export_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Copy the scope's durable state to <dir>/<scope>/. Facts and pages never travel.
-    With a state repo, the privacy guard runs first (cloud-triage R8). Refused when
+    The privacy guard runs first, on the repo the destination checkout's origin names
+    (cloud-triage R8, forge-text-redaction R6). Refused when
     another scope id exported that directory, unless --take-over (gh#1101), and when a
     file there changed in the repo since the last export (its record, exported-files),
     unless --force: import that file first to keep the repo's edit."""
     scope = triage_cmd._scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)
     try:
-        state_repo = load_durable(target).state_repo
-        if state_repo is not None:
-            client = triage_cmd.make_visibility_client()
-            guard_state(
-                target,
-                scope=scope,
-                state_repo=state_repo,
-                client_for=lambda _r: client,
-                carried=durable_files(target),
-            )
+        _guard_destination(target, to, scope)
         report = export_state(
             target,
             to,

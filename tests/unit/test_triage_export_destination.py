@@ -1,0 +1,136 @@
+"""`fr triage state export` guards the repo it writes into (spec 2026-11-30-forge-text-redaction
+R6): the destination checkout's `origin`, never the scope's state repo.
+
+Real temporary git repos; the forge is `FakeGhClient`. Names are fictional (`acme/...`).
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+from fr.cli import app
+from fr.commands import triage_cmd
+from fr.triage.model import Scope
+from fr.triage.scope_config import ScopeDurable, write_durable
+from typer.testing import CliRunner
+
+from tests.unit.fakes import FakeGhClient
+
+PUBLIC = "acme/public-repo"
+PRIVATE = "acme/private-repo"
+SECRET = "acme/secret"
+GROUP = f"{PUBLIC},{SECRET}"
+SCOPE = Scope.group([PUBLIC, SECRET])
+JUDGEMENTS = 'schema: 6\ntiers: [{n: 1, title: Now}]\nissues:\n  "secret#7": {tier: 1}\n'
+NO_ORIGIN = "has no origin remote: its visibility was not checked"
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGhClient:
+    client = FakeGhClient()
+    client.visibility = {PUBLIC: "public", PRIVATE: "private", SECRET: "private"}
+    reads: list[str] = []
+    real = client.repo_visibility
+
+    def spy(repo: str) -> str:
+        reads.append(repo)
+        return real(repo)
+
+    client.repo_visibility = spy  # type: ignore[method-assign]
+    client.reads = reads  # type: ignore[attr-defined]
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: client)
+    return client
+
+
+def _state(root: Path, state_repo: str | None = PRIVATE) -> Path:
+    root.mkdir(parents=True)
+    (root / "judgements.yaml").write_text(JUDGEMENTS, encoding="utf-8")
+    if state_repo:
+        write_durable(root, ScopeDurable(state_repo=state_repo))
+    return root
+
+
+def _checkout(root: Path, origin: str | None) -> Path:
+    root.mkdir(parents=True)
+    _git(root, "init", "-q")
+    if origin:
+        _git(root, "remote", "add", "origin", origin)
+    return root
+
+
+def _export(state: Path, to: Path) -> tuple[int, str]:
+    r = CliRunner().invoke(
+        app, ["triage", "state", "export", "--to", str(to), "--repo", GROUP, "--dir", str(state)]
+    )
+    return r.exit_code, " ".join(r.output.split())
+
+
+def test_a_public_destination_is_refused_naming_it(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PUBLIC}.git")
+    code, out = _export(state, dest / "triage")
+    assert code == 2 and f"export destination {PUBLIC}" in out
+    assert not (dest / "triage").exists()
+
+
+def test_a_private_destination_exports(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PRIVATE}.git")
+    code, out = _export(state, dest)
+    assert code == 0, out
+
+
+def test_an_unreadable_destination_visibility_is_refused(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", "https://github.com/acme/unknown-repo.git")
+    code, out = _export(state, dest)
+    assert code == 2 and "cannot read the visibility of the export destination" in out
+
+
+def test_an_origin_on_another_host_is_refused_naming_the_host(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", "https://gitlab.example.com/acme/public-repo.git")
+    code, out = _export(state, dest)
+    assert code == 2 and "gitlab.example.com" in out and "cannot read the visibility" in out
+    assert not (dest / SCOPE.name).exists()
+
+
+def test_a_directory_in_no_checkout_exports_and_says_so(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    code, out = _export(state, tmp_path / "plain" / "triage")
+    assert code == 0, out
+    assert NO_ORIGIN in out
+
+
+def test_a_checkout_with_no_origin_exports_and_says_so(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", None)
+    code, out = _export(state, dest)
+    assert code == 0, out
+    assert NO_ORIGIN in out
+
+
+def test_the_scopes_state_repo_is_never_read(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s", state_repo=PUBLIC)  # public: it would refuse if it were read
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PRIVATE}.git")
+    code, out = _export(state, dest)
+    assert code == 0, out
+    assert PUBLIC not in gh.reads  # type: ignore[attr-defined]
+
+
+def test_the_default_refusal_texts_name_the_state_repo() -> None:
+    from fr.triage.privacy import refusal, unreadable
+
+    assert "this scope's state repo acme/x is public" in refusal("k#1", "acme/y", "acme/x")
+    assert unreadable("acme/x").startswith("cannot read the visibility of the state repo acme/x")
+    assert "this export destination acme/x is public" in refusal(
+        "k#1", "acme/y", "acme/x", "export destination"
+    )
