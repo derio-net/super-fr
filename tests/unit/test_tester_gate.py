@@ -917,3 +917,34 @@ def test_a_forge_refusal_listing_the_evidence_branch_is_exit_2(ops_root: Path) -
     result = tg.run(gate)
     assert result.code == 2 and "the forge refused: HTTP 403" in result.why
     assert _outcomes(tree) == []
+
+
+def test_a_held_archive_opens_no_pr_and_a_rerun_archives(ops_root: Path) -> None:
+    """l-errors-r5: `fr archive` held the plan: the evidence is pushed, no PR claims the
+    archive, the instance is not finished, exit 1 names the rerun; the rerun archives."""
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran ok"])
+    real = tree.fr
+
+    def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
+        if list(args)[:1] == ["archive"]:
+            tree.calls.append(("fr", (list(args), terminal)))
+            return 0, "  held: docs/superpowers/plans/p — phase 3 [manual] is unticked\n"
+        return real(args, terminal=terminal)
+
+    tree.fr = held_archive  # type: ignore[method-assign]
+    result = tg.run(gate)
+    assert result.code == 1 and not result.ok
+    assert "phase 3 [manual] is unticked" in result.why
+    assert "fr tester gate --run run-1 --yes" in result.why
+    assert ("push", OPS_BRANCH) in tree.calls and forge.open_prs == {}
+    assert gate.tester.passed() == {"tester"} and gate.tester.finished() == set()
+
+    tree.fr = real  # type: ignore[method-assign]
+    again, _, _, forge_again, *_ = _setup(ops_root, answers=[])
+    again.view = gate.view  # type: ignore[method-assign]
+    result = tg.run(again)
+    assert result.ok, result.why
+    assert (ops_root / "docs/superpowers/implemented/plans/p").is_dir()  # archived now
+    assert forge_again.open_prs[OPS_BRANCH] == 9
+    assert _tester_state(ops_root).finished() == {"tester"}

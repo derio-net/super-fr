@@ -35,11 +35,14 @@ from fr.ops.gate import (
     Gate,
     GateForge,
     GateResult,
+    Housekeeping,
     OpsTree,
     StageFailed,
     _ask_rows,
     _owed_items,
     _record_outcome,
+    archive_and_publish,
+    push_branch,
     valid_sha,
 )
 from fr.tester import probes as step_probes
@@ -452,58 +455,42 @@ def _pass(gate: TesterGate, tree: OpsTree, instance: str) -> bool:
     return True
 
 
-def _archive(gate: TesterGate, tree: OpsTree) -> None:
-    """The run's last held instance passed: `fr archive --branch <feature>` on the
-    evidence branch, with the close-out's filing flags. The plan-directory check keeps it
-    idempotent: an archive the DevOps stage already ran is not run again."""
-    from fr.run.closeout import archive_issue_args
-
-    t = gate.target
-    if not (tree.path / t.plan_rel).is_dir():
-        return
-    argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
-    code, out = tree.fr(argv)
-    if out.strip():
-        gate.say(out.rstrip())
-    if code != 0:
-        raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
-    tree.commit_paths(["docs"], f"chore(tester): archive {t.slug}")
-    if (tree.path / t.plan_rel).is_dir():  # `fr archive` exits 0 on a hold
-        gate.say("archive held: the plan directory is still in place")
-
-
 def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
-    """R16: commit, archive first when this is the last held instance, push with the shared
-    lease, and open or refresh the housekeeping PR; a walker that is not last opens none and
-    names the next walker."""
+    """R16: commit, push with the shared lease, and when this is the last held instance
+    archive first and open or refresh the housekeeping PR; a walker that is not last opens
+    none and names the next walker. A held archive pushes the evidence, opens no PR and
+    leaves the instance unfinished, so a rerun archives again (exit 1)."""
     from fr.verification.labels import walker_command
 
     t = gate.target
+    rerun = f"{walker_command('tester', t.run.run)} --yes"
     remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
+    held: list[str] = []
     try:
         tree.commit_paths(["docs"], f"chore(tester): {t.slug} {instance} outcomes")
-        if not remaining:
-            _archive(gate, tree)
-        try:
-            gate.publish(tree)
-        except Exception as exc:  # noqa: BLE001 — git's own words
-            raise StageFailed(
-                f"the push of {gate.branch} was refused ({exc}); nothing more was done",
-                code=2,
-            ) from exc
-        if not remaining and gate.forge.open_pr_for_head(t.repo, gate.branch) is None:
-            title = f"chore: Tester gate of {t.slug} (run {t.run.run})"
-            body = (
-                f"The Tester gate's evidence and archive for PR #{t.pr} (run {t.run.run}): the "
-                f"step outcomes, row walks and `fr archive --branch {t.feature}`."
+        if remaining:
+            push_branch(gate, tree)
+        else:
+            hk = Housekeeping(
+                scope="tester",
+                title=f"chore: Tester gate of {t.slug} (run {t.run.run})",
+                who="The Tester gate",
+                what="the step outcomes and row walks",
+                rerun=rerun,
             )
-            number = gate.forge.pr_create(t.repo, head=gate.branch, base=gate.default,
-                                          title=title, body=body)  # fmt: skip
-            gate.say(f"housekeeping PR #{number} opened from {gate.branch}")
+            held = archive_and_publish(gate, tree, hk, open_when_held=False)
     except StageFailed:
         raise
     except Exception as exc:  # noqa: BLE001 — git's or the forge's own words
         raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
+    if held:
+        why = (
+            f"{instance} passed and pushed to {gate.branch}, but the archive is held "
+            f"({'; '.join(held)}); no housekeeping PR was opened. Clear the hold, then re-run "
+            f"`{rerun}`: it archives and opens the PR"
+        )
+        gate.say(why)
+        return GateResult(False, (7,), failed=7, why=why, code=1)
     gate.tester.mark_finished(instance)
     if remaining:
         command = walker_command(remaining[0], t.run.run)

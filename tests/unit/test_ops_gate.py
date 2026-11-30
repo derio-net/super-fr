@@ -2058,6 +2058,9 @@ def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> N
         return real(args, terminal=terminal)
 
     tree.fr = held_archive  # type: ignore[method-assign]
+    bodies: list[str] = []
+    real_create = forge.pr_create
+    forge.pr_create = lambda repo, **k: (bodies.append(k["body"]), real_create(repo, **k))[1]  # type: ignore[method-assign]
     audits: list[tuple[int, str]] = []
     real_finish = gate.finish
     gate.finish = lambda t, n, body, **k: (audits.append((n, body)), real_finish(t, n, body, **k))  # type: ignore[method-assign]
@@ -2069,6 +2072,10 @@ def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> N
     ((n, body),) = audits
     assert n == 8 and "archive held" in body and "archived;" not in body
     assert ("pr_create", {"head": "chore/ops-p", "base": "main"}) in forge.calls
+    # the PR never claims an archive that held (l-errors-r5)
+    (pr_body,) = bodies
+    assert "The archive is held" in pr_body and "evidence and archive" not in pr_body
+    assert "fr ops gate --run run-1 --yes" in pr_body
 
 
 # ------------------------------------- phase 2 review: head-free row judgement (R12-R14)

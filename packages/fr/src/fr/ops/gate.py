@@ -1858,13 +1858,84 @@ def held_after_last_devops(gate: Gate) -> list[str]:
     return [i for i in walk[last + 1 :] if gate.tester_held(i)]
 
 
+def push_branch(gate: Gate, tree: OpsTree) -> None:
+    """`gate.publish`, a refused push (a moved lease, a rejected ref) being the walker's
+    refusal (exit 2) that names the branch."""
+    try:
+        gate.publish(tree)
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"the push of {gate.branch} was refused ({exc}); nothing more was done", code=2
+        ) from exc
+
+
+@dataclass(frozen=True)
+class Housekeeping:
+    """How a walker names itself on the housekeeping PR it opens from `gate.branch`."""
+
+    scope: str  # the commit scope: `chore(<scope>): archive <slug>`
+    title: str
+    who: str  # "The DevOps stage"
+    what: str  # the evidence the branch carries
+    rerun: str  # the command that archives again once a hold clears
+
+
+def archive_and_publish(
+    gate: Gate, tree: OpsTree, hk: Housekeeping, *, open_when_held: bool
+) -> list[str]:
+    """The run's archive and its housekeeping PR, shared by both walkers (R8, R16):
+    `fr archive --branch <feature>` with the close-out's filing flags (p4-r4), committed on
+    `gate.branch`, then the push, then the PR from that branch unless one is open. The
+    archive is skipped when the plan directory is already gone (the other walker ran it).
+    `fr archive` exits 0 on a hold (R15), so the plan directory is checked: returns its
+    `held:` lines, [] when it archived. On a hold the PR is opened only with
+    *open_when_held*, and its body never claims the archive."""
+    from fr.run.closeout import archive_issue_args
+
+    t = gate.target
+    held: list[str] = []
+    if (tree.path / t.plan_rel).is_dir():
+        argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
+        code, out = tree.fr(argv)
+        if out.strip():
+            gate.say(out.rstrip())
+        if code != 0:
+            raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
+        tree.commit_paths(["docs"], f"chore({hk.scope}): archive {t.slug}")
+        if (tree.path / t.plan_rel).is_dir():
+            held = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
+            held = held or ["held: the plan directory is still in place"]
+            gate.say("archive held:")
+            for line in held:
+                gate.say(f"  {line}")
+    push_branch(gate, tree)
+    if held and not open_when_held:
+        return held
+    try:
+        if gate.forge.open_pr_for_head(t.repo, gate.branch) is None:
+            if held:
+                body = (
+                    f"{hk.who}'s evidence for PR #{t.pr} (run {t.run.run}): {hk.what}. The "
+                    f"archive is held ({'; '.join(held)}); `{hk.rerun}` archives once it clears."
+                )
+            else:
+                body = (
+                    f"{hk.who}'s evidence and archive for PR #{t.pr} (run {t.run.run}): "
+                    f"{hk.what} and `fr archive --branch {t.feature}`."
+                )
+            number = gate.forge.pr_create(t.repo, head=gate.branch, base=gate.default,
+                                          title=hk.title, body=body)  # fmt: skip
+            gate.say(f"housekeeping PR #{number} opened from {gate.branch}")
+    except Exception as exc:  # noqa: BLE001 — the forge's own words
+        raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
+    return held
+
+
 def stage_8(gate: Gate) -> None:
     """`fr archive --branch <feature>` filing the run's out-of-scope findings as the
     close-out brief would (p4-r4), then the ops branch as the housekeeping PR. While a
     tester instance is still held after the last devops instance, only the push: the tester
     walker that passes the last one archives on this branch and opens the PR (R8)."""
-    from fr.run.closeout import archive_issue_args
-
     t = gate.target
     tree = gate.tree()
     if waiting := held_after_last_devops(gate):
@@ -1877,35 +1948,15 @@ def stage_8(gate: Gate) -> None:
         # archive the tester walker already ran is skipped by the plan-directory check
         gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}", done=False)
         return
-    held: list[str] = []
-    if (tree.path / t.plan_rel).is_dir():
-        argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
-        code, out = tree.fr(argv)
-        if out.strip():
-            gate.say(out.rstrip())
-        if code != 0:
-            raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
-        tree.commit_paths(["docs"], f"chore(ops): archive {t.slug}")
-        if (tree.path / t.plan_rel).is_dir():  # R15: `fr archive` exits 0 on a hold
-            held = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
-            held = held or ["held: the plan directory is still in place"]
-            gate.say("stage 8: archive held")
-            for line in held:
-                gate.say(f"  {line}")
-    try:
-        gate.publish(tree)
-        if gate.forge.open_pr_for_head(t.repo, t.ops_branch) is None:
-            title = f"chore: DevOps stage of {t.slug} (run {t.run.run})"
-            body = (
-                f"The DevOps stage's evidence and archive for PR #{t.pr} (run {t.run.run}): "
-                f"the op evidence, the gate-stage audit decisions and `fr archive --branch "
-                f"{t.feature}`."
-            )
-            number = gate.forge.pr_create(t.repo, head=t.ops_branch, base=gate.default,
-                                          title=title, body=body)  # fmt: skip
-            gate.say(f"housekeeping PR #{number} opened from {t.ops_branch}")
-    except Exception as exc:  # noqa: BLE001 — git's or the forge's own words
-        raise StageFailed(f"cannot publish {t.ops_branch}: {exc}") from exc
+    hk = Housekeeping(
+        scope="ops",
+        title=f"chore: DevOps stage of {t.slug} (run {t.run.run})",
+        who="The DevOps stage",
+        what="the op evidence and the gate-stage audit decisions",
+        rerun=f"fr ops gate --run {t.run.run} --yes",
+    )
+    # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
+    held = archive_and_publish(gate, tree, hk, open_when_held=True)
     archived = "archive held (" + "; ".join(held) + ")" if held else "archived"
     gate.finish(tree, 8, f"{archived}; housekeeping PR from {t.ops_branch}")
 
