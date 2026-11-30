@@ -354,3 +354,45 @@ the hand-off is one helper (_handed_off) and stage 7's owed check one (_tester_o
 ### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
 
 stage 8's push-only branch reuses Gate.finish's commit and leased publish, and the lease helpers are the only readers/writers of the pushed sha; nothing left to clean
+
+<!-- fr:journal kind=review scope=plan id=p3-review created=2026-11-30T09:53:06+00:00 phase=3 -->
+### p3-review · review · Phase 3 review (the DevOps stage per instance, the hand-off, the shared evidence branch) (phase 3)
+
+Independent reviewer over a1ed931..0f2b88bf0. Stages 4-6 run per devops instance and 7 per
+tester instance in R3 order, the hand-off returns GateResult.handoff with exit 0, the queue
+marker is written once, and both walkers push through the shared lease. The per-instance
+refresh fix is fail-closed for new state files. Targeted tests passed (248). Four in-scope
+findings, p3-r1..p3-r4, all fixed by the implementer and re-verified by the orchestrator
+(ops-gate, closeout, devops and skill tests: 581 passed; ruff and mypy clean).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-30T09:53:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · stage 8 recorded itself done when it only pushed, so a tester instance passed by hand was never archived and devops_brief claimed a housekeeping PR (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-30T09:53:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · spec R7 ("no environment walks exactly as today") contradicted the stage-8 hand-off for no-env runs (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-30T09:53:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · with an older host state file an unscoped mark(6) cleared the flat forgotten list scoped instances read, so a stale devops@<env>-passed label read passed (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-11-30T09:53:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · tester_held trusted a tester@<env>-passed label after a refresh forgot stage 7 and new tester work was owed (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-30T09:53:06+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: stage 8 recorded itself done when it only pushed, so a tester instance passed by hand was never archived and devops_brief claimed a housekeeping PR (phase 3)
+
+stage 8's push-only branch writes an audit line but no longer records stage 8, so a rerun archives and opens the PR once nothing is held (the plan-dir check keeps it idempotent); devops_brief says finished only once stage 8 is recorded (74434b270, 5f398f648; test_a_hand_passed_tester_instance_is_archived_by_the_next_rerun).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-30T09:53:06+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: spec R7 ("no environment walks exactly as today") contradicted the stage-8 hand-off for no-env runs (phase 3)
+
+spec R7 now states the exception ("except that stage 8 archives only once no instance is held, per R8"), and the Design section says the host state keeps stages 4-6 per scoped devops instance, stage 7 per scoped tester instance, and forgotten stages and reopened ops per instance (698f795fd).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-30T09:53:06+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: with an older host state file an unscoped mark(6) cleared the flat forgotten list scoped instances read, so a stale devops@<env>-passed label read passed (phase 3)
+
+HostGateState.mark and forget split an older file's flat forgotten list into forgotten_scoped before editing (_split_forgotten); the reviewer's repro is pinned in test_an_old_state_files_forgotten_stages_hold_for_every_instance (179d07ac4).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-11-30T09:53:06+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: tester_held trusted a tester@<env>-passed label after a refresh forgot stage 7 and new tester work was owed (phase 3)
+
+Gate.tester_held treats an instance as held while it owes items or its stage 7 is in its forgotten set, before reading the -passed label (5f398f648; test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work).

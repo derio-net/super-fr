@@ -132,12 +132,19 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T09:34:03+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
+          returned: '2026-11-30T09:53:07+00:00'
+          outcome: done
+        evidence:
+          review: p3-review
+          reviewer: a6de39f69d1359ba3
+          visual: none
+          findings: p3-ops-gate-stages-unscoped,p3-r1,p3-r2,p3-r3,p3-r4
   journal-check:
     state: pending
   lens-review:
