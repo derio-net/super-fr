@@ -45,7 +45,7 @@ from fr.triage.kanban import (
 from fr.triage.readiness import Readiness
 from fr.triage.render import FONTS, _safe_url, esc, issue_title, noun
 from fr.triage.waits import Role, Wait
-from fr.triage.wave_report import span
+from fr.triage.wave_report import WaveReport, span
 
 if TYPE_CHECKING:
     from fr.triage.quota import Budget
@@ -613,26 +613,60 @@ def _held(held: Sequence[HeldIssue]) -> str:
     )
 
 
+def report_table(report: WaveReport) -> str:
+    """One queue report: its PRs with outcome, CI cycles, wall time and approvals, and the
+    release the drain asked for. The Batches page and the History page print the same bytes."""
+    which = "between waves" if report.wave is None else f"wave {report.wave}"
+    rows = "".join(
+        f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
+        f"<td>{p.cycles}</td><td>{esc(span(p.wall))}</td><td>{p.approvals}</td>"
+        f"<td>{esc(p.detail)}</td></tr>"
+        for p in report.prs
+    )
+    return (
+        f'<div class="wave-report"><h3>{esc(report.repo)}, {which}</h3>'
+        "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
+        f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
+        f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
+    )
+
+
+def newest_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """Per repo, the last `wave is None` report in record order, in the order those repos
+    first appear."""
+    last: dict[str, WaveReport] = {}
+    for report in reports:
+        if report.wave is None:
+            last[report.repo] = report
+    return list(last.values())
+
+
+def older_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """The `wave is None` reports the Batches page drops (history-page-ux R1, R3): every one
+    but each repo's newest, in record order. The History page folds these."""
+    newest = {id(r) for r in newest_between_waves(reports)}
+    return [r for r in reports if r.wave is None and id(r) not in newest]
+
+
+def _unfinished_reports(board: Board) -> list[WaveReport]:
+    """The reports the Batches page keeps (history-page-ux R1): none of a finished wave's,
+    and per repo only the newest between-waves one, each at its place in record order."""
+    keep = {id(r) for r in newest_between_waves(board.wave_reports)}
+    return [
+        r
+        for r in board.wave_reports
+        if (id(r) in keep if r.wave is None else str(r.wave) not in board.finished)
+    ]
+
+
 def _queue_section(board: Board) -> str:
-    """The merge queue's line per repo (R25) and the report of each wave it ran (R28)."""
-    if not board.queue_lines and not board.wave_reports and not board.others:
+    """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
+    ran (R28; history-page-ux R1)."""
+    reports_kept = _unfinished_reports(board)
+    if not board.queue_lines and not reports_kept and not board.others:
         return ""
     lines = "".join(f'<li class="queue-line mono">{esc(line)}</li>' for line in board.queue_lines)
-    reports = ""
-    for report in board.wave_reports:
-        which = "between waves" if report.wave is None else f"wave {report.wave}"
-        rows = "".join(
-            f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
-            f"<td>{p.cycles}</td><td>{esc(span(p.wall))}</td><td>{p.approvals}</td>"
-            f"<td>{esc(p.detail)}</td></tr>"
-            for p in report.prs
-        )
-        reports += (
-            f'<div class="wave-report"><h3>{esc(report.repo)}, {which}</h3>'
-            "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
-            f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
-            f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
-        )
+    reports = "".join(report_table(r) for r in reports_kept)
     others = "".join(_other_pr(r, board.collected_at) for r in board.others)
     return (
         '<section class="queue"><h2>Merge queue</h2>'
@@ -660,7 +694,7 @@ def _time_row(label: str, row: TimeRow) -> str:
     )
 
 
-def _wave_block(w: WaveTime, hidden: bool) -> str:
+def wave_block(w: WaveTime, hidden: bool) -> str:
     which = "no wave" if w.wave is None else f"wave {w.wave}"
     rows = "".join(_time_row(COLUMN_TITLES[r.key], r) for r in w.columns)  # type: ignore[index]
     rows += "".join(_time_row(f"waits for {r.key}", r) for r in w.parties)
@@ -685,11 +719,17 @@ def _wave_time_section(
     with no wave last; a wave the cutoff hides carries the same `data-cutoff-hidden`."""
     if ledger is None:
         return ""
-    waves = wave_time(ledger, board, rendered_at)
+    waves = [
+        w
+        for w in wave_time(
+            ledger, {c.batch.id: c.wave for col in board.columns for c in col.cards}, rendered_at
+        )
+        if w.wave is None or str(w.wave) not in board.finished
+    ]
     if not waves:
         return ""
     blocks = "".join(
-        _wave_block(w, w.wave is not None and str(w.wave) in hidden_waves) for w in waves
+        wave_block(w, w.wave is not None and str(w.wave) in hidden_waves) for w in waves
     )
     return (
         '<section class="wave-time"><h2>Time per wave</h2>'
