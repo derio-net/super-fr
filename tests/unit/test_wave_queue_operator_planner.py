@@ -290,4 +290,4 @@ def test_the_executor_records_an_operator_eject_and_hands_nothing_back() -> None
     (event,) = written
     assert isinstance(event, QueueEjectEvent) and event.reason == "operator"
     assert event.entry.kind == "operator" and event.entry.pr == 7
-    assert said == "ejected" and handed == []
+    assert said == "ejected" and handed == [] and owed == []
