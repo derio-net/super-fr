@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-11-28 the old verifications directory is read only before fr 9.2 (S1 follow-ups R2); 2026-11-28 the per-kind variable stops working in fr 9.2 (S1 follow-ups R6); under quiet and stealth every `.fr/` file in the install or scenario argv runs from the fetched tip, and an argument that holds one in another form refuses the walk (R11); 2026-11-27 still true; run-verdict slice 2 re-points an import to fr/run/steps.py, no behaviour change (#1519); 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
+reviewed: 2026-11-30 `environments:` and `gate - <gate>@<env>` in `## Verification`, `[gate@env]` Test Plan tags and `(probe - …)` pointers (tester-gate-walker R1, R2, R18); 2026-11-28 the old verifications directory is read only before fr 9.2 (S1 follow-ups R2); 2026-11-28 the per-kind variable stops working in fr 9.2 (S1 follow-ups R6); under quiet and stealth every `.fr/` file in the install or scenario argv runs from the fetched tip, and an argument that holds one in another form refuses the walk (R11); 2026-11-27 still true; run-verdict slice 2 re-points an import to fr/run/steps.py, no behaviour change (#1519); 2026-11-27 still true after queue-followups (labels.py reads an unread label list as empty, no behaviour this page names); 2026-11-25 repo strategies move to `.fr/verifications/` in the configuration space, shipped ones to `plugins/super-fr/defaults/verifications/`, `FR_SHIPPED_DEFAULTS_DIR` replaces the per-kind variable, and an unprotected quiet or stealth configuration branch's strategy or install is not used (S1 R7, R9, R15, R16); 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 a `settle.` line in `## Verification` overrides one `git.settle` key for the PR (pr-readiness-wait R6). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-13 placement emitted paths fix, run/ops/pickup/verification readers now resolve a run's emitted spec and plan below the artifact root; nothing this page describes changed
 ---
 
 # Verification strategies
@@ -79,6 +79,14 @@ A repo can remap a kind's gate in `.fr/triage.yaml` (`exit: {gates: {<kind>:
 <gate>}}`). A spec's `## Verification` section can set the run's gate with
 `gate: <gate>`, and one row's gate with `gate: <row-id>=<gate>`. `fr verification exit
 --run <id> | --spec <path>` prints the kinds, gates and gated rows that result.
+
+The same section can declare the spec's environments, once, in order:
+`environments: staging, prod`. A `gate:` line may then name an instance of a post-merge
+gate, `<gate>@<env>`, such as `gate: tester@prod`. An environment the line does not declare,
+or one on a gate that is not post-merge, is an error that names the line. A Test Plan step
+names its instance with a tag, `[devops@staging]`, and a step may point at probes with
+`(probe: <id>, …)`, declared in the plan's `probes.yaml`. See
+[the tester gate](tester-gate.md) for what the walker does with them.
 
 The same section can change how this feature's PR settles. A line
 `settle.conflicts: <off|report|fix> — <reason>` or `settle.ci: <off|report|fix> — <reason>`

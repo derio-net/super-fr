@@ -1,0 +1,10 @@
+name: main only
+on:
+  push:
+    branches: [main, 'fr-queue/**']
+    paths: ['**']
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

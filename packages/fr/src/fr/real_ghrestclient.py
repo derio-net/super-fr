@@ -351,6 +351,11 @@ def _pr_base_sha(pulls: Iterable[dict[str, Any]] | None, sha: str) -> str:
     return str(((chosen or {}).get("base") or {}).get("sha") or "")
 
 
+def _run_id(value: Any) -> int:
+    """An Actions run id as GitHub reports it, else 0 (never a bool or a string)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def _commit_check_records(
     check_runs: Iterable[dict[str, Any]],
     statuses: Iterable[dict[str, Any]],
@@ -358,7 +363,8 @@ def _commit_check_records(
     sha: str,
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
-    per check on *sha*, `{name, workflow, status, conclusion, url, base_sha}`,
+    per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
+    run_event, run_path, run_status, run_conclusion, run_attempt}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -366,7 +372,16 @@ def _commit_check_records(
     unfinished); a commit status maps `pending` to status `pending`, any other
     state to status `completed` with that state as its conclusion. `base_sha` is
     the PR's base sha as the check run (else its suite's Actions run) reports
-    it — "" for a status context, or where GitHub names no PR."""
+    it — "" for a status context, or where GitHub names no PR. `run_id` is the Actions
+    run holding the check run (its suite's run: what `rerun_workflow_run` re-runs), 0 for
+    a status context or a check run no Actions run holds; `run_event`, `run_path` and
+    `run_conclusion` that run's `event`, workflow `path` and `conclusion` ("" when none),
+    which say whether fr may re-run it and whether a deferred run was cancelled before its
+    gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested); `run_attempt`
+    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4);
+    `run_status` that run's lower-case status (`queued`/`in_progress`/`completed`; "" when
+    none): a non-green check inside a cancelled or still-running run is superseded or
+    pending, never failed (batch-ci-evidence-truth R2, review p1-r2)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -375,6 +390,8 @@ def _commit_check_records(
     suite_base = {
         r.get("check_suite_id"): _pr_base_sha(r.get("pull_requests"), sha) for r in actions
     }
+    suite_run = {r.get("check_suite_id"): r.get("id") for r in actions}
+    suite_of = {r.get("check_suite_id"): r for r in actions}
     out: list[dict[str, Any]] = []
     for entry in _latest_runs(entries):
         src = source[id(entry)]
@@ -389,6 +406,12 @@ def _commit_check_records(
                     "conclusion": state if done else "",
                     "url": entry["targetUrl"],
                     "base_sha": "",
+                    "run_id": 0,
+                    "run_event": "",
+                    "run_path": "",
+                    "run_status": "",
+                    "run_conclusion": "",
+                    "run_attempt": 0,
                 }
             )
             continue
@@ -402,6 +425,12 @@ def _commit_check_records(
                 "url": str(src.get("html_url") or src.get("details_url") or ""),
                 "base_sha": _pr_base_sha(src.get("pull_requests"), sha)
                 or suite_base.get(suite, ""),
+                "run_id": _run_id(suite_run.get(suite)),
+                "run_event": str((suite_of.get(suite) or {}).get("event") or ""),
+                "run_path": str((suite_of.get(suite) or {}).get("path") or ""),
+                "run_status": str((suite_of.get(suite) or {}).get("status") or "").lower(),
+                "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
+                "run_attempt": _run_id((suite_of.get(suite) or {}).get("run_attempt")),
             }
         )
     return out
@@ -753,6 +782,12 @@ class RealGhRestClient:
             out.append(record)
         return out
 
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        """The names of *repo*'s labels starting with *prefix* (`GET repos/{repo}/labels`)."""
+        raw = self._paged(f"repos/{repo}/labels")
+        names = {str(lb.get("name") or "") for lb in raw if isinstance(lb, dict)}
+        return sorted(n for n in names if n and n.startswith(prefix))
+
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         """The `issues` route filtered to merged pulls, in `fr.gh.PR_LIST_FIELDS` plus
         `labels`. The route carries no head ref or closing references, so those read empty."""
@@ -818,12 +853,18 @@ class RealGhRestClient:
             # a payload with no `labels` key is an unread label set, never "no labels"
             # (queue-followups R1: unread labels end no approval)
             "labels": pr_label_names(pull.get("labels")) if "labels" in pull else None,
+            # "" when the head repository is gone (a deleted fork): never this repo
+            "head_repo": str(((pull.get("head") or {}).get("repo") or {}).get("full_name") or ""),
         }
 
     def pr_ready(self, repo: str, number: int) -> None:
         """`POST pulls/{n}/ccr/ready_for_review`: the route `hostclient`'s github-rest
         table names for "ready" (merge-train-safety §A "Merging")."""
         self._api(f"repos/{repo}/pulls/{number}/ccr/ready_for_review", method="POST")
+
+    def rerun_workflow_run(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun` (spec 2026-11-29-run-state-ci-cost R7)."""
+        self._api(f"repos/{repo}/actions/runs/{int(run_id)}/rerun", method="POST")
 
     def label_exists(self, repo: str, name: str) -> bool:
         """`GET labels/{name}`; a 404 is a missing label (merge-train-safety §A)."""

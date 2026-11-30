@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # À la carte settings — available workflows, PR-body sections, modes, stealth code-push confirmation
 

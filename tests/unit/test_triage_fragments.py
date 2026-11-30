@@ -346,3 +346,30 @@ def test_a_file_in_a_group_and_listed_again_shows_once(tmp_path: Path) -> None:
     )
     out = splice(resolve_manifest(d, GEN), {g: (lambda: "") for g in GEN})
     assert "".join(out).count("only once") == 1
+
+
+def test_renamed_resolves_timeline_to_replay_in_place_with_a_note(tmp_path: Path) -> None:
+    from fr.triage.fragments import renamed_notes
+
+    (tmp_path / "manifest.yaml").write_text(
+        "sections:\n  - finished-waves\n  - timeline\n  - archive\n", encoding="utf-8"
+    )
+    gen = ("replay", "finished-waves", "archive")
+    resolved = resolve_manifest(tmp_path, gen, renamed={"timeline": "replay"})
+    assert [e.name for e in resolved.order] == ["finished-waves", "replay", "archive"]
+    assert resolved.renamed == {"timeline": "replay"} and resolved.appended == []
+    assert renamed_notes(resolved) == ["manifest names `timeline`, now `replay`"]
+
+
+def test_a_name_in_both_moved_and_renamed_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "manifest.yaml").write_text("sections:\n  - x\n", encoding="utf-8")
+    with pytest.raises(TriageError, match="both"):
+        resolve_manifest(tmp_path, ("a",), {"x": "backlog"}, renamed={"x": "a"})
+
+
+def test_a_manifest_entry_naming_archive_path_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "manifest.yaml").write_text(
+        "sections:\n  - archive/2026-10-02.html\n", encoding="utf-8"
+    )
+    with pytest.raises(TriageError, match="directly inside"):
+        resolve_manifest(tmp_path, ("replay", "finished-waves", "archive"))

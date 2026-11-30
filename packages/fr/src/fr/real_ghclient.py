@@ -112,6 +112,14 @@ def _graphql_comment(c: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _head_repo(raw: dict[str, Any]) -> str:
+    """`gh pr view`'s head repository as `owner/name`; "" when it names none (a deleted
+    fork), which is never the base repository (review l-security-r2)."""
+    owner = (raw.get("headRepositoryOwner") or {}).get("login") or ""
+    name = (raw.get("headRepository") or {}).get("name") or ""
+    return f"{owner}/{name}" if owner and name else ""
+
+
 def _comment_id(url: object) -> int | None:
     """The numeric comment id GitHub puts at the end of a comment's url, else None
     (`gh issue view --json comments` carries `url`, never the REST id)."""
@@ -512,7 +520,7 @@ class RealGhClient:
                 repo,
                 "--json",
                 "state,isDraft,headRefOid,headRefName,baseRefName,mergeable,mergeStateStatus,"
-                "mergeCommit,title,body,labels",
+                "mergeCommit,title,body,labels,headRepository,headRepositoryOwner",
             ]
         )
         raw: dict[str, Any] = json.loads(out)
@@ -530,11 +538,18 @@ class RealGhClient:
             # a payload with no `labels` key is an unread label set, never "no labels"
             # (queue-followups R1: unread labels end no approval)
             "labels": pr_label_names(raw.get("labels")) if "labels" in raw else None,
+            "head_repo": _head_repo(raw),
         }
 
     @_hosted
     def pr_ready(self, repo: str, number: int) -> None:
         _gh._run_gh(["pr", "ready", str(number), "--repo", repo])
+
+    @_hosted
+    def rerun_workflow_run(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun` through `gh api` (spec 2026-11-29-run-state-ci-cost
+        R7), on this client's host."""
+        _gh._run_gh(["api", "-X", "POST", f"repos/{repo}/actions/runs/{int(run_id)}/rerun"])
 
     @_hosted
     def label_exists(self, repo: str, name: str) -> bool:
@@ -759,6 +774,10 @@ class RealGhClient:
     @_hosted
     def list_open_prs(self, repo: str, limit: int) -> list[dict[str, Any]]:
         return cast("list[dict[str, Any]]", _gh.list_open_prs(repo=repo, limit=limit))
+
+    @_hosted
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        return _gh.list_label_names(repo=repo, prefix=prefix)
 
     @_hosted
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:

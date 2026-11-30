@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
+reviewed: 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -31,6 +31,10 @@ repo's checkout.
    `gate:tester` / `gate:devops`. The triage driver's collect puts them there.
 5. **Pass** — when the work is done, run the `fr gate pass --pr <n> --gate <g> --notes "..."`
    that the tracker body prints. For `devops` it also has `--run <id>` or `--no-run-evidence`.
+   With environments, `<g>` can be a gate instance such as `devops@prod`. The plan file, the
+   gate markers and the printed command all accept one. The printed command for an
+   environment's instance never carries `--no-run-evidence`. The pass reads the run's spec
+   for the order of the instances.
    The command shows a preview; add `--yes` to pass.
    If the pass does not finish every key, name each unfinished key with `--keep <key>`.
 6. **Close** — after you discharge a tracked-only tracker's key, the next dry run lists it

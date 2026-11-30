@@ -10,6 +10,7 @@ approval exactly like `fr push`. The PR's url is recorded on the run cursor
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +24,7 @@ from fr.hostclient import FORGE_ERRORS, client_for
 from fr.settle import poll as _settle_poll
 
 if TYPE_CHECKING:
-    from fr.settle.model import Modes
+    from fr.settle.model import Modes, Verdict
 
 _SETTLE_DEFAULT_WAIT = _settle_poll.DEFAULT_WAIT
 _SETTLE_CEILING = _settle_poll.WAIT_CEILING
@@ -94,6 +95,23 @@ def _refuse_recorded_pr(repo_root: Path, url: str | None) -> None:
     raise PushRefusedError(
         f"this run already records the PR {url} (state {pr_state or 'unknown'}); "
         "fr pr create never replaces a recorded PR"
+    )
+
+
+def _request_ci_after_create(repo_root: Path, runs: list[Any], made: dict[str, Any]) -> None:
+    """R8 (spec 2026-11-29-run-state-ci-cost): a PR opened for a run at `deliver` or later,
+    or outside any run, is labelled at creation. A failed request warns; the PR is open."""
+    from fr.ci_request import request_at_call_site, wants_ci
+
+    number = made.get("number")
+    if not isinstance(number, int) or not wants_ci(repo_root, runs, no_run=True):
+        return
+    request_at_call_site(
+        repo_root,
+        lambda line: err_console.print(escape(f"fr pr create: {line}"), soft_wrap=True),
+        pr=number,
+        client=client_for(repo_root),
+        witness=bool(runs),  # outside a run no CI witness asks again (review p3-r6)
     )
 
 
@@ -181,6 +199,7 @@ def create_cmd(
         err_console.print(escape(f"fr pr create: {e}"), soft_wrap=True)
         raise typer.Exit(2) from e
     url = str(made["url"])
+    _request_ci_after_create(repo_root, [state] if state is not None else [], made)
     if state is None:
         console.print(f"opened draft PR {url} (this branch has no run to record it on)")
         return
@@ -253,7 +272,7 @@ def settle_cmd(
     from fr.settle import poll
     from fr.settle.evaluate import evaluate, managed_verdict
     from fr.settle.managed import driver_managed
-    from fr.settle.model import EXIT_PENDING, EXIT_REFUSED, SettlePending, SettleRefused, Verdict
+    from fr.settle.model import EXIT_PENDING, EXIT_REFUSED, SettlePending, SettleRefused
     from fr.settle.read import forge_repo, no_forge_verdict, read_verdict
 
     def _out(verdict: Verdict) -> None:
@@ -297,4 +316,97 @@ def settle_cmd(
             raise _refuse(str(e), EXIT_PENDING) from e
     except (SettleRefused, SettingsError, PushRefusedError) as e:
         raise _refuse(str(e)) from e
+    capped = _pending_cap(repo, branch, verdict)
+    if capped is not None:
+        raise _refuse(capped)
     _out(verdict)
+
+
+def _settle_now() -> datetime:
+    """The clock the exit-75 cap reads (a seam for tests)."""
+    return datetime.now(UTC)
+
+
+def _pending_cap(repo: str, branch: str, verdict: Verdict) -> str | None:
+    """Record or clear this branch's first-pending time and, past the cap, the message
+    `fr pr settle` exits 2 with instead of 75 (spec 2026-11-29-batch-ci-evidence-truth
+    R11, R12). The cap's own exit 2 keeps the record, so every later call refuses too."""
+    from fr.settle.model import EXIT_FAILING, EXIT_OK, EXIT_PENDING, UNSETTLED
+    from fr.settle.pending import PENDING_CAP_SECONDS, clear, note
+
+    if verdict.exit_code in (EXIT_OK, EXIT_FAILING):
+        clear(repo, branch)
+        return None
+    if verdict.exit_code != EXIT_PENDING:
+        return None
+    waited = note(repo, branch, verdict.head, now=_settle_now())
+    if waited <= PENDING_CAP_SECONDS:
+        return None
+    states = (("conflicts", verdict.conflict_state), ("ci", verdict.ci_state))
+    concerns = ", ".join(f"{k} {v}" for k, v in states if v in UNSETTLED) or "a concern"
+    return (
+        f"pending for {int(waited // 60)} minutes on {verdict.head}: {concerns} still "
+        "pending — stop and report the PR blocked"
+    )
+
+
+@pr_app.command("request-ci")
+def request_ci_cmd(
+    pr: int | None = typer.Option(
+        None, "--pr", help="The PR to request CI on (default: this branch's open PR)."
+    ),
+) -> None:
+    """Request CI on this branch's PR: add the request label, re-run a cancelled run."""
+    from fr.ci_request import CiRequestError, request_ci
+    from fr.commands.push_cmd import branch_context
+    from fr.ghclient import HostRefusedError, UnsupportedForgeOperation
+    from fr.git_policy.push import PushRefusedError
+    from fr.settings import SettingsError
+
+    repo_root = resolve_repo_root()
+    try:
+        client = client_for(repo_root)
+        if pr is None:
+            branch, _head, _git_dir = branch_context(repo_root)
+            repo = origin_slug(repo_root)
+            try:
+                # Only a PR whose head is in this repo, never a fork's (l-security-r2).
+                found = client.open_pr_in_repo(repo, branch) if repo else None
+            except UnsupportedForgeOperation as e:
+                raise _manual_exit(repo_root, f"the forge cannot: {e}") from e
+            except HostRefusedError as e:
+                raise _manual_exit(repo_root, f"the forge refused the host: {e}") from e
+            if not found:
+                raise PushRefusedError(
+                    f"no open PR for branch {branch!r} in this repository; name one with "
+                    "--pr <number>"
+                )
+            pr = int(found["number"])
+        report = request_ci(repo_root, pr, client)
+    except FORGE_ERRORS as e:
+        err_console.print(
+            escape(f"fr pr request-ci: the forge refused the read: {e}"), soft_wrap=True
+        )
+        raise typer.Exit(2) from e
+    except (CiRequestError, SettingsError, PushRefusedError) as e:
+        err_console.print(escape(f"fr pr request-ci: {e}"), soft_wrap=True)
+        raise typer.Exit(2) from e
+    for line in report.lines():
+        console.print(escape(line), soft_wrap=True, highlight=False)
+
+
+def _manual_exit(repo_root: Path, why: str) -> typer.Exit:
+    """l-errors-r6: fr could not look the branch's PR up; print why and the lines a person
+    runs instead, and exit 2 (never a traceback)."""
+    from fr.ci_request import CiRequestError, manual_lines, request_label_for
+    from fr.settings import SettingsError, load_settings
+
+    err_console.print(escape(f"fr pr request-ci: {why}"), soft_wrap=True)
+    try:
+        label = request_label_for(repo_root, load_settings(repo_root).settings)
+    except CiRequestError, SettingsError:
+        label = None
+    if label is not None:
+        for line in manual_lines(label, None, why, []):
+            console.print(escape(line), soft_wrap=True, highlight=False)
+    return typer.Exit(2)

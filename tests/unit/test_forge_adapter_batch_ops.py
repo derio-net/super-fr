@@ -151,6 +151,8 @@ def test_pr_view_shapes_state_draft_head_oid_and_mergeable(
         "baseRefName": "main",
         "mergeable": "MERGEABLE",
         "mergeStateStatus": "BEHIND",
+        "headRepository": {"name": "super-fr"},
+        "headRepositoryOwner": {"login": "derio-net"},
     }
     fake = _fake(monkeypatch, {("pr", "view"): json.dumps(raw)})
 
@@ -169,6 +171,7 @@ def test_pr_view_shapes_state_draft_head_oid_and_mergeable(
         "title": "",
         "body": "",
         "labels": None,  # no `labels` key in the payload: unread, never "none" (l-errors-r2)
+        "head_repo": "derio-net/super-fr",  # run-state-ci-cost l-security-r2
     }
 
 

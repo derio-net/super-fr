@@ -66,6 +66,13 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     _git(root, "init", "-q", "-b", "chore/ops-p")
     monkeypatch.chdir(root)
+    # Import every module that binds a probe runner by name BEFORE patching: one first
+    # imported while the patch is live would keep `_no_probe` for the rest of the worker.
+    import fr.ops.apply
+    import fr.ops.engine
+    import fr.ops.helpers
+    import fr.ops.identity  # noqa: F401
+
     for target in ("run_probe", "run_probe_full", "run_interactive"):
         monkeypatch.setattr(f"fr.ops.probe.{target}", _no_probe)
     monkeypatch.setattr("fr.ops.engine.run_probe", _no_probe)

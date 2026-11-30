@@ -293,6 +293,7 @@ def test_classify_says_why_when_git_fails(
 
 JOBS = (
     "classify",
+    "defer",
     "lint",
     "typecheck",
     "plan",
@@ -307,6 +308,7 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
+    "artifact-tests",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 
@@ -320,12 +322,27 @@ def _needs(default: str, **results: str) -> dict[str, dict[str, object]]:
 
 
 def _full(**results: str) -> dict[str, dict[str, object]]:
-    return _needs("success", **{"scoped_tests": "skipped", **results})
+    return _needs("success", **{"defer": "skipped", "scoped_tests": "skipped", **results})
 
 
 def _light(**results: str) -> dict[str, dict[str, object]]:
     shards = {job.replace("-", "_"): "skipped" for job in SHARDS}
-    return _needs("success", **{**shards, **results})
+    return _needs("success", **{"defer": "skipped", **shards, **results})
+
+
+def test_the_verdict_fixtures_name_exactly_ci_oks_needs() -> None:
+    # The verdict tests build `needs` from JOBS; a job ci.yml adds to ci-ok's needs that
+    # JOBS lacks is a shape no verdict test exercises (the `defer` drift, p1-r1).
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+    assert set(workflow["jobs"]["ci-ok"]["needs"]) == set(JOBS)
+
+
+def test_the_light_lane_passes_with_defer_skipped() -> None:
+    # `defer` runs only on the deferred lane, so it is skipped on every light run.
+    ok, reason = ci_lane.verdict("light", _light())
+    assert ok, reason
 
 
 def _landed_needs(**results: str) -> dict[str, dict[str, object]]:

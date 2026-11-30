@@ -292,15 +292,17 @@ expect_grep 'ASK Test Plan step 1 \(devops\)' "$OUT" "stage 5 asks for the devop
 expect_grep 'stage 6 \(gate pass\): done' "$OUT" "stage 6 passes the gate"
 expect_grep 'Tester gate owns: step 2' "$OUT" "the pass comment lists the tester step"
 expect_grep 'gate:tester stays' "$OUT" "stage 7 keeps gate:tester"
-expect_grep 'FAKE-FORGE pr_create head=chore/ops-p base=main' "$OUT" "stage 8 opens the housekeeping PR"
-expect_grep 'DevOps stage is complete' "$OUT" "every stage ran"
+refuse_grep 'FAKE-FORGE pr_create' "$OUT" "stage 8 opened the housekeeping PR while gate:tester is held"
+expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands the held tester instance off"
 grep -q '"gate:devops-passed"' "$work/forge.json" || fail "gate:devops was not passed"
 grep -q '"gate:tester"' "$work/forge.json" || fail "gate:tester was dropped"
 [ "$(grep -o merged "$work/forge.json" | wc -l | tr -d ' ')" = 1 ] || fail "the PR merged more than once"
 git --git-dir "$ORIGIN" rev-parse -q --verify refs/heads/chore/ops-p >/dev/null || fail "the ops branch was not pushed"
 gate run-p
 require_exit 0 "$OUT"
-expect_grep 'every stage is already done; nothing ran' "$OUT" "a rerun of a complete stage does nothing"
+refuse_grep 'stage [1-7] \(' "$OUT" "a rerun re-ran a recorded stage"
+refuse_grep 'FAKE-FORGE pr_create' "$OUT" "a rerun archived while gate:tester is held"
+expect_grep 'next: fr tester gate --run run-p' "$OUT" "a rerun hands the held tester instance off again"
 
 # --- run-q: an owed devops step is refused at stage 6 --------------------------------
 touch "$MARKS/allow-q"

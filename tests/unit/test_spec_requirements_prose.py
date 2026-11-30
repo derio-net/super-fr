@@ -20,7 +20,10 @@ def _skill(name: str) -> str:
 def test_fr_brainstorming_names_the_table_its_stamp_and_the_escape() -> None:
     text = _skill("fr-brainstorming")
     assert "| ID | Requirement |" in text
-    assert "fr_schema: 2" in text
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    # A new spec is born at the spec kind's current version, never stale.
+    assert f"fr_schema: {ARTIFACT_KINDS['spec'].current_version}" in text
     assert "\\|" in text
     assert "R1. <text>" not in text
 

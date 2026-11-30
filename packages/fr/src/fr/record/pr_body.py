@@ -465,12 +465,12 @@ def _held_sets(
     spelling) -> the rows, decisions and owed rows that hold it open — the one
     reading `premature_closes` and `held_issues` share."""
     from fr.acceptance.walks import walk_verified
-    from fr.gates import POST_MERGE_GATES
+    from fr.verification.exit import is_post_merge_gate
 
     def gated(row: Row) -> bool:
         return (
             exit is not None
-            and exit.row_gates.get(row.id) in POST_MERGE_GATES
+            and is_post_merge_gate(exit.row_gates.get(row.id, "none"))
             and not walk_verified(row)
         )
 
@@ -852,9 +852,9 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
     2026-11-14-acceptance-local-status).
     `exit` is `None` when it cannot be read; no row is then judged here (the
     label sync refuses an unreadable exit)."""
-    from fr.gates import POST_MERGE_GATES
     from fr.journal.file import narrowing_accounted, narrowing_decisions
     from fr.journal.model import open_owed_ids, owed_filed_as
+    from fr.verification.exit import is_post_merge_gate
 
     tracker = _has_tracker(repo_root)
     owed_fileable = tracker and _forge_lists_issues(repo_root)  # R13: else it stays recorded
@@ -886,7 +886,7 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
     for row in exit.rows if exit is not None else ():
         if row.status not in OWED_ROW_STATUSES:
             continue
-        if exit is not None and exit.row_gates.get(row.id) in POST_MERGE_GATES:
+        if exit is not None and is_post_merge_gate(exit.row_gates.get(row.id, "none")):
             continue
         if tracker and row.issues:
             continue

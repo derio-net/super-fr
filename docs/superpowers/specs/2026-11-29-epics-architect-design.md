@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Epics as a first-class artifact, and the fr-wayfinding skill that writes them
 

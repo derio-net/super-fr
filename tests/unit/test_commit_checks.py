@@ -99,8 +99,16 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "conclusion": "success",
         "url": records["ci-ok"]["url"],
         "base_sha": BASE,
+        "run_id": 37794967352,
+        "run_event": "pull_request",
+        "run_path": ".github/workflows/ci.yml",
+        "run_status": "completed",
+        "run_conclusion": "success",
+        "run_attempt": 1,
     }
-    assert records["ci-ok"]["url"].startswith("https://github.com/derio-net/super-fr/actions/runs/")
+    assert records["ci-ok"]["url"].startswith(
+        f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
+    )
     assert records["matrix"]["workflow"] == "acceptance-report"
     assert all(r["conclusion"] == "success" for r in records.values())
     assert all("graphql" not in " ".join(c) for c in fake.calls)
@@ -168,6 +176,12 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "conclusion": "success",
         "url": "https://ci.example.invalid/2",
         "base_sha": "",
+        "run_id": 0,
+        "run_event": "",
+        "run_path": "",
+        "run_status": "",
+        "run_conclusion": "",
+        "run_attempt": 0,
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -202,7 +216,7 @@ def test_glab_and_tea_refuse(client: Any) -> None:
 
 
 def test_fixture_moments_exist() -> None:
-    for moment in ("green", "green-head", "pending", "rerun"):
+    for moment in ("green", "green-head", "pending", "rerun", "deferred-head"):
         assert (CHECKS / moment / "check-runs.json").is_file(), Path(moment)
 
 
@@ -303,3 +317,84 @@ def test_glab_and_tea_refuse_the_ci_evidence_reads(client: Any, op: str, call: A
     with pytest.raises(UnsupportedForgeOperation) as exc:
         call(client)
     assert exc.value.op == op
+
+
+# ---- batch-ci-evidence-truth Design A: the Actions run's own conclusion ----
+
+
+def test_check_record_carries_its_workflow_runs_conclusion() -> None:
+    """A check run in a suite whose Actions run was cancelled carries
+    `run_conclusion == "cancelled"`; a status context and a check run in no listed
+    suite carry ""."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "check_suite": {"id": 7},
+        },
+        {
+            "name": "other",
+            "status": "completed",
+            "conclusion": "success",
+            "check_suite": {"id": 99},
+        },
+    ]
+    statuses = [{"context": "ci/external", "state": "success", "target_url": ""}]
+    actions = [{"name": "CI", "check_suite_id": 7, "conclusion": "cancelled"}]
+
+    records = {r["name"]: r for r in _commit_check_records(runs, statuses, actions, "abc")}
+
+    assert records["ci-ok"]["run_conclusion"] == "cancelled"
+    assert records["other"]["run_conclusion"] == ""
+    assert records["ci/external"]["run_conclusion"] == ""
+
+
+@pytest.mark.parametrize("live", ["in_progress", "queued"])
+def test_check_record_carries_a_live_workflow_runs_status(live: str) -> None:
+    """Lens l-tests-r2: a check run whose Actions run has not completed carries that
+    run's status and no run conclusion yet, so `verify_ci` waits on it."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}
+    ]
+    actions = [{"name": "CI", "check_suite_id": 7, "status": live, "conclusion": None}]
+
+    (record,) = _commit_check_records(runs, [], actions, "abc")
+
+    assert record["run_status"] == live
+    assert record["run_conclusion"] == ""
+
+
+def test_each_check_run_names_the_actions_run_that_holds_it(client_for_moments) -> None:
+    """Run-state-ci-cost R7: `run_id` is the Actions run of the check run's suite (what a
+    re-run re-runs). In the captured green head every check run's URL names its run."""
+    client, _ = client_for_moments("green-head")
+
+    records = client.commit_checks(REPO, _sha("green-head"))
+
+    runs = [r for r in records if r["workflow"]]
+    assert runs and all(r["run_id"] > 0 for r in runs)
+    assert all(f"/actions/runs/{r['run_id']}/" in r["url"] for r in runs)
+
+
+def test_a_deferred_head_has_no_gate_and_a_cancelled_ci_run(client_for_moments) -> None:
+    """PR 1807's deferred head: `defer` cancelled, no `ci-ok` check run, the run cancelled."""
+    client, _ = client_for_moments("deferred-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("deferred-head")))
+
+    assert "ci-ok" not in records
+    assert records["classify"]["conclusion"] == "success"
+    defer = records["defer"]
+    assert defer["conclusion"] == "cancelled" and defer["run_id"] == 46358251278
+    assert (defer["run_event"], defer["run_path"], defer["run_conclusion"]) == (
+        "pull_request",
+        ".github/workflows/ci.yml",
+        "cancelled",
+    )
+    assert defer["run_attempt"] == 1  # the captured run's first attempt (l-errors-r4)
+    assert records["lint"]["conclusion"] == "skipped"

@@ -139,6 +139,11 @@ class SpecVerification:
     remap: Mapping[str, str] = field(default_factory=dict)
     remap_problem: str | None = None
 
+    @property
+    def envs(self) -> tuple[str, ...]:
+        """The section's declared environments, in order (spec 2026-11-29 R1)."""
+        return self.section.envs if self.section is not None else ()
+
     def strategy(self, row: Row) -> str | None:
         return effective_strategy(row.verify, row.id, self.section, self.shape_default)
 

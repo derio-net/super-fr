@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Shared helpers from the #1318 review: strict YAML loader, record placement, hermetic git, timestamp readers
 

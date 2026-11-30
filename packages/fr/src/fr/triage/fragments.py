@@ -128,13 +128,15 @@ class Entry:
 class Resolved:
     """The manifest, resolved: *order* is its entries, *fragments* the files that exist
     (validated), *missing* the entries with no file, *appended* the generated sections the
-    manifest omits, *moved* the entries naming a section another page now owns."""
+    manifest omits, *moved* the entries naming a section another page now owns, *renamed* the
+    entries that named a section of this page by its old name (old name to new)."""
 
     order: list[Entry]
     fragments: dict[str, str] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
     appended: list[str] = field(default_factory=list)
     moved: dict[str, str] = field(default_factory=dict)
+    renamed: dict[str, str] = field(default_factory=dict)
 
 
 _MAPPING_KEYS = frozenset({"fragment", "title", "collapsed"})
@@ -189,14 +191,24 @@ def _entry(path: Path, raw: object) -> Entry:
 
 
 def resolve_manifest(
-    page_dir: Path, generated: Sequence[str], moved: Mapping[str, str] | None = None
+    page_dir: Path,
+    generated: Sequence[str],
+    moved: Mapping[str, str] | None = None,
+    renamed: Mapping[str, str] | None = None,
 ) -> Resolved:
     """`<page_dir>/manifest.yaml` and the fragments it names. No manifest means every
     *generated* section in the default order and no fragments. A generated section the
     manifest does not name is appended after its entries in the default order, never
     dropped; `appended` names them so the page can say so. A name in *moved* (section name
-    to the page that now owns it) lands in `Resolved.moved`, never in `missing`."""
+    to the page that now owns it) lands in `Resolved.moved`, never in `missing`. A name in
+    *renamed* (an old section name to its new one on this page) takes the new name in the
+    same position and lands in `Resolved.renamed`; `moved` is checked first, and a name may
+    not be in both."""
     moved = moved or {}
+    renamed = renamed or {}
+    both = sorted(set(moved) & set(renamed))
+    if both:
+        raise TriageError(f"{', '.join(both)} is in both moved and renamed; name it in one")
     path = page_dir / MANIFEST_FILE
     if not path.exists():
         return Resolved(order=[Entry(g) for g in generated])
@@ -212,6 +224,7 @@ def resolve_manifest(
     fragments: dict[str, str] = {}
     missing: list[str] = []
     moved_here: dict[str, str] = {}
+    renamed_here: dict[str, str] = {}
 
     def load(name: str) -> None:
         """Validate fragment file *name* and keep its text, or list it as missing."""
@@ -258,6 +271,14 @@ def resolve_manifest(
                 raise TriageError(f"{path}: {entry.name!r} is a section, not a fragment file")
             moved_here[entry.name] = moved[entry.name]
             continue
+        if entry.name in renamed:
+            if is_mapping:
+                raise TriageError(f"{path}: {entry.name!r} is a section, not a fragment file")
+            renamed_here[entry.name] = renamed[entry.name]
+            if renamed[entry.name] not in seen:
+                seen.add(renamed[entry.name])
+                order.append(Entry(renamed[entry.name]))
+            continue
         if entry.name in generated:
             if is_mapping:
                 raise TriageError(
@@ -274,6 +295,7 @@ def resolve_manifest(
         missing=missing,
         appended=appended,
         moved=moved_here,
+        renamed=renamed_here,
     )
 
 
@@ -284,6 +306,11 @@ def moved_notes(resolved: Resolved) -> list[str]:
         f"manifest names `{name}`, which is now on the {page(key).title} page; skipped"
         for name, key in resolved.moved.items()
     ]
+
+
+def renamed_notes(resolved: Resolved) -> list[str]:
+    """One note per manifest entry that used a section's old name."""
+    return [f"manifest names `{old}`, now `{new}`" for old, new in resolved.renamed.items()]
 
 
 def _fragment(entry: Entry, text: str) -> str:

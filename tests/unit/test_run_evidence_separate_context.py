@@ -19,6 +19,7 @@ unverified, never silently.
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from pathlib import Path
@@ -38,7 +39,14 @@ from tests.unit.test_run_cli import (
     _write_shape,
 )
 from tests.unit.test_run_evidence import PLAN_SLUG, _journal
-from tests.unit.transcript_sessions import AGENT_ID, dispatched_at, ran_at, write_session
+from tests.unit.transcript_sessions import (
+    AGENT_ID,
+    TOOL_USE_ID,
+    agent_result_row,
+    dispatched_at,
+    ran_at,
+    write_session,
+)
 
 REVIEWER = "general-purpose"
 """A reviewer's agent type — anything but a phase executor."""
@@ -518,7 +526,13 @@ def test_spec_review_happy_path_records_the_closed_findings_witness(tmp_path: Pa
     root = tmp_path / "projects"
     write_session(root, session_id="s-x")
     repo, shipped, opened = _at_the_spec_review(tmp_path, root=root)
-    dispatched_at(root, _later(opened), session_id="s-x", usage={}, agent_type=REVIEWER)
+    session = dispatched_at(root, _later(opened), session_id="s-x", usage={}, agent_type=REVIEWER)
+    # spec 2026-11-29-batch-ci-evidence-truth R8: the reviewer's return owes its block.
+    returned = agent_result_row(
+        _later(opened), tool_use_id=TOOL_USE_ID, text="```review-findings\nnone\n```"
+    )
+    with session.open("a") as handle:
+        handle.write(json.dumps(returned) + "\n")
     _spec_journal(repo, _REVIEW, _FINDING, _FIXED)
 
     result = _spec_review(repo, shipped, root, "s-x", "review=sr-1", f"reviewer={AGENT_ID}")

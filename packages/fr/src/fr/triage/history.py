@@ -1,18 +1,21 @@
-"""The history page, `fr triage history render` (spec 2026-10-05-triage-pages-goal, R8, §F).
+"""The history page, `fr triage history render` (spec 2026-10-05-triage-pages-goal, R8, §F;
+2026-11-30-history-page-ux).
 
-The page answers "How did we get here?": the snapshot timeline (stepping through the stored
-snapshots shows what the board showed then), then the **finished waves** as tabs (the
-Backlog's own wave table, its batch links pointing at the Backlog), then the authored
-fragments `history/manifest.yaml` places among them. A wave is finished when every batch in
-it is terminal (`batch_drive.finished_waves`, the one predicate); a finished wave shows here
-and not on the board.
+The page answers "How did we get here?": a sticky nav, the board **replay** (a slider over the
+Batches board's columns, `replay.py` building its data), the **finished waves** as one table
+(`history_waves.py`; each row expands to the wave's detail), the **archive** of frozen pages
+under `history/archive/`, then the authored fragments `history/manifest.yaml` places among
+them. A wave is finished when every batch in it is terminal (`batch_drive.finished_waves`, the
+one predicate); a finished wave shows here and not on the board.
 """
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 from fr.triage.batch import BATCH_STAGES, batch_pr
 from fr.triage.components import (
@@ -28,18 +31,24 @@ from fr.triage.components import (
     page,
     page_header,
     rendered_by,
-    tabs,
     when,
 )
+from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
 from fr.triage.fragments import Resolved, splice
+from fr.triage.history_waves import WaveRow, wave_rows
+from fr.triage.kanban_render import older_between_waves, report_table, wave_block
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import FONTS, esc, wave_table
+from fr.triage.replay import replay_data
 from fr.triage.snapshot import Snapshot, diff_snapshots
-from fr.triage.views import batch_stages, cancelled_waves, finished_waves, preselected_wave, waves
+from fr.triage.timestamps import parse_aware
+from fr.triage.views import batch_stages, finished_waves, waves
+from fr.triage.wave_report import WaveReport
 
 DASH = "—"
-GENERATED = ("timeline", "finished-waves")
+GENERATED = ("replay", "finished-waves", "archive")
 MOVED = {"waves": "backlog"}  # a section an old manifest may name that the Backlog owns
+RENAMED = {"timeline": "replay"}  # the Snapshot timeline's ticks live on the replay's slider
 
 CSS = (
     TOKENS_CSS
@@ -56,11 +65,52 @@ CSS = (
 .pill.bstage-left-scope { background: var(--muted); }
 .pill.bstage-proposed { background: transparent; color: var(--muted);
   border: 1px solid var(--line); }
+.scroll { overflow-x: auto; max-width: 100%; }
+table.waves { border-collapse: collapse; width: 100%; }
+table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-align: top; }
+.wave-toggle { font: inherit; cursor: pointer; background: none; border: 0; padding: 0;
+  color: var(--accent); text-decoration: underline; }
+.wave-detail[hidden] { display: none; }
+.wave-report table { border-collapse: collapse; }
+.wave-report th, .wave-report td { padding: 2px 8px; text-align: left; }
+.wave-scroll { overflow-x: auto; max-width: 100%; }
+nav.sticky { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px 18px;
+  padding: 8px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+nav.sticky a { color: var(--accent); text-decoration: none; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.replay-slider { position: relative; margin: 14px 0 6px; }
+#replay-range { width: 100%; }
+#replay-shade { position: absolute; left: 0; top: 18px; height: 6px; width: 0;
+  background: var(--line); pointer-events: none; }
+#replay-shade-label { font-size: .8rem; color: var(--muted); }
+#replay-ticks { position: relative; height: 16px; }
+.replay-tick { position: absolute; width: 8px; height: 14px; margin-left: -4px; padding: 0;
+  border: 0; border-radius: 2px; background: var(--accent); cursor: pointer; }
+#replay-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
+.replay-board { display: flex; gap: 8px; overflow-x: auto; align-items: flex-start; }
+.replay-col { min-width: 150px; flex: 0 0 150px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.replay-col h3 { font-size: .85rem; margin: 2px 0 6px; }
+.replay-card { border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px;
+  margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
+.replay-card .meta { display: block; color: var(--muted); }
 """
     + CHROME_CSS
     + PAGE_CSS
     + GUTTER_CSS
 )
+
+
+SCRIPT = """
+Array.prototype.forEach.call(document.querySelectorAll("button.wave-toggle"), function (btn) {
+  btn.addEventListener("click", function () {
+    var open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    var row = document.getElementById(btn.getAttribute("aria-controls"));
+    if (row) { row.hidden = !open; }
+  });
+});
+"""
 
 
 def _stamp(moment: datetime) -> str:
@@ -124,57 +174,350 @@ def _snapshot_panel(snap: Snapshot, previous: Snapshot | None) -> str:
     return "".join(parts)
 
 
-def _timeline(snapshots: Sequence[tuple[datetime, Snapshot]]) -> str:
-    def section(body: str, count: int | None) -> str:
-        return fold("snapshot-timeline", "Snapshot timeline", count, body, heading="h2")
+REPLAY_SCRIPT = r"""
+(function () {
+  var holder = document.getElementById("replay-data");
+  var range = document.getElementById("replay-range");
+  if (!holder || !range) { return; }
+  var data = JSON.parse(holder.textContent);
+  var start = Date.parse(data.start);
+  var finish = Date.parse(data.end);
+  var total = Math.max(0, Math.round((finish - start) / 1000));
+  var play = document.getElementById("replay-play");
+  var stepSel = document.getElementById("replay-step");
+  var whenEl = document.getElementById("replay-when");
+  var legend = document.getElementById("replay-legend");
+  var board = document.getElementById("replay-board");
+  var panelBox = document.getElementById("replay-panel");
+  var shade = document.getElementById("replay-shade");
+  var shadeLabel = document.getElementById("replay-shade-label");
+  var ticks = document.getElementById("replay-ticks");
+  var timer = null;
 
-    if not snapshots:
-        return section(
-            '<p class="quiet">No snapshots yet: `fr triage backlog` stores one each '
-            "time the board changes, and the timeline steps through them.</p>",
-            None,
+  function ms(text) { return Date.parse(text); }
+  function pct(moment) {
+    return finish > start ? ((moment - start) / (finish - start)) * 100 : 0;
+  }
+
+  function latestSnapshot(snapshots, at) {
+    var found = null;
+    snapshots.forEach(function (s) { if (ms(s.at) <= at) { found = s; } });
+    return found;
+  }
+  function span(seconds) {
+    var s = Math.max(0, Math.round(seconds));
+    var d = Math.floor(s / 86400);
+    var h = Math.floor((s % 86400) / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    if (d > 0) { return d + "d " + h + "h"; }
+    if (h > 0) { return h + "h " + m + "m"; }
+    return m + "m";
+  }
+
+  var columns = {};
+  data.columns.forEach(function (c) {
+    var col = document.createElement("div");
+    col.className = "replay-col";
+    var title = document.createElement("h3");
+    title.textContent = c[1];
+    var cards = document.createElement("div");
+    col.appendChild(title);
+    col.appendChild(cards);
+    board.appendChild(col);
+    columns[c[0]] = cards;
+  });
+
+  var marks = {};
+  data.batches.forEach(function (b) {
+    b.spans.forEach(function (s) { marks[ms(s[1])] = true; marks[ms(s[2])] = true; });
+  });
+  data.snapshots.forEach(function (s) { marks[ms(s.at)] = true; });
+  var boundaries = Object.keys(marks).map(function (k) {
+    return Math.round((Number(k) - start) / 1000);
+  }).filter(function (x) { return x >= 0 && x <= total; }).sort(function (a, b) { return a - b; });
+
+  function covering(spans, at) {
+    var found = null;
+    spans.forEach(function (s) {
+      if (ms(s[1]) <= at && at <= ms(s[2])) { found = s; }
+    });
+    return found;
+  }
+
+  function wallText(b, s, at) {
+    if (!b.dispatch || at < ms(b.dispatch)) { return "\u2014"; }
+    var ended = b.end && ms(b.end) <= at;
+    var stop = ended ? ms(b.end) : at;
+    var approx = !s[3] || (ended && b.end_approx);
+    return (approx ? "\u2248 " : "") + span((stop - ms(b.dispatch)) / 1000);
+  }
+
+  function legendWaves(waves, onBoard, at) {
+    var out = [];
+    waves.forEach(function (w) {
+      if (!onBoard[w.wave] || ms(w.first) > at) { return; }
+      var stop = w.end && ms(w.end) < at ? ms(w.end) : at;
+      out.push("Wave " + w.wave + ": " + span((stop - ms(w.first)) / 1000));
+    });
+    return out;
+  }
+
+  function line(text, cls) {
+    var el = document.createElement("span");
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  }
+
+  function show(seconds) {
+    var at = start + seconds * 1000;
+    whenEl.textContent = new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    Object.keys(columns).forEach(function (k) { columns[k].textContent = ""; });
+    var onBoard = {};
+    data.batches.forEach(function (b) {
+      var s = covering(b.spans, at);
+      if (!s || !columns[s[0]]) { return; }
+      if (b.wave !== null) { onBoard[b.wave] = true; }
+      var card = document.createElement("div");
+      card.className = "replay-card";
+      var head = document.createElement("strong");
+      head.textContent = b.id;
+      card.appendChild(head);
+      card.appendChild(line(b.title, "meta"));
+      var info = (b.wave === null ? "no wave" : "wave " + b.wave) + " \u00b7 " + wallText(b, s, at);
+      if (s[4]) { info += " \u00b7 " + s[4]; }
+      card.appendChild(line(info, "meta"));
+      columns[s[0]].appendChild(card);
+    });
+    legend.textContent = "";
+    legendWaves(data.waves, onBoard, at).forEach(function (text) {
+      legend.appendChild(line(text, "chip"));
+    });
+    panelBox.textContent = "";
+    var snap = latestSnapshot(data.snapshots, at);
+    if (snap) {
+      var asOf = document.createElement("p");
+      asOf.className = "src";
+      asOf.textContent = "Snapshot of " + snap.at.replace("T", " ").replace("Z", " UTC");
+      var body = document.createElement("div");
+      body.innerHTML = snap.panel;
+      panelBox.appendChild(asOf);
+      panelBox.appendChild(body);
+    }
+    range.value = String(seconds);
+  }
+
+  function stepTo(boundaries, total, now, direction, step) {
+    var next = now;
+    if (step === "next") {
+      var ahead = boundaries.filter(function (x) { return direction > 0 ? x > now : x < now; });
+      next = ahead.length ? (direction > 0 ? ahead[0] : ahead[ahead.length - 1]) : now;
+    } else {
+      next = now + direction * Number(step);
+    }
+    return Math.min(total, Math.max(0, next));
+  }
+
+  function move(direction) {
+    var now = Number(range.value);
+    var next = stepTo(boundaries, total, now, direction, stepSel.value);
+    show(next);
+    return next !== now;
+  }
+
+  function stop() {
+    if (timer !== null) { clearInterval(timer); timer = null; }
+    play.textContent = "Play";
+  }
+
+  range.max = String(total);
+  range.addEventListener("input", function () { show(Number(range.value)); });
+  range.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowLeft") { event.preventDefault(); move(-1); }
+    if (event.key === "ArrowRight") { event.preventDefault(); move(1); }
+  });
+  play.addEventListener("click", function () {
+    if (timer !== null) { stop(); return; }
+    if (Number(range.value) >= total) { show(0); }
+    play.textContent = "Pause";
+    timer = setInterval(function () { if (!move(1)) { stop(); } }, 1000);
+  });
+
+  data.snapshots.forEach(function (s) {
+    var tick = document.createElement("button");
+    tick.type = "button";
+    tick.className = "replay-tick";
+    tick.style.left = pct(ms(s.at)) + "%";
+    tick.setAttribute("aria-label", "Snapshot at " + s.at);
+    tick.addEventListener("click", function () { show(Math.round((ms(s.at) - start) / 1000)); });
+    ticks.appendChild(tick);
+  });
+  if (data.exact_from) {
+    shade.style.width = pct(ms(data.exact_from)) + "%";
+    shadeLabel.textContent = "reconstructed: the Needs-you lanes are not known here";
+  }
+  show(total);
+})();
+"""
+
+
+def _safe_json(data: Mapping[str, object]) -> str:
+    """The data as JSON that cannot end its `<script>` block: `<`, `>` and `&` are JSON
+    escapes, so no title or panel can carry a tag or an entity (R9)."""
+    text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def _replay(data: Mapping[str, object]) -> str:
+    steps = (
+        ("3600", "1 hour"), ("21600", "6 hours"), ("86400", "1 day"), ("604800", "1 week"),
+        ("next", "next change"),
+    )  # fmt: skip
+    options = "".join(
+        f'<option value="{value}"{" selected" if value == "21600" else ""}>{label}</option>'
+        for value, label in steps
+    )
+    return (
+        '<section id="replay"><h2>Replay</h2>'
+        '<p class="lede">Drag the slider to see every batch where it stood then. A card marked '
+        "&#8776; was rebuilt from events, not read from the dwell ledger.</p>"
+        '<div class="replay-controls"><button type="button" id="replay-play">Play</button>'
+        f'<label>Step <select id="replay-step">{options}</select></label>'
+        '<span id="replay-when" class="mono"></span></div>'
+        '<div class="replay-slider"><div id="replay-ticks"></div><div id="replay-shade"></div>'
+        '<input type="range" id="replay-range" min="0" max="0" step="1" value="0" '
+        'aria-label="Replay moment"></div><div id="replay-shade-label"></div>'
+        '<div id="replay-legend"></div><div id="replay-board" class="replay-board"></div>'
+        '<div id="replay-panel"></div>'
+        "<noscript><p>The replay needs JavaScript.</p></noscript>"
+        f'<script type="application/json" id="replay-data">{_safe_json(data)}</script></section>'
+    )
+
+
+def _archive(names: Sequence[str]) -> str:
+    head = '<section id="archive"><h2>Archive</h2>'
+    if not names:
+        return f'{head}<p class="quiet">No archived pages.</p></section>'
+    items = "".join(
+        f'<li><a href="history/archive/{esc(quote(n))}">{esc(n)}</a></li>'
+        for n in sorted(names, reverse=True)
+    )
+    return f"{head}<ul>{items}</ul></section>"
+
+
+_NAV = (
+    '<nav class="sticky" aria-label="Sections"><a href="#replay">Replay</a>'
+    '<a href="#finished-waves">Waves</a><a href="#archive">Archive</a></nav>'
+)
+
+
+def _approx(figure: str, approximate: bool) -> str:
+    return f"≈ {figure}" if approximate else figure
+
+
+def _wave_cells(row: WaveRow) -> str:
+    wall = DASH
+    if row.first_dispatch is not None and row.end is not None:
+        span = max(row.end.at - row.first_dispatch, timedelta(0)).total_seconds()
+        wall = _approx(format_duration(span), row.end.approximate)
+    longest = DASH
+    if row.longest is not None:
+        bid, took, approximate = row.longest
+        longest = (
+            f'<span class="mono">{esc(bid)}</span> · '
+            f"{esc(_approx(format_duration(took.total_seconds()), approximate))}"
         )
-    panels = [
-        (f"s{i}", _stamp(when), _snapshot_panel(snap, snapshots[i - 1][1] if i else None))
-        for i, (when, snap) in enumerate(snapshots)
-    ]
-    note = ""
-    if len(snapshots) == 1:
-        note = (
-            '<p class="lede">Only one snapshot is stored, so there is nothing to step '
-            "through yet; the next render that changes the board adds a step.</p>"
-        )
-    return section(f"{note}{tabs('snapshot', 'Snapshots', panels, len(panels) - 1)}", len(panels))
+    first = DASH if row.first_dispatch is None else esc(_stamp(row.first_dispatch))
+    end = DASH if row.end is None else esc(_approx(_stamp(row.end.at), row.end.approximate))
+    cycles = DASH if row.cycles is None else str(row.cycles)
+    return (
+        f"<td>{first}</td><td>{end}</td>"
+        f"<td>{row.merged} / {row.cancelled_count} / {row.other}</td>"
+        f"<td>{wall}</td><td>{cycles}</td><td>{longest}</td>"
+    )
 
 
-def _finished_waves(facts: Facts, judgements: Judgements) -> str:
+def _wave_detail(
+    key: str,
+    table: str,
+    reports: Sequence[WaveReport],
+    time: WaveTime | None,
+) -> str:
+    mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
+    report_html = (
+        "".join(report_table(r) for r in mine)
+        if mine
+        else '<p class="meta">No queue report for this wave.</p>'
+    )
+    time_html = (
+        wave_block(time, False)
+        if time is not None
+        else '<p class="meta">No time measured for this wave.</p>'
+    )
+    return f"{table}{report_html}{time_html}"
+
+
+def _finished_waves(
+    facts: Facts,
+    judgements: Judgements,
+    reports: Sequence[WaveReport],
+    ledger: Ledger | None,
+    now: datetime | None,
+) -> str:
     head = '<section id="finished-waves"><h2>Finished waves</h2>'
     stages = batch_stages(facts, judgements)
     done = finished_waves(judgements.batches, stages)
-    cancelled = cancelled_waves(judgements.batches, stages)
     grouped = {k: v for k, v in waves(judgements).items() if k in done}
     if not grouped:
         return f'{head}<p class="quiet">No wave is finished yet.</p></section>'
-    picked = preselected_wave(facts, judgements, among=done)
     linker = Linker.from_facts(facts)
-    keys = list(grouped)
-    selected = keys.index(str(picked)) if picked is not None else len(keys) - 1
-    panels = [
-        (
-            key,
-            f"Wave {key} · cancelled" if key in cancelled else f"Wave {key}",
-            wave_table(
-                batches,
-                facts,
-                judgements,
-                page("backlog").file,
-                linker=linker,
-                prs={b.id: batch_pr(b, facts) for b in batches},
-            ),
+    rows = {r.wave: r for r in wave_rows(facts, judgements, reports, done)}
+    times: dict[str, WaveTime] = {}
+    if ledger is not None and now is not None:
+        owners = {b.id: b.wave for b in judgements.batches}
+        times = {str(w.wave): w for w in wave_time(ledger, owners, now) if w.wave is not None}
+    bodies = []
+    for key, batches in grouped.items():
+        table = wave_table(
+            batches,
+            facts,
+            judgements,
+            page("backlog").file,
+            linker=linker,
+            prs={b.id: batch_pr(b, facts) for b in batches},
         )
-        for key, batches in grouped.items()
-    ]
-    return f"{head}{tabs('history-wave', 'Finished waves', panels, selected)}</section>"
+        label = f"Wave {esc(key)}"
+        flag = " · cancelled" if rows[key].cancelled else ""
+        bodies.append(
+            f'<tbody><tr class="wave-row" data-wave="{esc(key)}"><th scope="row">'
+            f'<button type="button" class="wave-toggle" aria-expanded="false" '
+            f'aria-controls="wave-detail-{esc(key)}">{label}</button>{flag}</th>'
+            f"{_wave_cells(rows[key])}</tr>"
+            f'<tr class="wave-detail" id="wave-detail-{esc(key)}" hidden><td colspan="7">'
+            f"{_wave_detail(key, table, reports, times.get(key))}</td></tr></tbody>"
+        )
+    columns = (
+        "Wave", "First dispatch", "End", "Merged / cancelled / other", "Wall time", "CI cycles",
+        "Longest batch",
+    )  # fmt: skip
+    thead = "".join(f'<th scope="col">{c}</th>' for c in columns)
+    table_html = (
+        f'<div class="scroll"><table class="waves"><thead><tr>{thead}</tr></thead>'
+        f"{''.join(bodies)}</table></div>"
+    )
+    between = older_between_waves(reports)
+    fold_html = (
+        fold(
+            "between-waves",
+            "Between waves",
+            len(between),
+            "".join(report_table(r) for r in between),
+            heading="h3",
+        )
+        if between
+        else ""
+    )
+    return f"{head}{table_html}{fold_html}</section>"
 
 
 def render_history(
@@ -186,13 +529,20 @@ def render_history(
     notes: Sequence[str] = (),
     present: Sequence[str] = ("history",),
     rendered_at: datetime | None = None,
+    reports: Sequence[WaveReport] = (),
+    ledger: Ledger | None = None,
+    archives: Sequence[str] = (),
 ) -> str:
-    """The page: same inputs, same bytes. The timeline, the finished waves and the authored
-    fragments in the order *resolved* (the manifest) gives; *rendered_at* is the moment the
-    masthead states (triage-pages-ux R5)."""
+    """The page: same inputs, same bytes. The board replay, the finished-waves table, the
+    archive links and the authored fragments in the order *resolved* (the manifest) gives;
+    *rendered_at* is the moment the masthead states and the replay runs to
+    (triage-pages-ux R5)."""
+    now = rendered_at or parse_aware(facts.collected_at) or datetime.fromtimestamp(0, UTC)
+    data = replay_data(facts, judgements, ledger or Ledger(), snapshots, now, panel=_snapshot_panel)
     generated = {
-        "timeline": lambda: _timeline(snapshots),
-        "finished-waves": lambda: _finished_waves(facts, judgements),
+        "replay": lambda: _replay(data),
+        "finished-waves": lambda: _finished_waves(facts, judgements, reports, ledger, rendered_at),
+        "archive": lambda: _archive(archives),
     }
     body = splice(resolved, generated)
     title = f"History · {facts.scope}"
@@ -205,7 +555,8 @@ def render_history(
         f"<span>collected {esc(facts.collected_at)}</span>"
         f"{rendered_by(rendered_at, 'fr triage history render')}</div>"
         f'<ul class="notes">{notes_html}</ul></header>\n'
-        f"{page_header('history', present)}\n"
+        f"{page_header('history', present)}\n{_NAV}\n"
         + "\n".join(body)
-        + f"\n</main>\n<script>{PAGE_SCRIPT}</script>\n</body>\n</html>\n"
+        + f"\n</main>\n<script>{PAGE_SCRIPT}{SCRIPT}</script>\n"
+        f"<script>{REPLAY_SCRIPT}</script>\n</body>\n</html>\n"
     )

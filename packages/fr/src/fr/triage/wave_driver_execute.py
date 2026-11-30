@@ -59,7 +59,7 @@ from fr.triage.wave_driver_reads import _closeout_head
 from fr.triage.wave_driver_snapshot import _chosen, _find
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import queue_action_line, queue_landed, queue_line
-from fr.verification.labels import close_gate_trackers, pass_gate
+from fr.verification.labels import GateOrderRefused, close_gate_trackers, pass_gate
 
 _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "warn"}
 """The pass action each queue report becomes (`fr.triage.queue_reports.queue_reports`)."""
@@ -745,8 +745,17 @@ class ExecuteMixin(DriverState):
         try:
             pass_gate(
                 self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None,
+                comment=comments_off is None, envs=action.envs, run=action.run,
             )  # fmt: skip
+        except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
+            # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
+            # per PR, instance and reason, not on every pass.
+            line = f"PR #{action.pr}: gate:{action.gate} not passed: {exc}"
+            key = f"gate-order\0{repo}\0{action.pr}\0{action.gate}\0{exc}"
+            if key in self.warned:
+                return "", False
+            self.warned.add(key)
+            return line, False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False
