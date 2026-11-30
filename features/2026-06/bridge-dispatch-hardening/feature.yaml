@@ -1,0 +1,8 @@
+fr_schema: 1
+base: 61734f5d15e79f590c76049c32010ef1318ed69d
+heads:
+- c1e4decd9a0cab27da5c02dd90779f0098a10a18
+formerly:
+  features:
+  - moved__2026-06-11-bridge-dispatch-hardening
+  spec: 2026-06-11-bridge-dispatch-hardening
