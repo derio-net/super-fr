@@ -226,3 +226,8 @@ Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, ty
 Step: pre-merge — candidate: `tests/scenarios/history-page-ux.sh`, run by `tests/integration/test_scenarios.py` (rows `batches-unfinished-only`, `history-waves-table`, `history-board-replay`, `history-archive-section`).
 
 Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; that run is the full lane, which runs the scenario tier, so tests/scenarios/history-page-ux.sh ran through tests/integration/test_scenarios.py
+
+<!-- fr:journal kind=decision scope=spec id=rollout-state-import created=2026-11-30T23:28:05+00:00 -->
+### rollout-state-import · decision · Rollout done: the after-merge triage state import ran
+
+The spec's § Rollout step (a developer step, no gate), `fr triage state import --from docs/triage --repo derio-net/super-fr --only history --only architecture --only authored-src`, was run on 2026-11-30 by the operator's session on the host that runs the derio-net/super-fr driver, after PR #1831 merged as 61734f5d1. Recorded at close-out from the operator's close-out instruction; this session did not re-run it.
