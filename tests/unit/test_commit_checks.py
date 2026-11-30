@@ -102,6 +102,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_id": 37794967352,
         "run_event": "pull_request",
         "run_path": ".github/workflows/ci.yml",
+        "run_conclusion": "success",
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -176,6 +177,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_id": 0,
         "run_event": "",
         "run_path": "",
+        "run_conclusion": "",
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -210,7 +212,7 @@ def test_glab_and_tea_refuse(client: Any) -> None:
 
 
 def test_fixture_moments_exist() -> None:
-    for moment in ("green", "green-head", "pending", "rerun"):
+    for moment in ("green", "green-head", "pending", "rerun", "deferred-head"):
         assert (CHECKS / moment / "check-runs.json").is_file(), Path(moment)
 
 
@@ -323,3 +325,21 @@ def test_each_check_run_names_the_actions_run_that_holds_it(client_for_moments) 
     runs = [r for r in records if r["workflow"]]
     assert runs and all(r["run_id"] > 0 for r in runs)
     assert all(f"/actions/runs/{r['run_id']}/" in r["url"] for r in runs)
+
+
+def test_a_deferred_head_has_no_gate_and_a_cancelled_ci_run(client_for_moments) -> None:
+    """PR 1807's deferred head: `defer` cancelled, no `ci-ok` check run, the run cancelled."""
+    client, _ = client_for_moments("deferred-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("deferred-head")))
+
+    assert "ci-ok" not in records
+    assert records["classify"]["conclusion"] == "success"
+    defer = records["defer"]
+    assert defer["conclusion"] == "cancelled" and defer["run_id"] == 46358251278
+    assert (defer["run_event"], defer["run_path"], defer["run_conclusion"]) == (
+        "pull_request",
+        ".github/workflows/ci.yml",
+        "cancelled",
+    )
+    assert records["lint"]["conclusion"] == "skipped"

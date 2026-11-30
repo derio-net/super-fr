@@ -76,6 +76,14 @@ _HINTS: Final[dict[tuple[str, str], str]] = {
     ("ci", "cancelled-mismatch"): (
         "cancelled with no newer run: {cancelled}; {did}, then run `fr pr settle` again"
     ),
+    ("ci", "absent-requested"): (
+        "gate check {absent} never reported: a deferred run was cancelled before it ran; fr "
+        "requested CI ({did}), so a new run is on its way: run `fr pr settle` again"
+    ),
+    ("ci", "absent-mismatch"): (
+        "gate check {absent} never reported: a deferred run was cancelled before it ran; "
+        "{did}, then run `fr pr settle` again"
+    ),
     ("ci", "gate-pending"): "waiting on gate check {absent}, which has not reported yet",
     ("ci", "gate-awaiting"): "waiting on gate check {absent}, which has not reported yet",
     ("ci", "awaiting"): "no check has reported on the head yet",
@@ -195,6 +203,33 @@ def stranded_cancelled(
     )
 
 
+_ABSENT_HINTS: Final = frozenset({"gate-pending", "gate-absent", "gate-awaiting"})
+
+
+def _only_cancelled_unfinished(checks: Sequence[Mapping[str, Any]]) -> bool:
+    """A check was cancelled and nothing else is unfinished (a cancelled check reads as
+    pending, review p1-r2, so `gate-pending` alone cannot tell a deferred run apart)."""
+    unfinished = [c for c in checks if bucket_verdict(c.get("bucket")) == "pending"]
+    return bool(unfinished) and all(c.get("bucket") == "cancel" for c in unfinished)
+
+
+def absent_beside_cancelled(
+    view: Mapping[str, Any],
+    checks: Sequence[Mapping[str, Any]],
+    gate_names: Sequence[str] | None,
+    *,
+    ci_none: bool,
+) -> bool:
+    """Whether this read may be a deferred run (journal finding
+    p3-absent-ci-ok-not-requested): a declared gate never reported, a check was cancelled
+    and nothing else is unfinished. A deferred `ci.yml` run force-cancels itself before
+    its gate starts. The checks read here name no workflow, so the request
+    (`fr.ci_request`, which reads the run's event and path) decides what is re-run."""
+    is_conflicting = _conflict_state(view) == "conflicting"
+    hint = _ci_state(is_conflicting, checks, gate_names, ci_none=ci_none, age=None)[2]
+    return hint in _ABSENT_HINTS and _only_cancelled_unfinished(checks)
+
+
 def _code(concern: KeyMode, state: str) -> int:
     if concern.mode != "fix":
         return EXIT_OK
@@ -262,6 +297,16 @@ def evaluate(
             if ci_request.changed
             else "cancelled-request"
         )
+    if (
+        hint_key in _ABSENT_HINTS
+        and ci_request is not None
+        and (ci_request.changed or ci_request.mismatch)
+        and _only_cancelled_unfinished(checks)
+    ):
+        # p3-absent-ci-ok-not-requested: the request re-ran the deferred run, or says why
+        # it would only defer again. Otherwise the gate stays absent, as before.
+        ci_state = "pending"
+        hint_key = "absent-mismatch" if ci_request.mismatch else "absent-requested"
     if hint_key == "unrunnable" and modes.conflicts.mode != "fix":
         hint_key = "unrunnable-relaxed"  # l-tests-r6: the two keys are coupled
     codes = [_code(modes.conflicts, c_state), _code(modes.ci, ci_state)]

@@ -290,7 +290,9 @@ These are the points where fr requests CI:
   moves the head, fr adds only the label, because the push starts a new run;
 - `fr pr create`, for such a run or for a branch with no run;
 - the pull request that the `fr debt` sweep opens, and again each time the sweep refreshes it;
-- the CI witness and `fr pr settle`, when the gate check is cancelled and nothing runs.
+- the CI witness and `fr pr settle`, when the gate check is cancelled and nothing runs. A
+  deferred run cancels itself before `ci-ok` starts. So fr also requests CI when `ci-ok`
+  is absent and the `ci.yml` run of the head was cancelled.
 
 A failed request at `fr push` gives only a warning, and the CI witness asks again. At
 `fr pr create` outside a run, and in the `fr debt` sweep, no witness follows. There, the

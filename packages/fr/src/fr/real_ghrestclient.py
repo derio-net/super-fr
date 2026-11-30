@@ -352,7 +352,7 @@ def _commit_check_records(
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
     per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
-    run_event, run_path}`,
+    run_event, run_path, run_conclusion}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -362,9 +362,10 @@ def _commit_check_records(
     the PR's base sha as the check run (else its suite's Actions run) reports
     it — "" for a status context, or where GitHub names no PR. `run_id` is the Actions
     run holding the check run (its suite's run: what `rerun_workflow_run` re-runs), 0 for
-    a status context or a check run no Actions run holds; `run_event` and `run_path` that
-    run's `event` and workflow `path` ("" when none), which say whether fr may re-run it
-    (`fr.ci_request`, review p3-r5)."""
+    a status context or a check run no Actions run holds; `run_event`, `run_path` and
+    `run_conclusion` that run's `event`, workflow `path` and `conclusion` ("" when none),
+    which say whether fr may re-run it and whether a deferred run was cancelled before its
+    gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -392,6 +393,7 @@ def _commit_check_records(
                     "run_id": 0,
                     "run_event": "",
                     "run_path": "",
+                    "run_conclusion": "",
                 }
             )
             continue
@@ -408,6 +410,7 @@ def _commit_check_records(
                 "run_id": _run_id(suite_run.get(suite)),
                 "run_event": str((suite_of.get(suite) or {}).get("event") or ""),
                 "run_path": str((suite_of.get(suite) or {}).get("path") or ""),
+                "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
             }
         )
     return out

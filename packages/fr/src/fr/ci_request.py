@@ -156,14 +156,41 @@ def _rerunnable(check: dict[str, Any]) -> bool:
     return check.get("run_event") == RERUN_EVENT and path == RERUN_WORKFLOW
 
 
+def deferred_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> list[int]:
+    """The `ci.yml` pull-request runs cancelled before their gate ran (journal finding
+    p3-absent-ci-ok-not-requested): a deferred run force-cancels itself before `ci-ok`
+    starts, so the sha holds NO gate check, only the run's other checks (`defer` cancelled,
+    the rest skipped). Empty while any gate check is on the sha, and for a run that did not
+    end cancelled (its conclusion, or a cancelled check of it) or that still runs."""
+    every = list(checks)
+    if any(c.get("name") in gates for c in every):
+        return []
+    busy = {int(c.get("run_id") or 0) for c in every if not _finished(c)}
+    found = {
+        int(c.get("run_id") or 0)
+        for c in every
+        if _rerunnable(c) and (c.get("run_conclusion") == "cancelled" or _cancelled(c))
+    }
+    return sorted(r for r in found if r > 0 and r not in busy)
+
+
+def _cancelled(check: dict[str, Any]) -> bool:
+    from fr.run.ci_evidence import _superseded
+
+    return _superseded(check)
+
+
 def stranded_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> list[int]:
     """The Actions runs to re-run (R7): each one a `pull_request` run of `ci.yml` (review
     p3-r5) holding a gate check that is cancelled, that no check of its workflow and name
     replaces, and whose run has nothing unfinished (a run still going cannot be re-run, and
-    may yet replace it)."""
+    may yet replace it). With no gate check on the sha at all, the cancelled deferred runs
+    (`deferred_runs`)."""
     from fr.run.ci_evidence import _superseded, _unreplaced
 
     every = list(checks)
+    if not any(c.get("name") in gates for c in every):
+        return deferred_runs(every, gates)
     busy = {int(c.get("run_id") or 0) for c in every if not _finished(c)}
     found = {
         int(c.get("run_id") or 0)

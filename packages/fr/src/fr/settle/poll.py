@@ -4,8 +4,9 @@
 a concern under `report` or `fix` is `unknown` or `pending`, until the wait ends. A
 concern under `off` is not read. It never pushes, readies or merges. Its one write is
 *request* (spec 2026-11-29-run-state-ci-cost R9): when a gate is cancelled with no newer
-run, it requests CI once per call, and the verdict says what that did. The clock, the
-sleeper, the head's commit time and the request are injected.
+run, or absent beside a cancelled check (a deferred run), it requests CI once per call,
+and the verdict says what that did. The clock, the sleeper, the head's commit time and
+the request are injected.
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final
 
 from fr.ghclient import UnsupportedForgeOperation
-from fr.settle.evaluate import evaluate, stranded_cancelled, unsupported_verdict
+from fr.settle.evaluate import (
+    absent_beside_cancelled,
+    evaluate,
+    stranded_cancelled,
+    unsupported_verdict,
+)
 from fr.settle.model import CiRequestNote, Modes, SettleRefused, Verdict
 from fr.settle.target import HeadTime
 
@@ -77,7 +83,10 @@ def settle(
         head = str(view.get("head_oid") or "")
         now = clock()
         head_time = committed_at(head) if head else HeadTime(None)
-        if not asked and stranded_cancelled(view, checks, gate_names, ci_none=ci_none):
+        if not asked and (
+            stranded_cancelled(view, checks, gate_names, ci_none=ci_none)
+            or absent_beside_cancelled(view, checks, gate_names, ci_none=ci_none)
+        ):
             asked = True
             note = request() if request is not None else None
         verdict = evaluate(

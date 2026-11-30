@@ -158,3 +158,64 @@ def test_a_branch_label_the_default_lacks_is_named_and_not_requested(
         f"ci (fix, default): pending — cancelled with no newer run: ci-ok; {MISMATCH}, then "
         "run `fr pr settle` again"
     )
+
+
+# --- p3-absent-ci-ok-not-requested: the deferred run reported no gate ------------------------
+
+DEFERRED = [_check("classify", "pass"), _check("defer", "cancel"), _check("lint", "skipping")]
+"""The bucket view of PR 1807's deferred head (commit 8a5d0c746's check runs)."""
+
+
+def _gated(forge: Any, asked: Any) -> Any:
+    """`settle` with the gate `ci-ok` declared and a head older than the no-CI wait."""
+    from fr.settle.poll import settle
+    from fr.settle.target import HeadTime
+
+    clock = Clock()
+    return settle(
+        forge, "o/r", 7, gate_names=["ci-ok"], modes=_modes(), ci_none=False, wait=300,
+        clock=clock.now, sleep=clock.sleep, committed_at=lambda _sha: HeadTime(OLD),
+        request=asked,
+    )  # fmt: skip
+
+
+def _eval_absent(note: CiRequestNote | None, checks: Any = DEFERRED) -> Any:
+    return evaluate(
+        _view(), checks, ["ci-ok"], _modes(),
+        ci_none=False, head_committed_at=OLD, now=NOW, ci_request=note,
+    )  # fmt: skip
+
+
+def test_an_absent_gate_on_a_deferred_run_whose_request_re_ran_is_pending() -> None:
+    v = _eval_absent(CiRequestNote(label="ci:run", changed=True, did="re-run 5 started"))
+
+    assert v.ci_state == "pending" and v.exit_code == 75
+    assert "fr requested CI (re-run 5 started)" in v.lines[1] and "on its way" in v.lines[1]
+
+
+def test_an_absent_gate_whose_request_started_nothing_reads_as_today() -> None:
+    """A cancelled check beside an absent gate reads as pending (ci-economy review p1-r2):
+    a request that re-ran nothing leaves that line, never "on its way"."""
+    today = _eval_absent(None)
+    v = _eval_absent(CiRequestNote(label="ci:run", changed=False, did="label added"))
+    assert v.lines == today.lines and v.exit_code == today.exit_code
+    assert "on its way" not in v.lines[1]
+
+
+def test_an_absent_gate_with_no_cancelled_check_stays_absent_and_is_not_requested() -> None:
+    finished = [_check("classify", "pass"), _check("lint", "pass")]
+    assert _eval_absent(None, finished).ci_state == "missing"
+    asked = _Asked(CiRequestNote(label="ci:run", changed=True, did="re-run 5 started"))
+    _gated(ReadOnlyForge([(_view(), finished)]), asked)
+
+    assert asked.calls == 0
+
+
+def test_the_poll_requests_on_an_absent_gate_beside_a_cancelled_check() -> None:
+    forge = ReadOnlyForge([(_view(), DEFERRED), (_view(), [_check("ci-ok", "pass")])])
+    asked = _Asked(CiRequestNote(label="ci:run", changed=True, did="re-run 5 started"))
+
+    v = _gated(forge, asked)
+
+    assert asked.calls == 1
+    assert v.ci_state == "green"

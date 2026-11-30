@@ -879,3 +879,71 @@ def test_a_mismatch_the_request_finds_is_a_refusal_naming_it(tmp_path: Path) -> 
 
     with pytest.raises(CiEvidenceRefused, match="defers on `ci:go`"):
         verify_ci(repo, client, request=request)
+
+
+# --- p3-absent-ci-ok-not-requested ----------------------------------------------------------
+
+DEFERRED_RUN = 46358251278
+
+
+def _deferred_head(tmp_path: Path, *, cancelled: bool = True) -> tuple[Path, FakeGhClient, str]:
+    """The captured deferred head (commit 8a5d0c746: `classify` success, `defer` cancelled,
+    no `ci-ok`) served on the fixture's head. Without *cancelled*, DERIVED: the same run
+    finished and nothing was cancelled."""
+    from tests.unit.test_commit_checks import MomentGh, _sha
+
+    repo, client, head = _stranded(tmp_path)
+    records = RealGhRestClient(run=MomentGh("deferred-head")).commit_checks(
+        REPO, _sha("deferred-head")
+    )
+    if not cancelled:
+        for r in records:
+            if r["run_id"] == DEFERRED_RUN:
+                r.update(run_conclusion="success")
+                if r["name"] == "defer":
+                    r.update(conclusion="success")
+    client.commit_checks_by_sha[(REPO, head)] = records
+    client.prs[(REPO, 7)]["head_oid"] = head
+    return repo, client, head
+
+
+def test_an_absent_gate_on_a_cancelled_deferred_run_requests_ci(tmp_path: Path) -> None:
+    repo, client, head = _deferred_head(tmp_path)
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client)
+
+    assert client.pr_labels[(REPO, 7)] == {"ci:run"}
+    assert ("rerun_workflow_run", {"repo": REPO, "run_id": DEFERRED_RUN}) in client.calls
+    assert str(DEFERRED_RUN) in str(exc.value)
+
+
+def test_an_absent_gate_on_a_deferred_run_whose_request_started_nothing_names_the_label(
+    tmp_path: Path,
+) -> None:
+    from fr.ci_request import RequestReport
+
+    repo, client, head = _deferred_head(tmp_path)
+    request = _Request(RequestReport(label="present"))
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert request.calls == [(7, head)]
+    words = str(exc.value)
+    assert "ci:run" in words and "fr pr request-ci" in words and "started no run" in words
+
+
+def test_an_absent_gate_without_a_cancelled_ci_run_still_refuses_as_absent(
+    tmp_path: Path,
+) -> None:
+    repo, client, head = _deferred_head(tmp_path, cancelled=False)
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert str(exc.value) == (
+        f"tests: ci — gate check ci-ok absent on {head[:12]}: CI finished without reporting it."
+    )
+    assert request.calls == []

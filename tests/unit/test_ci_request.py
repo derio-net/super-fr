@@ -494,3 +494,44 @@ def test_the_call_site_warns_on_a_branch_label_mismatch(tmp_path: Path) -> None:
     assert request_at_call_site(repo, said.append, pr=7, client=client) is None
     assert len(said) == 1 and "defers on `ci:run`" in said[0]
     assert _writes(client) == []
+
+
+# --- p3-absent-ci-ok-not-requested: a deferred run reports no gate at all -------------------
+
+DEFERRED_RUN = 46358251278
+"""PR 1807's deferred `CI` run (`commit_checks/deferred-head/`)."""
+
+
+def _deferred() -> list[dict[str, Any]]:
+    """The captured deferred head's records (commit 8a5d0c746)."""
+    from tests.unit.test_commit_checks import MomentGh, _sha
+
+    return RealGhRestClient(run=MomentGh("deferred-head")).commit_checks(
+        REPO, _sha("deferred-head")
+    )
+
+
+def test_a_deferred_run_with_no_gate_check_is_found_to_re_run() -> None:
+    records = _deferred()
+    assert not any(r["name"] == "ci-ok" for r in records)
+
+    assert stranded_runs(records, ["ci-ok"]) == [DEFERRED_RUN]
+
+
+def test_a_gate_absent_from_a_run_that_was_not_cancelled_is_not_re_run() -> None:
+    """DERIVED from the captured deferred head: the `CI` run finished, nothing cancelled."""
+    records = _deferred()
+    for r in records:
+        if r["run_id"] == DEFERRED_RUN:
+            r.update(run_conclusion="success")
+            if r["name"] == "defer":
+                r.update(conclusion="success")
+
+    assert stranded_runs(records, ["ci-ok"]) == []
+
+
+def test_a_present_gate_keeps_a_cancelled_run_without_one_from_a_re_run() -> None:
+    """DERIVED: a gate check on the sha means the absent rule does not apply."""
+    records = [*_deferred(), *_captured("green-head")]
+
+    assert stranded_runs(records, ["ci-ok"]) == []

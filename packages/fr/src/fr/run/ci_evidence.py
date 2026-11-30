@@ -558,16 +558,18 @@ def _request_or_refuse(
     gates: list[str],
     plain: str,
     request: Callable[..., Any] | None,
+    what: str = "were cancelled",
 ) -> None:
     """Spec 2026-11-29-run-state-ci-cost R9, at the stranded branch: with a declared request
     label, request CI (`fr.ci_request.request_ci`) and wait (`CiPending`) only when that
     started a re-run (a label alone starts no run, review p3-r2); otherwise refuse naming the
     label and `fr pr request-ci`, because a plain re-run of a deferred draft defers again.
     When the branch's own `.fr/ci.yaml` defers on a label the default branch does not
-    declare, refuse naming it (review p3-r1). With no label anywhere, *plain*."""
+    declare, refuse naming it (review p3-r1). With no label anywhere, *plain*. *what* says
+    what happened to the gates: cancelled, or absent from a cancelled deferred run."""
     from fr.ci_request import CiRequestError, CiRequestMismatchError, deferral_mismatch, request_ci
 
-    cancelled = f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} were cancelled"
+    cancelled = f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} {what}"
     label = declared_request_label(repo_root)
     if label is None:
         mismatch = deferral_mismatch(repo_root, None)
@@ -645,11 +647,21 @@ def verify_ci(
             raise CiPending(
                 head, f"waiting on {', '.join(gates)}; {_where(unfinished, checks_page)}"
             )
-        raise CiEvidenceRefused(
+        absent_line = (
             f"tests: ci — gate check{'' if len(gates) == 1 else 's'} "
             f"{', '.join(gates)} absent on {head[:12]}: CI finished without "
             f"reporting {'it' if len(gates) == 1 else 'them'}."
         )
+        # A deferred run force-cancels itself before its gate starts: the gate is absent,
+        # not cancelled, and it is stranded all the same (p3-absent-ci-ok-not-requested).
+        from fr.ci_request import deferred_runs
+
+        if deferred_runs(client.commit_checks(repo, head), gates):
+            _request_or_refuse(
+                repo_root, client, pr, head, gates, absent_line, request,
+                what="never reported: a deferred ci.yml run was cancelled before they ran",
+            )  # fmt: skip
+        raise CiEvidenceRefused(absent_line)
     checks = _unreplaced(checks)
     by_gate = {g: [c for c in checks if c.get("name") == g] for g in gates}
     unfinished = [c for c in checks if not _finished(c)]
