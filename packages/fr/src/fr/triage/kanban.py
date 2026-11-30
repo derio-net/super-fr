@@ -160,6 +160,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
     "closeout-handback": "close-out PR handed back",
+    "eject-handback": "eject hand-back owed to its session",
     "closeout-stuck": "close-out PR stuck",
     "closeout-unrecorded": "close-out pushed, nothing recorded",
     "closeout-reopened": "close-out PR reopened: needs approval",

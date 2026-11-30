@@ -136,6 +136,8 @@ class WaveDriver(
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
         self._export_refusals = 0  # per pass: owed exports refused before any write
+        self._cap_refused = False  # a dispatch the plan ordered and the cap refused
+        self._plan_occupants: frozenset[str] = frozenset()  # the plan's in-flight set (R2)
         self._after_lines = []  # output lines owed after the current action's
         self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)
         # per pass: repo -> why collect skipped it, and the unfinished batches of those

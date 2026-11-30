@@ -37,6 +37,7 @@ ActionKind = Literal[
     "ledger-unread",
     "post-merge",
     "closeout-held",
+    "eject-handback",
     "closeout-handback",
     "closeout-stuck",
     "closeout-unrecorded",
