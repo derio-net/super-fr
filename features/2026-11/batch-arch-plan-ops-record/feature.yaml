@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-arch-plan-ops-record
+base: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
+heads:
+- 84f5506474963be90d973e23a63abf70a0e466fb
+formerly:
+  features:
+  - feat__batch-arch-plan-ops-record
+  - moved__2026-11-28-retire-plan-ops-tick
+  spec: 2026-11-28-retire-plan-ops-tick
+  plans:
+    retire-plan-ops-tick: 2026-11-28-retire-plan-ops-tick
+  runs:
+    batch-arch-plan-ops-record: 2026-11-28-feat-batch-arch-plan-ops-record
+  acceptance_merged: 84f5506474963be90d973e23a63abf70a0e466fb
+  merge_records:
+  - base: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
+    heads:
+    - 84f5506474963be90d973e23a63abf70a0e466fb
+    branch: moved/2026-11-28-retire-plan-ops-tick
+    merged: 84f5506474963be90d973e23a63abf70a0e466fb
