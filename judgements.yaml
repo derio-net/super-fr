@@ -16401,6 +16401,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T01:37:16.029173Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -18579,6 +18586,13 @@ batches:
     runner: herdr
     handle: w45:p2
     branch: feat/batch-closeout-across-release
+  - kind: red_handback
+    at: '2026-11-30T01:37:12.865165Z'
+    pr: 1817
+    head: 87a9f6a11c368f314498c264f06ff18895df6cbf
+    checks:
+    - 4 failing check(s)
+    delivered: none
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
