@@ -177,3 +177,45 @@ amendments:
     why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
       tests/scenarios/epics.sh walks create, check, validate and close on the installed
       candidate.
+  - row: epic-decisions-journal
+    op: set-status
+    base: 0
+    status: ci
+    notes: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported,
+      orphan, superseded and withdrawn entries); the scenario breaks a decision link
+      and sees the row named.
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_row_naming_no_entry
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_decision_no_row_names_is_an_orphan
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_withdrawn_row_needs_a_superseding_entry
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_journal_epic_scope.py#test_an_epic_decision_round_trips_with_its_token
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
