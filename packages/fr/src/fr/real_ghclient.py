@@ -81,6 +81,37 @@ def _hosted[**P, R](
 _COMMENT_ID = re.compile(r"#issuecomment-(\d+)$")
 
 
+_COMMENT_FIELDS = (
+    "nodes { author { __typename login } authorAssociation body createdAt url } "
+    "pageInfo { hasNextPage endCursor }"
+)
+_COMMENTS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $cursor: String) { "
+    "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { "
+    f"... on Issue {{ comments(first: 100, after: $cursor) {{ {_COMMENT_FIELDS} }} }} "
+    f"... on PullRequest {{ comments(first: 100, after: $cursor) {{ {_COMMENT_FIELDS} }} }} "
+    "} } }"
+)
+"""`list_issue_comments`' query (spec 2026-11-30-forge-text-redaction §C)."""
+
+_BOT_TYPES = {"Bot": True, "User": False, "Organization": False}
+
+
+def _graphql_comment(c: dict[str, Any]) -> dict[str, Any]:
+    """A comment node as `list_issue_comments`' record: `is_bot` from the author's
+    `__typename` (None for a deleted author or a type fr does not know)."""
+    author = c.get("author") or {}
+    return {
+        # R17 (triage-claims): OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...
+        "association": c.get("authorAssociation") or "",
+        "author": author.get("login", ""),
+        "body": c.get("body", ""),
+        "created_at": c.get("createdAt", ""),
+        "id": _comment_id(c.get("url")),
+        "is_bot": _BOT_TYPES.get(str(author.get("__typename") or "")),
+    }
+
+
 def _comment_id(url: object) -> int | None:
     """The numeric comment id GitHub puts at the end of a comment's url, else None
     (`gh issue view --json comments` carries `url`, never the REST id)."""
@@ -372,19 +403,25 @@ class RealGhClient:
 
     @_hosted
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        out = _gh._run_gh(["issue", "view", str(number), "--repo", repo, "--json", "comments"])
-        raw: dict[str, Any] = json.loads(out) if out else {}
-        return [
-            {
-                # R17 (triage-claims): OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...
-                "association": c.get("authorAssociation") or "",
-                "author": (c.get("author") or {}).get("login", ""),
-                "body": c.get("body", ""),
-                "created_at": c.get("createdAt", ""),
-                "id": _comment_id(c.get("url")),
-            }
-            for c in raw.get("comments") or []
-        ]
+        # spec 2026-11-30-forge-text-redaction R4: GraphQL, not `gh issue view --json
+        # comments`, so each author carries its `__typename` (a bot or not); paged.
+        owner, name = repo.split("/", 1)
+        records: list[dict[str, Any]] = []
+        cursor: str | None = None
+        while True:
+            args = ["api", "graphql", "-f", f"query={_COMMENTS_QUERY}", "-F", f"owner={owner}",
+                    "-F", f"name={name}", "-F", f"number={number}"]  # fmt: skip
+            if cursor is not None:
+                args += ["-F", f"cursor={cursor}"]
+            out = _gh._run_gh(args)
+            data: dict[str, Any] = json.loads(out) if out else {}
+            node = ((data.get("data") or {}).get("repository") or {}).get("issueOrPullRequest")
+            conn = (node or {}).get("comments") or {}
+            records += [_graphql_comment(c) for c in conn.get("nodes") or [] if c]
+            page = conn.get("pageInfo") or {}
+            cursor = page.get("endCursor")
+            if not page.get("hasNextPage") or not cursor:
+                return records
 
     @_hosted
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:

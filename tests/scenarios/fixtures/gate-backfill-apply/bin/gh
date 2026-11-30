@@ -46,15 +46,19 @@ elif head == ["issue", "list"]:
         if i["state"] == "OPEN"
     ]
     print(json.dumps(out))
+elif head == ["api", "graphql"]:  # list_issue_comments' paged comments query
+    i = issue(next(a.split("=", 1)[1] for a in argv if a.startswith("number=")))
+    nodes = [
+        {"author": {"__typename": "User", "login": c["author"]}, "body": c["body"], "url": "",
+         "createdAt": "", "authorAssociation": ""}
+        for c in i["comments"]
+    ]
+    print(json.dumps({"data": {"repository": {"issueOrPullRequest": {"comments": {
+        "nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}}))
 elif head == ["issue", "view"]:
     i = issue(argv[2])
-    if opt("--json") == "comments":
-        print(json.dumps({"comments": [
-            {"author": {"login": c["author"]}, "body": c["body"], "url": "", "createdAt": ""}
-            for c in i["comments"]]}))
-    else:
-        print(json.dumps({"state": i["state"], "body": i["body"], "assignees": [],
-                          "labels": [{"name": x} for x in i["labels"]]}))
+    print(json.dumps({"state": i["state"], "body": i["body"], "assignees": [],
+                      "labels": [{"name": x} for x in i["labels"]]}))
 elif head == ["pr", "view"]:
     pr = state["prs"][argv[2]]
     print(json.dumps({"state": "MERGED", "isDraft": False, "headRefOid": "", "headRefName": "feat/widget",

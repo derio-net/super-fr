@@ -304,6 +304,8 @@ def _comment_record(c: dict[str, Any]) -> dict[str, Any]:
         "body": c.get("body") or "",
         "created_at": c.get("created_at") or "",
         "id": int(m.group(1)) if m else None,
+        # spec 2026-11-30-forge-text-redaction R4: the account type, beside the login
+        "is_bot": (c["user"].get("type") == "Bot") if c.get("user") else None,
     }
 
 
