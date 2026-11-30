@@ -256,3 +256,45 @@ Client and read errors are export refusals; test.
 ### p3-r4-resolved · finding [out-of-scope] · resolves p3-r4: a transient visibility read failure is a blocked export refusal for the pass, not a retry (phase 3)
 
 Not caused by this change: the spec makes a refusal owed and never retried; transient-vs-permanent classification is a separate concern.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-sec-brief-commands created=2026-11-30T22:14:49+00:00 phase=4 -->
+### p4-sec-brief-commands · discovery · a brief must never name an fr command that does not exist (phase 4)
+
+test_every_fr_command_a_brief_names_exists (tests/unit/test_triage_batch_dispatch.py)
+extracts each backticked `fr <words>` from UNTRUSTED_RULE, THREAD_RULE and a rendered
+brief and runs `<words> --help` through fr.cli.app, expecting exit 0. It was red while
+THREAD_RULE named `fr triage issue show` before the verb was registered, then green.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-d1 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### p4-d1 · discovery · fr-goal's skill file sits at its 120-line cap, so the R9 sentence is appended to the announce line (phase 4)
+
+tests/unit/test_skill_validation.py caps a skill at 120 lines; fr-goal had exactly 120,
+so its R9 sentence joined an existing long line instead of adding a paragraph.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-d2 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### p4-d2 · discovery · issue show fails closed on three axes (phase 4)
+
+A comment is shown only for an owner, member or collaborator association, a login that
+logins.matches finds in pr_authors or the viewer, or a valid ready-fr admission whose
+digest equals the current one. A comment with no association and no is_bot is withheld.
+The command exits 2 on any read failure (reason redacted) and on a pull request.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+two constants reworded in place; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+render_issue was written once to the spec's shape and reuses intake, admit, logins and batch_dispatch helpers; nothing duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+the command reuses admit's key and URL patterns and collect's association read; no second copy to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t4 created=2026-11-30T22:14:49+00:00 phase=4 -->
+### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
+
+one sentence per skill and a one-clause edit in fr-triage; nothing to clean
