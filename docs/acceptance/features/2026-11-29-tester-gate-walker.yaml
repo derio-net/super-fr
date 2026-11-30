@@ -117,9 +117,16 @@ rows:
     origin:
     - spec:2026-11-29-tester-gate-walker#R13
     - spec:2026-11-29-tester-gate-walker#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_gate.py#test_dev_records_ran_with_the_deviation
+      - super-fr:tests/unit/test_tester_gate.py#test_fail_records_owed_failed
+      - super-fr:tests/unit/test_tester_gate.py#test_stop_records_nothing_and_exits_1
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-probes
