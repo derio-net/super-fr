@@ -58,10 +58,10 @@ def redact(text: str) -> str:
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
+    text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)
     text = _TOKEN_WORD.sub("token ***", text)
-    text = _URL_CREDS.sub("***@", text)
     text = _TOKENS.sub("***", text)
     return _HOME.sub("~", text)
 
