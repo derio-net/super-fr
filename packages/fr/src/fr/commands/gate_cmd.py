@@ -4,8 +4,11 @@
 A post-merge gate (`tester`, `devops`) passes in one of two ways, and both do the same
 thing: comment what passed it on the PR, then swap its `gate:<g>` label for
 `gate:<g>-passed`. The driver does it when every row the gate gates reads `walked` on
-the default branch; `fr gate pass` is the route for a gate with no row (a run-level
-`gate: devops`) or a pass the operator records by hand. The merged PR's labels are the
+the default branch and nothing recorded still holds it; `fr gate pass` is the route for a gate with no row (a run-level
+`gate: devops`) or a pass the operator records by hand. Both routes share one blocker
+check, `fr.ops.holds.gate_blockers`: the driver plans the pass only when it finds nothing
+holding the instance, and otherwise reports `gate-held` (spec 2026-12-01-gate-blockers-shared
+R2). The merged PR's labels are the
 ledger, so a pass needs no commit: this group touches no registered artifact and is in
 `fr.artifacts.trigger.READ_ONLY_COMMANDS`. Dry-run without `--yes`.
 
