@@ -151,3 +151,29 @@ amendments:
     acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed
       one and treats it like every other artifact kind.'
     why: 'review s9: the feature serves the repo placement only'
+  - row: epic-artifact-kind
+    op: set-status
+    base: 1
+    status: ci
+    notes: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_every_verb_refuses_outside_the_repo_placement
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_create_writes_a_valid_empty_epic_and_its_journal
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
