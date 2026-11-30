@@ -38,11 +38,18 @@ and land it by its own pull request, not on the feature branch.
 | 1 | Refuses an ops gap (a devops-gated run with command steps and no op, no `none:`), reading the PR head, or the default branch's tip once merged; then brings up the ops workspace `chore/ops-<slug>` from the PR head (from the default branch once the PR merged) on the ops profile, asks you to trust the op set when it changed (`fr ops trust`, on the host), then runs pre-merge status and applies each open op after its own confirmation |
 | 2 | Posts a marker comment naming the head and diff it verified, then adds the label `fr-queue:release`, only with no open pre-merge op, green required checks, the head stage 1 verified, and a confirmation naming the PR, its head and the pre-merge state. It merges nothing: the wave merge queue lands the PR as the last entry of its push (a repo with no `queue:` in `.fr/triage.yaml` has none: merge the PR by hand), and the run stops until the forge reads it merged; the driver then names `fr ops gate --run <id>` under Needs you, which resumes at stage 3 |
 | 3 | `fr isolation verify-merge`, rebases the ops branch onto the default branch, runs every `ready:` |
-| 4 | Post-merge status and apply, then a marker comment and the label `fr-queue:postmerge-done`, which together lift the queue's barrier (nothing lands behind the PR until then) |
-| 5 | Probes each `(op: <id>)` step, asks for the others' outcome and records it; then asks about each unwalked devops row |
-| 6 | Stops while the devops gate owes anything (PR-head evidence excluded); else `fr gate pass --gate devops --run <id>` |
-| 7 | Keeps `gate:tester` and lists the steps and rows the Tester gate owns, or passes it with `--run` |
-| 8 | `fr archive --branch <feature>` (or says `archive held`), then opens the ops branch as the housekeeping PR |
+| 4 | Post-merge status and apply of the instance's ops; on the first devops instance, a marker comment and the label `fr-queue:postmerge-done`, which together lift the queue's barrier (nothing lands behind the PR until then) |
+| 5 | Probes each `(op: <id>)` step of the instance, asks for the others' outcome and records it; then asks about each unwalked row of the instance |
+| 6 | Stops while the devops instance owes anything (PR-head evidence excluded); else `fr gate pass --gate <instance> --run <id>` |
+| 7 | Per tester instance: keeps `gate:<instance>` and lists the steps and rows the Tester gate owns there, naming `fr tester gate --run <id>`, or passes it with `--run` |
+| 8 | `fr archive --branch <feature>` (or says `archive held`), then opens the ops branch as the housekeeping PR; only pushes the ops branch while a tester instance is still held, since the walker that passes the last instance archives |
+
+Stages 4-6 run once per devops gate instance and stage 7 once per tester instance, in the
+fixed instance order (a spec's `environments:` line declares them; with none, the unscoped
+`devops` and `tester` as before). When a held tester instance comes before the next devops
+instance the command stops, exits 0 and names `fr tester gate --run <id>`: that is a
+hand-off, not a failure. Run it again once that instance passed; it resumes at stage 4 of
+the next devops instance.
 
 Each stage's completion is recorded in your own state outside every checkout
 (`~/.local/state/fr/ops-gate/` by default); before the merge the ops branch is only
