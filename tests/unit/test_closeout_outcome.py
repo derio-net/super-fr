@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import fr.git as fr_git
 import yaml
 from fr.cli import app
 from fr.journal.model import journal_path, owed_fields, parse_journal
@@ -13,6 +14,8 @@ from fr.spec import test_plan_steps as plan_steps
 from typer.testing import CliRunner
 
 runner = CliRunner()
+
+_REAL_DEFAULT_BRANCH_ANSWER = fr_git.default_branch_answer
 
 SLUG = "2026-10-11-widget"
 SPEC_REL = f"docs/superpowers/specs/{SLUG}-design.md"
@@ -245,17 +248,60 @@ def test_outcome_command_prints_one_pasteable_line_per_alternative() -> None:
 # --- review p3-r3(b) / p3-r7 ----------------------------------------------
 
 
-def test_an_outcome_on_the_default_branch_says_the_journal_is_uncommitted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _on_main_with_origin(tmp_path: Path, root: Path) -> None:
+    """Commit the fixture on `main` and give it a real origin whose default ref is
+    `main` (`origin/HEAD`), so `default_branch_answer` reads git, not a stub."""
+    bare = tmp_path.parent / f"{tmp_path.name}-origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    for args in (
+        ["checkout", "-q", "-b", "main"],
+        ["add", "-A"],
+        ["-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        ["remote", "add", "origin", str(bare)],
+        ["push", "-q", "-u", "origin", "main"],
+        ["remote", "set-head", "origin", "main"],
+    ):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def real_default_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undo the module's `_off_the_default_branch` stub: git answers."""
+    monkeypatch.setattr("fr.git.default_branch_answer", _REAL_DEFAULT_BRANCH_ANSWER)
+
+
+def test_r6_on_the_default_branch_in_real_git_the_outcome_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_default_branch: None
 ) -> None:
+    """l-tests-r3: no stubbed answer; HEAD on `main`, origin's default ref."""
     root = _repo(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "main"], cwd=root, check=True)
-    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-    subprocess.run(
-        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
-        cwd=root,
-        check=True,
+    journal = journal_path(root, "spec", SLUG)
+    journal.parent.mkdir(parents=True)
+    journal.write_text(
+        "# Journal: x\n\n"
+        "<!-- fr:journal kind=discovery scope=spec id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n"
     )
+    _on_main_with_origin(tmp_path, root)
+    monkeypatch.chdir(root)
+    before = journal.read_bytes()
+
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+
+    assert res.exit_code == 2, res.output
+    assert "refusing to record on the default branch" in " ".join(res.output.split())
+    assert journal.read_bytes() == before
+
+
+def test_an_outcome_on_a_detached_head_says_the_journal_is_uncommitted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_default_branch: None
+) -> None:
+    """Review p3-r3(b): a recorded outcome fr could not commit says so. R6 refuses the
+    default branch, so this pins the context that can still leave it uncommitted: a
+    detached HEAD (readably not the default branch, and fr never commits there)."""
+    root = _repo(tmp_path)
+    _on_main_with_origin(tmp_path, root)
+    subprocess.run(["git", "checkout", "-q", "--detach"], cwd=root, check=True)
     monkeypatch.chdir(root)
     res = _outcome("--step", "1", "--na", "--reason", "r")
     assert res.exit_code == 0, res.output
