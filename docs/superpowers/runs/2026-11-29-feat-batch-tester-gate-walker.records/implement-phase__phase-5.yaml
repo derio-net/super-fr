@@ -1,0 +1,59 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-tester-gate-walker
+step: implement-phase
+item: phase/5
+outcome: done
+ticks: [P5.T1.S1, P5.T1.S2, P5.T2.S1, P5.T2.S2, P5.T3.S1, P5.T3.S2, P5.T4.S1]
+refactor:
+  P5.T1: "fr/tester/probes.py is a new module over fr.ops.probe and fr.ops.mask; nothing was left duplicated"
+  P5.T2: "fr/tester/trust.py reuses fr.ops.trust's fingerprint helpers and store writer; only the store root and the probe fingerprint are new"
+  P5.T3: "the scenario is a new file that reuses _common.sh and fr-ops-gate-stage.sh's driver shape; nothing to clean"
+journal:
+  - kind: decision
+    id: p5-grant-rechecked-before-every-probe-run
+    phase: 5
+    title: The probe trust grant is re-checked against the workspace before every probe run, retries included
+    body: |
+      A review found a time-of-check/time-of-use gap: the grant was checked once per walk,
+      and snapshots, the run after `done` and each `retry` ran later with no new check, so a
+      workspace that moved in between (a refresh, a merge, an edit) could run probe code
+      nobody granted. `TesterGate.may_run_probes` now calls `fr.tester.trust.still_granted`
+      before every take_snapshots/run_probes call: no uncommitted path, and the same
+      fingerprint (probe texts, named files, committed code-tree digest) as the stored grant.
+      On a mismatch the grant is dropped for the rest of the walk, nothing runs, and the
+      operator is told to re-run to be asked again; it never prompts mid-step and never runs.
+      Pinned by `test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry`.
+  - kind: decision
+    id: p5-probe-grant-store-is-its-own
+    phase: 5
+    title: The probe grant has its own store root and fingerprint keys, never fr.ops.trust's store
+    body: |
+      `fr/tester/trust.py` stores `{sha256, ops, granted, tree}` as fr.ops.trust does but under
+      `FR_TESTER_TRUST_DIR` (default `~/.local/state/fr/tester-trust`), keyed by repo and plan
+      slug, with keys `probe:<id>`, `file:<path>` and `code:tree`. An ops grant therefore
+      never loads as a probe grant and the reverse. No journal audit entry is written, since
+      the walker's workspace is the evidence branch.
+  - kind: discovery
+    id: p5-scenario-answers-and-order-refusal
+    phase: 5
+    title: The tester-gate-walk scenario shows the order refusal only once the earlier evidence is closed
+    body: |
+      `fr gate pass` checks a run's recorded evidence before the gate order, so a pass of
+      tester@prod with step 4 unrecorded is refused for the evidence, not the order. The
+      scenario records step 4 by hand on the feature branch first, after tester@staging
+      passed, so the refusal that remains names devops@prod. Acceptance levels accept only
+      unit/api/int/ui, so the scenario sits under `int`.
+resolves:
+  - id: p5-docs-pages-stale
+    state: fixed
+    body: >
+      Edited to describe the change (gate instances, environments, tags, order refusal,
+      per-instance DevOps stage and hand-off, fr tester gate): docs/tester-gate.md (new),
+      docs/explainers/fr-devops-gate.md, fr-exit-gates.md, fr-triage.md, fr-wave-driver.md,
+      fr-brainstorming-and-plan.md (spec fr_schema 3), docs/verification-strategies.md,
+      docs/gate-backfill.md, docs/reference/workflow-shapes.md and docs/ops.md (sentence
+      lengths only). Stamped still true with a note after reading the page against the code:
+      docs/explainers/index.md, docs/reference/dispatch-lifecycle.md,
+      docs/herdr-control-sessions.md. `fr docs check` is clean; the writing-standard check
+      passes against the pinned blog-craft checkout.
+evidence: {}

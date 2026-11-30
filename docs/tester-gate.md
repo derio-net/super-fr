@@ -68,9 +68,9 @@ The walker records each answer with `fr closeout outcome`, and each row walk wit
 `fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head
 carries. The PR controls its own head, so those records prove nothing.
 
-A rerun resumes. A step recorded `ran` or `n/a` is skipped. A step recorded `owed` is
-walked again. fr keeps the start time of each step in your own state directory, so a rerun
-keeps the first one.
+A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
+again. fr keeps each step's start time in your own state directory. A rerun keeps the first
+one.
 
 ## What can you answer?
 
@@ -141,9 +141,9 @@ refused by name.
 
 ### What does the evidence say?
 
-Each probe runs in the evidence workspace, with the same limits as an op's probes in the
-DevOps stage: bash with `-euo pipefail`, standard input closed, and a minimal environment
-(`PATH`, `HOME`, `LANG`, `LC_ALL`, `TERM`, `TMPDIR` and `USER`). The output on your screen is
+Each probe runs in the evidence workspace. It has the same limits as an op's probes in the
+DevOps stage. Bash runs it with `-euo pipefail` and standard input closed. Its environment
+holds only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TERM`, `TMPDIR` and `USER`. The output on your screen is
 the last 40 lines, clipped to 200 characters each. What the walker records is only the last
 three plain status lines, so a JSON body or a token never reaches a commit.
 
@@ -175,8 +175,9 @@ instance such as `devops@staging` or `tester@prod`. A Test Plan step names its i
 a tag: `[devops@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
 no environments keeps the plain `devops` and `tester` gates.
 
-The instances pass in one fixed order: the unscoped instances first, then each environment
-in the order the spec declares it, with its devops instance before its tester instance.
+The instances pass in one fixed order. The unscoped instances come first. Then each
+environment follows in the order the spec declares it. Its devops instance comes before its
+tester instance.
 `fr gate pass --gate <instance>` refuses an instance while an earlier one is still held. It
 names the command that walks the earlier one.
 
@@ -221,8 +222,8 @@ Both walkers push the branch with one shared lease. The walker that passes the l
 instance runs `fr archive --branch <feature>` and opens the housekeeping PR. A walker that
 is not last opens no PR and names the next walker.
 
-The walker keeps its own state in `~/.local/state/fr/tester-gate/`, outside every checkout:
-each step's start time, each step's saved snapshots, and the instances it passed and
-published. The variable `FR_TESTER_GATE_DIR` changes the directory. If a step's saved
+The walker keeps its own state in `~/.local/state/fr/tester-gate/`, outside every checkout.
+It holds each step's start time, each step's saved snapshots, and the instances the walker
+passed and published. The variable `FR_TESTER_GATE_DIR` changes the directory. If a step's saved
 snapshot file is gone, the walk refuses. Forget the step with
 `fr tester gate --run <id> --reset-step <n> --yes`, then walk it again.

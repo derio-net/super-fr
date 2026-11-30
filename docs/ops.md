@@ -260,23 +260,23 @@ The skill `fr-devops-gate` holds the judgement it needs from you.
 A spec can declare environments (`environments: staging, prod` in its `## Verification`).
 Each post-merge gate then exists once per environment, as `devops@staging`,
 `tester@staging`, `devops@prod` and `tester@prod`, beside the unscoped `devops` and
-`tester`. Their order is fixed: the unscoped devops instance, the unscoped tester
-instance, then for each environment in declared order its devops instance and then its
-tester instance. A post-merge op with `env: <e>` belongs to `devops@<e>`; an op with no
+`tester`. Their order is fixed. First come the unscoped devops and tester instances.
+Then, for each environment in declared order, come its devops instance and its tester
+instance. A post-merge op with `env: <e>` belongs to `devops@<e>`; an op with no
 `env` belongs to the unscoped `devops`.
 
 Stages 1 to 3 run once. Stages 4 to 6 run once for each devops instance, in that order,
 and only with that instance's ops, steps and rows. Stage 7 runs once for each tester
-instance. When a tester instance that is still held comes before the next devops
-instance, the stage stops after stage 7, exits 0 and its last line is
-`next: fr tester gate --run <id>`. Walk the tester steps with that command; once it has
-passed the instance, run `fr ops gate --run <id> --yes` again: it starts at stage 4 of the
+instance. Sometimes a held tester instance comes before the next devops instance. The
+stage then stops after stage 7 and exits 0. Its last line is
+`next: fr tester gate --run <id>`. Walk the tester steps with that command. Once it has
+passed the instance, run `fr ops gate --run <id> --yes` again. It starts at stage 4 of the
 next devops instance. A run that declares no environment walks the unscoped `devops` and
 `tester` instances, as before.
 
 A run with a devops instance has one evidence branch, `chore/ops-<slug>`, which both
-walkers commit to and push. Each push is leased on the sha that the last push left, which the DevOps stage's
-host-side state keeps, so a push by one walker never overwrites the other's. The walker
+walkers commit to and push. Each push is leased on the sha that the last push left. The DevOps stage's host-side
+state keeps that sha, so a push by one walker never overwrites the other's. The walker
 that passes the run's last held instance runs `fr archive` on that branch and opens the
 housekeeping PR. When that is the tester walker, the DevOps stage's stage 8 only pushes,
 and the stage ends with the same `next:` line.
@@ -287,11 +287,12 @@ The ops workspace is cut from the PR, so the PR's author wrote anything that it 
 So the stage keeps its own progress in a different place, and never lets the PR
 close anything:
 
-- **Its state** (each stage's completion, per gate instance for stages 4 to 7, the PR
-  head stage 1 cut from, and the sha the ops branch was last pushed at) is host-side, per operator, outside every checkout. The path is
+- **Its state** is host-side, per operator, and outside every checkout. It holds each
+  stage's completion (per gate instance for stages 4 to 7) and the PR head stage 1 cut
+  from. It also holds the sha of the last push of the ops branch. The path is
   `$XDG_STATE_HOME/fr/ops-gate/<repo-key>/<run-id>.json`, by default
-  `~/.local/state/fr/ops-gate/` (`FR_OPS_GATE_DIR` overrides). A `gate-stage-<n>`
-  decision is still committed to the plan journal, as an audit trail no one reads back.
+  `~/.local/state/fr/ops-gate/` (`FR_OPS_GATE_DIR` overrides). fr still commits a
+  `gate-stage-<n>` decision to the plan journal. It is an audit trail that no one reads back.
 - **An op** closes only by its live status row (DONE or N/A). A closure can come from
   the journal (an attestation, a proof, a recorded N/A). It counts only when its entry was
   added on the ops branch after the recorded head. A closure that the PR already carries

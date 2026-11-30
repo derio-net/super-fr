@@ -31,9 +31,9 @@ repo's checkout.
    `gate:tester` / `gate:devops`. The triage driver's collect puts them there.
 5. **Pass** — when the work is done, run the `fr gate pass --pr <n> --gate <g> --notes "..."`
    that the tracker body prints. For `devops` it also has `--run <id>` or `--no-run-evidence`.
-   With environments, `<g>` can be a gate instance such as `devops@prod`: the plan file, the
-   gate markers and the printed command all accept one. For an instance of one environment, the
-   printed command never carries `--no-run-evidence`, because the pass reads the run's spec
+   With environments, `<g>` can be a gate instance such as `devops@prod`. The plan file, the
+   gate markers and the printed command all accept one. The printed command for an
+   environment's instance never carries `--no-run-evidence`. The pass reads the run's spec
    for the order of the instances.
    The command shows a preview; add `--yes` to pass.
    If the pass does not finish every key, name each unfinished key with `--keep <key>`.
