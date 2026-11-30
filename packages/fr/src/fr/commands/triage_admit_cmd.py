@@ -42,6 +42,7 @@ from fr.triage.batch_dispatch import (
 )
 from fr.triage.collect import ClientForge, _login, read_config_lenient
 from fr.triage.errors import TriageError
+from fr.triage.logins import matches
 from fr.triage.model import TriageConfig, claim_trusted
 
 _KEY_RE = re.compile(r"^(?P<repo>[\w.-]+/[\w.-]+)#(?P<number>[1-9]\d*)$")
@@ -123,7 +124,7 @@ def admit_command(
     if "/pull/" in str(raw.get("url") or ""):
         _fail(f"{key} is a pull request, not an issue: only an issue is admitted")
     author = _login(raw)
-    if author and author.lower() in claim_trusted(config or TriageConfig(), viewer):
+    if author and matches(author, None, claim_trusted(config or TriageConfig(), viewer)):
         console.print(
             f"{escape(key)} is already eligible: its author {escape(author)} is trusted; "
             "nothing written",

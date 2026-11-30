@@ -6,7 +6,7 @@ and a JSON decode error. This module is the one place that says so."""
 
 from __future__ import annotations
 
-import re
+import unicodedata
 
 _REASON = (
     "an HTML body, not the forge's JSON: an SSO or forward-auth login page, "
@@ -26,8 +26,33 @@ def names_login_page(message: str) -> bool:
     return _REASON in message
 
 
-# Control characters plus the bidi and format marks that reorder or hide text.
-CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+# What can hide or rewrite what a terminal shows is decided by category, never by a list of
+# code points (p1-sec-admit-escapes): controls (Cc: C0, C1, DEL, so ANSI sequences), format
+# characters (Cf: bidi embeddings, overrides and isolates, zero-width characters, the word
+# joiner, tag characters), private use (Co), unassigned (Cn) and the line and paragraph
+# separators (Zl, Zp); plus the variation selectors and the Hangul fillers, which render as
+# nothing. Callers name what they keep.
+_HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Zl", "Zp"})
+_HIDDEN_EXTRA = frozenset({0x115F, 0x1160, 0x3164, 0xFFA0})
+
+
+def hidden(ch: str, keep: frozenset[str] = frozenset()) -> bool:
+    """True when *ch* could hide or rewrite what a terminal shows and is not in *keep*."""
+    if ch in keep:
+        return False
+    code = ord(ch)
+    return (
+        unicodedata.category(ch) in _HIDDEN_CATEGORIES
+        or 0xFE00 <= code <= 0xFE0F
+        or 0xE0100 <= code <= 0xE01EF
+        or code in _HIDDEN_EXTRA
+    )
+
+
+def replace_hidden(text: str, repl: str, keep: frozenset[str] = frozenset()) -> str:
+    """*text* with every `hidden` character replaced by *repl*."""
+    return "".join(repl if hidden(ch, keep) else ch for ch in text)
+
 
 _READ_FAILURE_LIMIT = 300
 
@@ -47,7 +72,7 @@ def read_failure(url: str, exc: BaseException | str) -> str:
     from fr.debt.render import redact
 
     def clean(text: str) -> str:
-        return CONTROL.sub("?", redact(text))[:_READ_FAILURE_LIMIT]
+        return replace_hidden(redact(text), "?")[:_READ_FAILURE_LIMIT]
 
     lines = str(exc).splitlines()
     fallback = exc if isinstance(exc, str) else type(exc).__name__

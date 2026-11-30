@@ -30,6 +30,7 @@ from fr.debt.render import BOT_LOGINS
 from fr.labels import READY_FR
 from fr.triage.claims import TRUSTED_ASSOCIATIONS
 from fr.triage.debt import has_marker
+from fr.triage.logins import matches
 from fr.triage.model import Batch, Facts, Issue, TriageConfig, claim_trusted
 
 NOT_COLLECTED = "not collected"
@@ -55,11 +56,11 @@ def _admitted_otherwise(
     body: str,
 ) -> bool:
     """Whether a clause other than the `ready-fr` one admits the issue."""
-    if author and author.lower() in trusted:
+    if matches(author, None, trusted):
         return True
     if association is not None and association.upper() in TRUSTED_ASSOCIATIONS:
         return True
-    return bool(author and author.lower() in BOT_LOGINS and has_marker(body))
+    return matches(author, None, BOT_LOGINS) and has_marker(body)
 
 
 def needs_admit_read(

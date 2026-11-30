@@ -33,7 +33,16 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from fr.triage.collect import ORIGINS_ISSUE_LIST_FIELDS, REPO_LIMIT, Forge, parse_prs, scope_repos
+from fr.triage.collect import (
+    ORIGINS_ISSUE_LIST_FIELDS,
+    REPO_LIMIT,
+    Associations,
+    Forge,
+    _with_associations,
+    parse_prs,
+    read_config_lenient,
+    scope_repos,
+)
 from fr.triage.components import (
     CHROME_CSS,
     GUTTER_CSS,
@@ -49,8 +58,18 @@ from fr.triage.components import (
 )
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.fragments import Entry, Resolved, splice
-from fr.triage.model import KEY_RE, Judgements, Scope, issue_key, normalize_key
-from fr.triage.render import FONTS, esc, plural
+from fr.triage.intake import _admitted_otherwise, intake_trusted
+from fr.triage.logins import matches, record_is_bot
+from fr.triage.model import (
+    KEY_RE,
+    Judgements,
+    Scope,
+    TriageConfig,
+    claim_trusted,
+    issue_key,
+    normalize_key,
+)
+from fr.triage.render import FONTS, esc, issue_title, plural
 
 CATEGORIES = ("latent", "regression", "new-feature", "leftover", "gap", "duplicate")
 SOURCES = ("pipeline", "recording", "hand")
@@ -71,7 +90,10 @@ GENERATED = (
     "leaderboards",
     "issues",
 )
-FACTS_SCHEMA = 1  # origins-facts.json: unchanged by schema 2 of the classification
+# origins-facts.json: 2 withholds an outsider's titles (forge-text-redaction R5); a schema-1
+# file loads with every title empty, since it may hold outsiders' text.
+FACTS_SCHEMA = 2
+FACTS_READS = (1, 2)
 CLASSIFICATION_SCHEMA = 2  # origins.yaml: what fr writes; 1 still loads
 CLASSIFICATION_READS = (1, 2)
 ISSUE_LIMIT = 1000
@@ -191,13 +213,26 @@ def collect_origins(
         for t in truncations
     ]
     collected = 0
+    viewer = forge.viewer_login() or None  # unreadable: the error propagates, nothing is kept
+    associations: Associations = {}
     for repo in repos:
         try:
+            config = read_config_lenient(forge, repo)[0] or TriageConfig()
+            trusted = claim_trusted(config, viewer)
             raw_issues = forge.list_issues(
                 repo=repo, state="all", limit=issue_limit, fields=ORIGINS_ISSUE_LIST_FIELDS
             )
             raw_prs = forge.list_prs(repo=repo, state="all", limit=pr_limit)
-        except ForgeError as exc:
+            raw_issues = _with_associations(
+                forge,
+                repo,
+                raw_issues,
+                intake_trusted(config, viewer),
+                issue_limit,
+                associations,
+                state="all",
+            )
+        except TriageError as exc:
             if scope.kind == "repo":
                 raise
             warnings.append(f"skipped {repo}: {exc}")
@@ -223,7 +258,7 @@ def collect_origins(
                     MergedPr(
                         repo=repo,
                         number=pr.number,
-                        title=pr.title,
+                        title=_pr_title(pr.title, pr.author, trusted),
                         url=pr.url,
                         merged_at=pr.merged_at,
                     )
@@ -231,13 +266,18 @@ def collect_origins(
             for ref_owner, ref_name, number in refs:
                 if (ref_owner, ref_name) == (owner, name):
                     closing.setdefault(number, []).append(
-                        ClosingPr(repo=repo, number=pr.number, title=pr.title, url=pr.url)
+                        ClosingPr(
+                            repo=repo,
+                            number=pr.number,
+                            title=_pr_title(pr.title, pr.author, trusted),
+                            url=pr.url,
+                        )
                     )
         for raw in raw_issues:
             created = raw.get("createdAt")
             if not created or _parse_time(created) < cutoff:
                 continue
-            out.append(_origin_issue(repo, raw, closing.get(raw["number"], [])))
+            out.append(_origin_issue(repo, raw, closing.get(raw["number"], []), trusted))
     if not collected:
         raise ForgeError(f"no repo of {scope.target} could be read: " + "; ".join(warnings))
     if short:
@@ -269,7 +309,30 @@ def collect_origins(
     )
 
 
-def _origin_issue(repo: str, raw: dict[str, Any], closing: list[ClosingPr]) -> OriginIssue:
+def _pr_title(title: str, author: str | None, trusted: frozenset[str]) -> str:
+    """A PR's title kept only when its *author* is in the repo's claim-trust set, else "" so
+    an outsider's text never reaches the facts (spec 2026-11-30-forge-text-redaction R5)."""
+    return title if matches(author, None, trusted) else ""
+
+
+def _issue_title(raw: dict[str, Any], trusted: frozenset[str]) -> str:
+    """An issue's title kept only when intake admits its author by login, association or
+    the debt bot's marker, else "" (R5). The `ready-fr` label alone never keeps it: the
+    admit marker is not read here, so such an issue fails closed."""
+    author = raw.get("author")
+    login = author.get("login") if isinstance(author, dict) else None
+    is_bot = record_is_bot(author) if isinstance(author, dict) else None
+    association = str(raw.get("authorAssociation") or "").upper() or None
+    body = raw.get("body") or ""
+    if login and matches(str(login), is_bot, trusted):
+        return str(raw["title"])
+    admitted = _admitted_otherwise(str(login) if login else None, association, frozenset(), body)
+    return str(raw["title"]) if admitted else ""
+
+
+def _origin_issue(
+    repo: str, raw: dict[str, Any], closing: list[ClosingPr], trusted: frozenset[str]
+) -> OriginIssue:
     closed = raw.get("closedAt") or None
     is_closed = str(raw.get("state", "")).upper() == "CLOSED" or closed is not None
     reason_raw = str(raw.get("stateReason") or "").upper()
@@ -287,7 +350,7 @@ def _origin_issue(repo: str, raw: dict[str, Any], closing: list[ClosingPr]) -> O
         key=issue_key(repo, raw["number"]),
         repo=repo,
         number=raw["number"],
-        title=raw["title"],
+        title=_issue_title(raw, trusted),
         labels=[label["name"] for label in raw.get("labels") or []],
         url=raw["url"],
         created_at=raw["createdAt"],
@@ -305,11 +368,24 @@ def write_facts(path: Path, facts: OriginsFacts) -> None:
     path.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _clear_titles(data: dict[str, Any]) -> None:
+    """Empty every title in a schema-1 body, which may hold an outsider's text (R5)."""
+    for issue in data.get("issues") or []:
+        issue["title"] = ""
+        for pr in issue.get("closing_prs") or []:
+            pr["title"] = ""
+    for pr in data.get("prs") or []:
+        pr["title"] = ""
+
+
 def load_origins_facts(path: Path) -> OriginsFacts:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.pop("schema", None) != FACTS_SCHEMA:
+        schema = data.pop("schema", None) if isinstance(data, dict) else None
+        if not isinstance(data, dict) or schema not in FACTS_READS:
             raise TriageError(f"{path}: not origins facts of schema {FACTS_SCHEMA}")
+        if schema == 1:
+            _clear_titles(data)
         return OriginsFacts.model_validate(data)
     except (OSError, ValueError) as exc:
         raise TriageError(f"{path}: cannot read origins facts: {exc}") from exc
@@ -691,7 +767,7 @@ def _naming(facts: OriginsFacts, origins: Origins, category: str, linker: Linker
             named.setdefault(o.pr, []).append(i)
     return {
         pr: f"<details><summary>{len(issues)}</summary><ul>"
-        + "".join(f"<li>{linker.key_link(i.key)} {esc(i.title)}</li>" for i in issues)
+        + "".join(f"<li>{linker.key_link(i.key)} {issue_title(i.title)}</li>" for i in issues)
         + "</ul></details>"
         for pr, issues in named.items()
     }
@@ -706,7 +782,9 @@ def _leaderboards(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
         rows = []
         for pr, n in ranked:
             merged = collected.get(pr.lower())
-            title = esc(merged.title) if merged else '<span class="lede">not collected</span>'
+            title = (
+                issue_title(merged.title) if merged else '<span class="lede">not collected</span>'
+            )
             when = esc(stamp_text(merged.merged_at)) if merged else DASH
             rows.append(
                 f'<tr data-pr="{esc(pr)}" data-n="{n}"><td>{_pr_link(pr, linker)}</td>'
@@ -797,7 +875,7 @@ def _issue_row(
         f'<tr data-category="{cat}" data-state="{i.state}" data-key="{esc(i.key)}" '
         f'id="origin-{esc(i.key)}">'
         f'<td><a href="{esc(i.url) if i.url.startswith("https://") else "#"}">'
-        f'{esc(i.key)}</a></td><td class="wrap">{esc(i.title)}</td><td>{cat_cell}</td>'
+        f'{esc(i.key)}</a></td><td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
         f"<td>{o.source if o else DASH}</td>"
         f'<td class="sev-{o.severity if o else "low"}">{o.severity if o else DASH}</td>'
         f"<td>{_related_pr(o, linker)}</td>"

@@ -116,6 +116,13 @@ ahead and writes the first one. A damaged record (not JSON, the wrong shape, a l
 name that is not a durable file) also stops the export, with no import to offer: mend or
 remove it in the repo, or run the `--force` export, which rewrites it.
 
+Before it writes, an export checks where the files would go. It finds the git checkout that
+holds `<dir>/<scope>` and reads every remote's fetch and push address. Each one must be a
+GitHub repo whose visibility fr can read, and the guard below runs against each. A remote on
+another host, an address fr cannot read, or a git error stops the export. A directory in no
+checkout, or a checkout with no remote, is not published anywhere, so the export goes ahead
+and says that it did not check.
+
 The state branch lives in a repo that fr picks once per scope. A scope first collected from a
 stealth workspace uses its tracking repo. Otherwise a scope of one repo uses that repo, and fr
 asks for any other scope. A one-repo scope can name its own: `triage.state_repo:
@@ -155,7 +162,10 @@ It always exits 0 and prints sets, not verdicts:
   the author edits the issue later, or such an account adds or edits a comment, the
   admission no longer counts. An admission made before this check
   covered comments needs a new `fr triage admit`. A pull request by an outside author keeps
-  its title out of the facts;
+  its title out of the facts. To read an issue yourself, run `fr triage issue show <ref>`. It
+  is read-only. It shows the title and body only when the issue is trusted or admitted, and
+  it hides every comment from an outside account, unless an admission covers it. When fr
+  cannot tell, it hides the text;
 - **ignored claims**: claim markers written by an account that is not trusted. They hold
   nothing, so check prints each one. When the account is one of your own hosts running as
   another forge user, list it in `pr_authors`; that also lets it admit issues, so never list
@@ -363,7 +373,8 @@ fr triage origins render  --repo example-org/example-repo
 `collect` writes `origins-facts.json`; you write `origins.yaml`, one classification per
 issue; `render` builds `origins.html`. Collect refuses a window wider than one page, and
 names a `--since` that the page does cover. It also keeps the pull requests merged since
-that date, so the page can show each one's title and merge date. The "Every issue" section
+that date, so the page can show each one's title and merge date. Collect keeps a title only
+when the author is trusted. For any other author the page shows "title withheld". The "Every issue" section
 has a filter for open, closed or all issues and one fold for each category below, each with
 its count; the filter updates the counts. In the list of pull requests that left work
 behind, each row opens to the issues that name it. The PR list is read once per repo,

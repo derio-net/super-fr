@@ -657,3 +657,24 @@ def test_run_contained_a_bad_placeholder_is_a_git_error_naming_the_command(
     with pytest.raises(GitError, match="cannot fill the placeholders") as raised:
         gitseam.run_contained(command, tmp_path, 30)
     assert command in str(raised.value) and named in str(raised.value)
+
+
+def test_remote_urls_reads_the_fetch_and_every_push_url_from_a_real_clone(tmp_path: Path) -> None:
+    """l-tests-r1: the guard depends on this read; run it against git, not a stub."""
+    checkout = _repo(tmp_path)
+    _git(checkout.path, "remote", "set-url", "origin", "https://github.com/acme/private-repo.git")
+    _git(
+        checkout.path, "config", "remote.origin.pushurl", "https://github.com/acme/public-repo.git"
+    )
+    _git(checkout.path, "config", "--add", "remote.origin.pushurl", "git@github.com:acme/other.git")
+    assert checkout.remote_urls("origin") == [
+        "https://github.com/acme/private-repo.git",
+        "https://github.com/acme/public-repo.git",
+        "git@github.com:acme/other.git",
+    ]
+
+
+def test_remote_urls_of_a_missing_remote_raises(tmp_path: Path) -> None:
+    checkout = _repo(tmp_path)
+    with pytest.raises(GitError):
+        checkout.remote_urls("no-such-remote")
