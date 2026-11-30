@@ -33,12 +33,19 @@ LIGHT = {
     "ground": "#F4F5F2", "surface": "#FFFFFF", "ink": "#1B2021", "muted": "#5E6A66",
     "line": "#DCE0D9", "accent": "#2F6F5E", "live": "#6B4FA0",
     "sev-1": "#B03A2E", "sev-2": "#C2761B", "sev-3": "#4A6FA5", "sev-4": "#7B8783",
+    "wave-0": "#1F63A8", "wave-1": "#B0431B", "wave-2": "#2E7A33", "wave-3": "#8A3A9C",
+    "wave-4": "#806200", "wave-5": "#00747F", "wave-6": "#B8195A", "wave-7": "#5D4037",
 }  # fmt: skip
 DARK = {
     "ground": "#14181A", "surface": "#1C2124", "ink": "#E7EBE8", "muted": "#9AA6A1",
     "line": "#2C3337", "accent": "#65B79B", "live": "#A58BD6",
     "sev-1": "#E4796A", "sev-2": "#DFA357", "sev-3": "#8AACDC", "sev-4": "#8F9A96",
+    "wave-0": "#6FA8E8", "wave-1": "#F08A5D", "wave-2": "#7BC47F", "wave-3": "#C792EA",
+    "wave-4": "#E6C35C", "wave-5": "#4DD0E1", "wave-6": "#F48FB1", "wave-7": "#BCAAA4",
 }  # fmt: skip
+WAVE_HUES = 8
+"""How many `--wave-<k>` tokens each theme defines; wave *n* takes hue *n* mod this. Each
+reads at 4.5:1 or better on its theme's ground and surface (gh#1842)."""
 
 FONT_TOKENS = (
     '--sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto,\n'
@@ -452,6 +459,21 @@ def board_column(
 
 def _esc(s: str) -> str:
     return html.escape(s, quote=True)
+
+
+def card_tone(wave: int | None, index: int, size: int) -> str:
+    """A card's colour, a CSS value built from the shared tokens only: its wave's hue,
+    shaded by its place (*index* of *size*) in the wave. The middle card takes the hue; the
+    first leans up to 35% toward the ink, the last up to 15% toward the surface, so a wave's
+    cards read as a family in either theme. No wave: the muted token."""
+    if wave is None:
+        return "var(--muted)"
+    hue = f"var(--wave-{wave % WAVE_HUES})"
+    t = 0.0 if size <= 1 else (2 * index / (size - 1)) - 1  # -1 .. 1
+    if abs(t) < 1e-9:
+        return hue
+    other, share = ("var(--ink)", round(-t * 35)) if t < 0 else ("var(--surface)", round(t * 15))
+    return f"color-mix(in srgb, {hue}, {other} {share}%)"
 
 
 def tabs(group: str, label: str, panels: Sequence[tuple[str, str, str]], selected: int) -> str:

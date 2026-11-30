@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fr.triage.batch import batch_pr, derive_batch_stage, meets_dependency
+from fr.triage.components import card_tone
 from fr.triage.dwell import Entry, Ledger
 from fr.triage.history_waves import MERGED_STAGES, batch_end, first_dispatch, wave_rows
 from fr.triage.kanban import COLUMN_TITLES, COLUMNS, Column
@@ -188,7 +189,22 @@ def batch_spans(
     return _tidy(spans, now)
 
 
-def _batch_json(b: Batch, facts: Facts, spans: Sequence[Span], now: datetime) -> dict[str, Any]:
+def _tones(batches: Sequence[Batch]) -> dict[str, str]:
+    """Each batch's colour (gh#1842): its wave's hue, shaded by its place among the wave's
+    batches in id order. Computed once per render, so a card keeps it at every replay step."""
+    by_wave: dict[int | None, list[str]] = {}
+    for b in sorted(batches, key=lambda x: x.id):
+        by_wave.setdefault(b.wave, []).append(b.id)
+    return {
+        bid: card_tone(wave, i, len(ids))
+        for wave, ids in by_wave.items()
+        for i, bid in enumerate(ids)
+    }
+
+
+def _batch_json(
+    b: Batch, facts: Facts, spans: Sequence[Span], now: datetime, tone: str
+) -> dict[str, Any]:
     end = batch_end(b, facts)
     dispatched = first_dispatch(b)
     return {
@@ -198,6 +214,7 @@ def _batch_json(b: Batch, facts: Facts, spans: Sequence[Span], now: datetime) ->
         "dispatch": None if dispatched is None else _iso(dispatched),
         "end": None if end is None else _iso(end.at),
         "end_approx": end is not None and end.approximate,
+        "tone": tone,
         "spans": [[s.column, _iso(s.start), _iso(s.end or now), s.exact, s.pill] for s in spans],
     }
 
@@ -240,13 +257,14 @@ def replay_data(
     starts = [s.start for ss in per.values() for s in ss]
     starts += [when for when, _ in snapshots] + ledger_starts
     ordered = sorted(snapshots, key=lambda s: s[0])
+    tones = _tones(judgements.batches)
     return {
         "columns": [[c, COLUMN_TITLES[c]] for c in COLUMNS],
         "start": _iso(min(starts, default=now)),
         "end": _iso(now),
         "exact_from": _iso(min(ledger_starts)) if ledger_starts else None,
         "batches": [
-            _batch_json(b, facts, per[b.id], now)
+            _batch_json(b, facts, per[b.id], now, tones[b.id])
             for b in sorted(judgements.batches, key=lambda x: x.id)
         ],
         "waves": _waves_json(facts, judgements),

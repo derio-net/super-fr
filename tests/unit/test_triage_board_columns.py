@@ -111,3 +111,72 @@ def test_the_replay_section_is_not_held_to_the_reading_width() -> None:
 def test_settle_follows_the_count_only_for_a_column_the_viewer_never_toggled() -> None:
     # A viewer's fold or open is kept (as on Batches); otherwise an empty column folds.
     assert 'if (settle && was !== "1" && was !== "0") { set(col, n === 0); }' in COLUMN_SCRIPT
+
+
+# ------------------------------------------------------------------ wave colours (gh#1842 comment)
+
+from fr.triage.components import DARK, LIGHT, WAVE_HUES, card_tone  # noqa: E402
+from fr.triage.dwell import Ledger  # noqa: E402
+from fr.triage.replay import replay_data  # noqa: E402
+
+
+def _luminance(hex_colour: str) -> float:
+    def ch(v: int) -> float:
+        c = v / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_every_wave_hue_is_a_shared_token_readable_on_both_themes() -> None:
+    assert WAVE_HUES >= 6
+    for theme in (LIGHT, DARK):
+        for k in range(WAVE_HUES):
+            colour = theme[f"wave-{k}"]
+            for ground in ("surface", "ground"):
+                assert _contrast(colour, theme[ground]) >= 4.5, (k, colour, theme[ground])
+
+
+def test_a_card_tone_is_its_wave_hue_shaded_by_its_place_in_the_wave() -> None:
+    assert card_tone(3, 0, 1) == "var(--wave-3)"
+    assert card_tone(3 + WAVE_HUES, 0, 1) == "var(--wave-3)"
+    tones = [card_tone(2, i, 5) for i in range(5)]
+    assert len(set(tones)) == 5 and all("var(--wave-2)" in t for t in tones)
+    assert "var(--ink)" in tones[0] and "var(--surface)" in tones[-1]
+    assert tones[2] == "var(--wave-2)"
+    assert card_tone(None, 0, 1) == "var(--muted)"
+
+
+def test_each_batch_carries_one_tone_for_the_whole_replay() -> None:
+    f = facts([issue(n) for n in range(1, 4)])
+    jd = judgements(
+        {f"widgets#{n}": j() for n in range(1, 4)},
+        [
+            batch("a", [1], wave=1, events=[dispatch("a")]),
+            batch("b", [2], wave=1, events=[dispatch("b")]),
+            batch("c", [3], wave=2, events=[dispatch("c")]),
+        ],
+    )
+    data = replay_data(f, jd, Ledger(), [], AT)
+    tones = {b["id"]: b["tone"] for b in data["batches"]}
+    assert tones["c"] == "var(--wave-2)"
+    assert tones["a"] != tones["b"] and "var(--wave-1)" in tones["a"] + tones["b"]
+    assert replay_data(f, jd, Ledger(), [], AT)["batches"] == data["batches"]
+
+
+def test_the_replay_draws_the_tone_as_a_line_and_colours_the_column_title() -> None:
+    assert (
+        'line("", "replay-tone")' in REPLAY_SCRIPT
+        and "tone.style.background = b.tone" in REPLAY_SCRIPT
+    )
+    assert ".replay-tone {" in history.CSS and "height: 3px" in history.CSS
+    # The newest arrival in a column (latest span start) colours its title; an empty one resets.
+    assert "newest" in REPLAY_SCRIPT and "style.color" in REPLAY_SCRIPT
+    # The tone is set as a style value, never as markup.
+    assert "innerHTML" not in REPLAY_SCRIPT.split("panelBox")[0]

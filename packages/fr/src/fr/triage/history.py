@@ -100,6 +100,9 @@ main > :not(.wide) { max-width: 1040px; margin-left: auto; margin-right: auto; }
   padding: 3px 6px;
   margin-bottom: 6px; font-size: .8rem; overflow-wrap: anywhere; }
 .replay-card .meta { display: block; color: var(--muted); }
+/* The card's colour (gh#1842): its wave's hue, shaded per card, as a thin line under the
+   title; a column's title takes the colour of the card that arrived in it last. */
+.replay-tone { display: block; height: 3px; border-radius: 2px; margin: 3px 0 2px; }
 """
     + BOARD_CSS
     + CHROME_CSS
@@ -275,6 +278,7 @@ REPLAY_SCRIPT = r"""
     whenEl.textContent = new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     Object.keys(columns).forEach(function (k) { columns[k].textContent = ""; });
     var counts = {};
+    var newest = {};
     var onBoard = {};
     data.batches.forEach(function (b) {
       var s = covering(b.spans, at);
@@ -286,14 +290,22 @@ REPLAY_SCRIPT = r"""
       head.textContent = b.id;
       card.appendChild(head);
       card.appendChild(line(b.title, "meta"));
+      var tone = line("", "replay-tone");
+      tone.style.background = b.tone;
+      card.appendChild(tone);
       var info = (b.wave === null ? "no wave" : "wave " + b.wave) + " \u00b7 " + wallText(b, s, at);
       if (s[4]) { info += " \u00b7 " + s[4]; }
       card.appendChild(line(info, "meta"));
       columns[s[0]].appendChild(card);
       counts[s[0]] = (counts[s[0]] || 0) + 1;
+      if (!newest[s[0]] || ms(s[1]) >= ms(newest[s[0]].since)) {
+        newest[s[0]] = { since: s[1], tone: b.tone };
+      }
     });
     Object.keys(sections).forEach(function (k) {
       frColumns.count(sections[k], counts[k] || 0, true);
+      var title = sections[k].querySelector("button.coltoggle");
+      if (title) { title.style.color = newest[k] ? newest[k].tone : ""; }
     });
     legend.textContent = "";
     legendWaves(data.waves, onBoard, at).forEach(function (text) {
