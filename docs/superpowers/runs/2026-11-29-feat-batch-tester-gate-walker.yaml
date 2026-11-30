@@ -227,8 +227,10 @@ steps:
           findings: l-security-r1,l-security-r2,l-security-r3,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4
           lenses: docs-accuracy=33:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4;errors=32:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10;security=25:l-security-r1,l-security-r2,l-security-r3;simplicity=5:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9
   deliver:
-    state: running
-    at: '2026-11-30T12:16:04+00:00'
+    state: done
+    at: '2026-11-30T16:59:28+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/1809
     units:
       step/deliver:
         attempts:
@@ -236,6 +238,15 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
+          returned: '2026-11-30T16:58:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:181446440e87f0d8e0e5a27d959d3ece39d6d518+unknown;tree=ce25d7f6ce9809baa000520ed4b4596bd08b80ad6d517bef76e22f60cd659b8e
+          walk: 20261130T165734Z.log@e1e26bb26182
+          proportionality: 61734f5d15e79f590c76049c32010ef1318ed69d:09c9a22922033d34327a6b5312ba2ecd59ddc95ccf85a996c6a3120380f2098a
+          docs: 61734f5d15e79f590c76049c32010ef1318ed69d:b64e207c7b86a18b677d0e4c8ffa64925755856ca12f539cebbc5771b9cff7a4
+          visual: none
+          settle: managed
 fr_version: 9.1.0rc11
 issue: 1310
 pr: https://github.com/derio-net/super-fr/pull/1809
