@@ -17149,6 +17149,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T11:58:46.813013Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21721,6 +21728,16 @@ queues:
     main: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
     entries:
     - batch: arch-plan-ops-record
+  - kind: queue_built
+    at: '2026-11-30T11:58:36.421063Z'
+    slot: 1
+    sha: ff4dd95756f9caec86f231142b77e2f9060caa07
+    entry:
+      batch: driver-truth
+    head: 3b5bf78b2341d2ee13ecf1e9a2bf7cbff3c2e455
+    patch_id: 65da5c2576bda7d2868f12d48bbcdce4ca956fc2
+    base: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
+    parent: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
