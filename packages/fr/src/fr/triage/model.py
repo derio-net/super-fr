@@ -1862,8 +1862,8 @@ def _check_schema(
                 path,
                 value,
                 max(accepted),
-                f"{path}: schema {value} was written by a newer fr (this fr reads up to "
-                f"{max(accepted)}); install an fr that reads schema {value}",
+                f"{path}: unsupported schema {value}, written by a newer fr (this fr reads up "
+                f"to {max(accepted)}); install an fr that reads schema {value}",
             )
         raise TriageError(
             f"{path}: unsupported schema {value!r} (this fr reads schema {reads}){suffix}"
