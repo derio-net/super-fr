@@ -81,7 +81,6 @@ YAML
 cat > docs/superpowers/plans/p/ops.yaml <<'YAML'
 schema_version: 3
 ops:
-  - {id: pre-p, summary: before merge, phase: pre-merge, check: 'test -f "$MARKS/pre-p"', apply: 'touch "$MARKS/pre-p"'}
   - {id: post-staging, summary: deploy staging, phase: post-merge, env: staging, ready: 'true', check: 'test -f "$MARKS/post-staging"', apply: 'touch "$MARKS/post-staging"'}
   - {id: post-prod, summary: deploy prod, phase: post-merge, env: prod, ready: 'true', check: 'test -f "$MARKS/post-prod"', apply: 'touch "$MARKS/post-prod"'}
 YAML
@@ -181,6 +180,9 @@ class Forge:
         p.setdefault("events", []).append("merged")
         print(f"FAKE-QUEUE landed #{n}")
 
+    def read_file(self, repo, path):  # the repo has no .fr/settings.yaml: the defaults
+        raise RuntimeError("404 not found")
+
     def list_prs_by_head(self, repo, branch):
         found = prs.get("housekeeping", {}).get(branch)
         return [found] if found else []
@@ -234,12 +236,14 @@ class Forge:
 
 class Prompt:
     def confirm(self, text):
-        print(f"PROMPT {text.splitlines()[0]}")
-        return (answers.pop(0) if answers else "y") == "y"
+        given = answers.pop(0) if answers else "y"
+        print(f"PROMPT {text.splitlines()[0]} -> {given}")
+        return given == "y"
 
     def ask(self, text):
-        print(f"ASK {text.splitlines()[0]}")
-        return answers.pop(0) if answers else ""
+        given = answers.pop(0) if answers else ""
+        print(f"ASK {text.splitlines()[0]} -> {given}")
+        return given
 
 
 def in_process(args, cwd, *, terminal=False):
@@ -269,12 +273,9 @@ import fr.isolation.local as isolation_local  # noqa: E402
 
 isolation_local.client_for = lambda cwd: forge
 gitseam.run_this_fr = in_process
-argv = {
-    "ops": ["ops", "gate", "--run", "run-p", "--yes"],
-    "tester": ["tester", "gate", "--run", "run-p", "--yes"],
-    "pass": ["gate", "pass", "--repo", "derio-net/fixture", "--pr", "5", "--gate",
-             answers.pop(0), "--run", "run-p", "--notes", "scenario", "--yes"],
-}[walker]
+argv = ["gate", "pass", "--repo", "derio-net/fixture", "--pr", "5", "--gate", answers.pop(0),
+        "--run", "run-p", "--notes", "scenario", "--yes"] if walker == "pass" else [
+    walker, "gate", "--run", "run-p", "--yes"]
 result = CliRunner().invoke(app, argv)
 print(result.output)
 if result.exception and not isinstance(result.exception, SystemExit):
@@ -288,6 +289,83 @@ export WORK="$work" ORIGIN
 # walk <walker> <answers…>: OUT is the walker's output, RC its exit code.
 walk() { local __out; __out="$(unset CI; "$py" "$work/drive.py" "$@" 2>&1)"; RC=$?; OUT="$__out"; }
 
-walk ops y y y "ran staged it"
-echo "RC=$RC"; echo "$OUT"
-exit 3
+forge_labels() { "$py" -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["5"]["labels"]))' "$work/forge.json"; }
+
+# --- 1. fr ops gate: devops@staging, then the hand-off to the tester walker ------------
+walk ops y y "ran staged it"
+require_exit 0 "$OUT"
+expect_grep 'stage 4 \(post-merge ops, devops@staging\)' "$OUT" "stages 4-6 run for devops@staging"
+expect_grep 'gate:devops@staging -> gate:devops@staging-passed' "$OUT" "devops@staging passes"
+refuse_grep 'devops@prod\) …' "$OUT" "the stage went on to devops@prod before the tester instance"
+expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands tester@staging to the tester walker"
+refuse_grep 'FAKE-FORGE pr_create' "$OUT" "housekeeping PR opened with instances held"
+[ -f "$MARKS/post-staging" ] && [ ! -f "$MARKS/post-prod" ] || fail "the ops applied are not devops@staging's alone"
+
+# --- 3. the release gate holds on an env instance ---------------------------------------
+cat > "$work/facts.json" <<JSON
+{"repo": "derio-net/fixture", "last_final": null, "since": null,
+ "prs": [{"number": 5, "title": "t", "url": "u", "mergedAt": "2026-11-30T09:00:00Z",
+          "headRefName": "feat/x", "labels": ["gate:devops@staging-passed", "gate:tester@staging", "gate:devops@prod", "gate:tester@prod"]}]}
+JSON
+run_fr out release status --from-json "$work/facts.json" --json
+expect_grep 'tester@staging' "$out" "the release status names the held env instance"
+expect_grep '#5|"number": 5' "$out" "the release status lists the PR as waiting"
+
+# --- 4. fr tester gate: tester@staging, a since probe under the standing grant ----------
+walk tester y "ran printed it" y
+require_exit 0 "$OUT"
+expect_grep 'Test Plan step 2 \(tester@staging\)' "$OUT" "the walker names the instance and the step"
+expect_grep 'probe printed supports' "$OUT" "the since probe ran and supports"
+refuse_grep 'Trust these probes' "$OUT" "a standing grant was asked again"
+expect_grep 'gate:tester@staging -> gate:tester@staging-passed' "$OUT" "tester@staging passes"
+expect_grep 'next: fr ops gate --run run-p' "$OUT" "the walker hands devops@prod back to the ops walker"
+refuse_grep 'FAKE-FORGE pr_create' "$OUT" "housekeeping PR opened with instances held"
+
+# --- 4b. the order: tester@prod cannot pass while devops@prod is held --------------------
+# Step 4 is recorded by hand on the feature branch (a shortcut an operator could take), so the
+# evidence is closed and the refusal is the order's alone.
+(unset CI; fr closeout outcome --run run-p --step 4 --ran --evidence "by hand" --pr-head "$HEAD_SHA") >/dev/null 2>&1 \
+  || fail "could not record step 4 by hand"
+walk pass tester@prod
+git reset -q --hard "$HEAD_SHA" && git clean -fdq   # the hand-recorded outcome is no evidence of the walk
+require_exit 2 "$OUT"
+expect_grep 'devops@prod' "$OUT" "the order refusal names the earlier instance"
+refuse_grep 'gate:tester@prod-passed' "$(forge_labels)" "tester@prod passed out of order"
+
+# --- 5. fr ops gate again: devops@prod, handing off to tester@prod -----------------------
+walk ops y "ran prod deployed"
+require_exit 0 "$OUT"
+expect_grep 'stage 4 \(post-merge ops, devops@prod\)' "$OUT" "stages 4-6 run for devops@prod"
+refuse_grep 'devops@staging\) …' "$OUT" "the ops walker redid devops@staging"
+expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands tester@prod to the tester walker"
+
+# --- 6. tester@prod: a changed probe set is asked again; `stop` records nothing ----------
+walk tester y y stop
+require_exit 1 "$OUT"
+expect_grep 'changed since your last grant' "$OUT" "a changed probe set is shown and asked again"
+expect_grep 'Test Plan step 4 \(tester@prod\)' "$OUT" "the walker is at step 4"
+expect_grep 'snapshot saved' "$OUT" "the snapshot is taken when the step starts"
+expect_grep 'stopped' "$OUT" "stop ends the walk"
+first_start="$(printf '%s\n' "$OUT" | grep -Eo 'started [0-9T:Z-]+' | head -1)"
+[ -n "$first_start" ] || fail "no step start time shown"
+
+# --- 7. the rerun resumes at the stopped step, with its first start time ----------------
+walk tester y "ran printed on prod" y
+require_exit 0 "$OUT"
+expect_grep 'Test Plan step 4 \(tester@prod\)' "$OUT" "the rerun resumes at step 4"
+refuse_grep 'Test Plan step 2' "$OUT" "the rerun walked a recorded step"
+refuse_grep 'Trust these probes' "$OUT" "the grant given before the stop was asked again"
+expect_grep "$first_start" "$OUT" "the step's start time changed across the rerun"
+expect_grep 'probe history supports' "$OUT" "the compare probe ran against the saved snapshot"
+expect_grep 'gate:tester@prod -> gate:tester@prod-passed' "$OUT" "tester@prod passes"
+expect_grep 'FAKE-FORGE pr_create head=chore/ops-p' "$OUT" "the last instance opens the housekeeping PR"
+
+# --- the evidence is on the ops branch, never on main -----------------------------------
+git --git-dir "$ORIGIN" log --format=%s chore/ops-p | grep -q 'closeout' || fail "no outcome on the evidence branch"
+if git --git-dir "$ORIGIN" log --format=%s main | grep -Eq 'closeout|chore\((tester|ops)\)'; then
+  fail "evidence reached main"
+fi
+[ "$(git --git-dir "$ORIGIN" rev-parse main)" = "$HEAD_SHA" ] || fail "main moved"
+[ "$(git rev-parse feat/x)" = "$HEAD_SHA" ] || fail "evidence reached the PR head"
+
+echo "ok: tester-gate-walk"
