@@ -51,12 +51,12 @@ rows:
       the driver re-runs that run's failed jobs once before handing the PR back red;
       a second failure, or a real failure, is handed back as before
     origin:
-    - spec:2026-11-30-batch-driver-resilience#R9
     - spec:2026-11-30-batch-driver-resilience#R10
     - spec:2026-11-30-batch-driver-resilience#R11
     - spec:2026-11-30-batch-driver-resilience#R12
     - spec:2026-11-30-batch-driver-resilience#R13
     - spec:2026-11-30-batch-driver-resilience#R14
+    - spec:2026-11-30-batch-driver-resilience#R15
     levels: {}
     status: not-implemented
     notes: ''
