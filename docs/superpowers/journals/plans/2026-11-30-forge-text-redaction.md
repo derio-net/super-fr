@@ -211,3 +211,48 @@ guard_state gained one defaulted target_kind; refusal texts are built from one h
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 the driver guard is one try block at the top of _export reusing guard_state; nothing to fold
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-30T22:03:49+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · export guard tests missed URL shapes, a nonexistent or symlinked --to, git missing, and a client that cannot be built (phase 3)
+
+Added: scp, ssh://, no .git, mixed-case origins; a not-yet-existing path; a symlinked --to; git missing; the C locale; a driver whose visibility client fails to build. The driver's pushurl-only mismatch and no-retry, and the GraphQL MEMBER closed-issue title, were already tested (test_triage_batch_drive_cmd.py, test_triage_origins_redaction.py).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-30T22:03:49+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · _destination_toplevel matched English git output without pinning the locale (phase 3)
+
+Fixed: git runs with LC_ALL=C and LANGUAGE=C; test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-30T22:03:49+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · the driver's export guard caught only TriageError; a client that fails to build crashed the pass (phase 3)
+
+Fixed: OSError and forge errors there are an export refusal (_GUARD_UNREADABLE); test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-11-30T22:03:49+00:00 phase=3 state=open review_scope=out -->
+### p3-r4 · finding [open] (reviewer: out of scope) · a transient visibility read failure is a blocked export refusal for the pass, not a retry (phase 3)
+
+Follows the spec's 'owed, never retried' wording for a refusal; not caused by a defect in this change.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-30T22:03:49+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: 4 findings (3 in scope, fixed; 1 out of scope) (phase 3)
+
+Dispatched feature-dev:code-reviewer (separate context, not the implementer) over spec R5/R6, the plan phase and the code. No path lets an outsider's title or an unchecked write through; layering and module budget hold. Fixes in 'fix(triage): export guard reads git in the C locale and refuses a visibility client that cannot be built' and 'fix(triage): name the export guard's unreadable errors as one typed tuple'; 53 targeted tests plus the layering and budget tripwires pass.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-30T22:03:49+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: export guard tests missed URL shapes, a nonexistent or symlinked --to, git missing, and a client that cannot be built (phase 3)
+
+Edge-case tests added; the rest already existed.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-30T22:03:49+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: _destination_toplevel matched English git output without pinning the locale (phase 3)
+
+git runs in the C locale; test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-30T22:03:49+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: the driver's export guard caught only TriageError; a client that fails to build crashed the pass (phase 3)
+
+Client and read errors are export refusals; test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-11-30T22:03:49+00:00 phase=3 state=open resolves=p3-r4 out_of_scope=true -->
+### p3-r4-resolved · finding [out-of-scope] · resolves p3-r4: a transient visibility read failure is a blocked export refusal for the pass, not a retry (phase 3)
+
+Not caused by this change: the spec makes a refusal owed and never retried; transient-vs-permanent classification is a separate concern.
