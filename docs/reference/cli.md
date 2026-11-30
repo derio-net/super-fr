@@ -210,6 +210,8 @@ one artifact kind.
     - `fr triage drive log`: Show the last N lines of the scope's `drive.log`, newest last.
   - `fr triage history`: The history page: the snapshot timeline and the finished waves.
     - `fr triage history render`: Write the History page: the snapshot timeline, the finished waves as tabs, then the authored fragments `history/manifest.yaml` places among them.
+  - `fr triage issue`: Read an issue with what outside authors wrote withheld.
+    - `fr triage issue show`: Print an issue, its labels, author and intake verdict; outside text is withheld.
   - `fr triage origins`: Defect origins: collect issues filed since a date, classify them, render the page.
     - `fr triage origins collect`: Read the issues created since a date and write origins-facts.json.
     - `fr triage origins check`: List issues with no classification, and classifications for issues not in the facts.
