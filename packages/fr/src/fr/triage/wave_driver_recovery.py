@@ -529,7 +529,12 @@ class RecoveryMixin(DriverState):
             write = self.ports.event_writer(self.target, facts, read_errors=True)
             for other in also:
                 write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
-        what = changed(self.start_code, self.ports.installed_code())
+        # a driver with no start identity never restarts: read nothing for it (p1-r2)
+        what = (
+            None
+            if self.start_code is None
+            else changed(self.start_code, self.ports.installed_code())
+        )
         if what is not None:
             self.restart_to = RestartCause("post_merge", what)  # after this pass (gh#998)
         if facts.config_for(repo).post_merge_restart == "idle":

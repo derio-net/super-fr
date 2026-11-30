@@ -35,7 +35,13 @@ from rich.markup import escape
 from fr import __version__
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.code_identity import changed, running
-from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify, unexpected
+from fr.triage.drive_errors import (
+    DriverRefusal,
+    TransientPassFailure,
+    classify,
+    newer_schema,
+    unexpected,
+)
 from fr.triage.drive_log import TRACEBACK_FILE, DriveLog, append_traceback
 from fr.triage.driver_record import (
     FAILURES_COMMAND,
@@ -302,7 +308,9 @@ def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None)
             try:
                 acted, summary, blocked = batch.one_pass(driver)
             except ForgeReadError as exc:
-                if paced is not None and paced.limited(str(exc)):  # loop mode, with --yes
+                # state a newer fr wrote is no rate limit, whatever the budget (p1-r5, R5)
+                limited = paced is not None and newer_schema(exc) is None
+                if limited and paced is not None and paced.limited(str(exc)):  # loop, --yes
                     pace = paced.rate_limited()  # a rate limit keeps its own budget wait (R3)
                     _say(paced.line(pace))
                     if driver.restart_to is not None:
@@ -434,7 +442,7 @@ def _ledger(driver: WaveDriver, kind: FailureKind, cause: str, message: str, exc
 
 def _ledger_failure(driver: WaveDriver, failure: DriverRefusal | TransientPassFailure) -> None:
     kind: FailureKind = "refusal" if isinstance(failure, DriverRefusal) else "transient"
-    original = failure.original if isinstance(failure, TransientPassFailure) else None
+    original = failure.original  # a refusal carries one too (p1-r7)
     exc = type(original if original is not None else failure).__name__
     _ledger(driver, kind, failure.cause, failure.message, exc)
 
@@ -589,7 +597,15 @@ def _run_driver(
     from fr.commands import triage_batch_cmd as batch
 
     end = LoopEnd(0)
-    driver.start_code = running()  # the code this driver runs, for the restart check (R1)
+    try:  # the code this driver runs, for the restart check (R1)
+        driver.start_code = running()
+    except OSError as exc:  # a file vanished mid-reinstall: run on, never restart (p1-r6)
+        driver.start_code = None
+        err_console.print(
+            f"[yellow]warning:[/yellow] the driver's code could not be fingerprinted "
+            f"({escape(str(exc))}); it will not restart on new code",
+            soft_wrap=True,
+        )
     batch._SUPERVISOR = supervised_by
     log = DriveLog(target) if yes and not once else None  # plan mode and --once keep none
     with batch.drive_lock(drive_lock_dir(scope, dir_override)), drive_log_attached(log):

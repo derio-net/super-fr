@@ -144,6 +144,8 @@ def classify(exc: BaseException) -> DriverRefusal | TransientPassFailure:
             f"install an fr that reads schema {found.found}, then run "
             "`fr triage batch drive --yes` again",
             original=found,
+            # a `fail` that wrapped it already printed its text: never print it twice (p1-r4)
+            said=bool(getattr(exc, FAIL_MESSAGE, "")) or bool(getattr(exc, "said", False)),
         )
     if isinstance(exc, DriverRefusal | TransientPassFailure):
         return exc
@@ -186,7 +188,10 @@ def newer_schema(exc: BaseException) -> NewerStateSchema | None:
         seen.add(id(cur))
         if isinstance(cur, NewerStateSchema):
             return cur
-        todo += [getattr(cur, "original", None), cur.__cause__, cur.__context__]
+        original = getattr(cur, "original", None)  # only an exception is walked (p1-r3)
+        if isinstance(original, BaseException):
+            todo.append(original)
+        todo += [cur.__cause__, cur.__context__]
     return None
 
 

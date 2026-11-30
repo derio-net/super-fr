@@ -151,3 +151,82 @@ def test_a_single_pass_returns_the_refusal_code(
     _hits_newer_state(monkeypatch, tmp_path)
     driver = _Loop(tmp_path, CodeIdentity("2.0.0", "/x", "b"))
     assert triage_batch_cmd._host_loop(driver, once=True, interval=60) == LoopEnd(2)
+
+
+# ------------------------------------------------------------ review fixes (phase 1)
+
+
+def test_the_walk_skips_an_original_that_is_no_exception(tmp_path: Path) -> None:
+    """p1-r3: an `original` attribute holding something else is never walked."""
+    exc = RuntimeError("x")
+    exc.original = "not an exception"  # type: ignore[attr-defined]
+    assert newer_schema(exc) is None
+    exc.__context__ = _newer(tmp_path)
+    assert newer_schema(exc) is exc.__context__
+    assert classify(exc).cause == "state:newer-schema"
+
+
+def test_a_fail_exit_wrapping_it_is_already_said(tmp_path: Path) -> None:
+    """p1-r4: a `fail` already printed its text, so the refusal is `said`."""
+    found = _newer(tmp_path)
+    try:
+        try:
+            raise found
+        except NewerStateSchema as exc:
+            raise fail_exit(str(exc)) from None
+    except typer.Exit as out:
+        failure = classify(out)
+    assert isinstance(failure, DriverRefusal) and failure.said
+    try:
+        raise ForgeReadError(str(found), code=2) from found
+    except ForgeReadError as wrapped:
+        assert not classify(wrapped).said
+
+
+def test_a_newer_state_forge_read_is_no_rate_limit_even_with_the_budget_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    """p1-r5: a paced loop whose budget reads exhausted still stops (or restarts) on the
+    first newer-state pass, never waiting out a rate limit and passing again."""
+    calls = _hits_newer_state(monkeypatch, tmp_path)
+    driver = _Loop(tmp_path, CodeIdentity("1.0.0", "/x", "a"))
+    driver.yes = True
+    waited: list[object] = []
+
+    class Exhausted:
+        def before_pass(self) -> object:
+            return SimpleNamespace(kind="pass", essential=False, until=None)
+
+        def limited(self, text: str = "") -> bool:
+            return True
+
+        def rate_limited(self) -> object:
+            waited.append(1)
+            return SimpleNamespace(kind="wait", until=None)
+
+        def line(self, pace: object) -> str:
+            return "budget"
+
+        def clean(self) -> None: ...
+
+    assert triage_batch_cmd._host_loop(
+        driver,
+        once=False,
+        interval=60,
+        pacer=Exhausted(),  # type: ignore[arg-type]
+    ) == LoopEnd(2)
+    assert len(calls) == 1
+    assert waited == []
+
+
+def test_the_ledger_records_the_newer_schema_class(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r7: a refusal's `original` names the exception class the ledger records."""
+    from fr.commands import triage_drive_loop
+
+    seen: list[str] = []
+    monkeypatch.setattr(triage_drive_loop, "_ledger", lambda d, k, c, m, exc: seen.append(exc))
+    failure = classify(_newer(tmp_path))
+    triage_drive_loop._ledger_failure(SimpleNamespace(), failure)  # type: ignore[arg-type]
+    assert seen == ["NewerStateSchema"]

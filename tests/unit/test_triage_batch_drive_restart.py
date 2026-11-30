@@ -307,3 +307,60 @@ def test_a_pass_that_aborts_after_a_post_merge_still_restarts_once(
     assert code != 0, out
     assert rrunner.dispatched == []
     assert rrunner.restarts == [()]
+
+
+# ------------------------------------------- spec 2026-11-30-batch-driver-resilience R3, R5
+
+
+def _newer_state_pass(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Every pass's collect meets a judgements.yaml a newer fr wrote (R5)."""
+    import yaml
+    from fr.triage.errors import NewerStateSchema
+    from fr.triage.model import JUDGEMENTS_SCHEMA, load_judgements
+    from fr.triage.wave_driver_reach import ForgeReadError
+
+    path = tmp_path / "newer-judgements.yaml"
+    path.write_text(yaml.safe_dump({"schema": JUDGEMENTS_SCHEMA + 1}))
+
+    def one_pass(driver: Any, **kw: Any) -> Any:
+        try:
+            load_judgements(path)
+        except NewerStateSchema as exc:
+            raise ForgeReadError(str(exc), code=2) from exc
+        raise AssertionError("unreachable")
+
+    monkeypatch.setattr(triage_batch_cmd, "one_pass", one_pass)
+
+
+def test_a_newer_state_restart_says_so_and_execs_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    execs: list[list[str]], sleeps: list[float],
+) -> None:  # fmt: skip
+    """p1-r1: the R5 restart reaches `_run_driver`, prints R3's newer-state line, and execs."""
+    _newer_state_pass(monkeypatch, tmp_path)
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
+    result = _drive_named(tmp_path, "--yes")
+    assert isinstance(result.exception, _StopError), result.output
+    assert len(execs) == 1
+    assert "restart: the state needs newer code, and fr 99.0.0 is installed" in result.output
+
+
+def test_an_unfingerprintable_start_runs_on_without_restarting(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    execs: list[list[str]], sleeps: list[float],
+) -> None:  # fmt: skip
+    """p1-r6: an OSError fingerprinting the running code warns and leaves start_code None, so
+    a newer-state pass stops as a refusal instead of restarting or crashing."""
+    from fr.commands import triage_drive_loop
+
+    def boom() -> Any:
+        raise OSError("a file vanished mid-reinstall")
+
+    monkeypatch.setattr(triage_drive_loop, "running", boom)
+    _newer_state_pass(monkeypatch, tmp_path)
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
+    result = _drive_named(tmp_path, "--yes")
+    assert execs == []
+    assert result.exit_code == 2, result.output
+    assert "could not be fingerprinted" in result.output
+    assert "Traceback" not in result.output

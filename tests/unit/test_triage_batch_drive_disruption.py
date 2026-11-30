@@ -610,7 +610,13 @@ def test_a_driver_without_start_code_never_restarts(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
+    asked: list[int] = []
+
+    def installed() -> object:
+        asked.append(1)
+        return installed_as("99.0.0")
+
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", installed)
     driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=4, yes=True,
@@ -618,6 +624,7 @@ def test_a_driver_without_start_code_never_restarts(
     assert driver.start_code is None
     driver.run_pass()
     assert driver.restart_to is None
+    assert asked == []  # no child process for a driver that cannot restart (p1-r2)
 
 
 def test_once_never_restarts(
