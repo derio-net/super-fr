@@ -1,0 +1,84 @@
+schema_version: 12
+run: 2026-11-29-feat-run-state-ci-cost
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T3.S2, P3.T4.S1, P3.T4.S2, P3.T5.S1, P3.T5.S2]
+refactor:
+  P3.T1: "declared_request_label reuses _pinned and git_answer as they stand; request_label_of became the one parser the agreement pin also reads, nothing else to clean"
+  P3.T2: "verification/labels.py's helpers sync a managed label set (computing add and remove, _target from a run's state); request_ci only adds one label, so sharing _target or _is_managed would change their behaviour. The forge-failure tuple and stranded-run read live once in ci_request.py"
+  P3.T3: "the three call sites share request_at_call_site (one wrapper that warns and goes on); each site keeps only its own trigger (wants_ci), nothing left to fold"
+  P3.T4: "the witness reuses _unreplaced/_superseded through ci_request.stranded_runs; settle's hint key reuse of _ci_state (stranded_cancelled) avoided a second copy of the cancelled rule"
+  P3.T5: "prose and generated mirrors only"
+journal:
+  - kind: decision
+    id: p3-request-label-default-branch
+    phase: 3
+    title: "request_label is read at the default branch, and fr's own labels are refused (security review, folded into phase 3)"
+    body: |
+      An automated security review found that a branch could declare `request_label: approved-fr`
+      (or a `gate:`/`fr:` label) and have fr put it on its own PR. `declared_request_label` now
+      reads `.fr/ci.yaml` at `origin/<default>` only (a branch-only change waits for its merge),
+      and `fr.ci_request.reserved_label` refuses, before any forge write, every label `fr.labels`
+      defines, `fr.diff`'s managed prefixes and bare names, `gate:`, `verification:` and `fr-`,
+      case-insensitively. It stays out of `GUARDED_CI_KEYS`: those guard a configuration
+      branch's tip under quiet/stealth, where fr never reads the key. The spec's R6 and R7 say so.
+      Consequence: this repo's own `origin/main` does not declare `ci:run` yet, so fr requests
+      nothing on PR #1807 until this PR merges; the orchestrator adds the label by hand.
+  - kind: decision
+    id: p3-commit-checks-run-id
+    phase: 3
+    title: "commit_checks records carry run_id, the Actions run of the check run's suite"
+    body: |
+      The re-run needs the Actions run id. `_commit_check_records` maps each check run's
+      `check_suite.id` to the workflow run's `id` (both already in the captured payloads); a
+      commit status gets 0. The captured green head pins it (ci-ok's run 37794967352 is the
+      id in its own URL). Two exact-dict assertions in test_commit_checks.py gained the key.
+  - kind: decision
+    id: p3-settle-request-in-poll
+    phase: 3
+    title: "settle's request lives in the poll layer; evaluate only rewords the cancelled hint"
+    body: |
+      `fr.settle.poll.settle` takes an injected `request`, asks it at most once per call when the
+      read is the cancelled hint (`evaluate.stranded_cancelled`), and passes a `CiRequestNote` to
+      `evaluate`, which changes only the hint (`cancelled-requested` / `cancelled-request`), never
+      the state or exit code: settle's cancelled state was already pending (75) before this
+      change, so "refuse as today" there means today's pending-with-advice. With no declared
+      label the line is byte-for-byte today's. `read.ci_requester` builds the request, so the
+      deliver settle witness requests too.
+  - kind: discovery
+    id: p3-manual-labels-under-quiet
+    phase: 3
+    title: "Under quiet and stealth the manual lines name the checkout's own request label"
+    body: |
+      fr never reads `request_label` from a configuration branch, so under quiet/stealth
+      `request_ci` shows the label the checkout's `.fr/ci.yaml` names (the file `ci.yml` reads)
+      in its two manual lines, refusing a reserved one too, and writes nothing.
+  - kind: finding
+    id: p3-absent-ci-ok-not-requested
+    phase: 3
+    state: open
+    review_scope: out
+    title: "A deferred run whose ci-ok never reports makes the witness refuse as absent, without requesting CI"
+    body: |
+      R9 covers a cancelled gate only. If the live row `ci-deferred-drafts` shows GitHub leaves
+      `ci-ok` unreported after `force-cancel`, `verify_ci` refuses "gate check ci-ok absent ...
+      CI finished without reporting it" and settle reads `gate-absent`, without requesting CI.
+      The normal flow is unaffected (`deliver`'s `fr push` and `fr pr create` request first), but
+      a phase using `tests: ci` as its own evidence before `deliver` would then need
+      `fr pr request-ci` by hand. Decide once the live row records which outcome GitHub shows.
+  - kind: discovery
+    id: p3-checks
+    phase: 3
+    title: "Phase 3 checks: focused suites, tripwires, ruff, mypy and fr docs check clean"
+    body: |
+      Green: test_ci_request.py, test_ci_request_call_sites.py, test_settle_ci_request.py,
+      test_run_ci_evidence.py, test_commit_checks.py, the settle suites (394 with the neighbours),
+      the push/pr/debt neighbours, the forge-write tripwire (new site registered), the three
+      mirror tripwires plus hermes, skill validation, tool neutrality, README sync, module
+      budget, import direction, run-writes layering. `ruff check packages/ tests/ scripts/`,
+      `ruff format --check` on the touched files and `mypy packages/fr/src` are clean;
+      `fr docs check --base origin/main` reports 33 pages current. scripts/check-writing-standards.sh
+      was not run (no pinned blog-craft checkout here); CI's site-build runs it.
+resolves: []
+evidence: {}
