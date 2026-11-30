@@ -175,3 +175,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-queue-followups-2-p3 created=2026-11-30T22:44:53+00:00 -->
 ### tier-2026-11-30-queue-followups-2-p3 · decision · hard: decides when CI evidence from another commit lands code on main, plus a judgements schema bump
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-queue-followups-2-p4 created=2026-11-30T22:44:55+00:00 -->
+### tier-2026-11-30-queue-followups-2-p4 · decision · hard: a concurrency lock every writing driver pass and state import take
