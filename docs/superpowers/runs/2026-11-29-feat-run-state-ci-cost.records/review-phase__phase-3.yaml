@@ -1,0 +1,26 @@
+schema_version: 12
+run: 2026-11-29-feat-run-state-ci-cost
+step: review-phase
+item: phase/3
+outcome: done
+journal:
+  - {kind: finding, id: p3-r1, phase: 3, review_scope: in, title: "ci.yml defers by the branch's request_label while fr writes the default branch's", body: "On the PR that adopts the key, or one that renames it, fr either refused with a plain re-run hint or re-ran a run that deferred again, in a loop."}
+  - {kind: finding, id: p3-r2, phase: 3, review_scope: in, title: "A label added with no re-run counted as a change", body: "labeled starts no run, yet the witness returned 75 and settle said a new run was on its way."}
+  - {kind: finding, id: p3-r3, phase: 3, review_scope: in, title: "fr push re-ran the old head's cancelled run just before replacing it", body: "The push's synchronize run cancels the re-run: one wasted run start per deliver push."}
+  - {kind: finding, id: p3-r4, phase: 3, review_scope: in, title: "Label names were compared case-sensitively", body: "GitHub matches labels case-insensitively; a CI:run label deferred forever and fr reported added in a loop."}
+  - {kind: finding, id: p3-r5, phase: 3, review_scope: in, title: "The branch could choose which cancelled runs fr's token re-ran", body: "Gate names came partly from HEAD, and any workflow's run holding a gate-named check was re-run."}
+  - {kind: finding, id: p3-r6, phase: 3, review_scope: in, title: "No-run call sites promised a witness retry that never comes", body: "fr pr create outside a run and the debt sweep have no later witness, and the sweep's refresh never requested again."}
+  - {kind: review, id: review-p3, phase: 3, title: "Phase 3 code review: six in-scope findings (p3-r1..r6)", body: "An independent reviewer (shell, focused tests: 761 passed) checked the default-branch label read, reserved_label, the label-then-rerun order, settle's once-per-call request, protocol completeness, run_id persistence (none), the fragment and privacy. Live evidence from PR 1807 then settled p3-absent-ci-ok-not-requested: a deferred head carries no ci-ok check run at all."}
+resolves:
+  - {id: p3-r1, state: fixed, body: "337bf3a20/77b56b8be: branch_request_label beside declared_request_label; request_ci refuses before any write on a mismatch the PR lacks, naming the branch label; witness, settle and fr pr request-ci say so. Doc sentence fixed. Tests in test_ci_request.py, test_run_ci_evidence.py, test_settle_ci_request.py, test_ci_request_call_sites.py."}
+  - {id: p3-r2, state: fixed, body: "337bf3a20: RequestReport.changed is rerun is not None; label-only refuses in the witness and settle says started no run. R9 reworded. test_a_label_added_with_no_re_run_is_not_a_change and two more."}
+  - {id: p3-r3, state: fixed, body: "337bf3a20: request_ci(rerun=...); a push that moves the head adds only the label. test_a_push_that_moves_the_head_adds_only_the_label."}
+  - {id: p3-r4, state: fixed, body: "337bf3a20: casefolded presence and mismatch compares in ci_request.py and ci_lane.deferred_lane. test_the_label_is_present_whatever_its_case; two cases in test_anything_else_does_not_defer."}
+  - {id: p3-r5, state: fixed, body: "337bf3a20: commit_checks records carry run_event/run_path; only pull_request runs of .github/workflows/ci.yml are re-run, with gate names from the base branch only. test_a_head_declared_gate_in_another_workflow_is_not_re_run."}
+  - {id: p3-r6, state: fixed, body: "337bf3a20: request_at_call_site(witness=...) names fr pr request-ci --pr <n> where no witness follows; the debt sweep requests again on refresh. Three call-site tests."}
+  - {id: p2-r6, state: fixed, body: "4f4a873b3: the live annotation list of ci-ok check run 141695978448 (CI run 46372706345, PR 1807) is the fixture annotations_ci_ok_notice.json; GitHub returned title ci-lane, level notice, message 'full <tree>' untouched. test_the_live_ci_lane_notice_reads_as_the_lane_and_tree reads it through _ci_ok_record."}
+  - {id: p3-absent-ci-ok-not-requested, state: fixed, body: "Live evidence (commit 8a5d0c746, run 46358251278): a deferred head has no ci-ok check run at all. 8ab9f0f27: commit_checks records carry run_conclusion; deferred_runs finds the head's cancelled pull_request ci.yml run; verify_ci's absent branch and settle request CI there; any other absent gate refuses as before. R9 amended. Captured fixture tests/fixtures/github_rest/commit_checks/deferred-head/ and ten tests."}
+evidence:
+  review: review-p3
+  reviewer: a6fd095b2f47145a6
+  model: claude-opus-5-5
