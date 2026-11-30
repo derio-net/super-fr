@@ -190,3 +190,4 @@ steps:
           session: 2acdcc2d-5db7-4687-af21-6cf040ee213e
 driver: standalone
 fr_version: 9.1.0rc11
+pr: https://github.com/derio-net/super-fr/pull/1831
