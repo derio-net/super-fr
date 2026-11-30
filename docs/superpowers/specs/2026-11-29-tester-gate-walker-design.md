@@ -327,7 +327,7 @@ gate: tgw-ops-gate-per-env=none
 gate: tgw-walker=none
 gate: tgw-answers=none
 gate: tgw-handoffs=none
-gate: tgw-probes=tester
+gate: tgw-probes=none
 gate: tgw-probe-trust=tester
 - tgw-live-walk: live — only an operator at a real terminal, on a released fr and a real run's Test Plan, shows the walk works end to end; the candidate scenario scripts the terminal.
 
