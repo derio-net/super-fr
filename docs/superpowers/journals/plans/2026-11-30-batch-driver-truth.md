@@ -49,3 +49,51 @@ takes_message replaced four scattered idle/done tests in one pass; nothing left 
 ### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
 
 a one-condition change in _whose_move; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-30T10:01:03+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Rows driver-done-takes-handback and driver-red-after-deliver stayed not-implemented with no levels (phase 2)
+
+The phase added the tests that verify them; the acceptance rule wants the move in the same PR.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-30T10:01:03+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · _hand_back and _hand_back_archive docstrings still said only an idle session is messaged (phase 2)
+
+Both now also message a done session (R3).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-30T10:01:03+00:00 phase=2 state=open review_scope=out -->
+### p2-r3 · finding [open] (reviewer: out of scope) · needs_you turned the new mid-run red warn into a failing-ci Need that says the run owns it (phase 2)
+
+needs_you turned the new mid-run red warn into a failing-ci Need whose text says the run owns it; reviewer: a failing-ci Need for an un-handed-back red PR predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-11-30T10:01:03+00:00 phase=2 state=open review_scope=out -->
+### p2-r4 · finding [open] (reviewer: out of scope) · drift.py re-homes only status == idle, so a done session is never re-homed (phase 2)
+
+Same idle/done misread as spec-review s9; a restart policy, not a hand-back path, untouched by this change.
+
+<!-- fr:journal kind=lens scope=plan id=lens-docs-accuracy-1 created=2026-11-30T10:01:03+00:00 phase=2 lens=docs-accuracy step=review-phase -->
+### lens-docs-accuracy-1 · lens · the phase edits fr-wave-driver.md claims about session states and red hand-back timing (phase 2)
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-11-30T10:01:03+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 4 findings (2 in fixed, 2 out) (phase 2)
+
+Independent reviewer (feature-dev:code-reviewer) over spec R3-R5, plan phase 2 and the code: no blocking defect; traced the said-once key across passes through WaveDriver.warned. p2-r1..r3 fixed, p2-r4 out of scope (same as s9).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-30T10:01:03+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Rows driver-done-takes-handback and driver-red-after-deliver stayed not-implemented with no levels (phase 2)
+
+driver-done-takes-handback, driver-red-after-deliver (and phase 1's driver-cap-one-rule) moved to ci with their test refs via fr acceptance set-status.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-30T10:01:03+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: _hand_back and _hand_back_archive docstrings still said only an idle session is messaged (phase 2)
+
+Both docstrings now say the session is messaged when it takes a message (idle or done, R3).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-30T10:01:03+00:00 phase=2 state=open resolves=p2-r3 out_of_scope=true -->
+### p2-r3-resolved · finding [out-of-scope] · resolves p2-r3: needs_you turned the new mid-run red warn into a failing-ci Need that says the run owns it (phase 2)
+
+Kept out of scope as tagged (the failing-ci Need for an un-handed-back red PR predates this change). This change nonetheless stops the R5 mid-run warn it added from becoming a self-contradicting Need: views.needs_you skips a red warn whose run is at a step (handback_plan.run_owns_red), proven by test_a_red_pr_mid_run_is_no_need_and_no_hand_back.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-11-30T10:01:03+00:00 phase=2 state=open resolves=p2-r4 out_of_scope=true -->
+### p2-r4-resolved · finding [out-of-scope] · resolves p2-r4: drift.py re-homes only status == idle, so a done session is never re-homed (phase 2)
+
+Version-drift re-homing is a restart policy outside the hand-back paths this change touches; filed with s9 at deliver.
