@@ -123,3 +123,20 @@ def test_brief_first_paragraph_is_the_first_paragraph_under_brief() -> None:
     assert brief_first_paragraph(parse_epic(EXAMPLE)) == (
         "super-fr becomes event-driven,\nand à la carte."
     )
+
+
+def test_needs_cycle_finds_a_cycle_and_none_without_one() -> None:
+    from fr.epic.model import needs_cycle
+
+    def sub(ident: str, *needs: str) -> SubFeature:
+        return SubFeature(ident, ident.lower(), None, needs, "")
+
+    assert needs_cycle([sub("S1"), sub("S2", "S1"), sub("S3", "S1", "S2")]) is None
+    assert needs_cycle([sub("S1", "S2"), sub("S2", "S1")]) == ("S1", "S2", "S1")
+    assert needs_cycle([sub("S1", "S1")]) == ("S1", "S1")
+    assert needs_cycle([sub("S1", "S9"), sub("S2", "S3"), sub("S3", "S4"), sub("S4", "S2")]) == (
+        "S2",
+        "S3",
+        "S4",
+        "S2",
+    )

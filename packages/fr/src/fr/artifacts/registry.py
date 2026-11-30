@@ -48,6 +48,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
+    validate_epic,
     validate_fragment,
     validate_isolation_allow,
     validate_journal,
@@ -426,6 +427,23 @@ def _write_spec_stamp(path: Path, version: int) -> None:
     _write_front_matter_key(path, _SPEC_KEY, version)
 
 
+# --- epic: YAML front matter, like a spec ----------------------------------
+#
+# An epic (spec `2026-11-29-epics-architect-design` R1) is a Markdown file whose
+# front matter always exists (`issue:` lives there), stamped by the same key a
+# spec uses.
+
+_EPIC_KEY = "fr_schema"
+
+
+def _read_epic_stamp(path: Path) -> int | None:
+    return _read_front_matter_key(path, _EPIC_KEY)
+
+
+def _write_epic_stamp(path: Path, version: int) -> None:
+    _write_front_matter_key(path, _EPIC_KEY, version)
+
+
 # --- agents: the repo's copy of fr's two dispatched agents ----------------
 #
 # `.claude/agents/fr-spec-reviewer.md` and `fr-phase-executor.md` (spec
@@ -593,6 +611,18 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
             validate=validate_spec,
+        ),
+        ArtifactKind(
+            name="epic",
+            # A design that spans several features (spec
+            # `2026-11-29-epics-architect-design` R1, R4). Born at 1 with no
+            # migration; a later shape change follows artifact-versioning.md.
+            current_version=1,
+            locator=repo_glob("epic", "*.md"),
+            stamp="`fr_schema:` in the front matter",
+            read_stamp=_read_epic_stamp,
+            write_version=_write_epic_stamp,
+            validate=validate_epic,
         ),
         ArtifactKind(
             name="usage",

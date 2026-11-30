@@ -135,6 +135,37 @@ rows:
 """
 )
 
+GOOD_EPIC = """---
+fr_schema: 1
+issue: derio-net/super-fr#1
+---
+# Widgets, end to end
+
+## Brief
+Build widgets.
+
+## Vocabulary
+A widget.
+
+## Decisions
+| ID | Decision | Journal |
+|----|----------|---------|
+| D1 | Widgets are round. | d1 |
+
+## Sub-features
+| ID | Slug | Issue | Needs | Builds |
+|----|------|-------|-------|--------|
+| S1 | widget-core | #2 | | The core. |
+
+## Open questions
+| ID | Question | Blocks |
+|----|----------|--------|
+
+## Non-goals
+Squares.
+"""
+GOOD_EPIC_REL = "docs/superpowers/epics/widgets.md"
+
 GOOD_SPEC = """---
 fr_schema: 2
 ---
@@ -243,6 +274,7 @@ def seed_good_repo(root: Path) -> dict[str, Path]:
         "run": _w(root, "docs/superpowers/runs/2019-03-04-feat-widget.yaml", GOOD_RUN),
         "acceptance-fragment": _w(root, FRAGMENT_REL, GOOD_FRAGMENT),
         "spec": _w(root, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
+        "epic": _w(root, GOOD_EPIC_REL, GOOD_EPIC),
         "usage": _w(root, "docs/superpowers/usage/2019-03-04-feat-widget.yaml", GOOD_USAGE),
         "record": _w(root, GOOD_RECORD_REL, GOOD_RECORD),
         "profiles": _w(root, ".fr/profiles.yaml", GOOD_PROFILES),
@@ -361,6 +393,11 @@ MISSING_FIELD_CASES = {
         f"docs/superpowers/specs/{PLAN_SLUG}-design.md",
         GOOD_SPEC.replace("# Thermosiphon rebuild\n", "Thermosiphon rebuild\n"),
         "title",
+    ),
+    "epic": (
+        GOOD_EPIC_REL,
+        GOOD_EPIC.replace("## Vocabulary\nA widget.\n\n", ""),
+        "Vocabulary",
     ),
     "usage": (
         "docs/superpowers/usage/2019-03-04-feat-widget.yaml",

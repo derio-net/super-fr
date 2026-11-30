@@ -34,6 +34,7 @@ EXPECTED_KINDS = {
     "matrix",
     "acceptance-fragment",
     "spec",
+    "epic",
     "usage",
     "record",
     "profiles",
@@ -54,6 +55,11 @@ MOVED_KINDS = {
 """Location-stamped kinds (spec 2026-11-19-event-driven-a-la-carte S1 §D): their
 version is where they are, so they are covered by `test_migration_relocate.py` and
 `test_migration_config_kinds.py`, not by the stamp fixtures here."""
+
+
+BORN_AFTER = {"epic"}
+"""Kinds registered after the resolver took the locators over: they never had a
+pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
 
 # --- Task 1: the registry ------------------------------------------------
@@ -87,6 +93,22 @@ def test_the_acceptance_fragment_kind_is_registered() -> None:
     assert kind.locator == "docs/acceptance/features/*.yaml"
     assert "schema_version" in kind.stamp
     assert ARTIFACT_KINDS["matrix"].locator == "docs/acceptance/matrix.yaml", "matrix untouched"
+
+
+def test_the_epic_kind_is_registered_at_version_one(tmp_path: Path) -> None:
+    """Spec 2026-11-29-epics-architect R1, R4: born at 1, stamped `fr_schema` in the
+    front matter, no migration."""
+    kind = artifact_kind("epic")
+    assert kind.current_version == 1
+    assert kind.locator == "docs/superpowers/epics/*.md"
+    assert "fr_schema" in kind.stamp
+    path = tmp_path / "e.md"
+    path.write_text("---\nissue: derio-net/super-fr#1\n---\n# E\n")
+    assert kind.read_stamp(path) is None
+    kind.write_version(path, 1)
+    front = path.read_text().split("---\n")[1]
+    assert "fr_schema: 1" in front and "issue: derio-net/super-fr#1" in front
+    assert kind.read_stamp(path) == 1
 
 
 def test_unknown_kind_raises() -> None:
@@ -130,6 +152,9 @@ def _seed_repo(root: Path) -> dict[str, Path]:
 
     live["spec"] = w("docs/superpowers/specs/2026-01-01-live-design.md", "# live\n")
     w("docs/superpowers/implemented/specs/2026-01-01-done-design.md", "# done\n")
+
+    live["epic"] = w("docs/superpowers/epics/live.md", "# live\n")
+    w("docs/superpowers/implemented/epics/done.md", "# done\n")
 
     live["usage"] = w("docs/superpowers/usage/2026-01-01-live.yaml", "run: live\n")
     w("docs/superpowers/implemented/usage/2026-01-01-done.yaml", "run: done\n")
@@ -251,6 +276,16 @@ UNSTAMPED: dict[str, str] = {
         "\n"
         "# fr-spec-reviewer\n"
     ),
+    "epic": (
+        "---\n"
+        "issue: derio-net/super-fr#1   # the epic issue\n"
+        "---\n"
+        "# An epic\n"
+        "\n"
+        "---\n"
+        "\n"
+        "A horizontal rule above must NOT be mistaken for front matter.\n"
+    ),
     "spec": (
         "# A design spec\n"
         "\n"
@@ -278,6 +313,7 @@ STAMPED_3: dict[str, str] = {
         "feature: 2026-01-01-live\n", "schema_version: 3\nfeature: 2026-01-01-live\n"
     ),
     "spec": "---\nfr_schema: 3\n---\n" + UNSTAMPED["spec"],
+    "epic": UNSTAMPED["epic"].replace("---\nissue:", "---\nfr_schema: 3\nissue:", 1),
     "usage": UNSTAMPED["usage"].replace("run: r\n", "schema_version: 3\nrun: r\n"),
     "record": UNSTAMPED["record"].replace(
         "step: implement-phase\n", "schema_version: 3\nstep: implement-phase\n"
@@ -674,6 +710,7 @@ def _seed_one(root: Path, kind: str, *, version: int) -> Path | None:
         "profiles": root / ".fr" / "profiles.yaml",  # moved by S1 R9
         "ops": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "ops.yaml",
         "agents": root / ".claude" / "agents" / "fr-spec-reviewer.md",
+        "epic": next((root / "docs" / "superpowers" / "epics").glob("*.md")),
     }[kind]
     artifact_kind(kind).write_version(target, version)
     return target
@@ -782,7 +819,7 @@ def test_every_locator_is_the_resolvers_repo_output(name: str) -> None:
 
 def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
     assert {
-        n: k.locator for n, k in ARTIFACT_KINDS.items() if n not in MOVED_KINDS
+        n: k.locator for n, k in ARTIFACT_KINDS.items() if n not in MOVED_KINDS | BORN_AFTER
     } == _PRE_RESOLVER_LOCATORS
     assert ARTIFACT_KINDS["profiles"].locators[0] == ".devcontainer/fr-profiles.yaml"
 

@@ -630,6 +630,125 @@ def _checkout_of(path: Path) -> Path | None:
     return None
 
 
+# --- epic ----------------------------------------------------------------
+#
+# Spec 2026-11-29-epics-architect R3: what one epic file alone can show wrong. Checks
+# that read other files (the journal, the specs, a slug a live and an archived epic
+# share) are `fr epic check`'s.
+
+_EPIC_ID_RE = {p: re.compile(rf"^{p}[1-9]\d*$") for p in ("D", "S", "Q")}
+_EPIC_REPO_REF_RE = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9]\d*$")
+_EPIC_BARE_REF_RE = re.compile(r"^#[1-9]\d*$")
+
+
+def validate_epic(path: Path) -> list[str]:
+    from fr.epic.model import SECTIONS, EpicError, needs_cycle, parse_epic
+
+    try:
+        epic = parse_epic(path.read_text())
+    except EpicError as e:
+        return [str(e)]
+    problems: list[str] = []
+
+    if epic.title is None:
+        problems.append("line 1: missing the `# ` title above the first section")
+    for name in SECTIONS:
+        if name not in epic.sections:
+            problems.append(f"missing section `## {name}`")
+    known = [n for n in epic.section_order if n in SECTIONS]
+    seen_sections: set[str] = set()
+    last = -1
+    for name in known:
+        line = epic.section_lines[name]
+        if name in seen_sections:
+            problems.append(f"line {line}: section `## {name}` appears twice")
+            continue
+        seen_sections.add(name)
+        index = SECTIONS.index(name)
+        if index < last:
+            problems.append(
+                f"line {line}: section `## {name}` is out of order "
+                f"(the order is {', '.join(SECTIONS)})"
+            )
+        last = max(last, index)
+
+    def ids(rows: Any, prefix: str, table: str) -> set[str]:
+        found: set[str] = set()
+        for row in rows:
+            if not _EPIC_ID_RE[prefix].match(row.id):
+                problems.append(
+                    f"line {row.line}: malformed {table} id `{row.id}` "
+                    f"(expected {prefix}<n>, n from 1)"
+                )
+            elif row.id in found:
+                problems.append(f"line {row.line}: duplicate {table} id {row.id}")
+            found.add(row.id)
+        return found
+
+    ids(epic.decisions, "D", "decision")
+    sub_ids = ids(epic.sub_features, "S", "sub-feature")
+    ids(epic.open_questions, "Q", "open question")
+
+    slugs: dict[str, int] = {}
+    for sub in epic.sub_features:
+        if not sub.slug:
+            problems.append(f"line {sub.line}: sub-feature {sub.id} has no slug")
+        elif sub.slug in slugs:
+            problems.append(
+                f"line {sub.line}: sub-feature slug `{sub.slug}` is used twice "
+                f"(already at line {slugs[sub.slug]})"
+            )
+        else:
+            slugs[sub.slug] = sub.line
+        for need in sub.needs:
+            if need not in sub_ids:
+                problems.append(
+                    f"line {sub.line}: {sub.id}'s Needs names {need}, no sub-feature of this epic"
+                )
+    for question in epic.open_questions:
+        for block in question.blocks:
+            if block not in sub_ids:
+                problems.append(
+                    f"line {question.line}: {question.id}'s Blocks names {block}, "
+                    "no sub-feature of this epic"
+                )
+    cycle = needs_cycle(epic.sub_features)
+    if cycle is not None:
+        problems.append(f"a Needs cycle: {' -> '.join(cycle)}")
+
+    repo: str | None = None
+    if epic.issue is not None:
+        m = _EPIC_REPO_REF_RE.match(epic.issue)
+        if m is None:
+            problems.append(f"issue: {epic.issue!r} is not <owner>/<repo>#<n>")
+        else:
+            repo = m.group("repo").lower()
+    first_ref: tuple[str, str] | None = None  # (the cell, its repo)
+    for sub in epic.sub_features:
+        cell = sub.issue
+        if cell is None or _EPIC_BARE_REF_RE.match(cell):
+            continue
+        m = _EPIC_REPO_REF_RE.match(cell)
+        if m is None:
+            problems.append(
+                f"line {sub.line}: {sub.id}'s Issue `{cell}` is neither empty nor an issue ref "
+                "(#<n> or <owner>/<repo>#<n>)"
+            )
+        elif repo is not None and m.group("repo").lower() != repo:
+            problems.append(
+                f"line {sub.line}: {sub.id}'s Issue `{cell}` is in another repo than "
+                f"the epic's issue {epic.issue}"
+            )
+        elif repo is None and first_ref is not None and m.group("repo").lower() != first_ref[1]:
+            problems.append(
+                f"line {sub.line}: {sub.id}'s Issue `{cell}` is in another repo than "
+                f"`{first_ref[0]}`: an epic's sub-feature issues share one repo"
+            )
+        elif first_ref is None:
+            first_ref = (cell, m.group("repo").lower())
+    return problems
+
+
 # --- profiles ------------------------------------------------------------
 
 

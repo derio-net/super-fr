@@ -11,7 +11,7 @@ grammar (an id, a reference, a cycle, the order of sections) is the structure va
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Final
@@ -225,6 +225,36 @@ def parse_epic(text: str) -> Epic:
         title_line=title_line,
         section_lines=MappingProxyType(heading_lines),
     )
+
+
+def needs_cycle(sub_features: Iterable[SubFeature]) -> tuple[str, ...] | None:
+    """The first `Needs` cycle among *sub_features*, as the ids walked with the first one
+    repeated at the end (`("S1", "S2", "S1")`); `None` when there is none. A `Needs` entry
+    naming no sub-feature here is ignored (the validator reports it on its own)."""
+    needs = {sub.id: sub.needs for sub in sub_features}
+    done: set[str] = set()
+    for root in needs:
+        if root in done:
+            continue
+        path: list[str] = [root]
+        on_path = {root}
+        frames = [iter(needs[root])]
+        while frames:
+            nxt = next(frames[-1], None)
+            if nxt is None:
+                frames.pop()
+                finished = path.pop()
+                on_path.discard(finished)
+                done.add(finished)
+                continue
+            if nxt not in needs or nxt in done:
+                continue
+            if nxt in on_path:
+                return (*path[path.index(nxt) :], nxt)
+            path.append(nxt)
+            on_path.add(nxt)
+            frames.append(iter(needs[nxt]))
+    return None
 
 
 def brief_first_paragraph(epic: Epic) -> str:
