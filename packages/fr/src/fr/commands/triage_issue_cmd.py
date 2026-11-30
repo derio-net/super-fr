@@ -22,11 +22,14 @@ from fr.commands.triage_admit_cmd import make_client as _admit_client
 from fr.commands.triage_cmd import err_console, triage_app
 from fr.debt.render import redact
 from fr.ghclient import GhClient, UnsupportedBatchOps
-from fr.triage.collect import ClientForge, _with_association, read_config_lenient
+from fr.hostclient import FORGE_ERRORS
+from fr.triage.collect import ClientForge, read_config_lenient
 from fr.triage.errors import TriageError
-from fr.triage.intake import intake_trusted
 from fr.triage.issue_show import render_issue
 from fr.triage.model import TriageConfig
+
+_READ_ERRORS: tuple[type[BaseException], ...] = (TriageError, OSError, *FORGE_ERRORS)
+"""Any read that fails: the command exits 2 and prints nothing from a partial read."""
 
 issue_app = typer.Typer(
     name="issue",
@@ -46,25 +49,44 @@ def _fail(message: str) -> NoReturn:
     raise typer.Exit(2)
 
 
+# An owner is a GitHub/GitLab name; a repo segment is never `.` or `..`, so a ref cannot
+# walk the forge's API routes (`repos/../..`).
+_SEGMENT = r"(?!\.{1,2}(?:/|$))[A-Za-z0-9_.-]+"
+_REPO_RE = re.compile(rf"{_SEGMENT}(?:/{_SEGMENT})+")
+
+
+def _checked(repo: str) -> str:
+    if not _REPO_RE.fullmatch(repo):
+        _fail(f"{repo!r} is not an owner/repo path")
+    return repo
+
+
+def _same_repo(repo: str, repo_opt: str | None) -> None:
+    """A `--repo` beside a ref that names its own repo must agree with it (p4-r3)."""
+    if repo_opt is not None and repo_opt.lower() != repo.lower():
+        _fail(f"--repo {repo_opt} disagrees with the ref's repo {repo}")
+
+
 def _resolve(ref: str, repo_opt: str | None) -> tuple[str, int, str, str]:
     """`(repo, number, host, client url)` of *ref*."""
     text = ref.strip()
     url = _URL_RE.match(text)
     if url is not None:
-        host, repo, number = url["host"], url["repo"], int(url["number"])
+        host, repo, number = url["host"], _checked(url["repo"]), int(url["number"])
+        _same_repo(repo, repo_opt)
         infix = "/-" if url["infix"] else ""
         return repo, number, host, f"https://{host}/{repo}{infix}/issues/{number}"
     key = _KEY_RE.match(text)
     if key is not None:
-        repo, number = key["repo"], int(key["number"])
+        repo, number = _checked(key["repo"]), int(key["number"])
+        _same_repo(repo, repo_opt)
     elif re.fullmatch(r"[1-9]\d*", text) and repo_opt:
         repo, number = repo_opt, int(text)
     elif re.fullmatch(r"[1-9]\d*", text):
         _fail(f"{ref}: a bare number needs --repo owner/repo")
     else:
         _fail(f"{ref!r} is not an issue: give owner/repo#n, its https URL, or n --repo owner/repo")
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-        _fail(f"--repo {repo_opt!r} is not owner/repo")
+    _checked(repo)
     return repo, number, DEFAULT_HOST, f"https://{DEFAULT_HOST}/{repo}"
 
 
@@ -92,11 +114,16 @@ def show_command(
         config, _ = read_config_lenient(forge, repo)
         config = config or TriageConfig()
         viewer = forge.viewer_login() or None
-        record = _with_association(
-            forge, repo, {"number": number, **raw}, intake_trusted(config, viewer), 500, {}
-        )
+        record: dict[str, object] = {"number": number, **raw}
+        if not record.get("authorAssociation"):
+            # One read of this issue's association (p4-r1); an adapter without it leaves the
+            # association unread, which intake treats as not eligible.
+            read = getattr(client, "issue_association", None)
+            found = str(read(repo, number) or "").upper() if read is not None else ""
+            if found:
+                record["authorAssociation"] = found
         comments = forge.list_issue_comments(repo=repo, number=number)
-    except (TriageError, OSError) as exc:
+    except _READ_ERRORS as exc:
         _fail(f"{key}: {exc}")
     for line in render_issue(record, comments, config, viewer, key=key):
         typer.echo(line)

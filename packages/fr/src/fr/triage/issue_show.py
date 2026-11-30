@@ -69,6 +69,9 @@ def render_issue(
     author, author_bot = _author(issue)
     association = str(issue.get("authorAssociation") or "").upper() or None
     trusted = intake_trusted(config, viewer)
+    # A comment is trusted as the admission pin and THREAD_RULE trust it: an OWNER, MEMBER
+    # or COLLABORATOR, or a `pr_authors` login; the viewer alone is not (p4-r2).
+    pinned_logins = frozenset(a.lower() for a in config.pr_authors)
     current = content_digest(title, body, comments=comments, pinned_authors=config.pr_authors)
     admitted = latest_admit(comments, trusted)
     reason = intake_reason(
@@ -108,7 +111,7 @@ def render_issue(
         assoc = str(comment.get("association") or "unknown")
         stamp = str(comment.get("created_at") or "unknown time")
         block += ["", f"comment by {visible(login)} ({visible(assoc)}), {visible(stamp)}:"]
-        if valid_admission or _comment_trusted(comment, trusted):
+        if valid_admission or _comment_trusted(comment, pinned_logins):
             block.append(visible(str(comment.get("body") or "")))
         else:
             block.append(OUTSIDE)

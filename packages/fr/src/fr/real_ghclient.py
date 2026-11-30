@@ -430,6 +430,14 @@ class RealGhClient:
                 )
 
     @_hosted
+    def issue_association(self, repo: str, number: int) -> str:
+        """The issue author's association with the repo (OWNER, MEMBER, ...), one REST read:
+        `gh issue view --json` does not carry it (forge-text-redaction p4-r1)."""
+        return _gh._run_gh(
+            ["api", f"repos/{repo}/issues/{number}", "--jq", ".author_association"]
+        ).strip()
+
+    @_hosted
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         # REST, paged as the REST client pages it: the events route has no GraphQL twin
         # that carries the actor of each label change as plainly.

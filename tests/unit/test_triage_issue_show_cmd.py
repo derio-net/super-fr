@@ -137,3 +137,89 @@ def test_a_pull_request_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_help_works() -> None:
     result = CliRunner().invoke(app, ["triage", "issue", "show", "--help"])
     assert result.exit_code == 0 and "--repo" in result.output
+
+
+class NoAssociation(FakeClient):
+    """`gh issue view` carries no authorAssociation; the one-issue read supplies it."""
+
+    def __init__(self, association: str | Exception | None) -> None:
+        super().__init__()
+        self.association = association
+
+    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+        record = dict(ISSUE, state="CLOSED", author={"login": "mia"})
+        record.pop("authorAssociation")
+        return record
+
+    def issue_association(self, repo: str, number: int) -> str:
+        if isinstance(self.association, Exception):
+            raise self.association
+        return self.association or ""
+
+
+def test_a_closed_member_issue_is_eligible_through_the_one_issue_association_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = _show(monkeypatch, NoAssociation("MEMBER"), "derio-net/x#5")
+    assert out.exit_code == 0, out.output
+    assert "intake eligible" in out.output and "the title" in out.output
+
+
+def test_an_unread_association_withholds_the_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _show(monkeypatch, NoAssociation(""), "derio-net/x#5")
+    assert out.exit_code == 0, out.output
+    assert "the title" not in out.output and "title and body withheld" in out.output
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["association", "comments", "viewer", "config"],
+)
+def test_any_failed_read_exits_two_and_prints_nothing(
+    monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    client = NoAssociation(GhError("HTTP 500") if where == "association" else "MEMBER")
+    boom = GhError("HTTP 500")
+    if where == "comments":
+        client.list_issue_comments = lambda repo, number: (_ for _ in ()).throw(boom)  # type: ignore[method-assign]
+    elif where == "viewer":
+        client.viewer_login = lambda: (_ for _ in ()).throw(boom)  # type: ignore[method-assign]
+    elif where == "config":
+        client.read_file_at_ref = lambda repo, path, ref: (_ for _ in ()).throw(boom)  # type: ignore[method-assign]
+        client.read_file = lambda repo, path: (_ for _ in ()).throw(boom)  # type: ignore[method-assign]
+    out = _show(monkeypatch, client, "derio-net/x#5")
+    assert out.exit_code == 2, (where, out.output)
+    assert "the title" not in out.output and "untrusted" not in out.output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("derio-net/x#5", "--repo", "acme/other"),
+        ("https://github.com/derio-net/x/issues/5", "--repo", "acme/other"),
+        ("../..#5",),
+        ("5", "--repo", "../.."),
+    ],
+)
+def test_a_disagreeing_repo_or_hostile_ref_is_refused(
+    monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    client = FakeClient()
+    out = _show(monkeypatch, client, *args)
+    assert out.exit_code == 2, out.output
+    assert client.reads == []
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["../x#5", "derio-net/..#5", "https://github.com/derio-net/../issues/5", "./x#5"],
+)
+def test_a_dot_segment_never_reaches_the_forge(monkeypatch: pytest.MonkeyPatch, ref: str) -> None:
+    client = FakeClient()
+    out = _show(monkeypatch, client, ref)
+    assert out.exit_code == 2 and client.reads == []
+
+
+def test_a_dotted_repo_name_is_still_an_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _show(monkeypatch, FakeClient(), "derio-net/my.repo#5")
+    assert out.exit_code == 0, out.output

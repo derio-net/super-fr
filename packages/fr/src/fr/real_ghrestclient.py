@@ -620,6 +620,10 @@ class RealGhRestClient:
             "body": raw.get("body") or "",
         }
 
+    def issue_association(self, repo: str, number: int) -> str:
+        """The issue author's association with the repo, as `RealGhClient.issue_association`."""
+        return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
+
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
         return _project(
             _issue_record(self._api(f"repos/{repo}/issues/{number}")), _gh.ISSUE_VIEW_FIELDS
