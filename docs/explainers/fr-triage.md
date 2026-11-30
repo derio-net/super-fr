@@ -317,7 +317,8 @@ right arrow keys while the slider has focus, and every batch sits in the column 
 at that moment. The step menu sets how far one step goes: 1 hour, 6 hours, 1 day, 1 week or
 the next change. Each card shows the batch, its title, its wave and how long it has run. Each
 stored snapshot is a mark on the slider. Click one and the figures and changes of that
-snapshot show under the board.
+snapshot show under the board. Between marks, the panel shows the latest snapshot before the
+slider's time, with that snapshot's time at its top.
 
 Two sources feed the replay. The dwell ledger knows the exact column of a batch, but only
 since the ledger began. Before that, fr rebuilds the column from the events in the
