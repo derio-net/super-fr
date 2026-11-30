@@ -65,3 +65,11 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+amendments:
+  - row: ci-landed-skip
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    why: the test was renamed when the deferred lane (run-state-ci-cost R4) began skipping
+      validate-artifacts on a deferred draft
