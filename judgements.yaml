@@ -17481,6 +17481,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T20:52:24.523228Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19752,6 +19759,13 @@ batches:
     pr: 1817
     head: 3265e0238812962ea8def2812be55f6342f219d9
     patch_id: e17edd732277ba259b40a34cc84cb12f86078cdc
+  - kind: conflict
+    at: '2026-11-30T20:52:33.556683Z'
+    head: 3265e0238812962ea8def2812be55f6342f219d9
+    paths:
+    - tests/unit/test_run_closeout.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-closeout-across-release
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
@@ -19782,6 +19796,18 @@ batches:
     pr: 1811
     head: dd4c7842b10d58fad36844c484547bc4d3962bd4
     patch_id: 8c18d0f9889891e35d617f08d99c16460d8165d5
+  - kind: conflict
+    at: '2026-11-30T20:52:28.299543Z'
+    head: dd4c7842b10d58fad36844c484547bc4d3962bd4
+    paths:
+    - packages/fr/src/fr/commands/pr_cmd.py
+    - packages/fr/src/fr/ghclient.py
+    - packages/fr/src/fr/real_ghrestclient.py
+    - plugins/super-fr/skills/fr-goal/SKILL.md
+    - tests/unit/test_commit_checks.py
+    - tests/unit/test_run_ci_evidence.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-ci-evidence-truth
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -22230,6 +22256,17 @@ queues:
     main: ff4dd95756f9caec86f231142b77e2f9060caa07
     entries:
     - batch: driver-truth
+  - kind: queue_built
+    at: '2026-11-30T20:52:11.237451Z'
+    slot: 1
+    sha: 84f5506474963be90d973e23a63abf70a0e466fb
+    entry:
+      pr: 1841
+      kind: closeout
+    head: 39ad52da7deaa46ac082a04d1279cc90f457661d
+    patch_id: a96ed930f3c292886ab987d06e2c2ec41ef54a19
+    base: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
+    parent: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
