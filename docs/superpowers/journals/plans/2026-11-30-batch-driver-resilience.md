@@ -130,3 +130,58 @@ release_lease_ref shares only _repo/_write_base with push_state; the recreate fa
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 one new command function, one port line, one driver method split in two; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-30T21:29:50+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · release_lease warns 'remote lease was left to expire' on every clean stop of a scope with no state repo (phase 2)
+
+release_lease warns 'remote lease was left to expire' on every clean stop of a scope with no state repo
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-30T21:29:50+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · release_lease_ref returns a bare literal, so the warning reason is '(nothing)'/'(lost)' instead of why (phase 2)
+
+release_lease_ref returns a bare literal, so the warning reason is '(nothing)'/'(lost)' instead of why
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-30T21:29:50+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · release_lease/_warn_unpushed_state catch only TriageError; OSError can escape the soft stop (phase 2)
+
+release_lease/_warn_unpushed_state catch only TriageError; OSError can escape the soft stop
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-11-30T21:29:50+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · release_lease returns before the R9 unpushed-state check when the local lease is not this holder's (phase 2)
+
+release_lease returns before the R9 unpushed-state check when the local lease is not this holder's
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-11-30T21:29:50+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · unpushed_changes treats a recorded base missing from the clone as an empty tree, warning falsely (phase 2)
+
+unpushed_changes treats a recorded base missing from the clone as an empty tree, warning falsely
+
+<!-- fr:journal kind=review scope=plan id=review-p2-1 created=2026-11-30T21:29:50+00:00 phase=2 -->
+### review-p2-1 · review · phase 2 code review: security argument holds; 1 important and 4 minor findings, all fixed (phase 2)
+
+Independent reviewer over 748d2850..1e39b522: the release commit is a strict subset of the base tree, CAS exactly onto the base, no recreate, holder read from the base blob, privacy scan skipped correctly. Findings p2-r1 (false warning on local-only stop, important) and p2-r2..p2-r5 (minor), each verified against the code and fixed with a regression test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-30T21:29:50+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: release_lease warns 'remote lease was left to expire' on every clean stop of a scope with no state repo (phase 2)
+
+release_now returns ('local', ...) for a scope with no state repo or clone, and release_lease warns only on 'nothing'/'lost'; test_a_scope_with_no_state_repo_stops_silently.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-30T21:29:50+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: release_lease_ref returns a bare literal, so the warning reason is '(nothing)'/'(lost)' instead of why (phase 2)
+
+release_lease_ref returns (outcome, reason) naming the cause (never fetched, base not in clone, no lease, unreadable lease, another holder's, remote refused, ref moved); test_each_release_outcome_says_why, test_a_moved_ref_says_another_writer_pushed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-30T21:29:50+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: release_lease/_warn_unpushed_state catch only TriageError; OSError can escape the soft stop (phase 2)
+
+release_lease, _warn_unpushed_state and release_now also catch OSError; test_an_os_error_in_the_release_is_a_warning_not_a_raise.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-11-30T21:29:50+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: release_lease returns before the R9 unpushed-state check when the local lease is not this holder's (phase 2)
+
+release_lease runs _warn_unpushed_state on that path too; test_unpushed_state_is_named_even_when_the_local_lease_is_not_ours.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-11-30T21:29:50+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: unpushed_changes treats a recorded base missing from the clone as an empty tree, warning falsely (phase 2)
+
+unpushed_changes returns False when the recorded base is not a commit in the clone; test_a_base_missing_from_the_clone_is_not_unpushed_state.
