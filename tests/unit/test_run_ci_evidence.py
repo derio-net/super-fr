@@ -575,7 +575,7 @@ def test_the_open_pr_lookup_reads_no_files(tmp_path: Path) -> None:
     verify_ci(repo, client)
 
     assert "list_prs_by_head" not in _forge_calls(client)
-    assert ("open_pr_for_head", {"repo": REPO, "branch": BRANCH}) in client.calls
+    assert ("open_pr_in_repo", {"repo": REPO, "branch": BRANCH}) in client.calls
 
 
 # --- p2-r10: the walk's bounds -------------------------------------------------
@@ -866,7 +866,8 @@ def test_a_stranded_gate_on_a_branch_label_the_default_lacks_names_it(tmp_path: 
 
     assert (
         "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
-        "declare: mark the PR ready, or add `ci:run` by hand and re-run" in str(exc.value)
+        "declare: add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, "
+        "or merge the default branch if it renamed the label" in str(exc.value)
     )
     assert request.calls == []
 
@@ -947,3 +948,41 @@ def test_an_absent_gate_without_a_cancelled_ci_run_still_refuses_as_absent(
         f"tests: ci — gate check ci-ok absent on {head[:12]}: CI finished without reporting it."
     )
     assert request.calls == []
+
+
+# --- lens review: a deferral fr cannot see, and one whose cancel failed ----------------------
+
+
+def test_an_absent_gate_beside_a_cancelled_check_of_no_known_run_names_the_deferral(
+    tmp_path: Path,
+) -> None:
+    """l-errors-r8: DERIVED from the captured deferred head with the run join missed (no
+    event, no path): fr cannot prove a deferral, so it says it may be one."""
+    repo, client, head = _deferred_head(tmp_path)
+    for r in client.commit_checks_by_sha[(REPO, head)]:
+        r.update(run_event="", run_path="", run_conclusion="")
+    request = _Request()
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=request)
+
+    assert "possibly a deferred draft: `fr pr request-ci`" in str(exc.value)
+    assert request.calls == []
+
+
+def test_a_deferred_run_whose_cancel_failed_names_the_deferral(tmp_path: Path) -> None:
+    """l-errors-r5: DERIVED from the captured green head: `defer` failed, so `ci-ok` failed.
+    The refusal names the deferral and the label, not only red CI."""
+    repo, client, head = _stranded(tmp_path)
+    records = _with("green-head", "ci-ok", conclusion="failure")
+    gate = next(r for r in records if r["name"] == "ci-ok")
+    records.append({**gate, "name": "defer", "conclusion": "failure", "url": ""})
+    client.commit_checks_by_sha[(REPO, head)] = records
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, request=_Request())
+
+    words = str(exc.value)
+    assert "a deferred run whose cancel failed" in words
+    assert "`ci:run`" in words and "fr pr request-ci" in words
+    assert f"gh run rerun {gate['run_id']}" in words

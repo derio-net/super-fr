@@ -103,6 +103,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_event": "pull_request",
         "run_path": ".github/workflows/ci.yml",
         "run_conclusion": "success",
+        "run_attempt": 1,
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -178,6 +179,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_event": "",
         "run_path": "",
         "run_conclusion": "",
+        "run_attempt": 0,
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -342,4 +344,5 @@ def test_a_deferred_head_has_no_gate_and_a_cancelled_ci_run(client_for_moments) 
         ".github/workflows/ci.yml",
         "cancelled",
     )
+    assert defer["run_attempt"] == 1  # the captured run's first attempt (l-errors-r4)
     assert records["lint"]["conclusion"] == "skipped"

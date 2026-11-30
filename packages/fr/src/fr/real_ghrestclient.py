@@ -352,7 +352,7 @@ def _commit_check_records(
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
     per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
-    run_event, run_path, run_conclusion}`,
+    run_event, run_path, run_conclusion, run_attempt}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -365,7 +365,8 @@ def _commit_check_records(
     a status context or a check run no Actions run holds; `run_event`, `run_path` and
     `run_conclusion` that run's `event`, workflow `path` and `conclusion` ("" when none),
     which say whether fr may re-run it and whether a deferred run was cancelled before its
-    gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested)."""
+    gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested); `run_attempt`
+    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -394,6 +395,7 @@ def _commit_check_records(
                     "run_event": "",
                     "run_path": "",
                     "run_conclusion": "",
+                    "run_attempt": 0,
                 }
             )
             continue
@@ -411,6 +413,7 @@ def _commit_check_records(
                 "run_event": str((suite_of.get(suite) or {}).get("event") or ""),
                 "run_path": str((suite_of.get(suite) or {}).get("path") or ""),
                 "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
+                "run_attempt": _run_id((suite_of.get(suite) or {}).get("run_attempt")),
             }
         )
     return out
@@ -823,6 +826,8 @@ class RealGhRestClient:
             # a payload with no `labels` key is an unread label set, never "no labels"
             # (queue-followups R1: unread labels end no approval)
             "labels": pr_label_names(pull.get("labels")) if "labels" in pull else None,
+            # "" when the head repository is gone (a deleted fork): never this repo
+            "head_repo": str(((pull.get("head") or {}).get("repo") or {}).get("full_name") or ""),
         }
 
     def pr_ready(self, repo: str, number: int) -> None:

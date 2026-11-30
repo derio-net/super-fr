@@ -351,7 +351,9 @@ class GhClient(Protocol):
 
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         """`{state, draft, head_oid, head_ref, base_ref, mergeable, merge_state, merge_commit,
-        title, body, labels}` of one PR, read fresh. `state` is OPEN | CLOSED | MERGED;
+        title, body, labels, head_repo}` of one PR, read fresh. `head_repo` is the head's
+        `owner/name` ("" when the forge names none, as for a deleted fork). `state` is
+        OPEN | CLOSED | MERGED;
         `merge_commit` is the commit the merge made on the base ("" while unmerged); `labels`
         the label names, or None when the payload carried no `labels` key (unread: the merge
         paths read `approved-fr` here, live — 2026-10-11-merge-train-safety §A)."""
@@ -381,15 +383,16 @@ class GhClient(Protocol):
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         """Every check on commit *sha*: `{name, workflow, status, conclusion, url, base_sha,
-        run_id, run_event, run_path, run_conclusion}` — check runs (latest per workflow and
-        name, so a failed attempt re-run green is one green record) and commit statuses
-        (latest per context; `workflow` ""). `status` is `completed` once finished;
+        run_id, run_event, run_path, run_conclusion, run_attempt}` — check runs (latest per
+        workflow and name, so a failed attempt re-run green is one green record) and commit
+        statuses (latest per context; `workflow` ""). `status` is `completed` once finished;
         `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
         unfinished; `base_sha` the PR base GitHub reports for the run ("" when none);
         `run_id` the Actions run holding the check run (0 for a commit status, or a check
         run no Actions run holds); `run_event`/`run_path`/`run_conclusion` that run's
-        event, workflow file and conclusion ("" when none). Spec 2026-10-07-cloud-triage
-        §I: CI as test evidence. Empty when nothing is reported (yet)."""
+        event, workflow file and conclusion ("" when none), `run_attempt` its attempt (0
+        when none). Spec 2026-10-07-cloud-triage §I: CI as test evidence. Empty when
+        nothing is reported (yet)."""
         ...
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:

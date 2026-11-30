@@ -81,6 +81,14 @@ def _hosted[**P, R](
 _COMMENT_ID = re.compile(r"#issuecomment-(\d+)$")
 
 
+def _head_repo(raw: dict[str, Any]) -> str:
+    """`gh pr view`'s head repository as `owner/name`; "" when it names none (a deleted
+    fork), which is never the base repository (review l-security-r2)."""
+    owner = (raw.get("headRepositoryOwner") or {}).get("login") or ""
+    name = (raw.get("headRepository") or {}).get("name") or ""
+    return f"{owner}/{name}" if owner and name else ""
+
+
 def _comment_id(url: object) -> int | None:
     """The numeric comment id GitHub puts at the end of a comment's url, else None
     (`gh issue view --json comments` carries `url`, never the REST id)."""
@@ -461,7 +469,7 @@ class RealGhClient:
                 repo,
                 "--json",
                 "state,isDraft,headRefOid,headRefName,baseRefName,mergeable,mergeStateStatus,"
-                "mergeCommit,title,body,labels",
+                "mergeCommit,title,body,labels,headRepository,headRepositoryOwner",
             ]
         )
         raw: dict[str, Any] = json.loads(out)
@@ -479,6 +487,7 @@ class RealGhClient:
             # a payload with no `labels` key is an unread label set, never "no labels"
             # (queue-followups R1: unread labels end no approval)
             "labels": pr_label_names(raw.get("labels")) if "labels" in raw else None,
+            "head_repo": _head_repo(raw),
         }
 
     @_hosted

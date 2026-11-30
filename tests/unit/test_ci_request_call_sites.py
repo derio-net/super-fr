@@ -454,3 +454,53 @@ def test_request_ci_explains_a_branch_label_the_default_lacks(
     assert "defers on `ci:run`, which the default branch does not declare" in result.output
     assert "label: manual" not in result.output
     assert [c[0] for c in forge.calls if c[0] in {"edit_pr_labels", "rerun_workflow_run"}] == []
+
+
+# --- lens review: request-ci's own PR lookup -------------------------------------------------
+
+
+@pytest.mark.parametrize("error", ["unsupported", "host"])
+def test_request_ci_names_the_manual_steps_when_the_lookup_cannot_run(
+    tmp_path: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    """l-errors-r6: a forge that cannot look the PR up, or a refused host, is exit 2 with the
+    lines a person would run, never a traceback."""
+    from fr.ghclient import HostRefusedError, UnsupportedForgeOperation
+
+    def lookup(repo: str, branch: str) -> Any:
+        if error == "unsupported":
+            raise UnsupportedForgeOperation("open_pr_in_repo", "gitlab")
+        raise HostRefusedError("host example.invalid is not logged in")
+
+    monkeypatch.setattr(forge, "open_pr_in_repo", lookup)
+    result = _request_ci(_repo(tmp_path, cursor="implement"))
+
+    assert result.exit_code == 2, result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    words = " ".join(result.output.split())
+    assert "add the label ci:run" in words and "gh run rerun" in words
+
+
+def test_request_ci_skips_a_fork_pr_on_the_branch_name(tmp_path: Path, forge: FakeGhClient) -> None:
+    """l-security-r2: a fork's PR with this branch's name is not this branch's PR."""
+    forge.add_pr(SLUG, 7, head_ref="feat/x", cross_repo=True)
+
+    result = _request_ci(_repo(tmp_path, cursor="implement"))
+
+    assert result.exit_code == 2, result.output
+    assert "--pr" in result.output
+    assert not any(n in {"ensure_labels", "edit_pr_labels"} for n, _ in forge.calls)
+
+
+def test_request_ci_on_a_fork_pr_number_writes_nothing(tmp_path: Path, forge: FakeGhClient) -> None:
+    """l-security-r2: `--pr N` naming a fork's PR gets the manual lines, and no write."""
+    forge.add_pr(SLUG, 9, head_ref="other", cross_repo=True)
+
+    result = _request_ci(_repo(tmp_path, cursor="implement"), "--pr", "9")
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[0] == "label: manual"
+    assert "not in this repository" in " ".join(result.output.split())
+    assert not any(
+        n in {"ensure_labels", "edit_pr_labels", "rerun_workflow_run"} for n, _ in forge.calls
+    )

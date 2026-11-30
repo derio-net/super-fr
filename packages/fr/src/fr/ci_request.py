@@ -68,6 +68,8 @@ class RequestReport:
     label: Literal["added", "present", "manual"]
     rerun: int | None = None
     manual_lines: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+    """What fr did not check, said beside the report (review l-security-r3)."""
 
     @property
     def changed(self) -> bool:
@@ -83,7 +85,7 @@ class RequestReport:
     def lines(self) -> list[str]:
         """The report as `fr pr request-ci` prints it (R10)."""
         rerun = str(self.rerun) if self.rerun is not None else "none"
-        return [f"label: {self.label}", f"rerun: {rerun}", *self.manual_lines]
+        return [f"label: {self.label}", f"rerun: {rerun}", *self.manual_lines, *self.notes]
 
     def summary(self) -> str:
         """One clause naming what changed, for a pending line."""
@@ -108,15 +110,19 @@ def checkout_label(repo_root: Path) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _manual(label: str, pr: int, why: str, run_ids: Sequence[int]) -> RequestReport:
+def manual_lines(label: str, pr: int | None, why: str, run_ids: Sequence[int]) -> tuple[str, ...]:
+    """The two lines a person runs where fr writes nothing (R7); *pr* None when fr could not
+    tell the PR (review l-errors-r6)."""
     run = str(run_ids[0]) if run_ids else "<the cancelled run's id>"
-    return RequestReport(
-        label="manual",
-        manual_lines=(
-            f"fr writes nothing here ({why}): add the label {label} to PR #{pr}",
-            f"then re-run its cancelled CI run: gh run rerun {run}",
-        ),
+    where = f"PR #{pr}" if pr is not None else "this branch's PR"
+    return (
+        f"fr writes nothing here ({why}): add the label {label} to {where}",
+        f"then re-run its cancelled CI run: gh run rerun {run}",
     )
+
+
+def _manual(label: str, pr: int, why: str, run_ids: Sequence[int]) -> RequestReport:
+    return RequestReport(label="manual", manual_lines=manual_lines(label, pr, why, run_ids))
 
 
 def _finished(check: dict[str, Any]) -> bool:
@@ -129,25 +135,38 @@ def _folded(names: Iterable[object]) -> set[str]:
 
 
 def deferral_mismatch(
-    repo_root: Path, label: str | None, pr_labels: Iterable[object] | None = None
+    repo_root: Path,
+    label: str | None,
+    pr_labels: Iterable[object] | None = None,
+    rev: str = "HEAD",
 ) -> str | None:
     """Why the default branch's *label* cannot lift this PR's deferral, or None (review
-    p3-r1). `ci.yml` defers by the checkout's `request_label` (the branch's), fr writes the
-    default branch's: when the branch declares one *label* is not, and *pr_labels* (when
-    given) do not hold it, a re-run would only defer again."""
-    from fr.run.ci_evidence import CI_CONFIG, CiEvidenceRefused, branch_request_label
+    p3-r1). `ci.yml` defers by the `request_label` of the PR's merge result, fr writes the
+    default branch's (freshly fetched, l-errors-r4). The merge keeps the default's label
+    unless the branch changed it since their merge base (`branch_changed_request_label`),
+    so a mismatch is a branch at *rev* that changed it to one *label* is not, and
+    *pr_labels* (when given) do not hold: a re-run would only defer again."""
+    from fr.run.ci_evidence import (
+        CI_CONFIG,
+        CiEvidenceRefused,
+        branch_changed_request_label,
+        branch_request_label,
+    )
 
     try:
-        branch = branch_request_label(repo_root)
+        branch = branch_request_label(repo_root, rev)
     except CiEvidenceRefused:
         return None
     if branch is None or (label is not None and _folded([branch]) == _folded([label])):
         return None
     if pr_labels is not None and branch.casefold() in _folded(pr_labels):
         return None
+    if not branch_changed_request_label(repo_root, rev, branch):
+        return None  # the merge result takes the default branch's label: no mismatch
     return (
         f"this branch's {CI_CONFIG} defers on `{branch}`, which the default branch does not "
-        f"declare: mark the PR ready, or add `{branch}` by hand and re-run"
+        f"declare: add `{branch}` to the PR by hand and run `fr pr request-ci`, mark the PR "
+        "ready, or merge the default branch if it renamed the label"
     )
 
 
@@ -163,8 +182,8 @@ def deferred_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> lis
     the rest skipped). Empty while any gate check is on the sha, and for a run that did not
     end cancelled (its conclusion, or a cancelled check of it) or that still runs."""
     every = list(checks)
-    if any(c.get("name") in gates for c in every):
-        return []
+    if not gates or any(c.get("name") in gates for c in every):
+        return []  # no gate to answer: nothing is re-run (l-errors-r7)
     busy = {int(c.get("run_id") or 0) for c in every if not _finished(c)}
     found = {
         int(c.get("run_id") or 0)
@@ -189,6 +208,8 @@ def stranded_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> lis
     from fr.run.ci_evidence import _superseded, _unreplaced
 
     every = list(checks)
+    if not gates:
+        return []  # no gate to answer: nothing is re-run (l-errors-r7)
     if not any(c.get("name") in gates for c in every):
         return deferred_runs(every, gates)
     busy = {int(c.get("run_id") or 0) for c in every if not _finished(c)}
@@ -198,6 +219,95 @@ def stranded_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> lis
         if c.get("name") in gates and _superseded(c) and _rerunnable(c)
     }
     return sorted(r for r in found if r > 0 and r not in busy)
+
+
+DEFER_JOB = "defer"
+"""`ci.yml`'s deferral job (R4): a run whose `defer` check ran deferred, and one whose
+`defer` check failed could not cancel itself, so its `ci-ok` fails (review l-errors-r5)."""
+
+
+def _attempt(check: dict[str, Any]) -> int:
+    value = check.get("run_attempt")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def deferred_again(checks: Iterable[dict[str, Any]], runs: Sequence[int]) -> list[int]:
+    """The runs among *runs* that fr (or anyone) re-ran already and that deferred again: the
+    latest attempt is above 1 and its `defer` job ran (review l-errors-r4). Re-running one of
+    them once more would defer once more, without end, so `request_ci` refuses instead."""
+    wanted = set(runs)
+    return sorted(
+        {
+            int(c.get("run_id") or 0)
+            for c in checks
+            if int(c.get("run_id") or 0) in wanted
+            and c.get("name") == DEFER_JOB
+            and _finished(c)
+            and str(c.get("conclusion") or "") not in {"", "skipped"}
+            and _attempt(c) > 1
+        }
+    )
+
+
+def failed_deferral(checks: Iterable[dict[str, Any]]) -> int | None:
+    """The `ci.yml` pull-request run whose `defer` job failed (its force-cancel failed, so its
+    `ci-ok` fails), or None (review l-errors-r5). fr never re-runs it: a failed gate is red
+    CI, and fr re-runs only what was cancelled, so a person adds the label and re-runs it."""
+    found = sorted(
+        int(c.get("run_id") or 0)
+        for c in checks
+        if c.get("name") == DEFER_JOB
+        and _rerunnable(c)
+        and _finished(c)
+        and c.get("conclusion") == "failure"
+    )
+    return found[0] if found else None
+
+
+def deferral_failed_line(label: str | None, run_id: int | None) -> str:
+    """The one wording for a deferred run whose cancel failed (review l-errors-r5); *run_id*
+    None where the checks read name no run (`fr pr settle`)."""
+    named = f"`{label}`" if label else "the request label (`request_label` in .fr/ci.yaml)"
+    which = f" (run {run_id})" if run_id is not None else ""
+    rerun = f"`gh run rerun {run_id}`" if run_id is not None else "the PR's checks page"
+    return (
+        f"a deferred run whose cancel failed{which}: add {named} with `fr pr request-ci`, "
+        f"then re-run it ({rerun})"
+    )
+
+
+def _same_repo(view: dict[str, Any], repo: str) -> str | None:
+    """Why PR *view*'s head is not in *repo*, or None when it is (review l-security-r2): fr
+    labels and re-runs only a PR whose head lives in the base repository. An unknown head
+    repository (a deleted fork, a client that does not say) is not this one."""
+    head_repo = str(view.get("head_repo") or "")
+    if head_repo and head_repo.casefold() == repo.casefold():
+        return None
+    return f"the PR's head is not in this repository ({head_repo or 'unknown head repository'})"
+
+
+def _pr_rev(repo_root: Path, pr: int, head_oid: str) -> tuple[str | None, tuple[str, ...]]:
+    """The commit whose `.fr/ci.yaml` the mismatch check reads (review l-security-r3): PR
+    *pr*'s head, fetched when this clone lacks it, never the local HEAD for another PR. None,
+    with a note saying so, when the head cannot be read. A view with no head reads HEAD."""
+    from fr.git import GitUnavailableError, git_answer
+    from fr.settle.target import _fetch
+
+    if not head_oid:
+        return "HEAD", ()
+
+    def have() -> bool:
+        try:
+            return git_answer(repo_root, "cat-file", "-e", f"{head_oid}^{{commit}}").returncode == 0
+        except GitUnavailableError:
+            return False
+
+    if have() or (_fetch(repo_root, head_oid) and have()):
+        return head_oid, ()
+    return None, (
+        f"note: fr did not check PR #{pr}'s own .fr/ci.yaml for a request label of its own: "
+        f"its head {head_oid[:12]} is not in this clone",
+    )
 
 
 def _gates(repo_root: Path, client: Any, repo: str, base: str) -> list[str]:
@@ -332,8 +442,12 @@ def request_ci(
 
             client = client_for(repo_root)
         view = client.pr_view(repo, pr)
+        foreign = _same_repo(view, repo)
+        if foreign is not None:
+            return _manual(label, pr, foreign, [])
         have = view.get("labels")
-        mismatch = deferral_mismatch(repo_root, label, have or ())
+        rev, notes = _pr_rev(repo_root, pr, str(view.get("head_oid") or ""))
+        mismatch = None if rev is None else deferral_mismatch(repo_root, label, have or (), rev)
         if mismatch is not None:
             raise CiRequestMismatchError(mismatch)
         if have is not None and label.casefold() in _folded(have):
@@ -348,7 +462,15 @@ def request_ci(
         runs: list[int] = []
         if head and rerun:
             gates = _gates(repo_root, client, repo, str(view.get("base_ref") or ""))
-            runs = stranded_runs(client.commit_checks(repo, head), gates)
+            checks = client.commit_checks(repo, head)
+            runs = stranded_runs(checks, gates)
+            again = deferred_again(checks, runs)
+            if again:
+                raise CiRequestError(
+                    f"run {again[0]} was re-run and deferred again: ci.yml did not see "
+                    f"`{label}` on PR #{pr}. fr does not re-run it once more; check the label "
+                    f"on the PR, then re-run it by hand (`gh run rerun {again[0]}`)"
+                )
         for run in runs:
             client.rerun_workflow_run(repo, run)
     except UnsupportedForgeOperation as e:
@@ -357,7 +479,7 @@ def request_ci(
         raise CiRequestError(f"the forge refused the request: {e}") from e
     except CiEvidenceRefused as e:
         raise CiRequestError(str(e)) from e
-    return RequestReport(label=state, rerun=runs[0] if runs else None)
+    return RequestReport(label=state, rerun=runs[0] if runs else None, notes=notes)
 
 
 def _runs_to_name(
@@ -453,7 +575,7 @@ def request_at_call_site(
                 from fr.hostclient import client_for
 
                 client = client_for(repo_root)
-            found = client.open_pr_for_head(repo, branch)
+            found = client.open_pr_in_repo(repo, branch)  # never a fork's (l-security-r2)
             if not found:
                 return None
             pr = int(found["number"])

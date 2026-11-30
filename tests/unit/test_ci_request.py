@@ -93,6 +93,34 @@ def test_the_rerun_is_on_the_protocol_and_unsupported_elsewhere() -> None:
         _Ops().rerun_workflow_run(REPO, 1)
 
 
+def test_the_rest_pr_view_names_the_head_repository() -> None:
+    """l-security-r2: the captured PR #1080's head is in this repo."""
+    assert RealGhRestClient(run=FixtureGh()).pr_view(REPO, 1080)["head_repo"] == REPO
+
+
+@pytest.mark.parametrize(
+    ("payload", "want"),
+    [({"headRepository": {"name": "super-fr"}, "headRepositoryOwner": {"login": "derio-net"}},
+      REPO), ({}, "")],
+    ids=["named", "deleted-fork"],
+)  # fmt: skip
+def test_the_gh_pr_view_names_the_head_repository(
+    monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any], want: str
+) -> None:
+    import json
+
+    calls: list[list[str]] = []
+
+    def run(argv: list[str]) -> str:
+        calls.append(list(argv))
+        return json.dumps({"state": "OPEN", "headRefOid": "abc", **payload})
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    assert RealGhClient().pr_view(REPO, 7)["head_repo"] == want
+    fields = calls[0][calls[0].index("--json") + 1].split(",")
+    assert {"headRepository", "headRepositoryOwner"} <= set(fields)
+
+
 # --- the label --------------------------------------------------------------------------
 
 
@@ -384,7 +412,8 @@ def test_a_branch_label_the_default_branch_lacks_refuses_before_any_write(
 
     assert str(exc.value) == (
         "this branch's .fr/ci.yaml defers on `ci:run`, which the default branch does not "
-        "declare: mark the PR ready, or add `ci:run` by hand and re-run"
+        "declare: add `ci:run` to the PR by hand and run `fr pr request-ci`, mark the PR ready, "
+        "or merge the default branch if it renamed the label"
     )
     assert _writes(client) == []
 
@@ -396,6 +425,7 @@ def test_a_renamed_branch_label_refuses_while_the_pr_lacks_it(tmp_path: Path) ->
     repo, client, head = _pr_world(tmp_path)
     _branch_declares(repo, 'gate_checks: [ci-ok]\nrequest_label: "ci:go"\n')
     _cancelled(client, head)
+    client.prs[(REPO, 7)]["head_oid"] = _git(repo, "rev-parse", "HEAD")  # the PR's head
 
     with pytest.raises(CiRequestMismatchError, match="defers on `ci:go`"):
         request_ci(repo, 7, client)
@@ -535,3 +565,123 @@ def test_a_present_gate_keeps_a_cancelled_run_without_one_from_a_re_run() -> Non
     records = [*_deferred(), *_captured("green-head")]
 
     assert stranded_runs(records, ["ci-ok"]) == []
+
+
+def test_no_gate_re_runs_nothing() -> None:
+    """l-errors-r7: with no gate to answer, nothing is re-run, as the docstring says."""
+    records = _deferred()
+    assert stranded_runs(records, []) == []
+    from fr.ci_request import deferred_runs
+
+    assert deferred_runs(records, []) == []
+
+
+# --- lens review: the label CI sees, a loop with no bound, the PR's own file -------------------
+
+
+def _default_renames(repo: Path, label: str) -> None:
+    """Another clone moves the default branch's `request_label` to *label*; this clone has
+    not fetched it, so its `origin/main` is stale."""
+    other = repo.parent / "other"
+    _git(repo.parent, "clone", "-q", "-b", "main", str(repo.parent / "derio-net" / "super-fr.git"),
+         str(other))  # fmt: skip
+    _git(other, "config", "user.email", "t@example.com")
+    _git(other, "config", "user.name", "T")
+    (other / ".fr" / "ci.yaml").write_text(f'gate_checks: [ci-ok]\nrequest_label: "{label}"\n')
+    _commit(other, "rename the request label")
+    _git(other, "push", "-q", "origin", "main")
+
+
+def test_the_request_label_is_read_from_a_freshly_fetched_default(tmp_path: Path) -> None:
+    """l-errors-r4 (a): `ci.yml` reads the merge with the base as it is now, not this clone's
+    stale `origin/main`."""
+    from fr.run.ci_evidence import declared_request_label
+
+    repo, _client, _ = _pr_world(tmp_path)
+    _default_renames(repo, "ci:go")
+
+    assert declared_request_label(repo) == "ci:go"
+
+
+def test_a_default_branch_fr_cannot_fetch_refuses(tmp_path: Path) -> None:
+    """l-errors-r4 (a): a failed fetch is a refusal, never a silent stale read."""
+    from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
+
+    repo, _client, _ = _pr_world(tmp_path)
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+
+    with pytest.raises(CiEvidenceRefused, match="could not fetch origin/main"):
+        declared_request_label(repo)
+
+
+def test_a_branch_that_kept_the_old_label_is_no_mismatch(tmp_path: Path) -> None:
+    """l-errors-r4 (b): the default renamed the label after the branch forked. The PR's merge
+    result holds the new one, so the branch's older value is no mismatch and fr re-runs."""
+    repo, client, head = _pr_world(tmp_path, labels=("ci:go",))
+    _default_renames(repo, "ci:go")
+    _cancelled(client, head)
+
+    assert request_ci(repo, 7, client).rerun == CI_RUN
+
+
+def test_a_re_run_that_deferred_again_is_not_re_run_once_more(tmp_path: Path) -> None:
+    """l-errors-r4 (c): a run on its second attempt that still deferred would defer again on a
+    third: fr refuses, naming the label, and re-runs nothing."""
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    records = _deferred()
+    for r in records:
+        if r["run_id"] == DEFERRED_RUN:
+            r["run_attempt"] = 2  # DERIVED: the captured deferred head, re-run once
+    client.commit_checks_by_sha[(REPO, head)] = records
+
+    with pytest.raises(CiRequestError, match="deferred again") as exc:
+        request_ci(repo, 7, client)
+
+    assert "ci:run" in str(exc.value)
+    assert "rerun_workflow_run" not in _writes(client)
+
+
+def test_a_first_deferral_is_re_run(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path, labels=("ci:run",))
+    client.commit_checks_by_sha[(REPO, head)] = _deferred()
+
+    assert request_ci(repo, 7, client).rerun == DEFERRED_RUN
+
+
+def test_the_mismatch_reads_the_prs_own_head_not_the_local_one(tmp_path: Path) -> None:
+    """l-security-r3: `--pr N` names another PR; its head's file decides, not this HEAD's."""
+    repo, client, head = _pr_world(tmp_path)
+    _branch_declares(repo, 'gate_checks: [ci-ok]\nrequest_label: "ci:go"\n')
+    _cancelled(client, head)  # the PR's head is still `head`, which declares ci:run
+
+    report = request_ci(repo, 7, client)
+
+    assert report.rerun == CI_RUN and report.notes == ()
+
+
+def test_a_pr_head_this_clone_cannot_read_skips_the_mismatch_and_says_so(tmp_path: Path) -> None:
+    repo, client, head = _pr_world(tmp_path)
+    _branch_declares(repo, 'gate_checks: [ci-ok]\nrequest_label: "ci:go"\n')
+    absent = "0123456789abcdef0123456789abcdef01234567"
+    client.prs[(REPO, 7)]["head_oid"] = absent
+    client.commit_checks_by_sha[(REPO, absent)] = _with(
+        "green-head", "ci-ok", conclusion="cancelled"
+    )
+
+    report = request_ci(repo, 7, client)
+
+    assert report.rerun == CI_RUN
+    assert len(report.notes) == 1 and "did not check PR #7's own .fr/ci.yaml" in report.notes[0]
+    assert report.notes[0] in report.lines()
+
+
+def test_a_fork_pr_gets_the_manual_lines_and_no_write(tmp_path: Path) -> None:
+    """l-security-r2: fr labels and re-runs only a PR whose head is in this repo."""
+    repo, client, head = _pr_world(tmp_path)
+    client.prs[(REPO, 7)]["cross_repo"] = True
+    _cancelled(client, head)
+
+    report = request_ci(repo, 7, client)
+
+    assert report.label == "manual" and "not in this repository" in report.manual_lines[0]
+    assert _writes(client) == []

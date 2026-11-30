@@ -288,11 +288,39 @@ def request_label_of(data: object) -> str | None:
     return value.strip()
 
 
+_FETCHED_DEFAULT: set[tuple[str, str]] = set()
+"""`(checkout, default ref)` pairs this process fetched for `request_label` (l-errors-r4)."""
+
+
+def fresh_default_ref(repo_root: Path) -> str | None:
+    """The default ref (`origin/<default>`), fetched once per process so the label fr reads
+    is the one `ci.yml`'s merge commit holds (review l-errors-r4); None when there is none. A
+    failed fetch refuses: a stale read is how a renamed label reads as a mismatch."""
+    from fr.acceptance.amend import fetch_default
+    from fr.settings import SettingsError
+
+    try:
+        rev = config_space(repo_root).default_ref
+    except SettingsError as e:
+        raise CiEvidenceRefused(f"cannot tell where {CI_CONFIG} lives: {e}") from e
+    if rev is None:
+        return None
+    key = (str(repo_root.resolve()), rev)
+    if key not in _FETCHED_DEFAULT:
+        why = fetch_default(repo_root, rev)
+        if why is not None:
+            raise CiEvidenceRefused(
+                f"fr could not fetch {rev} to read request_label in {CI_CONFIG}: {why}"
+            )
+        _FETCHED_DEFAULT.add(key)
+    return rev
+
+
 def declared_request_label(repo_root: Path) -> str | None:
     """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` (spec
-    2026-11-29-run-state-ci-cost R6), as the DEFAULT BRANCH (`origin/<default>`) declares
-    it; None when that ref, the file or the key is missing, or its value is not a non-empty
-    string.
+    2026-11-29-run-state-ci-cost R6), as the DEFAULT BRANCH (`origin/<default>`, freshly
+    fetched: `fresh_default_ref`) declares it; None when that ref, the file or the key is
+    missing, or its value is not a non-empty string.
 
     Read at the default branch, never at HEAD: fr itself writes this label onto the PR, so a
     branch that set it to one of fr's own labels (`approved-fr`, a `gate:*`) would have fr
@@ -305,12 +333,7 @@ def declared_request_label(repo_root: Path) -> str | None:
     parse it alike."""
     if _pinned(repo_root) is not None:
         return None
-    from fr.settings import SettingsError
-
-    try:
-        rev = config_space(repo_root).default_ref
-    except SettingsError as e:
-        raise CiEvidenceRefused(f"cannot tell where {CI_CONFIG} lives: {e}") from e
+    rev = fresh_default_ref(repo_root)
     if rev is None:
         return None
     try:
@@ -325,15 +348,20 @@ def declared_request_label(repo_root: Path) -> str | None:
         return None
 
 
-def branch_request_label(repo_root: Path) -> str | None:
-    """`request_label` as HEAD's own `.fr/ci.yaml` declares it: the file `ci.yml`'s
-    `classify` reads to decide whether this PR's runs defer (review p3-r1). Never a label
-    fr writes (that is `declared_request_label`'s); read only to tell when the two differ.
-    None under quiet and stealth, and when HEAD has no file, no key or an unreadable one."""
+def branch_request_label(repo_root: Path, rev: str = "HEAD") -> str | None:
+    """`request_label` as the branch's own `.fr/ci.yaml` declares it at *rev* (HEAD, or the
+    PR's head: review l-security-r3), the file `ci.yml`'s `classify` reads, merged with the
+    base, to decide whether this PR's runs defer (review p3-r1). Never a label fr writes
+    (that is `declared_request_label`'s); read only to tell when the two differ. None under
+    quiet and stealth, and when *rev* has no file, no key or an unreadable one."""
     if _pinned(repo_root) is not None:
         return None
+    return _label_at(repo_root, rev)
+
+
+def _label_at(repo_root: Path, rev: str) -> str | None:
     try:
-        res = git_answer(repo_root, "show", f"HEAD:{CI_CONFIG}")
+        res = git_answer(repo_root, "show", f"{rev}:{CI_CONFIG}")
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e
     if res.returncode != 0:
@@ -342,6 +370,32 @@ def branch_request_label(repo_root: Path) -> str | None:
         return request_label_of(yaml.safe_load(res.stdout))
     except yaml.YAMLError:
         return None
+
+
+def branch_changed_request_label(repo_root: Path, rev: str, label: str) -> bool:
+    """Whether the branch at *rev* changed `request_label` to *label* since its merge base
+    with the default branch (review l-errors-r4). `ci.yml` reads the PR's merge result, which
+    keeps the default branch's label unless the branch changed it; when it did not, the
+    branch's older value is not what CI sees. True when the merge base cannot be read: the
+    branch's own value is then the one to judge."""
+    try:
+        rev_default = fresh_default_ref(repo_root)
+    except CiEvidenceRefused:
+        return True
+    if rev_default is None:
+        return True
+    try:
+        res = git_answer(repo_root, "merge-base", rev, rev_default)
+    except GitUnavailableError:
+        return True
+    base = res.stdout.strip()
+    if res.returncode != 0 or not base:
+        return True
+    try:
+        before = _label_at(repo_root, base)
+    except CiEvidenceRefused:
+        return True
+    return before is None or before.casefold() != label.casefold()
 
 
 FAST_TIER_PLACEHOLDER = "base"
@@ -450,12 +504,13 @@ def _check_pushed(repo_root: Path) -> tuple[str, str]:
 
 def _open_pr(client: Any, repo: str, branch: str) -> tuple[int, str, str]:
     """§I step 4: `(number, checks page URL, base branch)` of the branch's open
-    PR, refused when none or conflicting. Reads no file list (p2-r7)."""
-    found = client.open_pr_for_head(repo, branch)
+    PR, refused when none or conflicting. Reads no file list (p2-r7). Only a PR whose head
+    is in this repo: a fork's PR on the same branch name is not the branch's (l-security-r2)."""
+    found = client.open_pr_in_repo(repo, branch)
     if not found:
         raise CiEvidenceRefused(
-            f"tests: ci — no open pull request for {branch}; CI runs on a pull request, "
-            "so open one (a draft is enough)."
+            f"tests: ci — no open pull request for {branch} in {repo}; CI runs on a pull "
+            "request, so open one (a draft is enough)."
         )
     number = int(found["number"])
     view = client.pr_view(repo, number)
@@ -600,6 +655,22 @@ def _request_or_refuse(
     )
 
 
+def _failed_deferral(repo_root: Path, checks: list[dict[str, Any]]) -> str:
+    """`: <why>` when a `ci.yml` pull-request run's `defer` job failed, so its `ci-ok` failed
+    (review l-errors-r5): a deferral, not red code. "" otherwise. An unreadable label is
+    named generically rather than refused: the refusal is already on its way."""
+    from fr.ci_request import deferral_failed_line, failed_deferral
+
+    run = failed_deferral(checks)
+    if run is None:
+        return ""
+    try:
+        label = declared_request_label(repo_root)
+    except CiEvidenceRefused:
+        label = None
+    return f": {deferral_failed_line(label, run)}, then resolve again."
+
+
 def verify_ci(
     repo_root: Path,
     client: Any = None,
@@ -656,11 +727,19 @@ def verify_ci(
         # not cancelled, and it is stranded all the same (p3-absent-ci-ok-not-requested).
         from fr.ci_request import deferred_runs
 
-        if deferred_runs(client.commit_checks(repo, head), gates):
+        head_checks = client.commit_checks(repo, head)
+        if deferred_runs(head_checks, gates):
             _request_or_refuse(
                 repo_root, client, pr, head, gates, absent_line, request,
                 what="never reported: a deferred ci.yml run was cancelled before they ran",
             )  # fmt: skip
+        if any(_superseded(c) and not c.get("run_event") and not c.get("run_path")
+               for c in head_checks):  # fmt: skip
+            # l-errors-r8: the run join missed, so fr cannot prove a deferral; say it may be.
+            raise CiEvidenceRefused(
+                f"{absent_line} A check on it was cancelled in a run fr cannot name: "
+                "possibly a deferred draft: `fr pr request-ci`, then resolve again."
+            )
         raise CiEvidenceRefused(absent_line)
     checks = _unreplaced(checks)
     by_gate = {g: [c for c in checks if c.get("name") == g] for g in gates}
@@ -682,6 +761,7 @@ def verify_ci(
     if failed:
         raise CiEvidenceRefused(
             f"tests: ci — on {ci_sha[:12]}, gate check(s) did not succeed: {'; '.join(failed)}"
+            + _failed_deferral(repo_root, checks)
         )
     # A cancelled gate is owed a run, not failed (spec 2026-11-24-ci-economy R3). While
     # anything on the sha still runs, a replacement may be on its way: wait. Once nothing

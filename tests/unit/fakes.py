@@ -435,6 +435,9 @@ class FakeGhClient(TrustAnswers):
             "title": p["title"],
             "body": p["body"],
             "labels": sorted(set(p.get("labels", [])) | self.pr_labels.get((repo, number), set())),
+            # a cross-repo PR's head lives in a fork (l-security-r2)
+            "head_repo": p.get("head_repo")
+            or (f"fork/{repo.split('/')[-1]}" if p.get("cross_repo") else repo),
         }
 
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, Any]]:

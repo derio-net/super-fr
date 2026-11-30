@@ -327,6 +327,7 @@ def request_ci_cmd(
     """Request CI on this branch's PR: add the request label, re-run a cancelled run."""
     from fr.ci_request import CiRequestError, request_ci
     from fr.commands.push_cmd import branch_context
+    from fr.ghclient import HostRefusedError, UnsupportedForgeOperation
     from fr.git_policy.push import PushRefusedError
     from fr.settings import SettingsError
 
@@ -336,10 +337,17 @@ def request_ci_cmd(
         if pr is None:
             branch, _head, _git_dir = branch_context(repo_root)
             repo = origin_slug(repo_root)
-            found = client.open_pr_for_head(repo, branch) if repo else None
+            try:
+                # Only a PR whose head is in this repo, never a fork's (l-security-r2).
+                found = client.open_pr_in_repo(repo, branch) if repo else None
+            except UnsupportedForgeOperation as e:
+                raise _manual_exit(repo_root, f"the forge cannot: {e}") from e
+            except HostRefusedError as e:
+                raise _manual_exit(repo_root, f"the forge refused the host: {e}") from e
             if not found:
                 raise PushRefusedError(
-                    f"no open PR for branch {branch!r}; name one with --pr <number>"
+                    f"no open PR for branch {branch!r} in this repository; name one with "
+                    "--pr <number>"
                 )
             pr = int(found["number"])
         report = request_ci(repo_root, pr, client)
@@ -353,3 +361,20 @@ def request_ci_cmd(
         raise typer.Exit(2) from e
     for line in report.lines():
         console.print(escape(line), soft_wrap=True, highlight=False)
+
+
+def _manual_exit(repo_root: Path, why: str) -> typer.Exit:
+    """l-errors-r6: fr could not look the branch's PR up; print why and the lines a person
+    runs instead, and exit 2 (never a traceback)."""
+    from fr.ci_request import CiRequestError, manual_lines, request_label_for
+    from fr.settings import SettingsError, load_settings
+
+    err_console.print(escape(f"fr pr request-ci: {why}"), soft_wrap=True)
+    try:
+        label = request_label_for(repo_root, load_settings(repo_root).settings)
+    except CiRequestError, SettingsError:
+        label = None
+    if label is not None:
+        for line in manual_lines(label, None, why, []):
+            console.print(escape(line), soft_wrap=True, highlight=False)
+    return typer.Exit(2)
