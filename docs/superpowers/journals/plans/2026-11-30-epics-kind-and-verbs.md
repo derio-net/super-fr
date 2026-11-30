@@ -152,3 +152,76 @@ The comment now says an epic journal holds operator decisions, not run evidence,
 ### p1-r8-resolved · finding [fixed] · resolves p1-r8: validate_epic accepts any sub-feature slug (e.g. `../x y`) (phase 1)
 
 Sub-feature slugs are checked against the logical reference grammar (no `/`, `:`, `#`, whitespace, no leading dot). Parametrised test. Commit 7d04c688b.
+
+<!-- fr:journal kind=decision scope=plan id=p2-ready-port created=2026-11-30T04:52:13+00:00 phase=2 -->
+### p2-ready-port · decision · An issue's state enters fr.epic only through the IssueStates port (phase 2) (phase 2)
+
+`fr.epic.ready.IssueStates.state(ref) -> "open" | "closed" | None` takes the Issue
+cell as written (`#n` or `owner/repo#n`); `None` means unreadable. `OfflineIssues`
+reads nothing, so an epic with an issue and `--offline` refuses `--ready` and `close`
+with `cannot read <ref>`. The command module adapts `view_issue` (qualifying a bare
+`#n` with the checkout's origin) and treats any forge failure as unreadable. The
+forge plan's groups (index, sub-issue links) add functions beside `_readiness`.
+
+<!-- fr:journal kind=decision scope=plan id=p2-close-default-branch created=2026-11-30T04:52:13+00:00 phase=2 -->
+### p2-close-default-branch · decision · fr epic close --yes refuses on the default branch (phase 2) (phase 2)
+
+The spec says only "moves and commits". The repo's standing rule is no automatic
+commit on the default branch, so `close --yes` refuses there (exit 2) when
+`head_on_default_branch` is true; the preview works anywhere. A repo whose default
+ref cannot be read counts as off the default branch, as `fr journal` does.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-plan-differences created=2026-11-30T04:52:13+00:00 phase=2 -->
+### p2-plan-differences · discovery · Where phase 2 differed from the plan, and what else moved (phase 2) (phase 2)
+
+- The row `epic-artifact-kind` had been edited IN PLACE by phase 1's review fix (levels
+  and notes), but its fragment had already merged to main with PR #1805, so
+  `fr acceptance check` refused it. The in-place hunk was restored to origin/main's
+  bytes and the same levels and notes were applied through `fr acceptance set-status`
+  (amendments). All four row moves carry `--feature 2026-11-29-epics-architect`.
+- `tests/unit/test_smoke_cli.py` parametrises over every top-level command, so
+  registering `epic` added its round trip with no edit there.
+- `epic` is not in `READ_ONLY_COMMANDS`; test_migration_trigger.py gained one test
+  pinning that (and `EXEMPT_COMMANDS`).
+- T3's refactor (one function per rule group) and T4's shared `undelivered` helper were
+  written that way from the first green, so those REFACTOR steps changed no code.
+- New modules beyond the plan's list: `fr/epic/create.py` (slug grammar and the empty
+  scaffold, kept out of the command module so the engine stays testable) and
+  `tests/unit/epic_helpers.py` (shared fixtures).
+- `fr epic check` reports a spec whose `epic:` key is malformed (`spec-link-malformed`)
+  on every epic's check, since a malformed value names no epic.
+- `fr epic create` writes the epic file before the journal, as the journal writer
+  requires; it does not commit.
+- The scenario writes its two operator decision entries by hand: `--answered-by operator`
+  is verified against a harness transcript the fixture lacks.
+- The fast tier's first run caught two tripwires: `LOGICAL_KINDS` is now derived from a
+  `Literal` type (a runtime literal naming three artifact kinds is refused), and the
+  epic paths come from `paths.below` and `paths.kind_dir`, never a raw join of
+  `KIND_DIRS`. Fixed in a code commit, then the tier was run again.
+- Writing-standard check ran against the pinned blog-craft: no FAIL; remaining warnings
+  are `refuses` (the page's verb for the check's output, used across the docs).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T04:52:13+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+One closed-set anchor check beside the existing candidate lookup; nothing duplicated to fold.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T04:52:13+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+Two small readers over one shared spec scan; no second rule path.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-11-30T04:52:13+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+The four verbs are thin over the engine, and the placement refusal is already one helper every verb calls first.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t6 created=2026-11-30T04:52:13+00:00 phase=2 -->
+### no-refactor-p2-t6 · discovery · no-refactor-because P2.T6 (phase 2)
+
+A scenario script and row moves; no product code changed.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t7 created=2026-11-30T04:52:13+00:00 phase=2 -->
+### no-refactor-p2-t7 · discovery · no-refactor-because P2.T7 (phase 2)
+
+A guide page and doc stamps; the quality gate itself is the cleanup.
