@@ -583,22 +583,56 @@ def test_closeout_brief_ends_with_the_definition_of_done(tmp_path: Path) -> None
     assert "[owed] phase 2 [manual]: not ticked" in tail
 
 
+@pytest.mark.parametrize("with_plan", [True, False], ids=["plan", "no-plan"])
+@pytest.mark.parametrize("archived", [False, True], ids=["live", "archived"])
 def test_the_outcome_refusal_names_the_briefs_housekeeping_branch_for_a_run_with_a_plan(
-    tmp_path: Path,
+    tmp_path: Path, with_plan: bool, archived: bool
 ) -> None:
-    """Review p2-r6 (R6): `run_housekeeping_branch` reads the cursor on disk and must
-    name the branch the brief's `fr isolation up` line names."""
+    """Review p2-r6 (R6): `run_housekeeping_branch` reads the cursor on disk, live or
+    archived, and must name the branch the brief's `fr isolation up` line names, for a
+    run with a plan and for one without (l-tests-r7)."""
     from fr.run.closeout import run_housekeeping_branch
-    from fr.run.model import dump_run_state, run_path
+    from fr.run.model import archived_run_path, dump_run_state, run_path
 
     _spec_file(tmp_path, with_test_plan=True)
-    _plan_dir(tmp_path)
     state = _state()
-    cursor = run_path(tmp_path, state.run)
+    if with_plan:
+        _plan_dir(tmp_path)
+    else:
+        state = state.model_copy(
+            update={"steps": {k: v for k, v in state.steps.items() if k != "plan"}}
+        )
+    cursor = (archived_run_path if archived else run_path)(tmp_path, state.run)
     cursor.parent.mkdir(parents=True, exist_ok=True)
     cursor.write_text(dump_run_state(state))
 
     name = run_housekeeping_branch(tmp_path, state.run)
 
-    assert name.startswith("chore/archive-")
+    expected = f"chore/archive-{SPEC_SLUG}" if with_plan else f"chore/closeout-{state.run}"
+    assert name == expected
     assert f"fr isolation up --branch {name}" in closeout_brief(tmp_path, state)
+
+
+@pytest.mark.parametrize("with_test_plan", [True, False])
+def test_l_errors_r2_the_housekeeping_pr_carries_the_printed_closes_lines(
+    tmp_path: Path, with_test_plan: bool
+) -> None:
+    """R7: an outcome that discharges a filed owed step prints a `Closes` line for the
+    housekeeping PR's body; the brief says so beside the PR line, only when it has
+    Test Plan outcome commands."""
+    _spec_file(tmp_path, with_test_plan=with_test_plan)
+    _plan_dir(tmp_path)
+
+    brief = closeout_brief(tmp_path, _state())
+
+    note = (
+        "its body carries every `Closes <owner/repo>#<n>` line the `fr closeout outcome` "
+        "commands above printed, or the owed issue stays open after it merges"
+    )
+    flat = " ".join(brief.split())
+    if with_test_plan:
+        assert note in flat
+        assert flat.index("open the housekeeping PR") < flat.index(note)
+        assert flat.index("fr closeout outcome --run") < flat.index(note)
+    else:
+        assert note not in flat
