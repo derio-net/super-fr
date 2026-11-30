@@ -95,6 +95,17 @@ require_exit 0 "$out"
 expect_grep 'S1 +first +no issue +2026-10-01-first-design.md \(archived\)' "$out" \
   "status names the archived spec of S1"
 
+# --- a spec whose key names no epic is refused, once, under no epic ---------------------
+printf -- '---\nfr_schema: 2\nepic: nosuch#S1\n---\n# Stray\n\n## Implementation Plans\n' \
+  > docs/superpowers/specs/2026-11-30-stray-design.md
+run_fr out epic check --offline
+require_exit 1 "$out"
+expect_grep 'specs: spec-link-unresolved: 2026-11-30-stray-design.md names epic nosuch' "$out" \
+  "check refuses a spec key that names no epic"
+rm docs/superpowers/specs/2026-11-30-stray-design.md
+run_fr out epic check --offline
+require_exit 0 "$out"
+
 # --- the tree is a valid one ----------------------------------------------------------
 run_fr out validate artifacts
 if [ "$RC" -ne 0 ]; then printf '%s\n' "$out" >&2; fail "fr validate artifacts refused the epic tree"; fi

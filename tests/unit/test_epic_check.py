@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.epic.check import Problem, check_epic
+from fr.epic.check import Problem, check_epic, check_spec_links
 from fr.epic.model import EpicError
 
 from tests.unit.epic_helpers import (
@@ -159,9 +159,24 @@ def test_an_archived_and_a_live_spec_may_name_one_sub_feature(repo: Path) -> Non
     assert check_epic(repo, "demo") == []
 
 
-def test_a_malformed_key_is_reported(repo: Path) -> None:
+def test_a_malformed_key_is_reported_once_for_the_repo_and_under_no_epic(repo: Path) -> None:
     write_spec(repo, "2026-11-30-a", "'demo'")
-    assert _codes(repo) == ["spec-link-malformed"]
+    assert _codes(repo) == []
+    assert [p.code for p in check_spec_links(repo)] == ["spec-link-malformed"]
+
+
+def test_a_live_spec_naming_no_epic_is_refused(repo: Path) -> None:
+    write_spec(repo, "2026-11-30-a", "nosuch#S1")
+    problems = check_spec_links(repo)
+    assert [p.code for p in problems] == ["spec-link-unresolved"]
+    assert "2026-11-30-a-design.md" in problems[0].message and "nosuch" in problems[0].message
+
+
+def test_a_spec_naming_an_archived_epic_resolves(repo: Path) -> None:
+    write_epic(repo, "gone", archived=True)
+    write_spec(repo, "2026-11-30-a", "gone#S1")
+    write_spec(repo, "2026-10-01-old", "nosuch#S1", archived=True)  # frozen: not judged
+    assert check_spec_links(repo) == []
 
 
 def test_the_ready_check_is_a_group_of_not_ready_problems(repo: Path) -> None:

@@ -64,8 +64,8 @@ def _specs(root: Path) -> list[tuple[Path, bool]]:
     return found
 
 
-def specs_naming(root: Path, slug: str) -> list[SpecLink]:
-    """Every live and archived spec whose key names epic *slug*. A spec whose key is
+def spec_links(root: Path) -> list[SpecLink]:
+    """Every live and archived spec that names an epic, whichever epic. A spec whose key is
     malformed names no epic (`malformed_keys` lists it)."""
     links: list[SpecLink] = []
     for path, archived in _specs(root):
@@ -73,9 +73,14 @@ def specs_naming(root: Path, slug: str) -> list[SpecLink]:
             named = spec_epic(path)
         except EpicError:
             continue
-        if named is not None and named[0] == slug:
-            links.append(SpecLink(path, slug, named[1], archived))
+        if named is not None:
+            links.append(SpecLink(path, named[0], named[1], archived))
     return links
+
+
+def specs_naming(root: Path, slug: str) -> list[SpecLink]:
+    """Every live and archived spec whose key names epic *slug*."""
+    return [link for link in spec_links(root) if link.epic == slug]
 
 
 def malformed_keys(root: Path) -> list[tuple[Path, str]]:

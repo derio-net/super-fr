@@ -22,13 +22,13 @@ import typer
 from fr._hosts import origin_slug
 from fr.artifacts.paths import space_for
 from fr.commands.common import resolve_repo_root
-from fr.epic.check import check_epic
+from fr.epic.check import check_epic, check_spec_links
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues, State
 from fr.epic.status import NO_STATE, status
-from fr.git import head_on_default_branch
+from fr.git import default_branch_answer
 
 if TYPE_CHECKING:
     from fr.ghclient import GhClient
@@ -142,6 +142,7 @@ def check_cmd(
                 issues=_issues(root, offline) if ready is not None else None,
             ):
                 found.append(f"{name}: {problem.code}: {problem.message}")
+        found += [f"specs: {p.code}: {p.message}" for p in check_spec_links(root)]
     except EpicError as e:
         _die(str(e))
     if found:
@@ -190,11 +191,23 @@ def status_cmd(
         typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
 
 
-def _git(root: Path, *args: str) -> None:
-    try:
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as e:
-        _die(f"git {args[0]} failed: {(e.stderr or '').strip()}")
+def _git(root: Path, *args: str) -> str | None:
+    """Run git in *root*; `None` when it succeeded, else what it said."""
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    if done.returncode == 0:
+        return None
+    return (done.stderr or done.stdout or "").strip() or f"exit {done.returncode}"
+
+
+def _unclean(root: Path, rel: str) -> str | None:
+    """Why the file at *rel* cannot be closed as it stands, `None` when it is committed and
+    unchanged. `close` judges and commits the file on disk, so a change git has not
+    committed would be judged unreviewed and folded into the close commit."""
+    if _git(root, "ls-files", "--error-unmatch", "--", rel) is not None:
+        return f"{rel} is not committed: commit it first"
+    if _git(root, "diff", "--quiet", "HEAD", "--", rel) is not None:
+        return f"{rel} has uncommitted changes: commit or stash them first"
+    return None
 
 
 @epic_app.command("close")
@@ -217,17 +230,39 @@ def close_cmd(
     if not yes:
         typer.echo("fr epic close: a preview; run again with --yes to move and commit")
         return
-    if head_on_default_branch(root):
+    # "Cannot tell" counts as the default branch: this verb commits (fr.git, super-fr#1486).
+    on_default = default_branch_answer(root)
+    if on_default is None:
+        _die(
+            "cannot tell whether this is the default branch (no remote default ref): nothing moved"
+        )
+    if on_default:
         _die("this is the default branch: close the epic on a branch, then open a pull request")
+    unclean = [why for m in plan.moves if (why := _unclean(root, str(m.src.relative_to(root))))]
+    if unclean:
+        _die(f"cannot close {slug}:\n  " + "\n  ".join(unclean))
+
+    moved: list[tuple[str, str]] = []
+
+    def undo(why: str) -> NoReturn:
+        for src, dst in reversed(moved):
+            _git(root, "mv", dst, src)
+        _die(f"{why}; nothing moved")
 
     def mover(src: Path, dst: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
-        _git(root, "mv", str(src.relative_to(root)), str(dst.relative_to(root)))
+        pair = (str(src.relative_to(root)), str(dst.relative_to(root)))
+        failed = _git(root, "mv", *pair)
+        if failed is not None:
+            undo(f"git mv failed: {failed}")
+        moved.append(pair)
 
     try:
         apply_close(plan, mover)
     except EpicError as e:
         _die(str(e))
-    touched = [str(p.relative_to(root)) for m in plan.moves for p in (m.src, m.dst)]
-    _git(root, "commit", "-q", "-m", f"chore(epic): close {slug}", "--", *touched)
+    touched = [path for pair in moved for path in pair]
+    failed = _git(root, "commit", "-q", "-m", f"chore(epic): close {slug}", "--", *touched)
+    if failed is not None:
+        undo(f"git commit failed: {failed}")
     typer.echo(f"fr epic close: archived {slug} in one commit")

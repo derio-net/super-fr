@@ -116,13 +116,17 @@ The key is optional. No spec version moves. The epic names no spec, because a sp
 slug does not exist when you write the epic. `fr epic status` finds the spec by reading
 every live and archived spec for the key. An archived spec never gets the key added.
 
+`fr epic check` refuses a key that is not `<slug>#S<n>`, and a live spec whose key names an
+epic that does not exist. It prints these problems once, on lines that start with `specs:`,
+because they belong to no one epic.
+
 ## The four verbs
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.
 
 | Verb | What it does |
 |------|--------------|
-| `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, and a slug that is taken. |
+| `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
 | `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` moves the epic and its journal to the archive in one commit. |
@@ -138,7 +142,13 @@ issue is closed. With no issue, it is delivered when the spec that names it is a
 `status` stores nothing. With `--offline` it prints `—` in the issue column.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
-and for an epic with no sub-feature. It also refuses to commit on the default branch.
+and for an epic with no sub-feature. With `--yes` it also refuses in these cases:
+
+- You are on the default branch, or fr cannot tell (for example, the checkout has no
+  remote). Close the epic on a branch.
+- The epic file or its journal is not committed, or has changes that are not committed.
+
+If a move or the commit fails, `close` puts the files back. It moves both files or neither.
 
 `create`, `check`, `status` and `close` all refuse, with exit 2, outside the `repo`
 placement. Under quiet or stealth an epic has no feature root to live in, because many

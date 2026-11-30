@@ -4,7 +4,8 @@
 `check_epic` returns a list of `Problem`s, one group of rules at a time: the structure
 validator's (`_structure`), the decisions and the journal that backs them (`_decisions`),
 the rules that read other files (`_cross_file`), and, when asked, the ready check
-(`_readiness`). No forge access lives here: the issue states a ready check needs come in
+(`_readiness`). `check_spec_links` is the one repo-wide group: the spec keys that belong to
+no epic. No forge access lives here: the issue states a ready check needs come in
 through the `IssueStates` port (`fr.epic.ready`). A group of the forge plan is one more
 function in the concatenation, never an edit to these.
 """
@@ -22,7 +23,7 @@ from fr.acceptance.logical import (
 from fr.acceptance.model import AcceptanceError
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
-from fr.epic.speclink import SpecLink, malformed_keys, specs_naming
+from fr.epic.speclink import SpecLink, malformed_keys, spec_links, specs_naming
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -213,8 +214,24 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
                     + ", ".join(s.path.name for s in specs),
                 )
             )
-    for path, why in malformed_keys(root):
-        problems.append(Problem("spec-link-malformed", why))
+    return problems
+
+
+def check_spec_links(root: Path) -> list[Problem]:
+    """The spec-link problems that belong to no one epic (R9): a spec whose `epic:` key is
+    malformed, and a live spec whose key names an epic that does not exist, live or
+    archived. Read once per `fr epic check`, never once per epic. An archived spec is
+    frozen, so only its grammar is read."""
+    problems = [Problem("spec-link-malformed", why) for _, why in malformed_keys(root)]
+    for link in spec_links(root):
+        if not link.archived and not epic_files(root, link.epic):
+            problems.append(
+                Problem(
+                    "spec-link-unresolved",
+                    f"{link.path.name} names epic {link.epic}, "
+                    "and there is no such epic, live or archived",
+                )
+            )
     return problems
 
 
