@@ -770,7 +770,9 @@ def test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry(
     assert gate.granted == {}
 
 
-SNAP_YAML = "  - id: up\n    snapshot: echo before\n    compare: 'true'\n    run: echo x >> {marker}\n"
+SNAP_YAML = (
+    "  - id: up\n    snapshot: echo before\n    compare: 'true'\n    run: echo x >> {marker}\n"
+)
 
 
 def _move_tree_when(
