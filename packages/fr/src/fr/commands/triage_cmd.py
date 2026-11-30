@@ -42,7 +42,7 @@ from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
 from fr.triage.approval import approval_label_missing
-from fr.triage.batch import last_dispatch, lifecycle_events
+from fr.triage.batch import batch_item_id, batch_repo, last_dispatch, lifecycle_events
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.check import CLEARING_RULE, ClaimSets, classify, clean_label_targets
 from fr.triage.collect import (
@@ -1267,9 +1267,16 @@ def write_backlog(
     )
     # A blocked session's own note, from a runner that gives one (cloud-triage R15); a
     # runner that cannot say leaves Needs you now as it was.
-    noted = read_sessions(
+    reads = read_sessions(
         judgements, facts, prefix=prefix, target=target, loader=loader, notes_only=True
-    ).session_notes
+    )
+    noted = reads.session_notes
+    # the batch sessions' statuses those runners gave, by batch id (an owed hand-back's Need)
+    sessions = {
+        b.id: status for b in judgements.batches
+        if (repo := batch_repo(b, facts)) is not None
+        and (status := reads.statuses.get(batch_item_id(repo, b.id))) is not None
+    }  # fmt: skip
     present = pages_present(target, "backlog", "issues")
     out = target / page("backlog").file
     backlog = render_backlog(
@@ -1277,7 +1284,7 @@ def write_backlog(
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         stops=load_stops(target), present=present, notes=backlog_notes, rendered_at=now,
-        driver=view_inputs(target),
+        driver=view_inputs(target), sessions=sessions,
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

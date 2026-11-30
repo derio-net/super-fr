@@ -200,7 +200,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     {list,create,edit,cancel,suggest,dispatch,merge,drive}`
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
-     engine-appended `events` (fr reads schemas 1–14 and writes 14, see
+     engine-appended `events` (fr reads schemas 1–15 and writes 15, see
     the waves paragraph below) and `facts.json` schema 8
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
@@ -260,7 +260,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 14 (read 1–14), adding the `conflict` event's `onto` and `reissue`
+     writers stamp 15 (read 1–15), adding the `handback_owed` event (2026-11-30-batch-driver-truth R8) over 14's `conflict` event `onto` and `reissue`
      and the operator's `queue_requests:` (`queue_add`/`queue_remove`, folded by
      `fr.triage.queue_requests`; wave-queue-gaps R11, R16). The driver's queue readers
      read every collected repo a request names, batch or not (`reader_repos`), and a

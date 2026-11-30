@@ -42,6 +42,7 @@ from fr.triage.batch_drive import (
     closeout_item_id,
     default_selection,
     drive_pass,
+    finished_waves,
     idle_session,
     queue_snapshot,
 )
@@ -60,11 +61,12 @@ from fr.triage.model import (
     Facts,
     Judgements,
     Launch,
+    QueueRecord,
     RedHandbackEvent,
 )
 from fr.triage.readiness import Readiness, Refused, other_readiness, snapshot_readiness
 from fr.triage.stage import Stage
-from fr.triage.views import drive_snapshot, queue_unconfigured
+from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
 from fr.triage.wave_report import WaveReport, wave_report
@@ -158,6 +160,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
     "closeout-handback": "close-out PR handed back",
+    "eject-handback": "eject hand-back owed to its session",
     "closeout-stuck": "close-out PR stuck",
     "closeout-unrecorded": "close-out pushed, nothing recorded",
     "closeout-reopened": "close-out PR reopened: needs approval",
@@ -430,6 +433,8 @@ class Board:
     queue_lines: tuple[str, ...] = ()
     wave_reports: tuple[WaveReport, ...] = ()
     others: tuple[Readiness, ...] = ()  # entries about no batch (export, housekeeping), R8
+    # the wave keys (`str(wave)`) every batch of which is terminal (history-page-ux R1)
+    finished: frozenset[str] = frozenset()
 
     def column(self, key: Column) -> ColumnView:
         return next(c for c in self.columns if c.key == key)
@@ -901,6 +906,12 @@ def _lane_owners(facts: Facts, column: Column) -> dict[str, tuple[str, ...]]:
     return {repo: lane_owners_of(facts, repo, column) for repo in facts.collected}
 
 
+def scope_queues(judgements: Judgements, scope_id: str) -> tuple[QueueRecord, ...]:
+    """The queue records of the scope *scope_id* (all of them when it is empty): what the
+    Batches page and the History page both build their wave reports from."""
+    return tuple(q for q in judgements.queues if not scope_id or q.scope == scope_id)
+
+
 def build_board(
     facts: Facts,
     judgements: Judgements,
@@ -987,9 +998,10 @@ def build_board(
         for key in COLUMNS
     )
     held = _held_issues(facts, me, now) if me and now else ()
-    mine = [q for q in judgements.queues if not snapshot.scope_id or q.scope == snapshot.scope_id]
+    mine = scope_queues(judgements, snapshot.scope_id)
     return Board(
         scope=facts.scope, collected_at=facts.collected_at, columns=columns, held=held,
         queue_lines=tuple(queue_line(q) for q in plan.queues),
         wave_reports=wave_report(mine, batches), others=others.get("", ()),
+        finished=finished_waves(batches, batch_stages(facts, judgements)),
     )  # fmt: skip

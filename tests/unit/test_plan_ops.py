@@ -288,7 +288,7 @@ def test_self_review_accepts_a_front_loaded_manual_phase_once_ticked(tmp_path):
     The 'or already complete' clause is load-bearing, not a softening: it
     is what keeps fr-goal 3's front-load exception expressible.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _shaped_plan(
         tmp_path,
@@ -314,7 +314,7 @@ def test_the_canonical_front_load_shape_survives_its_own_dependency(tmp_path):
     making phase 2 manual abandons the automation. Both halves of the rule
     key on *outstanding*, which is what operator decision `d5` chose.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     plan_dir = _shaped_plan(
         tmp_path,
@@ -602,12 +602,12 @@ def _hand_styled(plan_dir: Path) -> tuple[Path, str, str]:
 
 
 def test_a_tick_leaves_everything_outside_the_state_block_byte_identical(tmp_path):
-    from fr import plan_ops
+    from tests.plan_state import tick
 
     plan_dir = _setup_plan(tmp_path)
     phase, before_state, _ = _hand_styled(plan_dir)
 
-    plan_ops.tick(plan_dir, "P1.T1.S1", note="done here")
+    tick(plan_dir, "P1.T1.S1", note="done here")
 
     after = phase.read_text()
     assert after.startswith(before_state), "a tick re-serialised the hand-styled tasks block"
@@ -629,13 +629,13 @@ def test_tracking_issue_rewrites_only_the_phase_block(tmp_path):
 
 
 def test_complete_phase_leaves_everything_outside_the_state_block_byte_identical(tmp_path):
-    from fr import plan_ops
+    from tests.plan_state import complete_phase, tick
 
     plan_dir = _setup_plan(tmp_path)
-    plan_ops.tick(plan_dir, "P1.T1.S1")
+    tick(plan_dir, "P1.T1.S1")
     phase, before_state, _ = _hand_styled(plan_dir)
 
-    plan_ops.complete_phase(plan_dir, 1)
+    complete_phase(plan_dir, 1)
 
     after = phase.read_text()
     assert after.startswith(before_state)
@@ -646,7 +646,7 @@ def test_a_flow_style_state_block_is_replaced_whole_and_still_ticks(tmp_path):
     """A one-line flow-style `state:` the dumper would never write: the block
     ends at the next top-level key, so it is replaced whole and the file still
     parses to exactly the intended document."""
-    from fr import plan_ops
+    from tests.plan_state import tick
 
     plan_dir = _setup_plan(tmp_path)
     phase = plan_dir / "01.yaml"
@@ -657,7 +657,7 @@ def test_a_flow_style_state_block_is_replaced_whole_and_still_ticks(tmp_path):
         " completion: {at: null, note: null, observed_prs: []}}\n"
     )
 
-    plan_ops.tick(plan_dir, "P1.T1.S1")
+    tick(plan_dir, "P1.T1.S1")
 
     raw = yaml.safe_load(phase.read_text())
     assert raw["state"]["steps"]["P1.T1.S1"]["state"] == "x"
@@ -769,3 +769,101 @@ def test_self_review_reports_the_todo_check_of_a_stubbed_plan(tmp_path, monkeypa
     )
     (issue,) = _ops_issues(plan)
     assert issue.severity == "error" and "`step-1`" in issue.message and "TODO" in issue.message
+
+
+# ---------------------------------------------------------------------------
+# R6: a refused write leaves every phase file byte-identical, and git untouched
+
+
+def _phase_bytes(plan_dir: Path) -> dict[str, object]:
+    """Every file of the plan (phase files, `_meta.yaml`, the prose), plus the
+    repository's HEAD and `git status --porcelain`: a refusal must leave no byte
+    changed, nothing staged and no commit (review l-tests-r2)."""
+    snap: dict[str, object] = {
+        str(p.relative_to(plan_dir)): p.read_bytes()
+        for p in sorted(plan_dir.rglob("*"))
+        if p.is_file()
+    }
+
+    def git(*args: str, check: bool = True) -> str:
+        return subprocess.run(
+            ["git", "-C", str(plan_dir), *args], capture_output=True, text=True, check=check
+        ).stdout
+
+    snap["<HEAD>"] = git("rev-parse", "--verify", "-q", "HEAD", check=False)  # "" when unborn
+    snap["<status>"] = git("status", "--porcelain", "--untracked-files=all")
+    return snap
+
+
+def test_a_tick_the_scratch_parse_refuses_leaves_every_phase_file_byte_identical(
+    tmp_path, monkeypatch
+):
+    from fr import plan_ops
+    from fr.record.apply import RecordRefusedError
+
+    from tests.plan_state import tick
+
+    plan_dir = _setup_plan(tmp_path)
+    before = _phase_bytes(plan_dir)
+
+    def _break_schema(original: str, raw: dict, *keys: str) -> str:
+        broken = {k: v for k, v in raw.items() if k != "tasks"}
+        return yaml.safe_dump(broken)
+
+    monkeypatch.setattr(plan_ops, "rewrite_phase_text", _break_schema)
+
+    with pytest.raises(RecordRefusedError, match="would leave the plan unparseable"):
+        tick(plan_dir, "P1.T1.S1")
+
+    assert _phase_bytes(plan_dir) == before
+
+
+def test_a_completion_the_refactor_gate_refuses_leaves_every_phase_file_byte_identical(
+    tmp_path,
+):
+    from fr.plan_ops import PhaseSpec, create
+    from fr.record.apply import RecordRefusedError
+
+    from tests.plan_state import complete_phase, tick
+
+    repo = _review_repo(tmp_path)
+    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-09-20-gate.md"
+    spec_path.write_text(
+        "# Gate spec\n\n"
+        "## Implementation Plans\n\n"
+        "| Plan | Repo | File | Depends on |\n"
+        "|------|------|------|------------|\n"
+    )
+    create(
+        repo_root=repo,
+        slug="2026-09-20-gate",
+        spec=str(spec_path.relative_to(repo)),
+        target_repo="derio-net/test",
+        fr_version=f">=3.0.0,<{CEILING_VERSION}",
+        phases=[
+            PhaseSpec(
+                number=1,
+                title="Build",
+                tasks=(
+                    {
+                        "number": 1,
+                        "title": "t",
+                        "steps": [
+                            {"id": "P1.T1.S1", "text": "RED: add the test"},
+                            {"id": "P1.T1.S2", "text": "GREEN: implement it"},
+                        ],
+                    },
+                ),
+            )
+        ],
+        prose="# x\n",
+    )
+    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-09-20-gate"
+    tick(plan_dir, "P1.T1.S1")
+    tick(plan_dir, "P1.T1.S2")
+    before = _phase_bytes(plan_dir)
+
+    with pytest.raises(RecordRefusedError, match="no refactor step and no refactor reason"):
+        complete_phase(plan_dir, 1)
+
+    assert _phase_bytes(plan_dir) == before

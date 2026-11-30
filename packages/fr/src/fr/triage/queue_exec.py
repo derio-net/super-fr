@@ -1181,6 +1181,10 @@ class QueuePorts:
     pr_of: PrOf
     post_merge: Callable[[tuple[str, ...]], str | None] | None = None
     hand_back: Callable[[QueueAction], str] | None = None
+    # Called with a conflict or red eject whose decision is not `skip`, BEFORE `queue_eject`
+    # is recorded: the command writes `handback_owed`, so a hand-back that fails is retried
+    # each pass (spec 2026-11-30-batch-driver-truth R8).
+    owe: Callable[[QueueAction], None] | None = None
     # Called with each landing that succeeded, before the read-back (R32): the command
     # records what a landed non-batch entry owes (an archive PR's `archived`), since a PR
     # attributed by its files alone is not found again once it is no open PR.
@@ -1670,6 +1674,8 @@ class QueueExecutor:
         reason: Literal["conflict", "red", "operator"] = (
             "conflict" if action.reason == "conflict"
             else "operator" if action.reason == "operator" else "red")  # fmt: skip
+        if p.owe is not None and reason != "operator" and action.decision != "skip":
+            p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
                                  detail=action.detail, head=action.head or None))  # fmt: skip
         self.conflicts.pop(key, None)

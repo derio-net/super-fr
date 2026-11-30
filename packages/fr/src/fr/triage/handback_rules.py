@@ -20,6 +20,7 @@ from fr.triage.model import (
     CloseoutHandbackEvent,
     ConflictEvent,
     DispatchEvent,
+    HandbackOwedEvent,
     RedHandbackEvent,
 )
 from fr.triage.queue_handback import reissue_due
@@ -104,6 +105,16 @@ RED_HANDBACKS_PER_DISPATCH = 2
 
 RedDecisionKind = Literal["handback", "wait", "needs_you", "skip"]
 
+TAKES_MESSAGE: frozenset[str] = frozenset({"idle", "done"})
+"""R3: the session statuses that can take a message. A runner reports `done` for a turn that
+finished and a session that can still be messaged (herdr, claude-cloud); `absent` is no
+session."""
+
+
+def takes_message(status: str | None) -> bool:
+    """Whether a session in *status* can be messaged a hand-back."""
+    return status in TAKES_MESSAGE
+
 
 def red_decision(
     events: Sequence[object],
@@ -118,8 +129,8 @@ def red_decision(
     1. a `red_handback` event exists for (pr, head): `skip`;
     2. `RED_HANDBACKS_PER_DISPATCH` delivered hand-backs have gone out since the latest
        dispatch: `needs_you`;
-    3. the session's *status*: `idle` is a `handback`, `absent` or `done` a `needs_you`,
-       anything else `wait`.
+    3. the session's *status*: one that takes a message (`idle`, `done`) is a `handback`,
+       `absent` a `needs_you`, anything else `wait`.
 
     The rule that updated a red head fr itself made (R9's `reupdate`) is gone: the wave
     merge queue never updates a PR branch (spec 2026-11-19-wave-merge-queue R13, R22).
@@ -132,9 +143,26 @@ def red_decision(
     )
     if handed >= RED_HANDBACKS_PER_DISPATCH:
         return "needs_you"
-    if status == "idle":
+    if takes_message(status):
         return "handback"
-    return "needs_you" if status in ("absent", "done") else "wait"
+    return "needs_you" if status == "absent" else "wait"
+
+
+def owed_handback(batch: Batch, live_head: str) -> HandbackOwedEvent | None:
+    """The queue's latest eject hand-back still owed at the PR's *live_head* (batch-driver-
+    truth R9), else None. It is discharged only by a LATER event of this batch at the SAME
+    head whose kind matches the reason (a `red_handback` for red, a `conflict` for conflict,
+    whatever it delivered) or by the live head moving; one kind never discharges the other.
+    Only the latest owed event at that head counts: an older one it superseded is stale."""
+    for i in range(len(batch.events) - 1, -1, -1):
+        owed = batch.events[i]
+        if not (isinstance(owed, HandbackOwedEvent) and owed.head == live_head):
+            continue
+        match = RedHandbackEvent if owed.reason == "red" else ConflictEvent
+        if any(isinstance(e, match) and e.head == owed.head for e in batch.events[i + 1 :]):
+            return None  # the latest owed is discharged: an older one is stale (R10)
+        return owed
+    return None
 
 
 def held_conflict(batch: Batch) -> ConflictEvent | None:

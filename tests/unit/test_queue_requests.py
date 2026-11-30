@@ -114,7 +114,7 @@ def test_save_queue_requests_writes_and_stamps_14(tmp_path: Path) -> None:
     save_queue_requests(path, [_add()], read=[])
 
     text = path.read_text("utf-8")
-    assert "# keep me" in text and "\nschema: 14\n" in text
+    assert "# keep me" in text and "\nschema: 15\n" in text
     assert load_judgements(path).queue_requests == [_add()]
 
 
