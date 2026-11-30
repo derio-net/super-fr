@@ -32,12 +32,12 @@ sequenceDiagram
   participant D as fr ops gate
   participant T as fr tester gate
   participant F as forge (PR labels)
-  O->>D: fr ops gate --run <id>
+  O->>D: fr ops gate --run <id> --yes
   D->>F: devops@staging walked, passed (order check)
   D-->>O: next: fr tester gate --run <id>
   O->>T: fr tester gate --run <id> --yes
   T->>F: tester@staging passed, records pushed to the evidence branch
-  O->>D: fr ops gate --run <id>
+  O->>D: fr ops gate --run <id> --yes
   D->>F: devops@prod passed
   O->>T: fr tester gate --run <id> --yes
   T->>F: tester@prod passed (the last held instance)
