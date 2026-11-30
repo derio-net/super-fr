@@ -49,7 +49,8 @@ steps:
     state: done
     at: '2026-11-29T23:54:29+00:00'
   implement:
-    state: pending
+    state: running
+    at: '2026-11-30T02:53:32+00:00'
     members:
     - implement-phase
     - review-phase
@@ -70,7 +71,7 @@ steps:
         evidence:
           visual: none
       phase/2/implement-phase:
-        state: pending
+        state: running
         attempts:
         - dispatched: '2026-11-30T02:51:50+00:00'
           agent_type: super-fr:fr-phase-executor
@@ -80,6 +81,12 @@ steps:
           session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
           returned: '2026-11-30T02:53:15+00:00'
           outcome: abandoned
+        - dispatched: '2026-11-30T02:53:32+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
       phase/1/review-phase:
         state: done
         attempts:
