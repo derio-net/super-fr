@@ -75,7 +75,7 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
-from fr.triage.handback_plan import red_actions
+from fr.triage.handback_plan import owed_actions, red_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
     CLOSEOUT_HANDBACKS,
@@ -1709,6 +1709,9 @@ def drive_pass(snap: Snapshot) -> Pass:
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, exports_blocked + archives_blocked + closeouts_held + queue_needs
     pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
+    owed = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
+    actions.extend(owed)
+    pending += len(owed)
     for batch in sorted(chosen, key=_dispatch_key):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue

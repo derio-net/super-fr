@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
@@ -67,7 +67,12 @@ from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
 from fr.triage.handback_plan import run_owns_red
-from fr.triage.handback_rules import conflict_at, held_archive_conflict, held_conflict
+from fr.triage.handback_rules import (
+    conflict_at,
+    held_archive_conflict,
+    held_conflict,
+    owed_handback,
+)
 from fr.triage.intake import rejected_by_batch
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
 from fr.triage.merge_stops import MergeStop
@@ -245,6 +250,10 @@ def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
 # ------------------------------------------------------------------ needs you now
 
 
+HANDBACK_OWED_AFTER = timedelta(minutes=30)
+"""How long an eject hand-back may stay owed before it is a Need (batch-driver-truth R10a)."""
+
+
 @dataclass(frozen=True)
 class Need:
     # approve-pr | failing-ci | foreign-pr | blocked-batch | post-merge | stale-dispatch
@@ -258,6 +267,7 @@ class Need:
     # | unplaced | merge-conflict | session-blocked | red-pr
     # | archive-conflict | driver-stopped (a looping driver stopped on a refusal, R8)
     # | queue-unconfigured (a repo with open batch PRs and no `queue.ci`: nothing merges)
+    # | handback-owed (an eject hand-back the queue owes its session for over 30 minutes)
     # | queue-need (the wave merge queue's own: a halt, a hold, a stall, a barrier, R28)
     # | cursor-unread (a batch PR's run cursor: no clone, or a read failed with a cause)
     # | export-drift (the driver's state export refused a file changed in the repo, R4 of
@@ -275,6 +285,7 @@ NEED_LABELS = {
     "queue-unconfigured": "Repo has no merge queue config",
     "red-pr": "Red PR its session cannot fix",
     "failing-ci": "Failing CI",
+    "handback-owed": "Hand-back owed",
     "foreign-pr": "Foreign PR on a batch branch",
     "blocked-batch": "Blocked batch",
     "post-merge": "post_merge not done",
@@ -489,6 +500,16 @@ def needs_you(
                  "hand-backs are spent: resolve it, or dispatch or cancel the batch",
                  f"#batch-{b.id}")
         )  # fmt: skip
+
+    for b in judgements.batches:  # batch-driver-truth R10a: an eject hand-back owed too long
+        live_pr = snap.live.get(b.id)
+        owed = owed_handback(b, live_pr.head) if live_pr and live_pr.state == "OPEN" else None
+        if owed is not None and snap.now - owed.at > HANDBACK_OWED_AFTER:
+            out.append(
+                Need("handback-owed", b.id,
+                     f"hand-back owed since {owed.at.isoformat()}: PR #{owed.pr} at "
+                     f"{owed.head[:12]} ({owed.reason})", f"#batch-{b.id}")
+            )  # fmt: skip
 
     out.extend(archive_conflict_needs(facts, judgements, snap.repos, stops or {}))
     out.extend(export_drift_needs(stops or {}))

@@ -287,3 +287,66 @@ def test_a_squash_only_repo_is_told_to_allow_merge_commits() -> None:
 )
 def test_every_other_landing_and_method_is_allowed(land: str, method: str) -> None:
     assert landing_refusal(land, method, source="--method", allowed={"merge", "squash"}) is None
+
+
+# ----------------------------------------------- the owed hand-back before an eject (R8)
+
+
+def _eject_ports(calls: list[str], *, owe: bool = True, hand_back: bool = True) -> Any:
+    from fr.triage.queue_exec import QueuePorts
+
+    def record(event: Any) -> None:
+        calls.append(event.kind)
+
+    def owed(action: QueueAction) -> None:
+        calls.append(f"owe:{action.reason}")
+
+    def back(action: QueueAction) -> str:
+        calls.append("hand_back")
+        return "handed back"
+
+    return QueuePorts(
+        checkout=None, client=None, repo=REPO, scope="s", default="main", method="squash",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(), scratch=None,  # type: ignore[arg-type]
+        record=record, entry_of=lambda key: None, pr_of=lambda key: None,
+        hand_back=back if hand_back else None, owe=owed if owe else None,
+        now=lambda: NOW,
+    )  # fmt: skip
+
+
+def _eject_action(reason: str, decision: str = "handback") -> QueueAction:
+    return QueueAction(
+        kind="queue-eject", repo=REPO, detail="eject b: x", entries=("b",), head="a" * 40,
+        reason=reason, decision=decision, batch="b",
+    )  # fmt: skip
+
+
+def _eject(ports: Any, action: QueueAction) -> str:
+    from fr.triage.queue_exec import QueueExecutor
+
+    return QueueExecutor(ports)._eject(action, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
+@pytest.mark.parametrize("reason", ["conflict", "red"])
+def test_a_conflict_or_red_eject_owes_the_handback_before_it_records_the_eject(
+    reason: str,
+) -> None:
+    calls: list[str] = []
+    _eject(_eject_ports(calls), _eject_action(reason))
+    assert calls == [f"owe:{reason}", "queue_eject", "hand_back"]
+
+
+@pytest.mark.parametrize(
+    "reason,decision,owe",
+    [
+        ("red", "skip", True),  # the decision is skip: nothing is owed
+        ("conflict", "skip", True),
+        ("operator", "handback", True),  # an operator eject sends nothing
+        ("red", "handback", False),  # no owe port
+    ],
+)
+def test_an_eject_that_owes_nothing_calls_no_owe(reason: str, decision: str, owe: bool) -> None:
+    calls: list[str] = []
+    _eject(_eject_ports(calls, owe=owe), _eject_action(reason, decision))
+    assert not [c for c in calls if c.startswith("owe:")]
+    assert "queue_eject" in calls

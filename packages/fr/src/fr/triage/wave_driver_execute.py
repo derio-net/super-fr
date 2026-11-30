@@ -567,6 +567,23 @@ class ExecuteMixin(DriverState):
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
 
+    def _eject_handback(self, action: Action, facts: Facts, batch: Batch, repo: str) -> str:
+        """Rebuild the queue's eject from the latest owed event and hand it back again; the
+        hand-back's own event (or the head moving) discharges it (R9)."""
+        from fr.triage.handback_rules import owed_handback
+        from fr.triage.wave_queue import QueueAction
+
+        owed = owed_handback(batch, action.head)
+        if owed is None:
+            return ""
+        queued = QueueAction(
+            kind="queue-eject", repo=repo, detail=owed.detail, entries=(batch.id,),
+            slots=tuple(owed.slots), base=owed.base, head=owed.head, reason=owed.reason,
+            checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
+            batch=batch.id,
+        )  # fmt: skip
+        return f"{owed.detail}; {self._queue_hand_back(queued, facts, repo)}"
+
     def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
@@ -606,6 +623,8 @@ class ExecuteMixin(DriverState):
         repo = batch_repo(batch, facts)
         if repo is None:
             return action.detail, False, in_flight
+        if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
+            return self._eject_handback(action, facts, batch, repo), True, in_flight
         if action.kind == "conflict-probe":
             line, did = self._probe_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight

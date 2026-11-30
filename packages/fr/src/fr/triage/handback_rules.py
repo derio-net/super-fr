@@ -20,6 +20,7 @@ from fr.triage.model import (
     CloseoutHandbackEvent,
     ConflictEvent,
     DispatchEvent,
+    HandbackOwedEvent,
     RedHandbackEvent,
 )
 from fr.triage.queue_handback import reissue_due
@@ -145,6 +146,23 @@ def red_decision(
     if takes_message(status):
         return "handback"
     return "needs_you" if status == "absent" else "wait"
+
+
+def owed_handback(batch: Batch, live_head: str) -> HandbackOwedEvent | None:
+    """The queue's latest eject hand-back still owed at the PR's *live_head* (batch-driver-
+    truth R9), else None. It is discharged only by a LATER event of this batch at the SAME
+    head whose kind matches the reason (a `red_handback` for red, a `conflict` for conflict,
+    whatever it delivered) or by the live head moving; one kind never discharges the other."""
+    for i in range(len(batch.events) - 1, -1, -1):
+        owed = batch.events[i]
+        if not (isinstance(owed, HandbackOwedEvent) and owed.head == live_head):
+            continue
+        match = RedHandbackEvent if owed.reason == "red" else ConflictEvent
+        if not any(
+            isinstance(e, match) and e.head == owed.head for e in batch.events[i + 1 :]
+        ):
+            return owed
+    return None
 
 
 def held_conflict(batch: Batch) -> ConflictEvent | None:

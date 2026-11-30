@@ -10,6 +10,6 @@ def test_the_judgements_schema_is_an_int() -> None:
 
 
 def test_the_judgements_schema_is_pinned_to_the_queues_version() -> None:
-    """l-tests-r4: spec R24 wrote schema 13, wave-queue-gaps R16 writes 14; a bump is a
+    """l-tests-r4: spec R24 wrote schema 13, wave-queue-gaps R16 wrote 14, batch-driver-truth R8 writes 15; a bump is a
     decision, made here on purpose."""
-    assert model.JUDGEMENTS_SCHEMA == 14
+    assert model.JUDGEMENTS_SCHEMA == 15

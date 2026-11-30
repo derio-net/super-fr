@@ -391,6 +391,22 @@ def _start_named(plan: Plan) -> bool:
     return True
 
 
+def _restore_name(plan: Plan) -> str | None:
+    """R7 (spec 2026-11-30-batch-driver-truth): the typed fallback resumes a nameless agent;
+    give it `plan.name` back. None when nothing was owed or it worked, else the error."""
+    if not plan.name:
+        return None
+    try:
+        agents = _run_herdr(["agent", "list"]).get("result", {}).get("agents", [])
+        here = next((a for a in agents if a.get("pane_id") == plan.pane_id), None)
+        if here is None or here.get("name") == plan.name:
+            return None
+        _run_herdr(["agent", "rename", plan.pane_id, plan.name])
+    except HerdrError as exc:
+        return str(exc)
+    return None
+
+
 def restart(plan: Plan) -> Outcome:
     """Restart one pane in place (R3): `/exit`, wait for claude to leave, relaunch on
     `--resume` from the cwd claude had, wait for the same session id. Never raises: any
@@ -438,7 +454,8 @@ def restart(plan: Plan) -> Outcome:
             return fail("resume-timeout")
     except Exception as exc:  # noqa: BLE001  one pane's failure never stops the run (R4)
         return fail(f"{step}: {exc}")
-    return Outcome(pane, True, "restarted")
+    lost = _restore_name(plan)
+    return Outcome(pane, True, "restarted" if lost is None else f"restarted; name not restored: {lost}")
 
 
 def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:

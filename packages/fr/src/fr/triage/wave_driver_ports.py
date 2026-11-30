@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
-    from fr.triage.wave_queue import QueuePlan
+    from fr.triage.wave_queue import QueueAction, QueuePlan
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -214,6 +214,8 @@ class DriverState(Protocol):
     _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
+
+    def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str: ...
 
     def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch: ...
 

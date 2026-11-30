@@ -14,8 +14,10 @@ from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from fr.triage.batch_drive_types import Action, LivePr
+from fr.triage.handback_rules import owed_handback
 
 if TYPE_CHECKING:
+    from fr.triage.batch_drive import Snapshot
     from fr.triage.readiness import Delivered
 
 RED_WAIT = "red-wait\0"
@@ -57,3 +59,22 @@ def red_actions(
         Action("warn", bid, f"PR #{pr.number} CI failing at {pr.head[:12]}: "
                f"{', '.join(pr.failing)}; {tail}", pr=pr.number, head=key)
     ]  # fmt: skip
+
+
+def owed_actions(snap: Snapshot) -> list[Action]:
+    """One `eject-handback` per open batch PR whose queue eject still owes its session the
+    hand-back (R9, R10): planned every pass until a later event discharges it, and counted
+    pending, so the drive never reads done over it."""
+    out: list[Action] = []
+    for batch in snap.batches:
+        pr = snap.live.get(batch.id)
+        if pr is None or pr.state != "OPEN":
+            continue
+        owed = owed_handback(batch, pr.head)
+        if owed is not None:
+            out.append(
+                Action("eject-handback", batch.id,
+                       f"PR #{owed.pr} {owed.reason} hand-back owed at {owed.head[:12]}",
+                       pr=owed.pr, head=owed.head)
+            )  # fmt: skip
+    return out

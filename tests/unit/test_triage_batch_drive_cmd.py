@@ -4393,7 +4393,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 14
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 15
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])

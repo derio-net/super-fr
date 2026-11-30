@@ -56,6 +56,7 @@ from fr.triage.model import (
     CloseoutHandbackEvent,
     CollectedCloseout,
     Facts,
+    HandbackOwedEvent,
     Judgements,
     QueueBlock,
     QueueEntryRef,
@@ -124,6 +125,7 @@ class QueueMixin(DriverState):
             post_merge=(lambda keys: self._queue_post_merge(facts, repo, keys))
             if runs_post_merge else None,
             hand_back=lambda action: self._queue_hand_back(action, facts, repo),
+            owe=lambda action: self._owe(action, facts, repo),
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
         )  # fmt: skip
@@ -285,6 +287,23 @@ class QueueMixin(DriverState):
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
+
+    def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
+        """R8: record that the eject of *action*'s batch owes its session a hand-back, before
+        `queue_eject` is written, so a message that fails is retried by the next pass (R9). A
+        non-batch entry (a close-out, an archive PR) and a batch with no live PR owe none."""
+        judgements = load_judgements(self.target / "judgements.yaml")
+        batch = next((b for b in judgements.batches if b.id == action.batch), None)
+        live = self._queue_live.get(action.batch)
+        if batch is None or live is None or action.reason not in ("conflict", "red"):
+            return
+        event = HandbackOwedEvent(
+            kind="handback_owed", at=self.ports.now_after(batch), pr=live.number,
+            head=action.head, reason=action.reason, detail=action.detail,  # type: ignore[arg-type]
+            checks=list(action.checks), paths=list(action.paths), base=action.base,
+            slots=list(action.slots), decision=action.decision,
+        )  # fmt: skip
+        self._append(judgements, facts, batch, event)
 
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back

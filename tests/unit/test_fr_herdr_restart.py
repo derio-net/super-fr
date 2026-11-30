@@ -288,8 +288,10 @@ def _agents(*agents: dict[str, Any]) -> dict[str, Any]:
     return {"result": {"agents": list(agents)}}
 
 
-def _back(pane: str = "w2:p9", session: str = "sess-1") -> dict[str, Any]:
-    return _agents(_agent(pane_id=pane, agent_session={"value": session}))
+def _back(
+    pane: str = "w2:p9", session: str = "sess-1", name: str | None = "b-demo-1234"
+) -> dict[str, Any]:
+    return _agents(_agent(pane_id=pane, agent_session={"value": session}, name=name))
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, script: dict[str, list[Any]]) -> FakeHerdr:
@@ -368,6 +370,48 @@ def test_a_taken_name_falls_back_to_send_text(monkeypatch: pytest.MonkeyPatch) -
         ["pane", "send-text", "w2:p9", "claude --model m --resume sess-1"],
         ["pane", "send-keys", "w2:p9", "enter"],
     ]
+
+
+def test_a_resumed_agent_without_its_name_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R7: the fallback types the command, so the resumed agent comes back nameless."""
+    taken = HerdrError("agent name b-demo-1234 is already used", code="agent_name_taken")
+    fake = _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "agent start": [taken],
+            "agent list": [_back(name=None)],
+            "agent rename": [{}],
+        },
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome == restart.Outcome("w2:p9", True, "restarted", None)
+    assert fake.calls[-1] == ["agent", "rename", "w2:p9", "b-demo-1234"]
+
+
+def test_a_failed_rename_keeps_the_restart_ok_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    taken = HerdrError("agent name b-demo-1234 is already used", code="agent_name_taken")
+    refused = HerdrError("rename refused")
+    _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "agent start": [taken],
+            "agent list": [_back(name=None)],
+            "agent rename": [refused],
+        },
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome.ok is True
+    assert outcome.reason == "restarted; name not restored: rename refused"
+
+
+def test_an_agent_already_carrying_the_name_gets_no_rename(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _install(monkeypatch, OK_SCRIPT)
+    assert restart.restart(PLAN).reason == "restarted"
+    assert "agent rename" not in fake.verbs()
 
 
 def test_an_unnamed_pane_is_relaunched_by_send_text(monkeypatch: pytest.MonkeyPatch) -> None:
