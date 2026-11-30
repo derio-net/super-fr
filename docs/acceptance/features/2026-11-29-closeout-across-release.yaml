@@ -44,9 +44,13 @@ rows:
     origin:
     - spec:2026-11-29-closeout-across-release#R5
     - spec:2026-11-29-closeout-across-release#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_outcome.py#test_outcome_refuses_on_the_default_branch_before_writing
+      - super-fr:tests/unit/test_run_closeout.py#test_repo_placement_brief_brings_up_housekeeping_before_the_test_plan
+    status: ci
+    notes: the brief brings the housekeeping workspace up first; outcome refuses on
+      the default branch or when it cannot tell
   - id: closeout-ran-discharges-owed
     capability: close-out
     acceptance: Recording a step as ran or n/a over its owed outcome discharges the
