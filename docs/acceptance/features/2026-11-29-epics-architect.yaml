@@ -219,3 +219,37 @@ amendments:
     why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
       superseded and withdrawn entries); the scenario breaks a decision link and sees
       the row named.
+  - row: epic-spec-link
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_logical.py#test_an_anchor_the_epic_does_not_hold_does_not_resolve
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_speclink.py#test_the_three_spec_readers_accept_the_key
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_ready.py#test_a_sub_feature_with_an_undelivered_need_is_not_ready
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
