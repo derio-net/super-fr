@@ -178,3 +178,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-history-page-ux-p2 created=2026-11-30T10:58:52+00:00 -->
 ### phase-split-2026-11-30-history-page-ux-p2 · decision · ask: the board replay (R4-R10) is its own reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-history-page-ux-p3 created=2026-11-30T10:58:54+00:00 -->
+### phase-split-2026-11-30-history-page-ux-p3 · decision · ask: the archive data move (R11) is its own reviewable ask, separate from code
