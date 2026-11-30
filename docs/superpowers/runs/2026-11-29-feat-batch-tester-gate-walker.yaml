@@ -88,15 +88,20 @@ steps:
           visual: none
           findings: p1-env-named-passed-is-ambiguous,p1-brainstorming-skill-stamps-spec-two,p1-verification-set-refuses-instances,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-29T23:49:56+00:00'
           agent: a0e254ef993295cd1
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
+          model: claude-opus-5-5
           tier: hard
           bound: claude-opus-5-5
           session: 5c4db0e9-e0c7-4202-8d86-7ac457e3d9ca
+          returned: '2026-11-30T08:56:23+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

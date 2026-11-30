@@ -136,3 +136,73 @@ validate_spec reports environments, an instance gate line or a [gate@env] tag un
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: Probe.since and timeout used lax coercion in a closed-world model (phase 1)
 
 since is StrictBool and timeout StrictInt | StrictFloat; test_probe_fields_are_strict.
+
+<!-- fr:journal kind=decision scope=plan id=p2-order-check-only-with-an-env created=2026-11-30T08:56:21+00:00 phase=2 -->
+### p2-order-check-only-with-an-env · decision · The gate order is checked only when the labels or the instance name an environment (phase 2)
+
+`fr.verification.labels.order_refusal` returns None when neither the PR's held labels nor the
+instance being passed is scoped to an environment, so an unscoped `gate:tester` still passes
+while `gate:devops` holds (R6a "checked as today"; `test_p4_r9_no_release_command_while_another_gate_still_holds`
+and the driver's tester pass beside an unwalked devops row stay green). Once an env-scoped
+instance is in play, R3's whole order applies, unscoped instances included. An env no
+declared order holds, or an unknown order (envs None), refuses.
+
+<!-- fr:journal kind=decision scope=plan id=p2-pass-gate-reads-labels-when-not-given created=2026-11-30T08:56:21+00:00 phase=2 -->
+### p2-pass-gate-reads-labels-when-not-given · decision · pass_gate reads the PR's labels from the forge when the caller gives none (phase 2)
+
+`pass_gate(..., labels=None, envs=None, run=None)` raises `GateOrderRefused` before any write.
+`fr gate pass` passes the labels it already viewed; the wave driver passes none, so the check
+reads the live labels (one `pr_view` per pass) rather than the facts' copy. The driver's envs
+travel from `LedgerRead.envs` (None for NO_RUN) through `GateLedger.envs` to `Action.envs`;
+a refused driver pass is reported as `PR #n: gate:<i> not passed: <reason>` and is no failure.
+
+<!-- fr:journal kind=decision scope=plan id=p2-gate-pass-envs-from-default-ref created=2026-11-30T08:56:21+00:00 phase=2 -->
+### p2-gate-pass-envs-from-default-ref · decision · fr gate pass reads the run's spec at the default ref with settings.load.read_at_default (phase 2)
+
+`gate_cmd._run_envs` reads the run's spec (or its archive twin) through
+`fr.settings.load.read_at_default` and parses its `## Verification` for `envs`. With an
+env-scoped label it refuses (exit 2, naming the label) when no run resolves, the spec is not
+on the default ref, or the section cannot be read (R6a). The walker named in a refusal is
+`fr ops gate --run <id>` for devops and `fr tester gate --run <id>` for tester (the latter
+lands in phase 4).
+
+<!-- fr:journal kind=finding scope=plan id=p2-collect-misses-env-only-gate-labels created=2026-11-30T08:56:21+00:00 phase=2 state=open review_scope=in -->
+### p2-collect-misses-env-only-gate-labels · finding [open] (reviewer: in scope) · triage collect finds gated PRs by exact label, so a PR labelled only gate:<g>@<env> is never collected (phase 2)
+
+`fr.triage.collect._gated_prs` lists merged PRs per label in `GATE_LABELS`
+(`gate:tester`, `gate:devops`), and the forge's by-label query matches names exactly. A PR
+whose exit names only env-scoped instances (for example a run gated `tester@prod` alone)
+carries no unscoped label, so the board's `gated_prs` and the loose-PR driver route never see
+it. `held_gates` itself reads the instance once a PR is found
+(`test_collect_keeps_a_merged_pr_an_env_instance_still_holds` covers that half). Fixing the
+find needs the label names: either a forge read of the repo's labels (no such method in the
+triage `Forge` protocol or `GhClient` yet) or the declared environments of the repo's runs.
+
+<!-- fr:journal kind=finding scope=plan id=p2-unscoped-only-readers-left created=2026-11-30T08:56:21+00:00 phase=2 state=open review_scope=in -->
+### p2-unscoped-only-readers-left · finding [open] (reviewer: in scope) · Three readers still name only the unscoped devops/tester gate (phase 2)
+
+Not in phase 2's reader list and left as they were: `fr.ops.gap.ops_gap`
+(`"devops" not in exit_gates`, and `command_steps` selects unscoped devops steps only),
+`fr.plan_review.checks` (the rows-pointer lint iterates `("devops", "tester")` and promotes
+plain `devops` for ops, so an env-scoped row or op is not linted), and `fr.ops.gate`
+(stages 4-7 pass `"devops"`/`"tester"`; phase 3 owns the per-instance DevOps stage).
+`fr.run.closeout.devops_gated` and `fr.verification.baseline.weakened` were fixed here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-docs-pages-stale created=2026-11-30T08:56:21+00:00 phase=2 state=open review_scope=in -->
+### p2-docs-pages-stale · finding [open] (reviewer: in scope) · fr docs check reports the gate-ledger pages stale for this branch (phase 2)
+
+`fr docs check` lists docs/explainers/fr-exit-gates.md, fr-devops-gate.md, fr-triage.md,
+docs/gate-backfill.md, docs/ops.md, docs/verification-strategies.md and
+docs/reference/{workflow-shapes,dispatch-lifecycle,cli}.md among others: phases 1-2 changed
+paths they cover (gate instances, `--gate <instance>`, the order refusal). No page was
+edited in this phase; phase 5's operator guide (R23) and the deliver docs gate owe them.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T08:56:21+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+held_gates and pre_merge_held already read instances (phase 1), so most kind readers needed no change; the one that compared names (lanes) now reads GateInstance.base directly, nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T08:56:21+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+each reader moved to fr.gates.is_instance / GateInstance.base in the green step itself, and verification.exit.is_post_merge_gate now delegates to is_instance; nothing duplicated remained
