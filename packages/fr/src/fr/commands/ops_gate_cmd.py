@@ -65,6 +65,13 @@ class OpsWorkspace:
     def head(self) -> str:
         return self._tree.head()
 
+    def branch(self) -> str:
+        """The branch checked out here (`HEAD` when detached): the tester walker records
+        only on its evidence branch (R11)."""
+        from fr.triage.gitseam import git
+
+        return git(["rev-parse", "--abbrev-ref", "HEAD"], self.path).strip()
+
     def show(self, ref: str, path: str) -> str | None:
         return self._tree.show(ref, path)
 
@@ -318,7 +325,10 @@ def gate(
     """The DevOps stage, in 8 recorded stages.
 
     The stages are pre-merge ops, the release to the merge queue, post-merge ops, the devops
-    Test Plan steps, the gate pass, the tester hand-off and the archive.
+    Test Plan steps, the gate pass, the tester hand-off and the archive. The post-merge ops,
+    the devops steps and the gate pass run once per devops gate instance, the hand-off once
+    per tester instance; a held tester instance before the next devops instance stops the
+    stage with exit 0, naming `fr tester gate --run <id>`.
 
     Runs on the harness host at a terminal; previews without --yes. The release asks its
     own confirmation even with --yes, and the merge queue lands the PR: re-run once it has.
@@ -374,7 +384,11 @@ def gate(
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
     )
     if not yes:
-        for line in engine.preview(g):
+        try:
+            lines = engine.preview(g)
+        except engine.StageFailed as exc:  # an unread label set, a refused read: named
+            _refuse(exc.why)
+        for line in lines:
             typer.echo(line)
         return
     result = engine.run(g)

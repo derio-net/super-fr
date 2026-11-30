@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Wave driver truth: one in-flight cap, hand-backs that reach the session, `done` is idle
 

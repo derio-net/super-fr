@@ -28,7 +28,7 @@ require_exit 0 "$out"
 expect_grep 'disabled by repo setting' "$out" "status says acceptance is disabled"
 
 git checkout -qb feat/plan
-printf -- '---\nfr_schema: 2\n---\n# S\n\n## Test Plan\n\n1. do it\n' > docs/superpowers/specs/2026-11-07-x-design.md
+printf -- '---\nfr_schema: 3\n---\n# S\n\n## Test Plan\n\n1. do it\n' > docs/superpowers/specs/2026-11-07-x-design.md
 run_fr out validate artifacts
 require_exit 1 "$out"
 expect_grep 'disabled by repo setting' "$out" "validate refuses the Test Plan"

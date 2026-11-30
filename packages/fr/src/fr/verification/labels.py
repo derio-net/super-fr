@@ -10,12 +10,13 @@ sync points only warn.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.gatebackfill.close import CloseReport, close_gate_trackers
-from fr.gates import POST_MERGE_GATES
+from fr.gates import GateInstance, instance_order, is_instance
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
@@ -24,6 +25,7 @@ from fr.labels import (
     VERIFICATION_PREFIX,
     LabelDef,
     gate_label,
+    held_gates,
     verification_label,
 )
 
@@ -37,6 +39,9 @@ __all__ = [
     "PrNotFound",
     "SyncOutcome",
     "GATE_PASS_MARKER",
+    "GateOrderRefused",
+    "order_refusal",
+    "walker_command",
     "close_gate_trackers",
     "desired_labels",
     "gate_pass_comment",
@@ -75,8 +80,9 @@ class SyncOutcome:
 
 
 def desired_labels(kinds: frozenset[str], gates: frozenset[str]) -> list[LabelDef]:
-    """The labels a PR with this exit carries: every kind, every post-merge gate."""
-    held = sorted(g for g in gates if g in POST_MERGE_GATES)
+    """The labels a PR with this exit carries: every kind, and one `gate:<instance>` per
+    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5)."""
+    held = sorted(g for g in gates if is_instance(g))
     return [verification_label(k) for k in sorted(kinds)] + [gate_label(g) for g in held]
 
 
@@ -172,17 +178,91 @@ def gate_pass_comment(gate: str, why: str) -> str:
     return f"{GATE_PASS_MARKER}{gate} -->\nThe **{gate}** gate passed: {why}"
 
 
+class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
+    """`pass_gate` wrote nothing: the instance may not pass yet (`order_refusal` says why)."""
+
+
+def walker_command(instance: str, run: str | None = None) -> str:
+    """The command that walks *instance* (spec 2026-11-29-tester-gate-walker R6, R22)."""
+    walker = "ops" if GateInstance.parse(instance).gate == "devops" else "tester"
+    return f"fr {walker} gate --run {run or '<id>'}"
+
+
+def order_refusal(
+    labels: Iterable[str],
+    envs: tuple[str, ...] | None,
+    instance: str,
+    *,
+    run: str | None = None,
+) -> str | None:
+    """Why *instance* may not pass on a PR carrying *labels*, or None (spec
+    2026-11-29-tester-gate-walker R6, R6a). *envs* is the run's spec's environment order,
+    None when no run or no readable section gives one. When neither the labels nor the
+    instance name an environment, nothing is checked, as before environments existed. Else
+    an environment no declared order holds refuses, and so does an instance earlier in R3's
+    order that the labels still hold, naming it and the command that walks it (*run*)."""
+    target = GateInstance.parse(instance)
+    held = held_gates(labels)
+    named = [GateInstance.parse(h) for h in sorted(held | {str(target)})]
+    scoped = [i for i in named if i.env is not None]
+    if not scoped:
+        return None
+    if envs is None:
+        return (
+            f"gate:{scoped[0]} is scoped to an environment, and no run's spec gives the "
+            "environment order: the order of its gates cannot be checked"
+        )
+    undeclared = [i for i in scoped if i.env not in envs]
+    if undeclared:
+        declared = ", ".join(envs) or "none"
+        return (
+            f"gate:{undeclared[0]} names environment {undeclared[0].env!r}, which the run's "
+            f"spec does not declare (environments: {declared})"
+        )
+    order = [str(i) for i in instance_order(envs)]
+    for earlier in order[: order.index(str(target))]:
+        if earlier in held:
+            return (
+                f"gate:{earlier} still holds the PR and comes before {target} in the gate "
+                f"order: walk it first (`{walker_command(earlier, run)}`)"
+            )
+    return None
+
+
 def pass_gate(
-    client: GhClient, repo: str, pr: int, gate: str, *, why: str, comment: bool = True
+    client: GhClient,
+    repo: str,
+    pr: int,
+    gate: str,
+    *,
+    why: str,
+    comment: bool = True,
+    labels: Iterable[str] | None = None,
+    envs: tuple[str, ...] | None = None,
+    run: str | None = None,
 ) -> None:
     """R14, both routes: swap PR *pr*'s `gate:<gate>` for `gate:<gate>-passed` and comment
     what passed it. The merged PR's labels are the gate ledger, so a pass needs no commit.
     Forge failures propagate: the caller decides what one means.
+    *gate* is an instance; before any write `order_refusal` over the PR's *labels* (read
+    from the forge when not given) and the run's *envs* raises `GateOrderRefused` (spec
+    2026-11-29-tester-gate-walker R6, R6a): `fr gate pass` and the driver share this check.
     The comment goes FIRST and the labels after (p4-r4): a failed comment leaves the
     gate held, so the pass is retried and its record is never lost; a comment already
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
+    if labels is None:
+        read = client.pr_view(repo, pr).get("labels")
+        if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
+            raise GateOrderRefused(
+                f"PR #{pr}'s labels could not be read, so the gate order cannot be checked: "
+                "nothing was passed; try again"
+            )
+        labels = [str(n) for n in read]
+    refused = order_refusal(labels, envs, gate, run=run)
+    if refused is not None:
+        raise GateOrderRefused(refused)
     marker = f"{GATE_PASS_MARKER}{gate} -->"
     posted = not comment or any(
         str(c.get("body") or "").lstrip().startswith(marker)

@@ -629,8 +629,8 @@ def stub(
     """Propose an op stub per devops command step of the plan's spec (R11).
 
     Prints the stubs and the `(op: step-<n>)` pointers and writes nothing; `--yes`
-    writes `ops.yaml` (schema_version 2) and the spec. Each stub's `check:` is `TODO`:
-    replace it with a real probe."""
+    writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
+    stub's `check:` is `TODO`: replace it with a real probe."""
     import yaml
 
     from fr.ops.load import OPS_FILE, OpsLoadError, load_ops, ops_none

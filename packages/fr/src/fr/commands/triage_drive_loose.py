@@ -94,6 +94,10 @@ def loose_ledgers(
             run_gate=read.run_gate,
             run_gate_inherited=read.run_gate_inherited,
             ops_promoted=read.ops_promoted,
+            promoted=read.promoted,
+            promotion_unknown=read.promotion_unknown,
+            run=read.run,
+            envs=read.envs,
         )
         out.append(replace(loose, ledger=ledger))
     return tuple(out)

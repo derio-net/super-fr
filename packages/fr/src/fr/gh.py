@@ -675,6 +675,29 @@ def list_merged_prs_by_label(*, repo: str, label: str, limit: int) -> list[dict[
     return json.loads(out) if out else []
 
 
+def list_label_names(*, repo: str, prefix: str) -> list[str]:
+    """The names of *repo*'s labels starting with *prefix* (spec
+    2026-11-29-tester-gate-walker R5: the `gate:<gate>@<env>` labels triage collect reads)."""
+    import json
+
+    if (rest := _rest()) is not None:
+        return list(rest.list_label_names(repo, prefix))
+    out = _run_gh(
+        [
+            *("label", "list", "--repo", repo, "--search", prefix),
+            *("--limit", "1000", "--json", "name"),
+        ]
+    )
+    raw = json.loads(out) if out else []
+    return sorted(
+        {
+            r["name"]
+            for r in raw
+            if isinstance(r, dict) and str(r.get("name", "")).startswith(prefix)
+        }
+    )
+
+
 def prs_for_commit(*, repo: str, sha: str) -> list[dict[str, object]]:
     """The PRs containing commit *sha* (`GET repos/{repo}/commits/{sha}/pulls`) as
     `{number, state, url, merged}` records; a merged one has a non-null `merged_at`."""

@@ -508,6 +508,11 @@ class GhClient(Protocol):
 
     def list_open_prs(self, repo: str, limit: int) -> list[dict[str, Any]]: ...
 
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        """The names of *repo*'s labels starting with *prefix* (spec
+        2026-11-29-tester-gate-walker R5). glab and tea raise `UnsupportedForgeOperation`."""
+        ...
+
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         """The MERGED PRs of *repo* carrying *label*: `fr.gh.PR_LIST_FIELDS` plus `labels`
         (spec 2026-11-01-gate-backfill §I). glab and tea raise `UnsupportedForgeOperation`."""
@@ -722,6 +727,9 @@ class UnsupportedBatchOps:
 
     def list_open_prs(self, repo: str, limit: int) -> list[dict[str, Any]]:
         raise self._unsupported("list_open_prs")
+
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        raise self._unsupported("list_label_names")
 
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         raise self._unsupported("list_merged_prs_by_label")
