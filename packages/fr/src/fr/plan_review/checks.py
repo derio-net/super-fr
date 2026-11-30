@@ -551,7 +551,7 @@ def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
                     )
                 )
         gate = effective_step_gate(step, gates)
-        if gate is not None and GateInstance.parse(gate).base == "devops":
+        if gate is not None and GateInstance.parse(gate).gate == "devops":
             issues.append(
                 ReviewIssue(
                     severity="error",

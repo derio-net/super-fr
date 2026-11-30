@@ -154,7 +154,7 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
         _refuse(f"run {state.run}: {exc}")
     except (SectionError, AcceptanceError, SettingsError, OSError) as exc:  # l-errors-r6
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")
-    devops = GateInstance.parse(gate).base == "devops"
+    devops = GateInstance.parse(gate).gate == "devops"
     if blockers:
         lines = "\n".join(f"  {b}" for b in blockers)
         where = (
@@ -423,7 +423,9 @@ def pass_command(
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
-    base = gate.partition("@")[0]  # an instance, `tester@staging` (tester-gate-walker R6)
+    from fr.gates import gate_of
+
+    base = gate_of(gate)  # an instance, `tester@staging` (tester-gate-walker R6)
     if base not in GATES:
         _refuse(f"unknown gate {gate!r}: one of {', '.join(sorted(GATES))}")
     if base not in POST_MERGE_GATES:

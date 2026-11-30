@@ -282,7 +282,7 @@ def pre_merge_held(labels: Iterable[object] | None) -> frozenset[str]:
     held, passed = _gate_instances(labels)
     return frozenset(
         base
-        for base in (GateInstance.parse(i).base for i in held - passed)
+        for base in (GateInstance.parse(i).gate for i in held - passed)
         if base in PRE_MERGE_HOLD_GATES
     )
 

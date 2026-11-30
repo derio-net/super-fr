@@ -79,21 +79,21 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     devops command names neither flag and `fr gate pass` resolves the run itself."""
     held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
     if all(i.env is None for i in held):
-        gates = sorted(held, key=lambda i: i.base != "tester")  # unscoped: tester first
+        gates = sorted(held, key=lambda i: i.gate != "tester")  # unscoped: tester first
     else:
         # Review p2-r4: with an environment in play the pass order is R3's (unscoped devops,
         # unscoped tester, then devops before tester per environment). The board reads no
         # spec, so environments are grouped by name: within one environment the lane never
         # leads with a tester instance its devops instance still blocks.
-        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.base != "devops"))
+        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != "devops"))
     if not gates:
         return None
     owed = "; ".join(
-        f"gate:{g} ({'walk its gated rows, or ' if g.base == 'tester' else ''}"
+        f"gate:{g} ({'walk its gated rows, or ' if g.gate == 'tester' else ''}"
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
-    lane: Lane = "needs-tester" if gates[0].base == "tester" else "needs-devops"
+    lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
     return LaneVerdict(lane, f"merged, held by {owed}")
 
 

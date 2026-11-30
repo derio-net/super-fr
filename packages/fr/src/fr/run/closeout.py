@@ -645,7 +645,7 @@ def tester_gated(repo_root: Path, state: RunState) -> bool:
     from fr.verification.spec_section import SectionError
 
     def is_tester(gate: str | None) -> bool:
-        return gate is not None and is_instance(gate) and GateInstance.parse(gate).base == "tester"
+        return gate is not None and is_instance(gate) and GateInstance.parse(gate).gate == "tester"
 
     gates: set[str] = set()
     try:
@@ -678,7 +678,7 @@ def devops_gated(repo_root: Path, state: RunState) -> bool:
 
     try:
         return any(
-            is_instance(g) and GateInstance.parse(g).base == "devops"
+            is_instance(g) and GateInstance.parse(g).gate == "devops"
             for g in run_exit(repo_root, state).gates
         )
     except AcceptanceError, OpsLoadError, SectionError, OSError:

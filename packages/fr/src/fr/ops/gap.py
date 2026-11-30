@@ -139,7 +139,7 @@ def step_apply_parts(step: Step) -> tuple[list[str], str]:
 def command_steps(steps: Sequence[Step], exit_gates: Set[str]) -> list[CommandStep]:
     """The steps a devops instance owns under `exit_gates` that carry a command."""
     devops = sorted(
-        g for g in exit_gates if is_instance(g) and GateInstance.parse(g).base == "devops"
+        g for g in exit_gates if is_instance(g) and GateInstance.parse(g).gate == "devops"
     )
     owned = [s for g in devops for s in steps_gated(steps, exit_gates, g)]
     found = ((s, step_commands(s)) for s in sorted(owned, key=lambda s: s.n))
@@ -154,7 +154,7 @@ def ops_gap(
     contradict its `none:` acknowledgement."""
     from fr.ops.load import ops_none, plan_has_ops
 
-    if not any(is_instance(g) and GateInstance.parse(g).base == "devops" for g in exit_gates):
+    if not any(is_instance(g) and GateInstance.parse(g).gate == "devops" for g in exit_gates):
         return []
     if plan_dir is not None:
         plan_dir = plan_dir if plan_dir.is_absolute() else root / plan_dir

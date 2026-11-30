@@ -10,8 +10,8 @@ this vocabulary.
 A post-merge gate exists as one or more gate instances (spec 2026-11-29-tester-gate-walker
 R1-R3): the unscoped `<gate>` and `<gate>@<env>` for each environment a spec's
 `## Verification` declares. This module owns the instance grammar (`GateInstance.parse`
-and `str`), the environment grammar (`ENV_RE`, `parse_envs`) and the one instance order
-(`instance_order`).
+and `str`; `gate_of` and `env_of` for an instance already read), the environment grammar
+(`ENV_RE`, `parse_envs`) and the one instance order (`instance_order`).
 """
 
 from __future__ import annotations
@@ -67,9 +67,21 @@ class GateInstance:
     def __str__(self) -> str:
         return self.gate if self.env is None else f"{self.gate}@{self.env}"
 
-    @property
-    def base(self) -> PostMergeGate:
-        return self.gate
+
+def gate_of(instance: str) -> str:
+    """The gate an instance's text names (`devops@prod` -> `devops`, `tester` -> `tester`),
+    by the instance grammar's separator; never raises, so a caller holding an instance it
+    read before (a walk, a state file) needs no second parse."""
+    return instance.partition("@")[0]
+
+
+def env_of(instance: str | None) -> str | None:
+    """The environment an instance's text names (`devops@prod` -> `prod`), or None for an
+    unscoped instance or no instance at all."""
+    if instance is None:
+        return None
+    _, sep, env = instance.partition("@")
+    return env if sep else None
 
 
 def is_instance(text: str) -> bool:

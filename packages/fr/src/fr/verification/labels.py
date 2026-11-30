@@ -184,7 +184,7 @@ class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
 
 def walker_command(instance: str, run: str | None = None) -> str:
     """The command that walks *instance* (spec 2026-11-29-tester-gate-walker R6, R22)."""
-    walker = "ops" if GateInstance.parse(instance).base == "devops" else "tester"
+    walker = "ops" if GateInstance.parse(instance).gate == "devops" else "tester"
     return f"fr {walker} gate --run {run or '<id>'}"
 
 

@@ -185,7 +185,7 @@ def pass_command(
     cmd = f'fr gate pass --pr {pr} --gate {gate} --notes "{_PLACEHOLDER}"'
     if instance.env is not None and not run_id:
         return cmd
-    if instance.base == "devops" and not resolve_run:
+    if instance.gate == "devops" and not resolve_run:
         cmd += f" --run {run_id}" if run_id else " --no-run-evidence"
     return cmd
 

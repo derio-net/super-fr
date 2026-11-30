@@ -475,7 +475,9 @@ def _ints(raw: Any) -> set[int]:
 
 def _scoped(instance: str | None) -> bool:
     """Whether *instance* names an environment: only those are recorded apart."""
-    return instance is not None and "@" in instance
+    from fr.gates import env_of
+
+    return env_of(instance) is not None
 
 
 def ops_branch_lease(state: GateState) -> str | None:
@@ -833,7 +835,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     tree = gate.tree()
     gate.trust(tree)
     ops = _ops(tree, t.plan_rel, phase, instance)
-    of = f" for {instance}" if instance is not None and "@" in instance else ""
+    of = f" for {instance}" if _scoped(instance) else ""
     gate.say(f"{phase} ops of {t.slug}{of}: {len(ops)}")
     rows = _status_rows(gate, phase)
     excluded = _excluded(gate, tree)
@@ -1365,7 +1367,9 @@ def _instance_op_ids(gate: Gate, instance: str) -> set[str]:
 def _first_devops(gate: Gate) -> bool:
     """Whether the current instance is the walk's first devops instance (or there is no
     walk: a stage run on its own)."""
-    first = next((i for i in gate.walk if i.split("@")[0] == "devops"), None)
+    from fr.gates import gate_of
+
+    first = next((i for i in gate.walk if gate_of(i) == "devops"), None)
     return first is None or gate.instance_of("devops") == first
 
 
@@ -1549,8 +1553,9 @@ def tester_steps(gate: Gate, tree: OpsTree, instance: str = "tester") -> list[Te
 
 def _paired_tester(devops: str) -> str:
     """The tester instance of *devops*'s environment (`devops@prod` -> `tester@prod`)."""
-    _, sep, env = devops.partition("@")
-    return f"tester{sep}{env}"
+    from fr.gates import GateInstance, env_of
+
+    return str(GateInstance("tester", env_of(devops)))
 
 
 def stage_6(gate: Gate) -> None:
@@ -1836,7 +1841,9 @@ def held_after_last_devops(gate: Gate) -> list[str]:
     holds: while any is, the tester walker passes the run's last instance and archives
     (spec 2026-11-29-tester-gate-walker R8)."""
     walk = gate.walk or walk_instances(gate)
-    last = max((k for k, i in enumerate(walk) if i.split("@")[0] == "devops"), default=-1)
+    from fr.gates import gate_of
+
+    last = max((k for k, i in enumerate(walk) if gate_of(i) == "devops"), default=-1)
     return [i for i in walk[last + 1 :] if gate.tester_held(i)]
 
 
@@ -1996,7 +2003,7 @@ def preview(gate: Gate) -> list[str]:
         done = s.done(gate, gate.state.stages(inst))
         mark = "done" if done else ("next" if nxt else "    ")
         nxt = nxt and done
-        of = f" ({inst})" if inst and "@" in inst else ""
+        of = f" ({inst})" if _scoped(inst) else ""
         lines.append(f"  [{mark}] {s.number}. {s.name}{of}: {s.what}")
     gate.instance = None
     lines.append("nothing done; re-run with --yes to act")
@@ -2009,7 +2016,7 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
     labels name, or a Test Plan step is gated by; plus the unscoped devops and tester
     instances when no instance of their kind is named, so a run with no environment walks
     exactly as before (stages 4-6, then 7)."""
-    from fr.gates import instance_order, ordered_instances
+    from fr.gates import gate_of, instance_order, ordered_instances
     from fr.labels import held_gates, passed_gates
     from fr.ops.holds import gated_steps
     from fr.ops.testplan import TestPlanInstanceError
@@ -2027,7 +2034,7 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
     except TestPlanInstanceError as exc:
         raise StageFailed(str(exc), code=2) from exc
     for base in ("devops", "tester"):
-        if not any(i.split("@")[0] == base for i in walk):
+        if not any(gate_of(i) == base for i in walk):
             walk.append(base)
     return ordered_instances(walk, exit_.envs)
 
@@ -2035,10 +2042,12 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
 def _units(walk: Sequence[str]) -> list[tuple[Stage, str | None]]:
     """Stages 4-6 per devops instance and stage 7 per tester instance, in *walk*'s order,
     then stage 8 once."""
+    from fr.gates import gate_of
+
     by_number = {s.number: s for s in STAGES}
     out: list[tuple[Stage, str | None]] = []
     for inst in walk:
-        numbers = (4, 5, 6) if inst.split("@")[0] == "devops" else (7,)
+        numbers = (4, 5, 6) if gate_of(inst) == "devops" else (7,)
         out += [(by_number[n], inst) for n in numbers]
     return [*out, (by_number[8], None)]
 
@@ -2091,7 +2100,7 @@ def run(gate: Gate) -> GateResult:
         gate.instance = inst
         try:
             if not s.done(gate, gate.state.stages(inst)):
-                of = f", {inst}" if inst and "@" in inst else ""
+                of = f", {inst}" if _scoped(inst) else ""
                 gate.say(f"stage {s.number} ({s.name}{of}) …")
                 try:
                     s.act(gate)

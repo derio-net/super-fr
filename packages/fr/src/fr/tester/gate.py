@@ -209,7 +209,9 @@ def held_instances(gate: TesterGate, *, fresh: bool = False) -> tuple[str, ...]:
 
 
 def _is_tester(instance: str) -> bool:
-    return instance.split("@")[0] == "tester"
+    from fr.gates import gate_of
+
+    return gate_of(instance) == "tester"
 
 
 def pick_instance(gate: TesterGate) -> str:

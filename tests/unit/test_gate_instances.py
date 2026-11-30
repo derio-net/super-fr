@@ -15,11 +15,11 @@ def test_parse_and_format_round_trip() -> None:
     tester = GateInstance.parse("tester")
     assert tester == GateInstance("tester", None)
     assert str(tester) == "tester"
-    assert tester.base == "tester"
+    assert tester.gate == "tester"
     prod = GateInstance.parse("devops@prod")
     assert prod == GateInstance("devops", "prod")
     assert str(prod) == "devops@prod"
-    assert prod.base == "devops"
+    assert prod.gate == "devops"
 
 
 def test_parse_refuses_a_pre_merge_gate_an_unknown_gate_and_a_bad_env() -> None:

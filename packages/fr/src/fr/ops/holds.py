@@ -142,7 +142,7 @@ def gate_items(
 
     out: list[GateItem] = []
     instance = GateInstance.parse(gate)
-    plan_dir = run_plan_dir(repo_root, state) if instance.base == "devops" else None
+    plan_dir = run_plan_dir(repo_root, state) if instance.gate == "devops" else None
     if plan_dir is not None:
         journal = JournalEvidence(repo_root, plan_dir.name)
         for lo in load_ops(plan_dir, repo_root).ops:

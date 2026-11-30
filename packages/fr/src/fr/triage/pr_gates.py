@@ -50,7 +50,7 @@ def gate_actions(
         if gate in ledger.promoted or (
             ledger.ops_promoted
             and not ledger.promoted
-            and GateInstance.parse(gate).base == "devops"
+            and GateInstance.parse(gate).gate == "devops"
         ):
             continue  # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a)
         mine = [r for r in rows if r.gate == gate]
