@@ -155,7 +155,7 @@ def validate_journal(path: Path) -> list[str]:
         return [str(e)]
 
     from fr.artifacts.registry import _read_journal_stamp
-    from fr.journal.model import owed_key
+    from fr.journal.model import is_epic_material, owed_key
 
     problems: list[str] = []
     seen: set[str] = set()
@@ -181,6 +181,12 @@ def validate_journal(path: Path) -> list[str]:
                 f"carries `{kind}` entr(ies) {', '.join(ids)} but is stamped "
                 f"journal schema {version} — the `{kind}` kind needs schema {needs}"
             )
+    epic = [e.id for e in entries if is_epic_material(e)]
+    if epic and version is not None and version < 5:
+        problems.append(
+            f"carries epic-scope or `supersedes`/`imported` entr(ies) {', '.join(epic)} but is "
+            f"stamped journal schema {version} — they need schema 5"
+        )
     return problems
 
 

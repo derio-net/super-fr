@@ -496,7 +496,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # migration `fr.artifacts.journal_op` — stamp-only.
             # 4: the `lens` entry kind (spec `2026-11-12-review-lenses-design`
             # §3.B, R4), migration `fr.artifacts.journal_lens` — stamp-only.
-            current_version=4,
+            # 5: the `epic` scope and its `supersedes`/`imported` decision tokens (spec
+            # `2026-11-29-epics-architect-design` R5), migration
+            # `fr.artifacts.journal_epic_scope` — stamp-only.
+            current_version=5,
             locator=repo_glob("journal", "**/*.md"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
             read_stamp=_read_journal_stamp,

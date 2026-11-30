@@ -93,6 +93,13 @@ OP_RESULTS = ("done", "na", "open", "failed", "attested", "proof")
 # that appends one stamps the journal in the same write (`_at_current_stamp`).
 _STAMPING_KINDS = frozenset({"owed", "op", "lens"})
 
+
+def is_epic_material(entry: JournalEntry) -> bool:
+    """Whether *entry* needs journal schema 5 (spec 2026-11-29-epics-architect R5): an
+    epic-scope entry, or one carrying `supersedes=` or `imported=`. The one test the
+    4 -> 5 hop, the structure validator and the stamping writer share."""
+    return entry.scope == "epic" or entry.supersedes is not None or entry.imported is not None
+
 JOURNALS_REL = Path(KIND_DIRS["journal"])
 IMPLEMENTED_JOURNALS_REL = Path(KIND_DIRS["journal-archived"])
 
@@ -943,7 +950,7 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
     block = serialize_entry(entry)
     if prior is None:
         return f"{journal_header(slug)}\n{block}"
-    if entry.kind in _STAMPING_KINDS:
+    if entry.kind in _STAMPING_KINDS or is_epic_material(entry):
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block

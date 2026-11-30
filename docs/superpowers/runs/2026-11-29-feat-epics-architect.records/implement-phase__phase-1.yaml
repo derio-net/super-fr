@@ -3,7 +3,7 @@ run: 2026-11-29-feat-epics-architect
 step: implement-phase
 item: phase/1
 outcome: done
-ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3]
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T5.S1]
 refactor:
   P1.T1: "Four table rows and one fragment; the table is already the one source the shell names derive from, so there was nothing to clean."
 journal: []
