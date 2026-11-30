@@ -14,6 +14,26 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1835:
+    tier: 1
+    theme: wave-driver
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: '`post_merge: install.sh --version main` moves the installed code without moving the version,
+      so the host driver keeps its start-up code (`drift.plan_self_update` covers only the cloud driver
+      on a release). A newer `JUDGEMENTS_SCHEMA` on main (15, #1825) then fails every pass with `unsupported
+      schema`, and the lease cannot be released.'
+  super-fr#1837:
+    tier: 1
+    theme: wave-driver
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: '`ci-ok` concludes failure when a needed job was cancelled (timeout, lost runner); the driver
+      reads that head as red and hands it back. Re-run the run''s failed jobs once per head first.'
   super-fr#1821:
     tier: 1
     theme: wave-driver
@@ -19795,6 +19815,12 @@ batches:
   wave: 28
   after:
   - closeout-across-release
+- id: driver-resilience
+  title: Driver restarts on new code and re-runs cancelled CI
+  ids:
+  - super-fr#1835
+  - super-fr#1837
+  wave: 28
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
