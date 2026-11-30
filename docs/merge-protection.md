@@ -331,19 +331,25 @@ run tested that same tree. The `ci-ok` log names the run that it trusts. A
 **The tests that `artifact-tests` runs.** A bookkeeping push changes only files under
 `docs/superpowers/` and `docs/acceptance/`. So `artifact-tests` runs only the tests that
 read those files in this checkout: the tests marked `reads_records`. A runtime audit
-keeps the marker true. `tests/records_audit.py` adds one audit hook to each test process.
+keeps the marker true.
+
+`tests/records_audit.py` adds one audit hook to each test process.
 The hook sees each `open`, `os.listdir` and `os.scandir` call under those two folders.
 When a test makes such a call and does not have the marker, the test fails, and the error
 names the path. A read while a module is collected fails every test of that module. The
 audit runs in every session, so the shards of the full lane find a new reader that has no
-marker. The audit has two limits. It does not see a read by a subprocess (for example,
-fr reading records through `git`). It charges a read that a module or session fixture
+marker.
+
+The audit has two limits. It does not see a read by a subprocess (for example, an fr
+process that reads records through `git`). It charges a read that a module or session fixture
 or a process cache makes once to the first test that caused it. Mark such a test by hand.
 
 **The time limits of `artifact-tests`.** The job has 10 minutes. Each test has 120
 seconds (`--timeout=120`), so a test that hangs fails with its name. A slow reader asks
 for more in its marker, `reads_records(timeout=300)`. Only this job uses a per-test
-limit. A unit test, `tests/unit/test_records_budget.py`, adds the recorded durations of
+limit.
+
+A unit test, `tests/unit/test_records_budget.py`, adds the recorded durations of
 the marked tests from `.test_durations`. The test fails when the sum is more than half of
 the job's limit on four workers. The sum is about 120 worker-seconds. The limit is 1,200.
 
