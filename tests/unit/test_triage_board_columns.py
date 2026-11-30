@@ -28,6 +28,11 @@ def test_a_column_has_a_toggle_a_count_and_a_body_it_controls() -> None:
     assert '<div class="col-body" id="col-done">BODY</div></section>' in col
 
 
+def test_a_column_with_cards_but_no_issues_starts_expanded() -> None:
+    col = board_column("needs-tester", "Tester", 0, "<details class=card>", empty=False)
+    assert '<section class="col"' in col and '<span class="count">0</span>' in col
+
+
 def test_an_empty_column_starts_collapsed() -> None:
     col = board_column("running", "Running", 0, "")
     assert '<section class="col collapsed"' in col
@@ -110,7 +115,7 @@ def test_the_replay_section_is_not_held_to_the_reading_width() -> None:
 
 def test_settle_follows_the_count_only_for_a_column_the_viewer_never_toggled() -> None:
     # A viewer's fold or open is kept (as on Batches); otherwise an empty column folds.
-    assert 'if (settle && was !== "1" && was !== "0") { set(col, n === 0); }' in COLUMN_SCRIPT
+    assert 'if (settle && was !== "1" && was !== "0") {' in COLUMN_SCRIPT
 
 
 # ------------------------------------------------------------------ wave colours (gh#1842 comment)
@@ -180,3 +185,16 @@ def test_the_replay_draws_the_tone_as_a_line_and_colours_the_column_title() -> N
     assert "newest" in REPLAY_SCRIPT and "style.color" in REPLAY_SCRIPT
     # The tone is set as a style value, never as markup.
     assert "innerHTML" not in REPLAY_SCRIPT.split("panelBox")[0]
+
+
+def test_the_replay_counts_issues_and_folds_only_a_column_with_no_card() -> None:
+    f = facts([issue(n) for n in range(1, 4)])
+    jd = judgements(
+        {f"widgets#{n}": j() for n in range(1, 4)},
+        [batch("a", [1, 2], wave=1, events=[dispatch("a")]), batch("b", [3], wave=1)],
+    )
+    issues = {b["id"]: b["issues"] for b in replay_data(f, jd, Ledger(), [], AT)["batches"]}
+    assert issues == {"a": 2, "b": 1}
+    assert "counts[s[0]] = (counts[s[0]] || 0) + b.issues;" in REPLAY_SCRIPT
+    assert "frColumns.count(sections[k], counts[k] || 0, true, cards[k] || 0)" in REPLAY_SCRIPT
+    assert "set(col, (cards === undefined ? n : cards) === 0)" in COLUMN_SCRIPT

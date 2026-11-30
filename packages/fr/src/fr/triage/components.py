@@ -413,13 +413,13 @@ var frColumns = (function () {
     var toggle = col.querySelector("button.coltoggle");
     if (toggle) { toggle.setAttribute("aria-expanded", collapsed ? "false" : "true"); }
   }
-  // A column's count; with *settle*, a column the viewer never toggled follows its count
-  // the way the server renders it (collapsed when empty).
-  function count(col, n, settle) {
+  // A column's count (its issues); with *settle*, a column the viewer never toggled
+  // follows its *cards* the way the server renders it (collapsed when it holds none).
+  function count(col, n, settle, cards) {
     var el = col.querySelector(".count");
     if (el) { el.textContent = String(n); }
     var was = remembered(col);
-    if (settle && was !== "1" && was !== "0") { set(col, n === 0); }
+    if (settle && was !== "1" && was !== "0") { set(col, (cards === undefined ? n : cards) === 0); }
   }
   Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
     var was = remembered(col);
@@ -441,12 +441,19 @@ var frColumns = (function () {
 
 
 def board_column(
-    key: str, title: str, count: int, body: str, *, header_extra: str = "", id_prefix: str = "col-"
+    key: str,
+    title: str,
+    count: int,
+    body: str,
+    *,
+    empty: bool | None = None,
+    header_extra: str = "",
+    id_prefix: str = "col-",
 ) -> str:
-    """One board column: a toggle and a count in its header, *header_extra* (trusted HTML)
-    under it, then *body* (trusted HTML) in the region the toggle controls. An empty column
-    starts collapsed."""
-    collapsed = count == 0
+    """One board column: a toggle and *count* (the issues it holds) in its header,
+    *header_extra* (trusted HTML) under it, then *body* (trusted HTML) in the region the
+    toggle controls. An *empty* column (no card; by default, a count of 0) starts collapsed."""
+    collapsed = count == 0 if empty is None else empty
     k = _esc(key)
     return (
         f'<section class="col{" collapsed" if collapsed else ""}" data-column="{k}">'

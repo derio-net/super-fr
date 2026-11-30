@@ -215,6 +215,7 @@ def _batch_json(
         "end": None if end is None else _iso(end.at),
         "end_approx": end is not None and end.approximate,
         "tone": tone,
+        "issues": len(b.ids),
         "spans": [[s.column, _iso(s.start), _iso(s.end or now), s.exact, s.pill] for s in spans],
     }
 

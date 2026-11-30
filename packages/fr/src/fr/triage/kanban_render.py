@@ -190,7 +190,11 @@ SCRIPT = (
     Array.prototype.forEach.call(document.querySelectorAll("details.wave-time-block"),
       function (b) { b.hidden = on && b.hasAttribute("data-cutoff-hidden"); });
     Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
-      frColumns.count(col, col.querySelectorAll(".card:not([hidden])").length, false);
+      var issues = 0;
+      Array.prototype.forEach.call(col.querySelectorAll(".card:not([hidden])"), function (c) {
+        issues += Number(c.dataset.issues || 0);
+      });
+      frColumns.count(col, issues, false);
     });
     if (cutoff) { cutoff.textContent = on ? "last 30 days" : "all waves"; }
   }
@@ -540,6 +544,7 @@ def _card(
     )
     return (
         f'<details class="{classes}" id="card-{esc(bid)}" data-batch="{esc(bid)}" '
+        f'data-issues="{len(card.members)}" '
         f'data-wave="{"" if card.wave is None else card.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
         f"{summary}{_body(card, scope_args, collected_at)}</details>"
@@ -722,8 +727,13 @@ def _column(
         for c in column.cards
     )  # fmt: skip
     cards += "".join(_gated_card(g, column) for g in column.gated)
-    count = len(column.cards) + len(column.gated)
-    return board_column(column.key, column.title, count, cards, header_extra=_owners(column))
+    # The header counts issues (gh#1842); a gated card is a merged PR, so it adds none, but a
+    # column holding one is not empty.
+    issues = sum(len(c.members) for c in column.cards)
+    empty = not column.cards and not column.gated
+    return board_column(
+        column.key, column.title, issues, cards, empty=empty, header_extra=_owners(column)
+    )
 
 
 def _activity(entries: Sequence[str]) -> str:

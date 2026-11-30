@@ -63,12 +63,13 @@ def test_seven_columns_with_their_counts_in_order() -> None:
     heads = re.findall(
         r'<h2><button[^>]*>(\w[\w ·]*)</button> <span class="count">(\d+)</span></h2>', page
     )
-    # The fixture's partial batch is owed its close-out: Partial, not Done (gh#985).
+    # The fixture's partial batch is owed its close-out: Partial, not Done (gh#985). Each
+    # count is the column's issues (gh#1842): r-run holds 2, o-ready 3 and c-session 2.
     assert heads == [
-        ("Proposed", "2"), ("Waiting", "2"), ("Running", "3"),
-        ("Needs you · Developer", "0"), ("PR open", "3"), ("Needs you · Reviewer", "0"),
+        ("Proposed", "2"), ("Waiting", "2"), ("Running", "4"),
+        ("Needs you · Developer", "0"), ("PR open", "5"), ("Needs you · Reviewer", "0"),
         ("Needs you · Tester", "0"), ("Needs you · DevOps", "0"),
-        ("Closing out", "3"), ("Partial", "1"), ("Obsolete", "0"), ("Done", "3"),
+        ("Closing out", "4"), ("Partial", "1"), ("Obsolete", "0"), ("Done", "3"),
     ]  # fmt: skip
 
 
@@ -79,20 +80,35 @@ def test_the_wide_grid_has_one_track_per_column() -> None:
     assert f".board {{ display: grid; grid-template-columns: repeat({len(COLUMNS)}," in CSS
 
 
-def test_a_column_holds_a_card_element_exactly_when_its_count_is_not_zero() -> None:
-    # The wide layout collapses a column by `.col:not(:has(.card))`, so "no .card inside"
-    # must mean "count 0" for every column, batch cards and gated cards alike.
+def test_a_column_counts_the_issues_its_batch_cards_hold() -> None:
+    # The header count is issues, not cards (gh#1842): the sum of each batch card's members.
+    # A gated card is a merged PR, not an issue, so it adds none; a column starts collapsed
+    # exactly when it holds no card at all.
     page = _page()
     cols = re.findall(
-        r'<section class="col[^"]*" data-column="([^"]+)"><h2><button[^>]*>[^<]*</button> '
+        r'<section class="col([^"]*)" data-column="([^"]+)"><h2><button[^>]*>[^<]*</button> '
         r'<span class="count">(\d+)</span></h2>(.*?)</section>',
         page,
         re.S,
     )
     assert len(cols) == 12
-    for key, count, body in cols:
-        assert (re.search(r'class="card[ "]', body) is None) == (count == "0"), key
-    assert {count == "0" for _, count, _ in cols} == {True, False}
+    for classes, key, count, body in cols:
+        issues = sum(
+            int(n) for n in re.findall(r'<details class="card[^"]*"[^>]*data-issues="(\d+)"', body)
+        )
+        assert int(count) == issues, key
+        assert ("collapsed" in classes.split()) == (re.search(r'class="card[ "]', body) is None), (
+            key
+        )
+    assert any(int(c) > 1 for _, _, c, _ in cols), "a batch of several issues counts each"
+
+
+def test_every_card_names_how_many_issues_it_holds() -> None:
+    page = _page()
+    for m in re.finditer(r'<details class="card[^"]*"([^>]*)>', page):
+        assert re.search(r'data-issues="\d+"', m.group(1)), m.group(0)
+    # The cutoff recounts the issues of the cards it leaves visible.
+    assert "issues += Number(c.dataset.issues || 0);" in SCRIPT
 
 
 def test_the_wide_layout_collapses_a_collapsed_column_to_a_rotated_strip() -> None:

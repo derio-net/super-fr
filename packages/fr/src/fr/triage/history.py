@@ -278,6 +278,7 @@ REPLAY_SCRIPT = r"""
     whenEl.textContent = new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     Object.keys(columns).forEach(function (k) { columns[k].textContent = ""; });
     var counts = {};
+    var cards = {};
     var newest = {};
     var onBoard = {};
     data.batches.forEach(function (b) {
@@ -297,13 +298,14 @@ REPLAY_SCRIPT = r"""
       if (s[4]) { info += " \u00b7 " + s[4]; }
       card.appendChild(line(info, "meta"));
       columns[s[0]].appendChild(card);
-      counts[s[0]] = (counts[s[0]] || 0) + 1;
+      counts[s[0]] = (counts[s[0]] || 0) + b.issues;
+      cards[s[0]] = (cards[s[0]] || 0) + 1;
       if (!newest[s[0]] || ms(s[1]) >= ms(newest[s[0]].since)) {
         newest[s[0]] = { since: s[1], tone: b.tone };
       }
     });
     Object.keys(sections).forEach(function (k) {
-      frColumns.count(sections[k], counts[k] || 0, true);
+      frColumns.count(sections[k], counts[k] || 0, true, cards[k] || 0);
       var title = sections[k].querySelector("button.coltoggle");
       if (title) { title.style.color = newest[k] ? newest[k].tone : ""; }
     });
