@@ -42,9 +42,14 @@ rows:
       run cursor names it); a red head mid-run is reported, not handed back.
     origin:
     - spec:2026-11-30-batch-driver-truth#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_red_after_deliver.py#test_at_step_waits_for_its_own_loop
+      - super-fr:tests/unit/test_triage_red_after_deliver.py#test_drive_pass_plans_no_red_action_while_the_run_is_at_a_step
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_red_pr_mid_run_is_no_need_and_no_hand_back
+    status: ci
+    notes: 'R5 proven in CI: red_actions per delivered state, said once, drive_pass
+      at a step, and the driver end to end (no hand-back, no event, no Need mid-run)'
     verify: none
   - id: driver-eject-handback-owed
     capability: wave merge queue
