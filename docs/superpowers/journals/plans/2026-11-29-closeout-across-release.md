@@ -111,3 +111,98 @@ The implement-phase step has no acceptance section; each row was rewritten in pl
 ### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
 
 the follower's plan and planless branches share no 'already exists' check: the planless branch falls through to the one archive_run_cursor call and the one existing check below it
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · DevOps stage `--na --supersede` over an owed step passes no --pr-head, so outcome now discharges it (phase 2)
+
+ops/gate.py:1226-1235 adds --pr-head only for ran; an n/a over an owed step reached outcome with pr_head=None and was discharged inside captured output (Closes lost; under quiet/stealth a forge close). docs/ops.md:379 claimed the stage never resolves.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · record/apply.py discharges_owed docstrings still say only `fr journal resolve` discharges (phase 2)
+
+apply.py:96-98 and 190-192.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · R9 walk line prints --status walked for a row still owed on another harness (phase 2)
+
+closeout_cmd.py _walk_hints: set-status does not check walk_verified, so pasting it marks a multi-harness row walked early; _row_walks keeps the status.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · R6 refusal text differs from the spec (phase 2)
+
+closeout_cmd.py:285-292 prints 'on the default branch'; the spec showed '<default>'. The code's form is right when the answer is None.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · planless hold messages can read 'belongs to branch None' / 'plan None is archived' (phase 2)
+
+archive_cmd.py:597, 609.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · no test pins the R6 refusal name to the brief's chore/archive-<plan> for a run with a plan (phase 2)
+
+run/closeout.py run_housekeeping_branch vs closeout_brief read the plan through two readers.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · .claude/rules/artifact-versioning.md still promises 'the next fr command migrates and commits it' (phase 2)
+
+Line 198; R10 retracted that promise in CARRY_LINE.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · R8 --spec selector in the owed how-line is not shell-quoted (phase 2)
+
+closeout_cmd.py:167; gatebackfill quotes the same argument.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-11-30T00:51:34+00:00 phase=2 state=open review_scope=out -->
+### p2-r9 · finding [open] (reviewer: out of scope) · earlier superseded owed entries of the same step stay open in open_owed_ids (phase 2)
+
+journal/model.py:766-779. Superseding never closed older owed entries; only the effective one is discharged now, which is what R7 asks.
+
+<!-- fr:journal kind=review scope=plan id=review-p2-1 created=2026-11-30T00:51:34+00:00 phase=2 -->
+### review-p2-1 · review · phase 2 review: 8 in-scope findings fixed, 1 out of scope (phase 2)
+
+Independent reviewer read 6e6e5ca..114452a89 against R4-R10. R4, R5, R6 (before any write, True and None), R7 single-commit apply and discharge_filed parity, R8 against the fold, other callers (collected close-out, ops workspace), mirrors and docs check all sound. Raised p2-r1..p2-r8 (fixed in 'the DevOps stage never discharges, walk lines keep a row owed elsewhere, quoted spec selector') and p2-r9 (out of scope).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: DevOps stage `--na --supersede` over an owed step passes no --pr-head, so outcome now discharges it (phase 2)
+
+ops/gate.py passes a hidden --no-discharge on every outcome call, and outcome skips the discharge for it as for --pr-head; test_no_discharge_supersedes_the_owed_entry_without_resolving_it covers n/a. docs/ops.md:379 is now true.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: record/apply.py discharges_owed docstrings still say only `fr journal resolve` discharges (phase 2)
+
+Both docstrings name fr journal resolve and fr closeout outcome (R7).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: R9 walk line prints --status walked for a row still owed on another harness (phase 2)
+
+_walk_hints keeps the row's status and prints 'still owed on <harnesses>' when owed_harnesses(row) names another harness; test_a_walk_line_keeps_the_status_of_a_row_still_owed_on_another_harness.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: R6 refusal text differs from the spec (phase 2)
+
+Spec's refusal text now reads 'refusing to record on the default branch', matching the code (which also covers the None answer).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: planless hold messages can read 'belongs to branch None' / 'plan None is archived' (phase 2)
+
+An unreadable branch reads 'names no plan and fr cannot read its branch'; a planless existing destination reads 'names no plan, and <dst> already exists'.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: no test pins the R6 refusal name to the brief's chore/archive-<plan> for a run with a plan (phase 2)
+
+test_the_outcome_refusal_names_the_briefs_housekeeping_branch_for_a_run_with_a_plan writes the cursor and asserts run_housekeeping_branch is the brief's isolation up name.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: .claude/rules/artifact-versioning.md still promises 'the next fr command migrates and commits it' (phase 2)
+
+artifact-versioning.md now says the refusal names isolation up then fr migrate artifacts --yes, and that a read-only command migrates nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: R8 --spec selector in the owed how-line is not shell-quoted (phase 2)
+
+The --spec selector is shlex.quote'd.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-11-30T00:51:34+00:00 phase=2 state=open resolves=p2-r9 out_of_scope=true -->
+### p2-r9-resolved · finding [out-of-scope] · resolves p2-r9: earlier superseded owed entries of the same step stay open in open_owed_ids (phase 2)
+
+Older owed entries left open after a supersede predate this change; R7 discharges the effective entry the operator's new outcome replaces.
