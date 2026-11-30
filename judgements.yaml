@@ -17434,6 +17434,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T20:06:07.366592Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19247,6 +19254,8 @@ batches:
     checks:
     - 2 failing check(s)
     delivered: session
+  - kind: post_merge
+    at: '2026-11-30T20:06:34.029775Z'
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -19594,12 +19603,24 @@ batches:
   wave: 28
   after:
   - tester-gate-walker
+  events:
+  - kind: dispatch
+    at: '2026-11-30T20:07:04.725684Z'
+    runner: herdr
+    handle: w45:p4
+    branch: feat/batch-gate-blockers-shared
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
   - super-fr#1763
   rationale: 'Tier 2: a restart reported ok left a batch pane showing another session (seen live 2026-11-28).'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-11-30T20:08:42.164811Z'
+    runner: herdr
+    handle: w45:p5
+    branch: feat/batch-herdr-restart-truth
 - id: opencode-child-guard
   title: 'OpenCode plugin: child sessions are gated by their parent''s pipeline sentinel'
   ids:
@@ -21252,6 +21273,16 @@ closeouts:
   - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-silent-failures.yaml"
   - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-tester-gate-auto-pass.yaml"
   - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-triage-privacy.yaml"
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-11-30-1
+  branch: chore/closeout-2026-11-30-1
+  at: '2026-11-30T20:06:39.085576Z'
+  runner: herdr
+  handle: w43:p6
+  planned:
+  - arch-triage-ports
+  - arch-plan-ops-record
+  closed: true
 queues:
 - repo: derio-net/super-fr
   wave: 22
