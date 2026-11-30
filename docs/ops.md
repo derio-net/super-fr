@@ -377,10 +377,10 @@ already there, owed included, only with `--supersede`. An owed step may already 
 `fr:owed` issue, so it is never overwritten silently. Stage 6 prints the command with the
 flag already on it.
 
-The stage's own call records the outcome without resolving the owed entry. The recovery
-command above does the same, with `--no-discharge`. Outside the stage,
-`--ran` or `--na` with `--supersede` over an owed step also resolves that entry `fixed` in the
-same commit, and closes its `fr:owed` issue or prints the `Closes` line for it. An owed entry
+The stage's own call records the outcome and leaves the owed entry open. The recovery
+command above does the same, with `--no-discharge`. Outside the stage, `--ran` or `--na`
+with `--supersede` over an owed step also resolves that entry `fixed` in the same commit.
+Then fr closes its `fr:owed` issue, or prints the `Closes` line for it. An owed entry
 names that command as its discharge.
 
 ### Test Plan probes
