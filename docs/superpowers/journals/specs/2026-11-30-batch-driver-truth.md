@@ -170,3 +170,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-batch-driver-truth-p3 created=2026-11-30T09:22:34+00:00 -->
 ### phase-split-2026-11-30-batch-driver-truth-p3 · decision · ask: phase 3 serves its own member issue (#1822)
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved-2 created=2026-11-30T10:55:37+00:00 state=open resolves=s9 tracked_by=https://github.com/derio-net/super-fr/issues/1827 -->
+### s9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1827] · resolves s9: Version-drift re-home reads done as mid-turn
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1827.
