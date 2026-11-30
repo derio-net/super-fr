@@ -3,11 +3,60 @@ run: 2026-11-30-epics-kind-and-verbs
 step: implement-phase
 item: phase/2
 outcome: done
-ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3, P2.T5.S1, P2.T5.S2]
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T4.S1, P2.T4.S2, P2.T4.S3, P2.T5.S1, P2.T5.S2, P2.T6.S1, P2.T6.S2, P2.T7.S1, P2.T7.S2]
 refactor:
   P2.T1: "One closed-set anchor check beside the existing candidate lookup; nothing duplicated to fold."
   P2.T2: "Two small readers over one shared spec scan; no second rule path."
   P2.T5: "The four verbs are thin over the engine, and the placement refusal is already one helper every verb calls first."
-journal: []
+  P2.T6: "A scenario script and row moves; no product code changed."
+  P2.T7: "A guide page and doc stamps; the quality gate itself is the cleanup."
+journal:
+  - kind: decision
+    id: p2-ready-port
+    phase: 2
+    title: "An issue's state enters fr.epic only through the IssueStates port (phase 2)"
+    body: |
+      `fr.epic.ready.IssueStates.state(ref) -> "open" | "closed" | None` takes the Issue
+      cell as written (`#n` or `owner/repo#n`); `None` means unreadable. `OfflineIssues`
+      reads nothing, so an epic with an issue and `--offline` refuses `--ready` and `close`
+      with `cannot read <ref>`. The command module adapts `view_issue` (qualifying a bare
+      `#n` with the checkout's origin) and treats any forge failure as unreadable. The
+      forge plan's groups (index, sub-issue links) add functions beside `_readiness`.
+  - kind: decision
+    id: p2-close-default-branch
+    phase: 2
+    title: "fr epic close --yes refuses on the default branch (phase 2)"
+    body: |
+      The spec says only "moves and commits". The repo's standing rule is no automatic
+      commit on the default branch, so `close --yes` refuses there (exit 2) when
+      `head_on_default_branch` is true; the preview works anywhere. A repo whose default
+      ref cannot be read counts as off the default branch, as `fr journal` does.
+  - kind: discovery
+    id: p2-plan-differences
+    phase: 2
+    title: "Where phase 2 differed from the plan, and what else moved (phase 2)"
+    body: |
+      - The row `epic-artifact-kind` had been edited IN PLACE by phase 1's review fix (levels
+        and notes), but its fragment had already merged to main with PR #1805, so
+        `fr acceptance check` refused it. The in-place hunk was restored to origin/main's
+        bytes and the same levels and notes were applied through `fr acceptance set-status`
+        (amendments). All four row moves carry `--feature 2026-11-29-epics-architect`.
+      - `tests/unit/test_smoke_cli.py` parametrises over every top-level command, so
+        registering `epic` added its round trip with no edit there.
+      - `epic` is not in `READ_ONLY_COMMANDS`; test_migration_trigger.py gained one test
+        pinning that (and `EXEMPT_COMMANDS`).
+      - T3's refactor (one function per rule group) and T4's shared `undelivered` helper were
+        written that way from the first green, so those REFACTOR steps changed no code.
+      - New modules beyond the plan's list: `fr/epic/create.py` (slug grammar and the empty
+        scaffold, kept out of the command module so the engine stays testable) and
+        `tests/unit/epic_helpers.py` (shared fixtures).
+      - `fr epic check` reports a spec whose `epic:` key is malformed (`spec-link-malformed`)
+        on every epic's check, since a malformed value names no epic.
+      - `fr epic create` writes the epic file before the journal, as the journal writer
+        requires; it does not commit.
+      - The scenario writes its two operator decision entries by hand: `--answered-by operator`
+        is verified against a harness transcript the fixture lacks.
+      - Writing-standard check ran against the pinned blog-craft: no FAIL; remaining warnings
+        are `refuses` (the page's verb for the check's output, used across the docs).
 resolves: []
 evidence: {}
