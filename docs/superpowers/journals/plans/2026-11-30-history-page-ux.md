@@ -141,3 +141,8 @@ The archived close-out mark carries the stage's pill for cancelled and partial; 
 ### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
 
 the archive is one frozen page written once; the fragments it replaces are deleted and build.py is already cut to the pipeline call, so nothing is left to clean
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-30T12:19:47+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: no findings (phase 3)
+
+Dispatched reviewer compared the archive against the three pre-commit fragments (two byte-identical substrings, origins differs only by the dropped claude.ai anchor), checked text and links for third-party names (only github.com/derio-net and font hosts), the deletions, manifest resolution (three entries, nothing missing), build.py and README accuracy, and ran tests/unit/test_triage_archive_page.py (4 passed).
