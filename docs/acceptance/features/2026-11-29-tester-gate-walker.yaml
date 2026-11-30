@@ -209,3 +209,10 @@ amendments:
     ref: super-fr:tests/unit/test_migration_ops_none.py#test_the_ops_chain_is_one_hop_to_two
     why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
       the chain-endpoint test was renamed
+  - row: ops-none-acknowledgement
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_migration_ops_none.py#test_the_ops_chain_starts_with_the_hop_to_two
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
