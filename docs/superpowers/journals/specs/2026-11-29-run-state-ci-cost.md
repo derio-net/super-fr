@@ -305,3 +305,57 @@ run_kind: none
 ### s-r19-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1824] · resolves s-r19: config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1824.
+
+<!-- fr:journal kind=discovery scope=spec id=input-bookkeeping-lane-cost created=2026-11-30T21:36:45+00:00 input=true -->
+### input-bookkeeping-lane-cost · discovery · Operator brief: make the bookkeeping lane cheap and safe, and marking a green PR ready free
+
+Verbatim (no third-party identity to redact):
+
+Follow-up to #1807 (spec 2026-11-29-run-state-ci-cost), operator-approved 2026-11-30: make the bookkeeping lane cheap and safe, and make marking a PR ready free when its head is already green. Start a NEW fr-isolation workspace on branch fix/bookkeeping-lane-cost from current origin/main (#1807 is merged); amend the spec rather than writing a new one if that fits the spec rules.
+
+Problem, measured: the bookkeeping lane's artifact-tests job runs `pytest -m own_artifacts` on one 4-worker job with timeout-minutes 20. `own_artifacts` is a module-level mark meant for the --fr-scope fast tier: 296 modules carry it (any module that names REPO_ROOT), about 7,620 tests and 2,390 worker-seconds by .test_durations, including all 156 scenario tests. On #1807's ready_for_review run it stalled near 97% and was cancelled at 20 minutes, failing ci-ok. Only ~71 of those modules even mention docs/superpowers or docs/acceptance, and most of those use the path in a tmp fixture repo. The lane exists for pushes that change only docs/superpowers/** and docs/acceptance/** (the code tree is unchanged), so it should run only what reads THIS checkout's files there.
+
+Operator decisions (do not re-ask):
+1. Replace the selection with a NARROW marker (name it, e.g. `reads_records`) for tests that read this checkout's own docs/superpowers/ or docs/acceptance/ files, plus a tripwire like tests/unit/test_tripwire_own_artifacts.py that fails a module which reads those checkout paths without it. The lane runs `-m <marker>` only. Expect a few dozen tests, about a minute. validate-artifacts already does most of the real work; keep it.
+2. Structural guard: a unit test that sums the lane's selected tests' durations from .test_durations and fails when they exceed half of the job's timeout-minutes on 4 workers (read the timeout from ci.yml, do not duplicate the number).
+3. A per-test timeout on that job (pytest-timeout or equivalent, e.g. 120 s), so a hang fails with the test's name instead of a silent job cancel.
+4. In scripts/ci_lane.py classify: a `ready_for_review` event on a head that already has a successful ci-ok from a full or light run of this PR reuses that run (ci-ok names it, like the landed lane) instead of running any lane again. A deferred draft with no green run still gets its real run when marked ready.
+Also finish naming the test that hung (your repro), and say in the PR whether the new selection still includes it.
+
+Update the acceptance rows (ci-bookkeeping-lane and any new ones) in the same PR, add a change fragment, keep docs current (fr docs check). Deliver as one draft PR and tell me its number; do not merge, the coordinating session lands it through the merge queue.
+
+<!-- fr:journal kind=decision scope=spec id=d-amend-spec created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-amend-spec · decision · Amend spec 2026-11-29-run-state-ci-cost (R13, R14, R15 reworded; R19-R23 added) rather than a new spec
+
+The operator asked to amend when the spec rules allow. They do: a requirement the spec does not state is a spec defect, fixed in the spec, and the rows that change (ci-bookkeeping-lane) belong to this spec's feature. This run's plan adds a second row to the spec's Implementation Plans table, so `fr archive`'s spec sweep keeps the spec live until this plan is archived too, whichever close-out runs first. decider: agent (operator's stated preference); rule: fr-goal §1, spec-is-the-contract.
+
+<!-- fr:journal kind=decision scope=spec id=d-tripwire-runtime-audit created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-tripwire-runtime-audit · decision · The reads_records tripwire is a runtime audit hook in tests/conftest.py (operator, round 1 q1)
+
+Answer: Runtime audit (recommended). An audit hook on open/os.listdir/os.scandir errors an unmarked test at teardown; it runs in every session, so the full lane enforces it. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-slow-readers-override created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-slow-readers-override · decision · The two slow record readers get reads_records plus a per-test timeout override (operator, round 1 q2)
+
+Answer: Mark + per-test override (recommended). test_validate_artifacts' own-artifacts test and test_dispatch_lint_corpus's corpus test carry @pytest.mark.timeout; the job default stays 120 s. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-reuse-rule created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-reuse-rule · decision · Reuse needs the same head sha and merge code tree as a green full/light run, on any PR event (operator, round 1 q3)
+
+Answer: Same head and merge tree, any PR event (recommended). New lane `reused`; a moved base gives a new merge tree and the normal lanes. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-verification created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-verification · decision · Verification: strategy none, gate tester; ci-ready-reuse is a live post-merge row (operator, round 1 q4)
+
+Answer: none + tester walk (recommended). decider: operator.
+
+<!-- fr:journal kind=discovery scope=spec id=disc-hang-named created=2026-11-30T21:36:45+00:00 -->
+### disc-hang-named · discovery · The bookkeeping stall: the placement-quiet and placement-stealth scenarios, slow under contention, not deadlocked
+
+CI (run 46477961510 attempt 1, artifact-tests): 96% at 18:02:56, 97% at 18:06:48, then no progress line (under 72 tests) until the 20-minute cancel at 18:12:09; at the kill one worker held a bash -> bash -> fr chain. Locally, the 156 `own_artifacts and scenario` tests alone passed in 13.5 min (placement_stealth 382 s, placement_quiet 232 s). The full `-m own_artifacts` selection on 4 workers with pytest-timeout 600 s failed exactly three: test_scenarios.py::test_placement_quiet and ::test_placement_stealth (each waiting on its scenario subprocess, past 600 s; 92-136 s on a CI shard) and test_dispatch_lint_corpus's corpus test (slow, partly the measuring hook's overhead). An audit of that run found 25 record-reading tests in 14 modules (about 120 worker-seconds); no scenario test is among them, so the new selection excludes both placement scenarios.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-2 created=2026-11-30T21:36:45+00:00 lens=security step=brainstorm -->
+### lens-security-2 · lens · the reused lane lets ci-ok pass on a run it did not execute: the merge gate's trust rule
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-11-30T21:36:45+00:00 lens=tests step=brainstorm -->
+### lens-tests-1 · lens · the audit hook is a tripwire the whole suite runs under; its false negatives and its cost need checking

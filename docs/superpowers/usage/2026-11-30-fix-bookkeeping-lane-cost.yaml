@@ -1,0 +1,99 @@
+schema_version: 2
+run: 2026-11-30-fix-bookkeeping-lane-cost
+captures:
+- host: h-e3cd889f
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T21:36:48+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 1998
+        cache_write: 5540301
+        cache_read: 185050418
+        output: 779257
+        usd: null
+        usd_source: none
+      claude-sonnet-5-5:
+        input: 10
+        cache_write: 109256
+        cache_read: 373227
+        output: 5218
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 474
+      other:
+        usd: null
+        turns: 342
+      paperwork:
+        usd: null
+        turns: 155
+    steps:
+      (outside run):
+        usd: null
+        turns: 922
+        input: 1930
+        cache_write: 5318618
+        cache_read: 176045426
+        output: 747948
+      brainstorm:
+        usd: null
+        turns: 37
+        input: 78
+        cache_write: 330939
+        cache_read: 9378219
+        output: 36527
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 252
+          input: 570
+          cache_write: 1490306
+          cache_read: 51331493
+          output: 200980
+        brainstorm:
+          usd: null
+          turns: 37
+          input: 78
+          cache_write: 330939
+          cache_read: 9378219
+          output: 36527
+      subagent:
+        (outside run):
+          usd: null
+          turns: 670
+          input: 1360
+          cache_write: 3828312
+          cache_read: 124713933
+          output: 546968
+    units:
+      (unattributed):
+        subagent:
+          usd: null
+          turns: 670
+          input: 1360
+          cache_write: 3828312
+          cache_read: 124713933
+          output: 546968
+    briefs:
+      a9a31cb76fa133d9a: 1980
+      af7d2bfb8a880cb92: 3138
+      ae32d18130dce1ff3: 2845
+      af1efc3990c6eb5d1: 3103
+      a36fc38da823e2291: 3361
+      a522278023712d75a: 5037
+      a41a98952f497d9ab: 3936
+      a6fd095b2f47145a6: 4211
+      a4313c391c32e0e05: 5113
+      a96ae176c007fec93: 2122
+      ab9c481b0020004bf: 1874
+      a591934f1bc41623c: 1938
+      a99fc0e304c125774: 7057
