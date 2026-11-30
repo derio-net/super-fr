@@ -337,3 +337,11 @@ amendments:
     - derio-net/super-fr#1658
     why: status is built and unit-pinned (R11, offline prints a dash); the forge half
       (publish, the index, R12 and R13) is the next plan.
+  - row: epic-sub-issues
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet
