@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.commands import triage_batch_cmd
 from fr.triage.batch_drive import drive_pass
 from fr.triage.handback_plan import owed_actions
 from fr.triage.handback_rules import owed_handback
@@ -36,7 +37,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     _lines,
     _state,
     checkout_fixture,
-    messenger,
     world_fixture,
 )
 from tests.unit.triage_board_fixtures import busy
@@ -210,6 +210,13 @@ def test_a_handback_owed_need_appears_after_thirty_minutes_and_not_before() -> N
 
 
 # ------------------------------------------------- the driver's `owe` (R8)
+
+
+@pytest.fixture
+def messenger(monkeypatch: pytest.MonkeyPatch) -> MessengerRunner:
+    fake = MessengerRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    return fake
 
 
 def _eject(batch: str, **over: Any) -> QueueAction:

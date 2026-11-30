@@ -455,7 +455,9 @@ def restart(plan: Plan) -> Outcome:
     except Exception as exc:  # noqa: BLE001  one pane's failure never stops the run (R4)
         return fail(f"{step}: {exc}")
     lost = _restore_name(plan)
-    return Outcome(pane, True, "restarted" if lost is None else f"restarted; name not restored: {lost}")
+    return Outcome(
+        pane, True, "restarted" if lost is None else f"restarted; name not restored: {lost}"
+    )
 
 
 def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:

@@ -158,9 +158,7 @@ def owed_handback(batch: Batch, live_head: str) -> HandbackOwedEvent | None:
         if not (isinstance(owed, HandbackOwedEvent) and owed.head == live_head):
             continue
         match = RedHandbackEvent if owed.reason == "red" else ConflictEvent
-        if not any(
-            isinstance(e, match) and e.head == owed.head for e in batch.events[i + 1 :]
-        ):
+        if not any(isinstance(e, match) and e.head == owed.head for e in batch.events[i + 1 :]):
             return owed
     return None
 
