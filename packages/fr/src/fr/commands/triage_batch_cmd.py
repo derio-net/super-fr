@@ -2724,6 +2724,7 @@ def command_ports() -> DriverPorts:
         load_state=_late("_load_state"),
         fetch_now=_late("fetch_now"),
         push_now=_late("push_now"),
+        release_now=_late("triage_cmd", "release_now"),
         queue_writer=_late("queue_writer"),
         event_writer=_late("event_writer"),
         save_marker=_late("_save_marker"),

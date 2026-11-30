@@ -360,6 +360,33 @@ def push_now(scope: Scope, target: Path, *, clone: Path | None = None) -> str | 
     )
 
 
+def release_now(scope: Scope, target: Path, identity: str) -> tuple[str, str]:
+    """Remove *identity*'s lease from the scope's state ref NOW, pushing nothing else (spec
+    2026-11-30-batch-driver-resilience R7, R8): `(outcome, reason)`, the outcome `pushed`,
+    `nothing` or `lost` (`state_ref.release_lease_ref`). It reads `scope-durable.yaml` (to
+    find the state repo) and no other state file; a config it cannot read, or a scope with no
+    state repo or clone, is `nothing` with the reason, the caller having removed the local
+    lease already."""
+    from fr.triage.state_ref import read_base, ref_name, release_lease_ref
+
+    try:
+        state_repo = load_durable(target).state_repo
+        clone = state_clone(target)
+        if state_repo is None or clone is None:
+            return "nothing", "the scope has no state repo to push to"
+        remote, sid = state_remote(state_repo), scope_id(scope)
+        return release_lease_ref(
+            target,
+            remote,
+            sid,
+            identity,
+            expected_old=read_base(target, remote=remote, ref=ref_name(sid)),
+            repo=clone,
+        ), ""
+    except TriageError as exc:
+        return "nothing", str(exc)
+
+
 def fetch_now(scope: Scope, target: Path, *, state_repo: str | None = None) -> str | None:
     """Fetch the scope's state ref into *target* NOW (R5, R12): adopted when the local copy
     is not ahead, refused (`StateRefConflict`) when it would overwrite changes not yet

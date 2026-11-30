@@ -296,20 +296,42 @@ class ReachMixin(DriverState):
         )
 
     def release_lease(self) -> None:
-        """On a clean stop: remove this driver's lease and push that. Soft: a failure is
-        a warning, and the lease then expires on its own."""
+        """On a clean stop: remove this driver's lease, locally and then on the state ref
+        by a release that carries nothing else (R7, R8). Soft: a lease that could not be
+        removed there is a warning, and it expires on its own. The state the last push did
+        not carry is named, with the command that pushes it (R9)."""
         if not self.leased or self.lease is None:
             return
         self.leased = False
         try:
-            if release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
-                self.ports.push_now(self.scope, self.target)
+            if not release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
+                return
+            outcome, reason = self.ports.release_now(self.scope, self.target, self.lease.identity)
         except TriageError as exc:
+            outcome, reason = "nothing", str(exc)
+        if outcome != "pushed":
             self.ports.err_console(
-                f"[yellow]warning:[/yellow] the drive lease was not released ({escape(str(exc))});"
-                " it expires on its own",
+                "[yellow]warning:[/yellow] the remote lease was left to expire"
+                f" ({escape(reason or outcome)})",
                 soft_wrap=True,
             )
+        self._warn_unpushed_state()
+
+    def _warn_unpushed_state(self) -> None:
+        """R9: local state the last push did not carry stays local until a push succeeds."""
+        from fr.triage.scope_config import load_durable
+        from fr.triage.state_ref import unpushed_changes
+
+        try:
+            if load_durable(self.target).state_repo is None or not unpushed_changes(self.target):
+                return
+        except TriageError:
+            return
+        self.ports.err_console(
+            "[yellow]warning:[/yellow] local state was not pushed; it stays local until a "
+            "push succeeds (`fr triage state push`)",
+            soft_wrap=True,
+        )
 
     def _try_runner(
         self, name: str, consequence: str = "its sessions are not closed"

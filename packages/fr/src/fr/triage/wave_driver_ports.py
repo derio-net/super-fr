@@ -472,6 +472,7 @@ class DriverPorts:
     load_state: Callable[..., tuple[Path, Facts, Judgements]]
     fetch_now: Callable[..., str | None]
     push_now: Callable[..., str | None]
+    release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
     event_writer: Callable[..., EventWriter]
     save_marker: Callable[..., None]
