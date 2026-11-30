@@ -140,7 +140,37 @@ def test_between_waves_reports_fold_after_the_table_per_repo() -> None:
     sect = _waves_section(page)
     m = re.search(r'<details id="between-waves" class="fold">(.*?)</details>', sect, re.S)
     assert m and sect.index("</table>") < m.start()
-    assert "late" in m.group(1) and "bee" in m.group(1) and "early" not in m.group(1)
+    # R3: the fold holds what the Batches page dropped — the older reports, never the newest
+    # per repo, which Batches still shows.
+    assert "early" in m.group(1) and "late" not in m.group(1) and "bee" not in m.group(1)
+
+
+def test_with_no_older_between_waves_report_there_is_no_fold() -> None:
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    f, jd = _finished()
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[],
+        reports=[WaveReport("a/one", None, (PrReport("sole-report-key", "landed"),))],
+    )  # fmt: skip
+    assert 'id="between-waves"' not in page and "sole-report-key" not in page
+
+
+def test_an_unreadable_host_id_is_a_note_and_the_page_still_renders(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import fr.commands.triage_history_cmd as cmd
+    from fr.triage.errors import TriageError
+
+    def boom(_scope: object) -> str:
+        raise TriageError("host-id unreadable")
+
+    monkeypatch.setattr(cmd, "scope_id", boom)
+    state = _state(tmp_path)
+    result = _run(state)
+    assert result.exit_code == 0, result.output
+    page = (state / "history.html").read_text(encoding="utf-8")
+    assert "host-id unreadable" in page and 'id="finished-waves"' in page
 
 
 def test_an_unreadable_dwell_ledger_is_a_note_and_the_page_still_renders(tmp_path: Path) -> None:

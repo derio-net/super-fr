@@ -34,7 +34,7 @@ from fr.triage.components import (
 from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
 from fr.triage.fragments import Resolved, splice
 from fr.triage.history_waves import WaveRow, wave_rows
-from fr.triage.kanban_render import newest_between_waves, report_table, wave_block
+from fr.triage.kanban_render import older_between_waves, report_table, wave_block
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import FONTS, esc, wave_table
 from fr.triage.snapshot import Snapshot, diff_snapshots
@@ -266,7 +266,7 @@ def _finished_waves(
         f'<div class="scroll"><table class="waves"><thead><tr>{thead}</tr></thead>'
         f"{''.join(bodies)}</table></div>"
     )
-    between = newest_between_waves(reports)
+    between = older_between_waves(reports)
     fold_html = (
         fold(
             "between-waves",

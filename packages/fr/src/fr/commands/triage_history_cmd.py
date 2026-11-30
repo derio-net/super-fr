@@ -71,9 +71,15 @@ def write_history(
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:
         notes.append(dwell_note)
+    try:
+        mine = scope_id(facts.scope)
+    except TriageError as exc:
+        # The board falls back the same way (`views.drive_snapshot`): every queue record.
+        mine = ""
+        notes.append(f"{exc}; the merge queue reports are not filtered to this scope")
     for note in notes:
         warn(note)
-    reports = wave_report(scope_queues(judgements, scope_id(facts.scope)), judgements.batches)
+    reports = wave_report(scope_queues(judgements, mine), judgements.batches)
     out = target / page("history").file
     write_text_atomic(
         out,

@@ -641,6 +641,13 @@ def newest_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
     return list(last.values())
 
 
+def older_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """The `wave is None` reports the Batches page drops (history-page-ux R1, R3): every one
+    but each repo's newest, in record order. The History page folds these."""
+    newest = {id(r) for r in newest_between_waves(reports)}
+    return [r for r in reports if r.wave is None and id(r) not in newest]
+
+
 def _unfinished_reports(board: Board) -> list[WaveReport]:
     """The reports the Batches page keeps (history-page-ux R1): none of a finished wave's,
     and per repo only the newest between-waves one, each at its place in record order."""
