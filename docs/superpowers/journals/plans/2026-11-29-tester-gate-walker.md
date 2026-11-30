@@ -901,3 +901,8 @@ both fr ops gate calls carry --yes (5bcde9ae5).
 ### p5-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1828] · resolves p5-r7: fr.ops.trust.referenced_files silently drops a symlinked probe file whose target leaves the workspace (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1828.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved-2 created=2026-11-30T12:27:24+00:00 phase=5 state=open resolves=p5-r8 tracked_by=https://github.com/derio-net/super-fr/issues/1829 -->
+### p5-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1829] · resolves p5-r8: plan_rel from the run cursor is not validated, so probes.yaml could be read from outside the workspace (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1829.
