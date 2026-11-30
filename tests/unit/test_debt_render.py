@@ -201,3 +201,24 @@ def test_redact_keeps_only_a_known_scheme(text: str, expected: str) -> None:
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Authorization: AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261130, "
+            "SignedHeaders=host, Signature=abc123",
+            "Authorization: AWS4-HMAC-SHA256 ***",
+        ),
+        (
+            '"Authorization": "SCRAM-SHA-256 c=biws,r=abc,p=def", "x": 1',
+            '"Authorization": "SCRAM-SHA-256 ***", "x": 1',
+        ),
+        ("Authorization: HOBA result=a.b.c", "Authorization: HOBA ***"),
+    ],
+)
+def test_redact_masks_every_parameter_of_a_multi_parameter_scheme(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected

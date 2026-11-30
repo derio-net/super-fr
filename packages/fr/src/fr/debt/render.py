@@ -38,14 +38,15 @@ _HOME = re.compile(r"(?:/Users|/home)/[^/\s]+")
 # (`\\"` escapes skipped), else to the end of the line (Digest) or the next quote: a
 # credential is never kept as a "scheme" (p1-r1, l-security-r1), at the cost of masking
 # prose that follows an unknown value.
-_AUTH_SCHEMES = (
-    "bearer|basic|token|negotiate|ntlm|hoba|mutual|vapid|privatetoken|"
-    "scram-sha-1|scram-sha-256|aws4-hmac-sha256|gitlab-ci-token"
-)
+_AUTH_SCHEMES = "bearer|basic|token|negotiate|ntlm|privatetoken|gitlab-ci-token"
+"""Schemes whose credential is one word: the scheme is kept and that word masked."""
+_AUTH_PARAM_SCHEMES = "digest|aws4-hmac-sha256|hoba|mutual|vapid|scram-sha-1|scram-sha-256"
+"""Schemes whose credential is a parameter list (`Credential=..., Signature=...`): the
+scheme is kept and everything after it masked, to the closing quote or the end of the line."""
 _AUTH_HEADER = re.compile(
     r"(?i)(?P<head>\bauthorization[\"']?[ \t]*[:=][ \t]*(?P<q>[\"'])?)"
     rf"(?:(?P<scheme>{_AUTH_SCHEMES})[ \t]+[^\s,;'\"]+"
-    r"|(?P<digest>digest[ \t]+)(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
+    rf"|(?P<digest>(?:{_AUTH_PARAM_SCHEMES})[ \t]+)(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
     r"|(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n\"']*))"
 )
 # A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
