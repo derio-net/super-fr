@@ -65,6 +65,13 @@ class OpsWorkspace:
     def head(self) -> str:
         return self._tree.head()
 
+    def branch(self) -> str:
+        """The branch checked out here (`HEAD` when detached): the tester walker records
+        only on its evidence branch (R11)."""
+        from fr.triage.gitseam import git
+
+        return git(["rev-parse", "--abbrev-ref", "HEAD"], self.path).strip()
+
     def show(self, ref: str, path: str) -> str | None:
         return self._tree.show(ref, path)
 

@@ -234,6 +234,9 @@ class RunExtras:
     test_plan_problem: str | None = None
     """The spec's Test Plan heading is a near-miss of `## Test Plan`: the line to
     fix before any step can be recorded (super-fr#1315)."""
+    tester_gated: bool = False
+    """The run holds a tester gate instance: `fr tester gate` walks its steps
+    (tester-gate-walker R22)."""
 
 
 def _housekeeping_branch(branch: str, run_extras: RunExtras | None) -> str:
@@ -339,6 +342,12 @@ def branch_closeout_brief(
                 lines.extend(
                     f"      {cmd}" for cmd in outcome_command(f"--run {run_extras.run_id}", n)
                 )
+        if run_extras.tester_gated:
+            lines.append(
+                f"  fr tester gate --run {run_extras.run_id}   "
+                "# walks the tester steps and rows at your terminal and passes the gate; the "
+                "per-step lines above stay the manual way"
+            )
 
     if run_extras is not None:
         lines.extend(run_extras.awaiting_live)
@@ -590,6 +599,7 @@ def closeout_brief(repo_root: Path, state: RunState) -> str:
         awaiting_live=awaiting_live_lines(repo_root, state, pr),
         test_plan_steps=missing,
         test_plan_problem=problem,
+        tester_gated=has_test_plan and tester_gated(repo_root, state),
     )
     from fr.run.dod import dod_section
 
@@ -619,6 +629,39 @@ def archive_issue_args(repo_root: Path, state: RunState) -> list[str]:
     if not qids or _tracker_note(repo_root)[0] is not None:
         return ["--no-issues"]
     return ["--issues", ",".join(qids)]
+
+
+def tester_gated(repo_root: Path, state: RunState) -> bool:
+    """Whether the run holds a tester gate instance (spec 2026-11-29-tester-gate-walker
+    R22): its exit names one, or a Test Plan step's effective gate is one. A spec or exit
+    that cannot be read names none: the brief then keeps only the manual lines."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance, is_instance
+    from fr.ops.testplan import effective_step_gate
+    from fr.requirements import run_spec
+    from fr.settings import SettingsError
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+    from fr.verification.exit import run_exit
+    from fr.verification.spec_section import SectionError
+
+    def is_tester(gate: str | None) -> bool:
+        return gate is not None and is_instance(gate) and GateInstance.parse(gate).base == "tester"
+
+    gates: set[str] = set()
+    try:
+        gates = set(run_exit(repo_root, state).gates)
+    except AcceptanceError, SectionError, SettingsError, OSError:
+        pass  # the tags of the Test Plan still name an instance
+    if any(is_tester(g) for g in gates):
+        return True
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return False
+    try:
+        steps = test_plan_steps((repo_root / spec_rel).read_text(), source=spec_rel)
+    except TestPlanHeadingError, OSError, ValueError:
+        return False
+    return any(is_tester(effective_step_gate(step, gates)) for step in steps)
 
 
 def devops_gated(repo_root: Path, state: RunState) -> bool:
