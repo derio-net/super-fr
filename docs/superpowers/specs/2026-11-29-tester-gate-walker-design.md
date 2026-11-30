@@ -322,7 +322,7 @@ strategy: candidate
 gate: tester
 gate: tgw-gate-instances=none
 gate: tgw-ledger-instances=none
-gate: tgw-gate-pass-order=tester
+gate: tgw-gate-pass-order=none
 gate: tgw-ops-gate-per-env=tester
 gate: tgw-walker=tester
 gate: tgw-answers=tester
