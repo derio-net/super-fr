@@ -911,3 +911,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1829.
 ### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1830] · resolves l-security-r2: the wave driver auto-passes a tester instance on rows walked at the default tip, counting walks the merged PR head carried and ignoring the instance's Test Plan steps
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1830.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-11-30T12:27:40+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1832 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1832] · resolves l-security-r3: fr ops trust's describe prints op commands and probes without stripping control characters
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1832.
