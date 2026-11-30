@@ -349,3 +349,16 @@ after: kinds ['candidate', 'live'], gates ['tester']
 answered_by: operator
 lowered: []
 ```
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-5 created=2026-11-30T15:18:31+00:00 -->
+### exit-change-5 · decision · exit change: row tgw-walker -> gate tester
+
+restating the row gate so the operator's none answer is recorded
+
+before: kinds ['candidate', 'live'], gates ['tester']
+after: kinds ['candidate', 'live'], gates ['tester']
+
+```yaml
+answered_by: operator
+lowered: []
+```
