@@ -356,3 +356,8 @@ a64d9d718: PR body and shape move; unreadable-branch and existing-destination ho
 ### p1-direct-noff-relanding-misses-an-earlier-ff-landing-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1818] · resolves p1-direct-noff-relanding-misses-an-earlier-ff-landing: A branch that landed by fast-forward, merged its base, then landed again by a direct --no-ff merge, does not judge the first landing's revert (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1818.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved-2 created=2026-11-30T01:23:21+00:00 phase=2 state=open resolves=p2-r9 tracked_by=https://github.com/derio-net/super-fr/issues/1819 -->
+### p2-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1819] · resolves p2-r9: earlier superseded owed entries of the same step stay open in open_owed_ids (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1819.
