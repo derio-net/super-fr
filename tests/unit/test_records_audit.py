@@ -1,0 +1,248 @@
+"""The `reads_records` runtime audit (spec 2026-11-29-run-state-ci-cost R19, R20).
+
+Every case runs its inner pytest session in a SUBPROCESS: `sys.addaudithook` cannot be
+undone, so an in-process inner session would stack a second hook into this worker.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+TESTS_DIR = Path(__file__).resolve().parent.parent
+
+CONFTEST = """\
+from pathlib import Path
+
+import records_audit
+
+records_audit.install(Path(__file__).resolve().parent)
+
+
+def pytest_configure(config):
+    records_audit.register(config)
+"""
+
+MARKERS_INI = """\
+[pytest]
+markers =
+    reads_records: reads this checkout's records
+"""
+
+
+def _checkout(root: Path) -> Path:
+    (root / "docs" / "superpowers").mkdir(parents=True)
+    (root / "docs" / "superpowers" / "x.md").write_text("record\n")
+    (root / "docs" / "acceptance" / "features").mkdir(parents=True)
+    (root / "docs" / "acceptance" / "features" / "a.yaml").write_text("rows: []\n")
+    return root
+
+
+def _session(root: Path, test_source: str, *args: str) -> subprocess.CompletedProcess[str]:
+    (root / "conftest.py").write_text(CONFTEST)
+    (root / "pytest.ini").write_text(MARKERS_INI)
+    (root / "test_inner.py").write_text(textwrap.dedent(test_source))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TESTS_DIR), env.get("PYTHONPATH")]))
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", *args],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def test_an_unmarked_test_that_opens_a_record_fails_naming_it(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        def test_reads():
+            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "docs/superpowers/x.md" in out
+    assert "reads_records" in out
+    assert "test_reads" in out
+    assert "1 passed, 1 error" in out
+
+
+def test_a_marked_reader_passes(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        import pytest
+
+        @pytest.mark.reads_records
+        def test_reads():
+            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+        """,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_listing_the_acceptance_features_counts(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        import os
+        from pathlib import Path
+
+        def test_lists():
+            os.listdir(Path(__file__).parent / "docs" / "acceptance" / "features")
+
+        def test_scans():
+            list(os.scandir(Path(__file__).parent / "docs" / "acceptance" / "features"))
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "2 passed, 2 errors" in out
+    assert "docs/acceptance/features" in out
+
+
+def test_a_read_through_a_symlinked_root_counts(tmp_path: Path) -> None:
+    real = _checkout(tmp_path / "real")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    result = _session(
+        real,
+        f"""
+        from pathlib import Path
+
+        def test_reads_through_the_alias():
+            Path({str(alias)!r}, "docs", "superpowers", "x.md").read_text()
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "1 passed, 1 error" in out
+
+
+def test_a_module_level_read_fails_every_item_of_that_module(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+
+        def test_one():
+            assert RECORD
+
+        def test_two():
+            assert RECORD
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "passed" not in out.splitlines()[-1], out
+    assert "error" in out.splitlines()[-1], out
+    assert "test_one" in out and "test_two" in out
+    assert "reads_records" in out
+
+
+def test_a_marked_module_level_read_passes(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        import pytest
+
+        pytestmark = pytest.mark.reads_records
+
+        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+
+        def test_one():
+            assert RECORD
+        """,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_same_named_path_in_another_repo_passes(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    other = _checkout(tmp_path / "other")
+    result = _session(
+        root,
+        f"""
+        from pathlib import Path
+
+        def test_reads_elsewhere():
+            Path({str(other)!r}, "docs", "superpowers", "x.md").read_text()
+        """,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_read_by_a_subprocess_is_not_seen(tmp_path: Path) -> None:
+    """The documented limit (R20): a subprocess's reads are invisible to the hook."""
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        def test_reads_in_a_child():
+            record = Path(__file__).parent / "docs" / "superpowers" / "x.md"
+            subprocess.run([sys.executable, "-c", f"open({str(record)!r}).read()"], check=True)
+        """,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_install_adds_one_hook_and_re_points_the_root(tmp_path: Path) -> None:
+    """A second install with another root re-points it; the first root is no longer charged."""
+    first = _checkout(tmp_path / "first")
+    second = _checkout(tmp_path / "second")
+    (first / "conftest.py").write_text(
+        CONFTEST + f"\nrecords_audit.install(Path({str(second)!r}))\n"
+        "assert records_audit.hooks_installed() == 1\n"
+    )
+    (first / "pytest.ini").write_text(MARKERS_INI)
+    (first / "test_inner.py").write_text(
+        textwrap.dedent(
+            f"""
+            from pathlib import Path
+
+            def test_reads_first():
+                (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+
+            def test_reads_second():
+                Path({str(second)!r}, "docs", "superpowers", "x.md").read_text()
+            """
+        )
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TESTS_DIR), env.get("PYTHONPATH")]))
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA"],
+        cwd=first,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    out = result.stdout + result.stderr
+    assert "2 passed, 1 error" in out, out
+    assert "ERROR test_inner.py::test_reads_second" in out, out
