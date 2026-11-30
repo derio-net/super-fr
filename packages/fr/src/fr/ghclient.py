@@ -385,8 +385,8 @@ class GhClient(Protocol):
         """Every check on commit *sha*: `{name, workflow, status, conclusion, url, base_sha,
         run_id, run_event, run_path, run_status, run_conclusion, run_attempt}` — check runs
         (latest per workflow and name, so a failed attempt re-run green is one green record)
-        and commit statuses (latest per context; `workflow` ""). `status` is `completed` once finished;
-        `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
+        and commit statuses (latest per context; `workflow` ""). `status` is `completed` once
+        finished; `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
         unfinished; `base_sha` the PR base GitHub reports for the run ("" when none);
         `run_id` the Actions run holding the check run (0 for a commit status, or a check
         run no Actions run holds); `run_event`/`run_path`/`run_conclusion` that run's
