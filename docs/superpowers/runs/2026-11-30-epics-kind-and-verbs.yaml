@@ -1,8 +1,8 @@
 schema_version: 12
-run: 2026-11-29-feat-epics-architect
+run: 2026-11-30-epics-kind-and-verbs
 workflow: fr-goal@1
-branch: feat/epics-architect
-started: '2026-11-29T01:00:26+00:00'
+branch: feat/epics-kind-and-verbs
+started: '2026-11-30T02:53:15+00:00'
 cursor: implement
 steps:
   brainstorm:
@@ -48,12 +48,8 @@ steps:
   plan-review:
     state: done
     at: '2026-11-29T23:54:29+00:00'
-    exit: 0
-    stdout: |
-      self-review passed
   implement:
-    state: running
-    at: '2026-11-30T02:51:50+00:00'
+    state: pending
     members:
     - implement-phase
     - review-phase
@@ -73,6 +69,17 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/2/implement-phase:
+        state: pending
+        attempts:
+        - dispatched: '2026-11-30T02:51:50+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
+          returned: '2026-11-30T02:53:15+00:00'
+          outcome: abandoned
       phase/1/review-phase:
         state: done
         attempts:
@@ -87,15 +94,6 @@ steps:
           reviewer: ac3da0b008cd960b8
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8
-      phase/2/implement-phase:
-        state: running
-        attempts:
-        - dispatched: '2026-11-30T02:51:50+00:00'
-          agent_type: super-fr:fr-phase-executor
-          harness: claude-code
-          tier: standard
-          bound: claude-sonnet-5
-          session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
   journal-check:
     state: pending
   lens-review:
@@ -103,5 +101,3 @@ steps:
   deliver:
     state: pending
 driver: standalone
-fr_version: 9.1.0rc10
-pr: https://github.com/derio-net/super-fr/pull/1805
