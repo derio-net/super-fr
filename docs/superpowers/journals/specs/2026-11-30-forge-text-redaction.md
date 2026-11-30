@@ -213,3 +213,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-forge-text-redaction-p3 created=2026-11-30T20:12:44+00:00 -->
 ### phase-split-2026-11-30-forge-text-redaction-p3 · decision · ask: #1786 and #1787 — origins withholding and the export destination guard (visibility)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-forge-text-redaction-p4 created=2026-11-30T20:12:46+00:00 -->
+### phase-split-2026-11-30-forge-text-redaction-p4 · decision · ask: #1758 — the intake rules, fr triage issue show and the skills
