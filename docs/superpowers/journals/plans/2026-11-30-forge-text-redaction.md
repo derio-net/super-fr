@@ -443,3 +443,8 @@ Unknown-type tests; REST aligned with GraphQL.
 ### p3-r4-resolved-2 · finding [fixed] · resolves p3-r4: a transient visibility read failure is a blocked export refusal for the pass, not a retry
 
 Fixed by the errors-lens fix l-errors-r1: forge or OS errors on the export guard are a failed write retried next pass; the operator approved marking it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved-2 created=2026-11-30T23:01:39+00:00 phase=1 state=open resolves=p1-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1852 -->
+### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1852] · resolves p1-r5: camelCase token parameters (refreshToken=, apiToken:) are not masked (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1852.
