@@ -117,15 +117,20 @@ steps:
           visual: none
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
       phase/3/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T05:14:31+00:00'
           agent: a41a98952f497d9ab
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
+          model: claude-opus-5-5
           tier: standard
           bound: claude-sonnet-5
           session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
+          returned: '2026-11-30T07:08:54+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
