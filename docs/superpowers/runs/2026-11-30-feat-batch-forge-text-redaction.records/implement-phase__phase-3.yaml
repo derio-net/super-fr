@@ -20,6 +20,9 @@ journal:
       (get-url --push --all) must be github.com and readable, and the destination is guarded
       against each resolved repo. The checkout is resolved from the real write root
       <to>/<scope name> (or its nearest existing ancestor), so a nested checkout is judged.
+      The wave driver's _export also resolves the checkout's origin fetch URL and every push
+      URL (Checkout.remote_urls, fr.triage.export_remotes.remote_slug) and refuses, as an
+      export refusal before add_worktree, any that is not the guarded repo on github.com.
   - kind: discovery
     id: p3-x1
     title: gh CLI drops authorAssociation; origins reads it through issue_associations(state=all)

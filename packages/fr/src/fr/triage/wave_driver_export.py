@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from rich.markup import escape
 
@@ -23,6 +24,7 @@ from fr.triage.batch_drive_types import Action
 from fr.triage.drive_errors import classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
+from fr.triage.export_remotes import remote_slug
 from fr.triage.handback_rules import (
     archive_conflict_decision,
     archive_conflict_item_id,
@@ -215,6 +217,23 @@ class ExportMixin(DriverState):
         except TriageError as exc:
             raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
 
+    @staticmethod
+    def _export_remote_refusal(checkout: Any, repo: str) -> str | None:
+        """Why the export may not be pushed to *checkout*'s `origin`: the guard judged
+        *repo*, so the fetch URL and every push URL must name *repo* on github.com (R6).
+        None when they do; unreadable remotes refuse like a mismatch."""
+        try:
+            for url in checkout.remote_urls("origin"):
+                slug = remote_slug("origin", url)
+                if slug.lower() != repo.lower():
+                    return (
+                        f"the checkout's origin URL {url} names {slug}, not the exported "
+                        f"repo {repo}; the export would be pushed to a repo that was not guarded"
+                    )
+        except TriageError as exc:  # GitError, VisibilityUnreadable
+            return f"cannot read the export destination's remote URLs: {exc}"
+        return None
+
     def _export_failed(self, wave: str, message: str) -> str:
         """A git or forge write of the export failed (gh#1025): as a refused archive
         merge (gh#921), reported in full once per wave and cause and tried again on a
@@ -249,6 +268,9 @@ class ExportMixin(DriverState):
             self._export_refusals += 1
             return f"refused, nothing committed or pushed: {exc}"
         checkout = self.checkout(repo)
+        if (why := self._export_remote_refusal(checkout, repo)) is not None:
+            self._export_refusals += 1
+            return f"refused, nothing committed or pushed: {why}"
         where = self.target / "export" / wave
         branch = export_branch(wave, scope_id(self.scope))
         try:

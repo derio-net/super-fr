@@ -18,7 +18,6 @@ from typing import Annotated, NoReturn
 import typer
 from rich.markup import escape
 
-import fr._hosts as _hosts
 import fr.commands.triage_cmd as triage_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -31,6 +30,7 @@ from fr.commands.triage_cmd import (
     triage_app,
 )
 from fr.triage.errors import TriageError
+from fr.triage.export_remotes import remote_slug
 from fr.triage.model import Scope
 from fr.triage.privacy import (
     EXPORT_DESTINATION,
@@ -129,16 +129,7 @@ def _remote_slugs(top: Path, remotes: list[str]) -> list[str]:
             *_git_lines(top, "push URL", "remote", "get-url", "--push", "--all", remote),
         ]
         for url in urls:
-            m = _hosts._REMOTE_HOST_RE.match(url)
-            host = m.group(1) if m else None
-            slug = _hosts.slug_from_url(url)
-            if host is None or host.lower() != "github.com" or slug is None:
-                raise VisibilityUnreadable(
-                    f"cannot read the visibility of the {EXPORT_DESTINATION} remote "
-                    f"{remote} ({host or 'unknown host'}): only github.com repos can be read; "
-                    "refusing to export state that may hold private issues to it "
-                    "(cloud-triage R8)"
-                )
+            slug = remote_slug(remote, url)
             if slug not in slugs:
                 slugs.append(slug)
     return slugs

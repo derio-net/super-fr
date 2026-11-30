@@ -3495,6 +3495,15 @@ class GitDriveCheckout(Checkout):
     def origin_repo(self) -> str | None:
         return REPO
 
+    remote_url_list: list[str] | None = None
+
+    def remote_urls(self, remote: str) -> list[str]:
+        """The clone's origin is a local bare repo; it reads as REPO on github.com, as
+        `origin_repo` does, unless a test names other URLs."""
+        if self.remote_url_list is not None:
+            return self.remote_url_list
+        return [f"https://github.com/{REPO}.git"] * 2
+
 
 @pytest.fixture(name="git_checkout")
 def git_checkout_fixture(
@@ -3641,6 +3650,42 @@ def test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_w
     assert _exports(state) == []
     assert not any(c.startswith("pr_create") for c in world.calls)
     assert "stopped:" not in out  # a refusal, not `_export_failed`
+
+
+def test_an_export_whose_origin_is_another_repo_than_the_guarded_one_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    """The guard judged the collected repo; the push goes to the checkout's origin, so a
+    fetch or push URL naming another repo, or another host, refuses before any write."""
+    added = _spy_worktrees(git_checkout)
+    for urls, named in (
+        (["https://github.com/example-org/elsewhere.git"] * 2, "example-org/elsewhere"),
+        ([f"https://github.com/{REPO}.git", "https://github.com/example-org/pub.git"], "pub"),
+        ([f"https://github.com/{REPO}.git", "git@gitlab.example.com:acme/x.git"], "gitlab"),
+    ):
+        git_checkout.remote_url_list = urls
+        root = tmp_path / named.replace("/", "_")
+        root.mkdir()
+        state = _finished_wave(root, world)
+        code, out = _export_drive(state, "--once", "--yes")
+        assert "refused, nothing committed or pushed" in out and named in out, out
+        assert _exports(state) == []
+    assert added == []
+    assert not any(c.startswith("pr_create") for c in world.calls)
+
+
+def test_an_export_whose_origin_urls_cannot_be_read_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    def broken(remote: str) -> list[str]:
+        raise GitError("no such remote")
+
+    git_checkout.remote_urls = broken  # type: ignore[method-assign]
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "cannot read the export destination's remote URLs" in out
+    assert added == []
 
 
 def test_an_export_into_a_private_repo_goes_ahead(
