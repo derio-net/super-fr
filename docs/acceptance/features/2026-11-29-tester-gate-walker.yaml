@@ -97,9 +97,16 @@ rows:
     - spec:2026-11-29-tester-gate-walker#R15
     - spec:2026-11-29-tester-gate-walker#R16
     - spec:2026-11-29-tester-gate-walker#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_gate.py#test_preview_lists_instances_and_steps_and_changes_nothing
+      - super-fr:tests/unit/test_tester_gate.py#test_refuses_before_the_merge_is_verified
+      - super-fr:tests/unit/test_tester_gate.py#test_a_pr_head_outcome_is_walked_again_with_supersede
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-answers
