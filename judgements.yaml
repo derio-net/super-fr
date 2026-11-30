@@ -19180,6 +19180,18 @@ batches:
   after:
   - arch-triage-ports
   - queue-followups-2
+- id: driver-truth
+  title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
+  ids:
+  - super-fr#1821
+  - super-fr#1822
+  - super-fr#1823
+  rationale: 'Three driver defects found 2026-11-30 that stalled wave 27/28: the cap mismatch blocks every
+    wave-28 dispatch (#1821); hand-backs reach a renamed-away agent and an eject''s failed hand-back is
+    never retried (#1822); herdr ''done'' is read as no session (#1823). All live in the driver''s dispatch
+    and hand-back path (batch_drive.py, wave_driver_execute.py, wave_driver_recovery.py, handback_rules.py,
+    queue_exec.py, fr_herdr runner/restart). Urgent: the operator asked for these asap.'
+  wave: 27
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
