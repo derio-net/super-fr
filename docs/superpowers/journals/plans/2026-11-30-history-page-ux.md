@@ -56,3 +56,48 @@ kanban_render.older_between_waves (every between-waves report but each repo's ne
 ### p1-r2-resolved · finding [fixed] · resolves p1-r2: write_history called scope_id() unguarded, so an unreadable host-id aborted the render (phase 1)
 
 write_history catches TriageError from scope_id, falls back to '' as the board does (views.drive_snapshot), and adds a page note; test added (b37c95fd4). Empty-scope half refuted: behaviour unchanged.
+
+<!-- fr:journal kind=decision scope=plan id=p2-replay-panel-port created=2026-11-30T11:58:13+00:00 phase=2 -->
+### p2-replay-panel-port · decision · replay_data takes the snapshot panel renderer as an argument (phase 2)
+
+replay.py cannot import history.py (history imports replay), so history passes _snapshot_panel as the `panel` keyword; the default renders an empty panel.
+
+<!-- fr:journal kind=decision scope=plan id=p2-approx-terminal-clamp created=2026-11-30T11:58:13+00:00 phase=2 -->
+### p2-approx-terminal-clamp · decision · An approximate abandoned or left-scope mark is never earlier than the marks before it (phase 2)
+
+batch_end gives the last event, which can precede the PR's created_at; without a clamp the pr-open mark would sort after the Done mark. The mark is placed at max(last event, latest earlier mark) and stays approximate.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-scenario-host-id created=2026-11-30T11:58:13+00:00 phase=2 -->
+### p2-scenario-host-id · discovery · The scenario pins FR_HOST_ID to compute the queue records' scope id (phase 2)
+
+Queue records are filtered by scope_id(scope) = sha256(name NUL host id)[:8]; the scenario exports a fixed FR_HOST_ID and derives the id in shell so no queue record is dropped.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-writers-test-normalises-replay created=2026-11-30T11:58:13+00:00 phase=2 -->
+### p2-writers-test-normalises-replay · discovery · test_write_history_matches_the_command now normalises the replay block (phase 2)
+
+The replay data runs to the render time, which the command reads from the real clock, so the two renders differ in that one block; the test strips it with the stamp (the render time is the only clock).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-stale-matrix-refs created=2026-11-30T11:58:13+00:00 phase=2 -->
+### p2-stale-matrix-refs · discovery · Two rows named tests the page change removed or phase 1 renamed (phase 2)
+
+triage-pages-folds and triage-history-page cited removed or renamed tests; amended (drop-level, add-level) in this feature's fragment.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T11:58:13+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+replay_data and _replay were written split (data, safe JSON, markup) from the start; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-11-30T11:58:13+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the script is one self-contained constant with no duplicated logic
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-11-30T11:58:13+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+_timeline was deleted outright and renamed handling is one branch of resolve_manifest; nothing left over
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-11-30T11:58:13+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+docs, row amendments and a scenario script: no code to clean
