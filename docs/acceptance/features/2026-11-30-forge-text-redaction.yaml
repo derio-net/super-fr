@@ -95,9 +95,12 @@ rows:
       text and outside authors'' comments withheld, and the rest fenced as untrusted.'
     origin:
     - spec:2026-11-30-forge-text-redaction#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_issue_show.py#test_an_ineligible_issue_withholds_title_and_body_with_the_reason
+      - super-fr:tests/unit/test_triage_issue_show_cmd.py#test_any_failed_read_exits_two_and_prints_nothing
+    status: ci
+    notes: CI unit tests on render_issue and the command
     verify: none
   - id: skills-read-issues-through-fr
     capability: triage-intake
