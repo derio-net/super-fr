@@ -156,6 +156,63 @@ def _why_not(repo_root: Path, settings: Settings) -> str | None:
     return None
 
 
+RESERVED_PREFIXES: tuple[str, ...] = ("fr-",)
+"""Label prefixes fr owns beyond the managed ones (`fr-queue:*` and any later `fr-*`)."""
+
+
+def reserved_label(name: str) -> str | None:
+    """Why *name* is one of fr's own labels and may never be the request label, or None.
+
+    fr writes the request label onto the PR itself, so a declared `approved-fr`, `gate:*`
+    or queue label would be fr approving or releasing a PR (security review of phase 3).
+    The vocabulary is read from where it is defined, never restated: every label
+    `fr.labels` defines (`approved-fr`, `ready-fr`, the `fr:*` lifecycle, `manual`, the
+    queue's words), the managed prefixes and bare names of `fr.diff` (`fr:`, `runner:`,
+    `spec:`, `plan:`, `phase:`, `manual`), the exit labels' prefixes (`gate:`,
+    `verification:`) and `fr-`. GitHub compares label names case-insensitively, so does this."""
+    from fr import labels as fr_labels
+    from fr.diff import MANAGED_BARE_LABELS, MANAGED_LABEL_PREFIXES
+
+    folded = name.strip().casefold()
+    own = {v.name.casefold() for v in vars(fr_labels).values() if isinstance(v, LabelDef)}
+    own |= {n.casefold() for n in MANAGED_BARE_LABELS}
+    if folded in own:
+        return f"{name!r} is one of fr's own labels"
+    prefixes = (
+        *MANAGED_LABEL_PREFIXES,
+        fr_labels.GATE_PREFIX,
+        fr_labels.VERIFICATION_PREFIX,
+        *RESERVED_PREFIXES,
+    )
+    hit = next((p for p in prefixes if folded.startswith(p.casefold())), None)
+    if hit is not None:
+        return f"{name!r} starts with {hit!r}, a prefix of fr's own labels"
+    return None
+
+
+def request_label_for(repo_root: Path, settings: Settings) -> str | None:
+    """The request label the request adds (R6): `.fr/ci.yaml` on the default branch under
+    `repo`; under quiet and stealth the checkout's own file, shown to a person and never
+    written. A label that is one of fr's own (`reserved_label`) is refused, before any
+    write: `CiRequestError`, which every call site turns into a warning or a refusal."""
+    from fr.run.ci_evidence import CI_CONFIG, CiEvidenceRefused, declared_request_label
+
+    if settings.placement != "repo":
+        label = checkout_label(repo_root)
+    else:
+        try:
+            label = declared_request_label(repo_root)
+        except CiEvidenceRefused as e:
+            raise CiRequestError(str(e)) from e
+    why = None if label is None else reserved_label(label)
+    if why is not None:
+        raise CiRequestError(
+            f"{CI_CONFIG} declares request_label {label!r}, and fr will not add it: {why}. "
+            "Declare a label of its own (for example `ci:run`)"
+        )
+    return label
+
+
 def request_ci(
     repo_root: Path,
     pr: int,
@@ -168,16 +225,10 @@ def request_ci(
     head's (or *sha*'s) unreplaced cancelled gate check. *client* is the repo's `GhClient`
     (`fr.hostclient.client_for` when None). A forge refusal raises `CiRequestError`."""
     from fr._hosts import origin_slug
-    from fr.run.ci_evidence import CiEvidenceRefused, declared_request_label
+    from fr.run.ci_evidence import CiEvidenceRefused
 
     chosen = _settings(repo_root, settings)
-    try:
-        if chosen.placement == "repo":
-            label = declared_request_label(repo_root)
-        else:
-            label = checkout_label(repo_root)
-    except CiEvidenceRefused as e:
-        raise CiRequestError(str(e)) from e
+    label = request_label_for(repo_root, chosen)
     if label is None:
         return RequestReport(label="manual")
     why = _why_not(repo_root, chosen)
@@ -279,7 +330,7 @@ def request_at_call_site(
     pr: int | None = None,
     branch: str | None = None,
     client: Any = None,
-    request: Callable[..., RequestReport] = request_ci,
+    request: Callable[..., RequestReport] | None = None,
 ) -> RequestReport | None:
     """R8's call sites (`fr push`, `fr pr create`, the debt sweep's opener): request CI on
     PR *pr*, or on *branch*'s open PR, and say what happened. A failed request is a warning
@@ -288,6 +339,8 @@ def request_at_call_site(
     from fr._hosts import origin_slug
 
     try:
+        if request_label_for(repo_root, _settings(repo_root, None)) is None:
+            return None  # without a request label fr never requests CI, and reads nothing
         if pr is None:
             repo = origin_slug(repo_root)
             if not repo or branch is None:
@@ -300,7 +353,7 @@ def request_at_call_site(
             if not found:
                 return None
             pr = int(found["number"])
-        report = request(repo_root, pr, client)
+        report = (request or request_ci)(repo_root, pr, client)
     except _FORGE_FAILURES as e:
         say(f"warning: fr could not request CI on the PR ({e}); the CI witness asks again")
         return None

@@ -691,19 +691,56 @@ def test_stealth_ignores_the_request_label(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_request_label_is_not_a_guarded_key() -> None:
+    """`GUARDED_CI_KEYS` guard a configuration branch's tip (quiet, stealth), where fr never
+    reads `request_label`; under `repo` it is read at the default branch instead."""
     from fr.run.ci_evidence import GUARDED_CI_KEYS
 
     assert "request_label" not in GUARDED_CI_KEYS
 
 
-def test_this_checkouts_request_label_agrees_with_ci_lane() -> None:
-    """R6: `ci.yml` (through `scripts/ci_lane.py`) and fr read the same label."""
+def test_a_branch_only_request_label_change_is_ignored(tmp_path: Path) -> None:
+    """Security review of phase 3: fr writes the label itself, so it is read where the
+    branch cannot change it, the default branch. A branch's own value waits for its merge."""
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _git as git
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, 'gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    git(root, "switch", "-q", "-c", "feat/x")
+    (root / ".fr" / "ci.yaml").write_text("gate_checks: [ci-ok]\nrequest_label: approved-fr\n")
+    git(root, "commit", "-qam", "branch-only label")
+    assert declared_request_label(root) == "ci:run"
+
+    (root / ".fr" / "ci.yaml").unlink()
+    git(root, "commit", "-qam", "a branch that drops the file")
+    assert declared_request_label(root) == "ci:run"
+
+
+def test_a_label_only_the_branch_declares_is_not_declared(tmp_path: Path) -> None:
+    from fr.run.ci_evidence import declared_request_label
+
+    from tests.unit.test_tests_mode import _git as git
+    from tests.unit.test_tests_mode import _with_ci_yaml
+
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\n")
+    git(root, "switch", "-q", "-c", "feat/x")
+    (root / ".fr" / "ci.yaml").write_text('gate_checks: [ci-ok]\nrequest_label: "ci:run"\n')
+    git(root, "commit", "-qam", "declare it on the branch")
+    assert declared_request_label(root) is None
+
+
+def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane() -> None:
+    """R6: `ci.yml` (through `scripts/ci_lane.py`) and fr parse the same line alike. fr reads
+    it at the default branch, so the pin compares the two parsers over this checkout's file."""
     import sys
 
-    from fr.run.ci_evidence import declared_request_label
+    from fr.run.ci_evidence import request_label_of
 
     root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root / "scripts"))
     import ci_lane
+    import yaml
 
-    assert declared_request_label(root) == ci_lane.request_label(root) == "ci:run"
+    mine = request_label_of(yaml.safe_load((root / ".fr" / "ci.yaml").read_text()))
+    assert mine == ci_lane.request_label(root) == "ci:run"

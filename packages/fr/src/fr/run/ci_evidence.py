@@ -279,22 +279,50 @@ def declared_tests_mode(repo_root: Path) -> Literal["ci"] | None:
     return "ci"
 
 
-def declared_request_label(repo_root: Path) -> str | None:
-    """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` at HEAD
-    (spec 2026-11-29-run-state-ci-cost R6), stripped; None when the file or the key is
-    missing, or its value is not a non-empty string.
-
-    Read under the `repo` placement only: under quiet and stealth fr never reads the key
-    from a configuration branch's tip, so it is not a guarded key (`GUARDED_CI_KEYS`) and
-    this answers None. `scripts/ci_lane.py` reads the same line from the checkout with the
-    stdlib (`request_label`); a test pins that the two agree."""
-    if _pinned(repo_root) is not None:
-        return None
-    data = _ci_yaml_at_head(repo_root)
-    value = None if data is None else data.get("request_label")
+def request_label_of(data: object) -> str | None:
+    """`request_label` of a parsed `.fr/ci.yaml`, stripped; None when it is not a non-empty
+    string. The one parser: `declared_request_label` and the R6 agreement pin read it."""
+    value = data.get("request_label") if isinstance(data, dict) else None
     if not isinstance(value, str) or not value.strip():
         return None
     return value.strip()
+
+
+def declared_request_label(repo_root: Path) -> str | None:
+    """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` (spec
+    2026-11-29-run-state-ci-cost R6), as the DEFAULT BRANCH (`origin/<default>`) declares
+    it; None when that ref, the file or the key is missing, or its value is not a non-empty
+    string.
+
+    Read at the default branch, never at HEAD: fr itself writes this label onto the PR, so a
+    branch that set it to one of fr's own labels (`approved-fr`, a `gate:*`) would have fr
+    approve its own PR. A branch's change takes effect once it has merged (security review
+    of phase 3; `fr.ci_request` also refuses a reserved label). Under quiet and stealth fr
+    never reads the key from a configuration branch's tip, so it is not one of
+    `GUARDED_CI_KEYS` (which guard those tips) and this answers None.
+    `scripts/ci_lane.py` reads the same line from the checkout with the stdlib (it only
+    decides whether the PR's own run defers, and writes nothing); a test pins that the two
+    parse it alike."""
+    if _pinned(repo_root) is not None:
+        return None
+    from fr.settings import SettingsError
+
+    try:
+        rev = config_space(repo_root).default_ref
+    except SettingsError as e:
+        raise CiEvidenceRefused(f"cannot tell where {CI_CONFIG} lives: {e}") from e
+    if rev is None:
+        return None
+    try:
+        res = git_answer(repo_root, "show", f"{rev}:{CI_CONFIG}")
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e
+    if res.returncode != 0:
+        return None  # no such file (or ref) on the default branch: nothing is declared
+    try:
+        return request_label_of(yaml.safe_load(res.stdout))
+    except yaml.YAMLError:
+        return None
 
 
 FAST_TIER_PLACEHOLDER = "base"

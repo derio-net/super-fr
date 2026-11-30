@@ -312,3 +312,46 @@ def test_the_call_site_does_nothing_without_an_open_pr(tmp_path: Path) -> None:
 
     assert request_at_call_site(repo, said.append, branch="other", client=client) is None
     assert said == [] and _writes(client) == []
+
+
+# --- a reserved label is refused before any write (security review of phase 3) -------------
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["approved-fr", "Approved-FR", "ready-fr", "gate:tester", "verification:live",
+     "fr:ready", "fr-queue:release", "runner:herdr", "manual", "spec:x"],
+)  # fmt: skip
+def test_a_reserved_request_label_is_refused_with_no_forge_write(
+    tmp_path: Path, label: str
+) -> None:
+    repo, client, head = _pr_world(
+        tmp_path, ci_yaml=f"gate_checks: [ci-ok]\nrequest_label: {label!r}\n"
+    )
+    _cancelled(client, head)
+    client.calls.clear()
+
+    with pytest.raises(CiRequestError, match="fr will not add it"):
+        request_ci(repo, 7, client)
+
+    assert _writes(client) == [] and client.calls == []
+
+
+def test_a_reserved_label_at_a_call_site_warns_and_writes_nothing(tmp_path: Path) -> None:
+    repo, client, _ = _pr_world(
+        tmp_path, ci_yaml="gate_checks: [ci-ok]\nrequest_label: approved-fr\n"
+    )
+    client.calls.clear()
+    said: list[str] = []
+
+    assert request_at_call_site(repo, said.append, branch=BRANCH, client=client) is None
+    assert len(said) == 1 and "fr will not add it" in said[0]
+    assert client.calls == []
+
+
+def test_reserved_label_names_only_frs_own_labels() -> None:
+    from fr.ci_request import reserved_label
+
+    assert reserved_label("ci:run") is None
+    assert reserved_label("needs-ci") is None
+    assert reserved_label("approved-fr") is not None
