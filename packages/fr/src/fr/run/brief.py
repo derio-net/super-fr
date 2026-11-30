@@ -31,6 +31,7 @@ from fr.harness.model import HarnessError
 from fr.models import default_models_path, load_models, repo_models_path
 from fr.run import units
 from fr.run.evidence.lenses import lens_set_or_refuse
+from fr.run.evidence.target import EvidenceTarget, evidence_target
 from fr.run.model import DispatchOutcome, RunState, RunStateError, StepRecord
 from fr.run.steps import emitted_plan, item_phase, phase_tier, with_step
 from fr.run.units import UnitAttempt
@@ -107,6 +108,11 @@ def build_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, An
     per phase) or the fact that a step is gated at all. `steps` carries the
     member ids of a grouped `for_each` (empty for a flat step) so the
     harness can see the per-phase loop without re-reading the manifest.
+
+    Beyond that pinned set, conditional keys ride only the steps that need them:
+    `lens_review`, `review_findings` (a flat review naming a dispatched
+    reviewer — `spec-review`, `spec-plan-review`, fr-debugging's `review`; spec
+    2026-11-29-batch-ci-evidence-truth R10), `tests` and `settle`.
     """
     return {
         "run": state.run,
@@ -129,6 +135,7 @@ def build_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, An
         "unbound_tiers": unbound_tiers(repo_root),
         **gated_binding_keys(step, repo_root=repo_root),
         **lens_review_brief(step, state, repo_root=repo_root),
+        **review_findings_brief(step, evidence_target(step, None)),
         **tests_brief(repo_root, step),
         **settle_brief(step),
     }
@@ -772,7 +779,7 @@ def build_member_brief(
         # `gate: operator`, so there is nobody here to answer them.
         "dead_bindings": None,
         "binding_offers": None,
-        **review_findings_brief(member, item),
+        **review_findings_brief(member, evidence_target(member, item_phase(item))),
         **tests_brief(repo_root, member),
     }
 
@@ -825,17 +832,21 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     return {"tests": tests}
 
 
-def review_findings_brief(member: Step, item: str) -> dict[str, str]:
-    """`review_findings` for a phase review unit whose reviewer's return fr
-    checks at resolve (spec 2026-10-02-opencode-observe-2 §E, R7) — every
-    `review-phase` of the shipped shapes — else nothing. fr-goal §6 puts its
-    text into the reviewer's prompt verbatim."""
-    from fr.run.review_return import review_findings_rule
+def review_findings_brief(step: Step, target: EvidenceTarget | None) -> dict[str, str]:
+    """`review_findings` for a review unit whose reviewer's return fr checks at
+    resolve (spec 2026-10-02-opencode-observe-2 §E, R7; spec
+    2026-11-29-batch-ci-evidence-truth R10): a step deriving `findings` from a
+    named `reviewer` — every `review-phase`, `spec-review`, `spec-plan-review`
+    and fr-debugging's `review` — with the rule for its target's id grammar,
+    else nothing. The lens review (the feature target) carries `lens_review`
+    instead. The orchestrator puts its text into the reviewer's prompt verbatim."""
+    from fr.run.review_return import review_findings_rule_for
 
-    if not {"findings", "reviewer"} <= set(member.evidence):
+    if not {"findings", "reviewer"} <= set(step.evidence):
         return {}
-    phase = item_phase(item)
-    return {} if phase is None else {"review_findings": review_findings_rule(phase)}
+    if target is None or target.feature:
+        return {}
+    return {"review_findings": review_findings_rule_for(target)}
 
 
 def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, Any]:

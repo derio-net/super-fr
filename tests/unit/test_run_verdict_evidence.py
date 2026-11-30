@@ -920,7 +920,7 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "check_returned_findings-unobserved",
             "review",
             "check_returned_findings",
-            (PHASE_KEY, [f_open], 1, OPENED, "rev-1"),
+            (PHASE_KEY, [f_open], phase, OPENED, "rev-1"),
             setup=_session(None),
             kind="raises",
             warn=True,
@@ -929,7 +929,7 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "check_returned_findings-not-returned",
             "review",
             "check_returned_findings",
-            (PHASE_KEY, [f_open], 1, OPENED, "rev-1"),
+            (PHASE_KEY, [f_open], phase, OPENED, "rev-1"),
             setup=_session(_View([_dispatch("rev-1"), _dispatch("helper")])),
             kind="raises",
             warn=True,
@@ -938,7 +938,7 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "check_returned_findings-problems",
             "review",
             "check_returned_findings",
-            (PHASE_KEY, [f_open, f_fixed], 1, OPENED, "rev-1"),
+            (PHASE_KEY, [f_open, f_fixed], phase, OPENED, "rev-1"),
             setup=_session(
                 _View(
                     [
@@ -962,7 +962,7 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "check_returned_findings-ok",
             "review",
             "check_returned_findings",
-            (PHASE_KEY, [f_open, f_fixed], 1, OPENED, "rev-1"),
+            (PHASE_KEY, [f_open, f_fixed], phase, OPENED, "rev-1"),
             setup=_session(
                 _View(
                     [_dispatch("rev-1", returned=_findings("p1-r1 | in | ok", "p1-r2 | out | old"))]

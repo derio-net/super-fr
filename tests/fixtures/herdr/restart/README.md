@@ -22,6 +22,12 @@ every terminal title in `agent-list.json` became `<title redacted>`. Shapes are 
 | `screen-background.json` | same | status line `2 shells, 1 monitor` and an agent panel (`⏺ main` / `◯ general-purpose ...`) under it, while herdr reports `done` |
 | `screen-subagent.json` | same | captured in a scratch tab while ONE background subagent ran (after its brief turn settled): `← 1 agent` on the status line and a `◯ general-purpose` panel row under it. herdr reported `working` for the whole time the subagent ran, then `done` |
 | `screen-draft-multiline.json` | same | a draft whose first line is empty (`❯\xa0`) and whose text sits on the next line, typed with shift+enter in a scratch tab |
+| `screen-manage.json` | `herdr pane read <pane> --source visible --ansi` | Claude Code 2.1.332, captured 2026-11-30: a pane with a running background subagent whose shell still runs; status line `1 shell · ← 1 agent · ↓ to manage`, the panel `⏺ main` / `◯ general-purpose  waiting on 1 shell ...` below it. Also carries `↓ to manage` in the conversation above the prompt |
+| `screen-idle-agent.json` | same | Claude Code 2.1.332, captured 2026-11-30: the same pane after the subagent ended, idle: `← 1 agent` alone on the status line, no panel |
+| `screen-finished.json` | same | Claude Code 2.1.332, captured 2026-11-30: work ended; status line `/tasks to see subagents · ← 1 agent`, no panel (the prompt holds typed text) |
+| `screen-exit-background.json` | same, after `/exit` + enter on `screen-manage` | Claude Code 2.1.332, captured 2026-11-30: the "Background work is running" dialog (`1. Exit and stop tasks`, `2. Move to background and exit`, `3. Stay`, `Enter to confirm · Esc to cancel`); claude is still the foreground process |
+| `screen-backgrounded.json` | same, after choosing option 2 | Claude Code 2.1.332, captured 2026-11-30: `backgrounded · <id>`, `claude attach <id>` and the shell prompt; claude has left the pane |
+| `process-info-exited.json` | `herdr pane process-info --pane <pane>` after that exit | Claude Code 2.1.332, captured 2026-11-30: one foreground process, the shell, whose `pid` equals `shell_pid` |
 | `tab-list.json` | `herdr tab list` | `tabs[]` of `{agent_status, focused, label, number, pane_count, tab_id, workspace_id}`; labels outside the `derio-net` org became `<label redacted>`, the `\|` ones are as captured |
 | `agent-start-reuse.json` | `herdr agent start fr-probe --kind claude --pane <p> -- --resume <id>` | run in the pane right after `/exit`, the name `fr-probe` having been held by that same pane's previous claude |
 | `agent-start-name-taken.json` | `herdr agent start fr-probe --kind claude --pane <other pane>` | error envelope (`error.code: agent_name_taken`), exit 1, while another pane held the name |
@@ -42,9 +48,10 @@ live from a pane's shell, 2026-10-06.
 - herdr refuses a name only when ANOTHER pane still holds it (`agent_name_taken`). That
   refusal is the fallback trigger (send-text) the engine handles.
 - A `--resume` needs a transcript: a session that never took a turn has none.
-- Findings that corrected the spec: `← N agent` appears in the status line of every
+- Findings that corrected the spec: `← 1 agent` appears in the status line of every
   idle session, fresh ones included (it never changed with a running subagent), so it
-  is not background-work evidence; `N shells` / `N monitors` and the agent panel are.
+  alone is not background-work evidence; `N shells` / `N monitors` and the agent panel are
+  (and, since spec 2026-11-30-herdr-restart-truth, `↓ to manage` and a count above one).
   herdr also reports `done`, not `idle`, for a pane with background work and a settled
   turn. While a draft is typed, the status line's trailing hint segments disappear and
   herdr still says `idle`, which is why a draft cannot be read from the status.
@@ -55,3 +62,12 @@ Claude's exit dialog ("You have 1 unsent feedback draft · Enter to review & sen
 to discard and exit") is quoted from super-fr#964's live report; an unsent feedback
 draft is not reproducible without sending the operator's feedback, and no fixture of it
 exists. The engine matches those phrases in the visible text.
+
+The 2026-11-30 captures were redacted the same way (home path to `/home/user`, the probe
+scratch directory to `/tmp`, the session id to a fixed fake uuid, the short backgrounded id
+to `3f9c2a71`; the shell prompt's truncated path in `screen-backgrounded.json` became `/tmp`).
+No capture shows `↓ to manage` without `1 shell`, so the no-shell case is derived in the
+test from `screen-manage.json` by removing the `1 shell · ` segment; it is not a capture.
+
+Not live-captured: the "Your session moved to the background · enter opens it · esc returns
+to it" screen is quoted from super-fr#1763.

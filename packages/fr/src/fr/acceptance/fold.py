@@ -462,6 +462,51 @@ def default_ref_fold(repo_root: Path) -> Effective | None:
     return fold(Path(repo_root), ref=f"refs/remotes/{named}", include_pending=False)
 
 
+@dataclass(frozen=True)
+class Held:
+    """What a branch behind the default ref holds itself: every row its own fragments
+    define, with the refs those fragments give it (batch-ci-evidence-truth R5)."""
+
+    refs: dict[str, frozenset[str]]
+    """row id -> the refs the branch's own working-tree fragments give that row."""
+    ref: str
+    """The default ref the branch is behind, as the user names it (`origin/main`)."""
+
+
+def held_refs(repo_root: Path) -> Held | None:
+    """The refs a branch holds of its own, when it is behind the default ref; else None.
+
+    None (every ref is checked) when there is no default ref, under quiet and stealth
+    placement (R23: the product's default ref holds no fragment), when the default ref's
+    tip is an ancestor of HEAD, or when git or the fold cannot say: an unanswered question
+    never loosens the gate. Otherwise the fold of the working tree's fragments alone, as
+    in-memory pending entries (`fold_texts`), mapped row id to its refs. A row or a ref
+    the default ref gained since the branch was cut is in none of those, and names paths
+    this branch's tree cannot hold."""
+    from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
+
+    root = Path(repo_root)
+    if _quiet_root(root) is not None:
+        return None
+    try:
+        named = remote_default_ref(root)
+        if named is None or isinstance(named, GitRefusal):
+            return None
+        done = git_answer(root, "merge-base", "--is-ancestor", f"refs/remotes/{named}", "HEAD")
+    except GitUnavailableError:
+        return None
+    if done.returncode != 1:
+        return None  # an ancestor (not behind), or git could not say (>1)
+    try:
+        folded = fold_texts(_working_fragments(root))
+    except AcceptanceError:
+        return None
+    return Held(
+        refs={r.id: frozenset(r.refs()) for r in folded.matrix.rows},
+        ref=str(named),
+    )
+
+
 def effective(repo_root: Path, *, ref: str | None = None) -> Effective:
     """The fold of *repo_root*: what every reader of acceptance rows reads (spec
     2026-11-04 R17). Every failure is an `AcceptanceError`.
