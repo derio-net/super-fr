@@ -45,3 +45,121 @@ Operator chose strategy none (CI unit/integration tests prove each fix), no Test
 ### d-release-unstated · decision · #1772(b): unstated release gets an immediate Need and a check line
 
 From the issue's two options (default release none, or warn when release is unstated) the spec keeps the workflow behaviour for an unstated release (super-fr and others rely on it) and makes the omission visible at once: an immediate releasing Need and a fr triage check line. Facts schema 23 carries null.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R8's base_sha guard does not witness which base the PR's CI tested (stale merge-ref proof)
+
+base_sha is the PR's base as it is NOW (real_ghrestclient._pr_base_sha). After main moves and GitHub recomputes the merge ref, every guard holds for an untested tree; push/pull_request_target runs also carry a base_sha. Needs run_event pull_request plus a witness that main read the parent when the run was created, else fall back.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · R12's lock around run_pass misses the pass's other state writes, and import writes before it takes the lock
+
+take_lease (fetch_now) and save_pass (mark_pass, push_now) write state outside run_pass; import_command's resolve_state_dir(sync) fetches before and pushes after any lock. Lock the whole one_pass; import resolves unsynced, then lock, sync, import, push.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · A pass that finds the lock held is undefined; FileLockError conflates contention with unenforced locks; key on resolved path
+
+run_pass has no skip path; --once, drive pass and batch merge exit codes unspecified. exclusive_file_lock raises FileLockError for 'locked' and for an unenforced lock (refuse at once). Key sha256(target.resolve()). post_merge can exhaust a 10-minute wait.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · R10 and §D disagree on when 16 is stamped, and neither matches the writer
+
+batch._rewrite stamps JUDGEMENTS_SCHEMA on every write; earlier bumps followed that. Pick one rule and list the model changes (JUDGEMENTS_SCHEMA Literal, Judgements.schema_ Literal, stamp comment).
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R1 silently changes more readers than listed, including the forge-policy source
+
+policy() moves from remote_policy to local_policy(path); close_gate_trackers gains a root; _scope_clone, _reader, triage_drive_loose also read path_of. List them, state the new behaviour, test the policy source.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · R2's startup refusal contradicts plan-mode leniency and is unscoped
+
+As written it refuses batch drive/merge without --yes and a scope with no batches outside a clone, all of which work today. Scope it (--yes and a batch of the repo driven) or state the reversal, and test it.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · The queue_trusted write happens inside the snapshot read, which also runs in plan mode
+
+read_slots runs during the snapshot build with or without --yes; say the write is --yes only and after the read. read_slots lives in queue_exec.py; wave_driver_queue.py supplies the callback (fix the Design shape).
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-11-30T22:41:33+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · Early landing makes main's push miss the landed CI lane
+
+The combination is still pushed to fr-queue/**; landing before that run passes means main's push runs the full lane here. Wall clock falls, CI minutes do not; state the trade-off.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-30T22:41:33+00:00 -->
+### spec-review · review · independent spec review: 8 findings, all in scope, all fixed in the spec
+
+Reviewer verified every named file/helper (file:line list in its return); decisions q1-q6 and d-release-unstated match the spec. Findings s1-s8 fixed in the spec revision.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-11-30T22:41:33+00:00 lens=security step=spec-review -->
+### lens-security-1 · lens · R8/R9 trust CI evidence from another commit to land code on main
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-30T22:41:33+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · New fallbacks (merge-ref read, held or unenforced lock, read-back retries) each need a defined outcome and exit code
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-11-30T22:41:33+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · The lock, the proof's guards and the schema stamp need negative and race tests
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R8's base_sha guard does not witness which base the PR's CI tested (stale merge-ref proof)
+
+R8 split into R8a-R8d: main == parent now; T from the queue's own queue_land/queue_open events; merge ref parents and tree; every gate check a pull_request Actions run created at or after T (re-runs keep created_at). commit_checks gains run_created_at. §D explains why base_sha is not used.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: R12's lock around run_pass misses the pass's other state writes, and import writes before it takes the lock
+
+R12/§F: one_pass holds the lock across lease, run_pass and save_pass (host loop, drive pass, batch merge); import resolves with sync=False, then takes the lock and syncs, imports and pushes inside it.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: A pass that finds the lock held is undefined; FileLockError conflates contention with unenforced locks; key on resolved path
+
+R13/§F: a pass waits up to 600 s, then TransientPassFailure('state-lock'); unenforced lock -> refusal at once (DriverRefusal / exit 2); import --wait (default 600); keyed on sha256(target.resolve()); lock order stated; post_merge hold noted.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: R10 and §D disagree on when 16 is stamped, and neither matches the writer
+
+R10/§D: every engine write stamps 16 as for earlier bumps; JUDGEMENTS_SCHEMA Literal[16], READS and Judgements.schema_ gain 16, stamp comment updated.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R1 silently changes more readers than listed, including the forge-policy source
+
+R1 lists every reader; §A says each acts as for an explicit --checkout, policy moves to local_policy, with a test pinning it.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: R2's startup refusal contradicts plan-mode leniency and is unscoped
+
+R2 refuses only under --yes when a batch of the repo is driven; otherwise the repo has no entry and plan mode stays lenient; tests for both.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: The queue_trusted write happens inside the snapshot read, which also runs in plan mode
+
+R10/§D: written only under --yes after the snapshot read; plan mode says the proof and writes nothing; Design shape corrected (read_slots in queue_exec.py, callback in wave_driver_queue.py).
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-11-30T22:41:33+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: Early landing makes main's push miss the landed CI lane
+
+§D 'Cost, stated': the wait is saved, not CI minutes; the landed-lane effect is named.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-30T22:41:35+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  drive-default-checkout: none
+  queue-land-readback: none
+  queue-merge-ref-trust: none
+  queue-release-stated: none
+  state-import-pass-lock: none
+  wave-overlap-case-blind: none
+row_kinds:
+  drive-default-checkout: none
+  queue-land-readback: none
+  queue-merge-ref-trust: none
+  queue-release-stated: none
+  state-import-pass-lock: none
+  wave-overlap-case-blind: none
+run_gate: none
+run_kind: none
+```
