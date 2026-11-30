@@ -124,7 +124,7 @@ def admit_command(
     if "/pull/" in str(raw.get("url") or ""):
         _fail(f"{key} is a pull request, not an issue: only an issue is admitted")
     author = _login(raw)
-    if matches(author, None, claim_trusted(config or TriageConfig(), viewer)):
+    if author and matches(author, None, claim_trusted(config or TriageConfig(), viewer)):
         console.print(
             f"{escape(key)} is already eligible: its author {escape(author)} is trusted; "
             "nothing written",
