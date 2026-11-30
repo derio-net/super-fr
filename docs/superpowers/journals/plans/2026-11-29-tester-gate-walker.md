@@ -464,3 +464,93 @@ the grammar table move (fr/ops/answers.py) was the green step itself; both walke
 ### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
 
 the command reuses ops_gate_cmd's ports (HostCheckout, forge, prompt); only the wiring is new
+
+<!-- fr:journal kind=review scope=plan id=p4-review created=2026-11-30T10:22:05+00:00 phase=4 -->
+### p4-review · review · Phase 4 review (fr tester gate, its state, the shared answers, the close-out brief) (phase 4)
+
+Independent reviewer over 986677f..73e1a7287. The walker previews without --yes, refuses outside a terminal, records only on the evidence branch with the shared lease, excludes the PR head's own outcomes, and the shared answer table leaves the DevOps stage unchanged. Ten in-scope findings, p4-r1..p4-r10, and the implementer's own workspace-refresh finding are fixed in a7915f6df; the orchestrator re-ran the tester, ops-gate, closeout and smoke tests (383 passed) with ruff and mypy clean.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · the merged-housekeeping-PR refusal tested p.get('merged'), a key no GhClient list_prs_by_head record carries, so it never fired (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · the devops case reused the ops workspace without stage 3, so it could record on and push an unrebased PR-head tree (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · host passed/finished never cleared, so an instance held again skipped its walk and pass and only published (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · the walker chose held instances by labels only, unlike Gate.tester_held, so it refused an ops-gate hand-off (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · TestPlanInstanceError and the exit readers' errors escaped _steps and preview as tracebacks (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · the preview judged outcomes with the PR head's own counted and from the base clone, and hid a passed-but-unpublished instance (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · the PR head sha was not fetched, so after the feature branch was deleted the walker refused with an opaque git error (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · a wrong-typed known section in the tester state file was read as empty and overwritten (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r9 · finding [open] (reviewer: in scope) · the unreadable-state message named --reset-step, which refused on that file, and --reset-step wrote without --yes (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-11-30T10:22:05+00:00 phase=4 state=open review_scope=in -->
+### p4-r10 · finding [open] (reviewer: in scope) · missing tests: real forge merged shape, archive once across walkers, order refusal from pass, instance-rule error, pre-stage-3 reuse, reopened instance (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: the merged-housekeeping-PR refusal tested p.get('merged'), a key no GhClient list_prs_by_head record carries, so it never fired (phase 4)
+
+the check reads merged, state == MERGED or mergedAt; test_refuses_when_the_evidence_branchs_pr_merged uses the real record shape and test_a_closed_unmerged_housekeeping_pr_is_not_a_merge pins the negative (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: the devops case reused the ops workspace without stage 3, so it could record on and push an unrebased PR-head tree (phase 4)
+
+a devops workspace is refused unless the ops host state records stage 3, naming fr ops gate --run <id>; test_refuses_an_ops_workspace_the_devops_stage_has_not_rebased (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: host passed/finished never cleared, so an instance held again skipped its walk and pass and only published (phase 4)
+
+pick_instance forgets passed/finished (HostTesterState.forget_instance) for an instance held again or lacking its -passed label; test_an_instance_held_again_is_walked_not_just_published, test_a_passed_record_without_the_label_is_forgotten (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: the walker chose held instances by labels only, unlike Gate.tester_held, so it refused an ops-gate hand-off (phase 4)
+
+held_instances also counts a passed-labelled instance Gate.tester_held holds (owed or forgotten stage 7), for selection and remaining; test_a_passed_label_does_not_cover_a_step_added_since (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: TestPlanInstanceError and the exit readers' errors escaped _steps and preview as tracebacks (phase 4)
+
+WALK_ERRORS adds TestPlanInstanceError, AcceptanceError, SectionError and SettingsError; run() exits 2 and preview raises StageFailed; test_a_step_breaking_the_instance_rule_is_a_refusal_not_a_traceback (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: the preview judged outcomes with the PR head's own counted and from the base clone, and hid a passed-but-unpublished instance (phase 4)
+
+the preview judges head-free when the workspace exists, else says outcomes are not judged yet, and lists an unpublished pass; two preview tests (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: the PR head sha was not fetched, so after the feature branch was deleted the walker refused with an opaque git error (phase 4)
+
+_ensure_head fetches the head sha, then refs/pull/<n>/head, and refuses with a fetch-it-by-hand remedy; test_a_head_missing_from_the_clone_is_fetched_then_refused_with_a_remedy (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: a wrong-typed known section in the tester state file was read as empty and overwritten (phase 4)
+
+_data() refuses a known key of the wrong type and never overwrites the file; test_a_wrong_typed_known_section_refuses_and_is_never_overwritten (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r9 -->
+### p4-r9-resolved · finding [fixed] · resolves p4-r9: the unreadable-state message named --reset-step, which refused on that file, and --reset-step wrote without --yes (phase 4)
+
+the message names only fix or remove <file>; --reset-step without --yes refuses with exit 2; test_reset_step_without_yes_changes_nothing and two unreadable-file tests (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-r10 -->
+### p4-r10-resolved · finding [fixed] · resolves p4-r10: missing tests: real forge merged shape, archive once across walkers, order refusal from pass, instance-rule error, pre-stage-3 reuse, reopened instance (phase 4)
+
+each case has a test, including test_the_archive_runs_once_across_both_walkers and test_an_order_refusal_from_the_pass_surfaces_as_exit_2 (a7915f6df).
+
+<!-- fr:journal kind=finding scope=plan id=p4-evidence-workspace-not-refreshed-resolved created=2026-11-30T10:22:05+00:00 phase=4 state=fixed resolves=p4-evidence-workspace-not-refreshed -->
+### p4-evidence-workspace-not-refreshed-resolved · finding [fixed] · resolves p4-evidence-workspace-not-refreshed: The walker does not bring the evidence workspace up to the default branch before recording (phase 4) (phase 4)
+
+a reused non-devops evidence workspace fetches the default branch and merges its tip unless already an ancestor, refusing exit 2 naming the paths on a conflict (the devops case requires stage 3, p4-r2); three tests in test_tester_gate.py (a7915f6df).
