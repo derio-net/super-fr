@@ -1544,3 +1544,28 @@ def test_visible_escapes_zero_width_and_keeps_newline_and_tab() -> None:
 
     assert visible("a\u200bb") == "a\\u200bb"
     assert visible("a\nb\tc") == "a\nb\tc"
+
+
+def test_every_fr_command_a_brief_names_exists() -> None:
+    """A brief must never send a worker to an `fr` command that does not exist
+    (p4-sec-brief-commands): each backticked `fr <words>` in the two rules and in a
+    rendered brief resolves in the app, `--help` exiting 0."""
+    import re
+
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    text = "\n".join([UNTRUSTED_RULE, THREAD_RULE, _brief()])
+    found = set()
+    for span in re.findall(r"`(fr [^`]+)`", text):
+        words = []
+        for word in span.split()[1:]:
+            if word.startswith(("<", "-", "$")) or "=" in word:
+                break
+            words.append(word)
+        if words:
+            found.add(tuple(words))
+    assert ("triage", "issue", "show") in found
+    for words in sorted(found):
+        result = CliRunner().invoke(app, [*words, "--help"])
+        assert result.exit_code == 0, (words, result.output)
