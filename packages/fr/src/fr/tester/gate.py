@@ -153,6 +153,22 @@ class TesterGate(Gate):
         self.granted = {p.id: p for p in found}
         return True
 
+    def may_run_probes(self, tree: OpsTree) -> bool:
+        """Re-check the grant against the workspace as it is now, before EVERY probe run
+        (snapshots, the run after `done`, each `retry`). On a mismatch the grant is dropped:
+        no probe runs for the rest of the walk, and the operator is told to re-run."""
+        from fr.tester import trust
+
+        if not self.granted:
+            return False
+        t = self.target
+        if trust.still_granted(tree.path, t.primary, t.slug, list(self.granted.values())):
+            return True
+        self.granted = {}
+        self.say("  probes do not run: the workspace or the probe set changed since the grant; "
+                 "re-run `fr tester gate` to be asked again")  # fmt: skip
+        return False
+
     def probes_of(self, step: Any) -> list[Probe]:
         """The granted probes a step names, in the step's order."""
         return [self.granted[i] for i in step.probes if i in self.granted]
@@ -359,22 +375,23 @@ def _walk_step(gate: TesterGate, tree: OpsTree, step: Any, kind: str | None) -> 
     gate.say(f"Test Plan step {step.n} ({gate.instance_walked}): {step.text}")
     gate.say(f"  started {started}" + (f"; rows {', '.join(step.rows)}" if step.rows else ""))
     results: list[step_probes.ProbeResult] = []
-    if mine:
+    if mine and gate.may_run_probes(tree):
         for line in step_probes.take_snapshots(mine, tree.path, gate.tester, step.n, started):
             gate.say(line)
         if not gate.prompt.confirm(
             f"Do step {step.n} now. Confirm when it is done (its probes run then):"
         ):
             raise Stopped
-        results = step_probes.run_probes(mine, tree.path, gate.tester, step.n, started)
-        step_probes.show(results, gate.say)
+        if gate.may_run_probes(tree):  # the operator acted meanwhile: check again
+            results = step_probes.run_probes(mine, tree.path, gate.tester, step.n, started)
+            step_probes.show(results, gate.say)
     prompt = (
         f"Walk step {step.n}, then answer `ran <evidence>`, `dev <deviation>`, "
         "`fail <what>`, `owed <why>`, `na <reason>`, `retry` or `stop`:"
     )
     how, text = _ask_step(gate, prompt)
     while how == "retry":  # the step's probes run again
-        if mine:
+        if mine and gate.may_run_probes(tree):
             results = step_probes.run_probes(mine, tree.path, gate.tester, step.n, started)
             step_probes.show(results, gate.say)
         else:

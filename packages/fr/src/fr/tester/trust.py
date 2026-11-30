@@ -149,3 +149,24 @@ def ensure_grant(
         return False
     store_grant(repo_root, plan_slug, fp, tree)
     return True
+
+
+def still_granted(workdir: Path, repo_root: Path, plan_slug: str, probes: Sequence[Probe]) -> bool:
+    """Whether the standing grant still covers *probes* and the workspace as it is NOW:
+    no uncommitted path, and the fingerprint (probe texts, named files, committed code tree)
+    equals the stored grant's. Asks nothing; any doubt (git unreadable, no grant) is False.
+    Called immediately before every probe run, so a tree that moved since the grant (a
+    refresh, a merge, an edit during a retry) never runs code nobody granted."""
+    from fr.git import GitUnavailableError
+
+    try:
+        if ops_trust.dirty_paths(workdir):
+            return False
+        tree = ops_trust.head_tree(workdir)
+    except GitUnavailableError:
+        return False
+    granted = load_grant(repo_root, plan_slug)
+    if granted is None:
+        return False
+    fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
+    return granted.sha256 == ops_trust.set_hash(fp)

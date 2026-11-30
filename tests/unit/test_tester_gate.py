@@ -710,7 +710,7 @@ def test_the_answer_decides_a_probe_never_does(ops_root: Path, trusted_probes: N
 
 
 def test_retry_runs_the_probes_again(ops_root: Path, trusted_probes: None) -> None:
-    marker = ops_root / "ran-count"
+    marker = ops_root.parent / "ran-count"
     _spec(ops_root, "- [tester] (probe: up) print the page\n")
     _probes(ops_root, f"  - id: up\n    run: echo x >> {marker}\n")
     gate, host, tree, *_ = _setup(ops_root, answers=["retry", "retry", "ran fine"])
@@ -733,7 +733,7 @@ def test_each_probe_result_is_named_in_the_evidence(ops_root: Path, trusted_prob
 def test_a_declined_grant_walks_the_step_without_probes(
     ops_root: Path, trusted_probes: None
 ) -> None:
-    marker = ops_root / "ran-count"
+    marker = ops_root.parent / "ran-count"
     _spec(ops_root, "- [tester] (probe: up) print the page\n")
     _probes(ops_root, f"  - id: up\n    run: echo x >> {marker}\n")
     gate, host, tree, forge, prompt, said = _setup(
@@ -744,3 +744,27 @@ def test_a_declined_grant_walks_the_step_without_probes(
     (args,) = _outcomes(tree)
     assert _flag(args, "--evidence") == "by hand"
     assert any("do not run; the steps are walked without them" in line for line in said)
+
+
+def test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry(
+    ops_root: Path, trusted_probes: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.ops import trust as ops_trust
+
+    marker = ops_root.parent / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, f"  - id: up\n    run: echo x >> {marker}\n")
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["retry", "ran fine"])
+    real_ask = prompt.ask
+
+    def ask(text: str) -> str:
+        answer = real_ask(text)
+        if answer == "retry":  # the committed tree moves between the grant and the retry
+            monkeypatch.setattr(ops_trust, "head_tree", lambda root: {"app.py": "2"})
+        return answer
+
+    prompt.ask = ask  # type: ignore[method-assign]
+    assert tg.run(gate).ok
+    assert marker.read_text().count("x") == 1  # the first run only; the retry ran nothing
+    assert any("changed since the grant" in line for line in said)
+    assert gate.granted == {}
