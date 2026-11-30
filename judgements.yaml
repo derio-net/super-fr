@@ -17510,6 +17510,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T21:35:55.165617Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T21:36:10.791633Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19257,6 +19272,13 @@ batches:
     handle: w43:p7
     run: 2026-11-28-feat-batch-arch-triage-ports
     archive: chore/closeout-2026-11-30-2
+  - kind: closeout
+    at: '2026-11-30T21:35:58.539566Z'
+    runner: herdr
+    handle: w43:p7
+    run: 2026-11-28-feat-batch-arch-triage-ports
+    archive: chore/closeout-2026-11-30-2
+    archived: 1841
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -19299,6 +19321,13 @@ batches:
     handle: w43:p7
     run: 2026-11-28-feat-batch-arch-plan-ops-record
     archive: chore/closeout-2026-11-30-2
+  - kind: closeout
+    at: '2026-11-30T21:35:58.539620Z'
+    runner: herdr
+    handle: w43:p7
+    run: 2026-11-28-feat-batch-arch-plan-ops-record
+    archive: chore/closeout-2026-11-30-2
+    archived: 1841
 - id: tester-gate-walker
   title: An interactive, idempotent fr tester gate walker
   ids:
@@ -21439,6 +21468,7 @@ closeouts:
   - arch-triage-ports
   - arch-plan-ops-record
   pr: 1841
+  merged: true
   head: 39ad52da7deaa46ac082a04d1279cc90f457661d
   members:
   - arch-triage-ports
@@ -22318,6 +22348,9 @@ queues:
     entries:
     - pr: 1841
       kind: closeout
+  - kind: queue_drain
+    at: '2026-11-30T21:35:42.610712Z'
+    main: 84f5506474963be90d973e23a63abf70a0e466fb
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
