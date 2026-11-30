@@ -69,10 +69,11 @@ def default_clone(
     toplevel: Callable[[], Path | None],
     origin_of: Callable[[Path], str | None],
 ) -> str | None:
-    """Resolve a single-repo scope's unmapped clone to the working directory's toplevel (`toplevel()`, read only for a single-repo scope)
-    when its origin is the scope repo (spec 2026-11-30-queue-followups-2 R1, R2); the
-    repo otherwise stays absent. Returns the refusal under `--yes` when a batch of the
-    repo is to be driven and no clone was found, else None."""
+    """Resolve a single-repo scope's unmapped clone to the working directory's toplevel
+    (`toplevel()`, read only for such a scope) when its origin is the scope repo (spec
+    2026-11-30-queue-followups-2 R1, R2); the repo otherwise stays absent. Returns the
+    refusal under `--yes` when a batch of the repo is to be driven and no clone was found,
+    else None."""
     key = scope.target.lower()
     if scope.kind != "repo" or key in checkouts:
         return None
