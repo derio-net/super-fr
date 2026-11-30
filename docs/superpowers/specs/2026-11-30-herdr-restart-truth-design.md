@@ -121,7 +121,7 @@ send-text fallback, with no `agent start`, cannot read as a false mismatch.
 failure path goes through `fail()` with its own recovery line: none for
 `exit-background-work` (the reason says to wait and rerun), `claude attach <id>` or the
 `claude agents` hint for `moved-to-background`, the `--resume` command otherwise. `HerdrRunner.restart_idle` folds the
-line's `resume` into the failure reason (`<reason>; resume by hand: <command>`), so the
+line's `resume` into the failure reason (`<reason>; recover with: <command>`), so the
 `RestartSummary` protocol is unchanged and the driver's existing per-pane line names it.
 
 **R8: fixtures.** `screen-manage.json` (work running: `1 shell · ← 1 agent · ↓ to manage`
@@ -146,7 +146,7 @@ packages/fr-herdr/src/fr_herdr/
                - _same_session
                + _resume_state: match | mismatch(<id>) | None; held RESUME_HOLD        R6
                + RESUME_HOLD = 5.0
-  runner.py    ~ restart_idle: failure reason += "; resume by hand: <cmd>"             R7
+  runner.py    ~ restart_idle: failure reason += "; recover with: <cmd>"             R7
 tests/fixtures/herdr/restart/
   + screen-manage.json, screen-idle-agent.json,
     screen-exit-background.json, screen-backgrounded.json,
