@@ -198,9 +198,7 @@ def parse_epic(text: str) -> Epic:
             return []
         return _table(sections[section], headers, starts[section], section)
 
-    decisions = tuple(
-        Decision(c[0], c[1], c[2], n) for c, n in rows("Decisions", DECISION_HEADERS)
-    )
+    decisions = tuple(Decision(c[0], c[1], c[2], n) for c, n in rows("Decisions", DECISION_HEADERS))
     sub_features = tuple(
         SubFeature(c[0], c[1], c[2] or None, _refs(c[3]), c[4], n)
         for c, n in rows("Sub-features", SUB_FEATURE_HEADERS)

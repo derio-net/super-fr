@@ -65,9 +65,7 @@ def test_the_example_epic_parses() -> None:
         SubFeature("S2", "alacarte-settings", "#1654", ("S1",), "À la carte settings."),
         SubFeature("S3", "third", None, ("S1", "S2"), "Third."),
     )
-    assert epic.open_questions == (
-        OpenQuestion("Q1", "Where do stations live?", ("S2", "S3")),
-    )
+    assert epic.open_questions == (OpenQuestion("Q1", "Where do stations live?", ("S2", "S3")),)
     assert epic.section_order == SECTIONS
     assert epic.sections["Non-goals"].strip() == "Cross-repo epics."
 

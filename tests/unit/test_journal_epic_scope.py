@@ -58,7 +58,7 @@ def test_the_epic_journal_paths(tmp_path: Path) -> None:
 def test_an_epic_decision_round_trips_with_its_token(token: dict[str, str]) -> None:
     entry = _entry(**token)
     text = serialize_entry(entry)
-    (name, value), = token.items()
+    ((name, value),) = token.items()
     assert f" {name}={value}" in text.splitlines()[0]
     (back,) = parse_journal(text)
     assert back == entry
@@ -113,7 +113,9 @@ def _repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_journal_add_writes_an_epic_journal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_journal_add_writes_an_epic_journal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = _repo(tmp_path)
     monkeypatch.chdir(root)
     res = runner.invoke(

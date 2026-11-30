@@ -66,7 +66,10 @@ def test_a_missing_section_is_refused(tmp_path: Path) -> None:
 
 
 def test_sections_out_of_order_are_refused(tmp_path: Path) -> None:
-    text = VALID.replace("## Brief\nThe brief.\n\n## Vocabulary\nWords.\n", "## Vocabulary\nWords.\n\n## Brief\nThe brief.\n")
+    text = VALID.replace(
+        "## Brief\nThe brief.\n\n## Vocabulary\nWords.\n",
+        "## Vocabulary\nWords.\n\n## Brief\nThe brief.\n",
+    )
     problems = _problems(tmp_path, text)
     assert any("order" in p and p.startswith("line ") for p in problems), problems
 

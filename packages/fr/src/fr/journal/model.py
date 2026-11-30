@@ -100,6 +100,7 @@ def is_epic_material(entry: JournalEntry) -> bool:
     4 -> 5 hop, the structure validator and the stamping writer share."""
     return entry.scope == "epic" or entry.supersedes is not None or entry.imported is not None
 
+
 JOURNALS_REL = Path(KIND_DIRS["journal"])
 IMPLEMENTED_JOURNALS_REL = Path(KIND_DIRS["journal-archived"])
 
@@ -384,8 +385,7 @@ _ONE_KIND_TOKENS: dict[str, tuple[str, tuple[str, ...] | None, str]] = {
     "imported": (
         "decision",
         ("epic",),
-        "an epic-scope `decision` entry: it names the journal entry the decision was "
-        "copied from",
+        "an epic-scope `decision` entry: it names the journal entry the decision was copied from",
     ),
 }
 """Token → (the one kind it is valid on, the scopes or `None` for any, the reason)."""
