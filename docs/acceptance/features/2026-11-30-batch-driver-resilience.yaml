@@ -1,0 +1,62 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-batch-driver-resilience
+repo: derio-net/super-fr
+rows:
+  - id: driver-restarts-on-new-code
+    capability: triage wave driver
+    acceptance: After a post_merge that changed the installed fr's code without changing
+      its version, the host wave driver ends its loop and restarts on the installed
+      code, naming what changed; a post_merge that changed nothing restarts nothing
+    origin:
+    - spec:2026-11-30-batch-driver-resilience#R1
+    - spec:2026-11-30-batch-driver-resilience#R2
+    - spec:2026-11-30-batch-driver-resilience#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-newer-state-stops-or-restarts
+    capability: triage wave driver
+    acceptance: When a driver pass reads triage state stamped with a schema newer than
+      its fr reads, the driver never retries it; the host driver restarts on newer installed
+      code, and otherwise stops with a refusal naming the file, the schema and the upgrade
+    origin:
+    - spec:2026-11-30-batch-driver-resilience#R4
+    - spec:2026-11-30-batch-driver-resilience#R5
+    - spec:2026-11-30-batch-driver-resilience#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-lease-release-without-state
+    capability: triage wave driver
+    acceptance: A stopping driver releases its drive lease even when the scope's judgements
+      are unreadable to it, pushing only the lease's removal onto the state ref
+    origin:
+    - spec:2026-11-30-batch-driver-resilience#R7
+    - spec:2026-11-30-batch-driver-resilience#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-reruns-cancelled-ci-once
+    capability: triage wave driver
+    acceptance: When a batch or close-out PR's CI failed only because jobs were cancelled,
+      the driver re-runs that run's failed jobs once before handing the PR back red;
+      a second failure, or a real failure, is handed back as before
+    origin:
+    - spec:2026-11-30-batch-driver-resilience#R9
+    - spec:2026-11-30-batch-driver-resilience#R10
+    - spec:2026-11-30-batch-driver-resilience#R11
+    - spec:2026-11-30-batch-driver-resilience#R12
+    - spec:2026-11-30-batch-driver-resilience#R13
+    - spec:2026-11-30-batch-driver-resilience#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

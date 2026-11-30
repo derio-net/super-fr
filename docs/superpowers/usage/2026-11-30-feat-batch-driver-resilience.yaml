@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-driver-resilience
+captures:
+- host: h-e6430f85
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T20:09:30+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 846b8948-c92f-4f09-8aee-fe66d3033c40
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 82
+        cache_write: 212825
+        cache_read: 7070176
+        output: 31336
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 23
+      other:
+        usd: null
+        turns: 5
+      paperwork:
+        usd: null
+        turns: 11
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 112556
+        cache_read: 140385
+        output: 681
+      brainstorm:
+        usd: null
+        turns: 37
+        input: 76
+        cache_write: 100269
+        cache_read: 6929791
+        output: 30655
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 112556
+          cache_read: 140385
+          output: 681
+        brainstorm:
+          usd: null
+          turns: 37
+          input: 76
+          cache_write: 100269
+          cache_read: 6929791
+          output: 30655
