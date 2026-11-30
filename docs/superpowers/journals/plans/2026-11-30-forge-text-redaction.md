@@ -298,3 +298,78 @@ the command reuses admit's key and URL patterns and collect's association read; 
 ### no-refactor-p4-t4 · discovery · no-refactor-because P4.T4 (phase 4)
 
 one sentence per skill and a one-clause edit in fr-triage; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · issue show filled authorAssociation from an open-only 500-issue list (phase 4)
+
+A closed or older member-authored issue was withheld. Fixed: a one-issue REST read (issue_association on both GitHub clients); an adapter without it leaves the association unread (not eligible); tests for a closed MEMBER issue and an unread association.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · comment trust used pr_authors plus the viewer, while the pin and THREAD_RULE use pr_authors only (phase 4)
+
+Fixed: comments are trusted by association or pr_authors alone; tests updated and a pr_authors on/off test added.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · --repo was silently ignored beside a ref that names its own repo (phase 4)
+
+Fixed: a disagreeing --repo is refused; tests.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · tests omitted the fail-closed paths (phase 4)
+
+Added: config, comment, viewer and association read failures exit 2 and print nothing; a closed issue; a deleted author; CR, U+2028/2029 and a forged close marker; the pr_authors effect; hostile refs.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=out -->
+### p4-r5 · finding [open] (reviewer: out of scope) · _URL_RE and the repo regex accept any host and a repo segment like ../.. (shared with fr triage admit) (phase 4)
+
+fr triage admit predates this change; issue show no longer relies on those regexes alone (p4-r7).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=out -->
+### p4-r6 · finding [open] (reviewer: out of scope) · forge error text is printed after redact (secrets only), the same as admit (phase 4)
+
+Shared error-printing convention that predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-11-30T22:19:21+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · issue show passed a `..` repo segment to the forge, which could walk the API's routes (phase 4)
+
+Raised by the orchestrator while fixing p4-r4's hostile-ref test. Fixed: every ref form is checked against a strict owner/repo path with no `.`/`..` segment before any read; tests for four dot-segment refs and a dotted repo name.
+
+<!-- fr:journal kind=review scope=plan id=review-p4 created=2026-11-30T22:19:21+00:00 phase=4 -->
+### review-p4 · review · phase 4 review: 7 findings (5 in scope, fixed; 2 out of scope) (phase 4)
+
+Dispatched feature-dev:code-reviewer (separate context, not the implementer) over spec R7-R9, the plan phase, the code, skills and docs. No leak of an ineligible author's text or an outside comment and no fence bypass; the rule texts match §F verbatim; the brief's commands resolve. p4-r1..r4 and p4-r7 fixed in 'fix(triage): issue show reads the issue's own association, trusts comments as the pin does, and refuses a dot segment or a disagreeing --repo'; 230 targeted tests pass, ruff and mypy clean.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: issue show filled authorAssociation from an open-only 500-issue list (phase 4)
+
+One-issue association read; tests.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: comment trust used pr_authors plus the viewer, while the pin and THREAD_RULE use pr_authors only (phase 4)
+
+Comment trust is association or pr_authors only; tests.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: --repo was silently ignored beside a ref that names its own repo (phase 4)
+
+Disagreeing --repo refused; tests.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: tests omitted the fail-closed paths (phase 4)
+
+Fail-closed path tests added.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=open resolves=p4-r5 out_of_scope=true -->
+### p4-r5-resolved · finding [out-of-scope] · resolves p4-r5: _URL_RE and the repo regex accept any host and a repo segment like ../.. (shared with fr triage admit) (phase 4)
+
+Not caused by this change: the shared regexes belong to fr triage admit, which predates it; issue show validates on its own (p4-r7).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=open resolves=p4-r6 out_of_scope=true -->
+### p4-r6-resolved · finding [out-of-scope] · resolves p4-r6: forge error text is printed after redact (secrets only), the same as admit (phase 4)
+
+Not caused by this change: the redact-then-print convention is admit's and predates it.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-11-30T22:19:21+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: issue show passed a `..` repo segment to the forge, which could walk the API's routes (phase 4)
+
+Strict owner/repo check before any read; tests.

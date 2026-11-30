@@ -3,7 +3,7 @@ run: 2026-11-30-feat-batch-forge-text-redaction
 workflow: fr-goal@1
 branch: feat/batch-forge-text-redaction
 started: '2026-11-30T12:24:54+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-11-30T22:14:51+00:00'
+    state: done
+    at: '2026-11-30T22:19:23+00:00'
     members:
     - implement-phase
     - review-phase
@@ -164,13 +164,20 @@ steps:
         evidence:
           visual: none
       phase/4/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T22:14:51+00:00'
           agent: ae5dd95618e323ba0
           harness: claude-code
           model: claude-sonnet-5-5
           session: c82f36fb-2dde-45fa-a097-a91d0bdd4513
+          returned: '2026-11-30T22:19:23+00:00'
+          outcome: done
+        evidence:
+          review: review-p4
+          reviewer: ae5dd95618e323ba0
+          visual: none
+          findings: p4-r1,p4-r2,p4-r3,p4-r4,p4-r5,p4-r6,p4-r7
   journal-check:
     state: pending
   lens-review:
