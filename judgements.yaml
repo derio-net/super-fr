@@ -17171,6 +17171,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T12:14:44.809643Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19519,6 +19526,8 @@ batches:
     pr: 1825
     head: 3b5bf78b2341d2ee13ecf1e9a2bf7cbff3c2e455
     patch_id: 65da5c2576bda7d2868f12d48bbcdce4ca956fc2
+  - kind: post_merge
+    at: '2026-11-30T12:14:37.990399Z'
 - id: closeout-stale-migrate
   title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
     a release
@@ -21762,6 +21771,11 @@ queues:
     patch_id: 65da5c2576bda7d2868f12d48bbcdce4ca956fc2
     base: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
     parent: 8362fdf7a2c1a08be7d686c480cf2c2d4535b6b3
+  - kind: queue_land
+    at: '2026-11-30T12:14:10.038788Z'
+    main: ff4dd95756f9caec86f231142b77e2f9060caa07
+    entries:
+    - batch: driver-truth
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
