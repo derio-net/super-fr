@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/history-page-ux
+base: ff4dd95756f9caec86f231142b77e2f9060caa07
+heads:
+- 61734f5d15e79f590c76049c32010ef1318ed69d
+formerly:
+  features:
+  - feat__history-page-ux
+  - moved__2026-11-30-history-page-ux
+  spec: 2026-11-30-history-page-ux
+  plans:
+    history-page-ux: 2026-11-30-history-page-ux
+  runs:
+    history-page-ux: 2026-11-30-feat-history-page-ux
+  acceptance_merged: ee884cb2913885d54c615b241e7eff49c7ffdb42
+  merge_records:
+  - base: 962f407bb96f09c7d60cd1e1830db5b2a152f088
+    heads:
+    - ee884cb2913885d54c615b241e7eff49c7ffdb42
+    branch: moved/2026-11-30-history-page-ux
+    merged: ee884cb2913885d54c615b241e7eff49c7ffdb42
