@@ -1,0 +1,87 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-gate-blockers-shared
+repo: derio-net/super-fr
+rows:
+  - id: driver-gate-pass-shares-blockers
+    capability: wave driver gate pass
+    acceptance: The wave driver passes a merged PR's post-merge gate only when the gate's
+      recorded blockers (Test Plan step outcomes, ops, rows) are known and empty, as
+      fr gate pass --run does; otherwise it reports the open items under Needs you and
+      passes nothing.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R1
+    - spec:2026-12-01-gate-blockers-shared#R2
+    - spec:2026-12-01-gate-blockers-shared#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: driver-malformed-cursor-refuses
+    capability: wave driver ledger read
+    acceptance: A run cursor that cannot be parsed on the default branch stops every
+      gate label and gate pass the driver would plan from that branch, and is reported
+      by path.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: board-tester-hint-truthful
+    capability: triage board gate hint
+    acceptance: The board's hint for a PR held by a tester gate names recording its
+      Test Plan steps and rows or fr gate pass, never walking rows alone.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: devops-label-rechecked
+    capability: DevOps stage gate pass
+    acceptance: A gate:devops-passed label added by hand never lets the DevOps stage
+      skip its gate check; the stage re-checks what the gate owes and stops while anything
+      is open.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: devops-quiet-head-free
+    capability: DevOps stage evidence boundary
+    acceptance: Under quiet or stealth placement the DevOps stage ignores the walks
+      and step outcomes the artifact branch held when the stage began, as it ignores
+      the PR head's under repo placement, and refuses when it cannot tell them apart.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R7
+    - spec:2026-12-01-gate-blockers-shared#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: devops-stage3-no-rewrite
+    capability: DevOps stage ops branch history
+    acceptance: 'The DevOps stage never rewrites the ops branch after fr has pushed
+      it: stage 3 refuses to rebase once a push is recorded.'
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: devops-dod-unreadable-exits-2
+    capability: DevOps stage final report
+    acceptance: When every stage ran but the Definition of Done cannot be read for any
+      reason, the DevOps stage says so and exits 2 instead of crashing.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
