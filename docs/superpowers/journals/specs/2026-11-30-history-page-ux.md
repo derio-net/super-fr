@@ -191,3 +191,10 @@ run_kind: candidate
 Step: pre-merge — CI: `Board.finished`, the queue and time-per-wave filters, newest between-waves report per repo (R1) (row `batches-unfinished-only`).
 
 Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R1 tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-30T23:27:27+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: `batch_end` for every terminal stage, `batch_wall`, `wave_rows` counts and `≈`, the refactored `wave_time` unchanged on the Batches page, the ledger-unreadable note (R2, R3, R5a) (row `history-waves-table`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R2, R3, R5a tests are in that suite
