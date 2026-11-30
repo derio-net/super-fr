@@ -1,0 +1,22 @@
+schema_version: 12
+run: 2026-11-30-feat-history-page-ux
+step: lens-review
+outcome: done
+journal:
+  - {kind: finding, id: l-docs-accuracy-r1, global: true, review_scope: in, title: "docs/triage/README.md snapshots row still said the history page's timeline, which this change removed", body: "Now the replay's slider marks and snapshot panel."}
+  - {kind: finding, id: l-docs-accuracy-r2, global: true, review_scope: in, title: "fr-wave-driver.md said snapshots are read by the History timeline, which no longer exists", body: "Page untouched and its covers do not reach history.py, so fr docs check could not catch it."}
+  - {kind: finding, id: l-tests-r1, global: true, review_scope: in, title: "REPLAY_SCRIPT covering/wall/move/legend logic was never executed by a test", body: "Only node --check, a latestSnapshot probe and source-grep assertions."}
+  - {kind: finding, id: l-tests-r2, global: true, review_scope: in, title: "replay.py _overlay pill carry, multi-span and boundary intervals, _tidy non-merge, unmet or unknown dependency waits were untested", body: ""}
+  - {kind: finding, id: l-tests-r3, global: true, review_scope: in, title: "replay_data tested only with tiny ordered inputs; unsorted snapshots and eventless batches untested", body: ""}
+  - {kind: finding, id: l-tests-r4, global: true, review_scope: out, title: "The scenario never loads the replay page in a browser", body: "True, but not a defect of this change: the spec puts a headless-browser test out of scope and the operator chose candidate-only verification with no browser test."}
+  - {kind: review, id: lens-review, global: true, title: "lens review: security none; docs-accuracy 2 (fixed); tests 3 in scope (fixed) and 1 out of scope", body: "One dispatched reviewer per lens over the diff from ad9a74540 to HEAD, each given only its lens brief, return rule and the shape file. Fixes: 7eda68b9c (docs), 4728d3a35 (behavioural node probes of covering/wallText/stepTo/legendWaves after a behaviour-preserving extraction, 18 replay table and property tests, every guarded behaviour mutation-checked)."}
+resolves:
+  - {id: l-docs-accuracy-r1, state: fixed, body: "7eda68b9c: the row names the history page's replay (slider marks and snapshot panel)."}
+  - {id: l-docs-accuracy-r2, state: fixed, body: "7eda68b9c: History timeline -> History replay."}
+  - {id: l-tests-r1, state: fixed, body: "4728d3a35: covering, wallText, stepTo and legendWaves are named functions probed under node (boundary, gap, after end, dash, tilde, next change, clamps, legend filters); mutations of each killed."}
+  - {id: l-tests-r2, state: fixed, body: "4728d3a35: overlay pill carry and boundary tests, tidy join/no-join/drop tests, dependency timing and unknown-id tests, and a sorted-contiguous property test; mutations killed, one equivalent mutant closed with an empty-remnant test."}
+  - {id: l-tests-r3, state: fixed, body: "4728d3a35: out-of-order snapshots give the panel the earlier as previous; an eventless batch appears at now."}
+  - {id: l-tests-r4, state: out-of-scope, body: "The spec's Out of scope names a headless-browser test of the replay; the operator chose candidate verification. Filed as a follow-up at deliver."}
+evidence:
+  review: lens-review
+  reviewer: "docs-accuracy=a4c8a38e19f1f28bb,security=a0cd59b1d3264fdaa,tests=a6cce798a13974605"
