@@ -41,15 +41,8 @@ and land it by its own pull request, not on the feature branch.
 | 4 | Post-merge status and apply of the instance's ops; on the first devops instance, a marker comment and the label `fr-queue:postmerge-done`, which together lift the queue's barrier (nothing lands behind the PR until then) |
 | 5 | Probes each `(op: <id>)` step of the instance, asks for the others' outcome and records it; then asks about each unwalked row of the instance |
 | 6 | Stops while the devops instance owes anything (PR-head evidence excluded); else `fr gate pass --gate <instance> --run <id>` |
-| 7 | Per tester instance: keeps `gate:<instance>` and lists the steps and rows the Tester gate owns there, naming `fr tester gate --run <id>`, or passes it with `--run` |
+| 7 | Per tester instance: keeps `gate:<instance>` and lists the steps and rows the Tester gate owns there, naming `fr tester gate --run <id>`, or passes it with `--run`. Stages 4-6 run per devops instance, 7 per tester instance (a spec's `environments:`; none: the unscoped two); a held tester instance before the next devops one stops the command with exit 0, a hand-off: re-run once it passed |
 | 8 | `fr archive --branch <feature>` (or says `archive held`), then opens the ops branch as the housekeeping PR; only pushes the ops branch while a tester instance is still held, since the walker that passes the last instance archives |
-
-Stages 4-6 run once per devops gate instance and stage 7 once per tester instance, in the
-fixed instance order (a spec's `environments:` line declares them; with none, the unscoped
-`devops` and `tester` as before). When a held tester instance comes before the next devops
-instance the command stops, exits 0 and names `fr tester gate --run <id>`: that is a
-hand-off, not a failure. Run it again once that instance passed; it resumes at stage 4 of
-the next devops instance.
 
 Each stage's completion is recorded in your own state outside every checkout
 (`~/.local/state/fr/ops-gate/` by default); before the merge the ops branch is only
