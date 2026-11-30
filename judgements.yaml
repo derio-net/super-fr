@@ -17083,6 +17083,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-11-30T11:00:34.768382Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19402,6 +19409,13 @@ batches:
     head: 0b775f6f57c7c2a0672c7e48e99aa732934e4a08
     checks:
     - ci-ok
+    delivered: none
+  - kind: red_handback
+    at: '2026-11-30T11:00:32.100157Z'
+    pr: 1825
+    head: 8e68d779c9d1afc68049789259b2397d7f3fb563
+    checks:
+    - 1 failing check(s)
     delivered: none
 - id: closeout-stale-migrate
   title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
