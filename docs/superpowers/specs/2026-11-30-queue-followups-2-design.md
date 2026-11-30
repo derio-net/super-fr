@@ -246,3 +246,9 @@ None: every requirement is proven by CI tests before merge; no row needs a relea
 - Landing GitHub's merge-ref commit itself, and a tree→verdict cache of the queue's own
   combinations (#1785's proposals 2 and 3).
 - Locking `fr triage state export` and `fetch` by hand against a running driver.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-30-queue-followups-2 | `derio-net/super-fr` | `2026-11-30-queue-followups-2` | — |
