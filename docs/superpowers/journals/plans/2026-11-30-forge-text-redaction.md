@@ -438,3 +438,8 @@ Real-clone remote_urls tests.
 ### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: no test for an unknown account type giving is_bot None
 
 Unknown-type tests; REST aligned with GraphQL.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved-2 created=2026-11-30T23:01:18+00:00 state=fixed resolves=p3-r4 answered_by=operator -->
+### p3-r4-resolved-2 · finding [fixed] · resolves p3-r4: a transient visibility read failure is a blocked export refusal for the pass, not a retry
+
+Fixed by the errors-lens fix l-errors-r1: forge or OS errors on the export guard are a failed write retried next pass; the operator approved marking it fixed.
