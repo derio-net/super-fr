@@ -136,3 +136,8 @@ _wave_row computes each wall with batch_wall(b, facts, end); docstring corrected
 ### p2-r3-resolved · finding [fixed] · resolves p2-r3: An archived close-out mark had no pill, so a cancelled batch lost its cancelled pill once its close-out was archived (phase 2)
 
 The archived close-out mark carries the stage's pill for cancelled and partial; test_a_cancelled_batch_keeps_its_pill_after_its_closeout_is_archived (fails without the fix).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-30T12:17:54+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the archive is one frozen page written once; the fragments it replaces are deleted and build.py is already cut to the pipeline call, so nothing is left to clean
