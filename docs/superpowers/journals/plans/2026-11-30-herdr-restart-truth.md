@@ -91,3 +91,118 @@ Confirmed. The board test now uses the hint-only variant, and replacement has a 
 ### p1-r6-resolved · finding [fixed] · resolves p1-r6: docs said Esc is sent in one case only and always name claude attach (phase 1)
 
 Confirmed. The page now names both Esc cases, the wait-and-rerun after "esc returns to it", and the `claude agents` fallback. The spec R3/R7 text was aligned (after R5's Esc the session is back in the pane, so the line names no command).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · shape file said the runner appends "; recover with: <cmd or hint>" and omitted the README and stamp-only page edits
+
+docs-accuracy lens: shape file said the runner appends "; recover with: <cmd or hint>" and omitted the README and stamp-only page edits
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · restart.py module docstring and the fixtures README still said `← N agent` is never background-work evidence
+
+docs-accuracy lens: restart.py module docstring and the fixtures README still said `← N agent` is never background-work evidence
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a failed Esc left the pane mid-dialog or in the background list, yet the recovery said wait and rerun or handed over claude attach
+
+errors lens: a failed Esc left the pane mid-dialog or in the background list, yet the recovery said wait and rerun or handed over claude attach
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · exit-timeout covered claude-still-in-front, an unrecognised screen and shell-not-in-front with one reason and handed over --resume even when claude owned the pane
+
+errors lens: exit-timeout covered claude-still-in-front, an unrecognised screen and shell-not-in-front with one reason and handed over --resume even when claude owned the pane
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · shape said runner adds "recover with: <cmd or hint>"; the no-id moved-to-background prose sat in the command field
+
+errors lens: shape said runner adds "recover with: <cmd or hint>"; the no-id moved-to-background prose sat in the command field
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · the old-report-in-history test served the stale screen while claude was in front, so the last-report rule was never exercised
+
+tests lens: the old-report-in-history test served the stale screen while claude was in front, so the last-report rule was never exercised
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · the any-glyph panel test used screen-background.json, whose `2 shells` made it pass on the old rule
+
+tests lens: the any-glyph panel test used screen-background.json, whose `2 shells` made it pass on the old rule
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · no test that a non-match between matches restarts the hold
+
+tests lens: no test that a non-match between matches restarts the hold
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · the hint fold into PaneLine.detail was untested; the runner test stubbed the very string
+
+tests lens: the hint fold into PaneLine.detail was untested; the runner test stubbed the very string
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · the no-id moved-to-background recovery was never asserted exactly, and the moved screen without "esc returns to it" had no test
+
+tests lens: the no-id moved-to-background recovery was never asserted exactly, and the moved screen without "esc returns to it" had no test
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-11-30T21:51:48+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · shape said the runner's "recover with" carries "<cmd or hint>"
+
+tests lens: shape said the runner's "recover with" carries "<cmd or hint>"
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-11-30T21:51:48+00:00 -->
+### lens-review · review · lens review: docs-accuracy, errors, tests; 11 findings, all in scope, all fixed
+
+One dispatched reviewer per lens over merge-base..HEAD and the shape file. docs-accuracy found no false claim on a published page (2 findings: the shape file, two stale docstring/README passages). errors found 3 (recovery after a failed Esc, an exit-timeout that does not say whose pane it is, the shape). tests found 6 (four tests that passed on wrong behaviour, a missing hold-restart test, the shape). Each was fixed; the new tests were mutation-checked where they guard a rule.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: shape file said the runner appends "; recover with: <cmd or hint>" and omitted the README and stamp-only page edits
+
+Fixed: the shape now says restart_idle folds a hint into the line detail and the runner appends "recover with:" only for a command, and it lists the other changed docs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: restart.py module docstring and the fixtures README still said `← N agent` is never background-work evidence
+
+Fixed: both now say `← 1 agent` alone, and name a count above one as evidence.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a failed Esc left the pane mid-dialog or in the background list, yet the recovery said wait and rerun or handed over claude attach
+
+Fixed: _esc_failed hands over no command, only "press Esc in pane <p> (never Enter), then wait and rerun". test_p1_r3_a_failed_esc_hands_over_no_command_only_the_esc.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: exit-timeout covered claude-still-in-front, an unrecognised screen and shell-not-in-front with one reason and handed over --resume even when claude owned the pane
+
+Fixed: _exit_state records what it last saw; "exit-timeout (claude still in front)" hands over no command and says to look at the pane, while "exit-timeout (shell not in front)" keeps the --resume line. Tests updated.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: shape said runner adds "recover with: <cmd or hint>"; the no-id moved-to-background prose sat in the command field
+
+Fixed: shape corrected, and the no-id recovery is now a hint (`open the session from claude agents`), not a command. test_l_tests_r5_a_moved_screen_without_the_way_back_sends_no_esc.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: the old-report-in-history test served the stale screen while claude was in front, so the last-report rule was never exercised
+
+Fixed: the stale screen is served on the shell-in-front poll, and the reverse case was added. Both fail when reports[-1] becomes reports[0] (mutation-checked).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: the any-glyph panel test used screen-background.json, whose `2 shells` made it pass on the old rule
+
+Fixed: it uses screen-subagent.json and first asserts there are no shells below the prompt.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: no test that a non-match between matches restarts the hold
+
+Fixed: test_l_tests_r3_a_non_match_between_matches_restarts_the_hold, which fails when held.clear() is removed (mutation-checked).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: the hint fold into PaneLine.detail was untested; the runner test stubbed the very string
+
+Fixed: test_l_tests_r4 drives the real restart_idle and HerdrRunner.restart_idle with a hint-only outcome and asserts the line detail and the summary reason.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: the no-id moved-to-background recovery was never asserted exactly, and the moved screen without "esc returns to it" had no test
+
+Fixed: test_l_tests_r5 asserts zero Escs, resume None and the exact hint.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-11-30T21:51:48+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: shape said the runner's "recover with" carries "<cmd or hint>"
+
+Fixed with l-docs-accuracy-r1 (the same shape line).
