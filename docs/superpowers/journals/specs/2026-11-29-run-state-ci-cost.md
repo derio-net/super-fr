@@ -300,3 +300,8 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-29-run-state-ci-cost-p2 created=2026-11-29T22:04:36+00:00 -->
 ### tier-2026-11-29-run-state-ci-cost-p2 · decision · hard: changes what the merge gate ci-ok trusts; ci_lane.py's code-tree mirror must equal fr.run.code_tree exactly
+
+<!-- fr:journal kind=finding scope=spec id=s-r19-resolved-2 created=2026-11-30T08:56:30+00:00 state=open resolves=s-r19 tracked_by=https://github.com/derio-net/super-fr/issues/1824 -->
+### s-r19-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1824] · resolves s-r19: config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1824.
