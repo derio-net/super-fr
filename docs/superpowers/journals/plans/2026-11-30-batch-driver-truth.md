@@ -152,3 +152,138 @@ _queue_hand_back_did returns (line, did); the retry returns that did and keeps a
 ### p3-r2-resolved · finding [fixed] · resolves p3-r2: R7's 'name not restored' never reached the operator (phase 3)
 
 PaneLine gains a note rendered on every verdict; restart_idle carries a non-plain restart reason into it; the summary adds 'N name(s) not restored'. test_a_restart_that_lost_the_name_says_so_in_its_line_and_summary.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md named only at-step and unreadable cursors as waiting, and said every waiting red only waits
+
+fr-wave-driver.md named only at-step and unreadable cursors as waiting, and said every waiting red only waits
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md said the cap warning names the plan's count
+
+fr-wave-driver.md said the cap warning names the plan's count
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md said the owed retry stops once the session had a hand-back
+
+fr-wave-driver.md said the owed retry stops once the session had a hand-back
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · herdr-control-sessions.md said a restart restores the name only when the agent has none
+
+herdr-control-sessions.md said a restart restores the name only when the agent has none
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a red PR at a step whose session is absent got no hand-back and no Need
+
+a red PR at a step whose session is absent got no hand-back and no Need
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · the owed retry printed its failure once whatever the cause; the Need did not say what is in the way
+
+the owed retry printed its failure once whatever the cause; the Need did not say what is in the way
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · _restore_name could raise out of restart() and reported an unlisted pane as clean ok
+
+_restore_name could raise out of restart() and reported an unlisted pane as clean ok
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · no driver-level test ran a real eject through owe -> queue_eject -> hand-back
+
+no driver-level test ran a real eject through owe -> queue_eject -> hand-back
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · the conflict-reason owed retry had no end-to-end test
+
+the conflict-reason owed retry had no end-to-end test
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · nothing pinned that an unreadable-cursor red stays a failing-ci Need
+
+nothing pinned that an unreadable-cursor red stays a failing-ci Need
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · test_cap_occupants_is_importable asserted nothing the import did not
+
+test_cap_occupants_is_importable asserted nothing the import did not
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · owe raising before queue_eject was untested
+
+owe raising before queue_eject was untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-11-30T10:55:06+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · _restore_name edge paths untested
+
+_restore_name edge paths untested
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-11-30T10:55:06+00:00 -->
+### review-lenses · review · lens review: docs-accuracy 4, errors 3, tests 6 findings, all in scope and fixed
+
+One dispatched reviewer per lens over the diff from ad9a7454 and the shape file; none found the shape contradicting the diff. All 13 findings fixed: docs in 37df7360f, code/tests in 0315db46c and 42356e74f; affected subset 5901 passed, 1 skipped.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-wave-driver.md named only at-step and unreadable cursors as waiting, and said every waiting red only waits
+
+Pages now say at-step is the run's (no Need) and an unreadable/no-clone/stale cursor waits but stays a failing-ci Need (37df7360f).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md said the cap warning names the plan's count
+
+Page now says it gives its own running count, the cap and the batches the plan counted (37df7360f).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-wave-driver.md said the owed retry stops once the session had a hand-back
+
+Page now says any recorded hand-back of the same kind at that head, whatever it delivered, or a head move (37df7360f).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: herdr-control-sessions.md said a restart restores the name only when the agent has none
+
+Page now says whenever herdr lists it under another name or none, and nothing when no agent is listed; later the unlisted case became a note (37df7360f, 42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a red PR at a step whose session is absent got no hand-back and no Need
+
+red_actions takes the session status: at-step + absent takes the red hand-back path (needs_you, red-pr Need); the driver now fills Snapshot.session_status for failing/owed PRs under --yes, the board falls back to a recorded delivered:none. test_a_red_pr_mid_run_whose_session_is_gone_is_handed_back_and_needs_you (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: the owed retry printed its failure once whatever the cause; the Need did not say what is in the way
+
+Said-once key includes the line, so a new cause prints; the handback-owed Need names the session's status when known. test_a_retry_says_one_cause_once_and_a_new_cause_again, test_the_handback_owed_need_names_the_sessions_status_when_known (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: _restore_name could raise out of restart() and reported an unlisted pane as clean ok
+
+Guarded listing as the runner's _list_agents, any exception becomes the note, an unlisted pane is a note; restart() never raises. test_a_listing_that_names_no_pane_is_a_note_and_never_a_raise (0315db46c).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: no driver-level test ran a real eject through owe -> queue_eject -> hand-back
+
+test_a_real_red_eject_owes_then_ejects_then_hands_back_and_the_next_pass_owes_nothing drives the real QueueExecutor._eject with the driver's real QueuePorts (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: the conflict-reason owed retry had no end-to-end test
+
+test_an_owed_conflict_handback_is_retried_with_the_conflict_brief_onto_its_slot (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: nothing pinned that an unreadable-cursor red stays a failing-ci Need
+
+test_only_a_red_pr_mid_run_leaves_the_board_without_a_failing_ci_need and test_a_red_pr_whose_cursor_was_read_at_another_head_stays_a_need (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: test_cap_occupants_is_importable asserted nothing the import did not
+
+Deleted (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: owe raising before queue_eject was untested
+
+test_an_owe_that_raises_stops_the_eject_before_anything_is_recorded_or_sent pins: the error propagates, nothing recorded or sent (42356e74f).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-11-30T10:55:06+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: _restore_name edge paths untested
+
+test_a_plan_with_no_name_sends_no_rename, the parametrised listing cases, and test_a_refused_rename_reaches_the_summary_through_restart_idle with the real restart (0315db46c).
