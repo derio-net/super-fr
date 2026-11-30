@@ -87,6 +87,10 @@ def store_grant(
     ops_trust._write_private(store_path(repo_root, plan_slug), json.dumps(record, indent=2) + "\n")
 
 
+def _unreadable(exc: OSError) -> str:
+    return str(exc.filename or exc)
+
+
 def describe(probes: Sequence[Probe], workdir: Path) -> list[str]:
     """Every probe command, its timeout and the files the fingerprint hashes."""
     lines: list[str] = []
@@ -129,7 +133,11 @@ def ensure_grant(
             f"so no grant can cover them: {', '.join(dirty)}"
         )
         return False
-    fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
+    try:
+        fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
+    except OSError as exc:
+        say(f"  probes do not run: {_unreadable(exc)} unreadable")
+        return False
     granted = load_grant(repo_root, plan_slug)
     if granted is not None and granted.sha256 == ops_trust.set_hash(fp):
         return True
@@ -168,5 +176,8 @@ def still_granted(workdir: Path, repo_root: Path, plan_slug: str, probes: Sequen
     granted = load_grant(repo_root, plan_slug)
     if granted is None:
         return False
-    fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
+    try:
+        fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
+    except OSError:
+        return False
     return granted.sha256 == ops_trust.set_hash(fp)

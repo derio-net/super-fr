@@ -109,3 +109,39 @@ def test_the_evidence_names_each_probe_and_the_operator_judged_words() -> None:
     assert "operator judged ran" not in sp.with_probes("owed", "later", both)
     assert "operator judged ran" not in sp.with_probes("ran", "ok", [good])
     assert sp.with_probes("ran", "ok", []) == "ok"
+
+
+def test_control_characters_never_reach_the_screen(tmp_path: Path, state: HostTesterState) -> None:
+    command = (
+        r"printf 'ok\r\x1b[31mFORGED supports\x1b[0m\x1b]0;title\x07\ttabbed\n'; "
+        r"printf 'x\xc2\x9b2Jy\n'"
+    )
+    result = _run(Probe(id="c", run=command), tmp_path, state)
+    assert "\r" not in result.shown and "\x1b" not in result.shown and "\x07" not in result.shown
+    assert "\x9b" not in result.shown and "\t" in result.shown
+    assert result.shown.splitlines()[0] == "ok"  # a CR is a line break, never an overwrite
+
+
+def test_a_probe_printing_invalid_utf8_does_not_crash_the_walk(
+    tmp_path: Path, state: HostTesterState
+) -> None:
+    result = _run(Probe(id="b", run=r"printf '\xff\xfe bad\n'"), tmp_path, state)
+    assert result.supports and "bad" in result.shown
+
+
+def test_the_shared_sanitiser_keeps_tab_and_newline_only() -> None:
+    from fr.ops.mask import strip_control
+
+    assert strip_control("a\tb\nc\rd\x1be\x00f\x7fg\x85h") == "a\tb\ncdefgh"
+
+
+def test_an_oversized_snapshot_is_not_saved_and_compare_does_not_confirm(
+    tmp_path: Path, state: HostTesterState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sp, "SNAPSHOT_MAX", 100)
+    probe = Probe(id="big", snapshot="head -c 500 /dev/zero | tr '\\0' x", compare="true")
+    said = sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
+    assert "too large" in said[0]
+    assert state.snapshot(2, "big") is None
+    result = _run(probe, tmp_path, state)
+    assert not result.supports and result.verdict == "does not confirm: snapshot too large"

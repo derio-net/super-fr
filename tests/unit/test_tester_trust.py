@@ -137,3 +137,74 @@ def test_a_changed_set_is_shown_and_asked_again(repo: Path) -> None:
     assert any("changed since your last grant" in s for s in asker.said)
     assert any("added: probe:extra" in s for s in asker.said)
     assert len(asker.asked) == 1
+
+
+# ------------------------------------------------ still_granted: the fail-closed re-check
+
+
+def _still(repo: Path, probes: list[Probe] = PROBES) -> bool:
+    return trust.still_granted(repo, repo, "plan-x", probes)
+
+
+def test_still_granted_after_a_grant_on_an_unchanged_tree(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    assert _still(repo) is True
+
+
+def test_still_granted_is_false_with_no_grant(repo: Path) -> None:
+    assert _still(repo) is False
+
+
+def test_still_granted_is_false_after_an_uncommitted_edit(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    (repo / "app.py").write_text("print(2)\n")
+    assert _still(repo) is False
+
+
+def test_still_granted_is_false_after_an_untracked_file(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    (repo / "new.py").write_text("x = 1\n")
+    assert _still(repo) is False
+
+
+def test_still_granted_is_false_after_a_new_commit(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    (repo / "app.py").write_text("print(2)\n")
+    _git(repo, "commit", "-qam", "move the tree")
+    assert _still(repo) is False
+
+
+def test_still_granted_is_false_for_a_changed_probe_set(repo: Path) -> None:
+    assert _ensure(repo, Asker(True))
+    assert _still(repo, [Probe(id="check", run="./scripts/check.sh --full")]) is False
+
+
+def test_still_granted_is_false_when_git_is_unavailable(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.git import GitUnavailableError
+
+    assert _ensure(repo, Asker(True))
+
+    def boom(root: Path) -> list[str]:
+        raise GitUnavailableError("no git")
+
+    monkeypatch.setattr(ops_trust, "dirty_paths", boom)
+    assert _still(repo) is False
+
+
+def test_read_failure_of_a_named_file_says_so_and_runs_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(self: Path) -> bytes:
+        if self.name == "check.sh":
+            raise PermissionError(13, "denied", str(self))
+        return b""
+
+    monkeypatch.setattr(Path, "read_bytes", boom)
+    asker = Asker(True)
+    assert _ensure(repo, asker) is False
+    assert any("probes do not run" in s and "check.sh" in s and "unreadable" in s
+               for s in asker.said)  # fmt: skip
+    assert asker.asked == []
+    assert _still(repo) is False

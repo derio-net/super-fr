@@ -768,3 +768,73 @@ def test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry(
     assert marker.read_text().count("x") == 1  # the first run only; the retry ran nothing
     assert any("changed since the grant" in line for line in said)
     assert gate.granted == {}
+
+
+SNAP_YAML = "  - id: up\n    snapshot: echo before\n    compare: 'true'\n    run: echo x >> {marker}\n"
+
+
+def _move_tree_when(
+    prompt: Any, monkeypatch: pytest.MonkeyPatch, asked_for: str, calls_before: int = 0
+) -> None:
+    """Make git's view of the workspace move right after the confirmation whose text
+    contains *asked_for* is answered."""
+    from fr.ops import trust as ops_trust
+
+    real = prompt.confirm
+
+    def confirm(text: str) -> bool:
+        answer = real(text)
+        if asked_for in text:
+            monkeypatch.setattr(ops_trust, "head_tree", lambda root: {"app.py": "2"})
+        return answer
+
+    prompt.confirm = confirm
+
+
+def test_a_tree_that_moves_while_the_operator_does_the_step_snapshots_but_runs_nothing(
+    ops_root: Path, trusted_probes: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marker = ops_root.parent / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, SNAP_YAML.format(marker=marker))
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran by hand"])
+    _move_tree_when(prompt, monkeypatch, "Do step 1 now")
+    assert tg.run(gate).ok
+    assert gate.tester.snapshot(1, "up") is not None  # taken before the tree moved
+    assert not marker.exists()  # the run after "done" was re-checked and refused
+    assert any("changed since the grant" in line for line in said)
+    (args,) = _outcomes(tree)
+    assert _flag(args, "--evidence") == "by hand"
+
+
+def test_a_tree_that_moves_before_the_first_probe_runs_neither_snapshot_nor_run(
+    ops_root: Path, trusted_probes: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marker = ops_root.parent / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, SNAP_YAML.format(marker=marker))
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran by hand"])
+    _move_tree_when(prompt, monkeypatch, "Trust these probes")
+    assert tg.run(gate).ok
+    assert gate.tester.snapshot(1, "up") is None and not marker.exists()
+    assert gate.granted == {}
+
+
+def test_no_probe_runs_before_a_grant(ops_root: Path, trusted_probes: None) -> None:
+    marker = ops_root.parent / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, SNAP_YAML.format(marker=marker))
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran by hand"])
+    seen: list[bool] = []
+    real = prompt.confirm
+
+    def confirm(text: str) -> bool:
+        if "Trust these probes" in text:
+            seen.append(marker.exists() or gate.tester.snapshot(1, "up") is not None)
+            return False
+        return real(text)
+
+    prompt.confirm = confirm
+    assert tg.run(gate).ok
+    assert seen == [False]  # nothing had run when the grant was asked for
+    assert not marker.exists() and gate.tester.snapshot(1, "up") is None

@@ -101,10 +101,21 @@ def last_line(out: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def strip_control(text: str) -> str:
+    """*text* without C0 and C1 control characters except tab and newline (ESC and CR
+    included), so a probe cannot overwrite a line, colour it or emit an OSC sequence to
+    forge what the operator reads."""
+    return _CONTROL.sub("", text)
+
+
 def clip_output(out: str, secrets: Iterable[str]) -> str:
-    """A checked probe's output for the screen: the last `OUTPUT_LINES` lines, secrets
-    masked, each line clipped to `OUTPUT_LINE_MAX` characters."""
-    lines = mask(out.rstrip(), secrets).splitlines()[-OUTPUT_LINES:]
+    """A checked probe's output for the screen: control characters stripped, the last
+    `OUTPUT_LINES` lines, secrets masked, each line clipped to `OUTPUT_LINE_MAX`
+    characters."""
+    lines = mask(strip_control(out).rstrip(), secrets).splitlines()[-OUTPUT_LINES:]
     return "\n".join(line.rstrip()[:OUTPUT_LINE_MAX] for line in lines).strip("\n")
 
 

@@ -24,6 +24,10 @@ from fr.tester.state import HostTesterState
 SINCE_ENV = "FR_STEP_SINCE"
 SNAPSHOT_ENV = "FR_SNAPSHOT"
 JUDGED = "operator judged ran"
+SNAPSHOT_MAX = 4 * 1024 * 1024
+"""The most a saved snapshot may hold, in bytes."""
+TOO_LARGE = ".toolarge"
+"""The marker name beside a snapshot that went past `SNAPSHOT_MAX` and was not saved."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,10 @@ def take_snapshots(
             why = "timed out" if code == ops_probe.TIMED_OUT else f"exit {code}"
             said.append(f"  probe {probe.id}: its snapshot did not run ({why})")
             continue
+        if len(out.encode()) > SNAPSHOT_MAX:
+            state.save_snapshot(n, probe.id + TOO_LARGE, "")
+            said.append(f"  probe {probe.id}: its snapshot is too large to keep")
+            continue
         state.save_snapshot(n, probe.id, out)
         said.append(f"  probe {probe.id}: snapshot saved")
     return said
@@ -104,9 +112,12 @@ def run_probes(
         if probe.compare is not None:
             saved = state.snapshot(n, probe.id)
             if saved is None:
-                failed = ProbeResult(
-                    probe.id, False, "does not confirm: no snapshot was taken", "", ""
+                why = (
+                    "snapshot too large"
+                    if state.snapshot(n, probe.id + TOO_LARGE) is not None
+                    else "no snapshot was taken"
                 )
+                failed = ProbeResult(probe.id, False, f"does not confirm: {why}", "", "")
             else:
                 steps.append((probe.compare, _env(probe, started, {SNAPSHOT_ENV: str(saved)})))
         last = ("", "")

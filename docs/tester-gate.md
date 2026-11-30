@@ -132,6 +132,10 @@ A probe has an `id`, and one of three forms:
   act. Its standard output is saved with mode 0600 in your state directory. The `compare`
   command runs after you say the step is done, and it gets `FR_SNAPSHOT`, the saved file.
 
+For a step with granted probes, the walker takes the snapshots, then asks "Do step N now.
+Confirm when it is done (its probes run then)". If you answer no, the walk stops with exit 1
+and records nothing.
+
 A probe may also set `timeout`, in seconds. The default is 60. A probe that runs longer is
 killed and reads "does not confirm: timed out after <n> s".
 
@@ -162,6 +166,9 @@ committed code tree, with the same fingerprint as `fr ops trust` for ops.
   `FR_TESTER_TRUST_DIR` changes the directory. It is never the ops trust directory, so an
   ops grant never grants a probe.
 - A probe set that changed since your grant is shown as the change, and the walker asks again.
+- A standing grant over the same probe set and code tree asks nothing.
+- fr keys the grant by plan slug. It covers the probes that the instance's unwalked steps
+  name, so each instance asks again when its set differs.
 - If you decline, no probe runs, and you walk the steps without probes.
 - fr checks the grant again before every probe run, `retry` included. If the workspace or the
   probe set changed since the grant, no probe runs for the rest of the walk. Run the walker
