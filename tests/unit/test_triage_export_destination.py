@@ -194,3 +194,78 @@ def test_a_git_failure_other_than_not_a_repository_refuses(
     code, out = _export(state, tmp_path / "d")
     assert code == 2 and "refusing to export" in out
     assert NO_ORIGIN not in out
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        f"git@github.com:{PUBLIC}.git",
+        f"ssh://git@github.com/{PUBLIC}.git",
+        f"https://github.com/{PUBLIC}",
+        "https://github.com/Acme/Public-Repo.git",
+    ],
+)
+def test_every_url_shape_of_a_public_destination_is_refused(
+    tmp_path: Path, gh: FakeGhClient, origin: str
+) -> None:
+    """p3-r1: scp, ssh://, no `.git` and mixed case all reach the guard; an unknown spelling
+    reads as unreadable, so it refuses too."""
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", origin)
+    code, out = _export(state, dest / "triage")
+    assert code == 2, out
+    assert not (dest / "triage").exists()
+
+
+def test_a_destination_path_that_does_not_exist_yet_is_judged_by_its_checkout(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PUBLIC}.git")
+    code, out = _export(state, dest / "a" / "b" / "c")
+    assert code == 2 and f"export destination {PUBLIC}" in out
+    assert not (dest / "a").exists()
+
+
+def test_a_symlinked_destination_is_judged_by_the_checkout_it_points_into(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    state = _state(tmp_path / "s")
+    dest = _checkout(tmp_path / "d", f"https://github.com/{PUBLIC}.git")
+    link = tmp_path / "link"
+    link.symlink_to(dest, target_is_directory=True)
+    code, out = _export(state, link)
+    assert code == 2 and f"export destination {PUBLIC}" in out
+
+
+def test_git_missing_refuses(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.commands.triage_state_cmd as state_cmd
+
+    def no_git(*args: object, **kw: object) -> object:
+        raise FileNotFoundError("git")
+
+    state = _state(tmp_path / "s")
+    dest = tmp_path / "d"
+    dest.mkdir()
+    monkeypatch.setattr(state_cmd.subprocess, "run", no_git)
+    code, out = _export(state, dest)
+    assert code == 2 and "cannot run git" in out
+
+
+def test_git_runs_in_the_c_locale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """p3-r2: "not a git repository" is matched in English, so git must speak English."""
+    import fr.commands.triage_state_cmd as state_cmd
+
+    seen: dict[str, str] = {}
+    real = state_cmd.subprocess.run
+
+    def spy(*args: object, **kw: object) -> object:
+        seen.update(kw.get("env") or {})  # type: ignore[arg-type]
+        return real(*args, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    monkeypatch.setattr(state_cmd.subprocess, "run", spy)
+    assert state_cmd._destination_toplevel(tmp_path) is None
+    assert seen.get("LC_ALL") == "C"

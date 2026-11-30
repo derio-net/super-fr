@@ -267,6 +267,12 @@ class ExportMixin(DriverState):
         except TriageError as exc:  # PrivacyError, VisibilityUnreadable: owed, never retried
             self._export_refusals += 1
             return f"refused, nothing committed or pushed: {exc}"
+        except (OSError, *FORGE_ERRORS) as exc:  # no client, or the state unreadable (p3-r3)
+            self._export_refusals += 1
+            return (
+                "refused, nothing committed or pushed: cannot read the export destination's "
+                f"visibility: {exc}"
+            )
         checkout = self.checkout(repo)
         if (why := self._export_remote_refusal(checkout, repo)) is not None:
             self._export_refusals += 1

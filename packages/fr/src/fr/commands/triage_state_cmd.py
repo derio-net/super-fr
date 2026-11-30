@@ -11,6 +11,7 @@ an `--only` path that is not plain or names no durable file (R5): nothing is rea
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -79,8 +80,11 @@ def _print(report: SyncReport) -> None:
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    # The C locale keeps git's "not a git repository" in English, the one message that lets
+    # an export go ahead unchecked; a translated git would refuse a plain directory (p3-r2).
+    env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, env=env
     )
 
 

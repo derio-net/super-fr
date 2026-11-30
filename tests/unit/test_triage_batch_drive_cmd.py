@@ -3674,6 +3674,23 @@ def test_an_export_whose_origin_is_another_repo_than_the_guarded_one_is_refused(
     assert not any(c.startswith("pr_create") for c in world.calls)
 
 
+def test_an_export_whose_visibility_client_cannot_be_built_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p3-r3: a client that fails to build is an export refusal, never a crashed pass."""
+
+    def no_client() -> object:
+        raise OSError("gh: not found")
+
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", no_client)
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "refused, nothing committed or pushed" in out and "gh: not found" in out
+    assert added == []
+    assert _exports(state) == []
+
+
 def test_an_export_whose_origin_urls_cannot_be_read_is_refused(
     tmp_path: Path, world: World, git_checkout: GitDriveCheckout
 ) -> None:
