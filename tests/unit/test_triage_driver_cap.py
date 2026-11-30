@@ -83,13 +83,25 @@ def test_the_executor_counts_the_plans_occupants_not_the_live_stages(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
-    _two_proposed_with_live(world, tmp_path)
-    # the planner (R36) spares d1: its plan holds no occupant, so both proposed batches go
-    monkeypatch.setattr(batch_drive, "cap_occupants", lambda *a, **k: frozenset())
-    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "2")
+    """#1821 as it happened: four live batches fill a cap of 4 by the executor's own stage
+    count, but two of them are delivered PRs waiting on wave 28 (R36). The planner, run for
+    real over the R36 snapshot, spares them and plans both dispatches; the executor must make
+    both rather than refuse them every pass."""
+    for i in range(1, 7):
+        world.issues[i] = "open"
+    _state(
+        tmp_path, world,
+        *(_cmd_batch(b, i, events=_dispatch_event(b))
+          for i, b in enumerate(("d1", "d2", "w28a", "w28b"), start=1)),
+        _cmd_batch("p1", 5), _cmd_batch("p2", 6),
+    )  # fmt: skip
+    r36, _ = _wave28_snapshot()  # the same ids, with w28a/w28b pr-open on an open wave-27 queue
+    monkeypatch.setattr(triage_batch_cmd, "drive_pass", lambda snap: drive_pass(r36))
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-inflight", "4")
     assert code == 0, out
-    assert "the in-flight cap is reached" not in out
-    assert len(runner.dispatched) == 2, out
+    assert sorted(i.id.rsplit("-", 1)[-1] for i in runner.dispatched) == ["p1", "p2"], out
+    assert "planned, but the executor counts" not in out
+    assert _lines(out, "held") == []
 
 
 def test_a_refused_dispatch_the_plan_ordered_is_a_warning_naming_the_plan(

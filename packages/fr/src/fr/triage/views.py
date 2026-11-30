@@ -49,7 +49,6 @@ from fr.triage.batch_drive import (
     AWAITING_LIVE_HOLD,
     CLOSEOUT_FALLBACK,
     DEFAULT_MAX_INFLIGHT,
-    IN_FLIGHT,
     LANDED,
     Snapshot,
     checks_verdict,
@@ -691,7 +690,9 @@ def next_up(
         for a in plan.actions
         if a.kind == "blocked" or (a.kind == "held" and a.detail == AWAITING_LIVE_HOLD)
     }
-    in_flight = sum(1 for b in judgements.batches if snap.stages.get(b.id) in IN_FLIGHT)
+    # The driver's own count (batch-driver-truth R1): its occupants, R36 included, plus what
+    # this pass starts, never a second tally of the in-flight stages.
+    in_flight = len(plan.occupants) + len(started)
     for b in sorted(judgements.batches, key=dispatch_key):
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
