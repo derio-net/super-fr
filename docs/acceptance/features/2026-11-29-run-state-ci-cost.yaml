@@ -14,9 +14,13 @@ rows:
       would match them.
     origin:
     - spec:2026-11-29-run-state-ci-cost#R1
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_state_refs_untriggered.py#test_no_workflow_of_this_repo_starts_on_a_state_ref
+      - super-fr:tests/unit/test_tripwire_state_refs_untriggered.py#test_the_rule_on_fixture_workflows
+    status: ci
+    notes: 'The R1 tripwire runs in CI on every PR: no workflow of this repo starts
+      on fr''s state refs.'
     verify: none
   - id: ci-deferred-drafts
     capability: CI cost of run state
