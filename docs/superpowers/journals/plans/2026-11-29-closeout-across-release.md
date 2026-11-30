@@ -206,3 +206,148 @@ The --spec selector is shlex.quote'd.
 ### p2-r9-resolved · finding [out-of-scope] · resolves p2-r9: earlier superseded owed entries of the same step stay open in open_owed_ids (phase 2)
 
 Older owed entries left open after a supersede predate this change; R7 discharges the effective entry the operator's new outcome replaces.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · the cannot-tell (None) refusal says 'on the default branch' and names a remedy that cannot cure an unreadable default ref
+
+Lens errors: the cannot-tell (None) refusal says 'on the default branch' and names a remedy that cannot cure an unreadable default ref.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · R7's printed Closes line reaches no PR body: the brief opens the housekeeping PR with --fill
+
+Lens errors: R7's printed Closes line reaches no PR body: the brief opens the housekeeping PR with --fill.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · _walk_hints swallows an unreadable matrix or Verification section silently
+
+Lens errors: _walk_hints swallows an unreadable matrix or Verification section silently.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · _journal_entries returns [] on a parse error, silently skipping the discharge; discharge_filed got post-commit entries
+
+Lens errors: _journal_entries returns [] on a parse error, silently skipping the discharge; discharge_filed got post-commit entries.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · _git_out reports an empty answer as 'failed (exit 0): '
+
+Lens errors: _git_out reports an empty answer as 'failed (exit 0): '.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · 01-fr-goal.md close-out order put archive before fr status and the workspace at archive
+
+Lens docs-accuracy: 01-fr-goal.md close-out order put archive before fr status and the workspace at archive.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/ops.md recovery command discharges the owed entry and the page does not say so
+
+Lens docs-accuracy: docs/ops.md recovery command discharges the owed entry and the page does not say so.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · the DevOps stage's --no-discharge is untested at the gate
+
+Lens tests: the DevOps stage's --no-discharge is untested at the gate.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · R7's forge-close path, unfiled entry, resolution note and no re-resolve were untested
+
+Lens tests: R7's forge-close path, unfiled entry, resolution note and no re-resolve were untested.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · R6 only exercised through a stubbed default_branch_answer; an older test pinned a state R6 refuses
+
+Lens tests: R6 only exercised through a stubbed default_branch_answer; an older test pinned a state R6 refuses.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · R3 proven for verify-merge only; down, archive and the ff-after-base-merge topology untested
+
+Lens tests: R3 proven for verify-merge only; down, archive and the ff-after-base-merge topology untested.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · _past_base_merges raise paths untested beyond --merges
+
+Lens tests: _past_base_merges raise paths untested beyond --merges.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · R4 tests skipped the PR body and shape files and two hold reasons
+
+Lens tests: R4 tests skipped the PR body and shape files and two hold reasons.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-11-30T01:22:12+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · refusal-name agreement tested only for a run with a plan, live cursor
+
+Lens tests: refusal-name agreement tested only for a run with a plan, live cursor.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-11-30T01:22:12+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, errors and tests, 14 in-scope findings, all fixed
+
+One reviewer per lens over 20bb7a369..HEAD with the shape file. docs-accuracy raised 2, errors 5, tests 7, all in scope; each fixed with a test (docs-accuracy r1 is a page reorder). Shape file matched the diff in all three reviews.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: the cannot-tell (None) refusal says 'on the default branch' and names a remedy that cannot cure an unreadable default ref
+
+0b3bec978: for None the refusal says fr cannot tell, names git remote set-head origin -a / checkout.defaultRemote, then isolation up; test_outcome_refuses_on_the_default_branch_before_writing[None].
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: R7's printed Closes line reaches no PR body: the brief opens the housekeeping PR with --fill
+
+0892e53f2: the brief's PR line says its body carries every Closes line the outcome commands printed; test_l_errors_r2_the_housekeeping_pr_carries_the_printed_closes_lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: _walk_hints swallows an unreadable matrix or Verification section silently
+
+5039d7bda: a warning line names the error and fr acceptance status; test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: _journal_entries returns [] on a parse error, silently skipping the discharge; discharge_filed got post-commit entries
+
+e10d300ef: an unreadable spec journal refuses before writing, discharge_filed gets the pre-write entries; test_l_errors_r4_an_unreadable_spec_journal_refuses_before_writing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: _git_out reports an empty answer as 'failed (exit 0): '
+
+7b88957c0: says '<what> printed no commit'; test_a_failing_git_call_in_the_walk_raises[merge-base-all-empty].
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: 01-fr-goal.md close-out order put archive before fr status and the workspace at archive
+
+27f938c0e: the page follows the brief's order (workspace, Test Plan, fr status, findings and archive, commit, PR, down).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/ops.md recovery command discharges the owed entry and the page does not say so
+
+9762bb5ba: the stage's recovery command carries --no-discharge, gate.py's comment and docs/ops.md corrected; test_stage_6_names_the_recovery_command_and_a_rerun_completes.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: the DevOps stage's --no-discharge is untested at the gate
+
+9762bb5ba: test_l_tests_r1_a_stage_outcome_over_an_owed_step_never_discharges[ran|na].
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: R7's forge-close path, unfiled entry, resolution note and no re-resolve were untested
+
+9d6d722d4: four R7 tests (forge close where the discharge does not travel, unfiled entry, body = text, second ran resolves nothing).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: R6 only exercised through a stubbed default_branch_answer; an older test pinned a state R6 refuses
+
+c698f8c38: test_r6_on_the_default_branch_in_real_git_the_outcome_is_refused (no stub); the old tests retargeted to a detached HEAD.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: R3 proven for verify-merge only; down, archive and the ff-after-base-merge topology untested
+
+b47a4fb13: reap hazard and archive's landed guard on the #1711 shape, ff after a base merge (present) and then reverted (missing).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: _past_base_merges raise paths untested beyond --merges
+
+7b88957c0: the failing-runner test parametrized over base-line, merge-base --all (fail and empty) and is-ancestor exit 128.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: R4 tests skipped the PR body and shape files and two hold reasons
+
+a64d9d718: PR body and shape move; unreadable-branch and existing-destination holds tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-11-30T01:22:12+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: refusal-name agreement tested only for a run with a plan, live cursor
+
+08213a3b9: parametrized over plan/no-plan and live/archived cursors.
