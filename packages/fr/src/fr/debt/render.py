@@ -32,25 +32,29 @@ _TOKENS = re.compile(
 )
 _HOME = re.compile(r"(?:/Users|/home)/[^/\s]+")
 # An Authorization header in any spelling: a shell `-H "..."`, JSON, a dict repr, `key=value`.
-# Groups: name+separators, optional scheme word, then the credential (Digest: the rest).
+# The name, its separator and an optional opening quote, then either `Digest` and its
+# parameters (to the matching closing quote, `\\"` escapes skipped, or to the end of the line),
+# or an optional one-word scheme and the credential. Only spaces and tabs separate them, so a
+# credential is never taken for a scheme across a line break (p1-r1).
 _AUTH_HEADER = re.compile(
-    r"(?i)(\bauthorization[\"']?\s*[:=]\s*(?P<q>[\"'])?)"
-    r"(?:(digest)\s+(?(q)[^\"'\n]*|[^\n]*)|(?:([A-Za-z][\w-]*)\s+)?[^\s,;'\"]+)"
+    r"(?i)(?P<head>\bauthorization[\"']?[ \t]*[:=][ \t]*(?P<q>[\"'])?)"
+    r"(?:(?P<digest>digest)[ \t]+(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
+    r"|(?:(?P<scheme>[A-Za-z][\w-]*)[ \t]+)?[^\s,;'\"]+)"
 )
 # A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
-_TOKEN_PARAM = re.compile(r"(?i)\b((?:\w+_)?token)([\"']?\s*[:=]\s*[\"']?)[^\s&'\",;]+")
+# Spaces and tabs only around the separator, and never a `/token:` URL path segment (p1-r3).
+_TOKEN_PARAM = re.compile(r"(?i)(?<!/)\b((?:\w+_)?token)([\"']?[ \t]*[:=][ \t]*[\"']?)[^\s&'\",;]+")
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
-_TOKEN_WORD = re.compile(r"(?i)\btoken\s+[0-9a-f]{40}\b")
+_TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")
 
 
 def _mask_auth(m: re.Match[str]) -> str:
-    if m.group(3):  # Digest: everything after the scheme word is credential material
-        return f"{m.group(1)}{m.group(3)} ***"
-    rest = m.group(0)[len(m.group(1)) :]
-    scheme = m.group(4)
-    if scheme and len(rest.split(None, 1)) == 2:
-        return f"{m.group(1)}{scheme} ***"
-    return f"{m.group(1)}***"
+    head = m.group("head")
+    if m.group("digest"):  # Digest: every parameter after the scheme word is credential material
+        return f"{head}{m.group('digest')} ***"
+    if m.group("scheme"):
+        return f"{head}{m.group('scheme')} ***"
+    return f"{head}***"
 
 
 def redact(text: str) -> str:

@@ -95,3 +95,69 @@ def test_redact_forge_credentials(text: str, expected: str) -> None:
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # p1-r1: a schemeless credential never becomes the "scheme" across a line break
+        ("Authorization: s3cr3t\nHost: x", "Authorization: ***\nHost: x"),
+        ("Authorization: Bearer\nnext", "Authorization: ***\nnext"),
+        # p1-r2: a quoted Digest is masked to its matching closing quote, escapes skipped
+        (
+            '"Authorization": "Digest username=\\"u\\", response=\\"r\\"", "x": 1',
+            '"Authorization": "Digest ***", "x": 1',
+        ),
+        (
+            "{'Authorization': 'Digest username=\"u\", response=\"r\"', 'x': 1}",
+            "{'Authorization': 'Digest ***', 'x': 1}",
+        ),
+        # p1-r3: the token parameter separator stays on its line, and a URL path is no parameter
+        ("token:\nnext line", "token:\nnext line"),
+        ("https://example.com/api/token:foo", "https://example.com/api/token:foo"),
+        # negatives that must be kept
+        ("the token was rejected", "the token was rejected"),
+        ("tokens=3", "tokens=3"),
+        ("max_tokens=3", "max_tokens=3"),
+        ("token", "token"),
+        (
+            "https://example.com/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "https://example.com/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
+        # the URL-credential rule runs first, and a query token is still masked
+        (
+            "https://x-access-token:SECRET@example.com/?token=abc",
+            "https://***@example.com/?token=***",
+        ),
+    ],
+)
+def test_redact_edge_cases(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a_" * 50000,
+        "Authorization:" + " " * 100000,
+        "token" + " " * 100000 + "x",
+        'Authorization: "Digest ' + "\\\\" * 50000,
+    ],
+)
+def test_redact_is_linear_on_adversarial_input(text: str) -> None:
+    import time
+
+    from fr.debt.render import redact
+
+    start = time.perf_counter()
+    redact(text)
+    assert time.perf_counter() - start < 2.0
+
+
+def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
+    from fr.commands.debt_cmd import _clean
+
+    out = _clean("Authorization: token abc​ x\nnext")
+    assert out == "Authorization: token ***?x?next"
