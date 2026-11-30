@@ -169,3 +169,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-queue-followups-2-p3 created=2026-11-30T22:44:48+00:00 -->
 ### phase-split-2026-11-30-queue-followups-2-p3 · decision · ask: #1785 merge-ref witness (R8-R10)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-queue-followups-2-p4 created=2026-11-30T22:44:50+00:00 -->
+### phase-split-2026-11-30-queue-followups-2-p4 · decision · ask: #1742 state-write lock (R12-R13)
