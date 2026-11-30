@@ -275,3 +275,9 @@ or judgements schema changes.
 - The cloud driver's self-update on a release (`drift.plan_self_update`), unchanged.
 - Treating `timed_out` as cancelled: GitHub reports a job past `timeout-minutes` as
   `cancelled`, which R11 covers.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-30-batch-driver-resilience | `derio-net/super-fr` | `2026-11-30-batch-driver-resilience` | — |
