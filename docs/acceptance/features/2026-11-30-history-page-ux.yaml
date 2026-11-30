@@ -165,3 +165,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_board_columns.py#test_the_replay_counts_issues_and_folds_only_a_column_with_no_card
     why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
       and colours cards by wave'
+  - row: history-board-replay
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_columns.py#test_each_batch_carries_one_tone_for_the_whole_replay
+    why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
+      and colours cards by wave'
