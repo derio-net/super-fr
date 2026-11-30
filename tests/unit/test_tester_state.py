@@ -80,7 +80,7 @@ def test_an_unreadable_file_refuses(tmp_path: Path) -> None:
     with pytest.raises(tstate.TesterStateError) as caught:
         state.started(1)
     assert str(state.path) in str(caught.value)
-    assert "--reset-step" in str(caught.value)
+    assert "--reset-step" not in str(caught.value)  # it would refuse on this very file
     state.path.write_text(json.dumps(["a list"]))
     with pytest.raises(tstate.TesterStateError):
         state.finished()
@@ -94,3 +94,28 @@ def test_a_missing_snapshot_refuses(tmp_path: Path) -> None:
         state.snapshot(5, "db")
     assert str(saved) in str(caught.value)
     assert "--reset-step 5" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "body", [{"passed": "x"}, {"started": []}, {"finished": {}}, {"snapshots": {"1": []}}]
+)
+def test_a_wrong_typed_known_section_refuses_and_is_never_overwritten(
+    tmp_path: Path, body: dict[str, object]
+) -> None:
+    state = _state(tmp_path)
+    state.path.parent.mkdir(parents=True)
+    state.path.write_text(json.dumps(body))
+    with pytest.raises(tstate.TesterStateError):
+        state.start(1)
+    with pytest.raises(tstate.TesterStateError):
+        state.mark_passed("tester")
+    assert json.loads(state.path.read_text()) == body
+
+
+def test_forget_instance_clears_passed_and_finished(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    state.mark_passed("tester")
+    state.mark_finished("tester")
+    state.mark_passed("tester@prod")
+    state.forget_instance("tester")
+    assert state.passed() == {"tester@prod"} and state.finished() == set()

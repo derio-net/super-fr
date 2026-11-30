@@ -95,6 +95,8 @@ def gate(
     target = ops_engine.GateTarget(
         run=state, repo=repo, pr=pr, plan_rel=plan_rel, profile="", primary=primary_checkout(root)
     )
+    if reset_step is not None and not yes:
+        _refuse("--reset-step changes the walker's state, so it needs --yes; nothing done")
     tester = HostTesterState(tester_state_path(target.primary, state.run))
     if reset_step is not None:
         try:

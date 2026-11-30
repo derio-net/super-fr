@@ -1517,7 +1517,7 @@ def _ask_rows(
         how, text = _ask_outcome(
             gate,
             f"Acceptance row {r.id} ({instance}): {r.acceptance}\n"
-            "No walk this stage recorded discharges it. Walk it, then answer "
+            "No walk recorded here discharges it. Walk it, then answer "
             "`ran <evidence>` or `owed <why>`:",
             ("ran", "owed"),
         )

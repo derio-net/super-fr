@@ -67,12 +67,17 @@ class HostTesterState:
             raise self._unreadable(str(exc)) from exc
         if not isinstance(data, dict):
             raise self._unreadable("it is not a JSON object")
+        for key, kind in _SHAPES.items():  # a known key of the wrong type is no empty record
+            if key in data and not isinstance(data[key], kind):
+                raise self._unreadable(f"`{key}` is not a {kind.__name__}")
+        for n, step in self._section(data, "snapshots").items():
+            if not isinstance(step, dict):
+                raise self._unreadable(f"`snapshots` of step {n} is not a dict")
         return data
 
     def _unreadable(self, why: str) -> TesterStateError:
         return TesterStateError(
-            f"the tester walker's state file {self.path} cannot be read ({why}); fix or remove "
-            "it, or forget one step with `--reset-step <n>`"
+            f"the tester walker's state file {self.path} cannot be read ({why}); fix or remove it"
         )
 
     def _write(self, data: dict[str, Any]) -> None:
@@ -164,6 +169,21 @@ class HostTesterState:
 
     def mark_finished(self, instance: str) -> None:
         self._add("finished", instance)
+
+    def forget_instance(self, instance: str) -> None:
+        """Forget that *instance* was passed or finished: the PR holds it again."""
+        data = self._data()
+        for key in ("passed", "finished"):
+            data[key] = sorted(self._names(key) - {instance})
+        self._write(data)
+
+
+_SHAPES: dict[str, type] = {
+    "started": dict,
+    "snapshots": dict,
+    "passed": list,
+    "finished": list,
+}
 
 
 def _safe(name: str) -> str:

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from fr.ops.gate import GateTarget, HostGateState
 from fr.tester import gate as tg
@@ -143,9 +144,12 @@ def _setup(
     answers: Sequence[str] = (),
     confirms: Sequence[bool] = (),
     branches: Sequence[str] | None = None,
+    stage_3: bool = True,
 ) -> tuple[tg.TesterGate, THost, TTree, TForge, FakePrompt, list[str]]:
     if not devops:
         (ops_root / PLAN / "ops.yaml").unlink()
+    elif stage_3:
+        _ops_state(ops_root).mark(3)  # the DevOps stage rebased the ops workspace
     forge = TForge(labels)
     tree = TTree(ops_root, forge)
     if branches is None:
@@ -202,6 +206,8 @@ def test_refuses_before_the_merge_is_verified(ops_root: Path) -> None:
 
 def test_refuses_a_pr_holding_no_tester_instance(ops_root: Path) -> None:
     gate, host, tree, *_ = _setup(ops_root, labels=["gate:devops", "gate:tester-passed"])
+    _record(tree, 2, "--ran")  # the tester step is recorded: the passed label stands
+    tree.calls.clear()
     result = tg.run(gate)
     assert result.code == 2 and "holds no tester gate instance" in result.why
     assert tree.calls == []
@@ -263,7 +269,8 @@ def test_refuses_when_the_workspace_head_is_the_default_branch(ops_root: Path) -
 
 def test_refuses_when_the_evidence_branchs_pr_merged(ops_root: Path) -> None:
     gate, host, tree, forge, *_ = _setup(ops_root)
-    forge.by_head[OPS_BRANCH] = [{"number": 9, "merged": True}]
+    # the real shape of `GhClient.list_prs_by_head`: a state and a mergedAt, no `merged`
+    forge.by_head[OPS_BRANCH] = [{"number": 9, "state": "MERGED", "mergedAt": "2026-11-30T09:00Z"}]
     result = tg.run(gate)
     assert result.code == 2
     assert "already merged" in result.why and "closeout outcome" in result.why
@@ -481,7 +488,11 @@ def test_an_unreadable_state_file_refuses_with_exit_2(ops_root: Path) -> None:
     gate.tester.path.parent.mkdir(parents=True)
     gate.tester.path.write_text("{")
     result = tg.run(gate)
-    assert result.code == 2 and "--reset-step" in result.why
+    assert (
+        result.code == 2
+        and str(gate.tester.path) in result.why
+        and "--reset-step" not in result.why
+    )
 
 
 def test_a_rerun_after_a_pass_publishes_only(ops_root: Path) -> None:
@@ -497,3 +508,151 @@ def test_a_rerun_after_a_pass_publishes_only(ops_root: Path) -> None:
     result = tg.run(again)
     assert result.ok, result.why
     assert _tester_state(ops_root).finished() == {"tester"}
+
+
+# ----------------------------------------------------------- review fixes (p4-r*)
+
+
+def test_a_closed_unmerged_housekeeping_pr_is_not_a_merge(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran ok"])
+    forge.by_head[OPS_BRANCH] = [{"number": 9, "state": "CLOSED", "mergedAt": None}]
+    assert tg.run(gate).ok
+
+
+def test_refuses_an_ops_workspace_the_devops_stage_has_not_rebased(ops_root: Path) -> None:
+    gate, host, tree, *_ = _setup(ops_root, stage_3=False)
+    result = tg.run(gate)
+    assert result.code == 2 and "stage 3" in result.why
+    assert "fr ops gate --run run-1" in result.why
+    assert _outcomes(tree) == []
+
+
+def test_a_reused_archive_workspace_is_brought_up_to_the_default_branch(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, *_ = _setup(
+        ops_root, devops=False, branches=[ARCHIVE_BRANCH], answers=["ran ok"]
+    )
+    tree.on = ARCHIVE_BRANCH
+    assert tg.run(gate).ok
+    assert [c for c in tree.calls if c[0] == "merge"] == [("merge", (TIP, tree.calls[0][1][1]))]
+
+
+def test_an_up_to_date_archive_workspace_is_not_merged_again(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, *_ = _setup(
+        ops_root, devops=False, branches=[ARCHIVE_BRANCH], answers=["ran ok"]
+    )
+    tree.on = ARCHIVE_BRANCH
+    tree.contains.add(TIP)
+    assert tg.run(gate).ok
+    assert not [c for c in tree.calls if c[0] == "merge"]
+
+
+def test_a_conflicting_default_branch_refuses_naming_the_paths(ops_root: Path) -> None:
+    gate, host, tree, *_ = _setup(ops_root, devops=False, branches=[ARCHIVE_BRANCH])
+    tree.on = ARCHIVE_BRANCH
+    tree.merge_conflict = ("docs/x.md",)
+    result = tg.run(gate)
+    assert result.code == 2 and "docs/x.md" in result.why
+    assert _outcomes(tree) == []
+
+
+def test_an_instance_held_again_is_walked_not_just_published(ops_root: Path) -> None:
+    """p4-r3: passed and finished once, then the PR holds it again: a full walk and pass."""
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran again"])
+    gate.tester.mark_passed("tester")
+    gate.tester.mark_finished("tester")
+    result = tg.run(gate)  # labelled gate:tester, no -passed: held again
+    assert result.ok, result.why
+    assert len(_outcomes(tree)) == 1 and len(_fr(tree, "gate", "pass")) == 1
+
+
+def test_a_passed_record_without_the_label_is_forgotten(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran again"])
+    gate.tester.mark_passed("tester")  # the push failed once; then the label was removed
+    assert tg.run(gate).ok
+    assert len(_fr(tree, "gate", "pass")) == 1
+
+
+def test_a_passed_label_does_not_cover_a_step_added_since(ops_root: Path) -> None:
+    """p4-r4: the DevOps stage's own predicate: an owed step holds the instance."""
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(
+        ops_root, labels=["gate:tester-passed"], answers=["ran new step"]
+    )
+    result = tg.run(gate)
+    assert result.ok, result.why
+    assert len(_outcomes(tree)) == 1
+
+
+def test_the_archive_runs_once_across_both_walkers(ops_root: Path) -> None:
+    """The DevOps stage already archived: the plan directory is gone, so the walker skips."""
+    import shutil
+
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran ok"])
+    dest = ops_root / "docs/superpowers/implemented/plans/p"
+    dest.parent.mkdir(parents=True)
+    shutil.move(str(ops_root / PLAN), dest)
+    result = tg.run(gate)
+    assert result.ok, result.why
+    assert _fr(tree, "archive") == []
+    assert forge.open_prs[OPS_BRANCH] == 9
+
+
+def test_an_order_refusal_from_the_pass_surfaces_as_exit_2(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, *_ = _setup(ops_root, answers=["ran ok"])
+    tree.gate_pass_code = 2  # pass_gate raised GateOrderRefused in `fr gate pass`
+    result = tg.run(gate)
+    assert result.code == 2 and "exited 2" in result.why
+    assert ("push", OPS_BRANCH) not in tree.calls
+
+
+def test_a_step_breaking_the_instance_rule_is_a_refusal_not_a_traceback(ops_root: Path) -> None:
+    _spec(ops_root, "- click the page\n", head="environments: staging\n")
+    gate, host, tree, *_ = _setup(ops_root, labels=["gate:tester"])
+    result = tg.run(gate)
+    assert result.code == 2 and "staging" in result.why
+    from fr.ops.gate import StageFailed
+
+    with pytest.raises(StageFailed):
+        tg.preview(gate)
+
+
+def test_a_head_missing_from_the_clone_is_fetched_then_refused_with_a_remedy(
+    ops_root: Path,
+) -> None:
+    gate, host, tree, *_ = _setup(ops_root)
+    host.tip = None  # `rev-parse` does not know the head
+    host.fetch_error = "couldn't find remote ref"
+    result = tg.run(gate)
+    assert result.code == 2 and "fetch it by hand" in result.why
+    assert ["fetch", HEAD] in [c[0] for c in host.calls]
+    assert ["fetch", "refs/pull/5/head"] in [c[0] for c in host.calls]
+
+
+def test_the_preview_judges_outcomes_head_free_and_lists_an_unpublished_pass(
+    ops_root: Path,
+) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, *_ = _setup(ops_root)
+    _record(tree, 1, "--ran")
+    tree.snapshot_head()  # the merged PR's head carries that outcome: --yes walks it again
+    lines = tg.preview(gate)
+    assert any("step 1" in ln and "[outcome: none]" in ln for ln in lines)
+    gate.tester.mark_passed("tester")
+    gate.forge.pr["labels"] = ["gate:tester-passed"]  # type: ignore[attr-defined]
+    _record(tree, 1, "--ran")
+    text = "\n".join(tg.preview(gate))
+    assert "passed here, not published yet" in text
+
+
+def test_the_preview_says_outcomes_are_not_judged_without_a_workspace(ops_root: Path) -> None:
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, *_ = _setup(ops_root, devops=False)
+    text = "\n".join(tg.preview(gate))
+    assert "not judged until the workspace is up" in text

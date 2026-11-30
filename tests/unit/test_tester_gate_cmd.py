@@ -85,12 +85,15 @@ def test_exit_codes(
     assert _gate("--run", "run-1", "--yes").exit_code == code
 
 
-def test_reset_step_forgets_the_step_first(gate_repo: Path) -> None:
+def test_reset_step_forgets_the_step_first(
+    gate_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from fr.tester.state import HostTesterState, tester_state_path
 
     state = HostTesterState(tester_state_path(gate_repo, "run-1"))
     state.start(2)
-    result = _gate("--run", "run-1", "--reset-step", "2")
+    monkeypatch.setattr(tester_engine, "run", lambda gate: GateResult(True))
+    result = _gate("--run", "run-1", "--reset-step", "2", "--yes")
     assert result.exit_code == 0, result.output
     assert state.started(2) is None
 
@@ -98,3 +101,13 @@ def test_reset_step_forgets_the_step_first(gate_repo: Path) -> None:
 def test_the_help_names_the_answers() -> None:
     flat = " ".join(runner.invoke(app, ["tester", "gate", "--help"]).output.split())
     assert "`dev <deviation>`" in flat and "--reset-step" in flat
+
+
+def test_reset_step_without_yes_changes_nothing(gate_repo: Path) -> None:
+    from fr.tester.state import HostTesterState, tester_state_path
+
+    state = HostTesterState(tester_state_path(gate_repo, "run-1"))
+    state.start(2)
+    result = _gate("--run", "run-1", "--reset-step", "2")
+    assert result.exit_code == 2 and "--yes" in result.output
+    assert state.started(2) is not None

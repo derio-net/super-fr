@@ -48,6 +48,22 @@ STEP_ANSWERS = ("ran", "dev", "fail", "owed", "na", "retry", "stop")
 WALKED_BY = "the Tester gate"
 
 
+def _read_errors() -> tuple[type[Exception], ...]:
+    """What reading the run's exit, Test Plan and acceptance rows raises: each is a refusal
+    (exit 2) the command names, never a traceback (p4-r5)."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.testplan import TestPlanInstanceError
+    from fr.settings import SettingsError
+    from fr.spec import TestPlanHeadingError
+    from fr.verification.spec_section import SectionError
+
+    return (AcceptanceError, SectionError, SettingsError, TestPlanHeadingError,
+            TestPlanInstanceError)  # fmt: skip
+
+
+WALK_ERRORS: tuple[type[Exception], ...] = (TesterStateError, *_read_errors())
+
+
 class EvidenceTree(OpsTree, Protocol):
     """The evidence workspace: the ops tree plus the branch it has checked out."""
 
@@ -136,11 +152,18 @@ def _envs(gate: TesterGate) -> tuple[str, ...]:
 
 
 def held_instances(gate: TesterGate, *, fresh: bool = False) -> tuple[str, ...]:
-    """The post-merge instances the PR holds unpassed, in R3's order."""
+    """The post-merge instances the PR holds unpassed, in R3's order. With the evidence
+    workspace up, a tester instance counts as held by the DevOps stage's own predicate
+    (`Gate.tester_held`): owed items or a forgotten stage 7 hold it whatever its
+    `-passed` label says (p4-r4)."""
     from fr.gates import ordered_instances
-    from fr.labels import held_gates
+    from fr.labels import held_gates, passed_gates
 
-    return ordered_instances(held_gates(_labels(gate, fresh=fresh)), _envs(gate))
+    labels = _labels(gate, fresh=fresh)
+    named = set(held_gates(labels))
+    if gate.host.workspace(gate.branch) is not None:
+        named |= {i for i in passed_gates(labels) if _is_tester(i) and gate.tester_held(i)}
+    return ordered_instances(named, _envs(gate))
 
 
 def _is_tester(instance: str) -> bool:
@@ -154,10 +177,14 @@ def pick_instance(gate: TesterGate) -> str:
     from fr.verification.labels import walker_command
 
     run = gate.target.run.run
+    held = held_instances(gate, fresh=True)
+    labels = _labels(gate)
+    for inst in sorted(gate.tester.passed() | gate.tester.finished()):
+        if inst in held or f"gate:{inst}-passed" not in labels:
+            gate.tester.forget_instance(inst)  # the PR holds it again: walk it afresh (p4-r3)
     unpublished = sorted(gate.tester.passed() - gate.tester.finished())
     if unpublished:
         return unpublished[0]
-    held = held_instances(gate, fresh=True)
     mine = next((i for i in held if _is_tester(i)), None)
     if mine is None:
         raise StageFailed(
@@ -183,7 +210,14 @@ def workspace(gate: TesterGate) -> EvidenceTree:
     (refused while it is not up), else `chore/archive-<plan-slug>` brought up from the
     default branch's tip or reused; and the refusals that make recording there unsafe."""
     t = gate.target
-    if not gate.devops and gate.host.workspace(gate.branch) is None:
+    if gate.devops and 3 not in gate.state.stages():
+        raise StageFailed(
+            f"the DevOps stage has not rebased {gate.branch} onto {gate.default} (stage 3 is "
+            f"not recorded); run `fr ops gate --run {t.run.run}` first",
+            code=2,
+        )
+    reused = not gate.devops and gate.host.workspace(gate.branch) is not None
+    if not gate.devops and not reused:
         gate.host.fetch(gate.default)
         tip = valid_sha(
             gate.host.rev_parse(f"origin/{gate.default}") or "", f"origin/{gate.default}'s tip"
@@ -202,8 +236,13 @@ def workspace(gate: TesterGate) -> EvidenceTree:
             + "; nothing is recorded there",
             code=2,
         )
+    if reused:
+        _refresh(gate, tree)
     forge: TesterForge = gate.forge  # type: ignore[assignment]
-    if any(p.get("merged") for p in forge.list_prs_by_head(t.repo, gate.branch)):
+    if any(
+        p.get("merged") or p.get("state") == "MERGED" or p.get("mergedAt")
+        for p in forge.list_prs_by_head(t.repo, gate.branch)
+    ):
         raise StageFailed(
             f"the housekeeping PR of {gate.branch} has already merged; record each step on a "
             "new branch with `fr closeout outcome --run "
@@ -211,6 +250,50 @@ def workspace(gate: TesterGate) -> EvidenceTree:
             code=2,
         )
     return tree
+
+
+def _refresh(gate: TesterGate, tree: OpsTree) -> None:
+    """Bring a reused evidence workspace up to date with the default branch before anything
+    is recorded, as the DevOps stage does for its own (p4-evidence-workspace-not-refreshed)."""
+    from fr.ops.gate import MergeConflict
+
+    gate.host.fetch(gate.default)
+    tip = valid_sha(
+        gate.host.rev_parse(f"origin/{gate.default}") or "", f"origin/{gate.default}'s tip"
+    )
+    if tree.is_ancestor(tip):
+        return
+    try:
+        tree.merge_commit(tip, f"chore(tester): merge {gate.default} into {gate.branch}")
+    except MergeConflict as exc:
+        raise StageFailed(
+            f"{gate.default} conflicts with {gate.branch} in {', '.join(exc.paths)}; merge it "
+            "by hand in the evidence workspace, then re-run",
+            code=2,
+        ) from exc
+    gate.say(f"{gate.branch} brought up to date with {gate.default}")
+
+
+def _ensure_head(gate: TesterGate) -> None:
+    """The merged PR's head commit must be in the base clone: the exclusions read it. The
+    feature branch is usually deleted after the merge, so fetch the commit, then the PR's
+    own ref (p4-r7); refuse with the remedy when neither brings it."""
+    head = gate.pinned_head()
+    if gate.host.rev_parse(head):
+        return
+    for ref in (head, f"refs/pull/{gate.target.pr}/head"):
+        try:
+            gate.host.fetch(ref, strict=True)
+        except Exception:  # noqa: BLE001 — try the next ref
+            continue
+        if gate.host.rev_parse(head):
+            return
+    raise StageFailed(
+        f"PR #{gate.target.pr}'s head {head[:12]} is not in the base clone and neither "
+        f"`git fetch origin {head}` nor `git fetch origin refs/pull/{gate.target.pr}/head` "
+        "brought it; fetch it by hand, then re-run",
+        code=2,
+    )
 
 
 # ------------------------------------------------------------------------ steps
@@ -376,32 +459,63 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
 
 
 def preview(gate: TesterGate) -> list[str]:
-    """What `--yes` would do; reads, and changes nothing (R9)."""
+    """What `--yes` would do; reads, and changes nothing (R9). A read that fails is the
+    walk's own refusal (`StageFailed`, exit 2)."""
+    try:
+        return _preview(gate)
+    except WALK_ERRORS as exc:
+        raise StageFailed(str(exc), code=2) from exc
+
+
+def _outcome_words(gate: TesterGate, tree: OpsTree | None, instance: str) -> list[str]:
+    """Each step of *instance* with its outcome, judged head-free as the walk judges it (R12);
+    without a workspace and a head to exclude, the outcomes are said to be not yet judged."""
+    from fr.ops.gate import _head_exclusions
     from fr.ops.holds import gated_steps
+    from fr.triage.gitseam import GitError
+
+    run = gate.target.run
+    if tree is None:
+        steps = gated_steps(gate.root, run, instance)
+        return [f"  step {s.n}: {s.text}  [outcome: not judged until the workspace is up]"
+                for s, _ in steps]  # fmt: skip
+    try:
+        at_head, _ = _head_exclusions(gate, tree)
+    except (StageFailed, GitError) as exc:
+        why = getattr(exc, "why", str(exc))
+        return [f"  (outcomes not judged: {why})"]
+    out = []
+    for step, kind in gated_steps(tree.path, run, instance, exclude=at_head):
+        word = {"discovery": "recorded (ran or n/a)", "owed": "owed, walked again"}.get(
+            kind or "", "none"
+        )
+        out.append(f"  step {step.n}: {step.text}  [outcome: {word}]")
+    return out
+
+
+def _preview(gate: TesterGate) -> list[str]:
+    from fr.gates import ordered_instances
+    from fr.labels import passed_gates
 
     t = gate.target
     lines = [f"Tester gate of run {t.run.run}: PR #{t.pr} of {t.repo}, evidence branch "
              f"{gate.branch}"]  # fmt: skip
     labels = _labels(gate, fresh=True)
     held = held_instances(gate)
-    from fr.labels import passed_gates
-
-    passed = passed_gates(labels)
-    from fr.gates import ordered_instances
-
-    for inst in ordered_instances({*held, *passed}, _envs(gate)):
+    waiting = sorted(gate.tester.passed() - gate.tester.finished() - set(held))
+    for inst in ordered_instances({*held, *passed_gates(labels)}, _envs(gate)):
         lines.append(f"  {inst}: {'held' if inst in held else 'passed'}")
+    for inst in waiting:
+        lines.append(f"  {inst}: passed here, not published yet; --yes publishes it")
     nxt = next((i for i in held if _is_tester(i)), None)
     if nxt is None:
-        lines.append("no tester instance is held; there is nothing to walk")
+        if not waiting:
+            lines.append("no tester instance is held; there is nothing to walk")
         lines.append("nothing done; re-run with --yes to act")
         return lines
     tree = gate.host.workspace(gate.branch)
-    base = tree.path if tree is not None else gate.root
     lines.append(f"next tester instance: {nxt}")
-    for step, kind in gated_steps(base, t.run, nxt):
-        outcome = {"discovery": "recorded (ran or n/a)", "owed": "owed"}.get(kind or "", "none")
-        lines.append(f"  step {step.n}: {step.text}  [outcome: {outcome}]")
+    lines += _outcome_words(gate, tree, nxt)
     earlier = held[: held.index(nxt)]
     if earlier:
         lines.append(f"{earlier[0]} is held first: --yes would refuse until it is walked")
@@ -425,6 +539,7 @@ def _run(gate: TesterGate) -> GateResult:
             code=2,
         )
     gate.host.fetch(t.feature)
+    _ensure_head(gate)
     instance = pick_instance(gate)
     gate.instance_walked = instance
     gate.instance = instance
@@ -441,7 +556,6 @@ def _run(gate: TesterGate) -> GateResult:
 def run(gate: TesterGate) -> GateResult:
     """The walk: stop at the first refusal or owed item, name it, and exit 0 done or handed
     off, 1 a stopped or unfinished walk, 2 a refusal."""
-    from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
 
     try:
@@ -452,7 +566,7 @@ def run(gate: TesterGate) -> GateResult:
     except StageFailed as exc:
         gate.say(exc.why)
         return GateResult(False, (), failed=4, why=exc.why, code=exc.code)
-    except (TesterStateError, TestPlanHeadingError) as exc:
+    except WALK_ERRORS as exc:
         gate.say(str(exc))
         return GateResult(False, (), failed=None, why=str(exc), code=2)
     except GitError as exc:
