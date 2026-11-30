@@ -352,6 +352,8 @@ def test_next_up_carries_tier_size_dependencies_and_the_reason() -> None:
     assert "w1-first" in late.reason
     free = rows["w2-free"]
     assert free.waiting and "in-flight cap" in free.reason
+    # the driver's own count (batch-driver-truth R1): the three it starts fill the cap
+    assert "(3 of 3 in flight)" in free.reason
 
 
 def test_next_up_page_rows_follow_that_order_and_features_follow_in_rank_order() -> None:

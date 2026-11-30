@@ -195,6 +195,8 @@ class ExecuteMixin(DriverState):
         self._restart = {}
         self._conflicts = {}
         self._export_refusals = 0
+        self._cap_refused = False
+        self._plan_occupants = frozenset()
         self._export_failures = 0
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
@@ -250,7 +252,9 @@ class ExecuteMixin(DriverState):
         self.held_by = plan.held_by
         self._unfinished = unfinished_waves(snap)
         acted = False
-        in_flight = sum(1 for b in snap.batches if snap.stages[b.id] in LIVE_STAGES)
+        # the plan's own count: the executor and the planner read one cap rule (R1, R2)
+        self._plan_occupants = plan.occupants
+        in_flight = len(plan.occupants)
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -290,8 +294,9 @@ class ExecuteMixin(DriverState):
                 refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if self._export_refusals > refused:  # refused before any write: a warning
-                    action = replace(action, kind="warn")
+                if self._export_refusals > refused or self._cap_refused:  # refused before
+                    action = replace(action, kind="warn")  # any write: a warning
+                self._cap_refused = False
                 if (
                     outcome
                     or action.kind
@@ -562,6 +567,30 @@ class ExecuteMixin(DriverState):
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
 
+    def _eject_handback(
+        self, action: Action, facts: Facts, batch: Batch, repo: str
+    ) -> tuple[str, bool]:
+        """Rebuild the queue's eject from the latest owed event and hand it back again; the
+        hand-back's own event (or the head moving) discharges it (R9)."""
+        from fr.triage.handback_rules import owed_handback
+        from fr.triage.wave_queue import QueueAction
+
+        owed = owed_handback(batch, action.head)
+        if owed is None:
+            return "", False
+        queued = QueueAction(
+            kind="queue-eject", repo=repo, detail=owed.detail, entries=(batch.id,),
+            slots=tuple(owed.slots), base=owed.base, head=owed.head, reason=owed.reason,
+            checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
+            batch=batch.id,
+        )  # fmt: skip
+        line, did = self._queue_hand_back_did(queued, facts, repo)
+        if not line:
+            return "", did  # nothing new this pass (the hand-back's line names the eject)
+        # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
+        # line is not repeated every pass, a new one (the session now blocked) is said
+        return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}\0{line}", line)), did
+
     def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
@@ -601,6 +630,9 @@ class ExecuteMixin(DriverState):
         repo = batch_repo(batch, facts)
         if repo is None:
             return action.detail, False, in_flight
+        if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
+            line, did = self._eject_handback(action, facts, batch, repo)
+            return line, did, in_flight
         if action.kind == "conflict-probe":
             line, did = self._probe_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight
@@ -650,7 +682,10 @@ class ExecuteMixin(DriverState):
             return action.detail, True, in_flight
         if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
             self._held += 1  # lands on a later one, so a slot frees only then)
-            return "held: the in-flight cap is reached", False, in_flight
+            self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
+            return (f"planned, but the executor counts {in_flight} in flight against the cap "
+                    f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",
+                    False, in_flight)  # fmt: skip
         try:
             # dispatch_batch's own plan: one line per action here
             with self.ports.capture_console():

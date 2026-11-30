@@ -36,6 +36,7 @@ from fr.triage.handback_rules import (
     conflict_item_id,
     fresh_conflicts,
     red_decision,
+    takes_message,
 )
 from fr.triage.model import (
     Batch,
@@ -171,12 +172,12 @@ class RecoveryMixin(DriverState):
                 "failed",
                 f"{said}; hand-back to {target.id} failed, retried next pass: {failure}",
             ), False
-        if status == "idle":
+        if takes_message(status):
             event = event.model_copy(update={"delivered": "session", "handle": target.id})
             self._append(judgements, facts, batch, event)
             pending = " (pending)" if isinstance(self.runner(name), Mailbox) else ""
             return f"{said}; handed back{pending} to its session {target.id}", True
-        if status not in (None, "absent", "done"):
+        if status not in (None, "absent"):
             return self._probe_said(
                 batch,
                 action,
@@ -357,9 +358,9 @@ class RecoveryMixin(DriverState):
         repo: str,
         brief: str = "",
     ) -> tuple[str, bool]:
-        """Deliver the brief (*brief*, else the conflict brief): to the target's idle session,
-        else nothing while it is working or blocked, else to a fresh conflict session (R20,
-        R23)."""
+        """Deliver the brief (*brief*, else the conflict brief): to the target's session when
+        it takes a message (idle or done, R3), else nothing while it is working or blocked,
+        else to a fresh conflict session (R20, R23)."""
         last = last_dispatch(batch)
         name, target, launch = self._hand_back_target(facts, batch, repo)
         branch = last.branch if last else batch_branch(batch)
@@ -383,13 +384,13 @@ class RecoveryMixin(DriverState):
                 f"{stopped}; hand-back to {target.id} failed, retried next pass: {failure}",
                 False,
             )
-        if status == "idle":
+        if takes_message(status):
             event = self._conflict_event(exc, batch, "session", target.id)
             self._append(judgements, facts, batch, event)
             if isinstance(self.runner(name), Mailbox):  # sent once the agent records it (§F)
                 return f"{stopped}; handed-back (pending) to its session {target.id}", True
             return f"{stopped}; handed back to its session {target.id}", True
-        if status not in (None, "absent", "done"):
+        if status not in (None, "absent"):
             return f"{stopped}; its session is {status}: nothing sent, retried next pass", False
         return self._fresh_conflict(
             exc, stopped, judgements, facts, batch, repo, brief=brief, name=name, launch=launch,
@@ -439,8 +440,8 @@ class RecoveryMixin(DriverState):
 
     def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]:
         """The hand-back's session step, shared by batch-PR and archive conflicts: the
-        target's status, messaging it the brief when it is idle. None: the runner can
-        neither tell nor take a message (a fresh session follows, as on `absent`);
+        target's status, messaging it the brief when it takes one (`idle`, `done`). None: the
+        runner can neither tell nor take a message (a fresh session follows, as on `absent`);
         `failed` with the error: retried next pass, never the drive's end."""
         runner = self.runner(name)
         if not (
@@ -450,7 +451,7 @@ class RecoveryMixin(DriverState):
             return None, ""
         try:
             status = runner.session_statuses([target]).get(target.id, "unknown")
-            if status == "idle":
+            if takes_message(status):
                 runner.message(target, brief)
         except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
             return "failed", str(exc)

@@ -177,8 +177,10 @@ class World(TrustAnswers):
             author=p["author"],
             cross_repo=p["cross_repo"],
             labels=list(p["labels"]) if p["state"] == "OPEN" else None,
-            cursor=DELIVERED if p["state"] == "OPEN" and p.get("delivered", True) else None,
-            cursor_read="read" if p["state"] == "OPEN" else None,
+            cursor=p.get("cursor", DELIVERED)
+            if p["state"] == "OPEN" and p.get("delivered", True)
+            else None,
+            cursor_read=p.get("cursor_read", "read") if p["state"] == "OPEN" else None,
         )
 
     # -- the GhClient adapter
@@ -4391,7 +4393,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 14
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 15
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -4411,7 +4413,8 @@ def test_a_conflict_the_pass_handles_is_no_failed_write(
     assert "ejected; stopped: PR #101" in _lines(out, "queue-eject")[0]
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_live_session_starts_a_fresh_one(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     train: type[RecordingQueue], status: str,
@@ -5312,7 +5315,8 @@ def test_a_red_pr_whose_session_is_working_waits_and_records_nothing(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_pr_with_no_session_to_take_it_needs_you_once(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5338,6 +5342,72 @@ def test_a_delivered_hand_back_suppresses_failing_ci_on_the_board(
     world.prs[101]["head_oid"] = "sha-newer"  # a new red head is not covered
     (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
     assert _red_needs(tmp_path) == ["failing-ci"]
+
+
+def test_a_red_pr_mid_run_is_no_need_and_no_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """batch-driver-truth R5 (review p2-r3): a red head whose run is still at a step is the
+    run's own loop's: no hand-back, no event, and no `failing-ci` Need on the board."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == []
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    assert _red_events(tmp_path) == []
+    assert "its own loop owns it" in out
+
+
+def test_a_red_pr_mid_run_whose_session_is_gone_is_handed_back_and_needs_you(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """Lens review l-errors-r1: a run at a step owns its red head only while its session is
+    there. With the session `absent` nobody will fix it: the red hand-back runs as before,
+    records `delivered: none`, and the board shows a `red-pr` Need, not silence."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    messenger.status[BATCH_ITEM_B1] = "absent"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    (event,) = _red_events(tmp_path)
+    assert (event.pr, event.head, event.delivered) == (101, "sha-101", "none"), out
+    assert "its own loop owns it" not in out
+    assert _red_needs(tmp_path) == ["red-pr"]
+
+
+@pytest.mark.parametrize(
+    ("read", "cursor"),
+    [
+        ("unread", None),
+        ("no-clone", None),
+        ("read", "at-step"),  # the run's own loop owns it: the one red the board drops
+    ],
+)
+def test_only_a_red_pr_mid_run_leaves_the_board_without_a_failing_ci_need(
+    tmp_path: Path, world: World, read: str, cursor: str | None
+) -> None:
+    """Lens review l-tests-r3: the board drops a red PR's `failing-ci` Need only while its
+    run is at a step (its own loop owns it). A cursor nobody could read (no clone, a failed
+    read) owns nothing: that red PR stays a `failing-ci` Need."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path, cursor_read=read)
+    if cursor is not None:
+        world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == ([] if cursor else ["failing-ci"])
 
 
 def test_a_red_pr_at_an_fr_made_head_with_a_moved_base_is_handed_back_never_updated(
@@ -5417,7 +5487,8 @@ def test_a_red_unapproved_draft_whose_session_is_working_waits(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_unapproved_draft_with_no_session_needs_you(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5532,7 +5603,8 @@ def test_a_new_base_or_head_between_passes_is_trial_merged_again(
     assert trials == [1, 2, 2]  # a second trial for the new key, none for the same one again
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_session_to_take_it_is_held(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5906,7 +5978,8 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
     assert "nothing sent, retried next pass" in out
 
 
-@pytest.mark.parametrize("status", ["done", "absent"])
+# `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.
+@pytest.mark.parametrize("status", ["absent"])
 def test_archive_conflict_starts_a_fresh_item_when_the_closeout_is_done(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     status: str,
@@ -6837,3 +6910,56 @@ def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
     assert live.number == 300
     (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
     assert (opened.wave, opened.entries) == (None, ("operator#300",))
+
+
+# ------------------------------------- `done` takes a message (batch-driver-truth R3)
+
+
+def test_a_done_session_takes_the_merge_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    train: type[RecordingQueue],
+) -> None:  # fmt: skip
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    train.script[101] = _conflict_error()
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", BATCH_ITEM_B1)
+    assert "no session can take it" not in out
+
+
+def test_a_done_session_takes_the_probe_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _dirty_draft(world, tmp_path, checkout)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1]
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_red_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _red(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    (event,) = _red_events(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_archive_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _conflicting_archive(world, tmp_path)
+    messenger.status[CLOSEOUT_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [CLOSEOUT_B1], out
+    assert messenger.dispatched == []
+    (event,) = _archive_conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", CLOSEOUT_B1)

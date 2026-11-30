@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
-    from fr.triage.wave_queue import QueuePlan
+    from fr.triage.wave_queue import QueueAction, QueuePlan
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -131,6 +131,8 @@ class DriverState(Protocol):
     reported: set[str]
     _export_failures: int
     _export_refusals: int
+    _cap_refused: bool
+    _plan_occupants: frozenset[str]
     named: list[str] | None
     yes: bool
     max_inflight: int
@@ -212,6 +214,12 @@ class DriverState(Protocol):
     _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
+
+    def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str: ...
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]: ...
 
     def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch: ...
 
@@ -297,6 +305,12 @@ class DriverState(Protocol):
         archives: dict[str, tuple[LivePr, ...]],
         now: datetime,
     ) -> tuple[IdleSession, ...]: ...
+
+    def _batch_sessions(
+        self, facts: Facts, chosen: list[Batch], repos: dict[str, str], live: Mapping[str, LivePr]
+    ) -> dict[str, str]: ...
+
+    def _session_target(self, facts: Facts, batch: Batch, repo: str) -> tuple[str | None, Any]: ...
 
     def _report_once(self, key: str, message: str) -> bool: ...
 
