@@ -281,3 +281,9 @@ amendments:
       or expanded, and a wave cutoff shows only the waves active in the last 30 days
       by default
     why: 'gh#1842: each Batches column header shows how many issues the column holds'
+  - row: triage-batches-columns-cutoff
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_kanban_render.py#test_a_column_counts_the_issues_its_batch_cards_hold
+    why: 'gh#1842: issue counts per column'
