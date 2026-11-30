@@ -55,9 +55,16 @@ rows:
     - spec:2026-11-30-batch-driver-resilience#R7
     - spec:2026-11-30-batch-driver-resilience#R8
     - spec:2026-11-30-batch-driver-resilience#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_lease_release_ref.py#test_release_pushes_the_base_tree_without_the_lease
+      - super-fr:tests/unit/test_triage_lease_release_ref.py#test_release_never_parses_judgements
+      - super-fr:tests/unit/test_triage_lease_release_ref.py#test_a_deleted_ref_is_never_recreated
+      - super-fr:tests/unit/test_triage_batch_drive_restart.py#test_a_refusal_stop_still_names_unpushed_state
+    status: ci
+    notes: 'CI tests against a local bare state repo: the release pushes the base tree
+      minus lease.yaml, never parses judgements (schema 999), never recreates a ref,
+      leaves another holder''s lease; the stop names unpushed state on every stop'
     verify: none
   - id: driver-reruns-cancelled-ci-once
     capability: triage wave driver
