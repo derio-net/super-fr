@@ -67,8 +67,9 @@ Subscriptions.
 ```
 
 Ids are fixed: `D<n>` for decisions, `S<n>` for sub-features and `Q<n>` for questions. An id is
-never reused. A table may be empty. `Needs` and `Blocks` name sub-feature ids of the same epic.
-A `Needs` cycle is an error. A sub-feature slug appears once. An `Issue` cell is empty or
+never reused. A table may be empty.
+
+`Needs` and `Blocks` name sub-feature ids of the same epic. A `Needs` cycle is an error. A sub-feature slug appears once. An `Issue` cell is empty or
 an issue in this repo, written `#12` or `owner/repo#12`.
 
 `fr validate artifacts` checks one epic file alone. `fr epic check` checks what needs other
@@ -112,8 +113,8 @@ epic: payments-rework#S1
 ```
 
 The key is optional. No spec version moves. The epic names no spec, because a spec's dated
-slug does not exist when you write the epic. `fr epic status` finds the spec by scanning
-live and archived specs for the key. An archived spec never gets the key added.
+slug does not exist when you write the epic. `fr epic status` finds the spec by reading
+every live and archived spec for the key. An archived spec never gets the key added.
 
 ## The four verbs
 
