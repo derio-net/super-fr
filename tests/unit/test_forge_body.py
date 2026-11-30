@@ -73,3 +73,10 @@ def test_read_failure_sanitises_the_url_too() -> None:
     line = read_failure("https://user:tok@host/o/r/pull/7\x1b[31m", RuntimeError("boom"))
     assert "user:tok" not in line and "\x1b" not in line
     assert line.endswith(": boom")
+
+
+def test_not_json_reason_names_the_login_page() -> None:
+    import fr.forge_body
+
+    reason = fr.forge_body.not_json_reason("<html>")
+    assert reason and "login page" in reason
