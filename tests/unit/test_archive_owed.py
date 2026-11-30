@@ -601,12 +601,16 @@ def test_an_outcome_left_uncommitted_on_the_default_branch_is_a_clean_refusal(
     from typer.testing import CliRunner
 
     spec = f"docs/superpowers/specs/{SPEC_NAME}"
-    for step, flag, text in (("1", "--na", "--reason"), ("2", "--na", "--reason")):
-        res = CliRunner().invoke(
-            app, ["closeout", "outcome", "--spec", spec, "--step", step, flag, text, "in CI"]
-        )
-        assert res.exit_code == 0, res.output
-        assert "uncommitted" in res.output
+    # `fr closeout outcome` refuses on the default branch (R6), so an outcome is left
+    # uncommitted there only by a checkout it could not tell was the default branch.
+    with monkeypatch.context() as m:
+        m.setattr("fr.git.default_branch_answer", lambda root: False)
+        for step, flag, text in (("1", "--na", "--reason"), ("2", "--na", "--reason")):
+            res = CliRunner().invoke(
+                app, ["closeout", "outcome", "--spec", spec, "--step", step, flag, text, "in CI"]
+            )
+            assert res.exit_code == 0, res.output
+            assert "uncommitted" in res.output
     before = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True
     ).stdout

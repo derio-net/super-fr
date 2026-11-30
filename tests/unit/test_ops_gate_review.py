@@ -248,6 +248,7 @@ def test_closeout_outcome_supersedes_an_owed_step(tmp_path: Path, monkeypatch) -
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "s"], check=True)
     monkeypatch.chdir(root)
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)  # R6: no remote here
     cli = CliRunner()
     base = ["closeout", "outcome", "--run", "r1", "--step", "1"]
     assert cli.invoke(app, [*base, "--owed", "--why", "later"]).exit_code == 0
