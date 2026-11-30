@@ -1,0 +1,35 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-queue-followups-2
+step: brainstorm
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: brief
+    title: "Batch queue-followups-2: super-fr#1772, #1785, #1739, #1742"
+    body: |
+      Batch title: Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested, case-blind overlap, import takes the drive lock.
+      #1772 triage drive: a single-repo driver without --checkout holds every batch PR as 'approved, not delivered: no clone'. checkout_map stores None for the defaulted clone; cursor_at reads None as no clone. Also: queue-land says 'the forge did not mark #N merged' on every landing while GitHub catches up; a repo with queue: and no release: sits in 'releasing ... hold drained' and the Need appears only after release_wait_hours.
+      #1785 wave queue: a lone entry whose combination's tree equals its green PR merge ref is re-tested anyway (one CI cycle per landing). Proposal: trust the green merge ref when parents and tree match; guardrails: compare trees, same required checks, fall back on doubt.
+      #1739 wave_overlap.py:75 compares repo_name exactly, the #1695 case bug in a sibling module.
+      #1742 a targeted fr triage state import writes the state directory under a running driver with no drive.lock check (triage_state_cmd.py import).
+      Delivery: branch feat/batch-queue-followups-2, one draft PR closing all four; the wave driver owns mergeability and CI.
+  - {kind: decision, id: q1-default-checkout, title: "#1772: resolve the default clone at startup", body: "Operator chose: build_driver resolves the defaulted clone to the git toplevel once; the map never holds None; outside a clone drive refuses at startup naming --checkout."}
+  - {kind: decision, id: q2-1772-extras, title: "#1772 extras: fix both here", body: "Operator chose to fix both smaller items in this batch: the landing read-back false alarm and the unstated queue.release stuck hold."}
+  - {kind: decision, id: q3-merge-ref-scope, title: "#1785: merge-ref witness only", body: "Operator chose proposal 1 only: trust a lone first entry whose merge ref (base, head) has the same tree and whose head's gate checks are green against that base. No merge-ref landing, no tree cache."}
+  - {kind: decision, id: q4-trust-record, title: "#1785: record a queue_trusted event (judgements schema 16)", body: "Operator chose a new queue event over a drive-log line only, accepting the judgements schema bump."}
+  - {kind: decision, id: q5-import-lock, title: "#1742: shared pass lock", body: "Operator chose a scope state-write lock held by each writing driver pass and taken by import (waiting with a timeout), so the drift remedy still works with the driver running."}
+  - {kind: decision, id: q6-verification, title: "Verification: CI tests, no gate", body: "Operator chose strategy none (CI unit/integration tests prove each fix), no Test Plan rows, no post-merge gate."}
+  - {kind: decision, id: d-release-unstated, title: "#1772(b): unstated release gets an immediate Need and a check line", body: "From the issue's two options (default release none, or warn when release is unstated) the spec keeps the workflow behaviour for an unstated release (super-fr and others rely on it) and makes the omission visible at once: an immediate releasing Need and a fr triage check line. Facts schema 23 carries null."}
+resolves: []
+acceptance:
+  - {id: drive-default-checkout, capability: wave driver checkouts, acceptance: "A single-repo wave driver started from its clone with no --checkout reads delivered batch PRs' run cursors from that clone and admits them to the queue; started outside a matching clone it refuses at startup naming --checkout.", origin: ["spec:2026-11-30-queue-followups-2#R1", "spec:2026-11-30-queue-followups-2#R2", "spec:2026-11-30-queue-followups-2#R3"], status: not-implemented, verify: none}
+  - {id: queue-land-readback, capability: wave merge queue landing, acceptance: "After a landing the queue re-reads briefly before reporting a PR not yet marked merged, and never calls a PR the forge is still catching up on unmerged.", origin: ["spec:2026-11-30-queue-followups-2#R4"], status: not-implemented, verify: none}
+  - {id: queue-release-stated, capability: wave merge queue release, acceptance: "A repo whose queue block leaves release unstated is told at once, by the driver and by fr triage check, how to state it, instead of its queue sitting drained for release_wait_hours.", origin: ["spec:2026-11-30-queue-followups-2#R5", "spec:2026-11-30-queue-followups-2#R6", "spec:2026-11-30-queue-followups-2#R7"], status: not-implemented, verify: none}
+  - {id: queue-merge-ref-trust, capability: wave merge queue CI economy, acceptance: "A lone queue entry whose combination has the same parents and tree as its PR's green merge ref lands without a second CI run, recorded as a queue_trusted event; any doubt falls back to the combination's own CI.", origin: ["spec:2026-11-30-queue-followups-2#R8", "spec:2026-11-30-queue-followups-2#R9", "spec:2026-11-30-queue-followups-2#R10"], status: not-implemented, verify: none}
+  - {id: wave-overlap-case-blind, capability: wave overlap check, acceptance: "Two batches of one repo are checked for path overlap however their ids spell the repo name.", origin: ["spec:2026-11-30-queue-followups-2#R11"], status: not-implemented, verify: none}
+  - {id: state-import-pass-lock, capability: triage state import, acceptance: "fr triage state import never writes the state directory during a running driver's pass: it waits for the pass, or refuses with nothing written.", origin: ["spec:2026-11-30-queue-followups-2#R12", "spec:2026-11-30-queue-followups-2#R13"], status: not-implemented, verify: none}
+emitted:
+  spec: docs/superpowers/specs/2026-11-30-queue-followups-2-design.md
+evidence: {}
