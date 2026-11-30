@@ -896,3 +896,8 @@ the example says stage 7 runs for each tester instance before the hand-off (3364
 ### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the shape file's sequence diagram called fr ops gate without --yes
 
 both fr ops gate calls carry --yes (5bcde9ae5).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved-2 created=2026-11-30T12:27:16+00:00 phase=5 state=open resolves=p5-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1828 -->
+### p5-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1828] · resolves p5-r7: fr.ops.trust.referenced_files silently drops a symlinked probe file whose target leaves the workspace (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1828.
