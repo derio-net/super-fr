@@ -32,8 +32,8 @@ from fr.commands.triage_cmd import (
 from fr.triage import dwell
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import moved_notes, resolve_manifest
-from fr.triage.history import GENERATED, MOVED, render_history
+from fr.triage.fragments import moved_notes, renamed_notes, resolve_manifest
+from fr.triage.history import GENERATED, MOVED, RENAMED, render_history
 from fr.triage.kanban import scope_queues
 from fr.triage.model import Scope
 from fr.triage.scope_config import scope_id
@@ -43,7 +43,7 @@ from fr.triage.wave_report import wave_report
 
 history_app = typer.Typer(
     name="history",
-    help="The history page: the snapshot timeline and the finished waves.",
+    help="The history page: the board replay, the finished waves table and the archive.",
     no_args_is_help=True,
 )
 triage_app.add_typer(history_app)
@@ -60,9 +60,9 @@ def write_history(
     time (spec 2026-11-18-triage-pages-ux §C). Raises `TriageError` for a broken manifest."""
     _, facts, judgements = triage_cmd._load_state(scope, target, None, read_only=True)
     folder, _ = fragment_dir(target, "history")
-    resolved = resolve_manifest(folder, GENERATED, MOVED)
+    resolved = resolve_manifest(folder, GENERATED, MOVED, RENAMED)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
-    notes += moved_notes(resolved)
+    notes += moved_notes(resolved) + renamed_notes(resolved)
     if resolved.appended:
         notes.append(
             f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
@@ -79,6 +79,12 @@ def write_history(
         notes.append(f"{exc}; the merge queue reports are not filtered to this scope")
     for note in notes:
         warn(note)
+    archive_dir = folder / "archive"
+    archives = (
+        sorted((f.name for f in archive_dir.glob("*.html") if f.is_file()), reverse=True)
+        if archive_dir.is_dir()
+        else []
+    )
     reports = wave_report(scope_queues(judgements, mine), judgements.batches)
     out = target / page("history").file
     write_text_atomic(
@@ -93,6 +99,7 @@ def write_history(
             rendered_at=now,
             reports=reports,
             ledger=ledger,
+            archives=archives,
         ),
     )
     refresh_navs(target, "history", warn=triage_cmd.warn_nav)
@@ -112,8 +119,9 @@ def render_command(
     workspace: WorkspaceOpt = None,
     open_: bool = typer.Option(False, "--open", help="Open the page in a browser."),
 ) -> None:
-    """Write the History page: the snapshot timeline, the finished waves as tabs, then the
-    authored fragments `history/manifest.yaml` places among them."""
+    """Write the History page: the board replay, the finished waves as one table, the links
+    to `history/archive/*.html`, then the authored fragments `history/manifest.yaml` places
+    among them."""
     scope = triage_cmd._scope(repo, org)
     target, _, _ = triage_cmd._load_state(scope, dir_override, workspace)
     try:

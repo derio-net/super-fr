@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,7 +13,7 @@ from typing import Any
 import yaml
 from fr.cli import app
 from fr.triage.fragments import Entry, Resolved
-from fr.triage.history import GENERATED, render_history
+from fr.triage.history import GENERATED, REPLAY_SCRIPT, render_history
 from fr.triage.model import Facts, Judgements
 from fr.triage.snapshot import Snapshot, store_snapshot, take_snapshot
 from typer.testing import CliRunner
@@ -67,14 +69,6 @@ def test_the_history_page_opens_with_its_nav_and_goal() -> None:
     assert re.search(r'<a [^>]*href="history.html"[^>]*aria-current="page"', page)
     assert 'class="goal">How did we get here?<' in page
     assert "<title>History · example-org--widgets</title>" in page
-
-
-def test_the_timeline_is_the_moved_snapshot_timeline() -> None:
-    page = _page(*_finished(), snaps=3)
-    tl = page[page.index('id="snapshot-timeline"') : page.index('id="finished-waves"')]
-    assert len(re.findall(r'role="tabpanel"', tl)) == 3
-    assert re.search(r'aria-selected="true"[^>]*>2026-09-27', tl)  # newest first shown
-    assert "UTC" in tl
 
 
 def _waves_section(page: str) -> str:
@@ -204,13 +198,13 @@ def test_with_no_finished_wave_the_page_says_so() -> None:
 def test_manifest_fragments_render_at_their_position() -> None:
     f, jd = _finished()
     resolved = _resolved(
-        Entry("timeline"),
+        Entry("replay"),
         Entry("note.html", "Old story", True),
         Entry("finished-waves"),
         fragments={"note.html": "<p>FRAG</p>"},
     )
     page = _page(f, jd, resolved=resolved)
-    at = [page.index(x) for x in ('id="snapshot-timeline"', "FRAG", 'id="finished-waves"')]
+    at = [page.index(x) for x in ('id="replay"', "FRAG", 'id="finished-waves"')]
     assert at == sorted(at)
     assert '<details id="fragment-note-html" class="fold">' in page and "Old story" in page
 
@@ -247,7 +241,7 @@ def test_the_command_writes_history_html_and_prints_the_path(tmp_path: Path) -> 
     out = state / "history.html"
     assert out.is_file() and str(out) in result.output.replace("\n", "")
     page = out.read_text(encoding="utf-8")
-    assert len(re.findall(r'id="snapshot-tab-', page)) == 2
+    assert len(_replay_json(page)["snapshots"]) == 2
     assert 'class="wave-row" data-wave="2"' in page
 
 
@@ -298,17 +292,6 @@ def test_a_wave_whose_batches_were_all_cancelled_is_labelled_cancelled() -> None
 # ------------------------------------------------------- folds and the PR column (R9, R16)
 
 
-def test_the_timeline_is_a_closed_fold_with_its_count() -> None:
-    page = _page(*_finished(), snaps=3)
-    m = re.search(
-        r'<details id="snapshot-timeline" class="fold"([^>]*)><summary>(.*?)</summary>', page
-    )
-    assert m and "open" not in m.group(1)
-    assert "<h2>Snapshot timeline</h2>" in m.group(2) and '<span class="count">3</span>' in m.group(
-        2
-    )
-
-
 def test_archived_notes_fold_is_closed_and_holds_the_three_fragments(tmp_path: Path) -> None:
     from fr.triage.fragments import resolve_manifest
 
@@ -317,7 +300,7 @@ def test_archived_notes_fold_is_closed_and_holds_the_three_fragments(tmp_path: P
     d = tmp_path / "history"
     d.mkdir()
     (d / "manifest.yaml").write_text(
-        "sections:\n  - timeline\n  - finished-waves\n  - fold: Archived notes (2026-10-02)\n"
+        "sections:\n  - replay\n  - finished-waves\n  - fold: Archived notes (2026-10-02)\n"
         "    entries: [x.html, y.html, z.html]\n",
         encoding="utf-8",
     )
@@ -368,3 +351,125 @@ def test_the_backlog_wave_table_has_no_pr_column() -> None:
     from fr.triage.render import render_backlog
 
     assert "<th>PR</th>" not in render_backlog(*_finished())
+
+
+# ------------------------------------------------------------------ replay, layout, archive
+
+
+def _replay_json(page: str) -> dict[str, Any]:
+    m = re.search(r'<script type="application/json" id="replay-data">(.*?)</script>', page, re.S)
+    assert m, "no replay data block"
+    return json.loads(m.group(1))  # type: ignore[no-any-return]
+
+
+def test_there_is_no_snapshot_timeline_section() -> None:
+    page = _page(*_finished(), snaps=3)
+    assert 'id="snapshot-timeline"' not in page and "Snapshot timeline" not in page
+    assert 'id="replay"' in page
+    assert len(_replay_json(page)["snapshots"]) == 3
+
+
+def test_the_nav_links_replay_waves_and_archive_and_the_replay_is_open() -> None:
+    page = _page(*_finished())
+    nav = re.search(r'<nav class="sticky"[^>]*>(.*?)</nav>', page, re.S)
+    assert nav
+    assert re.findall(r'href="#([a-z-]+)"', nav.group(1)) == ["replay", "finished-waves", "archive"]
+    replay = page[page.index('<section id="replay"') :]
+    assert "<details" not in replay[: replay.index("</section>")]  # open, not folded
+    assert 'type="range"' in page and 'id="replay-step"' in page
+    assert '<option value="21600" selected>6 hours</option>' in page
+    assert "<noscript>" in page
+
+
+def test_archive_lists_history_archive_html_newest_first_as_relative_links() -> None:
+    f, jd = _finished()
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[],
+        archives=["2026-09-01.html", "2026-10-02.html"],
+    )  # fmt: skip
+    sect = page[page.index('<section id="archive"') :]
+    links = re.findall(r'href="(history/archive/[^"]+)"', sect)
+    assert links == ["history/archive/2026-10-02.html", "history/archive/2026-09-01.html"]
+
+
+def test_archive_with_none_says_no_archived_pages() -> None:
+    page = _page(*_finished())
+    assert "No archived pages." in page[page.index('<section id="archive"') :]
+
+
+def test_the_command_lists_the_archive_files_and_does_not_splice_them(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    arch = state / "history" / "archive"
+    arch.mkdir(parents=True)
+    (arch / "2026-10-02.html").write_text("<p>FROZEN TEXT</p>", encoding="utf-8")
+    (arch / "notes.txt").write_text("ignored", encoding="utf-8")
+    assert _run(state).exit_code == 0
+    page = (state / "history.html").read_text(encoding="utf-8")
+    assert 'href="history/archive/2026-10-02.html"' in page
+    assert "FROZEN TEXT" not in page and "notes.txt" not in page
+
+
+def test_the_timeline_name_in_an_old_manifest_still_places_the_replay(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    hdir = state / "history"
+    hdir.mkdir()
+    (hdir / "manifest.yaml").write_text(
+        "sections:\n  - finished-waves\n  - timeline\n  - archive\n", encoding="utf-8"
+    )
+    result = _run(state)
+    assert result.exit_code == 0, result.output
+    page = (state / "history.html").read_text(encoding="utf-8")
+    assert page.index('id="finished-waves"') < page.index('id="replay"')
+    assert "manifest names `timeline`, now `replay`" in page
+
+
+def test_the_replay_block_escapes_lt_gt_amp() -> None:
+    f, jd = _finished()
+    jd = jd.model_copy(
+        update={
+            "batches": [
+                jd.batches[0].model_copy(update={"title": "</script><b>&"}),
+                *jd.batches[1:],
+            ]
+        }
+    )
+    page = _page(f, jd)
+    m = re.search(r'id="replay-data">(.*?)</script>', page, re.S)
+    assert m
+    raw = m.group(1)
+    assert "<" not in raw and ">" not in raw and "&" not in raw
+    assert "\\u003c/script\\u003e\\u003cb\\u003e\\u0026" in raw
+    titles = {b["title"] for b in json.loads(raw)["batches"]}
+    assert "</script><b>&" in titles
+    assert page.count("</script>") == page.count("<script")  # no title closed a block
+
+
+def test_two_renders_of_the_same_inputs_are_byte_identical() -> None:
+    f, jd = _finished()
+    now = datetime(2026, 10, 5, 9, 0, tzinfo=UTC)
+
+    def go() -> str:
+        return render_history(
+            f, jd, snapshots=_snapshots(f, jd, 3), resolved=_resolved(), notes=[], rendered_at=now
+        )
+
+    assert go() == go()
+
+
+def test_the_replay_script_writes_values_as_text_and_panels_only_as_markup() -> None:
+    assert REPLAY_SCRIPT.count("innerHTML") == 1
+    assert re.search(r"\.innerHTML\s*=\s*[\w.\[\]]*panel", REPLAY_SCRIPT)
+    assert "textContent" in REPLAY_SCRIPT
+    assert "insertAdjacentHTML" not in REPLAY_SCRIPT and "document.write" not in REPLAY_SCRIPT
+
+
+def test_the_replay_script_parses(tmp_path: Path) -> None:
+    node = shutil.which("node")
+    if node is None:
+        import pytest
+
+        pytest.skip("node is not installed")
+    script = tmp_path / "replay.js"
+    script.write_text(REPLAY_SCRIPT, encoding="utf-8")
+    done = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
