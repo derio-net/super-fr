@@ -37,9 +37,15 @@ rows:
     - spec:2026-11-30-herdr-restart-truth#R3
     - spec:2026-11-30-herdr-restart-truth#R4
     - spec:2026-11-30-herdr-restart-truth#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_r3_gone_needs_the_shell_in_front
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_r4_the_background_work_dialog_gets_one_esc_and_fails
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_r5_a_backgrounded_session_is_never_relaunched
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_p1_r1_an_old_backgrounded_report_in_shell_history_does_not_beat_a_clean_exit
+    status: ci
+    notes: 'CI unit tests over restart with herdr faked: shell in front, the dialog''s
+      one Esc, no relaunch of a backgrounded session, the last exit report decides (R3-R5)'
     verify: none
   - id: herdr-restart-resumed-session
     capability: herdr runner
