@@ -761,6 +761,12 @@ class RealGhRestClient:
             out.append(record)
         return out
 
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        """The names of *repo*'s labels starting with *prefix* (`GET repos/{repo}/labels`)."""
+        raw = self._paged(f"repos/{repo}/labels")
+        names = {str(lb.get("name") or "") for lb in raw if isinstance(lb, dict)}
+        return sorted(n for n in names if n and n.startswith(prefix))
+
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         """The `issues` route filtered to merged pulls, in `fr.gh.PR_LIST_FIELDS` plus
         `labels`. The route carries no head ref or closing references, so those read empty."""

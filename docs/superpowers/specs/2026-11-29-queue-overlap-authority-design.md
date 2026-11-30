@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Wave merge queue: overlap that changes the queue, and one authority for queue requests
 

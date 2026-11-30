@@ -360,6 +360,11 @@ class FakeGhClient(TrustAnswers):
                     return
         raise FakeGhError(f"no comment {comment_id} on {repo}")
 
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        self.calls.append(("list_label_names", {"repo": repo, "prefix": prefix}))
+        names = {lb["name"] for p in self.merged_prs.get(repo, []) for lb in p.get("labels", [])}
+        return sorted(n for n in names if n.startswith(prefix))
+
     def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
         self.calls.append(
             ("list_merged_prs_by_label", {"repo": repo, "label": label, "limit": limit})

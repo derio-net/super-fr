@@ -188,6 +188,7 @@ def validate_journal(path: Path) -> list[str]:
 
 
 OPS_NONE_VERSION = 2
+OPS_ENV_VERSION = 3
 """The `ops` kind version that introduced `none:` (spec 2026-11-01-ops-gate-probes R4)."""
 
 
@@ -196,6 +197,7 @@ def validate_ops(path: Path) -> list[str]:
     `OpsFile`: every op parses as an `Op`, and no op id appears twice. A `none:`
     acknowledgement needs a version-2 stamp (spec 2026-11-01-ops-gate-probes R4): no fr
     that wrote version 1 knew the key."""
+    from fr.artifacts.ops_env import carries_env
     from fr.ops.model import OpsFile
 
     data, problems = _load_mapping(path)
@@ -204,6 +206,10 @@ def validate_ops(path: Path) -> list[str]:
     stamp = data.get("schema_version", 1)
     if "none" in data and not (isinstance(stamp, int) and stamp >= OPS_NONE_VERSION):
         return [f"`none:` needs `schema_version: {OPS_NONE_VERSION}` or later (stamped {stamp})"]
+    if carries_env(data) and not (isinstance(stamp, int) and stamp >= OPS_ENV_VERSION):
+        return [
+            f"an op's `env:` needs `schema_version: {OPS_ENV_VERSION}` or later (stamped {stamp})"
+        ]
     problems = _model_problems(OpsFile, data)
     if problems:
         return problems
@@ -213,6 +219,18 @@ def validate_ops(path: Path) -> list[str]:
             problems.append(f"op `{op.id}` is defined twice")
         seen.add(op.id)
     return problems
+
+
+def validate_probes(path: Path) -> list[str]:
+    """A plan's `probes.yaml` (spec `2026-11-29-tester-gate-walker-design` R18) against
+    `ProbesFile`: each probe has a `run`, or a `snapshot` and `compare` pair, or all three;
+    no unknown key; no id twice."""
+    from fr.tester.probes_model import ProbesFile
+
+    data, problems = _load_mapping(path)
+    if problems or data is None:
+        return problems
+    return _model_problems(ProbesFile, data)
 
 
 # --- run -----------------------------------------------------------------
@@ -609,6 +627,11 @@ def validate_spec(path: Path) -> list[str]:
         stamp = None  # the stamp check reports it
     if stamp is not None and stamp >= 2:
         problems.extend(table_form_problems(path.read_text(), stamp))
+
+    # Spec 2026-11-29-tester-gate-walker (Artifact versions): the instance grammar needs 3.
+    from fr.artifacts.spec_instances import instance_grammar_problems
+
+    problems.extend(instance_grammar_problems(path.read_text(), stamp))
 
     # Spec 2026-11-04-repo-feature-settings R7, R8: a spec the repo's policy forbids.
     root = _checkout_of(path)

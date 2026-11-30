@@ -186,3 +186,43 @@ class TestBoundedLabelNames:
 def test_ready_fr_is_an_operator_label_distinct_from_approved_fr() -> None:
     assert labels.READY_FR.name == "ready-fr"
     assert labels.READY_FR.name != labels.APPROVED_FR.name
+
+
+# --- gate instances (spec 2026-11-29-tester-gate-walker R4) -----------------------------
+
+
+def test_gate_label_formats_an_instance() -> None:
+    assert labels.gate_label("tester@staging").name == "gate:tester@staging"
+    assert labels.gate_label("tester@staging", passed=True).name == "gate:tester@staging-passed"
+
+
+def test_held_gates_returns_instances() -> None:
+    held = {"gate:tester@staging", "gate:devops"}
+    assert labels.held_gates(held) == {"tester@staging", "devops"}
+    assert labels.held_gates(held | {"gate:tester@staging-passed"}) == {"devops"}
+
+
+def test_passed_gates_returns_instances() -> None:
+    names = {"gate:tester@staging", "gate:tester@staging-passed", "gate:devops-passed"}
+    assert labels.passed_gates(names) == {"tester@staging", "devops"}
+
+
+def test_pre_merge_held_is_held_by_any_devops_instance() -> None:
+    assert labels.pre_merge_held({"gate:devops@prod"}) == {"devops"}
+    assert labels.pre_merge_held({"gate:devops@prod", "gate:devops@prod-passed"}) == set()
+    assert labels.pre_merge_held({"gate:tester@prod"}) == set()
+
+
+def test_an_unparseable_gate_label_is_ignored() -> None:
+    names = {"gate:owner", "gate:tester@Bad", "gate:", "gate:qa-passed", "gate:tester@"}
+    assert labels.held_gates(names) == set()
+    assert labels.passed_gates(names) == set()
+    assert labels.pre_merge_held(names) == set()
+
+
+def test_unscoped_labels_read_as_before() -> None:
+    names = {"gate:tester", "gate:devops", "gate:devops-passed"}
+    assert labels.held_gates(names) == {"tester"}
+    assert labels.passed_gates(names) == {"devops"}
+    assert labels.pre_merge_held(names) == set()
+    assert labels.pre_merge_held({"gate:devops"}) == {"devops"}

@@ -261,6 +261,8 @@ one artifact kind.
   - `fr ops scratch`: Run COMMAND, then --cleanup on success, failure, Ctrl-C or SIGTERM.
   - `fr ops stub`: Propose an op stub per devops command step of the plan's spec.
   - `fr ops gate`: The DevOps stage, in 8 recorded stages.
+- `fr tester`: The tester gate: walk a delivered run's post-merge tester steps.
+  - `fr tester gate`: Walk the next held tester gate instance of a delivered run.
 - `fr release`: Release gating: what still waits on a post-merge gate since the last final.
   - `fr release status`: List every PR merged since the last final tag that still waits on a post-merge gate.
 - `fr closeout`: Close-out records: one outcome per spec Test Plan step.

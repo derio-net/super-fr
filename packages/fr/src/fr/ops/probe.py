@@ -51,6 +51,7 @@ def run_probe_full(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",  # a probe's bytes are never a decode traceback
             timeout=timeout,
             check=False,
         )

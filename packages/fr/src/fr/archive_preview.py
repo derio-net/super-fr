@@ -56,6 +56,7 @@ READS = frozenset(
         "issue_associations",
         "list_prs",
         "list_open_prs",
+        "list_label_names",
         "list_merged_prs_by_label",
         "read_file_at_ref",
         "latest_release",

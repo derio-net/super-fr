@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Row spec-requirements-table-migrate: the INSTALLED fr's `fr migrate artifacts --yes`
 # rewrites a live spec's `R<n>.` list (with a wrapped requirement and a literal `|`)
-# into the `| ID | Requirement |` table and stamps it `fr_schema: 2`; the installed
+# into the `| ID | Requirement |` table and stamps it at the spec kind's current version (`fr_schema: 3`); the installed
 # `fr.requirements` reads the table to the same ids and joined text as the list, and
 # `fr validate artifacts` passes on it (spec 2026-11-26-spec-requirements-table R4, R5).
 # The fixture is a fresh `git init` with a local bare origin.
@@ -53,7 +53,7 @@ run_fr out migrate artifacts --yes
 require_exit 0 "$out"
 
 body="$(cat "$spec")"
-expect_grep '^fr_schema: 2$' "$body" "the spec is stamped 2"
+expect_grep '^fr_schema: 3$' "$body" "the spec is stamped 3 (the chain from 1 ends there)"
 expect_grep '^\| ID \| Requirement \|$' "$body" "the list became the table"
 expect_grep '^\| R2 \| The mode is `on \\\| off`\. \|$' "$body" "a literal | is escaped"
 refuse_grep '^R[0-9]+\. ' "$body" "no list line is left"

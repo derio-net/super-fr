@@ -24,3 +24,10 @@ def test_every_top_level_command_answers_its_help(command: str) -> None:
 @pytest.mark.smoke
 def test_the_smoke_set_covers_every_top_level_command() -> None:
     assert len(COMMANDS) >= 30, COMMANDS
+
+
+@pytest.mark.smoke
+def test_the_tester_gate_answers_its_help() -> None:
+    result = CliRunner().invoke(app, ["tester", "gate", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--run" in result.output and "--reset-step" in result.output

@@ -633,3 +633,18 @@ def test_l_security_r4_head_files_lists_the_folder_at_the_ref(tmp_path: Path) ->
 
     assert head_files(tmp_path, sha, "f") == ["f/a.yaml", "f/sub"]
     assert head_files(tmp_path, sha, "absent") == []
+
+
+def test_a_handoff_exits_0(gate_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R7: a hand-off to the tester walker is no failure; its command is the last line."""
+    from fr.ops import gate as engine
+
+    def handed_off(g: Any) -> Any:
+        g.say("stage 7 (tester hand-off): done")
+        g.say("next: fr tester gate --run run-1")
+        return engine.GateResult(True, (4, 5, 6, 7), handoff="fr tester gate --run run-1")
+
+    monkeypatch.setattr(engine, "run", handed_off)
+    result = _gate("--run", "run-1", "--yes")
+    assert result.exit_code == 0, result.output
+    assert result.output.strip().splitlines()[-1] == "next: fr tester gate --run run-1"

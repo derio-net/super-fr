@@ -30,6 +30,7 @@ EXPECTED_KINDS = {
     "plan",
     "journal",
     "ops",
+    "probes",
     "run",
     "matrix",
     "acceptance-fragment",
@@ -117,6 +118,9 @@ def _seed_repo(root: Path) -> dict[str, Path]:
     live["ops"] = w("docs/superpowers/plans/2026-01-01-live/ops.yaml", "ops: []\n")
     w("docs/superpowers/implemented/plans/2026-01-01-done/ops.yaml", "ops: []\n")
 
+    live["probes"] = w("docs/superpowers/plans/2026-01-01-live/probes.yaml", "probes: []\n")
+    w("docs/superpowers/implemented/plans/2026-01-01-done/probes.yaml", "probes: []\n")
+
     live["journal"] = w("docs/superpowers/journals/plans/2026-01-01-live.md", "# live\n")
     w("docs/superpowers/implemented/journals/plans/2026-01-01-done.md", "# done\n")
 
@@ -188,6 +192,7 @@ UNSTAMPED: dict[str, str] = {
     "ops": (
         "# a plan's ops\nops:\n  - id: a   # the first\n    summary: s\n    phase: pre-merge\n"
     ),
+    "probes": ("# a plan's probes\nprobes:\n  - id: a   # the first\n    run: 'true'\n"),
     "plan": (
         "# hand-edited plan meta — key order is NOT the canonical one\n"
         "\n"
@@ -286,6 +291,7 @@ STAMPED_3: dict[str, str] = {
         "default: dev\n", "schema_version: 3\ndefault: dev\n"
     ),
     "ops": UNSTAMPED["ops"].replace("ops:\n", "schema_version: 3\nops:\n"),
+    "probes": UNSTAMPED["probes"].replace("probes:\n", "schema_version: 3\nprobes:\n"),
     "agents": UNSTAMPED["agents"].replace(
         "name: fr-spec-reviewer\n", "name: fr-spec-reviewer\nfr_artifact_version: 3\n"
     ),
@@ -673,6 +679,7 @@ def _seed_one(root: Path, kind: str, *, version: int) -> Path | None:
         "record": next((root / "docs" / "superpowers" / "runs").glob("*.records/*.yaml")),
         "profiles": root / ".fr" / "profiles.yaml",  # moved by S1 R9
         "ops": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "ops.yaml",
+        "probes": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "probes.yaml",
         "agents": root / ".claude" / "agents" / "fr-spec-reviewer.md",
     }[kind]
     artifact_kind(kind).write_version(target, version)
@@ -759,6 +766,7 @@ _PRE_RESOLVER_LOCATORS = {
     "record": "docs/superpowers/runs/*.records/*.yaml",
     "profiles": ".fr/profiles.yaml",  # moved by S1 R9; locators[0] is the old path
     "ops": "docs/superpowers/plans/*/ops.yaml",
+    "probes": "docs/superpowers/plans/*/probes.yaml",
     "agents": ".claude/agents/fr-*.md",
 }
 

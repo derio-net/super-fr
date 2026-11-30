@@ -156,8 +156,9 @@ GATED: dict[str, str] = {
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
     "fr/src/fr/triage/batch_closeout.py::execute":
         "the batch close-out PR: the triage driver's, R5 refuses push: ask for a driven scope",
-    "fr/src/fr/ops/gate.py::stage_8":
-        "the DevOps gate at the operator's terminal: R12's named internal opener",
+    "fr/src/fr/ops/gate.py::archive_and_publish":
+        "the housekeeping PR of the DevOps stage and `fr tester gate`, both terminal-only at "
+        "the operator's command: R12's named internal opener",
     "fr/src/fr/commands/debt_cmd.py::_open_or_refresh":
         "the debt sweep's bot-owned branch PR, opened at the operator's command",
 }  # fmt: skip
