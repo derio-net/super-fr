@@ -58,5 +58,6 @@ rows:
     - spec:2026-11-30-history-page-ux#R11
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate scenario named at plan time; written in phase 2
     verify: candidate
+    scenario: tests/scenarios/history-page-ux.sh
