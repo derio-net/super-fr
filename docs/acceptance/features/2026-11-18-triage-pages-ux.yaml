@@ -273,3 +273,11 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_fragments.py#test_pages_registry_lists_the_five_pages
     why: the triage-pages-ux split renamed this test
+  - row: triage-batches-columns-cutoff
+    op: reword
+    base: 0
+    acceptance: On the Batches page every column collapses and expands and keeps that
+      across refresh, each column header shows how many issues the column holds, collapsed
+      or expanded, and a wave cutoff shows only the waves active in the last 30 days
+      by default
+    why: 'gh#1842: each Batches column header shows how many issues the column holds'
