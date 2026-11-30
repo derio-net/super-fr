@@ -1721,7 +1721,9 @@ def drive_pass(snap: Snapshot) -> Pass:
     owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
     actions.extend(owing)
     pending += len(owing)
-    pending += sum(a.kind == "ci-rerun" for a in actions)  # a re-run is work: not done, not stalled
+    # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
+    # from done and stalled; counting the re-run too keeps that true if either ever changes
+    pending += sum(a.kind == "ci-rerun" for a in actions)
     for batch in sorted(chosen, key=_dispatch_key):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue

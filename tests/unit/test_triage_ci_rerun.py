@@ -259,3 +259,53 @@ def test_the_driver_fills_rerun_only_for_a_failing_unhanded_head() -> None:
     from dataclasses import replace
 
     assert read(driver, client, "o/r", replace(_failing(), checks="green"), False).rerun is None
+
+
+# --- review fixes (phase 3) -------------------------------------------------------------
+
+
+def test_a_red_read_of_an_unsettled_run_is_not_final() -> None:
+    """p3-r1: red over a run still going is not memoised; once it settles cancelled-only, the
+    head is re-run."""
+    busy = [check("ci-ok", "failure"), check("test", "", status="in_progress")]
+    client, memo, said = Client(busy), RerunMemo(), []
+    assert _read(client, memo, said).kind == "red"
+    client.checks = CANCELLED_ONLY
+    assert _read(client, memo, said) == RerunVerdict("rerun", (1,))
+    assert client.reads == ["h1", "h1"]
+
+
+def test_a_live_read_with_no_failing_gate_is_not_final() -> None:
+    """p3-r1: collected facts said failing, the live checks show no failing gate yet."""
+    client, memo, said = Client([check("ci-ok", "", status="queued")]), RerunMemo(), []
+    assert _read(client, memo, said).kind == "red"
+    assert ("o/r", "h1") not in memo.red
+
+
+def test_the_wait_after_a_rerun_is_bounded() -> None:
+    """p3-r2: a re-run the forge never shows is handed back after RERUN_SHOWN_S, said once."""
+    from fr.triage.ci_rerun import RERUN_SHOWN_S
+
+    client, memo, said = Client(CANCELLED_ONLY), RerunMemo(), []
+    action = _action(1)
+    assert execute(client, "o/r", action, said.append, memo, clock=lambda: 0.0)
+    read = lambda at: read_verdict(  # noqa: E731
+        client, "o/r", action.head, lambda: GATES, memo, said.append, clock=lambda: at
+    )
+    assert read(60.0) == RerunVerdict("wait")
+    assert read(RERUN_SHOWN_S + 1.0) == RerunVerdict("red")
+    assert read(RERUN_SHOWN_S + 2.0) == RerunVerdict("red")
+    assert sum("never showed" in line for line in said) == 1
+
+
+def test_an_already_running_refusal_waits_instead_of_handing_back() -> None:
+    """p3-r2: after a restart lost the memo, the forge refuses a second re-run as already
+    running: that is a wait, never a red hand-back."""
+    client = Client(CANCELLED_ONLY, rerun=GhError("HTTP 403: This workflow is already running"))
+    memo, said = RerunMemo(), []
+    action = _action(1)
+    assert execute(client, "o/r", action, said.append, memo) is False
+    assert action.head and ("o/r", action.head) not in memo.red
+    verdict = read_verdict(client, "o/r", action.head, lambda: GATES, memo, said.append)
+    assert verdict == RerunVerdict("wait")
+    assert any("already re-running" in line for line in said)

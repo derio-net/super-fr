@@ -15,6 +15,8 @@ covers:
   - packages/fr/src/fr/triage/batch_drive_types.py
   - packages/fr/src/fr/triage/batch_drive_export.py
   - packages/fr/src/fr/triage/handback_rules.py
+  - packages/fr/src/fr/triage/handback_plan.py
+  - packages/fr/src/fr/triage/ci_rerun.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/triage/batch_dispatch.py
@@ -215,13 +217,14 @@ is true now, not from what it remembers. In order, a pass:
     as awaiting approval. If the session is gone, or after those two hand-backs, the pull
     request shows under **Needs you now**.
     Before it hands a pull request back, the driver checks one thing. Sometimes the gate
-    check failed only because a job in the same CI run was cancelled, for example when a newer
-    push replaced a run. The session cannot fix that, and a re-run clears it. When every
+    check failed only because a job in the same CI run was cancelled, for example when a job ran
+    out of time or its runner was lost. The session cannot fix that, and a re-run clears it. When every
     failing check is a gate check, each of those runs is a finished pull-request run of
     `ci.yml` on its first attempt, and no job in them failed for another reason, the driver
     re-runs the failed jobs of those runs instead of handing the pull request back. It does
     this once for each head. While that re-run goes, the driver says once that it waits and
-    hands nothing back. If the re-run fails again, or the forge refuses to read or to re-run, the
+    hands nothing back. If the forge still does not show the re-run after 30 minutes, the
+    driver hands the pull request back. If the re-run fails again, or the forge refuses to read or to re-run, the
     driver hands the pull request back as before and says so once. A collected close-out pull
     request gets the same single re-run. The merge queue's own builds are not changed.
     The driver never approves, and it never waits for CI inside a pass.

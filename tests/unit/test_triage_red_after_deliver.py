@@ -120,3 +120,4 @@ def test_drive_pass_counts_a_ci_rerun_as_pending_work() -> None:
     assert [a.runs for a in plan.actions if a.kind == "ci-rerun"] == [(9,)]
     assert not [a for a in plan.actions if a.red]
     assert plan.summary.pending >= 1
+    assert not plan.summary.done and not plan.summary.stalled  # p3-r5

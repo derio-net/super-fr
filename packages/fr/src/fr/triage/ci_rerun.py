@@ -1,8 +1,8 @@
 """Re-run a cancelled-only gate once before a red hand-back (spec
 2026-11-30-batch-driver-resilience R10-R14, super-fr#1837).
 
-`ci.yml`'s aggregator `ci-ok` fails when a sibling job was cancelled (a newer push, a
-runner lost), and the driver used to read that as a red PR and hand it back to its session.
+`ci.yml`'s aggregator `ci-ok` fails when a sibling job was cancelled (a job that ran out of
+time, a runner lost), and the driver used to read that as a red PR and hand it back to its session.
 A head is *cancelled-only* when every failing check on it is a gate check, each in a
 finished `pull_request` run of `ci.yml` at attempt 1 that holds a cancelled check and no
 other failure: the driver then re-runs those runs' failed jobs, once (the re-run is attempt
@@ -18,6 +18,7 @@ No subprocess and no command-layer import: the git read of `.fr/ci.yaml` is `fr.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +45,13 @@ REFUSED: tuple[type[Exception], ...] = (
 
 RED = RerunVerdict("red")
 
+RERUN_SHOWN_S = 30 * 60
+"""How long a re-run fr started may stay unseen (the forge still showing attempt 1) before
+the head is handed back red after all (p3-r2): never a wait without end."""
+
+_ALREADY_RUNNING = "already running"
+"""What the forge says to a re-run of a run that is re-running: read as a wait (p3-r2)."""
+
 
 @dataclass
 class RerunMemo:
@@ -52,7 +60,7 @@ class RerunMemo:
     it said (once per head)."""
 
     red: set[tuple[str, str]] = field(default_factory=set)
-    done: set[tuple[str, str, int]] = field(default_factory=set)
+    done: dict[tuple[str, str, int], float] = field(default_factory=dict)  # run -> when re-run
     said: set[str] = field(default_factory=set)
 
     def once(self, key: str, say: Callable[[str], None], line: str) -> None:
@@ -89,6 +97,20 @@ def rerun_verdict(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> Rer
     return RerunVerdict("rerun", tuple(sorted(runs)))
 
 
+def settled(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> bool:
+    """Whether a `red` over *checks* is final (R14, p3-r1): a gate failed, and every check
+    of each failing gate's run has finished. A read with no failing gate (the collected
+    facts and the live checks disagree) or a run still going may yet turn cancelled-only."""
+    every = list(checks)
+    failing = [
+        c for c in every
+        if c.get("name") in gates and _finished(c)
+        and verdict_of(str(c.get("conclusion"))) == "fail"
+    ]  # fmt: skip
+    runs = {_run_of(c) for c in failing}
+    return bool(failing) and all(_finished(c) for c in every if _run_of(c) in runs)
+
+
 def read_verdict(
     client: Any,
     repo: str,
@@ -98,6 +120,7 @@ def read_verdict(
     say: Callable[[str], None],
     *,
     handed: bool = False,
+    clock: Callable[[], float] = time.monotonic,
 ) -> RerunVerdict | None:
     """The verdict for failing *head* of *repo*, or None to hand it back as today (R14).
     Nothing is read for a head already *handed* back red, or one whose verdict is final;
@@ -107,7 +130,8 @@ def read_verdict(
     if (repo, head) in memo.red:
         return RED
     try:
-        verdict = rerun_verdict(client.commit_checks(repo, head), gates())
+        checks, names = client.commit_checks(repo, head), list(gates())
+        verdict = rerun_verdict(checks, names)
     except REFUSED as exc:
         memo.once(
             f"read\0{repo}\0{head}", say,
@@ -115,14 +139,28 @@ def read_verdict(
         )  # fmt: skip
         return None
     if verdict.kind == "rerun" and all((repo, head, r) in memo.done for r in verdict.runs):
-        return RerunVerdict("wait")  # already re-ran: the forge has not shown attempt 2 yet
-    if verdict.kind == "red":
-        memo.red.add((repo, head))
+        oldest = min(memo.done[(repo, head, r)] for r in verdict.runs)
+        if clock() - oldest < RERUN_SHOWN_S:
+            return RerunVerdict("wait")  # already re-ran: the forge has not shown attempt 2 yet
+        memo.red.add((repo, head))  # never shown: hand it back after all (p3-r2)
+        memo.once(
+            f"unseen\0{repo}\0{head}", say,
+            f"the re-run at {head[:12]} never showed after {RERUN_SHOWN_S // 60} minutes, "
+            "handing back as failing",
+        )  # fmt: skip
+        return RED
+    if verdict.kind == "red" and settled(checks, names):
+        memo.red.add((repo, head))  # final only on a settled read (p3-r1)
     return verdict
 
 
 def execute(
-    client: Any, repo: str, action: Action, say: Callable[[str], None], memo: RerunMemo
+    client: Any,
+    repo: str,
+    action: Action,
+    say: Callable[[str], None],
+    memo: RerunMemo,
+    clock: Callable[[], float] = time.monotonic,
 ) -> bool:
     """Re-run the failed jobs of each of *action*'s runs (R12): True when any started.
     A refusal is said once and the head is final `red`, so the next pass hands it back."""
@@ -131,6 +169,14 @@ def execute(
         try:
             client.rerun_failed_jobs(repo, run)
         except REFUSED as exc:
+            if _ALREADY_RUNNING in str(exc).lower():  # a restart lost the memo (p3-r2): wait
+                memo.done.setdefault((repo, action.head, run), clock())
+                memo.once(
+                    f"running\0{repo}\0{action.head}", say,
+                    f"PR #{action.pr}: run {run} at {action.head[:12]} is already re-running",
+                )  # fmt: skip
+                did = True  # a re-run is going, as if this one had started it
+                continue
             memo.red.add((repo, action.head))
             memo.once(
                 f"rerun\0{repo}\0{action.head}", say,
@@ -138,7 +184,7 @@ def execute(
                 f"back as failing: {exc}",
             )  # fmt: skip
             return did
-        memo.done.add((repo, action.head, run))
+        memo.done[(repo, action.head, run)] = clock()
         did = True
         say(f"PR #{action.pr}: re-ran the failed jobs of run {run} at {action.head[:12]} "
             "(its gate failed only on cancelled jobs)")  # fmt: skip
