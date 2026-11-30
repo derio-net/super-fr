@@ -448,3 +448,8 @@ Fixed by the errors-lens fix l-errors-r1: forge or OS errors on the export guard
 ### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1852] · resolves p1-r5: camelCase token parameters (refreshToken=, apiToken:) are not masked (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1852.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved-2 created=2026-11-30T23:01:49+00:00 phase=2 state=open resolves=p2-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1853 -->
+### p2-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1853] · resolves p2-r4: BOT_LOGINS keeps a bare github-actions, so the account-type check never constrains the debt bot (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1853.
