@@ -36,6 +36,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "pytest-split>=0.11.0",
     "markdown>=3.5",
+    "pytest-timeout>=2.4.0",
 ]
 
 [tool.ruff]
