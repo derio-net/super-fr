@@ -123,6 +123,9 @@ def _entries(root: Path):  # noqa: ANN202
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = _repo(tmp_path)
+    # fr commits the outcome itself; CI has no global git identity.
+    for key, value in (("user.email", "t@e"), ("user.name", "t")):
+        subprocess.run(["git", "config", key, value], cwd=root, check=True)
     monkeypatch.chdir(root)
     return root
 
