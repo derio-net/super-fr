@@ -17178,6 +17178,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T12:23:07.281194Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T12:24:33.558748Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19359,6 +19374,12 @@ batches:
   wave: 28
   after:
   - arch-triage-ports
+  events:
+  - kind: dispatch
+    at: '2026-11-30T12:23:24.030527Z'
+    runner: herdr
+    handle: w45:p3
+    branch: feat/batch-forge-text-redaction
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
@@ -19528,6 +19549,12 @@ batches:
     patch_id: 65da5c2576bda7d2868f12d48bbcdce4ca956fc2
   - kind: post_merge
     at: '2026-11-30T12:14:37.990399Z'
+  - kind: claims_released
+    at: '2026-11-30T12:24:33.558748Z'
+    keys:
+    - super-fr#1821
+    - super-fr#1822
+    - super-fr#1823
 - id: closeout-stale-migrate
   title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
     a release
