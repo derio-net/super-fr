@@ -15,6 +15,7 @@ from fr.labels import held_gates
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
 from fr.triage.model import Batch, CloseoutEvent, Facts
+from fr.verification.labels import walker_command
 
 
 def gate_actions(
@@ -26,7 +27,10 @@ def gate_actions(
 ) -> list[Action]:
     """R13, R14 for one merged PR holding a post-merge gate: `fr:awaiting-live` on each open
     issue its held gates' rows cite that lacks it (once per issue, *labelled* being shared
-    across the pass), then a `gate-pass` for each held gate whose rows ALL read walked. A gate
+    across the pass), then a `gate-pass` for each held gate whose rows ALL read walked AND whose
+    `gate_blockers` (the check `fr gate pass --run` makes: recorded Test Plan steps, ops and
+    rows, spec 2026-12-01-gate-blockers-shared R2) is known and empty; walked rows that something
+    else still holds plan a `gate-held` report naming each blocker and the walker. A gate
     with no row (a run-level gate) passes only explicitly, through `fr gate pass`; rows never
     read plan nothing. *owner* is the batch id, or "" for a PR outside every batch, whose
     actions then carry *repo*."""
@@ -55,6 +59,15 @@ def gate_actions(
             continue
         mine = [r for r in rows if r.gate == gate]
         if mine and all(r.walked for r in mine):
+            held_by = _held_by(ledger, gate)
+            if held_by is not None:
+                walker = walker_command(gate, ledger.run)
+                out.append(
+                    Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed, rows "
+                           f"walked but {held_by}; walk it with `{walker}`", pr=ledger.pr,
+                           gate=gate, repo=where, run=ledger.run)
+                )  # fmt: skip
+                continue
             ids = ", ".join(r.id for r in mine)
             why = f"every row the {gate} gate gates reads walked ({ids})"
             out.append(
@@ -62,6 +75,18 @@ def gate_actions(
                        repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
     return out
+
+
+def _held_by(ledger: GateLedger, gate: str) -> str | None:
+    """Why walked rows alone do not pass *gate* (spec 2026-12-01-gate-blockers-shared R2): the
+    blockers `gate_blockers` gave, the reason they could not be computed, or that they were
+    not read; None when they were computed and nothing holds the gate."""
+    if gate in ledger.blockers:
+        lines = ledger.blockers[gate]
+        return "; ".join(lines) if lines else None
+    if gate in ledger.blockers_unknown:
+        return f"its blockers cannot be read ({ledger.blockers_unknown[gate]})"
+    return "its blockers were not read"
 
 
 def _closed_out(batch: Batch) -> bool:

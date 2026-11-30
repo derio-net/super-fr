@@ -18,8 +18,10 @@ temporary directory. This module starts no process. The exit itself is
 from __future__ import annotations
 
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -30,6 +32,10 @@ from fr.triage.batch_drive import RUNS_DIR, find_run
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
+
+if TYPE_CHECKING:
+    from fr.run.model import RunState
+    from fr.verification.exit import Exit
 
 ARCHIVED_RUNS_DIR = KIND_DIRS["run-archived"]
 
@@ -67,6 +73,12 @@ class LedgerRead:
     """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R6a):
     the order a pass of an environment-scoped instance is checked in. None: no run names
     the branch, so no environment is known."""
+    blockers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    """With `gated_rows_at(..., blockers=True)`: per post-merge gate instance of the run's
+    exit, the lines `fr.ops.holds.gate_blockers` gives, the check `fr gate pass --run` makes
+    (spec 2026-12-01-gate-blockers-shared R1); an empty tuple holds nothing."""
+    blockers_unknown: Mapping[str, str] = field(default_factory=dict)
+    """The instances whose blockers could not be computed, each with the reason."""
 
 
 NO_RUN = LedgerRead((), "none", False, envs=None)
@@ -176,12 +188,15 @@ def gated_rows_at(
     pr: int | None = None,
     repo: str | None = None,
     texts: Cursors | None = None,
+    blockers: bool = False,
 ) -> LedgerRead:
     """The ledger read for the run on *branch* at *ref* (the default branch's tip). No
     cursor naming the branch (a debug batch, a run that left none) is no row and no run
     gate: such a gate passes only explicitly. An exit that cannot be read raises
     `TriageError`. *pr* narrows the read to the cursor of that merged PR, and *texts* reuses
-    a `read_cursors` read (`_run_text`)."""
+    a `read_cursors` read (`_run_text`). *blockers* adds, per post-merge gate instance of the
+    exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the
+    same exit."""
     from fr.acceptance.model import AcceptanceError, archive_twin
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -199,11 +214,14 @@ def gated_rows_at(
         spec = run_spec(state)
         twin = archive_twin(spec) if spec else None
         paths = (*EXIT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
+        if blockers:
+            paths += _journal_paths(state, spec)
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
             checkout.snapshot_paths(ref, paths, root)
             exit_ = run_exit(root, state)
             section = spec_section_at(root, spec)
+            held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
     except (
         RunStateError,
         SectionError,
@@ -235,7 +253,57 @@ def gated_rows_at(
         promotion_unknown=exit_.promotion_unknown,
         run=run,
         envs=exit_.envs,
+        blockers=held,
+        blockers_unknown=unknown,
     )
+
+
+def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
+    """The spec journal and the plan journal of the run, live and archived: what the Test Plan
+    outcomes and the ops' evidence are recorded in."""
+    from fr.archive import spec_slug_of
+    from fr.journal.model import journal_read_candidates
+
+    out: list[Path] = []
+    if spec:
+        out += journal_read_candidates(Path("."), "spec", spec_slug_of(Path(spec)))
+    plan = next((p for p in _plan_paths(state)[:1]), None)
+    if plan:
+        out += journal_read_candidates(Path("."), "plan", Path(plan).name)
+    return tuple(p.as_posix() for p in out)
+
+
+def _blockers(
+    root: Path, state: RunState, exit_: Exit
+) -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
+    """Per post-merge gate instance of *exit_*, `gate_blockers` over the copy *root* (the check
+    `fr gate pass --run` makes, R1); an instance whose check cannot be made is in the second
+    map with the reason, and never stops another's."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import POST_MERGE_GATES, gate_of
+    from fr.ops.holds import gate_blockers
+    from fr.ops.load import OpsLoadError
+    from fr.ops.testplan import TestPlanInstanceError
+    from fr.settings import SettingsError
+    from fr.spec import TestPlanHeadingError
+    from fr.verification.spec_section import SectionError
+
+    held: dict[str, tuple[str, ...]] = {}
+    unknown: dict[str, str] = {}
+    for instance in sorted(i for i in exit_.gates if gate_of(i) in POST_MERGE_GATES):
+        try:
+            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_))
+        except (
+            OpsLoadError,
+            TestPlanHeadingError,
+            TestPlanInstanceError,
+            SectionError,
+            AcceptanceError,
+            SettingsError,
+            OSError,
+        ) as exc:
+            unknown[instance] = str(exc)
+    return held, unknown
 
 
 @dataclass(frozen=True)

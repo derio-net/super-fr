@@ -7,7 +7,8 @@ Standard library only.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -34,6 +35,7 @@ ActionKind = Literal[
     "export-conflict",
     "awaiting-live",
     "gate-pass",
+    "gate-held",
     "ledger-unread",
     "post-merge",
     "closeout-held",
@@ -173,6 +175,11 @@ class GateLedger:
     run: str | None = None  # the run id, for a refused pass's walker command
     # The run's spec's environment order (tester-gate-walker R6a); None: no run read.
     envs: tuple[str, ...] | None = None
+    # What holds each post-merge instance, by `gate_blockers` (gate-blockers-shared R1): the
+    # lines per instance (empty: nothing holds it) and, per instance it could not be computed
+    # for, why. A pass is planned only from a known, empty entry.
+    blockers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    blockers_unknown: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

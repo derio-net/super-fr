@@ -156,6 +156,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     # The gate ledger (exit-gates R13, R14): a gated batch's first pass and its pass.
     "awaiting-live": "gated: its issues to label fr:awaiting-live",
     "gate-pass": "gate's rows walked; the drive passes it",
+    "gate-held": "gate's rows walked, but its steps or ops are still open",
     "ledger-unread": "gate labels unread; close-out waits",
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
