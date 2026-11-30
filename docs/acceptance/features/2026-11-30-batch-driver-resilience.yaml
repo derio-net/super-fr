@@ -78,7 +78,14 @@ rows:
     - spec:2026-11-30-batch-driver-resilience#R13
     - spec:2026-11-30-batch-driver-resilience#R14
     - spec:2026-11-30-batch-driver-resilience#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_ci_rerun.py#test_a_failing_gate_with_a_cancelled_sibling_is_rerun
+      - super-fr:tests/unit/test_triage_red_after_deliver.py#test_a_rerun_verdict_plans_ci_rerun_instead_of_a_hand_back
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_ci_rerun_action_is_routed_to_the_rerun_executor
+      - super-fr:tests/unit/test_triage_ci_rerun.py#test_the_wait_after_a_rerun_is_bounded
+    status: ci
+    notes: 'CI unit tests: rerun_verdict rule by rule, the plan''s ci-rerun before a
+      red hand-back, the executor through the repo client, once per head via run_attempt,
+      a bounded wait, refusals fall back to red'
     verify: none
