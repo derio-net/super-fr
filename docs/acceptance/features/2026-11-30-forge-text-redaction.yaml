@@ -43,9 +43,13 @@ rows:
     origin:
     - spec:2026-11-30-forge-text-redaction#R3
     - spec:2026-11-30-forge-text-redaction#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_logins.py#test_a_listed_bot_matches_that_bot_in_every_spelling
+      - super-fr:tests/unit/test_triage_logins.py#test_a_listed_bot_never_matches_an_account_not_known_to_be_that_bot
+      - super-fr:tests/unit/test_comment_adapters_is_bot.py#test_graphql_reads_is_bot_from_the_author_typename
+    status: ci
+    notes: CI unit tests on the login predicate and both comment adapters' account type
     verify: none
   - id: origins-withholds-outsider-titles
     capability: triage-privacy
