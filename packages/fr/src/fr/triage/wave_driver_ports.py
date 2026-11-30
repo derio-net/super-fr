@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
     from fr.triage.claim_sync import ClaimEnv, SyncResult
+    from fr.triage.code_identity import CodeIdentity
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
@@ -202,7 +203,8 @@ class DriverState(Protocol):
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
-    restart_to: str | None = None
+    restart_to: RestartCause | None = None
+    start_code: CodeIdentity | None = None
     _claims: ClaimEnv | None
     _held_now: dict[str, str]
     publish_failures: set[str]
@@ -431,6 +433,15 @@ class DriverState(Protocol):
 
 
 @dataclass(frozen=True)
+class RestartCause:
+    """Why a host driver ends its loop to restart (spec 2026-11-30-batch-driver-resilience
+    R3): *what* is the changed code, as `code_identity.changed` names it."""
+
+    kind: Literal["post_merge", "newer-state"]
+    what: str
+
+
+@dataclass(frozen=True)
 class DriverPorts:
     """The command-layer effects one wave driver run reads, in R1's five groups."""
 
@@ -465,7 +476,7 @@ class DriverPorts:
     event_writer: Callable[..., EventWriter]
     save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
-    installed_version: Callable[[], str | None]
+    installed_code: Callable[[], CodeIdentity | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
 

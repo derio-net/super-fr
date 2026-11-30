@@ -31,7 +31,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     sleeps_fixture,
     world_fixture,
 )
-from tests.unit.triage_driver_helpers import make_driver
+from tests.unit.triage_driver_helpers import installed_as, make_driver
 
 
 @pytest.fixture
@@ -208,7 +208,7 @@ def test_the_restart_happens_before_the_exec_restart(
     _opted_in(world)
     _two_merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "_installed_version", lambda: "99.0.0")
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
     seen: list[int] = []
     real_exec = triage_batch_cmd._exec
 

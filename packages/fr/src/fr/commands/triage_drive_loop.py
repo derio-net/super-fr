@@ -34,6 +34,7 @@ from rich.markup import escape
 
 from fr import __version__
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
+from fr.triage.code_identity import running
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify, unexpected
 from fr.triage.drive_log import TRACEBACK_FILE, DriveLog, append_traceback
 from fr.triage.driver_record import (
@@ -48,6 +49,7 @@ from fr.triage.errors import TriageError
 from fr.triage.model import Scope
 from fr.triage.quota import Pace
 from fr.triage.scope_config import load_durable
+from fr.triage.wave_driver_ports import RestartCause
 from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
@@ -243,7 +245,7 @@ class LoopEnd:
     `post_merge` installed when it stopped to restart on it (gh#998)."""
 
     code: int = 0
-    restart_to: str | None = None
+    restart_to: RestartCause | None = None
 
 
 MAX_FAILED_PASSES = 10  # consecutive failed passes before the loop stops as a refusal (R5)
@@ -557,6 +559,13 @@ def _supervise_drive(
     )
 
 
+def _restart_line(cause: RestartCause) -> str:
+    """R3: the restart line, naming its cause and what changed."""
+    if cause.kind == "post_merge":
+        return f"restart: post_merge installed {cause.what}; restarting on it"
+    return f"restart: the state needs newer code, and {cause.what} is installed; restarting on it"
+
+
 def _run_driver(
     driver: WaveDriver,
     *,
@@ -576,6 +585,7 @@ def _run_driver(
     from fr.commands import triage_batch_cmd as batch
 
     end = LoopEnd(0)
+    driver.start_code = running()  # the code this driver runs, for the restart check (R1)
     batch._SUPERVISOR = supervised_by
     log = DriveLog(target) if yes and not once else None  # plan mode and --once keep none
     with batch.drive_lock(drive_lock_dir(scope, dir_override)), drive_log_attached(log):
@@ -606,15 +616,14 @@ def _run_driver(
         # imported, which reads the state and config the new one writes (gh#998,
         # gh#964). It finished its pass; the lock is released, so the new process,
         # with the same pid and arguments, takes it as a fresh driver would.
-        _say(f"restart: post_merge installed fr {restart} (this driver runs {__version__}); "
-             "restarting on it")  # fmt: skip
+        _say(_restart_line(restart))
         try:
             from fr.safe_spawn import fr_argv
 
             batch._exec(fr_argv(*sys.argv[1:]))
         except OSError as exc:  # the interpreter moved under a reinstall: say so, not a trace
             _fail(
-                f"could not restart on fr {restart} ({exc}); every pass so far is saved, "
+                f"could not restart on {restart.what} ({exc}); every pass so far is saved, "
                 "so start `fr triage batch drive` again with the same arguments",
                 code=1,
             )

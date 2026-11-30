@@ -31,8 +31,9 @@ directory: a branch's `fr` and the global one share a version number until
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -43,6 +44,8 @@ import fr
 from fr import __version__
 from fr.artifacts.trigger import _asks_for_help
 from fr.cloud import CLOUD_ENV
+from fr.safe_spawn import fr_argv, safe_fr_env
+from fr.triage.code_identity import CodeIdentity, fingerprint, parse_identity
 
 PIN_ENV = "FR_HARNESS_FR"
 SKIP_ENV = "FR_SKIP_IDENTITY"
@@ -59,6 +62,38 @@ class Verdict:
 def current_identity() -> str:
     """`<version> <package directory>` — what `fr --identity` prints."""
     return f"{__version__} {Path(fr.__file__).resolve().parent}"
+
+
+def installed_identity(
+    *, timeout: float = 30, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> CodeIdentity | None:
+    """The identity of the `fr` a restart would run (this interpreter's `python -m fr
+    --identity`) with its package directory fingerprinted; None when the child fails, times
+    out, or prints something unparseable (spec 2026-11-30-batch-driver-resilience R2)."""
+    try:
+        done = run(
+            fr_argv("--identity"),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=safe_fr_env(),
+            check=False,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    if done.returncode != 0:
+        return None
+    parsed = parse_identity(done.stdout)
+    if parsed is None:
+        return None
+    version, where = parsed
+    package_dir = Path(where)
+    if not package_dir.is_dir():
+        return None
+    try:
+        return CodeIdentity(version, where, fingerprint(package_dir))
+    except OSError:
+        return None
 
 
 def runs_from_venv(env: Mapping[str, str], prefix: str) -> bool:
