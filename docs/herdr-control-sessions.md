@@ -71,10 +71,12 @@ A hand-back goes to the pane of the one agent in the batch's labelled tab
 (`herdr agent prompt <pane>`), so an agent with no name still receives it. A tab with no
 agent, or with more than one, is an error that names the item, and nothing is sent. A
 restart gives the resumed agent its name back when herdr lists it under another name or none.
-If herdr lists no agent in that pane, its list cannot be read, or it refuses the rename, the
-restart still counts as done and says "name not restored" with the reason. When the merge queue
-ejects a pull request for a conflict or a red combination, it records the hand-back as owed
-first. A message that fails is sent again on each pass until the hand-back is recorded. After
+Sometimes the name cannot come back: herdr lists no agent in that pane, its list cannot be
+read, or it does not accept the rename. Then the restart still counts as done and says "name not
+restored" with the reason.
+
+When the merge queue ejects a pull request for a conflict or a red combination, it records the
+hand-back as owed first. A message that fails is sent again on each pass until the hand-back is recorded. After
 30 minutes the board shows a "Hand-back owed" Need, which names the session's status when the
 board could read it.
 
