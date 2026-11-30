@@ -172,10 +172,10 @@ def outcome(
         ids[n] = sid
 
     selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
-    discharged = (
+    discharged, entries_before = (
         _owed_to_discharge(journal, numbers)
         if kind in ("ran", "na") and pr_head is None and not no_discharge
-        else {}
+        else ({}, [])
     )
     items = []
     for n in numbers:
@@ -238,9 +238,8 @@ def outcome(
     if discharged:
         from fr.commands.journal_cmd import discharge_filed
 
-        entries = _journal_entries(journal)
         for owed_entry in discharged.values():
-            discharge_filed(root, entries, owed_entry, text)
+            discharge_filed(root, entries_before, owed_entry, text)
     if not applied.committed:
         # Review p3-r3(b): the outcome is written but git does not hold it, and
         # `fr archive` refuses to move a spec journal with uncommitted outcomes. Said
@@ -521,23 +520,21 @@ def _shape_default(root: Path, run: str | None) -> str | None:
         raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
 
 
-def _journal_entries(journal: Path) -> list[Any]:
-    from fr.journal.model import JournalParseError, parse_journal
-
-    try:
-        return parse_journal(journal.read_text()) if journal.is_file() else []
-    except JournalParseError, OSError:
-        return []
-
-
-def _owed_to_discharge(journal: Path, numbers: list[int]) -> dict[int, Any]:
+def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any], list[Any]]:
     """Step -> the owed entry its effective outcome is (R7), for each step of *numbers*
-    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`."""
+    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`; with the
+    journal's entries as read here, before the write (`discharge_filed`'s input). A journal
+    that cannot be read refuses, before anything is written (l-errors-r4): read as empty,
+    an owed step would be recorded over and never discharged."""
+    from fr.journal.model import JournalParseError, parse_journal
     from fr.ops.holds import effective_step_entries, fold_step_outcomes
 
-    entries = _journal_entries(journal)
+    try:
+        entries = parse_journal(journal.read_text()) if journal.is_file() else []
+    except (JournalParseError, OSError) as e:
+        raise _refuse(f"the spec journal {journal.name} cannot be read: {e}") from e
     kinds, latest = fold_step_outcomes(entries), effective_step_entries(entries)
-    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}
+    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}, entries
 
 
 def _effective_outcomes(journal: Path) -> dict[int, str]:

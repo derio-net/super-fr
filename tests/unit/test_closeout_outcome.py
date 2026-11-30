@@ -902,3 +902,26 @@ def test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded(
         f"warning: fr could not read the rows citing {W_SPEC} (the fold cannot be read); "
         "check walk-owed rows with fr acceptance status"
     ) in out
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_l_errors_r4_an_unreadable_spec_journal_refuses_before_writing(
+    repo: Path, flags: list[str]
+) -> None:
+    """Read as empty, an owed step would be recorded over and never discharged: refuse."""
+    path = _owed_step(repo)
+    entry = (
+        "\n<!-- fr:journal kind=discovery scope=spec id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n"
+    )
+    path.write_text(path.read_text() + entry + entry)  # a duplicate id does not parse
+    before = path.read_bytes()
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 2, res.output
+    out = " ".join(res.output.split())
+    assert "cannot be read" in out and "nothing written" in out
+    assert path.read_bytes() == before
