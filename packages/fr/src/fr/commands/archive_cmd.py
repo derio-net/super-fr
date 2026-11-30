@@ -592,6 +592,8 @@ def _archive_follower(repo_root: Path, a: BranchArtifact, branch: str) -> Path |
         # A run that names no plan (a debug run) follows its branch (R4): the
         # branch has landed, so a delivered cursor of it is archived.
         owner = run_branch(cursor)
+        if owner is None:
+            return "names no plan and fr cannot read its branch"
         if owner != branch:
             return f"names no plan and belongs to branch {owner}"
         if not deliver_done(cursor):
@@ -607,6 +609,8 @@ def _archive_follower(repo_root: Path, a: BranchArtifact, branch: str) -> Path |
     except ArchiveError as e:
         return str(e)
     if (repo_root / a.path).exists():
+        if not plan:
+            return f"names no plan, and {dst.relative_to(repo_root)} already exists"
         return f"plan {plan} is archived, but {dst.relative_to(repo_root)} already exists"
     return dst.relative_to(repo_root)
 

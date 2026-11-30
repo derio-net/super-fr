@@ -581,3 +581,24 @@ def test_closeout_brief_ends_with_the_definition_of_done(tmp_path: Path) -> None
     assert headings[-1].startswith("## Definition of Done — 1 item owed"), headings
     tail = brief[brief.index("## Definition of Done") :]
     assert "[owed] phase 2 [manual]: not ticked" in tail
+
+
+def test_the_outcome_refusal_names_the_briefs_housekeeping_branch_for_a_run_with_a_plan(
+    tmp_path: Path,
+) -> None:
+    """Review p2-r6 (R6): `run_housekeeping_branch` reads the cursor on disk and must
+    name the branch the brief's `fr isolation up` line names."""
+    from fr.run.closeout import run_housekeeping_branch
+    from fr.run.model import dump_run_state, run_path
+
+    _spec_file(tmp_path, with_test_plan=True)
+    _plan_dir(tmp_path)
+    state = _state()
+    cursor = run_path(tmp_path, state.run)
+    cursor.parent.mkdir(parents=True, exist_ok=True)
+    cursor.write_text(dump_run_state(state))
+
+    name = run_housekeeping_branch(tmp_path, state.run)
+
+    assert name.startswith("chore/archive-")
+    assert f"fr isolation up --branch {name}" in closeout_brief(tmp_path, state)

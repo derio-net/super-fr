@@ -12,6 +12,7 @@ holds a plan whose spec has a step with no outcome (R19).
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,12 @@ def outcome(
         "operator", "--harness", help="--ran: the harness a named row's walk ran on."
     ),
     model: str = typer.Option("human", "--model", help="--ran: the model that walked it."),
+    no_discharge: bool = typer.Option(
+        False,
+        "--no-discharge",
+        hidden=True,
+        help="Record over an owed step without resolving it (the DevOps stage).",
+    ),
     pr_head: str | None = typer.Option(
         None,
         "--pr-head",
@@ -164,9 +171,11 @@ def outcome(
             sid = f"{outcome_id(n)}-{k}"
         ids[n] = sid
 
-    selector = f"--run {run}" if run is not None else f"--spec {spec}"
+    selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
     discharged = (
-        _owed_to_discharge(journal, numbers) if kind in ("ran", "na") and pr_head is None else {}
+        _owed_to_discharge(journal, numbers)
+        if kind in ("ran", "na") and pr_head is None and not no_discharge
+        else {}
     )
     items = []
     for n in numbers:
@@ -396,9 +405,8 @@ def _walk_hints(
     """R9: for a `--ran` whose steps name no rows, one `fr acceptance set-status` line per
     row citing the spec that is `walk-owed`, to run if the step did walk it. Moves no row;
     prints nothing under `acceptance: off` or for a row on strategy `none`."""
-    import shlex
-
     from fr.acceptance.amend import feature_flag
+    from fr.acceptance.walks import owed_harnesses
     from fr.verification.model import RESERVED
 
     loaded = _spec_rows(root, run, spec_path, strict=False)
@@ -413,9 +421,13 @@ def _walk_hints(
         strategy = verification.strategy(row)
         if strategy is None or strategy == RESERVED:
             continue
+        others = [h for h in owed_harnesses(row) if h != harness]
+        status = row.status if others else "walked"
         lines.append(f"row {rid} is walk-owed; if this step walked it, record it:")
+        if others:  # review p2-r3: a walk here leaves the row owed elsewhere
+            lines.append(f"  (it stays {row.status}: still owed on {', '.join(others)})")
         lines.append(
-            f"  fr acceptance set-status --id {rid} --status walked "
+            f"  fr acceptance set-status --id {rid} --status {status} "
             f"--walk {shlex.quote(evidence)} --harness {shlex.quote(harness)} "
             f"--model {shlex.quote(model)} --strategy {strategy} --walk-outcome pass "
             f"--notes '<what the walk proved>' {feature}"

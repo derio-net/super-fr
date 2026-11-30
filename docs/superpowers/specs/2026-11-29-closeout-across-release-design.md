@@ -161,7 +161,7 @@ it refuses before reading the Test Plan. `None` counts as the default branch, as
 for `fr archive` (super-fr#1486), because "off the default branch" here writes:
 
 ```
-refusing to record on <default>: the outcome must be committed with the close-out.
+refusing to record on the default branch: the outcome must be committed with the close-out.
   fr isolation up --branch <housekeeping>   # then run this command again inside it
 ```
 

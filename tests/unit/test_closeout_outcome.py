@@ -836,3 +836,37 @@ def test_under_acceptance_off_no_walk_line_is_printed(
 
     assert res.exit_code == 0, res.output
     assert "walk-owed" not in res.output
+
+
+def test_no_discharge_supersedes_the_owed_entry_without_resolving_it(repo: Path) -> None:
+    """Review p2-r1: the DevOps stage marks every outcome call `--no-discharge`, n/a
+    included, so a stage outcome never resolves an owed entry or prints `Closes`."""
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    res = _outcome("--step", "1", "--na", "--reason", "R", "--supersede", "--no-discharge")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == ["test-plan-step-1"]
+    assert "Closes" not in res.output
+
+
+def test_a_walk_line_keeps_the_status_of_a_row_still_owed_on_another_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r3: r2 names harnesses a and b; a walk on `a` leaves it owed on `b`,
+    so the printed command keeps `walk-owed` instead of marking it walked."""
+    root = _walk_repo(tmp_path)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E", "--harness", "a")
+
+    assert res.exit_code == 0, res.output
+    out = " ".join(res.output.split())
+    assert "(it stays walk-owed: still owed on b)" in out
+    assert "fr acceptance set-status --id r2 --status walk-owed --walk E --harness a" in out

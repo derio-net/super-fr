@@ -1233,6 +1233,10 @@ def _record_outcome(
         argv += ["--pr-head", gate.pinned_head()]
     if kind is not None:  # an outcome the PR carries, or an owed one: record over it
         argv.append("--supersede")
+    # The stage closes owed entries itself; its outcome never discharges one, ran or
+    # n/a alike, since a printed `Closes` line here reaches no PR body
+    # (closeout-across-release R7, review p2-r1).
+    argv.append("--no-discharge")
     code, out = tree.fr(argv)
     if code != 0:
         raise StageFailed(f"`fr closeout outcome --step {step.n}` exited {code}: {out}")
