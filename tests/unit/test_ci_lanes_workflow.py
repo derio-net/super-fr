@@ -82,11 +82,15 @@ def test_classify_chooses_the_subcommand_by_event() -> None:
     run = step["run"]
     assert step["env"]["EVENT"] == "${{ github.event_name }}"
     assert step["env"]["REF"] == "${{ github.ref }}"
-    # A push to main (landed) and a pull request (its own PR, read live: run-state-ci-cost
-    # R3, R17) read the forge; nothing else gets a token (lens review l-security-r2).
+    # A push to main (landed) and a same-repo pull request (its own PR, read live:
+    # run-state-ci-cost R3, R17) read the forge; nothing else gets a token (lens review
+    # l-security-r2). A fork PR's checkout runs the fork's own ci_lane.py, so it gets none
+    # (l-security-r1): its reads fail and it does not defer.
     assert step["env"]["GH_TOKEN"] == (
-        "${{ (github.event_name == 'pull_request' || (github.event_name == 'push'"
-        " && github.ref == 'refs/heads/main')) && github.token || '' }}"
+        "${{ ((github.event_name == 'pull_request'"
+        " && github.event.pull_request.head.repo.full_name == github.repository)"
+        " || (github.event_name == 'push' && github.ref == 'refs/heads/main'))"
+        " && github.token || '' }}"
     )
     push_main = run.index('"$EVENT" = push') < run.index("ci_lane.py landed")
     assert push_main and "refs/heads/main" in run

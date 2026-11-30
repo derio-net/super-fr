@@ -86,11 +86,12 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # `landed` reads the forge, and a pull request reads its own PR live (draft flag,
-          # labels, head repository: run-state-ci-cost R3, R17), so a re-run sees a label
-          # added since, and its own earlier runs' ci-ok notices (R11). Read scopes only;
-          # no other event gets a token.
-          GH_TOKEN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && github.token || '' }}
+          # `landed` reads the forge, and a same-repo pull request reads its own PR live
+          # (draft flag, labels, head repository: run-state-ci-cost R3, R17), so a re-run
+          # sees a label added since, and its own earlier runs' ci-ok notices (R11). Read
+          # scopes only; no other event gets a token. A fork PR's checkout holds the fork's
+          # own ci_lane.py, so it gets no token: its reads fail, and it does not defer.
+          GH_TOKEN: ${{ ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && github.token || '' }}
         run: |
           if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
             python3 scripts/ci_lane.py landed --sha "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --repo "$REPO"
