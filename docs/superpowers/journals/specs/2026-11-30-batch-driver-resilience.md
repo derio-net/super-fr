@@ -210,3 +210,6 @@ row_kinds:
 run_gate: developer
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-batch-driver-resilience-p2 created=2026-11-30T20:24:28+00:00 -->
+### phase-split-2026-11-30-batch-driver-resilience-p2 · decision · ask: lease release without reading the state (R7-R9), its own reviewable change to the state ref push path
