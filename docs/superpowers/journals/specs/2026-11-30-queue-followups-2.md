@@ -166,3 +166,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-queue-followups-2-p2 created=2026-11-30T22:44:46+00:00 -->
 ### phase-split-2026-11-30-queue-followups-2-p2 · decision · ask: #1772's landing read-back and unstated-release items (R4-R7)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-queue-followups-2-p3 created=2026-11-30T22:44:48+00:00 -->
+### phase-split-2026-11-30-queue-followups-2-p3 · decision · ask: #1785 merge-ref witness (R8-R10)
