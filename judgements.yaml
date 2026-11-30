@@ -19197,6 +19197,12 @@ batches:
     at: '2026-11-29T04:33:42.326492Z'
     keys:
     - super-fr#1520
+  - kind: closeout
+    at: '2026-11-30T20:23:24.385606Z'
+    runner: herdr
+    handle: w43:p7
+    run: 2026-11-28-feat-batch-arch-triage-ports
+    archive: chore/closeout-2026-11-30-2
 - id: arch-plan-ops-record
   title: '#1318: retire plan_ops.tick and complete_phase onto the record engine'
   ids:
@@ -19233,6 +19239,12 @@ batches:
     at: '2026-11-30T09:54:03.817807Z'
     keys:
     - super-fr#1522
+  - kind: closeout
+    at: '2026-11-30T20:23:28.368589Z'
+    runner: herdr
+    handle: w43:p7
+    run: 2026-11-28-feat-batch-arch-plan-ops-record
+    archive: chore/closeout-2026-11-30-2
 - id: tester-gate-walker
   title: An interactive, idempotent fr tester gate walker
   ids:
@@ -21323,6 +21335,58 @@ closeouts:
   planned:
   - arch-triage-ports
   - arch-plan-ops-record
+  pr: 1841
+  head: 39ad52da7deaa46ac082a04d1279cc90f457661d
+  members:
+  - arch-triage-ports
+  - arch-plan-ops-record
+  files:
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-arch-triage-ports.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-28-retire-plan-ops-tick.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-arch-triage-ports.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-28-retire-plan-ops-tick.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/04.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/05.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/06.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-arch-triage-ports/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-retire-plan-ops-tick/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-retire-plan-ops-tick/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-28-retire-plan-ops-tick/_prose.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-arch-plan-ops-record.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-arch-plan-ops-record.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-arch-triage-ports.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-28-feat-batch-arch-triage-ports.yaml"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-arch-triage-ports-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-28-retire-plan-ops-tick-design.md"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-arch-plan-ops-record.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-arch-triage-ports.yaml"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-arch-triage-ports.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-28-retire-plan-ops-tick.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-arch-triage-ports.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-28-retire-plan-ops-tick.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/04.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/05.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/06.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-arch-triage-ports/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-28-retire-plan-ops-tick/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-retire-plan-ops-tick/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-28-retire-plan-ops-tick/_prose.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-arch-plan-ops-record.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-arch-plan-ops-record.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-arch-triage-ports.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-28-feat-batch-arch-triage-ports.yaml"
+  - "D\tdocs/superpowers/specs/2026-11-28-arch-triage-ports-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-28-retire-plan-ops-tick-design.md"
+  - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-arch-plan-ops-record.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-arch-triage-ports.yaml"
 queues:
 - repo: derio-net/super-fr
   wave: 22
