@@ -614,3 +614,72 @@ fr/tester/trust.py reuses fr.ops.trust's fingerprint helpers and store writer; o
 ### no-refactor-p5-t3 · discovery · no-refactor-because P5.T3 (phase 5)
 
 the scenario is a new file that reuses _common.sh and fr-ops-gate-stage.sh's driver shape; nothing to clean
+
+<!-- fr:journal kind=review scope=plan id=p5-review created=2026-11-30T11:19:22+00:00 phase=5 -->
+### p5-review · review · Phase 5 review (probes, the probe trust grant, the scenario, acceptance rows, docs) (phase 5)
+
+Independent reviewer over 2bcc446..9d2f7b442. Every path that runs a probe or snapshot re-checks the grant (fail-closed on dirty paths, a moved tree, a changed set or unreadable git); a probe never decides the verdict; the scenario walks two environments through both walkers in R3 order; every acceptance ref resolves. Six in-scope findings fixed, two out-of-scope ones filed. While verifying, the orchestrator found test_ops_gate_pass's no-probe patch leaking into modules first imported under it (an xdist ordering hazard this branch's new tests exposed) and fixed it (54faf86e0); tester, ops-gate and ops-trust tests: 405 passed twice under -n 4; ruff, mypy and fr docs check clean.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · still_granted and the post-done and pre-snapshot re-checks had no direct tests; only the retry path was pinned (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · probe output was printed raw, so a probe could forge the evidence line with control sequences (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · snapshot stdout was captured and saved unbounded (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · tester-gate.md omitted the confirm-when-done prompt, the silent standing grant and the per-instance re-ask (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r5 · finding [open] (reviewer: in scope) · tgw-probe-trust and tgw-walker level refs missed the tests proving their clauses (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=in -->
+### p5-r6 · finding [open] (reviewer: in scope) · an OSError while fingerprinting named files crashed the walk instead of declining (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=out -->
+### p5-r7 · finding [open] (reviewer: out of scope) · fr.ops.trust.referenced_files silently drops a symlinked probe file whose target leaves the workspace (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8 created=2026-11-30T11:19:22+00:00 phase=5 state=open review_scope=out -->
+### p5-r8 · finding [open] (reviewer: out of scope) · plan_rel from the run cursor is not validated, so probes.yaml could be read from outside the workspace (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: still_granted and the post-done and pre-snapshot re-checks had no direct tests; only the retry path was pinned (phase 5)
+
+test_tester_trust.py pins still_granted on a real repo (grant, no grant, uncommitted edit, untracked file, new commit, changed set, git unavailable); two gate tests pin the move during the step and before the first probe (da2866f45).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: probe output was printed raw, so a probe could forge the evidence line with control sequences (phase 5)
+
+fr.ops.mask.strip_control strips C0/C1 except tab and newline inside clip_output, for both walkers; invalid UTF-8 from a probe no longer crashes run_probe_full (errors=replace) (da2866f45; test_control_characters_never_reach_the_screen, test_a_probe_printing_invalid_utf8_does_not_crash_the_walk).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: snapshot stdout was captured and saved unbounded (phase 5)
+
+a snapshot over SNAPSHOT_MAX (4 MiB) is not saved and its compare reads does not confirm: snapshot too large (da2866f45; test_an_oversized_snapshot_is_not_saved_and_compare_does_not_confirm).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: tester-gate.md omitted the confirm-when-done prompt, the silent standing grant and the per-instance re-ask (phase 5)
+
+docs/tester-gate.md has one sentence for each; the writing-standard check passes (da2866f45).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r5 -->
+### p5-r5-resolved · finding [fixed] · resolves p5-r5: tgw-probe-trust and tgw-walker level refs missed the tests proving their clauses (phase 5)
+
+the refs were added through fr acceptance set-status, with a strengthened test_no_probe_runs_before_a_grant that asserts no probe runs (6a057b989, 8cdf49b3f).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=fixed resolves=p5-r6 -->
+### p5-r6-resolved · finding [fixed] · resolves p5-r6: an OSError while fingerprinting named files crashed the walk instead of declining (phase 5)
+
+ensure_grant says probes do not run: <file> unreadable and still_granted returns False (da2866f45; test_read_failure_of_a_named_file_says_so_and_runs_nothing).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=open resolves=p5-r7 out_of_scope=true -->
+### p5-r7-resolved · finding [out-of-scope] · resolves p5-r7: fr.ops.trust.referenced_files silently drops a symlinked probe file whose target leaves the workspace (phase 5)
+
+pre-existing in fr.ops.trust, shared with the ops stage since spec 2026-10-22-fr-ops; this change reuses it unchanged. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved created=2026-11-30T11:19:22+00:00 phase=5 state=open resolves=p5-r8 out_of_scope=true -->
+### p5-r8-resolved · finding [out-of-scope] · resolves p5-r8: plan_rel from the run cursor is not validated, so probes.yaml could be read from outside the workspace (phase 5)
+
+the ops gate has read plan_rel from the cursor this way since the DevOps stage landed; the tester walker reuses that input and still fingerprints and shows the probe texts, so trust is not bypassed. Filed as a follow-up at deliver.
