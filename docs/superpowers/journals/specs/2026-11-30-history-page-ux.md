@@ -219,3 +219,10 @@ Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, ty
 Step: pre-merge — CI: this repo's archive page has its frozen-record heading, names no host outside `derio-net` and holds no `claude.ai` link, and no file under `docs/triage/` holds that link (R11) (row `history-archive-section`).
 
 Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R11 own-artifact checks are in that suite (artifact checks and docs-check green)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-30T23:27:40+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: pre-merge — candidate: `tests/scenarios/history-page-ux.sh`, run by `tests/integration/test_scenarios.py` (rows `batches-unfinished-only`, `history-waves-table`, `history-board-replay`, `history-archive-section`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; that run is the full lane, which runs the scenario tier, so tests/scenarios/history-page-ux.sh ran through tests/integration/test_scenarios.py
