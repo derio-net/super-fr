@@ -103,3 +103,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_history.py#test_finished_waves_are_one_table_row_per_wave
     why: the waves table test
+  - row: triage-history-page
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_replay.py#test_a_dispatch_starts_running
+    why: the replay's rebuild table
