@@ -14,6 +14,16 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1843:
+    tier: 1
+    theme: wave-driver
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: '`wave_driver_execute.py` runs `restart_idle()` with no `exclude` after starting close-outs
+      and dispatches in the same pass; a just-started session reads idle, is restarted nameless, the driver
+      loses it and starts a second close-out (#1839/#1841).'
   super-fr#1835:
     tier: 1
     theme: wave-driver
@@ -19906,6 +19916,13 @@ batches:
     runner: herdr
     handle: w38:p1X
     branch: feat/batch-driver-resilience
+- id: restart-fresh-sessions
+  title: Post-merge restart spares sessions the pass just started
+  ids:
+  - super-fr#1843
+  wave: 28
+  after:
+  - driver-resilience
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
