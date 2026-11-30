@@ -253,3 +253,25 @@ amendments:
     why: 'epic: refs resolve with checked anchors, the spec key is read by the three
       spec readers, check refuses dangling and duplicate links, and --ready refuses
       an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-issue-index
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-issue-index
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_status.py#test_the_four_facts_per_sub_feature
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-issue-index
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_status_offline_prints_a_dash_for_the_issue_state
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
