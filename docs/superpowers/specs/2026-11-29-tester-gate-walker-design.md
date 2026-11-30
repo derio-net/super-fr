@@ -328,7 +328,7 @@ gate: tgw-walker=none
 gate: tgw-answers=none
 gate: tgw-handoffs=none
 gate: tgw-probes=none
-gate: tgw-probe-trust=tester
+gate: tgw-probe-trust=none
 - tgw-live-walk: live — only an operator at a real terminal, on a released fr and a real run's Test Plan, shows the walk works end to end; the candidate scenario scripts the terminal.
 
 The candidate walk installs this branch's fr through `.fr/candidate-install` and runs the
