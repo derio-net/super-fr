@@ -7,7 +7,7 @@ from typing import Any
 
 from fr.triage.dwell import Entry, Interval, Ledger
 from fr.triage.model import Facts, Judgements
-from fr.triage.replay import Span, batch_spans, replay_data
+from fr.triage.replay import Span, _event_spans, _Mark, _overlay, _tidy, batch_spans, replay_data
 from fr.triage.snapshot import Snapshot, take_snapshot
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements, pr
@@ -304,3 +304,219 @@ def test_each_snapshot_carries_its_server_rendered_panel() -> None:
     assert [s["panel"] for s in data["snapshots"]] == ["<p>1</p>", "<p>2</p>"]
     assert seen[0] is None and seen[1] is snap
     assert data["snapshots"][0]["at"] == iso(2).replace("+00:00", "Z")
+
+
+# -- _overlay: how a ledger interval replaces what the events said (§C) --------------------
+
+N = at(100)
+
+
+def sp(column: str, a: float, b: float | None, exact: bool = False, pill: str = "") -> Span:
+    return Span(column, at(a), None if b is None else at(b), exact, pill)  # type: ignore[arg-type]
+
+
+def iv(column: str, a: float, b: float, exact: bool = True) -> tuple[str, datetime, datetime, bool]:
+    return (column, at(a), at(b), exact)
+
+
+def shape(out: Any) -> list[tuple[str, float, float | None, bool, str]]:
+    def h(d: datetime | None) -> float | None:
+        return None if d is None else (d - T).total_seconds() / 3600
+
+    return [(s.column, h(s.start), h(s.end), s.exact, s.pill) for s in out]  # type: ignore[misc]
+
+
+def test_overlay_carries_the_pill_into_the_same_column_interval() -> None:
+    out = _overlay([sp("done", 0, None, pill="cancelled")], [iv("done", 5, 10)], N)  # type: ignore[list-item]
+    assert shape(out) == [
+        ("done", 0, 5, False, "cancelled"),
+        ("done", 5, 10, True, "cancelled"),  # the exact span keeps the pill
+        ("done", 10, None, False, "cancelled"),
+    ]
+
+
+def test_overlay_does_not_carry_a_pill_into_another_column() -> None:
+    out = _overlay([sp("done", 0, None, pill="abandoned")], [iv("running", 5, 10)], N)  # type: ignore[list-item]
+    assert shape(out)[1] == ("running", 5, 10, True, "")
+
+
+def test_overlay_an_interval_spanning_several_event_spans_replaces_them() -> None:
+    spans_ = [sp("running", 0, 4), sp("pr-open", 4, 8), sp("done", 8, None)]
+    out = _overlay(spans_, [iv("needs-reviewer", 2, 10)], N)
+    assert shape(out) == [
+        ("running", 0, 2, False, ""),
+        ("needs-reviewer", 2, 10, True, ""),
+        ("done", 10, None, False, ""),
+    ]
+
+
+def test_overlay_an_interval_starting_before_the_first_span() -> None:
+    out = _overlay([sp("running", 5, None)], [iv("proposed", 2, 7)], N)
+    assert shape(out) == [
+        ("proposed", 2, 7, True, ""),
+        ("running", 7, None, False, ""),
+    ]
+
+
+def test_overlay_an_interval_that_only_touches_a_span_lends_nothing_to_it() -> None:
+    # touching at the interval's start: the span before it is untouched and lends no pill
+    before = _overlay([sp("done", 0, 5, pill="cancelled")], [iv("done", 5, 8)], N)
+    assert shape(before) == [("done", 0, 5, False, "cancelled"), ("done", 5, 8, True, "")]
+    # touching at the interval's end: the span after it neither shrinks nor lends its pill
+    after = _overlay([sp("done", 8, None, pill="abandoned")], [iv("done", 5, 8)], N)
+    assert shape(after) == [("done", 5, 8, True, ""), ("done", 8, None, False, "abandoned")]
+
+
+def test_overlay_leaves_no_empty_remnant_when_a_span_starts_where_the_interval_does() -> None:
+    out = _overlay([sp("running", 2, None)], [iv("pr-open", 2, 5)], N)
+    assert shape(out) == [("pr-open", 2, 5, True, ""), ("running", 5, None, False, "")]
+
+
+# -- _tidy -------------------------------------------------------------------------------------
+
+
+def test_tidy_joins_neighbours_that_say_the_same() -> None:
+    out = _tidy([sp("running", 0, 3), sp("running", 3, 6), sp("done", 6, None)], N)
+    assert shape(out) == [("running", 0, 6, False, ""), ("done", 6, None, False, "")]
+
+
+def test_tidy_does_not_join_when_exactness_or_pill_or_contiguity_differ() -> None:
+    assert len(_tidy([sp("running", 0, 3), sp("running", 3, 6, exact=True)], N)) == 2
+    assert len(_tidy([sp("done", 0, 3), sp("done", 3, 6, pill="cancelled")], N)) == 2
+    assert len(_tidy([sp("running", 0, 3), sp("running", 4, 6)], N)) == 2  # a gap between them
+
+
+def test_tidy_drops_empty_spans_and_runs_the_last_to_now() -> None:
+    out = _tidy([sp("proposed", 2, 2), sp("waiting", 3, 1), sp("running", 2, 200)], N)
+    assert shape(out) == [("running", 2, None, False, "")]  # end past now: open-ended
+
+
+def test_tidy_sorts_by_start() -> None:
+    out = _tidy([sp("done", 5, None), sp("running", 0, 5)], N)
+    assert [s.column for s in out] == ["running", "done"]
+
+
+# -- _event_spans: the pre-dispatch stretch ----------------------------------------------------
+
+
+def test_event_spans_a_dependency_met_after_dispatch_leaves_no_proposed_time() -> None:
+    out = _event_spans([_Mark(at(5), "running")], at(0), True, at(10))
+    assert shape(out) == [
+        ("waiting", 0, 5, False, ""),  # waiting stops at the dispatch, not at ready
+        ("proposed", 5, 5, False, ""),  # empty: _tidy drops it
+        ("running", 5, None, False, ""),
+    ]
+    assert [s.column for s in _tidy(out, N)] == ["waiting", "running"]
+
+
+def test_event_spans_a_dependency_met_before_dispatch_waits_then_proposes() -> None:
+    out = _event_spans([_Mark(at(9), "running")], at(0), True, at(4))
+    assert shape(out)[:2] == [("waiting", 0, 4, False, ""), ("proposed", 4, 9, False, "")]
+
+
+def test_event_spans_a_dependency_met_before_the_sighting_never_waits() -> None:
+    out = _event_spans([_Mark(at(9), "running")], at(2), True, at(1))
+    assert shape(out)[0] == ("proposed", 2, 9, False, "")
+
+
+def test_event_spans_a_dependency_never_met_waits_until_dispatch_or_forever() -> None:
+    dispatched = _event_spans([_Mark(at(5), "running")], at(0), True, None)
+    assert shape(dispatched)[:2] == [("waiting", 0, 5, False, ""), ("proposed", 5, 5, False, "")]
+    forever = _event_spans([], at(0), True, None)
+    assert shape(forever) == [("waiting", 0, None, False, "")]
+
+
+def test_an_after_naming_an_unknown_batch_does_not_make_the_batch_wait() -> None:
+    f, jd = world([batch("a", [1], after=["ghost"], events=[dispatch("a", 5)])])
+    assert cols(spans(f, jd, snaps=[(at(0), take_snapshot(f, jd, acceptance=None))])) == [
+        "proposed",
+        "running",
+    ]
+
+
+# -- the contract of batch_spans ---------------------------------------------------------------
+
+
+def test_every_batch_has_sorted_contiguous_spans_and_only_the_last_runs_to_now() -> None:
+    """The contract: sorted by start, each span begins where the one before ends (no gap, no
+    overlap, no empty span) and only the last has end None. A ledger that begins after the
+    batch's first sighting keeps this too; one that begins *before* it opens the board with the
+    ledger's first interval, so there is still no gap."""
+    merged = pr(10, "feat/batch-m", state="MERGED", created_at=iso(1), merged_at=iso(5))
+    closed = pr(11, "feat/batch-x", state="CLOSED", created_at=iso(2))
+    f, jd = world(
+        [
+            batch("m", [1], events=[dispatch("m", 0), post_merge(9), closeout(12)]),
+            batch("o", [2]),
+            batch("a", [3], after=["m", "o"], events=[dispatch("a", 20), cancel(30)]),
+            batch("c", [4], events=[dispatch("c", 3), cancel(4), dispatch("c", 6)]),
+            batch("x", [5], events=[dispatch("x", 1)]),
+            batch("n", [6]),
+            batch("l", [7], events=[dispatch("l", 4)]),
+        ],
+        issues=[
+            issue(1, state="closed", prs=[merged]),
+            issue(2, state="closed"),
+            issue(3),
+            issue(4),
+            issue(5, prs=[closed]),
+            issue(6),
+            issue(7),
+        ],
+    )
+    snap = take_snapshot(f, jd, acceptance=None)
+    ledger = Ledger(
+        batches={
+            "l": entry(
+                "needs-reviewer",
+                9,
+                intervals=(interval("running", 2, 6), interval("pr-open", 6, 9)),
+            ),
+            "c": entry("done", 20, intervals=(interval("running", 3, 8, first=True),)),
+        }
+    )
+    for b in jd.batches:
+        out = spans(f, jd, b.id, ledger=ledger, snaps=[(at(1.5), snap)])
+        assert out, b.id
+        assert list(out) == sorted(out, key=lambda s: s.start), b.id
+        for prev, nxt in zip(out, out[1:]):
+            assert prev.end == nxt.start, (b.id, prev, nxt)
+        assert all(s.end is not None and s.end > s.start for s in out[:-1]), b.id
+        assert out[-1].end is None, b.id
+
+
+# -- replay_data (R5, R8) ---------------------------------------------------------------------
+
+
+def test_snapshots_given_out_of_order_are_sorted_and_the_panel_gets_the_earlier_as_previous() -> (
+    None
+):
+    f, jd = world([batch("a", [1], events=[dispatch("a", 5)])])
+    early = take_snapshot(f, jd, acceptance=None)
+    late = take_snapshot(f, jd, acceptance=None)
+    assert early is not late
+    seen: list[tuple[Snapshot, Snapshot | None]] = []
+
+    def panel(s: Snapshot, previous: Snapshot | None) -> str:
+        seen.append((s, previous))
+        return "p"
+
+    data = replay_data(f, jd, Ledger(), [(at(3), late), (at(2), early)], NOW, panel=panel)
+    assert [x["at"] for x in data["snapshots"]] == [
+        iso(2).replace("+00:00", "Z"),
+        iso(3).replace("+00:00", "Z"),
+    ]
+    assert seen[0][0] is early and seen[0][1] is None
+    assert seen[1][0] is late and seen[1][1] is early
+
+
+def test_a_batch_with_no_event_and_no_sighting_appears_at_now() -> None:
+    f, jd = world(
+        [batch("a", [1], events=[dispatch("a", 5)]), batch("b", [2])],
+    )
+    data = replay_data(f, jd, Ledger(), [], NOW)
+    by_id = {b["id"]: b for b in data["batches"]}
+    now_iso = NOW.isoformat().replace("+00:00", "Z")
+    assert by_id["b"]["spans"] == [["proposed", now_iso, now_iso, False, ""]]
+    assert by_id["b"]["dispatch"] is None
+    assert data["start"] == iso(5).replace("+00:00", "Z")  # b did not pull the start forward

@@ -504,3 +504,122 @@ def test_the_panel_shows_the_latest_snapshot_at_or_before_the_slider(tmp_path: P
     assert json.loads(done.stdout) == [
         None, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "2026-10-03T00:00:00Z",
     ]  # fmt: skip
+
+
+def _js_function(name: str) -> str:
+    m = re.search(rf"function {name}\(.*?\n  \}}\n", REPLAY_SCRIPT, re.S)
+    assert m, f"REPLAY_SCRIPT defines {name}(...) at the IIFE's top level"
+    return m.group(0)
+
+
+def _probe(tmp_path: Path, names: list[str], body: str) -> Any:
+    """Run *body* under node beside the named functions of REPLAY_SCRIPT; return its JSON."""
+    node = shutil.which("node")
+    if node is None:
+        import pytest
+
+        pytest.skip("node is not installed")
+    probe = tmp_path / "probe.js"
+    probe.write_text(
+        "function ms(t) { return Date.parse(t); }\n"
+        + "".join(_js_function(n) for n in names)
+        + body,
+        encoding="utf-8",
+    )
+    done = subprocess.run([node, str(probe)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def _t(hours: int) -> str:
+    return f"2026-10-{1 + hours // 24:02d}T{hours % 24:02d}:00:00Z"
+
+
+def test_covering_picks_the_span_at_the_moment_and_none_in_a_gap_or_after_the_end(
+    tmp_path: Path,
+) -> None:
+    """R4: a card is on the board only while a span covers the moment; a boundary belongs
+    to the span that starts there."""
+    spans = [
+        ["proposed", _t(0), _t(10), False, ""],
+        ["running", _t(10), _t(20), True, ""],
+        ["done", _t(30), _t(40), True, ""],  # a gap from hour 20 to 30
+    ]
+    probe = (
+        f"var spans = {json.dumps(spans)};\n"
+        "var out = [0, 5, 10, 15, 20, 25, 30, 40, 41].map(function (h) {\n"
+        "  var at = Date.parse('2026-10-01T00:00:00Z') + h * 3600000;\n"
+        "  var s = covering(spans, at); return s ? s[0] : null; });\n"
+        "console.log(JSON.stringify(out));\n"
+    )
+    assert _probe(tmp_path, ["covering"], probe) == [
+        "proposed", "proposed", "running", "running", "running", None,
+        "done", "done", None,
+    ]  # fmt: skip
+
+
+def test_the_wall_time_text_has_a_dash_before_dispatch_and_a_tilde_when_approximate(
+    tmp_path: Path,
+) -> None:
+    """R5: the wall time is `—` before dispatch, `≈` when the span is rebuilt or the batch
+    has ended on an approximate end, and stops at the batch's end."""
+    cases = [
+        # (batch, span exact, hour)
+        ({"dispatch": None, "end": None, "end_approx": False}, True, 5),
+        ({"dispatch": _t(2), "end": None, "end_approx": False}, True, 1),
+        ({"dispatch": _t(2), "end": None, "end_approx": False}, True, 5),
+        ({"dispatch": _t(2), "end": None, "end_approx": False}, False, 5),
+        ({"dispatch": _t(2), "end": _t(4), "end_approx": False}, True, 30),
+        ({"dispatch": _t(2), "end": _t(4), "end_approx": True}, True, 30),
+        ({"dispatch": _t(2), "end": _t(4), "end_approx": True}, True, 3),
+        ({"dispatch": _t(0), "end": None, "end_approx": False}, True, 50),
+    ]
+    probe = (
+        f"var cases = {json.dumps(cases)};\n"
+        "var out = cases.map(function (c) {\n"
+        "  var at = Date.parse('2026-10-01T00:00:00Z') + c[2] * 3600000;\n"
+        "  return wallText(c[0], ['running', '', '', c[1], ''], at); });\n"
+        "console.log(JSON.stringify(out));\n"
+    )
+    assert _probe(tmp_path, ["span", "wallText"], probe) == [
+        "\u2014", "\u2014", "3h 0m", "\u2248 3h 0m", "2h 0m", "\u2248 2h 0m", "1h 0m",
+        "2d 2h",
+    ]  # fmt: skip
+
+
+def test_next_change_steps_between_boundaries_and_every_step_clamps_to_the_range(
+    tmp_path: Path,
+) -> None:
+    """R7: `next change` jumps to the adjacent boundary and stays put at the ends; a fixed
+    step never leaves [0, total]."""
+    probe = (
+        "var b = [0, 100, 200, 300];\n"
+        "var out = [\n"
+        "  stepTo(b, 300, 100, 1, 'next'), stepTo(b, 300, 150, 1, 'next'),\n"
+        "  stepTo(b, 300, 300, 1, 'next'), stepTo(b, 300, 100, -1, 'next'),\n"
+        "  stepTo(b, 300, 150, -1, 'next'), stepTo(b, 300, 0, -1, 'next'),\n"
+        "  stepTo([], 300, 120, 1, 'next'),\n"
+        "  stepTo(b, 300, 10, -1, '3600'), stepTo(b, 300, 250, 1, '3600'),\n"
+        "  stepTo(b, 300, 100, 1, '50'), stepTo(b, 300, 100, -1, '50'),\n"
+        "];\n"
+        "console.log(JSON.stringify(out));\n"
+    )
+    assert _probe(tmp_path, ["stepTo"], probe) == [200, 200, 300, 0, 100, 0, 120, 0, 300, 150, 50]
+
+
+def test_the_legend_lists_only_waves_on_the_board_that_have_started(tmp_path: Path) -> None:
+    """R6: a wave is a chip only when one of its batches is on the board and it has begun;
+    an ended wave stops counting at its end."""
+    waves = [
+        {"wave": "1", "first": _t(0), "end": _t(5)},
+        {"wave": "2", "first": _t(10), "end": None},
+        {"wave": "3", "first": _t(1), "end": None},
+        {"wave": "4", "first": _t(20), "end": None},
+    ]
+    probe = (
+        f"var waves = {json.dumps(waves)};\n"
+        "var on = {'1': true, '2': true, '4': true};\n"
+        "var at = Date.parse('2026-10-01T00:00:00Z') + 12 * 3600000;\n"
+        "console.log(JSON.stringify(legendWaves(waves, on, at)));\n"
+    )
+    assert _probe(tmp_path, ["span", "legendWaves"], probe) == ["Wave 1: 5h 0m", "Wave 2: 2h 0m"]

@@ -236,20 +236,30 @@ REPLAY_SCRIPT = r"""
     return Math.round((Number(k) - start) / 1000);
   }).filter(function (x) { return x >= 0 && x <= total; }).sort(function (a, b) { return a - b; });
 
-  function covering(b, at) {
+  function covering(spans, at) {
     var found = null;
-    b.spans.forEach(function (s) {
+    spans.forEach(function (s) {
       if (ms(s[1]) <= at && at <= ms(s[2])) { found = s; }
     });
     return found;
   }
 
-  function wall(b, s, at) {
+  function wallText(b, s, at) {
     if (!b.dispatch || at < ms(b.dispatch)) { return "\u2014"; }
     var ended = b.end && ms(b.end) <= at;
     var stop = ended ? ms(b.end) : at;
     var approx = !s[3] || (ended && b.end_approx);
     return (approx ? "\u2248 " : "") + span((stop - ms(b.dispatch)) / 1000);
+  }
+
+  function legendWaves(waves, onBoard, at) {
+    var out = [];
+    waves.forEach(function (w) {
+      if (!onBoard[w.wave] || ms(w.first) > at) { return; }
+      var stop = w.end && ms(w.end) < at ? ms(w.end) : at;
+      out.push("Wave " + w.wave + ": " + span((stop - ms(w.first)) / 1000));
+    });
+    return out;
   }
 
   function line(text, cls) {
@@ -265,7 +275,7 @@ REPLAY_SCRIPT = r"""
     Object.keys(columns).forEach(function (k) { columns[k].textContent = ""; });
     var onBoard = {};
     data.batches.forEach(function (b) {
-      var s = covering(b, at);
+      var s = covering(b.spans, at);
       if (!s || !columns[s[0]]) { return; }
       if (b.wave !== null) { onBoard[b.wave] = true; }
       var card = document.createElement("div");
@@ -274,16 +284,14 @@ REPLAY_SCRIPT = r"""
       head.textContent = b.id;
       card.appendChild(head);
       card.appendChild(line(b.title, "meta"));
-      var info = (b.wave === null ? "no wave" : "wave " + b.wave) + " \u00b7 " + wall(b, s, at);
+      var info = (b.wave === null ? "no wave" : "wave " + b.wave) + " \u00b7 " + wallText(b, s, at);
       if (s[4]) { info += " \u00b7 " + s[4]; }
       card.appendChild(line(info, "meta"));
       columns[s[0]].appendChild(card);
     });
     legend.textContent = "";
-    data.waves.forEach(function (w) {
-      if (!onBoard[w.wave] || ms(w.first) > at) { return; }
-      var stop = w.end && ms(w.end) < at ? ms(w.end) : at;
-      legend.appendChild(line("Wave " + w.wave + ": " + span((stop - ms(w.first)) / 1000), "chip"));
+    legendWaves(data.waves, onBoard, at).forEach(function (text) {
+      legend.appendChild(line(text, "chip"));
     });
     panelBox.textContent = "";
     var snap = latestSnapshot(data.snapshots, at);
@@ -299,16 +307,20 @@ REPLAY_SCRIPT = r"""
     range.value = String(seconds);
   }
 
-  function move(direction) {
-    var now = Number(range.value);
+  function stepTo(boundaries, total, now, direction, step) {
     var next = now;
-    if (stepSel.value === "next") {
+    if (step === "next") {
       var ahead = boundaries.filter(function (x) { return direction > 0 ? x > now : x < now; });
       next = ahead.length ? (direction > 0 ? ahead[0] : ahead[ahead.length - 1]) : now;
     } else {
-      next = now + direction * Number(stepSel.value);
+      next = now + direction * Number(step);
     }
-    next = Math.min(total, Math.max(0, next));
+    return Math.min(total, Math.max(0, next));
+  }
+
+  function move(direction) {
+    var now = Number(range.value);
+    var next = stepTo(boundaries, total, now, direction, stepSel.value);
     show(next);
     return next !== now;
   }
