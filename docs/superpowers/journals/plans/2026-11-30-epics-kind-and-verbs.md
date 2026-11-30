@@ -79,3 +79,76 @@ The hop is the journal_lens pattern verbatim and the schema-5 test is one shared
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 T6 is itself the quality gate (format, lint, types, docs, acceptance); it changed formatting only.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-11-30T02:51:48+00:00 phase=1 -->
+### p1-review · review · Phase 1 reviewed by an independent reviewer: eight findings, all in scope, all fixed (phase 1)
+
+A separate reviewer read `9f888f59a..HEAD` against R1-R5, the plan and the artifact
+rules. It confirmed the journal stamps are stamp-only, the 1 to 5 chain is asserted hop
+by hop, an epic append stamps 5, and no parser input escapes as a traceback (25
+malformed epics probed). It judged leaving the record kind's version alone sound: no
+record file this fr accepts can hold the two tokens. Eight findings, p1-r1 to p1-r8.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · validate_epic does not refuse an epic `issue:` (or qualified Issue cells) in a repo other than the checkout's, as R3 requires (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · _table drops rows after a break silently and does not check the delimiter's cell count (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · a repeated section is reported at the first heading's line, and no test covers repeated sections or duplicate S/Q ids (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · `fr journal add --scope epic` skips the orphan check for every entry, not only --input (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · IMPORTED_RE writes the scope list as a regex literal instead of deriving it from JournalScope (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · acceptance row epic-artifact-kind is at ci while R1's placement refusals and its scenario do not exist, and its note claims journal 5 (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · the ops/trust.py comment gives the wrong reason for leaving epic journals in the trusted tree (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-11-30T02:51:48+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · validate_epic accepts any sub-feature slug (e.g. `../x y`) (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: validate_epic does not refuse an epic `issue:` (or qualified Issue cells) in a repo other than the checkout's, as R3 requires (phase 1)
+
+validate_epic reads the checkout's origin (`fr._hosts.origin_slug`) and refuses an `issue:` or a qualified Issue cell in another repo, case-insensitively; with no readable origin it keeps the agree-with-each-other rule. Three tests in test_epic_validate.py. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: _table drops rows after a break silently and does not check the delimiter's cell count (phase 1)
+
+`_table` raises EpicError on a table line after the table ended (fenced lines aside) and on a delimiter whose cell count is not the header's. Two tests. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: a repeated section is reported at the first heading's line, and no test covers repeated sections or duplicate S/Q ids (phase 1)
+
+`Epic.heading_lines` keeps every heading's line; the validator reports the repeat's own line. Tests for a repeated section and duplicate S and Q ids. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: `fr journal add --scope epic` skips the orphan check for every entry, not only --input (phase 1)
+
+Only an epic `--input` entry (the brief) or an existing journal is exempt; any other epic entry needs `epics/<slug>.md` and is refused with the known epics otherwise. Two tests. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: IMPORTED_RE writes the scope list as a regex literal instead of deriving it from JournalScope (phase 1)
+
+IMPORTED_RE is built from `get_args(JournalScope)`; a test walks the scope list. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: acceptance row epic-artifact-kind is at ci while R1's placement refusals and its scenario do not exist, and its note claims journal 5 (phase 1)
+
+The row is back at not-implemented with a note naming what it waits on; phase 2's row step (02.yaml T6) now moves it to ci with the placement refusal test and the scenario. Commits cfb4dde11, 2551173c3.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: the ops/trust.py comment gives the wrong reason for leaving epic journals in the trusted tree (phase 1)
+
+The comment now says an epic journal holds operator decisions, not run evidence, so it stays trusted. Commit 7d04c688b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-11-30T02:51:48+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: validate_epic accepts any sub-feature slug (e.g. `../x y`) (phase 1)
+
+Sub-feature slugs are checked against the logical reference grammar (no `/`, `:`, `#`, whitespace, no leading dot). Parametrised test. Commit 7d04c688b.
