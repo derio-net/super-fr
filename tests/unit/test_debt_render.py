@@ -177,3 +177,27 @@ def test_redact_yaml_continuation_and_path_names(text: str, expected: str) -> No
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # l-security-r1: an unknown first word is never kept as a scheme
+        (
+            "curl -H Authorization:s3cr3tvalue -H Accept:json",
+            "curl -H Authorization:***",
+        ),
+        (
+            "Authorization: abcdef0123456789abcdef0123456789abcdef01 is invalid",
+            "Authorization: ***",
+        ),
+        ('-H "Authorization: Custom s3cr3t" -H x', '-H "Authorization: ***" -H x'),
+        ("Authorization: NTLM TlRMTVNT", "Authorization: NTLM ***"),
+        ("authorization: bearer abc next words", "authorization: bearer *** next words"),
+        ("Authorization: Bearer\nnext", "Authorization: ***\nnext"),
+    ],
+)
+def test_redact_keeps_only_a_known_scheme(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected

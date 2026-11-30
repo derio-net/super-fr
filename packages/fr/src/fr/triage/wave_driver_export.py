@@ -229,9 +229,10 @@ class ExportMixin(DriverState):
             for url in checkout.remote_urls("origin"):
                 slug = remote_slug("origin", url)
                 if slug.lower() != repo.lower():
+                    # The slug only: a remote URL can carry `user:token@` (l-security-r2).
                     return (
-                        f"the checkout's origin URL {url} names {slug}, not the exported "
-                        f"repo {repo}; the export would be pushed to a repo that was not guarded"
+                        f"the checkout's origin fetches from or pushes to {slug}, not the "
+                        f"exported repo {repo}; the export would go to a repo that was not guarded"
                     )
         except TriageError as exc:  # GitError, VisibilityUnreadable
             return f"cannot read the export destination's remote URLs: {exc}"

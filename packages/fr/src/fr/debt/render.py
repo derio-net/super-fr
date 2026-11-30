@@ -32,14 +32,21 @@ _TOKENS = re.compile(
 )
 _HOME = re.compile(r"(?:/Users|/home)/[^/\s]+")
 # An Authorization header in any spelling: a shell `-H "..."`, JSON, a dict repr, `key=value`.
-# The name, its separator and an optional opening quote, then either `Digest` and its
-# parameters (to the matching closing quote, `\\"` escapes skipped, or to the end of the line),
-# or an optional one-word scheme and the credential. Only spaces and tabs separate them, so a
-# credential is never taken for a scheme across a line break (p1-r1).
+# The name, its separator and an optional opening quote. A KNOWN scheme (`_AUTH_SCHEMES`)
+# followed by spaces or tabs keeps its name and masks one credential word. Anything else -
+# Digest, an unknown first word, or no scheme - is masked to the matching closing quote
+# (`\\"` escapes skipped), else to the end of the line (Digest) or the next quote: a
+# credential is never kept as a "scheme" (p1-r1, l-security-r1), at the cost of masking
+# prose that follows an unknown value.
+_AUTH_SCHEMES = (
+    "bearer|basic|token|negotiate|ntlm|hoba|mutual|vapid|privatetoken|"
+    "scram-sha-1|scram-sha-256|aws4-hmac-sha256|gitlab-ci-token"
+)
 _AUTH_HEADER = re.compile(
     r"(?i)(?P<head>\bauthorization[\"']?[ \t]*[:=][ \t]*(?P<q>[\"'])?)"
-    r"(?:(?P<digest>digest)[ \t]+(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
-    r"|(?:(?P<scheme>[A-Za-z][\w-]*)[ \t]+)?[^\s,;'\"]+)"
+    rf"(?:(?P<scheme>{_AUTH_SCHEMES})[ \t]+[^\s,;'\"]+"
+    r"|(?P<digest>digest[ \t]+)(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
+    r"|(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n\"']*))"
 )
 # A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
 # Spaces and tabs around the separator; the value may sit on the next line only when that
@@ -55,10 +62,10 @@ _TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")
 
 def _mask_auth(m: re.Match[str]) -> str:
     head = m.group("head")
-    if m.group("digest"):  # Digest: every parameter after the scheme word is credential material
-        return f"{head}{m.group('digest')} ***"
     if m.group("scheme"):
         return f"{head}{m.group('scheme')} ***"
+    if m.group("digest"):  # Digest: every parameter after the scheme word is credential material
+        return f"{head}{m.group('digest').strip()} ***"
     return f"{head}***"
 
 

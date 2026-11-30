@@ -56,7 +56,7 @@ trust boundaries around that text. Each issue in this batch is a gap in one of t
 
 | ID | Requirement |
 |----|-------------|
-| R1 | `redact` replaces with `***` the credential in an `Authorization` header in any of its written forms (`Authorization: <v>`, `authorization=<v>`, a quoted name or value as in JSON or a dict repr), keeping the header name and a one-word scheme when one precedes the credential (any scheme, not a fixed list; for `Digest` everything after the scheme up to the end of the line or the closing quote is masked); the value of a `token`, `access_token`, `private_token` or any `*_token` parameter written with `=` or `:`; and a 40-hex value after the word `token`. A bare 40-hex string, such as a commit SHA, is kept. |
+| R1 | `redact` replaces with `***` the credential in an `Authorization` header in any of its written forms (`Authorization: <v>`, `authorization=<v>`, a quoted name or value as in JSON or a dict repr), keeping the header name and, when a known scheme (Bearer, Basic, token, Negotiate, NTLM and the other registered ones) precedes the credential, that scheme; any other value (an unknown first word, no scheme, or `Digest` and its parameters) is masked to the closing quote, or to the end of the line (`Digest`) or the next quote, so a credential is never kept as if it were a scheme; the value of a `token`, `access_token`, `private_token` or any `*_token` parameter written with `=` or `:`; and a 40-hex value after the word `token`. A bare 40-hex string, such as a commit SHA, is kept. |
 | R2 | One predicate decides which characters are hidden, by Unicode category (Cc, Cf, Co, Cn, Zl, Zp) plus the variation selectors and the Hangul fillers. It lives in the leaf module `fr.forge_body`, and both `batch_dispatch.visible` and every former `CONTROL` caller (`debt_cmd`, `read_failure`) use it; `CONTROL` is removed. `visible` keeps newline and tab; the other callers keep neither, as before. U+061C, U+200B–U+200D, U+2060, U+FEFF, U+2028 and U+2029 are hidden. |
 | R3 | One login predicate decides whether an author matches a set of logins, and every triage trust check that compares a login against a configured or derived set uses it: intake's trusted logins and its debt-bot clause, collect's association-read shortcut, claim-marker trust, admission pinning, the debt digest's trusted authors, batch-PR authorship (`distrust`), the supersede comment in batch adopt, the queue's and the operator entries' preapproval adder, `fr triage admit`'s eligibility check, PR-title withholding (triage and origins) and `fr triage issue show`. An author is a bot when its login ends in `[bot]`, starts with `app/`, or its record says so. A listed `x[bot]` or `app/x` matches only a bot whose bare login is `x`; a listed bare `x` matches `x` of either kind. Logins compare case-insensitively. |
 | R4 | Both GitHub comment adapters report whether each comment's author is a bot: REST from `user.type`, GraphQL from the author's `__typename`, read with a paged GraphQL comments query that replaces `gh issue view --json comments`. Every other field of a comment record keeps its value, so a comment's canonical form in the digest is unchanged. An adapter that cannot tell reports unknown, which never matches a listed `x[bot]`. A comment by a bot listed as `x[bot]` read under GraphQL was pinned before and is trusted now, so an admission whose pinned set held one gets a different digest and is voided (fail closed: re-admit). |
@@ -128,12 +128,13 @@ login predicate (R3)
 Patterns added to `debt/render.py`, applied before the existing ones:
 
 - `Authorization` header: the name `authorization`, case-insensitive, optionally followed by a
-  closing quote, then `:` or `=`, optional whitespace and an optional opening quote. If a
-  one-word scheme (`[A-Za-z][\w-]*`) followed by whitespace comes next, the scheme is kept. For
-  `Digest`, everything after the scheme up to the end of the line or the matching closing quote
-  is masked; otherwise the credential runs to whitespace, a comma, semicolon or quote. A value
-  with no scheme is masked whole. The output keeps the name, separators, quotes and scheme, and
-  puts `***` in place of the credential.
+  closing quote, then `:` or `=`, spaces or tabs and an optional opening quote. A known scheme
+  (`_AUTH_SCHEMES`) followed by spaces or tabs keeps its name and masks one credential word.
+  Anything else is masked to the matching closing quote when the value is quoted (backslash
+  escapes skipped); unquoted, `Digest` is masked to the end of the line and any other value to
+  the next quote or the end of the line. Only spaces and tabs separate the parts, so nothing is
+  matched across a line break. An unknown first word is never kept: "any scheme" cannot tell a
+  scheme from a credential (lens finding l-security-r1).
 - Token parameters: `(?i)\b((?:\w+_)?token)(["']?\s*[:=]\s*["']?)[^\s&'",;]+` becomes
   `\1\2***`. This covers `token=`, `access_token=`, `private_token=`, `refresh_token=`,
   `id_token=` and the YAML form `token: <hex>`.
