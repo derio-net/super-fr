@@ -151,3 +151,10 @@ amendments:
       from events and marked reconstructed.'
     why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
       and colours cards by wave'
+  - row: history-board-replay
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_columns.py#test_the_replay_board_is_built_from_the_shared_columns
+    why: 'gh#1842: the replay board shares the Batches columns, counts issues per column
+      and colours cards by wave'
