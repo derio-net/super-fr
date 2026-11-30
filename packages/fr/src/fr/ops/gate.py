@@ -2053,11 +2053,15 @@ def preview(gate: Gate) -> list[str]:
     lines = [f"DevOps stage of run {t.run.run}: PR #{t.pr} of {t.repo}, ops workspace "
              f"{t.ops_branch} on profile {t.profile}"]  # fmt: skip
     walk: tuple[str, ...] = ("devops", "tester")
+    unreadable: str | None = None
     if gate.host.workspace(t.ops_branch) is not None:
         try:
             walk = walk_instances(gate)
-        except StageFailed, TestPlanHeadingError:  # `run` reports it; the preview reads on
-            pass
+        except (StageFailed, TestPlanHeadingError) as exc:  # the preview reads on, and says so
+            why = exc.why if isinstance(exc, StageFailed) else str(exc)
+            unreadable = f"gate instances unreadable: {why}; --yes refuses"
+    if unreadable:
+        lines.append(f"  {unreadable} (the stages below are the default walk)")
     nxt = True
     for s, inst in (*_once(), *_units(walk)):
         gate.instance = inst

@@ -13,6 +13,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
 from fr.ops import gate as gate_mod
 from fr.ops.evidence import record_op
 from fr.ops.gate import Gate, GateTarget, HostGateState, run
@@ -407,3 +408,18 @@ def test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work(ops_root: Pa
     assert gate.tester_held("tester@staging")
     gate.state.mark(7, instance="tester@staging")
     assert not gate.tester_held("tester@staging")
+
+
+def test_the_preview_says_when_the_instances_cannot_be_read(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r9: the default walk shown in place of an unreadable one is named so."""
+    _env_root(ops_root)
+    gate, *_ = _env_gate(ops_root)
+
+    def broken(gate: Gate) -> tuple[str, ...]:
+        raise gate_mod.StageFailed("step 2 names no instance", code=2)
+
+    monkeypatch.setattr(gate_mod, "walk_instances", broken)
+    text = "\n".join(gate_mod.preview(gate))
+    assert "gate instances unreadable: step 2 names no instance; --yes refuses" in text
