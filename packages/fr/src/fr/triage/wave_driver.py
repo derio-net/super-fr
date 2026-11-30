@@ -20,6 +20,7 @@ from fr.triage.approval import PatchIdOf
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
 from fr.triage.batch_drive_types import Admitted
 from fr.triage.batch_merge import MergeContext
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.claim_sync import SyncResult
 from fr.triage.code_identity import CodeIdentity
 from fr.triage.driver import HOST, Driver
@@ -103,6 +104,7 @@ class WaveDriver(
         # per pass: repo -> the conflicts its queue handed back, (batch, refused paths) in order
         self._conflicts: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
         self._clients: dict[str, GhClient] = {}
+        self._rerun_memo = RerunMemo()  # cancelled-only CI re-runs, for the process (R14)
         self._policies: dict[str, RepoPolicy] = {}  # per pass: repo -> its forge policy (R9)
         self._checkouts: dict[str, Checkout] = {}
         self._runners: dict[str, RunnerLike] = {}

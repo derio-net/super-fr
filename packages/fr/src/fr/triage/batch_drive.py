@@ -75,7 +75,7 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
-from fr.triage.handback_plan import owed_actions, red_actions, red_session
+from fr.triage.handback_plan import owed_actions, red_actions, red_session, rerun_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
     CLOSEOUT_HANDBACKS,
@@ -963,6 +963,12 @@ def _collected_step(
         return Action("blocked", first, f"close-out PR #{pr.number} ({pr.head_ref}) {wrong}; it "
                       "is never merged", pr=pr.number, items=members), "blocked"  # fmt: skip
     conflict = conflicting(pr.mergeable, pr.merge_state)
+    if (
+        pr.checks == "failing"
+        and not conflict
+        and (planned := rerun_actions(first, pr, snap.warned)) is not None
+    ):  # batch-driver-resilience R12: cancelled-only CI is re-run once first
+        return (planned[0] if planned else None), "closing"
     if pr.checks == "failing" or conflict:
         what = (
             "conflicts with its base"
@@ -1715,6 +1721,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
     actions.extend(owing)
     pending += len(owing)
+    pending += sum(a.kind == "ci-rerun" for a in actions)  # a re-run is work: not done, not stalled
     for batch in sorted(chosen, key=_dispatch_key):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue

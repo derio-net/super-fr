@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
+    from fr.triage.ci_rerun import RerunMemo
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity
     from fr.triage.driver import Driver
@@ -151,6 +152,7 @@ class DriverState(Protocol):
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
     _clients: dict[str, GhClient]
+    _rerun_memo: RerunMemo
     _policies: dict[str, RepoPolicy]
     _checkouts: dict[str, Checkout]
     _runners: dict[str, RunnerLike]
@@ -265,6 +267,8 @@ class DriverState(Protocol):
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
     def _fetched_reader(self, repo: str) -> Checkout: ...
+
+    def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 

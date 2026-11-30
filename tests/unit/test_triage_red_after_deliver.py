@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from fr.triage.batch_drive import drive_pass
+from fr.triage.ci_rerun import RerunVerdict
 from fr.triage.handback_plan import red_actions, run_owns_red
 from fr.triage.model import CursorPosition
 from fr.triage.readiness import Delivered
@@ -78,3 +79,44 @@ def test_a_red_pr_whose_cursor_was_read_at_another_head_stays_a_need() -> None:
     )  # fmt: skip
     (warn,) = [a for a in plan.actions if a.kind == "warn" and a.batch == "b1"]
     assert "the run cursor was read at h1" in warn.detail and not run_owns_red(warn.head)
+
+
+# --- a cancelled-only gate is re-run once before the hand-back (R12, R13) -----------------
+
+
+def _with(verdict: RerunVerdict | None) -> object:
+    from dataclasses import replace
+
+    return replace(PR, rerun=verdict)
+
+
+def test_a_rerun_verdict_plans_ci_rerun_instead_of_a_hand_back() -> None:
+    pr = _with(RerunVerdict("rerun", (7,)))
+    (a,) = red_actions("b1", pr, Delivered("delivered"), frozenset())  # type: ignore[arg-type]
+    assert (a.kind, a.runs, a.pr, a.head, a.red) == ("ci-rerun", (7,), 7, PR.head, False)
+
+
+def test_a_wait_verdict_warns_once_and_hands_nothing_back() -> None:
+    pr = _with(RerunVerdict("wait"))
+    (a,) = red_actions("b1", pr, Delivered("delivered"), frozenset())  # type: ignore[arg-type]
+    assert a.kind == "warn" and not a.red and "waiting" in a.detail
+    assert red_actions("b1", pr, Delivered("delivered"), frozenset({a.head})) == []  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("verdict", [None, RerunVerdict("red")])
+def test_a_red_or_missing_verdict_hands_back_as_today(verdict: RerunVerdict | None) -> None:
+    (a,) = red_actions("b1", _with(verdict), Delivered("delivered"), frozenset())  # type: ignore[arg-type]
+    assert a.kind == "warn" and a.red
+
+
+def test_drive_pass_counts_a_ci_rerun_as_pending_work() -> None:
+    live = {"b1": _live(1001, "h1", checks="failing", failing=("ci-ok",),
+                        rerun=RerunVerdict("rerun", (9,)))}  # fmt: skip
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    plan = drive_pass(
+        _snap([_dispatched("b1", 1)], {"b1": "pr-open"}, live=live,
+              cursors={"b1": ("h1", done, "read")})
+    )  # fmt: skip
+    assert [a.runs for a in plan.actions if a.kind == "ci-rerun"] == [(9,)]
+    assert not [a for a in plan.actions if a.red]
+    assert plan.summary.pending >= 1

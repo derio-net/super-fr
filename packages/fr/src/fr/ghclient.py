@@ -402,6 +402,14 @@ class GhClient(Protocol):
         a forge without Actions raises `UnsupportedForgeOperation`."""
         ...
 
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """Re-run only the failed and cancelled jobs of Actions run *run_id*
+        (`POST actions/runs/{id}/rerun-failed-jobs`): the wave driver's one re-run of a
+        head whose gate failed only on cancelled jobs (spec 2026-11-30-batch-driver-resilience
+        R10). A refusal raises with the forge's message; a forge without Actions raises
+        `UnsupportedForgeOperation`."""
+        ...
+
     def required_check_names(self, repo: str, base: str) -> list[str]:
         """The check NAMES branch *base* requires (classic protection's summary
         plus rulesets), sorted, whether or not any has reported on a commit: a
@@ -671,6 +679,9 @@ class UnsupportedBatchOps:
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
         raise self._unsupported("rerun_workflow_run")
+
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        raise self._unsupported("rerun_failed_jobs")
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         raise self._unsupported("required_check_names")
