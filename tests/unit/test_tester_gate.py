@@ -631,6 +631,9 @@ def test_a_head_missing_from_the_clone_is_fetched_then_refused_with_a_remedy(
     host.fetch_error = "couldn't find remote ref"
     result = tg.run(gate)
     assert result.code == 2 and "fetch it by hand" in result.why
+    # l-errors-r6: each fetch's own failure is named
+    assert result.why.count("couldn't find remote ref") == 2
+    assert f"git fetch origin {HEAD}`: " in result.why and "refs/pull/5/head`: " in result.why
     assert ["fetch", HEAD] in [c[0] for c in host.calls]
     assert ["fetch", "refs/pull/5/head"] in [c[0] for c in host.calls]
 
@@ -880,3 +883,37 @@ def test_unread_labels_at_publish_archive_and_open_nothing(ops_root: Path) -> No
     assert _fr(tree, "archive") == [] and forge.open_prs == {}
     assert ("push", OPS_BRANCH) not in tree.calls
     assert gate.tester.finished() == set()
+
+
+def test_a_forge_refusal_is_exit_2_not_a_traceback(ops_root: Path) -> None:
+    """l-errors-r2: a refused PR read in the walk or the preview is named, exit 2."""
+    from fr.gh import GhError
+    from fr.ops.gate import StageFailed
+
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root)
+
+    def refused(repo: str, number: int) -> dict[str, Any]:
+        raise GhError("HTTP 502: bad gateway")
+
+    forge.pr_view = refused  # type: ignore[method-assign]
+    result = tg.run(gate)
+    assert result.code == 2 and result.why == "the forge refused: HTTP 502: bad gateway"
+    with pytest.raises(StageFailed, match="the forge refused: HTTP 502") as caught:
+        tg.preview(gate)
+    assert caught.value.code == 2
+
+
+def test_a_forge_refusal_listing_the_evidence_branch_is_exit_2(ops_root: Path) -> None:
+    from fr.gh import GhError
+
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, host, tree, forge, *_ = _setup(ops_root)
+
+    def refused(repo: str, branch: str) -> list[dict[str, Any]]:
+        raise GhError("HTTP 403: rate limited")
+
+    forge.list_prs_by_head = refused  # type: ignore[method-assign]
+    result = tg.run(gate)
+    assert result.code == 2 and "the forge refused: HTTP 403" in result.why
+    assert _outcomes(tree) == []

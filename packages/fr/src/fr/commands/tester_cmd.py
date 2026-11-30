@@ -104,6 +104,10 @@ def gate(
         except TesterStateError as exc:
             _refuse(str(exc))
         typer.echo(f"step {reset_step}: start time and snapshots forgotten")
+    try:
+        devops = devops_gated(root, state)
+    except engine.EXIT_ERRORS as exc:
+        _refuse(f"the run's exit cannot be read: {exc}")
     g = engine.TesterGate(
         target,
         HostCheckout(target.primary),
@@ -112,7 +116,7 @@ def gate(
         typer.echo,
         ops_engine.HostGateState(ops_engine.gate_state_path(target.primary, state.run)),
         root=root,
-        devops=devops_gated(root, state),
+        devops=devops,
         tester=tester,
     )
     if not yes:

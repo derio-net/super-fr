@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from fr.hostclient import FORGE_ERRORS
 from fr.ops.answers import TooManyMisses, ask_answer
 from fr.ops.gate import (
     Gate,
@@ -313,17 +314,19 @@ def _ensure_head(gate: TesterGate) -> None:
     head = gate.pinned_head()
     if gate.host.rev_parse(head):
         return
+    failures: list[str] = []
     for ref in (head, f"refs/pull/{gate.target.pr}/head"):
         try:
             gate.host.fetch(ref, strict=True)
-        except Exception:  # noqa: BLE001 — try the next ref
+        except Exception as exc:  # noqa: BLE001 — git's own words, kept for the refusal
+            failures.append(f"`git fetch origin {ref}`: {exc}")
             continue
         if gate.host.rev_parse(head):
             return
+        failures.append(f"`git fetch origin {ref}`: fetched, but not the head")
     raise StageFailed(
-        f"PR #{gate.target.pr}'s head {head[:12]} is not in the base clone and neither "
-        f"`git fetch origin {head}` nor `git fetch origin refs/pull/{gate.target.pr}/head` "
-        "brought it; fetch it by hand, then re-run",
+        f"PR #{gate.target.pr}'s head {head[:12]} is not in the base clone and no fetch "
+        f"brought it ({'; '.join(failures)}); fetch it by hand, then re-run",
         code=2,
     )
 
@@ -521,6 +524,8 @@ def preview(gate: TesterGate) -> list[str]:
         return _preview(gate)
     except WALK_ERRORS as exc:
         raise StageFailed(str(exc), code=2) from exc
+    except FORGE_ERRORS as exc:
+        raise StageFailed(f"the forge refused: {exc}", code=2) from exc
 
 
 def _outcome_words(gate: TesterGate, tree: OpsTree | None, instance: str) -> list[str]:
@@ -626,5 +631,9 @@ def run(gate: TesterGate) -> GateResult:
         return GateResult(False, (), failed=None, why=str(exc), code=2)
     except GitError as exc:
         why = f"git failed: {exc}"
+        gate.say(why)
+        return GateResult(False, (), failed=None, why=why, code=2)
+    except FORGE_ERRORS as exc:  # a PR read the forge refused: named, never a traceback
+        why = f"the forge refused: {exc}"
         gate.say(why)
         return GateResult(False, (), failed=None, why=why, code=2)

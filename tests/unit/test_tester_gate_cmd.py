@@ -111,3 +111,22 @@ def test_reset_step_without_yes_changes_nothing(gate_repo: Path) -> None:
     result = _gate("--run", "run-1", "--reset-step", "2")
     assert result.exit_code == 2 and "--yes" in result.output
     assert state.started(2) is not None
+
+
+@pytest.mark.parametrize("error", ["settings", "ops"])
+def test_an_unreadable_exit_is_refused_naming_it(
+    gate_repo: Path, monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    """l-errors-r3: devops_gated raising is a refusal, exit 2, never a traceback."""
+    from fr.ops.load import OpsLoadError
+    from fr.settings import SettingsError
+
+    exc = SettingsError("bad settings") if error == "settings" else OpsLoadError("bad ops")
+
+    def broken(root: Path, state: Any) -> bool:
+        raise exc
+
+    monkeypatch.setattr("fr.run.closeout.devops_gated", broken)
+    result = _gate("--run", "run-1")
+    assert result.exit_code == 2, result.output
+    assert "the run's exit cannot be read: bad" in result.output
