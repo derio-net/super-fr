@@ -1,0 +1,126 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-tester-gate-walker
+step: review-phase
+item: phase/4
+outcome: done
+journal:
+- kind: review
+  id: p4-review
+  phase: 4
+  title: Phase 4 review (fr tester gate, its state, the shared answers, the close-out brief)
+  body: Independent reviewer over 986677f..73e1a7287. The walker previews without --yes, refuses outside
+    a terminal, records only on the evidence branch with the shared lease, excludes the PR head's own
+    outcomes, and the shared answer table leaves the DevOps stage unchanged. Ten in-scope findings, p4-r1..p4-r10,
+    and the implementer's own workspace-refresh finding are fixed in a7915f6df; the orchestrator re-ran
+    the tester, ops-gate, closeout and smoke tests (383 passed) with ruff and mypy clean.
+- kind: finding
+  id: p4-r1
+  phase: 4
+  review_scope: in
+  title: the merged-housekeeping-PR refusal tested p.get('merged'), a key no GhClient list_prs_by_head
+    record carries, so it never fired
+- kind: finding
+  id: p4-r2
+  phase: 4
+  review_scope: in
+  title: the devops case reused the ops workspace without stage 3, so it could record on and push an unrebased
+    PR-head tree
+- kind: finding
+  id: p4-r3
+  phase: 4
+  review_scope: in
+  title: host passed/finished never cleared, so an instance held again skipped its walk and pass and only
+    published
+- kind: finding
+  id: p4-r4
+  phase: 4
+  review_scope: in
+  title: the walker chose held instances by labels only, unlike Gate.tester_held, so it refused an ops-gate
+    hand-off
+- kind: finding
+  id: p4-r5
+  phase: 4
+  review_scope: in
+  title: TestPlanInstanceError and the exit readers' errors escaped _steps and preview as tracebacks
+- kind: finding
+  id: p4-r6
+  phase: 4
+  review_scope: in
+  title: the preview judged outcomes with the PR head's own counted and from the base clone, and hid a
+    passed-but-unpublished instance
+- kind: finding
+  id: p4-r7
+  phase: 4
+  review_scope: in
+  title: the PR head sha was not fetched, so after the feature branch was deleted the walker refused with
+    an opaque git error
+- kind: finding
+  id: p4-r8
+  phase: 4
+  review_scope: in
+  title: a wrong-typed known section in the tester state file was read as empty and overwritten
+- kind: finding
+  id: p4-r9
+  phase: 4
+  review_scope: in
+  title: the unreadable-state message named --reset-step, which refused on that file, and --reset-step
+    wrote without --yes
+- kind: finding
+  id: p4-r10
+  phase: 4
+  review_scope: in
+  title: 'missing tests: real forge merged shape, archive once across walkers, order refusal from pass,
+    instance-rule error, pre-stage-3 reuse, reopened instance'
+resolves:
+- id: p4-r1
+  state: fixed
+  body: the check reads merged, state == MERGED or mergedAt; test_refuses_when_the_evidence_branchs_pr_merged
+    uses the real record shape and test_a_closed_unmerged_housekeeping_pr_is_not_a_merge pins the negative
+    (a7915f6df).
+- id: p4-r2
+  state: fixed
+  body: a devops workspace is refused unless the ops host state records stage 3, naming fr ops gate --run
+    <id>; test_refuses_an_ops_workspace_the_devops_stage_has_not_rebased (a7915f6df).
+- id: p4-r3
+  state: fixed
+  body: pick_instance forgets passed/finished (HostTesterState.forget_instance) for an instance held again
+    or lacking its -passed label; test_an_instance_held_again_is_walked_not_just_published, test_a_passed_record_without_the_label_is_forgotten
+    (a7915f6df).
+- id: p4-r4
+  state: fixed
+  body: held_instances also counts a passed-labelled instance Gate.tester_held holds (owed or forgotten
+    stage 7), for selection and remaining; test_a_passed_label_does_not_cover_a_step_added_since (a7915f6df).
+- id: p4-r5
+  state: fixed
+  body: WALK_ERRORS adds TestPlanInstanceError, AcceptanceError, SectionError and SettingsError; run()
+    exits 2 and preview raises StageFailed; test_a_step_breaking_the_instance_rule_is_a_refusal_not_a_traceback
+    (a7915f6df).
+- id: p4-r6
+  state: fixed
+  body: the preview judges head-free when the workspace exists, else says outcomes are not judged yet,
+    and lists an unpublished pass; two preview tests (a7915f6df).
+- id: p4-r7
+  state: fixed
+  body: _ensure_head fetches the head sha, then refs/pull/<n>/head, and refuses with a fetch-it-by-hand
+    remedy; test_a_head_missing_from_the_clone_is_fetched_then_refused_with_a_remedy (a7915f6df).
+- id: p4-r8
+  state: fixed
+  body: _data() refuses a known key of the wrong type and never overwrites the file; test_a_wrong_typed_known_section_refuses_and_is_never_overwritten
+    (a7915f6df).
+- id: p4-r9
+  state: fixed
+  body: the message names only fix or remove <file>; --reset-step without --yes refuses with exit 2; test_reset_step_without_yes_changes_nothing
+    and two unreadable-file tests (a7915f6df).
+- id: p4-r10
+  state: fixed
+  body: each case has a test, including test_the_archive_runs_once_across_both_walkers and test_an_order_refusal_from_the_pass_surfaces_as_exit_2
+    (a7915f6df).
+- id: p4-evidence-workspace-not-refreshed
+  state: fixed
+  body: a reused non-devops evidence workspace fetches the default branch and merges its tip unless already
+    an ancestor, refusing exit 2 naming the paths on a conflict (the devops case requires stage 3, p4-r2);
+    three tests in test_tester_gate.py (a7915f6df).
+evidence:
+  review: p4-review
+  reviewer: a434999d42cf4de4b
+  model: claude-opus-5-5
