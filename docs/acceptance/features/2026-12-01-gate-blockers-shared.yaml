@@ -85,3 +85,20 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+  - id: gate-stages-quiet-stealth
+    capability: post-merge gate stages under quiet and stealth
+    acceptance: Under quiet or stealth placement fr ops gate and fr tester gate find
+      the run, read and record its evidence in the feature's own artifact space, keep
+      the evidence boundary, and archive without a housekeeping PR, instead of refusing.
+    origin:
+    - spec:2026-12-01-gate-blockers-shared#R11
+    - spec:2026-12-01-gate-blockers-shared#R12
+    - spec:2026-12-01-gate-blockers-shared#R13
+    - spec:2026-12-01-gate-blockers-shared#R14
+    - spec:2026-12-01-gate-blockers-shared#R15
+    - spec:2026-12-01-gate-blockers-shared#R16
+    - spec:2026-12-01-gate-blockers-shared#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
