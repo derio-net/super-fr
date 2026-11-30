@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -301,8 +301,17 @@ warning tells you to run `fr pr request-ci --pr <n>`.
 
 A new label does not start a run, because `ci.yml` does not listen for `labeled`. That is
 why fr re-runs the cancelled run. The CI witness waits only when fr started a re-run. Otherwise
-it refuses, and names the label and `fr pr request-ci`. `fr pr settle` keeps the gate
-pending. Its hint names the same label and command.
+it refuses, and names the label and `fr pr request-ci`. `fr pr settle` does the same. It
+waits only when fr started a re-run. Otherwise it refuses with exit 2. Its message names the
+cause, the label and `fr pr request-ci`. A repo that declares no request label keeps the
+earlier settle rule: a cancelled gate stays pending.
+
+fr reads the default branch's label after a fresh fetch. If the fetch fails, fr refuses.
+fr writes only on a pull request whose head is in this repository. For a fork's pull
+request, fr writes nothing and prints the manual steps. If a re-run defers again, fr
+does not re-run it again. It refuses and names the label. If the `defer` job fails,
+`ci-ok` fails. The CI witness and `fr pr settle` then name the deferral and the label.
+A fork's pull request gets no token in `classify`, so it never defers.
 
 To request CI yourself, run `fr pr request-ci` on the branch, or
 `fr pr request-ci --pr <n>`. It prints `label: added|present|manual` and
