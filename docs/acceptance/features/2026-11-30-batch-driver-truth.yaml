@@ -14,9 +14,15 @@ rows:
     origin:
     - spec:2026-11-30-batch-driver-truth#R1
     - spec:2026-11-30-batch-driver-truth#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_the_planner_dispatches_both_and_reports_its_occupants
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_the_executor_counts_the_plans_occupants_not_the_live_stages
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_a_refused_dispatch_the_plan_ordered_is_a_warning_naming_the_plan
+    status: ci
+    notes: 'R1/R2 proven in CI: cap_occupants and the plan over a real R36 snapshot,
+      the executor over four live batches at the cap, the refusal warning, and the board''s
+      figure'
     verify: none
   - id: driver-done-takes-handback
     capability: wave driver hand-backs
