@@ -53,7 +53,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-11-30T00:01:12+00:00'
+    at: '2026-11-30T00:10:39+00:00'
     members:
     - implement-phase
     - review-phase
@@ -88,6 +88,15 @@ steps:
           reviewer: a494df3e25a64f7c4
           visual: none
           findings: p1-direct-noff-relanding-misses-an-earlier-ff-landing,p1-r1
+      phase/2/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-11-30T00:10:39+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 149a609c-11b3-47cf-96fb-b33a71a3b569
   journal-check:
     state: pending
   lens-review:
