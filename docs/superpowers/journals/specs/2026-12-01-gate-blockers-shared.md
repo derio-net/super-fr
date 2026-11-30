@@ -279,3 +279,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-gate-blockers-shared-p5 created=2026-11-30T23:36:16+00:00 -->
 ### tier-2026-12-01-gate-blockers-shared-p5 · decision · hard: changes who may write into a feature's artifact space and what evidence counts inside a gate stage (security boundary every stage caller relies on)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p3-1 created=2026-11-30T23:36:46+00:00 -->
+### phase-split-2026-12-01-gate-blockers-shared-p3-1 · decision · review-size: quiet/stealth support of the gate stages (R11-R17) is ~1450 lines; lookup and acting-for (p3) and publishing/refresh/trust (p5) are reviewed apart, with the evidence boundary (p4) between them
