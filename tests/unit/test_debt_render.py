@@ -161,3 +161,19 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
 
     out = _clean("Authorization: token abc​ x\nnext")
     assert out == "Authorization: token ***?x?next"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("token:\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "token:\n  ***"),
+        ("access_token:\n    s3cr3t", "access_token:\n    ***"),
+        ("https://example.com/my_token=s3cr3t", "https://example.com/my_token=***"),
+        ("token:\nnext line", "token:\nnext line"),
+        ("mytoken=3", "mytoken=3"),
+    ],
+)
+def test_redact_yaml_continuation_and_path_names(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected
