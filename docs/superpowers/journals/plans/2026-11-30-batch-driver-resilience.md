@@ -105,3 +105,28 @@ _run_driver catches OSError, warns once, leaves start_code None; test_an_unfinge
 ### p1-r7-resolved · finding [fixed] · resolves p1-r7: _ledger_failure records DriverRefusal, not NewerStateSchema, as the exception class (phase 1)
 
 _ledger_failure reads failure.original for both kinds; test_the_ledger_records_the_newer_schema_class.
+
+<!-- fr:journal kind=decision scope=plan id=p2-release-port-name created=2026-11-30T21:24:46+00:00 phase=2 -->
+### p2-release-port-name · decision · the release port is `release_now`, and it takes the holder's identity (phase 2)
+
+DriverPorts.release_now (wired `_late("triage_cmd", "release_now")`, one line in triage_batch_cmd) because test_each_port_is_wired_to_its_own_name requires the field to name its target. release_now(scope, target, identity) takes the identity as a third argument: the lease was already removed locally, so the holder can only come from the driver's LeaseTerms.
+
+<!-- fr:journal kind=decision scope=plan id=p2-unpushed-compare-excludes-lease created=2026-11-30T21:24:46+00:00 phase=2 -->
+### p2-unpushed-compare-excludes-lease · decision · the R9 comparison ignores lease.yaml and needs a state repo (phase 2)
+
+state_ref.unpushed_changes compares local_tree and ref_tree(read_base) without lease.yaml (the release removed it locally; the base still carries it until the push), and the driver warns only when scope-durable.yaml names a state repo; a scope with no state repo has no ref to be ahead of.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T21:24:46+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+one new gitseam function beside commit_tree_from_paths; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-11-30T21:24:46+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+release_lease_ref shares only _repo/_write_base with push_state; the recreate fallback must not be shared, so no real duplication
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-11-30T21:24:46+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+one new command function, one port line, one driver method split in two; nothing to clean
