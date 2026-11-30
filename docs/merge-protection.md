@@ -252,9 +252,14 @@ record fr's own progress. A full CI run on each push costs time and gives no new
 information. So CI can wait until fr asks for it.
 
 **The request label.** A repo declares the label in `.fr/ci.yaml`, for example
-`request_label: "ci:run"`. fr reads this key on the default branch only. A branch
-cannot change the label for its own pull request. fr also refuses a label that is
-one of its own labels, for example `approved-fr` or a `gate:` label.
+`request_label: "ci:run"`. The label that fr adds comes from the default branch only. A
+branch cannot make fr add a different label. But `ci.yml` reads the label from the checkout
+of the pull request, which holds the file of the branch. When the branch declares a label
+that the default branch does not declare, fr adds no label and starts no re-run. It tells
+you to mark the pull request ready, or to add the label of the branch yourself and re-run.
+
+Also, fr does not accept a label that is one of its own labels, for example `approved-fr` or
+a `gate:` label. GitHub compares label names without case, and so do fr and `ci.yml`.
 
 **The deferred lane.** The `classify` job of `ci.yml` (`scripts/ci_lane.py`) reads
 the pull request when the run starts. The run takes the `deferred` lane when all of
@@ -275,19 +280,25 @@ reads the check as pending. A skipped `ci-ok` would count as a pass, so the lane
 never skips it. If the cancel fails, `defer` fails within its 5-minute timeout, and
 `ci-ok` fails.
 
-**How fr requests CI.** fr adds the label to the pull request and creates the label
-if the repository does not have it. Then, if the head's `ci-ok` is cancelled and no
-newer run replaces it, fr re-runs that workflow run. fr never removes the label.
-fr requests CI at these points:
+**How fr requests CI.** First, fr adds the label to the pull request. If the repository
+does not have the label, fr makes it. Then, if the head's `ci-ok` is cancelled and no newer
+run replaces it, fr re-runs that workflow run. It re-runs only a `pull_request` run of
+`ci.yml`, for a gate that the base branch declares. The label stays: fr never removes it.
+These are the points where fr requests CI:
 
-- `fr push`, when the run is at `deliver` or a later step, before the push;
+- `fr push`, when the run is at `deliver` or a later step, before the push. When the push
+  moves the head, fr adds only the label, because the push starts a new run;
 - `fr pr create`, for such a run or for a branch with no run;
-- the pull request that the `fr debt` sweep opens;
+- the pull request that the `fr debt` sweep opens, and again each time the sweep refreshes it;
 - the CI witness and `fr pr settle`, when the gate check is cancelled and nothing runs.
 
-A failed request at a push or at `fr pr create` gives a warning only. The witness
-asks again. Adding a label does not start a run, because `ci.yml` does not listen
-for `labeled`. That is why fr re-runs the cancelled run.
+A failed request at `fr push` gives only a warning, and the CI witness asks again. At
+`fr pr create` outside a run, and in the `fr debt` sweep, no witness follows. There, the
+warning tells you to run `fr pr request-ci --pr <n>`.
+
+A new label does not start a run, because `ci.yml` does not listen for `labeled`. That is
+why fr re-runs the cancelled run. The witness and `fr pr settle` wait only when fr started a
+re-run.
 
 To request CI yourself, run `fr pr request-ci` on the branch, or
 `fr pr request-ci --pr <n>`. It prints `label: added|present|manual` and

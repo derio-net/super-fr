@@ -599,9 +599,11 @@ The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_l
 force-cancels its own run and checks nothing out) and `ci-ok` start, and `ci-ok` ends
 cancelled or unreported, never passed. fr lifts it with `fr.ci_request.request_ci` (adds
 the label, which it reads at the default branch and refuses when it is one of fr's own,
-then re-runs the cancelled run, since `ci.yml` does not take `labeled`) from `fr push` at
-`deliver`, `fr pr create`, the debt sweep, the CI witness, `fr pr settle` and
-`fr pr request-ci`. The **bookkeeping** lane is a PR run whose tested code tree equals the
+then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml` does not
+take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
+default branch does not declare is refused with the fix, never re-run) from `fr push` at
+`deliver` (label only when the push moves the head), `fr pr create`, the debt sweep, the
+CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **bookkeeping** lane is a PR run whose tested code tree equals the
 one an earlier green `full`/`light` run of the same PR recorded on its `ci-ok` (a `notice`
 annotation `<lane> <tree>`), with GitHub-reported PR heads of equal code trees: only
 `classify`, `validate-artifacts`, `docs-check`, `site-build`, `artifact-tests` (the
