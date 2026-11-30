@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts.structure import validate_epic
 
 VALID = """\
@@ -143,3 +145,84 @@ def test_without_issue_the_qualified_cells_must_agree(tmp_path: Path) -> None:
 def test_an_epic_issue_that_is_not_a_ref_is_refused(tmp_path: Path) -> None:
     text = VALID.replace("issue: derio-net/super-fr#1652", "issue: '#1652'")
     assert any("issue:" in p and "#1652" in p for p in _problems(tmp_path, text))
+
+
+def _problems(tmp_path: Path, text: str) -> list[str]:
+    path = tmp_path / "e.md"
+    path.write_text(text)
+    return validate_epic(path)
+
+
+def test_a_repeated_section_is_reported_at_the_repeat(tmp_path: Path) -> None:
+    text = VALID + "\n## Brief\nAgain.\n"
+    line = text.splitlines().index("## Brief", 10) + 1
+    assert _problems(tmp_path, text) == [f"line {line}: section `## Brief` appears twice"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ("| S2 | second |", "| S1 | second |", "duplicate sub-feature id S1"),
+        (
+            "| Q1 | Why? | S2 |",
+            "| Q1 | Why? | S2 |\n| Q1 | How? | S1 |",
+            "duplicate open question id Q1",
+        ),
+    ],
+)
+def test_a_duplicate_sub_feature_or_question_id_is_refused(
+    tmp_path: Path, old: str, new: str, what: str
+) -> None:
+    assert any(what in p for p in _problems(tmp_path, VALID.replace(old, new)))
+
+
+def test_a_row_after_a_break_is_refused_not_dropped(tmp_path: Path) -> None:
+    """A row a reader sees and the parser does not (review p1-r2)."""
+    text = VALID.replace("| D2 | Two. | d2 |", "| D2 | Two. | d2 |\n\n| D1 | dup | d3 |")
+    (problem,) = _problems(tmp_path, text)
+    assert "a table line after the Decisions table ended" in problem
+
+
+def test_a_delimiter_of_the_wrong_width_is_refused(tmp_path: Path) -> None:
+    text = VALID.replace("|----|----------|---------|", "|----|")
+    (problem,) = _problems(tmp_path, text)
+    assert "the Decisions table needs a delimiter line of 3 cells" in problem
+
+
+@pytest.mark.parametrize("slug", ["../x", "a b", "a/b", "a:b", "a#b", ".hidden"])
+def test_a_sub_feature_slug_must_be_a_slug(tmp_path: Path, slug: str) -> None:
+    (problem,) = _problems(tmp_path, VALID.replace("| S1 | first |", f"| S1 | {slug} |"))
+    assert f"sub-feature S1's slug `{slug}` is not a slug" in problem
+
+
+def _checkout(tmp_path: Path, origin: str) -> Path:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "remote", "add", "origin", f"https://github.com/{origin}.git"],
+        cwd=tmp_path,
+        check=True,
+    )
+    return tmp_path
+
+
+def test_an_issue_in_another_repo_than_the_checkout_is_refused(tmp_path: Path) -> None:
+    """R3: the epic's own repo is the checkout's origin (review p1-r1)."""
+    root = _checkout(tmp_path, "example-org/elsewhere")
+    problems = _problems(root, VALID)
+    assert any(
+        "issue: derio-net/super-fr#1652 is in another repo than this one" in p for p in problems
+    )
+    assert any("S2's Issue `derio-net/super-fr#1654` is in another repo" in p for p in problems)
+
+
+def test_an_epic_in_its_own_checkout_is_valid_whatever_the_case(tmp_path: Path) -> None:
+    assert _problems(_checkout(tmp_path, "Derio-Net/Super-FR"), VALID) == []
+
+
+def test_a_qualified_cell_is_checked_against_the_checkout_with_no_issue_key(
+    tmp_path: Path,
+) -> None:
+    root = _checkout(tmp_path, "example-org/elsewhere")
+    text = VALID.replace("issue: derio-net/super-fr#1652\n", "")
+    (problem,) = _problems(root, text)
+    assert "S2's Issue `derio-net/super-fr#1654` is in another repo than this one" in problem

@@ -145,7 +145,7 @@ def _validate_answered_by(answered_by: str | None) -> None:
 
 
 def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: bool) -> str | None:
-    """Why a spec/plan journal for `slug` would be an orphan, or None (gh#639).
+    """Why a spec/plan/epic journal for `slug` would be an orphan, or None (gh#639).
 
     A journal filed under a slug that names no spec or plan (a run id, say) is
     read by nothing and archived by nothing. A debug journal owns its slug.
@@ -153,11 +153,15 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
     (`--input`) is recorded before exploring, so before its spec exists
     (fr-brainstorming); it starts the journal the spec then joins.
     """
-    # An epic journal is started with its epic, before the file may exist (the brief is
-    # its first entry; spec 2026-11-29-epics-architect R22): `fr epic check` reads it.
-    if scope in ("debug", "epic") or path.exists() or (scope == "spec" and is_input):
+    # An epic's brief, like a spec's, is recorded before its file exists (spec
+    # 2026-11-29-epics-architect R22); every other epic entry needs the epic.
+    if scope == "debug" or path.exists() or (scope in ("spec", "epic") and is_input):
         return None
-    if scope == "spec":
+    if scope == "epic":
+        epics = kind_dir("epic", space_for(root))
+        known = sorted(p.stem for p in epics.glob("*.md"))
+        where = f"{KIND_DIRS['epic']}/{slug}.md"
+    elif scope == "spec":
         specs = kind_dir("spec", space_for(root))
         known = sorted({spec_journal_slug(p.stem) for p in specs.glob("*.md")})
         where = f"{KIND_DIRS['spec']}/{slug}-design.md"

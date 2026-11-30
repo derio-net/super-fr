@@ -86,6 +86,8 @@ class Epic:
     title_line: int | None = field(default=None, compare=False)
     section_lines: Mapping[str, int] = field(default_factory=dict, compare=False)
     """The line of each section's heading (the first one, when repeated)."""
+    heading_lines: tuple[int, ...] = field(default=(), compare=False)
+    """The line of every `## ` heading, parallel to `section_order`."""
 
 
 def _is_fence(line: str) -> bool:
@@ -107,8 +109,10 @@ def _table(
     """The rows of the first table in a section body, each with its file line number.
 
     *first_line* is the file line of the body's first line. A section with no table has
-    no rows; a header other than *headers*, a missing delimiter line or a row with the
-    wrong number of cells is an `EpicError` naming the line.
+    no rows; a header other than *headers*, a missing delimiter line, one whose cell count
+    is not the header's, a row with the wrong number of cells, or a table line after the
+    table ended (a row split off by a blank line, a second table) is an `EpicError` naming
+    the line: a row a reader sees and fr does not is never dropped silently.
     """
     lines = body.splitlines()
     start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("|")), None)
@@ -121,16 +125,32 @@ def _table(
             f"line {head_no}: the {section} table's header must be "
             f"| {' | '.join(headers)} |, found | {' | '.join(got)} |"
         )
-    if start + 1 >= len(lines) or not all(
-        _DELIMITER_CELL_RE.match(c) for c in _cells(lines[start + 1])
-    ):
-        raise EpicError(f"line {head_no + 1}: the {section} table needs a delimiter line")
+    delimiter = _cells(lines[start + 1]) if start + 1 < len(lines) else []
+    if len(delimiter) != len(headers) or not all(_DELIMITER_CELL_RE.match(c) for c in delimiter):
+        raise EpicError(
+            f"line {head_no + 1}: the {section} table needs a delimiter line of "
+            f"{len(headers)} cells"
+        )
     rows: list[tuple[list[str], int]] = []
+    ended = False
+    in_fence = False
     for offset, line in enumerate(lines[start + 2 :], start=start + 2):
-        if not line.lstrip().startswith("|"):
-            break
-        cells = _cells(line)
         number = first_line + offset
+        if _is_fence(line):
+            in_fence = not in_fence
+            ended = True
+            continue
+        if not line.lstrip().startswith("|"):
+            ended = True
+            continue
+        if in_fence:
+            continue
+        if ended:
+            raise EpicError(
+                f"line {number}: a table line after the {section} table ended "
+                "(a section holds one table, its rows unbroken)"
+            )
+        cells = _cells(line)
         if len(cells) != len(headers):
             raise EpicError(
                 f"line {number}: a {section} row needs {len(headers)} cells, found {len(cells)}"
@@ -169,6 +189,7 @@ def parse_epic(text: str) -> Epic:
     bodies: dict[str, list[str]] = {}
     starts: dict[str, int] = {}
     heading_lines: dict[str, int] = {}
+    every_heading: list[int] = []
     current: list[str] | None = None
     in_fence = False
     for index in range(skip, len(lines)):
@@ -179,6 +200,7 @@ def parse_epic(text: str) -> Epic:
         elif not in_fence and line.startswith("## "):
             name = line[3:].strip()
             order.append(name)
+            every_heading.append(number)
             if name in bodies:
                 current = []  # a repeat: recorded in the order, its body dropped
             else:
@@ -222,6 +244,7 @@ def parse_epic(text: str) -> Epic:
         front_matter=MappingProxyType(data),
         title_line=title_line,
         section_lines=MappingProxyType(heading_lines),
+        heading_lines=tuple(every_heading),
     )
 
 

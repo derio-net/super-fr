@@ -389,7 +389,9 @@ _ONE_KIND_TOKENS: dict[str, tuple[str, tuple[str, ...] | None, str]] = {
 }
 """Token → (the one kind it is valid on, the scopes or `None` for any, the reason)."""
 
-IMPORTED_RE = re.compile(r"^(spec|plan|debug|epic):[\w.][\w.-]*#[^\s#]+$")
+IMPORTED_RE = re.compile(
+    rf"^({'|'.join(map(re.escape, get_args(JournalScope)))}):[\w.][\w.-]*#[^\s#]+$"
+)
 """`imported=<scope>:<slug>#<entry id>` (spec 2026-11-29-epics-architect R5)."""
 
 

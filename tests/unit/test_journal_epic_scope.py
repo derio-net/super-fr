@@ -108,9 +108,56 @@ def test_input_is_valid_on_an_epic_discovery_and_still_not_on_a_plan_one() -> No
         _entry(kind="discovery", scope="plan", phase=1, input=True)
 
 
-def _repo(tmp_path: Path) -> Path:
+def _repo(tmp_path: Path, *, epic: str | None = "x") -> Path:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    if epic is not None:
+        epics = tmp_path / "docs/superpowers/epics"
+        epics.mkdir(parents=True)
+        (epics / f"{epic}.md").write_text("---\nfr_schema: 1\n---\n# X\n")
     return tmp_path
+
+
+def test_journal_add_refuses_an_epic_entry_for_an_epic_that_does_not_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A typo'd slug must not start a journal nothing reads (review p1-r4)."""
+    root = _repo(tmp_path)
+    monkeypatch.chdir(root)
+    res = runner.invoke(
+        app,
+        ["journal", "add", "--scope", "epic", "--slug", "y", "--kind", "decision"]
+        + ["--id", "d1", "--title", "t"],
+    )
+    assert res.exit_code == 2, res.output
+    out = " ".join(res.output.split())
+    assert "no epic named 'y'" in out and "Known: x" in out
+    assert not (root / "docs/superpowers/journals/epics/y.md").exists()
+
+
+def test_journal_add_takes_an_epic_brief_before_the_epic_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _repo(tmp_path, epic=None)
+    monkeypatch.chdir(root)
+    res = runner.invoke(
+        app,
+        ["journal", "add", "--scope", "epic", "--slug", "y", "--kind", "discovery"]
+        + ["--id", "brief", "--title", "t", "--input"],
+    )
+    assert res.exit_code == 0, res.output
+    (entry,) = parse_journal((root / "docs/superpowers/journals/epics/y.md").read_text())
+    assert entry.input is True
+
+
+def test_the_imported_grammar_follows_the_scope_list() -> None:
+    """The regex is built from `JournalScope`, never a second list (review p1-r5)."""
+    from typing import get_args
+
+    from fr.journal.model import IMPORTED_RE, JournalScope
+
+    for scope in get_args(JournalScope):
+        assert IMPORTED_RE.match(f"{scope}:s#e1")
+    assert not IMPORTED_RE.match("nope:s#e1")
 
 
 def test_journal_add_writes_an_epic_journal(

@@ -645,6 +645,9 @@ def _checkout_of(path: Path) -> Path | None:
 _EPIC_ID_RE = {p: re.compile(rf"^{p}[1-9]\d*$") for p in ("D", "S", "Q")}
 _EPIC_REPO_REF_RE = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9]\d*$")
 _EPIC_BARE_REF_RE = re.compile(r"^#[1-9]\d*$")
+# A sub-feature slug becomes a spec's slug and an `epic:` anchor's neighbour: the logical
+# reference grammar (`fr.acceptance.logical`), and no leading dot.
+_EPIC_SLUG_RE = re.compile(r"^[^/:#\s.][^/:#\s]*$")
 
 
 def validate_epic(path: Path) -> list[str]:
@@ -661,11 +664,11 @@ def validate_epic(path: Path) -> list[str]:
     for name in SECTIONS:
         if name not in epic.sections:
             problems.append(f"missing section `## {name}`")
-    known = [n for n in epic.section_order if n in SECTIONS]
     seen_sections: set[str] = set()
     last = -1
-    for name in known:
-        line = epic.section_lines[name]
+    for name, line in zip(epic.section_order, epic.heading_lines, strict=True):
+        if name not in SECTIONS:
+            continue
         if name in seen_sections:
             problems.append(f"line {line}: section `## {name}` appears twice")
             continue
@@ -699,6 +702,11 @@ def validate_epic(path: Path) -> list[str]:
     for sub in epic.sub_features:
         if not sub.slug:
             problems.append(f"line {sub.line}: sub-feature {sub.id} has no slug")
+        elif not _EPIC_SLUG_RE.match(sub.slug):
+            problems.append(
+                f"line {sub.line}: sub-feature {sub.id}'s slug `{sub.slug}` is not a slug "
+                "(no `/`, `:`, `#` or space, no leading dot)"
+            )
         elif sub.slug in slugs:
             problems.append(
                 f"line {sub.line}: sub-feature slug `{sub.slug}` is used twice "
@@ -722,12 +730,25 @@ def validate_epic(path: Path) -> list[str]:
     if cycle is not None:
         problems.append(f"a Needs cycle: {' -> '.join(cycle)}")
 
-    repo: str | None = None
+    # The epic's own repo is the checkout's origin; a checkout with no readable origin
+    # (a bare tree, a test fixture) leaves only what the file itself can show: the cells
+    # agree with `issue:`, or with each other.
+    from fr._hosts import origin_slug
+
+    checkout = _checkout_of(path)
+    origin = origin_slug(checkout) if checkout is not None else None
+    own = origin.lower() if origin else None
+    repo: str | None = own
     if epic.issue is not None:
         m = _EPIC_REPO_REF_RE.match(epic.issue)
         if m is None:
             problems.append(f"issue: {epic.issue!r} is not <owner>/<repo>#<n>")
-        else:
+        elif own is not None and m.group("repo").lower() != own:
+            problems.append(
+                f"issue: {epic.issue} is in another repo than this one ({origin}): "
+                "an epic's issue lives in the epic's own repo"
+            )
+        elif own is None:
             repo = m.group("repo").lower()
     first_ref: tuple[str, str] | None = None  # (the cell, its repo)
     for sub in epic.sub_features:
@@ -743,7 +764,7 @@ def validate_epic(path: Path) -> list[str]:
         elif repo is not None and m.group("repo").lower() != repo:
             problems.append(
                 f"line {sub.line}: {sub.id}'s Issue `{cell}` is in another repo than "
-                f"the epic's issue {epic.issue}"
+                + (f"this one ({origin})" if own is not None else f"the epic's issue {epic.issue}")
             )
         elif repo is None and first_ref is not None and m.group("repo").lower() != first_ref[1]:
             problems.append(
