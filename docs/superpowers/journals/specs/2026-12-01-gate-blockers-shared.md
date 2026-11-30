@@ -276,3 +276,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-gate-blockers-shared-p4 created=2026-11-30T23:36:11+00:00 -->
 ### tier-2026-12-01-gate-blockers-shared-p4 · decision · hard: changes who may write into a feature's artifact space and what evidence counts inside a gate stage (security boundary every stage caller relies on)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-gate-blockers-shared-p5 created=2026-11-30T23:36:16+00:00 -->
+### tier-2026-12-01-gate-blockers-shared-p5 · decision · hard: changes who may write into a feature's artifact space and what evidence counts inside a gate stage (security boundary every stage caller relies on)
