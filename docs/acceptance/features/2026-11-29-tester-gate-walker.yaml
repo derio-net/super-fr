@@ -161,9 +161,15 @@ rows:
       gate --run <id> for a run with a tester instance.
     origin:
     - spec:2026-11-29-tester-gate-walker#R22
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_closeout.py#test_the_brief_names_fr_tester_gate_for_a_tester_instance
+      - super-fr:tests/unit/test_ops_gate_instances.py#test_stops_after_a_devops_instance_when_a_tester_instance_is_next
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-live-walk
