@@ -172,3 +172,6 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-queue-followups-2-p4 created=2026-11-30T22:44:50+00:00 -->
 ### phase-split-2026-11-30-queue-followups-2-p4 · decision · ask: #1742 state-write lock (R12-R13)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-queue-followups-2-p3 created=2026-11-30T22:44:53+00:00 -->
+### tier-2026-11-30-queue-followups-2-p3 · decision · hard: decides when CI evidence from another commit lands code on main, plus a judgements schema bump
