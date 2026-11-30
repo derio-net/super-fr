@@ -17684,6 +17684,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T23:42:34.388236Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T23:42:46.689201Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19947,6 +19962,11 @@ batches:
     runner: herdr
     handle: w45:p3
     branch: feat/batch-forge-text-redaction
+  - kind: approval
+    at: '2026-11-30T23:35:21.723354Z'
+    pr: 1838
+    head: 3311d3ebc099b7dc941c5b1b48cb39395d745b84
+    patch_id: d434cc9720889a5bbe5eb0d1df9789a085013eda
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
