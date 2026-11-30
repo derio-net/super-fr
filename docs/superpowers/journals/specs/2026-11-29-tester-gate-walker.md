@@ -444,3 +444,18 @@ answered_by: operator
 lowered:
 - tgw-ledger-instances:gate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-12 created=2026-11-30T16:41:15+00:00 -->
+### exit-change-12 · decision · exit change: row tgw-gate-pass-order -> gate none
+
+operator answer 2026-11-30: proven pre-merge by CI and the candidate walk; only tgw-live-walk holds the tester gate
+
+before: kinds ['candidate', 'live'], gates ['tester']
+after: kinds ['candidate', 'live'], gates ['tester']
+lowered with an operator answer: row tgw-gate-pass-order: the `tester` gate is now `none`
+
+```yaml
+answered_by: operator
+lowered:
+- tgw-gate-pass-order:gate
+```
