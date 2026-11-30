@@ -32,7 +32,15 @@ steps:
           reviewer: a3067b32287a3da29
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan:
-    state: pending
+    state: running
+    at: '2026-11-30T09:19:42+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-11-30T09:19:42+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 3394ed3d-3296-4729-a123-39f1f062841d
   plan-review:
     state: pending
   implement:
