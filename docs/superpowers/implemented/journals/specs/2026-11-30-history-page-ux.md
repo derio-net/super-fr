@@ -184,3 +184,50 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-history-page-ux-p3-1 created=2026-11-30T10:59:30+00:00 -->
 ### phase-split-2026-11-30-history-page-ux-p3-1 · decision · tier: the archive move is mechanical data work under docs/triage, dispatched at a cheaper tier than phase 2's code
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-30T23:27:13+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: `Board.finished`, the queue and time-per-wave filters, newest between-waves report per repo (R1) (row `batches-unfinished-only`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R1 tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-11-30T23:27:27+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: `batch_end` for every terminal stage, `batch_wall`, `wave_rows` counts and `≈`, the refactored `wave_time` unchanged on the Batches page, the ledger-unreadable note (R2, R3, R5a) (row `history-waves-table`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R2, R3, R5a tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-11-30T23:27:30+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: pre-merge — CI: every row of the rebuild table, re-dispatch after cancel, waiting on a merged and on an obsolete dependency, ledger overlay with `first_seen` and `truncated`, start spanning snapshots and ledger, snapshot ticks and panels, JSON escaping and byte-identical renders, the script parsed by `node --check` when node is present (R4–R9) (row `history-board-replay`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R4-R9 tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-30T23:27:33+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: pre-merge — CI: the archive listing and its empty line, a manifest entry naming `archive/…` refused, `renamed` resolving `timeline` to `replay` in place with its note (R10) (row `history-archive-section`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R10 tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-11-30T23:27:37+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: pre-merge — CI: this repo's archive page has its frozen-record heading, names no host outside `derio-net` and holds no `claude.ai` link, and no file under `docs/triage/` holds that link (R11) (row `history-archive-section`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R11 own-artifact checks are in that suite (artifact checks and docs-check green)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-11-30T23:27:40+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: pre-merge — candidate: `tests/scenarios/history-page-ux.sh`, run by `tests/integration/test_scenarios.py` (rows `batches-unfinished-only`, `history-waves-table`, `history-board-replay`, `history-archive-section`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; that run is the full lane, which runs the scenario tier, so tests/scenarios/history-page-ux.sh ran through tests/integration/test_scenarios.py
+
+<!-- fr:journal kind=decision scope=spec id=rollout-state-import created=2026-11-30T23:28:05+00:00 -->
+### rollout-state-import · decision · Rollout done: the after-merge triage state import ran
+
+The spec's § Rollout step (a developer step, no gate), `fr triage state import --from docs/triage --repo derio-net/super-fr --only history --only architecture --only authored-src`, was run on 2026-11-30 by the operator's session on the host that runs the derio-net/super-fr driver, after PR #1831 merged as 61734f5d1. Recorded at close-out from the operator's close-out instruction; this session did not re-run it.
