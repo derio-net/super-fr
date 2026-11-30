@@ -17,7 +17,7 @@ compare case-insensitively, and an empty login matches nothing.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 _BOT_SUFFIX = "[bot]"
@@ -53,6 +53,13 @@ def listed(entry: str) -> Account:
     constraint on the kind (None)."""
     bare, spelled_bot = _split(entry)
     return Account(bare, True if spelled_bot else None)
+
+
+def record_is_bot(record: Mapping[str, object]) -> bool | None:
+    """A record's `is_bot` (a comment record, or a `gh --json author` dict): True or False
+    when it says, None when it carries no boolean."""
+    value = record.get("is_bot")
+    return value if isinstance(value, bool) else None
 
 
 def matches(login: str | None, is_bot: bool | None, logins: Iterable[str]) -> bool:

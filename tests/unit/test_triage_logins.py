@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from fr.triage.logins import Account, account, listed, matches
 
 

@@ -33,6 +33,7 @@ from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
+from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
@@ -503,8 +504,9 @@ def _admitted(raw: dict[str, Any], trusted: frozenset[str]) -> bool:
     """Whether R2's login clause already admits *raw*, so its association cannot change the
     outcome. The `ready-fr` label does not: it admits only with an admit marker, which is read
     only when no other clause admits the issue (2026-11-22-triage-hardening R5)."""
-    login = _login(raw)
-    return login is not None and login.lower() in trusted
+    author = raw.get("author")
+    is_bot = record_is_bot(author) if isinstance(author, dict) else None
+    return matches(_login(raw), is_bot, trusted)
 
 
 def _association_read(
@@ -592,7 +594,7 @@ def _withhold_untrusted_pr_titles(facts: Facts) -> Facts:
 
     def keep(pr: PullRequest) -> PullRequest:
         trusted = claim_trusted(facts.config_for(pr.repo), facts.viewer)
-        if not pr.title or (pr.author is not None and pr.author.lower() in trusted):
+        if not pr.title or matches(pr.author, None, trusted):
             return pr
         return pr.model_copy(update={"title": ""})
 
