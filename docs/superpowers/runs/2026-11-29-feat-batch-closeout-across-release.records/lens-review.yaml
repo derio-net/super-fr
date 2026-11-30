@@ -1,0 +1,141 @@
+schema_version: 12
+run: 2026-11-29-feat-batch-closeout-across-release
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-errors-r1
+  global: true
+  review_scope: in
+  title: the cannot-tell (None) refusal says 'on the default branch' and names a remedy that cannot cure an unreadable default ref
+  body: 'Lens errors: the cannot-tell (None) refusal says ''on the default branch'' and names a remedy that cannot cure an unreadable default ref.'
+- kind: finding
+  id: l-errors-r2
+  global: true
+  review_scope: in
+  title: 'R7''s printed Closes line reaches no PR body: the brief opens the housekeeping PR with --fill'
+  body: 'Lens errors: R7''s printed Closes line reaches no PR body: the brief opens the housekeeping PR with --fill.'
+- kind: finding
+  id: l-errors-r3
+  global: true
+  review_scope: in
+  title: _walk_hints swallows an unreadable matrix or Verification section silently
+  body: 'Lens errors: _walk_hints swallows an unreadable matrix or Verification section silently.'
+- kind: finding
+  id: l-errors-r4
+  global: true
+  review_scope: in
+  title: _journal_entries returns [] on a parse error, silently skipping the discharge; discharge_filed got post-commit entries
+  body: 'Lens errors: _journal_entries returns [] on a parse error, silently skipping the discharge; discharge_filed got post-commit entries.'
+- kind: finding
+  id: l-errors-r5
+  global: true
+  review_scope: in
+  title: '_git_out reports an empty answer as ''failed (exit 0): '''
+  body: 'Lens errors: _git_out reports an empty answer as ''failed (exit 0): ''.'
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  review_scope: in
+  title: 01-fr-goal.md close-out order put archive before fr status and the workspace at archive
+  body: 'Lens docs-accuracy: 01-fr-goal.md close-out order put archive before fr status and the workspace at archive.'
+- kind: finding
+  id: l-docs-accuracy-r2
+  global: true
+  review_scope: in
+  title: docs/ops.md recovery command discharges the owed entry and the page does not say so
+  body: 'Lens docs-accuracy: docs/ops.md recovery command discharges the owed entry and the page does not say so.'
+- kind: finding
+  id: l-tests-r1
+  global: true
+  review_scope: in
+  title: the DevOps stage's --no-discharge is untested at the gate
+  body: 'Lens tests: the DevOps stage''s --no-discharge is untested at the gate.'
+- kind: finding
+  id: l-tests-r2
+  global: true
+  review_scope: in
+  title: R7's forge-close path, unfiled entry, resolution note and no re-resolve were untested
+  body: 'Lens tests: R7''s forge-close path, unfiled entry, resolution note and no re-resolve were untested.'
+- kind: finding
+  id: l-tests-r3
+  global: true
+  review_scope: in
+  title: R6 only exercised through a stubbed default_branch_answer; an older test pinned a state R6 refuses
+  body: 'Lens tests: R6 only exercised through a stubbed default_branch_answer; an older test pinned a state R6 refuses.'
+- kind: finding
+  id: l-tests-r4
+  global: true
+  review_scope: in
+  title: R3 proven for verify-merge only; down, archive and the ff-after-base-merge topology untested
+  body: 'Lens tests: R3 proven for verify-merge only; down, archive and the ff-after-base-merge topology untested.'
+- kind: finding
+  id: l-tests-r5
+  global: true
+  review_scope: in
+  title: _past_base_merges raise paths untested beyond --merges
+  body: 'Lens tests: _past_base_merges raise paths untested beyond --merges.'
+- kind: finding
+  id: l-tests-r6
+  global: true
+  review_scope: in
+  title: R4 tests skipped the PR body and shape files and two hold reasons
+  body: 'Lens tests: R4 tests skipped the PR body and shape files and two hold reasons.'
+- kind: finding
+  id: l-tests-r7
+  global: true
+  review_scope: in
+  title: refusal-name agreement tested only for a run with a plan, live cursor
+  body: 'Lens tests: refusal-name agreement tested only for a run with a plan, live cursor.'
+- kind: review
+  id: lens-review-1
+  global: true
+  title: 'lens review: docs-accuracy, errors and tests, 14 in-scope findings, all fixed'
+  body: One reviewer per lens over 20bb7a369..HEAD with the shape file. docs-accuracy raised 2, errors 5, tests 7, all in scope; each fixed with a test (docs-accuracy r1 is a page reorder). Shape file matched
+    the diff in all three reviews.
+resolves:
+- id: l-errors-r1
+  state: fixed
+  body: '0b3bec978: for None the refusal says fr cannot tell, names git remote set-head origin -a / checkout.defaultRemote, then isolation up; test_outcome_refuses_on_the_default_branch_before_writing[None].'
+- id: l-errors-r2
+  state: fixed
+  body: '0892e53f2: the brief''s PR line says its body carries every Closes line the outcome commands printed; test_l_errors_r2_the_housekeeping_pr_carries_the_printed_closes_lines.'
+- id: l-errors-r3
+  state: fixed
+  body: '5039d7bda: a warning line names the error and fr acceptance status; test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded.'
+- id: l-errors-r4
+  state: fixed
+  body: 'e10d300ef: an unreadable spec journal refuses before writing, discharge_filed gets the pre-write entries; test_l_errors_r4_an_unreadable_spec_journal_refuses_before_writing.'
+- id: l-errors-r5
+  state: fixed
+  body: '7b88957c0: says ''<what> printed no commit''; test_a_failing_git_call_in_the_walk_raises[merge-base-all-empty].'
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: '27f938c0e: the page follows the brief''s order (workspace, Test Plan, fr status, findings and archive, commit, PR, down).'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: '9762bb5ba: the stage''s recovery command carries --no-discharge, gate.py''s comment and docs/ops.md corrected; test_stage_6_names_the_recovery_command_and_a_rerun_completes.'
+- id: l-tests-r1
+  state: fixed
+  body: '9762bb5ba: test_l_tests_r1_a_stage_outcome_over_an_owed_step_never_discharges[ran|na].'
+- id: l-tests-r2
+  state: fixed
+  body: '9d6d722d4: four R7 tests (forge close where the discharge does not travel, unfiled entry, body = text, second ran resolves nothing).'
+- id: l-tests-r3
+  state: fixed
+  body: 'c698f8c38: test_r6_on_the_default_branch_in_real_git_the_outcome_is_refused (no stub); the old tests retargeted to a detached HEAD.'
+- id: l-tests-r4
+  state: fixed
+  body: 'b47a4fb13: reap hazard and archive''s landed guard on the #1711 shape, ff after a base merge (present) and then reverted (missing).'
+- id: l-tests-r5
+  state: fixed
+  body: '7b88957c0: the failing-runner test parametrized over base-line, merge-base --all (fail and empty) and is-ancestor exit 128.'
+- id: l-tests-r6
+  state: fixed
+  body: 'a64d9d718: PR body and shape move; unreadable-branch and existing-destination holds tested.'
+- id: l-tests-r7
+  state: fixed
+  body: '08213a3b9: parametrized over plan/no-plan and live/archived cursors.'
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=a61e9a473bb9b6731,errors=ad7d5f5b93ea7c734,tests=a351971dc9e717df8
