@@ -57,7 +57,7 @@ def create_epic(root: Path, slug: str, title: str | None) -> tuple[Path, Path]:
     check_slug(slug)
     if epic_files(root, slug):
         raise EpicError(f"epic {slug!r} already exists (live or archived)")
-    epic = Path(root) / paths.KIND_DIRS["epic"] / f"{slug}.md"
+    epic = paths.kind_dir("epic", paths.space_for(root)) / f"{slug}.md"
     epic.parent.mkdir(parents=True, exist_ok=True)
     epic.write_text(
         new_epic_text(

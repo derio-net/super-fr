@@ -50,7 +50,7 @@ def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
 
     found = resolve_logical_at(f"epic:{slug}", root)
     assert found is not None  # load_epic found it
-    moves = [Move(found.path, found.feature_root / paths.KIND_DIRS["epic-archived"] / f"{slug}.md")]
+    moves = [Move(found.path, paths.below(found.feature_root, "epic-archived") / f"{slug}.md")]
     journal = journal_path(root, "epic", slug)
     if journal.is_file():
         moves.append(Move(journal, archived_journal_path(root, "epic", slug)))

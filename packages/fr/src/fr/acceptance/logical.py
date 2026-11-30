@@ -17,11 +17,15 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
 
-LOGICAL_KINDS: tuple[str, ...] = ("spec", "plan", "epic")
+# A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
+# (tests/unit/test_tripwire_artifact_kinds.py).
+LogicalKind = Literal["spec", "plan", "epic"]
+LOGICAL_KINDS: tuple[str, ...] = get_args(LogicalKind)
 
 
 def spec_dirs() -> tuple[str, ...]:

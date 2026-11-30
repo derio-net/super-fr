@@ -56,6 +56,10 @@ journal:
         requires; it does not commit.
       - The scenario writes its two operator decision entries by hand: `--answered-by operator`
         is verified against a harness transcript the fixture lacks.
+      - The fast tier's first run caught two tripwires: `LOGICAL_KINDS` is now derived from a
+        `Literal` type (a runtime literal naming three artifact kinds is refused), and the
+        epic paths come from `paths.below` and `paths.kind_dir`, never a raw join of
+        `KIND_DIRS`. Fixed in a code commit, then the tier was run again.
       - Writing-standard check ran against the pinned blog-craft: no FAIL; remaining warnings
         are `refuses` (the page's verb for the check's output, used across the docs).
 resolves: []
