@@ -198,6 +198,12 @@ REPLAY_SCRIPT = r"""
   function pct(moment) {
     return finish > start ? ((moment - start) / (finish - start)) * 100 : 0;
   }
+
+  function latestSnapshot(snapshots, at) {
+    var found = null;
+    snapshots.forEach(function (s) { if (ms(s.at) <= at) { found = s; } });
+    return found;
+  }
   function span(seconds) {
     var s = Math.max(0, Math.round(seconds));
     var d = Math.floor(s / 86400);
@@ -280,9 +286,16 @@ REPLAY_SCRIPT = r"""
       legend.appendChild(line("Wave " + w.wave + ": " + span((stop - ms(w.first)) / 1000), "chip"));
     });
     panelBox.textContent = "";
-    var snap = null;
-    data.snapshots.forEach(function (s) { if (ms(s.at) === at) { snap = s; } });
-    if (snap) { panelBox.innerHTML = snap.panel; }
+    var snap = latestSnapshot(data.snapshots, at);
+    if (snap) {
+      var asOf = document.createElement("p");
+      asOf.className = "src";
+      asOf.textContent = "Snapshot of " + snap.at.replace("T", " ").replace("Z", " UTC");
+      var body = document.createElement("div");
+      body.innerHTML = snap.panel;
+      panelBox.appendChild(asOf);
+      panelBox.appendChild(body);
+    }
     range.value = String(seconds);
   }
 

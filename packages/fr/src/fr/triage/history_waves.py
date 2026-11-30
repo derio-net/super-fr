@@ -1,7 +1,9 @@
 """One wave's figures on the History page (spec 2026-11-30-history-page-ux R2, R5a).
 
 `batch_end` and `batch_wall` are the one definition of when a batch ended and how long it
-ran; the board replay reads them too. Pure: no clock (the moment is passed in), no I/O.
+ran. The board replay reads `batch_end` and serves each batch's first dispatch and end, so its
+script computes the same wall time at the slider's moment. Pure: no clock (the moment is
+passed in), no I/O.
 """
 
 from __future__ import annotations
@@ -112,9 +114,9 @@ def _wave_row(
     ends = [(b, e) for b in members if (e := batch_end(b, facts)) is not None]
     walls: list[tuple[str, timedelta, bool]] = []
     for b, e in ends:
-        start = first_dispatch(b)
-        if start is not None:
-            walls.append((b.id, max(e.at - start, timedelta(0)), e.approximate))
+        wall = batch_wall(b, facts, e.at)
+        if wall is not None:
+            walls.append((b.id, *wall))
     mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
     count = [stages[b.id] for b in members]
     return WaveRow(

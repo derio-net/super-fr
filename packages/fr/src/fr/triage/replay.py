@@ -85,9 +85,10 @@ def _marks(b: Batch, facts: Facts, sighted: datetime) -> list[_Mark]:
         marks.append(_Mark(end.at, "closing-out"))
     for e in b.events:
         if isinstance(e, CloseoutEvent) and e.archived is not None:
-            marks.append(
-                _Mark(e.at, "partial", "partial") if stage == "partial" else _Mark(e.at, "done")
-            )
+            # an archived close-out keeps the pill its stage carries (a cancelled batch stays
+            # cancelled on the board after its close-out)
+            pill = stage if stage in ("partial", "cancelled") else ""
+            marks.append(_Mark(e.at, "partial" if stage == "partial" else "done", pill))
         elif isinstance(e, CancelEvent):
             marks.append(_Mark(e.at, "done", "cancelled"))
     if stage in ("abandoned", "left-scope") and end is not None:

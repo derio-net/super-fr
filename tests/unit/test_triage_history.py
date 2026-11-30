@@ -473,3 +473,34 @@ def test_the_replay_script_parses(tmp_path: Path) -> None:
     script.write_text(REPLAY_SCRIPT, encoding="utf-8")
     done = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def _latest_snapshot_js() -> str:
+    m = re.search(r"function latestSnapshot\(.*?\n  \}\n", REPLAY_SCRIPT, re.S)
+    assert m, "REPLAY_SCRIPT defines latestSnapshot(snapshots, at)"
+    return m.group(0)
+
+
+def test_the_panel_shows_the_latest_snapshot_at_or_before_the_slider(tmp_path: Path) -> None:
+    """R8: between ticks the panel shows the latest earlier snapshot, not nothing."""
+    node = shutil.which("node")
+    if node is None:
+        import pytest
+
+        pytest.skip("node is not installed")
+    probe = tmp_path / "probe.js"
+    probe.write_text(
+        "function ms(t) { return Date.parse(t); }\n"
+        + _latest_snapshot_js()
+        + "var s = [{at: '2026-10-01T00:00:00Z'}, {at: '2026-10-03T00:00:00Z'}];\n"
+        "var out = [ms('2026-09-30T00:00:00Z'), ms('2026-10-01T00:00:00Z'),"
+        " ms('2026-10-02T12:00:00Z'), ms('2026-10-05T00:00:00Z')]"
+        ".map(function (t) { var x = latestSnapshot(s, t); return x ? x.at : null; });\n"
+        "console.log(JSON.stringify(out));\n",
+        encoding="utf-8",
+    )
+    done = subprocess.run([node, str(probe)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [
+        None, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "2026-10-03T00:00:00Z",
+    ]  # fmt: skip

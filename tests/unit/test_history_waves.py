@@ -196,3 +196,13 @@ def test_an_approximate_end_marks_the_row() -> None:
     (row,) = wave_rows(f, jd, (), finished=frozenset({"1"}))
     assert row.other == 1 and row.end is not None and row.end.approximate
     assert row.longest == ("a", timedelta(hours=4), True)
+
+
+def test_wave_rows_longest_is_batch_wall_at_the_batch_end() -> None:
+    """One definition of wall time (R5a): the waves table's longest batch is `batch_wall`
+    evaluated at that batch's end."""
+    import inspect
+
+    import fr.triage.history_waves as hw
+
+    assert "batch_wall(" in inspect.getsource(hw._wave_row)

@@ -150,6 +150,15 @@ def test_a_cancel_starts_done_with_a_cancelled_pill() -> None:
     assert (last.column, last.pill, last.start) == ("done", "cancelled", at(4))
 
 
+def test_a_cancelled_batch_keeps_its_pill_after_its_closeout_is_archived() -> None:
+    f, jd = world([batch("a", [1], events=[dispatch("a", 1), cancel(4), closeout(6)])])
+    out = spans(f, jd)
+    # before the fix the archived close-out opened a pill-less `done` span at hour 6
+    assert [(s.column, s.pill, s.end) for s in out if s.start >= at(4)] == [
+        ("done", "cancelled", None)
+    ]
+
+
 def test_abandoned_and_left_scope_end_done_approximate() -> None:
     closed = pr(10, "feat/batch-a", state="CLOSED", created_at=iso(2))
     f, jd = world([batch("a", [1], events=[dispatch("a", 1)])], issues=[issue(1, prs=[closed])])
