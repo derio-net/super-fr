@@ -17222,6 +17222,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T12:48:30.416898Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-11-30T12:48:36.214115Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19028,6 +19043,13 @@ batches:
     - packages/fr/src/fr/ops/gate.py
     - plugins/super-fr/skills/fr-devops-gate/SKILL.md
     delivered: held
+  - kind: red_handback
+    at: '2026-11-30T12:48:27.672583Z'
+    pr: 1809
+    head: 9f4f5f8c699ed20930eeb8dd15a1ecc82e72503e
+    checks:
+    - 2 failing check(s)
+    delivered: session
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
