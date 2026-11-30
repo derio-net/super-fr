@@ -1,0 +1,159 @@
+schema_version: 12
+run: 2026-11-29-feat-run-state-ci-cost
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  review_scope: in
+  title: fr-goal SKILL.md and merge-protection.md misdescribed fr pr settle on a stranded gate
+  body: fr-goal SKILL.md and merge-protection.md misdescribed fr pr settle on a stranded gate.
+- kind: finding
+  id: l-docs-accuracy-r2
+  global: true
+  review_scope: in
+  title: fr-debugging SKILL.md said fr pr create adds the request label
+  body: fr-debugging SKILL.md said fr pr create adds the request label.
+- kind: finding
+  id: l-docs-accuracy-r3
+  global: true
+  review_scope: in
+  title: merge-protection.md said fr re-runs only on a cancelled ci-ok
+  body: merge-protection.md said fr re-runs only on a cancelled ci-ok.
+- kind: finding
+  id: l-docs-accuracy-r4
+  global: true
+  review_scope: in
+  title: AGENTS.md's ci.yml job list omitted defer and artifact-tests
+  body: AGENTS.md's ci.yml job list omitted defer and artifact-tests.
+- kind: finding
+  id: l-errors-r1
+  global: true
+  review_scope: in
+  title: settle dropped a failed deferred-run request's cause and kept polling
+  body: settle dropped a failed deferred-run request's cause and kept polling.
+- kind: finding
+  id: l-errors-r2
+  global: true
+  review_scope: in
+  title: settle swallowed an unreadable request-label config
+  body: settle swallowed an unreadable request-label config.
+- kind: finding
+  id: l-errors-r3
+  global: true
+  review_scope: in
+  title: settle reported mismatch and failed-request states as pending
+  body: settle reported mismatch and failed-request states as pending.
+- kind: finding
+  id: l-errors-r4
+  global: true
+  review_scope: in
+  title: fr and ci.yml read the label from different commits; a rename could loop re-runs
+  body: fr and ci.yml read the label from different commits; a rename could loop re-runs.
+- kind: finding
+  id: l-errors-r5
+  global: true
+  review_scope: in
+  title: a deferred run whose cancel failed read as plain red CI
+  body: a deferred run whose cancel failed read as plain red CI.
+- kind: finding
+  id: l-errors-r6
+  global: true
+  review_scope: in
+  title: fr pr request-ci crashed on UnsupportedForgeOperation or HostRefusedError
+  body: fr pr request-ci crashed on UnsupportedForgeOperation or HostRefusedError.
+- kind: finding
+  id: l-errors-r7
+  global: true
+  review_scope: in
+  title: stranded_runs with no gates re-ran every cancelled ci.yml run
+  body: stranded_runs with no gates re-ran every cancelled ci.yml run.
+- kind: finding
+  id: l-errors-r8
+  global: true
+  review_scope: in
+  title: the absent-gate refusal hid the deferral when the run join missed
+  body: the absent-gate refusal hid the deferral when the run join missed.
+- kind: finding
+  id: l-security-r1
+  global: true
+  review_scope: in
+  title: classify gave GH_TOKEN to a fork PR's own ci_lane.py
+  body: classify gave GH_TOKEN to a fork PR's own ci_lane.py.
+- kind: finding
+  id: l-security-r2
+  global: true
+  review_scope: in
+  title: request_ci wrote labels and re-ran without checking the PR head is in this repo
+  body: request_ci wrote labels and re-ran without checking the PR head is in this repo.
+- kind: finding
+  id: l-security-r3
+  global: true
+  review_scope: in
+  title: request-ci --pr N checked the local HEAD's label, not PR N's
+  body: request-ci --pr N checked the local HEAD's label, not PR N's.
+- kind: review
+  id: review-lenses
+  global: true
+  title: 'Lens review: docs-accuracy (4), errors (8), security (3), all in scope and fixed'
+  body: Three independent reviewers, one per lens, read the whole feature diff and the shape file. The
+    errors lens found no failure path ending in a pass or a test-skipping lane; the security lens found
+    nothing above low severity.
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: 'f2b9820ca then 9abd7a5ad: settle now matches the witness (dfb67c495) and the skill, page, R9
+    and shape file say so.'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: 'f2b9820ca: the skill says the draft''s CI waits until deliver, where fr push adds it; mirrors
+    synced.'
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: 'f2b9820ca: the page names the cancelled or absent ci-ok of a cancelled ci.yml run.'
+- id: l-docs-accuracy-r4
+  state: fixed
+  body: 'f2b9820ca: both jobs listed.'
+- id: l-errors-r1
+  state: fixed
+  body: 'dfb67c495: _stranded_hint makes a stranded gate missing (exit 2 under fix) naming the cause,
+    label and fr pr request-ci unless a re-run started. test_an_absent_gate_whose_request_started_nothing_fails_naming_why.'
+- id: l-errors-r2
+  state: fixed
+  body: 'dfb67c495: CiRequestNote(unreadable=True) carries it and settle refuses. test_an_unreadable_label_config_is_carried_and_refused.'
+- id: l-errors-r3
+  state: fixed
+  body: 'dfb67c495: request_refused raises SettleRefused (exit 2), as verify_ci does. test_the_poll_refuses_a_request_that_started_no_run.'
+- id: l-errors-r4
+  state: fixed
+  body: '9ee20680c: fresh_default_ref fetches the default (failure refuses); the mismatch counts only
+    a label the branch changed; deferred_again refuses a second re-run of a run that deferred again (run_attempt
+    on check records). Five tests in test_ci_request.py.'
+- id: l-errors-r5
+  state: fixed
+  body: '9ee20680c/dfb67c495: fail-closed (never re-run), but the witness refusal and settle''s red-deferred
+    hint name the deferral, the label and the re-run. test_a_deferred_run_whose_cancel_failed_names_the_deferral.'
+- id: l-errors-r6
+  state: fixed
+  body: '9ee20680c: caught; prints the cause and manual lines, exit 2. test_request_ci_names_the_manual_steps_when_the_lookup_cannot_run.'
+- id: l-errors-r7
+  state: fixed
+  body: '9ee20680c: no gates re-runs nothing. test_no_gate_re_runs_nothing.'
+- id: l-errors-r8
+  state: fixed
+  body: '9ee20680c: it says possibly a deferred draft and names fr pr request-ci. test_an_absent_gate_beside_a_cancelled_check_of_no_known_run_names_the_deferral.'
+- id: l-security-r1
+  state: fixed
+  body: '2d061436c: the token needs head.repo.full_name == github.repository. test_classify_chooses_the_subcommand_by_event.'
+- id: l-security-r2
+  state: fixed
+  body: '9ee20680c: open_pr_in_repo at the three lookups; request_ci writes nothing for a fork or unknown
+    head repo (pr_view head_repo). test_a_fork_pr_gets_the_manual_lines_and_no_write and four more.'
+- id: l-security-r3
+  state: fixed
+  body: '9ee20680c: _pr_rev reads .fr/ci.yaml at the PR''s head_oid, or skips the check and says so. test_the_mismatch_reads_the_prs_own_head_not_the_local_one.'
+evidence:
+  review: review-lenses
+  reviewer: docs-accuracy=a591934f1bc41623c,errors=ab9c481b0020004bf,security=a96ae176c007fec93
+  model: claude-opus-5-5
