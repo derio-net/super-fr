@@ -70,3 +70,10 @@ amendments:
       finished waves leave the board.
     why: R8 removed the snapshot timeline section; the replay and the waves table replace
       it
+  - row: triage-history-pr-summary
+    op: reword
+    base: 0
+    acceptance: History's finished waves show each batch's PR with its title and merge
+      date, and its dated notes fold; the waves table holds the summary and there is
+      no timeline fold.
+    why: R8 removed the snapshot timeline section, so its fold is gone
