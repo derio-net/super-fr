@@ -219,3 +219,8 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-forge-text-redaction-p2 created=2026-11-30T20:12:49+00:00 -->
 ### tier-2026-11-30-forge-text-redaction-p2 · decision · hard: phase 2 rewrites the login trust check every triage gate relies on (intake, claims, admission pinning, batch-PR authorship, preapproval)
+
+<!-- fr:journal kind=finding scope=spec id=s-r10-resolved-2 created=2026-11-30T23:01:29+00:00 state=open resolves=s-r10 tracked_by=https://github.com/derio-net/super-fr/issues/1851 -->
+### s-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1851] · resolves s-r10: Other exact-login trust checks outside triage (debt issue, gate backfill)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1851.
