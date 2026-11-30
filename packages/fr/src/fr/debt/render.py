@@ -31,12 +31,36 @@ _TOKENS = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
 )
 _HOME = re.compile(r"(?:/Users|/home)/[^/\s]+")
+# An Authorization header in any spelling: a shell `-H "..."`, JSON, a dict repr, `key=value`.
+# Groups: name+separators, optional scheme word, then the credential (Digest: the rest).
+_AUTH_HEADER = re.compile(
+    r"(?i)(\bauthorization[\"']?\s*[:=]\s*(?P<q>[\"'])?)"
+    r"(?:(digest)\s+(?(q)[^\"'\n]*|[^\n]*)|(?:([A-Za-z][\w-]*)\s+)?[^\s,;'\"]+)"
+)
+# A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
+_TOKEN_PARAM = re.compile(r"(?i)\b((?:\w+_)?token)([\"']?\s*[:=]\s*[\"']?)[^\s&'\",;]+")
+# Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
+_TOKEN_WORD = re.compile(r"(?i)\btoken\s+[0-9a-f]{40}\b")
+
+
+def _mask_auth(m: re.Match[str]) -> str:
+    if m.group(3):  # Digest: everything after the scheme word is credential material
+        return f"{m.group(1)}{m.group(3)} ***"
+    rest = m.group(0)[len(m.group(1)) :]
+    scheme = m.group(4)
+    if scheme and len(rest.split(None, 1)) == 2:
+        return f"{m.group(1)}{scheme} ***"
+    return f"{m.group(1)}***"
 
 
 def redact(text: str) -> str:
-    """*text* with URL credentials, token-shaped strings and home paths removed.
+    """*text* with URL credentials, token-shaped strings, Authorization header values,
+    `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
+    text = _AUTH_HEADER.sub(_mask_auth, text)
+    text = _TOKEN_PARAM.sub(r"\1\2***", text)
+    text = _TOKEN_WORD.sub("token ***", text)
     text = _URL_CREDS.sub("***@", text)
     text = _TOKENS.sub("***", text)
     return _HOME.sub("~", text)
