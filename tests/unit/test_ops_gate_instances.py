@@ -383,3 +383,9 @@ def test_an_old_state_files_forgotten_stages_hold_for_every_instance(tmp_path: P
     state.mark(6, instance="devops@staging")
     assert 6 in state.forgotten("devops@prod") and 6 in state.forgotten()
     assert 6 not in state.forgotten("devops@staging")
+
+    # p3-r3: the unscoped instance doing stage 6 again leaves every scoped one forgotten
+    path.write_text(json.dumps({"stages": [1, 3], "forgotten": [4, 5, 6, 7, 8]}))
+    state.mark(6, instance="devops")
+    assert 6 not in state.forgotten("devops")
+    assert 6 in state.forgotten("devops@prod")

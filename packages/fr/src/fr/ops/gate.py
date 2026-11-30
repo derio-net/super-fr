@@ -353,7 +353,7 @@ class HostGateState:
         self._write({**self._data(), "pushed": sha})
 
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None:
-        data = self._data()
+        data = self._split_forgotten(self._data())
         if _scoped(instance):
             by = data.get("stages_by_instance")
             by = dict(by) if isinstance(by, dict) else {}
@@ -417,7 +417,7 @@ class HostGateState:
     def forget(self, from_stage: int) -> None:
         """Drop stages *from_stage* and later; the heads, the lease and the reopened ops
         stay, so the same run goes back to *from_stage* (R6)."""
-        data = self._data()
+        data = self._split_forgotten(self._data())
         data["stages"] = sorted(n for n in self.stages() if n < from_stage)
         by = data.get("stages_by_instance")
         if isinstance(by, dict):  # every instance goes back too: one refresh, one workspace
@@ -444,6 +444,14 @@ class HostGateState:
         again = data.get("remarked_by_instance")
         mine = _ints(again.get(str(instance))) if isinstance(again, dict) else set()
         return self._scoped_forgotten(data) - mine
+
+    @staticmethod
+    def _split_forgotten(data: dict[str, Any]) -> dict[str, Any]:
+        """*data* with an older file's flat `forgotten` copied to `forgotten_scoped` first
+        (p3-r3), so an edit of the unscoped instance's list never edits the scoped ones'."""
+        if "forgotten_scoped" not in data and "forgotten" in data:
+            data["forgotten_scoped"] = sorted(_ints(data.get("forgotten")))
+        return data
 
     @staticmethod
     def _scoped_forgotten(data: Mapping[str, Any]) -> set[int]:
