@@ -2073,56 +2073,53 @@ def _once() -> list[tuple[Stage, str | None]]:
     return [(s, None) for s in STAGES if s.number <= 3]
 
 
-def run(gate: Gate) -> GateResult:
-    """Every stage not yet done, in order (stages 4-6 per devops instance, 7 per tester
-    instance, R7); stop at the first failure, naming it, or hand off when a held tester
-    instance comes before the next devops instance."""
+def _act(gate: Gate, s: Stage) -> None:
+    """Run stage *s*: a near-miss Test Plan heading (its steps cannot be read, so no stage may
+    decide them, super-fr#1315) and git's own failure (l-errors-r2) are refusals, never a
+    traceback."""
     from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
 
-    ran: list[int] = []
-    restarts = 0
-    units = _once()
-    walked = False
-    i = 0
-    while i < len(units) or not walked:
-        if i == len(units):  # stages 1-3 done: the ops workspace is up and rebased
-            try:
-                gate.walk = walk_instances(gate)
-            except (StageFailed, TestPlanHeadingError) as exc:
-                why = exc.why if isinstance(exc, StageFailed) else str(exc)
-                why = f"the gate instances to walk cannot be read: {why}"
-                gate.say(why)
-                return GateResult(False, tuple(ran), 4, why, 2)
-            units += _units(gate.walk)
-            walked = True
-            continue
-        s, inst = units[i]
-        i += 1
+    try:
+        s.act(gate)
+    except TestPlanHeadingError as exc:
+        raise StageFailed(str(exc), code=2) from exc
+    except GitError as exc:
+        raise StageFailed(f"git failed: {exc}", code=2) from exc
+
+
+@dataclass
+class _Progress:
+    """What one `run` did so far, across restarts: the stages run and the restarts taken."""
+
+    ran: list[int] = field(default_factory=list)
+    restarts: int = 0
+
+
+def _run_units(
+    gate: Gate, units: Sequence[tuple[Stage, str | None]], progress: _Progress
+) -> GateResult | None:
+    """Each of *units* not yet done, in order. The result that stops the run (a failure,
+    stage 2's wait for the merge, the hand-off to the tester walker), or None when every unit
+    is done. A stage that forgot later stages raises `Restart` after saying so, while the
+    restart budget lasts; past it, that stage fails."""
+    for i, (s, inst) in enumerate(units, 1):
         gate.instance = inst
         try:
             if not s.done(gate, gate.state.stages(inst)):
                 of = f", {inst}" if _scoped(inst) else ""
                 gate.say(f"stage {s.number} ({s.name}{of}) …")
                 try:
-                    s.act(gate)
-                except TestPlanHeadingError as exc:
-                    # The spec's Test Plan heading is a near-miss: its steps cannot be read,
-                    # so no stage may decide them (super-fr#1315). A refusal, not a traceback.
-                    raise StageFailed(str(exc), code=2) from exc
-                except GitError as exc:  # git's own words, never a traceback (l-errors-r2)
-                    raise StageFailed(f"git failed: {exc}", code=2) from exc
+                    _act(gate, s)
                 except Restart as exc:
-                    restarts += 1
-                    if restarts > MAX_RESTARTS:
+                    progress.restarts += 1
+                    if progress.restarts > MAX_RESTARTS:
                         raise StageFailed(
                             f"{exc.why}, again: the default branch keeps moving; re-run later"
                         ) from exc
                     gate.say(f"stage {s.number} ({s.name}): {exc.why}")
-                    # the first stage the host state does not record (R6), the walk read again
-                    units, walked, i = _once(), False, 0
-                    continue
-                ran.append(s.number)
+                    raise
+                progress.ran.append(s.number)
                 # the queue merges it (R26): read the forge afresh, a quick queue may have
                 # landed it
                 if s.number == 2 and not s.done(gate.refreshed(), gate.recorded()):
@@ -2130,17 +2127,45 @@ def run(gate: Gate) -> GateResult:
                         "stage 2 waits for the PR to be merged (by the merge queue, or by hand "
                         "where no queue serves the repo); re-run once it has"
                     )
-                    return GateResult(False, tuple(ran), waiting=True)
+                    return GateResult(False, tuple(progress.ran), waiting=True)
             # R7: a held tester instance before the next devops instance is the tester
             # walker's; the stage resumes at that devops instance once it passed
             if s.number == 7 and inst and _devops_follows(units, i) and gate.tester_held(inst):
                 gate.instance = None
-                return _handed_off(gate, ran)
+                return _handed_off(gate, progress.ran)
         except StageFailed as exc:
             why = f"stage {s.number} ({s.name}) failed: {exc.why}"
             gate.say(why)
-            return GateResult(False, tuple(ran), s.number, why, exc.code)
+            return GateResult(False, tuple(progress.ran), s.number, why, exc.code)
+    return None
+
+
+def run(gate: Gate) -> GateResult:
+    """Every stage not yet done, in order: stages 1-3, then the walk's instances (stages 4-6
+    per devops instance, 7 per tester instance, then 8, R7). Stop at the first failure,
+    naming it, or hand off when a held tester instance comes before the next devops
+    instance. A restart (R6) re-enters from the top, the walk read again."""
+    from fr.spec import TestPlanHeadingError
+
+    progress = _Progress()
+    while True:
+        try:
+            if (stopped := _run_units(gate, _once(), progress)) is not None:
+                return stopped
+            try:  # stages 1-3 done: the ops workspace is up and rebased
+                gate.walk = walk_instances(gate)
+            except (StageFailed, TestPlanHeadingError) as exc:
+                why = exc.why if isinstance(exc, StageFailed) else str(exc)
+                why = f"the gate instances to walk cannot be read: {why}"
+                gate.say(why)
+                return GateResult(False, tuple(progress.ran), 4, why, 2)
+            if (stopped := _run_units(gate, _units(gate.walk), progress)) is not None:
+                return stopped
+            break
+        except Restart:
+            continue  # the first stage the host state does not record (R6)
     gate.instance = None
+    ran = progress.ran
     if not ran:
         gate.say("every stage is already done; nothing ran")
     if unreadable := _say_done(gate):
