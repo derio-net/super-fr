@@ -84,3 +84,10 @@ amendments:
       and per wait party and the longest batch per column, for waves that are not finished;
       finished waves show their time on the History page.
     why: R1 moved finished waves' time to History
+  - row: wave-queue-visible
+    op: reword
+    base: 0
+    acceptance: The pass, the board and the Batches page show each repo's queue line
+      (wave, base, entries and their state, hold) and the reports of unfinished waves,
+      and an approved queued PR never reads as awaiting approval.
+    why: R1 moved finished waves' queue reports to History
