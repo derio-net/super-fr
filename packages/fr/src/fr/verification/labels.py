@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.gatebackfill.close import CloseReport, close_gate_trackers
-from fr.gates import POST_MERGE_GATES
+from fr.gates import is_instance
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
@@ -75,8 +75,9 @@ class SyncOutcome:
 
 
 def desired_labels(kinds: frozenset[str], gates: frozenset[str]) -> list[LabelDef]:
-    """The labels a PR with this exit carries: every kind, every post-merge gate."""
-    held = sorted(g for g in gates if g in POST_MERGE_GATES)
+    """The labels a PR with this exit carries: every kind, and one `gate:<instance>` per
+    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5)."""
+    held = sorted(g for g in gates if is_instance(g))
     return [verification_label(k) for k in sorted(kinds)] + [gate_label(g) for g in held]
 
 

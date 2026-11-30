@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import yaml
 
-from fr.gates import POST_MERGE_GATES
+from fr.gates import is_instance
 from fr.verification.exit import kind_rank
 
 if TYPE_CHECKING:
@@ -78,7 +78,7 @@ def weakened(before: _HasExit, after: _HasExit, repo_root: Path) -> list[Lowerin
     out: list[Lowering] = []
 
     def lowered(scope: str, label: str, kind_b: str, kind_a: str, gate_b: str, gate_a: str) -> None:
-        if gate_b in POST_MERGE_GATES and gate_a != gate_b:
+        if is_instance(gate_b) and gate_a != gate_b:
             out.append(Lowering(f"{scope}:gate", f"{label}: the `{gate_b}` gate is now `{gate_a}`"))
         if kind_rank(kind_a, repo_root) < kind_rank(kind_b, repo_root):
             out.append(

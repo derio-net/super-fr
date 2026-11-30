@@ -622,17 +622,22 @@ def archive_issue_args(repo_root: Path, state: RunState) -> list[str]:
 
 
 def devops_gated(repo_root: Path, state: RunState) -> bool:
-    """Whether the run's effective gates include `devops` (spec 2026-10-22-fr-ops R13): its
+    """Whether the run's effective gates include a devops instance (spec 2026-10-22-fr-ops
+    R13; tester-gate-walker R5): its
     spec declares it, or its plan carries ops. An exit that cannot be read is not known to
     be devops-gated by its spec, but a plan with ops still is (the promotion needs no
     matrix), so a broken matrix never hides the stage."""
     from fr.acceptance.model import AcceptanceError
+    from fr.gates import GateInstance, is_instance
     from fr.ops.load import OpsLoadError, plan_has_ops
     from fr.verification.exit import run_exit, run_plan_dir
     from fr.verification.spec_section import SectionError
 
     try:
-        return "devops" in run_exit(repo_root, state).gates
+        return any(
+            is_instance(g) and GateInstance.parse(g).base == "devops"
+            for g in run_exit(repo_root, state).gates
+        )
     except AcceptanceError, OpsLoadError, SectionError, OSError:
         plan_dir = run_plan_dir(repo_root, state)
         return plan_dir is not None and plan_has_ops(repo_root, plan_dir)

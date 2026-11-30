@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from fr.gates import GateInstance
 from fr.labels import held_gates
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
@@ -44,7 +45,7 @@ def gate_actions(
     for gate in sorted(held):
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
-        if gate == "devops" and ledger.ops_promoted:
+        if GateInstance.parse(gate).base == "devops" and ledger.ops_promoted:
             continue  # fr-ops R13: the ops' evidence passes it, through `fr gate pass`
         mine = [r for r in rows if r.gate == gate]
         if mine and all(r.walked for r in mine):

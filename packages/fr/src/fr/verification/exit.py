@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root
-from fr.gates import GateInstance
+from fr.gates import is_instance
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
 from fr.verification.rows import SpecVerification, run_verification, spec_verification
@@ -32,11 +32,7 @@ IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
 def is_post_merge_gate(gate: str) -> bool:
     """Whether `gate` names a post-merge gate instance (`tester`, `devops@prod`): the
     base gate decides (spec 2026-11-29-tester-gate-walker R2, R5)."""
-    try:
-        GateInstance.parse(gate)
-    except ValueError:
-        return False
-    return True
+    return is_instance(gate)
 
 
 def kind_rank(kind: str, repo_root: Path | None) -> int:

@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING
 from fr.acceptance.model import Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.paths import emitted_path
+from fr.gates import GateInstance
 from fr.journal.model import JournalEntry
 from fr.ops.testplan import steps_gated
-from fr.spec import Step, StepGate
+from fr.spec import Step
 
 if TYPE_CHECKING:
     from fr.run.model import RunState
@@ -118,15 +119,17 @@ def _row_reason(row: Row, exclude: Collection[Walk] | None) -> str:
 def gate_items(
     repo_root: Path,
     state: RunState,
-    gate: StepGate,
+    gate: str,
     *,
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
     exclude_outcomes: Set[str] = frozenset(),
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
 ) -> list[GateItem]:
-    """Every thing `state`'s *gate* owns, discharged or not (R10): each plan op (devops
-    only), each Test Plan step whose effective gate is *gate*, and each row whose
-    effective gate is *gate* (none under `acceptance: off`). A walk in
+    """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
+    (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
+    instance's (none for the unscoped instance), each Test Plan step whose effective gate
+    is *gate*, and each row whose effective gate is *gate* (none under `acceptance: off`).
+    A walk in
     `exclude_walks[row]`, an outcome entry id in *exclude_outcomes* and an op's latest
     plan-journal entry in `exclude_op_entries(op_id)` do not count (the DevOps stage passes
     the ones the pinned PR head carries, R12, and for a reopened op those from before the
@@ -138,11 +141,12 @@ def gate_items(
     from fr.verification.exit import run_exit, run_plan_dir
 
     out: list[GateItem] = []
-    plan_dir = run_plan_dir(repo_root, state) if gate == "devops" else None
+    instance = GateInstance.parse(gate)
+    plan_dir = run_plan_dir(repo_root, state) if instance.base == "devops" else None
     if plan_dir is not None:
         journal = JournalEvidence(repo_root, plan_dir.name)
         for lo in load_ops(plan_dir, repo_root).ops:
-            if lo.runbook:  # fr-ops R2: never in the R14 set
+            if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
                 continue
             ev = journal.latest(lo.op.id, runbook=False)
             if (
@@ -178,7 +182,7 @@ def gate_items(
     return out
 
 
-def gated_rows(repo_root: Path, exit_: Exit, gate: StepGate) -> list[tuple[Row, str]]:
+def gated_rows(repo_root: Path, exit_: Exit, gate: str) -> list[tuple[Row, str]]:
     """The rows of *exit_* whose effective gate is *gate*, each with its effective
     strategy; none under `acceptance: off` (ops-gate-truth R8)."""
     from fr.settings import disabled
@@ -191,7 +195,7 @@ def gated_rows(repo_root: Path, exit_: Exit, gate: StepGate) -> list[tuple[Row, 
 def gate_blockers(
     repo_root: Path,
     state: RunState,
-    gate: StepGate,
+    gate: str,
     *,
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
     exclude_outcomes: Set[str] = frozenset(),
@@ -217,7 +221,7 @@ def devops_blockers(repo_root: Path, state: RunState) -> list[str]:
 
 
 def gated_steps(
-    repo_root: Path, state: RunState, gate: StepGate, *, exclude: Set[str] = frozenset()
+    repo_root: Path, state: RunState, gate: str, *, exclude: Set[str] = frozenset()
 ) -> list[tuple[Step, str | None]]:
     """The run's Test Plan steps whose effective gate is `gate`, each with the kind of its
     effective outcome (`discovery` for ran and n/a, `owed`), or `None` when it has none.

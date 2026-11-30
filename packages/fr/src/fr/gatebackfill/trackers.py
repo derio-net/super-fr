@@ -22,8 +22,11 @@ from typing import Any, Literal
 
 from fr.acceptance.amend import feature_flag
 
-_GATE_MARKER = re.compile(r"^<!-- fr-gate:(?P<gate>[a-z][a-z0-9-]*) pr:(?P<pr>\d+) -->$")
-_PASSED_MARKER = re.compile(r"^<!-- fr-gate-passed:(?P<gate>[a-z][a-z0-9-]*) pr:(?P<pr>\d+) -->$")
+_GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
+"""A gate instance in a marker (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
+R5), as `fr.gates.GateInstance` spells one."""
+_GATE_MARKER = re.compile(rf"^<!-- fr-gate:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$")
+_PASSED_MARKER = re.compile(rf"^<!-- fr-gate-passed:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$")
 
 
 def _second_to_last(body: str, pattern: re.Pattern[str]) -> tuple[str, int] | None:
@@ -53,10 +56,10 @@ def is_ours(issue: dict[str, object], me: str) -> bool:
 
 
 _ADOPT_MARKER = re.compile(
-    r"^<!-- fr-gate-adopt:(?P<key>\S+) gate:(?P<gate>[a-z][a-z0-9-]*) pr:(?P<pr>\d+) -->$"
+    rf"^<!-- fr-gate-adopt:(?P<key>\S+) gate:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$"
 )
 _ADOPT_PASSED_MARKER = re.compile(
-    r"^<!-- fr-gate-adopt-passed:(?P<key>\S+) gate:(?P<gate>[a-z][a-z0-9-]*) pr:(?P<pr>\d+) -->$"
+    rf"^<!-- fr-gate-adopt-passed:(?P<key>\S+) gate:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$"
 )
 _ADOPT_DISCHARGED_MARKER = re.compile(
     r"^<!-- fr-gate-adopt-discharged:(?P<key>\S+) pr:(?P<pr>\d+) -->$"

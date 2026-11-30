@@ -173,3 +173,223 @@ def test_readiness_and_the_queue_barrier_hold_a_devops_env_instance() -> None:
     assert _is_barrier(d.id, released)
     passed = {"d": _live(101, "head-d", labels=(STAGING, f"{STAGING}-passed"))}
     assert not _is_barrier(d.id, _qs([d], {"d": "pr-open"}, live=passed, released=frozenset({"d"})))
+
+
+# == the instance readers (Task 2) ===========================================================
+
+SPEC = "docs/superpowers/specs/2026-11-29-e-design.md"
+PLAN_DIR = "docs/superpowers/plans/p"
+ENV_SECTION = """## Verification
+
+strategy: none
+gate: developer
+environments: staging
+- rt: live — the tester walks it unscoped
+- rs: live — the tester walks it at staging
+- rd: live — the devops stage walks it at staging
+gate: rs=tester@staging
+gate: rd=devops@staging
+"""
+ENV_TEST_PLAN = """## Test Plan
+
+- [tester] (rows: rt) click the page
+- [tester@staging] (rows: rs) click the staging page
+- [devops@staging] (rows: rd) walk the staging stage
+"""
+ENV_OPS = """schema_version: 3
+ops:
+  - id: k
+    summary: unscoped
+    phase: post-merge
+  - id: ks
+    summary: staging deploy
+    phase: post-merge
+    env: staging
+"""
+ISSUE = "derio-net/super-fr#9"
+
+
+def _env_state() -> Any:
+    from fr.run.model import RunState, StepRecord
+
+    return RunState(
+        run="run-1",
+        workflow="fr-goal@1",
+        branch="feat/x",
+        started="2026-11-29T00:00:00+00:00",
+        cursor="deliver",
+        steps={
+            "brainstorm": StepRecord(state="done", emitted={"spec": SPEC}),
+            "plan": StepRecord(state="done", emitted={"plan": PLAN_DIR}),
+        },
+    )
+
+
+def _env_repo(tmp_path: Path, **rows: dict[str, Any]) -> Path:
+    from tests.unit.requirements_support import row, write_matrix
+
+    root = tmp_path / "r"
+    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / SPEC).write_text(f"# E\n\n{ENV_SECTION}\n{ENV_TEST_PLAN}")
+    write_matrix(
+        root,
+        [
+            {**row(SPEC, rid=rid, status="walk-owed"), **rows.get(rid, {})}
+            for rid in ("rt", "rs", "rd")
+        ],
+    )
+    (root / PLAN_DIR).mkdir(parents=True)
+    (root / PLAN_DIR / "ops.yaml").write_text(ENV_OPS)
+    return root
+
+
+def test_gate_items_filters_by_instance(tmp_path: Path) -> None:
+    from fr.ops.holds import gate_items, gated_rows
+    from fr.verification.exit import run_exit
+
+    root, state = _env_repo(tmp_path), _env_state()
+    staging = [i.what for i in gate_items(root, state, "devops@staging")]
+    assert staging == [
+        "op ks [post-merge]",
+        "Test Plan step 3 (devops@staging)",
+        "row rd (devops@staging)",
+    ]
+    assert [i.what for i in gate_items(root, state, "devops")] == ["op k [post-merge]"]
+    tester = [i.what for i in gate_items(root, state, "tester@staging")]
+    assert tester == ["Test Plan step 2 (tester@staging)", "row rs (tester@staging)"]
+    assert [i.what for i in gate_items(root, state, "tester")] == [
+        "Test Plan step 1 (tester)",
+        "row rt (tester)",
+    ]
+    exit_ = run_exit(root, state)
+    assert [r.id for r, _ in gated_rows(root, exit_, "tester@staging")] == ["rs"]
+
+
+def test_dod_holds_on_an_env_instance(tmp_path: Path) -> None:
+    from fr.run.dod import definition_of_done
+
+    state = _env_state()
+    state = state.model_copy(update={"steps": {"brainstorm": state.steps["brainstorm"]}})
+    dod = definition_of_done(_env_repo(tmp_path), state)
+    names = [g.name for g in dod.groups if g.name.startswith("gate:")]
+    assert names == ["gate:tester", "gate:devops@staging", "gate:tester@staging"]  # R3 order
+    staging = next(g for g in dod.groups if g.name == "gate:tester@staging")
+    assert [i.what for i in staging.items] == [
+        "Test Plan step 2 (tester@staging)",
+        "row rs (tester@staging)",
+    ]
+
+
+def test_pr_body_owed_rows_read_instances(tmp_path: Path) -> None:
+    from fr.acceptance.fold import load_effective
+    from fr.record.pr_body import premature_closes, unaccounted
+    from fr.verification.exit import run_exit
+
+    root = _env_repo(tmp_path, rs={"status": "ci", "issues": [ISSUE]})
+    state = _env_state()
+    exit_ = run_exit(root, state)
+    body = f"Closes {ISSUE}\n"
+    (held,) = premature_closes(
+        body, load_effective(root), ("derio-net", "super-fr"), lambda r: False, exit=exit_
+    )
+    assert held.ref == ISSUE and held.rows == ("rs",)
+    owed_rows = [x.what for x in unaccounted(root, state, exit_) if x.kind == "row"]
+    assert owed_rows == []  # rt, rs and rd are each held by a post-merge gate instance
+
+
+def test_ledger_row_gate_equals_run_gate_by_instance(tmp_path: Path) -> None:
+    from fr.triage.batch_drive_types import GatedRow
+    from fr.triage.ledger import gated_rows_at
+
+    from tests.unit.test_triage_exit_gates_drive import ISSUE as LEDGER_ISSUE
+    from tests.unit.test_triage_exit_gates_drive import _ledger_repo
+
+    section = (
+        "strategy: candidate\nenvironments: staging\ngate: tester@staging\n"
+        "- r-live: live — needs the merged build\ngate: r-live=tester\n"
+    )
+    read = gated_rows_at(_ledger_repo(tmp_path, walked=False, section=section), "origin/main",
+                         "feat/batch-b1")  # fmt: skip
+    assert read.run_gate == "tester@staging"
+    assert read.rows[0] == GatedRow("r-live", "tester", walked=False, issues=(LEDGER_ISSUE,))
+    # r-other inherits the run gate, an instance; r-live's own line names another one
+    assert read.run_gate_inherited is True
+    assert read.envs == ("staging",)
+
+
+def test_pr_gates_actions_per_instance() -> None:
+    from fr.triage.batch_drive_types import GatedRow, GateLedger
+    from fr.triage.pr_gates import gate_actions
+
+    rows = (
+        GatedRow("rs", "tester@staging", walked=True),
+        GatedRow("rt", "tester", walked=False),
+        GatedRow("rd", "devops@staging", walked=True),
+    )
+    labels = frozenset({"gate:tester", "gate:tester@staging", "gate:devops@staging"})
+    ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True)
+    passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
+    assert passes == ["tester@staging"]  # devops@staging is the ops' to pass (R13), by base
+    unpromoted = GateLedger(pr=7, labels=labels, rows=rows)
+    got = [a.gate for a in gate_actions("b1", REPO, unpromoted, (), set()) if a.kind == "gate-pass"]
+    assert got == ["devops@staging", "tester@staging"]
+
+
+def test_backfill_tracker_markers_round_trip_an_instance() -> None:
+    from fr.gatebackfill import trackers as t
+
+    body = t.tracker_body("row:r-1", "title", "tester@staging", 41)
+    assert t.fr_gate_marker(body) == ("tester@staging", 41)
+    passed = f"x\n{t.passed_marker('tester@staging', 41)}\n<!-- fr-owed:row:r-1 -->"
+    assert t.fr_passed_marker(passed) == ("tester@staging", 41)
+    adopt = t.adopt_marker("row:r-1", "devops@prod", 41)
+    assert "gate:devops@prod" in adopt
+
+
+def test_backfill_candidates_read_a_devops_instance() -> None:
+    from fr.gatebackfill.candidates import gate_for
+    from fr.gatebackfill.model import _post_merge
+
+    assert gate_for("spec:s", spec_run_gate="devops@prod") == "devops@prod"
+    assert gate_for("spec:s", spec_run_gate="tester@prod") == "tester@prod"
+    assert gate_for("spec:s", spec_run_gate="devops") == "devops"
+    assert gate_for("spec:s", spec_run_gate="owner") == "tester"
+    assert _post_merge("devops@prod") == "devops@prod"
+
+
+def test_backfill_close_is_keyed_by_instance() -> None:
+    from fr.gatebackfill import close
+    from fr.gatebackfill import trackers as t
+
+    from tests.unit.fakes import FakeGhClient
+
+    fake = FakeGhClient()
+    fake.comment_author = "fr-bot"
+    for n, gate in ((5, "tester@staging"), (6, "tester")):
+        fake.add_issue(
+            REPO, n, labels={"fr:owed"}, body=t.tracker_body(f"row:r-{n}", "t", gate, 41)
+        )
+    report = close.close_gate_trackers(fake, REPO, 41, "tester@staging", "n")
+    assert report.closed == [5]
+
+
+def test_label_sync_writes_one_gate_label_per_instance() -> None:
+    from fr.verification.labels import desired_labels
+
+    names = [d.name for d in desired_labels(frozenset({"live"}), frozenset(
+        {"developer", "tester", "tester@staging", "devops@staging"}))]  # fmt: skip
+    assert names == [
+        "verification:live",
+        "gate:devops@staging",
+        "gate:tester",
+        "gate:tester@staging",
+    ]
+
+
+def test_a_run_gated_only_by_a_devops_instance_is_devops_gated(tmp_path: Path) -> None:
+    from fr.run.closeout import devops_gated
+
+    state = _env_state()
+    state = state.model_copy(update={"steps": {"brainstorm": state.steps["brainstorm"]}})
+    root = _env_repo(tmp_path)
+    assert devops_gated(root, state)  # rd's devops@staging, with no plan ops at all

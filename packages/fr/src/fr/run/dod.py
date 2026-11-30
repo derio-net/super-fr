@@ -2,7 +2,8 @@
 
 Nothing here is authored and nothing is stored: the Definition of Done is what the run's
 spec, plan and journals already declare, read the way the gates read them. Each post-merge
-gate in the run's effective gates contributes its `gate_items`; the plan contributes its
+gate instance in the run's effective gates contributes its `gate_items`, in the one
+instance order (spec 2026-11-29-tester-gate-walker R3, R5); the plan contributes its
 `[manual]` phases; the run's spec and plan journals contribute their open `owed` entries,
 less those another group already reports (a Test Plan step's outcome, a manual phase that
 `fr archive` wrote back). No probe runs: it states what was recorded.
@@ -14,9 +15,9 @@ import re
 from collections.abc import Callable, Collection, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING
 
-from fr.gates import PostMergeGate
+from fr.gates import ordered_instances
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Walk
@@ -145,8 +146,8 @@ def _derive(
 
     groups: list[DodGroup] = []
     steps: set[int] = set()
-    gates = run_exit(repo_root, run).gates
-    for gate in sorted(g for g in get_args(PostMergeGate) if g in gates):
+    exit_ = run_exit(repo_root, run)
+    for gate in ordered_instances(exit_.gates, exit_.envs):
         items = gate_items(
             repo_root,
             run,

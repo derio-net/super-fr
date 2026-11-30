@@ -17,6 +17,7 @@ and `str`), the environment grammar (`ENV_RE`, `parse_envs`) and the one instanc
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, cast, get_args
 
@@ -71,6 +72,15 @@ class GateInstance:
         return self.gate
 
 
+def is_instance(text: str) -> bool:
+    """Whether *text* parses as a post-merge gate instance (`tester`, `devops@prod`)."""
+    try:
+        GateInstance.parse(text)
+    except ValueError:
+        return False
+    return True
+
+
 def parse_envs(value: str) -> tuple[str, ...]:
     """The comma-separated environment names of an `environments:` line, in order;
     ValueError for an empty list, a malformed name or a repeated one (R1)."""
@@ -95,3 +105,17 @@ def instance_order(envs: tuple[str, ...]) -> tuple[GateInstance, ...]:
     for env in envs:
         out += [GateInstance("devops", env), GateInstance("tester", env)]
     return tuple(out)
+
+
+def ordered_instances(gates: Iterable[str], envs: tuple[str, ...]) -> tuple[str, ...]:
+    """The post-merge gate instances among *gates*, in R3's order for *envs*; any other
+    name (a pre-merge gate, `none`) is dropped. An instance whose environment *envs* does
+    not declare (a spec read without its section) follows the ordered ones, sorted."""
+    names: set[str] = set()
+    for g in gates:
+        try:
+            names.add(str(GateInstance.parse(g)))
+        except ValueError:
+            continue
+    order = [str(i) for i in instance_order(envs)]
+    return (*(i for i in order if i in names), *sorted(names - set(order)))
