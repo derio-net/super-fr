@@ -184,3 +184,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-history-page-ux-p3-1 created=2026-11-30T10:59:30+00:00 -->
 ### phase-split-2026-11-30-history-page-ux-p3-1 · decision · tier: the archive move is mechanical data work under docs/triage, dispatched at a cheaper tier than phase 2's code
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-11-30T23:27:13+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: `Board.finished`, the queue and time-per-wave filters, newest between-waves report per repo (R1) (row `batches-unfinished-only`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R1 tests are in that suite
