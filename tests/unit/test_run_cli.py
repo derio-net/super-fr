@@ -6389,7 +6389,7 @@ def test_an_already_complete_manual_phase_is_still_recorded_manual(tmp_path: Pat
     writers of `items` (`advance` and `fr run adopt`) able to agree without
     either of them consulting completion.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"

@@ -142,7 +142,7 @@ def test_stop_2_an_outstanding_manual_phase_is_not_idle(tmp_path: Path) -> None:
     (`manual_placement_preflight`), so the run is not advanceable — it waits
     on a human, and blocking the stop would demand a command that cannot work.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     phases = [(1, "manual", ()), (2, "agentic", (1,))]
     repo, shipped = _grouped(tmp_path, phases)

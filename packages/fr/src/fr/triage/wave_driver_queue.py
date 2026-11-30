@@ -16,7 +16,12 @@ from typing import Any
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import FR_AWAITING_LIVE, QUEUE_POSTMERGE_DONE, QUEUE_RELEASE
 from fr.triage import batch_closeout as collected
-from fr.triage.approval import read_release_marker, settle_postmerge_done, settle_release
+from fr.triage.approval import (
+    marker_writer,
+    read_release_marker,
+    settle_postmerge_done,
+    settle_release,
+)
 from fr.triage.batch import (
     batch_branch,
     batch_pr,
@@ -51,6 +56,7 @@ from fr.triage.model import (
     CloseoutHandbackEvent,
     CollectedCloseout,
     Facts,
+    HandbackOwedEvent,
     Judgements,
     QueueBlock,
     QueueEntryRef,
@@ -119,6 +125,7 @@ class QueueMixin(DriverState):
             post_merge=(lambda keys: self._queue_post_merge(facts, repo, keys))
             if runs_post_merge else None,
             hand_back=lambda action: self._queue_hand_back(action, facts, repo),
+            owe=lambda action: self._owe(action, facts, repo),
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
         )  # fmt: skip
@@ -281,18 +288,43 @@ class QueueMixin(DriverState):
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
 
+    def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
+        """R8: record that the eject of *action*'s batch owes its session a hand-back, before
+        `queue_eject` is written, so a message that fails is retried by the next pass (R9). A
+        non-batch entry (a close-out, an archive PR) and a batch with no live PR owe none."""
+        judgements = load_judgements(self.target / "judgements.yaml")
+        batch = next((b for b in judgements.batches if b.id == action.batch), None)
+        live = self._queue_live.get(action.batch)
+        if batch is None or live is None or action.reason not in ("conflict", "red"):
+            return
+        event = HandbackOwedEvent(
+            kind="handback_owed", at=self.ports.now_after(batch), pr=live.number,
+            head=action.head, reason=action.reason, detail=action.detail,  # type: ignore[arg-type]
+            checks=list(action.checks), paths=list(action.paths), base=action.base,
+            slots=list(action.slots), decision=action.decision,
+        )  # fmt: skip
+        self._append(judgements, facts, batch, event)
+
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back
         rules: `conflict_decision` (R6) or `red_decision` (R13), budgets included."""
+        line, _ = self._queue_hand_back_did(action, facts, repo)
+        return line or "handed to the red recovery"
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]:
+        """`_queue_hand_back` with whether it acted, and "" when it has nothing new to say:
+        the owed retry (batch-driver-truth R10) reports only what it really did."""
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = next((b for b in judgements.batches if b.id == action.batch), None)
         live = self._queue_live.get(action.batch)
         if batch is None and live is not None:
-            return self._queue_hand_back_other(action, facts, judgements, repo, live)
+            return self._queue_hand_back_other(action, facts, judgements, repo, live), True
         if batch is None or live is None:
-            return "no batch session to hand it back to"
+            return "no batch session to hand it back to", False
         if action.kind == "queue-carry":  # wave-queue-gaps R4
-            return carry_hand_back(self, action, facts, judgements, batch, live, repo)
+            return carry_hand_back(self, action, facts, judgements, batch, live, repo), True
         if action.reason == "conflict":
             why = action.detail.removeprefix(f"eject {batch.id}: ")
             said = why if why.startswith("PR #") else f"PR #{live.number} (batch {batch.id}): {why}"
@@ -309,12 +341,10 @@ class QueueMixin(DriverState):
                 reissue=action.decision == "reissue",
             )
             merge = Action("warn", batch.id, action.detail, pr=live.number, head=action.head)
-            line, _ = self._conflict(exc, merge, facts, judgements, batch, repo)
-            return line
+            return self._conflict(exc, merge, facts, judgements, batch, repo)
         red = Action("warn", batch.id, action.detail, pr=live.number, head=action.head,
                      red=True, checks=action.checks)  # fmt: skip
-        line, _ = self._recover(red, facts)
-        return line or "handed to the red recovery"
+        return self._recover(red, facts)
 
     def _queue_hand_back_other(
         self, action: QueueAction, facts: Facts, judgements: Judgements, repo: str, live: LivePr
@@ -575,11 +605,15 @@ class QueueMixin(DriverState):
             client = self.client(facts, where)
             # the stage's marker names what it verified (R26); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
-            marker = read_release_marker(self.ports.read_comments(client, where, pr.number))
+            trust = self.trust(facts, where)
+            marker = read_release_marker(
+                self.ports.read_comments(client, where, pr.number), marker_writer(trust),
+                self._marker_ignored(where, pr.number),
+            )  # fmt: skip
             if settle_release(
                 client, partial(writer, where), where, ref,
                 pr.number, mine, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-                patch_id_of=self._patch_id_of(facts, where), marker=marker,
+                patch_id_of=self._patch_id_of(facts, where), marker=marker, trust=trust,
             ):  # fmt: skip
                 released.add(e.batch.id)
         for repo in sorted(set(repos.values()) - skipped):
@@ -595,8 +629,10 @@ class QueueMixin(DriverState):
                 if QUEUE_POSTMERGE_DONE.name in {str(n) for n in view.get("labels") or ()}:
                     comments = self.ports.read_comments(client, repo, pr_row.number)
                 if settle_postmerge_done(
-                    partial(writer, repo), QueueEntryRef(batch=key), view,
-                    self.ports.say, now=self.ports.now(), dry_run=not self.yes, comments=comments,
+                    partial(writer, repo), QueueEntryRef(batch=key), view, self.ports.say,
+                    trust=self.trust(facts, repo), number=pr_row.number, now=self.ports.now(),
+                    dry_run=not self.yes, comments=comments,
+                    ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
                 clone = self.path_of(repo)

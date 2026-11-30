@@ -24,7 +24,15 @@ from pathlib import Path
 from typing import Any, Concatenate, Literal, cast
 
 from fr import gh as _gh
-from fr.ghclient import MERGE_METHODS, BaseRules, CommandRunner, pr_label_names, run_cli
+from fr.ghclient import (
+    MERGE_METHODS,
+    BaseRules,
+    CommandRunner,
+    label_event_records,
+    permission_of,
+    pr_label_names,
+    run_cli,
+)
 from fr.labels import LabelDef
 
 # Re-exported for `fr.triage.collect`, which reads the forge only through the
@@ -91,6 +99,8 @@ class RealGhClient:
     (`fr.gh.known_hosts`) is never threaded: each call fails closed with
     `GhError` instead — checked at call time, so building a client reads
     nothing (plan journal `p1-gh-host-trust-gate`)."""
+
+    PER_PAGE = 100  # the REST page size of the routes this client pages itself
 
     def __init__(self, host: str | None = None) -> None:
         self._host = host
@@ -375,6 +385,38 @@ class RealGhClient:
             }
             for c in raw.get("comments") or []
         ]
+
+    @_hosted
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        # REST, paged as the REST client pages it: the events route has no GraphQL twin
+        # that carries the actor of each label change as plainly.
+        raw: list[Any] = []
+        page = 1
+        while True:
+            out = _gh._run_gh(
+                ["api", f"repos/{repo}/issues/{number}/events?per_page={self.PER_PAGE}&page={page}"]
+            )
+            items = json.loads(out) if out.strip() else []
+            raw += items
+            if len(items) < self.PER_PAGE:
+                return label_event_records(raw)
+            page += 1
+
+    @_hosted
+    def repo_permission(self, repo: str, login: str) -> str:
+        from fr.real_ghrestclient import _is_404
+
+        route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"
+        try:
+            out = _gh._run_gh(["api", route])
+        except _gh.GhError as exc:
+            if _is_404(exc):
+                return "none"  # no such user: no permission
+            raise
+        perm = permission_of(json.loads(out) if out.strip() else None)
+        if perm is None:
+            raise _gh.GhError(f"GET {route}: no permission in the answer")
+        return perm
 
     @_hosted
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:

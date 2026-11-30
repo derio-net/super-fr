@@ -50,6 +50,7 @@ from fr.triage.approval import (
     Approved,
     First,
     Held,
+    Unlabelled,
     Void,
     Waiting,
     ended_by_label,
@@ -62,6 +63,7 @@ from fr.triage.batch_drive import (
     queue_snapshot,
 )
 from fr.triage.batch_drive_types import Action, Admitted, LivePr
+from fr.triage.handback_rules import takes_message
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
     ApprovalEvent,
@@ -261,6 +263,8 @@ def _approval_fact(verdict: ApprovalVerdict | None, voided: str | None, ended: b
         return f"held unreadable: {verdict.why}"
     if isinstance(verdict, Waiting):
         return f"approved, {verdict.why}"
+    if isinstance(verdict, Unlabelled) and verdict.why:
+        return f"label not counted: {verdict.why}"
     if ended:
         return "ended: label removed"
     if voided is not None:
@@ -287,12 +291,12 @@ def _whose_move(mover: Mover, batch: Batch, qs: QueueSnapshot) -> str:
     if mover != "session":
         return "the driver" if mover == "driver" else "the operator"
     status = qs.sessions.get(batch.id)
-    if status == "idle":
+    if takes_message(status):
         since = qs.head_changed.get(batch.id)
         if since is None:
             return "the session, idle"
         return f"the session, idle for {int((qs.now - since).total_seconds() // 60)} minutes"
-    if status in ("absent", "done"):
+    if status == "absent":
         return f"the operator (the session is {status})"
     return "the session, working"
 

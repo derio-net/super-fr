@@ -200,7 +200,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     {list,create,edit,cancel,suggest,dispatch,merge,drive}`
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
-     engine-appended `events` (fr reads schemas 1–14 and writes 14, see
+     engine-appended `events` (fr reads schemas 1–15 and writes 15, see
     the waves paragraph below) and `facts.json` schema 8
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
@@ -260,7 +260,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 14 (read 1–14), adding the `conflict` event's `onto` and `reissue`
+     writers stamp 15 (read 1–15), adding the `handback_owed` event (2026-11-30-batch-driver-truth R8) over 14's `conflict` event `onto` and `reissue`
      and the operator's `queue_requests:` (`queue_add`/`queue_remove`, folded by
      `fr.triage.queue_requests`; wave-queue-gaps R11, R16). The driver's queue readers
      read every collected repo a request names, batch or not (`reader_repos`), and a
@@ -793,7 +793,11 @@ the `release` environment secret `FR_AUTOMATION_APP_KEY` by a sha-pinned `action
 step, scoped to this repo with contents and issues write only, never persisted by
 checkout and stripped from the staged test run), and falls back to `GITHUB_TOKEN` when it is unset. The two differ in one
 way: a `GITHUB_TOKEN` push runs no CI on the release commit, an app push does,
-and `release.yml` then runs once more as a no-op. Only `prepare` and `publish` name
+and `release.yml` then runs once more as a no-op. A `guard` job runs first (holds no
+secret, names no environment; `scripts/release_guard.py`, spec `2026-11-29-release-app-hardening-2`)
+and refuses a ref other than `main` and a `release` environment that is missing, not
+limited to `main` alone or bypassable by admins, in both token modes: the environment is required in both,
+and `prepare` needs the guard. Only `prepare` and `publish` name
 the `release` environment, whose branch policy allows `main` alone (spec
 `2026-11-21-release-app-hardening`; `test_release_workflow.py` pins it). One script,
 `scripts/setup-release-app.sh`, makes the app check, the environment, the key, the

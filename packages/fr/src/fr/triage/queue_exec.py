@@ -18,6 +18,7 @@ through the `GhClient` adapter, both passed in, so this module starts no process
 
 from __future__ import annotations
 
+import fnmatch
 import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -140,18 +141,6 @@ def _slot_version(wt: Worktree, version: VersionBlock | None, entry: EntryInput)
     return bump_version(read_source(text, version.source), entry.bump)
 
 
-def _apply_slot(wt: Worktree, version: VersionBlock | None, slot: str | None, relock: bool) -> None:
-    if version is None:
-        return
-    if slot is not None:
-        text = wt.read(version.source.file)
-        if text is None or read_source(text, version.source) != slot:
-            wt.run(version.set_, version=slot)
-            relock = True
-    if relock and version.relock:
-        wt.run(version.relock)
-
-
 MIRROR_TIMEOUT_SECONDS = 600.0
 """How long one `mirrors:` command may run while a combination is built (2026-11-24-ci-economy
 R11): one that runs longer hands the entry back, as a failed one does."""
@@ -205,53 +194,142 @@ def _unsafe_path(rel: str) -> bool:
     return rel.startswith(("/", "\\")) or any(p in (".git", "..") for p in parts)
 
 
-def _regenerate(
-    wt: Worktree, regen: Regen, entry: EntryInput, paths: Sequence[str], abort: Callable[[], None]
-) -> None:
-    """R11, by a structural rule: the mirrors never see a git directory. The resolved
-    worktree's tracked files are exported to a fresh directory with no `.git`; each command
-    runs there (`gitseam.run_mirror`: a named environment, an empty HOME, its process group
-    killed when it ends). Then the entry is handed back when one failed, a file keeps
-    conflict markers, a changed path is git metadata (a `.git` or `..` component, or
-    absolute), a changed path is not a regular file, or a change lies outside the
-    `generated:` files and blocks; otherwise only those changed paths are copied back and
-    staged."""
+def _contained(
+    wt: Worktree,
+    entry: EntryInput,
+    paths: Sequence[str],
+    abort: Callable[[], None],
+    *,
+    run: Callable[[Path], None],
+    stray_of: Callable[[dict[str, str], dict[str, str]], list[str]],
+    fail: Callable[[EntryInput, Sequence[str], str], MirrorFailedError],
+    who: str,
+    marked_in: Sequence[str] = (),
+) -> list[str]:
+    """The one body of `_regenerate` and `_run_version`, by a structural rule: a declared
+    command never sees a git directory. The worktree's tracked files are exported to a fresh
+    directory with no `.git`; *run* runs the commands there (`gitseam.run_mirror` and
+    `run_contained`: a named environment, an empty HOME, the process group killed when it
+    ends). The entry is handed back (*abort*, then *fail*) when a command failed, a file of
+    *marked_in* keeps conflict markers, a changed path is git metadata, *stray_of* names a
+    change outside the bounds, or a changed path is not a regular file; otherwise only the
+    changed paths are copied back, and returned."""
     with tempfile.TemporaryDirectory(prefix="fr-mirror-") as where:
         export = Path(where)
         try:
             tracked = wt.export_tracked(export)
             before = wt.snapshot_export(export, tracked)
-            for argv in regen.mirrors:
-                wt.run_mirror(argv, export, regen.timeout)
+            run(export)
             after = wt.snapshot_export(export, tracked)
         except (GitError, OSError) as exc:  # an unreadable or vanished file hands back too
             abort()
-            raise _mirror_failed(entry, paths, str(exc)) from exc
-        marked = [p for p in paths if "\n<<<<<<< " in "\n" + (after.get(p) or "")]
+            raise fail(entry, paths, str(exc)) from exc
+        marked = [p for p in marked_in if "\n<<<<<<< " in "\n" + (after.get(p) or "")]
         if marked:
             abort()
-            raise _mirror_failed(entry, marked, "conflict markers are left after the mirrors ran")
+            raise fail(entry, marked, f"conflict markers are left after {who} ran")
         changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
         unsafe = [p for p in changed if _unsafe_path(p)]
         if unsafe:  # whatever the globs say: fnmatch's `*` spans `/` (review #1647)
             abort()
-            raise _mirror_failed(entry, unsafe, "the mirrors wrote a git metadata path")
-        stray = outside_generated(dict(before), dict(after), regen.generated)
+            raise fail(entry, unsafe, f"{who} wrote a git metadata path")
+        stray = stray_of(dict(before), dict(after))
         if stray:
             abort()
-            raise _mirror_failed(
-                entry, stray, "the mirrors changed it outside the generated files and blocks"
-            )
+            raise fail(entry, stray, f"{who} changed it outside the files it may change")
         odd = [p for p in changed if (after.get(p) or "").startswith(IRREGULAR)]
         if odd:
             abort()
-            raise _mirror_failed(entry, odd, "the mirrors left it as something other than a file")
+            raise fail(entry, odd, f"{who} left it as something other than a file")
         try:
             wt.take_generated(export, changed)
         except (GitError, OSError) as exc:
             abort()
-            raise _mirror_failed(entry, changed, str(exc)) from exc
+            raise fail(entry, changed, str(exc)) from exc
+    return changed
+
+
+def _regenerate(
+    wt: Worktree, regen: Regen, entry: EntryInput, paths: Sequence[str], abort: Callable[[], None]
+) -> None:
+    """R11: the mirrors run in the git-less export (`_contained`); a change outside the
+    `generated:` files and blocks hands the entry back; the changed paths are staged."""
+
+    def run(export: Path) -> None:
+        for argv in regen.mirrors:
+            wt.run_mirror(argv, export, regen.timeout)
+
+    _contained(
+        wt, entry, paths, abort, run=run, fail=_mirror_failed, who="the mirrors",
+        stray_of=lambda before, after: outside_generated(before, after, regen.generated),
+        marked_in=paths,
+    )  # fmt: skip
     wt.stage_all()
+
+
+VERSION_TIMEOUT_SECONDS = 600.0
+"""How long one `version.set` or `version.relock` command may run while a combination is
+built (spec 2026-11-29-release-app-hardening-2 R4): one that runs longer hands the entry
+back, as a failed one does."""
+
+
+class VersionFailedError(MirrorFailedError):
+    """A version command the queue could not run to a safe result (R4, R5): it failed, ran out
+    of time, or changed a path that is neither a declared version file nor a lockfile. Its
+    words are the hand-back's reason."""
+
+
+def _version_failed(entry: EntryInput, paths: Sequence[str], words: str) -> VersionFailedError:
+    return VersionFailedError(
+        f"PR #{entry.pr} ({entry.key}): the queue could not run the version commands "
+        f"({', '.join(paths)}): {words}",
+        batch=entry.key, head=entry.head, paths=paths,
+    )  # fmt: skip
+
+
+def _run_version(
+    wt: Worktree,
+    block: VersionBlock,
+    entry: EntryInput,
+    command: str,
+    abort: Callable[[], None],
+    **fields: str,
+) -> None:
+    """R4, R5: one declared version command, contained as a mirror is (`_contained`). Only
+    the declared version files (`block.files`) and lockfiles may change; they are copied
+    back and staged, exactly."""
+
+    def inside(path: str) -> bool:
+        return is_lockfile(path) or any(fnmatch.fnmatch(path, g) for g in block.files)
+
+    changed = _contained(
+        wt, entry, [block.source.file], abort,
+        run=lambda export: wt.run_contained(command, export, VERSION_TIMEOUT_SECONDS, **fields),
+        stray_of=lambda before, after: sorted(
+            p for p in {*before, *after} if before.get(p) != after.get(p) and not inside(p)
+        ),
+        fail=_version_failed, who="the version command",
+    )  # fmt: skip
+    wt.stage_paths(changed)
+
+
+def _apply_slot(
+    wt: Worktree,
+    version: VersionBlock | None,
+    slot: str | None,
+    relock: bool,
+    entry: EntryInput,
+    abort: Callable[[], None],
+) -> None:
+    if version is None:
+        return
+    if slot is not None:
+        text = wt.read(version.source.file)
+        if text is None or read_source(text, version.source) != slot:
+            _run_version(wt, version, entry, version.set_, abort, version=slot)
+            relock = True
+    if relock and version.relock:
+        _run_version(wt, version, entry, version.relock, abort)
 
 
 def _resolve(
@@ -309,10 +387,10 @@ def _combine(
             conflicted = wt.cherry_pick(sha)
             if conflicted:
                 relock = _resolve(wt, version, entry, conflicted, base, wt.abort_pick, regen)
-                wt.continue_pick()
                 if relock and version and version.relock:
-                    wt.run(version.relock)
-        _apply_slot(wt, version, slot, False)
+                    _run_version(wt, version, entry, version.relock, wt.abort_pick)
+                wt.continue_pick()
+        _apply_slot(wt, version, slot, False, entry, lambda: wt.reset_hard(prev))
         tip = wt.amend(files) if version and slot else wt.head()
         if checkout.has_merges(base, entry.head):
             _keeps_merge_content(checkout, wt, prev, entry, version, slot, base, tip, regen)
@@ -336,7 +414,7 @@ def _merged_tree(
         if conflicted
         else False
     )
-    _apply_slot(wt, version, slot, relock)
+    _apply_slot(wt, version, slot, relock, entry, wt.abort_merge)
     wt.stage(version.files if version else [])
     return wt.write_tree()
 
@@ -1103,6 +1181,10 @@ class QueuePorts:
     pr_of: PrOf
     post_merge: Callable[[tuple[str, ...]], str | None] | None = None
     hand_back: Callable[[QueueAction], str] | None = None
+    # Called with a conflict or red eject whose decision is not `skip`, BEFORE `queue_eject`
+    # is recorded: the command writes `handback_owed`, so a hand-back that fails is retried
+    # each pass (spec 2026-11-30-batch-driver-truth R8).
+    owe: Callable[[QueueAction], None] | None = None
     # Called with each landing that succeeded, before the read-back (R32): the command
     # records what a landed non-batch entry owes (an archive PR's `archived`), since a PR
     # attributed by its files alone is not found again once it is no open PR.
@@ -1592,6 +1674,8 @@ class QueueExecutor:
         reason: Literal["conflict", "red", "operator"] = (
             "conflict" if action.reason == "conflict"
             else "operator" if action.reason == "operator" else "red")  # fmt: skip
+        if p.owe is not None and reason != "operator" and action.decision != "skip":
+            p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
                                  detail=action.detail, head=action.head or None))  # fmt: skip
         self.conflicts.pop(key, None)

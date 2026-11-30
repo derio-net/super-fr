@@ -82,7 +82,7 @@ def test_rule_2_does_not_count_conflict_hand_backs() -> None:
     [
         ("idle", "handback"),
         ("absent", "needs_you"),
-        ("done", "needs_you"),
+        ("done", "handback"),  # batch-driver-truth R3: done takes a message, like idle
         ("working", "wait"),
         ("blocked", "wait"),
         ("unknown", "wait"),

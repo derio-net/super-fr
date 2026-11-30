@@ -34,6 +34,7 @@ from fr.triage.drive_errors import classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
+from fr.triage.label_trust import TrustReader
 from fr.triage.lease import acquire, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
 from fr.triage.privacy import VisibilityUnreadable
@@ -176,6 +177,10 @@ class ReachMixin(DriverState):
         if repo not in self._clients:
             self._clients[repo] = self.ports.make_client(f"https://{_host_of(facts, repo)}/{repo}")
         return self._clients[repo]
+
+    def trust(self, facts: Facts, repo: str) -> TrustReader:
+        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3)."""
+        return self._trust.setdefault(repo, TrustReader(self.client(facts, repo), repo))
 
     def group_of(self, batch: Batch) -> str:
         """The runner group of *batch*'s sessions: its CURRENT wave's workspace."""

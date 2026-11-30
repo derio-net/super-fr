@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
+    from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
     from fr.triage.model import (
         Batch,
@@ -55,7 +56,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
-    from fr.triage.wave_queue import QueuePlan
+    from fr.triage.wave_queue import QueueAction, QueuePlan
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -130,6 +131,8 @@ class DriverState(Protocol):
     reported: set[str]
     _export_failures: int
     _export_refusals: int
+    _cap_refused: bool
+    _plan_occupants: frozenset[str]
     named: list[str] | None
     yes: bool
     max_inflight: int
@@ -195,6 +198,7 @@ class DriverState(Protocol):
     _queue_needs: dict[str, list[str]]
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
+    _trust: dict[str, TrustReader]  # per pass: who added a label (release-app-hardening-2 R1)
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
@@ -211,6 +215,12 @@ class DriverState(Protocol):
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
 
+    def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str: ...
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]: ...
+
     def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch: ...
 
     def _ctx_or_hold(self, facts: Facts, repo: str) -> MergeContext | None: ...
@@ -226,6 +236,10 @@ class DriverState(Protocol):
     def checkout(self, repo: str) -> Checkout: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
+
+    def trust(self, facts: Facts, repo: str) -> TrustReader: ...
+
+    def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
     def path_of(self, repo: str) -> Path | None: ...
 
@@ -291,6 +305,12 @@ class DriverState(Protocol):
         archives: dict[str, tuple[LivePr, ...]],
         now: datetime,
     ) -> tuple[IdleSession, ...]: ...
+
+    def _batch_sessions(
+        self, facts: Facts, chosen: list[Batch], repos: dict[str, str], live: Mapping[str, LivePr]
+    ) -> dict[str, str]: ...
+
+    def _session_target(self, facts: Facts, batch: Batch, repo: str) -> tuple[str | None, Any]: ...
 
     def _report_once(self, key: str, message: str) -> bool: ...
 

@@ -5,7 +5,9 @@
 # Run it from your own shell with your own `gh`. Steps run in a fixed order:
 #   1 app        the app is installed on selected repositories with exact permissions
 #   2 env        the `release` environment: a main-only branch policy, no admin bypass
-#   3 key        prove the .pem belongs to the app, store it as the environment secret
+#   3 key        prove the .pem belongs to the app (GET /app), confirm, mint an installation
+#                token to list its repositories (revoked at once), store the .pem as the
+#                environment secret
 #   4 variable   FR_AUTOMATION_APP_ID, only once the key and main's release.yml are ready
 #   5 history    "protect main": deletion + non_fast_forward, no bypass actor
 #   6 tags       "protect release tags": v* deletion + update, no bypass actor
@@ -69,11 +71,14 @@ note() { echo "$*"; }
 
 # ---- credentials: never in argv, never printed --------------------------------
 
-api() { # api METHOD URL BEARER -> HTTP (status only); the body is in $TMPD/body
-  local m="$1" u="$2" cred="$3"
+api() { # api METHOD URL BEARER [JSON] -> HTTP (status only); the body is in $TMPD/body
+  local m="$1" u="$2" cred="$3" data="${4:-}"
+  local -a send=()
+  # A request body holds no credential (the bearer stays in the header file)
+  [ -n "$data" ] && send=(-H 'Content-Type: application/json' --data-binary "$data")
   HTTP="$(curl -sS -o "$TMPD/body" -w '%{http_code}' -X "$m" \
     -H @<(printf 'Authorization: Bearer %s\n' "$cred") \
-    -H 'Accept: application/vnd.github+json' "$u")" || HTTP="000"
+    -H 'Accept: application/vnd.github+json' ${send[@]+"${send[@]}"} "$u")" || HTTP="000"
 }
 
 revoke_token() {
@@ -168,6 +173,26 @@ act() {
     echo "Writes confirmed before this one stay applied. Fix the cause and rerun: each step reads the state first." >&2
     exit 1
   fi
+}
+
+# consent <description>: a read that has an effect (it mints a credential). Shown and
+# confirmed (default no); returns 1 on a decline or a closed stdin, so the caller says
+# what it stopped before and stores nothing.
+consent() {
+  local ans=""
+  if [ "$dry" -eq 1 ]; then
+    echo "would: $1"
+    return 0
+  fi
+  echo "read: $1"
+  printf 'continue? [y/N] '
+  read -r ans || ans=""
+  case "$ans" in
+    y | Y | yes | YES) return 0 ;;
+    *)
+      echo
+      return 1 ;;
+  esac
 }
 
 # offer <description> <command...>: optional cleanup. Declining continues.
@@ -349,7 +374,19 @@ prove_key() { # prove_key KEYPATH: the key is the app's, and the app sees only t
     echo "refusing: this key belongs to a different app than $APP_SLUG; nothing stored" >&2
     return 1
   fi
-  api POST "$API/app/installations/$INST_ID/access_tokens" "$JWT"
+  # No JWT is held while the prompt waits: the answer may take longer than its 9 minutes,
+  # so the mint signs a fresh one.
+  JWT=""
+  if ! consent "mint a short-lived installation token for installation $INST_ID to list the repositories it reaches; it is revoked at once"; then
+    echo "refusing: the installation token was not minted, so the repositories were not checked; nothing stored" >&2
+    return 1
+  fi
+  JWT="$(make_jwt "$1")" || {
+    echo "refusing: could not sign with that key ($(head -n 1 "$TMPD/sign.err" 2>/dev/null | head -c 200)); nothing stored" >&2
+    return 1
+  }
+  # l-security-r3: the proof only lists repositories, so the token gets metadata read alone
+  api POST "$API/app/installations/$INST_ID/access_tokens" "$JWT" '{"permissions":{"metadata":"read"}}'
   JWT=""
   if [ "$HTTP" != "201" ]; then
     echo "refusing: minting an installation token answered HTTP $HTTP ($(gh_message)); nothing stored" >&2

@@ -38,6 +38,8 @@ READS = frozenset(
         "ref_kind",
         "pr_view",
         "label_exists",
+        "label_events",
+        "repo_permission",
         "pr_required_checks",
         "pr_checks",
         "commit_checks",

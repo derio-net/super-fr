@@ -23,7 +23,11 @@ from fr.triage.batch_drive_types import Action
 from fr.triage.drive_errors import classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
-from fr.triage.handback_rules import archive_conflict_decision, archive_conflict_item_id
+from fr.triage.handback_rules import (
+    archive_conflict_decision,
+    archive_conflict_item_id,
+    takes_message,
+)
 from fr.triage.merge_stops import (
     MergeStop,
     archive_stop_key,
@@ -82,7 +86,8 @@ class ExportMixin(DriverState):
     def _hand_back_archive(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
     ) -> tuple[str, bool]:
-        """Deliver the brief to the close-out: its idle session, else nothing while it is
+        """Deliver the brief to the close-out: its session when it takes a
+        message (idle or done, R3), else nothing while it is
         working or blocked, else a fresh archive-conflict session (R12)."""
         assert action.pr is not None
         event = closeout_event(batch)
@@ -108,7 +113,7 @@ class ExportMixin(DriverState):
         status, failure = self._offer(name, target, brief)
         if status == "failed":
             return f"hand-back to {target.id} failed, retried next pass: {failure}", False
-        if status == "idle":
+        if takes_message(status):
             self._append(
                 judgements, facts, batch,
                 self._archive_conflict_event(action, batch, "session", target.id),
@@ -116,7 +121,7 @@ class ExportMixin(DriverState):
             if isinstance(self.runner(name), Mailbox):  # sent once the agent records it (§F)
                 return f"handed-back (pending) to its close-out session {target.id}", True
             return f"handed back to its close-out session {target.id}", True
-        if status not in (None, "absent", "done"):
+        if status not in (None, "absent"):
             return f"its close-out session is {status}: nothing sent, retried next pass", False
         fresh = sum(
             1 for e in batch.events
