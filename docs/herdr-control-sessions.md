@@ -40,11 +40,11 @@ Claude's "Background work is running" dialog, the runner sends one Esc, reports
 `exit-background-work`, and does not restart that pane. Wait for the work to end, then run
 the restart again. A session that moved to the background is never relaunched, and the
 report says `moved-to-background`. If Claude offers "esc returns to it", the runner sends
-one Esc, which brings the session back to the pane: wait, then run the restart again.
-Otherwise the report names `claude attach <id>`, or tells you to open the session from
-`claude agents` when Claude showed no id. If an Esc does not reach the pane, the report says so and
-tells you to press Esc in that pane yourself, never Enter. If `/exit` never takes effect, the
-report says `exit-timeout (claude still in front)` and gives no command to type, because
+one Esc. The Esc brings the session back to the pane: wait, then run the restart again.
+Otherwise the report names `claude attach <id>`. When Claude showed no id, the report tells
+you to open the session from `claude agents`. If an Esc does not reach the pane, the report
+says so. Then press Esc in that pane yourself, never Enter. If `/exit` never takes effect,
+the report says `exit-timeout (claude still in front)`. It gives no command to type, because
 Claude still owns the pane. A restart counts as done
 only when the pane reports the planned session id for five seconds with the input box
 showing. If the pane reports another id, the report names both ids. Failed restarts leave
