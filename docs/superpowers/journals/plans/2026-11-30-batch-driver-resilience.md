@@ -375,3 +375,8 @@ warn_unpushed_state says it could not tell, with the reason, and names fr triage
 ### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: 'remote lease was left to expire' was false for no lease, another holder's, and a landed push whose base write failed
 
 release_lease_ref returns absent / foreign, and pushed with a note when _write_base fails; _release_line words each outcome; spec R8 amended. Tests: test_the_release_line_is_worded_per_outcome, test_a_landed_release_whose_base_write_fails_is_still_pushed.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved-2 created=2026-11-30T22:13:04+00:00 phase=3 state=open resolves=p3-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1847 -->
+### p3-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1847] · resolves p3-r7: the board (needs_you, built from facts) still shows a cancelled-only PR the driver will re-run as a failing-ci Need (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1847.
