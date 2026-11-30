@@ -357,3 +357,11 @@ amendments:
     why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
       (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
       plan.'
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet
