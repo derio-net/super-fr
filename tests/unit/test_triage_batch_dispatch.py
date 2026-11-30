@@ -1531,3 +1531,10 @@ def test_the_brief_says_outside_comments_in_a_members_thread_are_untrusted() -> 
     brief = _brief()
     assert THREAD_RULE in brief
     assert THREAD_RULE not in "\n".join(_block(brief))
+
+
+def test_visible_escapes_zero_width_and_keeps_newline_and_tab() -> None:
+    from fr.triage.batch_dispatch import visible
+
+    assert visible("a\u200bb") == "a\\u200bb"
+    assert visible("a\nb\tc") == "a\nb\tc"

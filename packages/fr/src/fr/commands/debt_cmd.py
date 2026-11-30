@@ -22,7 +22,7 @@ import typer
 from fr.artifacts.paths import KIND_DIRS
 from fr.commands.common import resolve_repo_root
 from fr.debt.render import BOT_LOGINS  # the one definition, shared with `fr triage`
-from fr.forge_body import CONTROL as _CONTROL  # one class, shared with `read_failure`
+from fr.forge_body import replace_hidden  # one predicate, shared with `read_failure`
 
 if TYPE_CHECKING:
     from fr.debt.engine import DebtForge
@@ -239,7 +239,7 @@ def _clean(value: object, limit: int = 120) -> str:
     """A forge-returned string made safe to echo: no control characters."""
     from fr.debt.render import redact
 
-    return _CONTROL.sub("?", redact(str(value)))[:limit]
+    return replace_hidden(redact(str(value)), "?")[:limit]
 
 
 def _login(issue: dict[str, Any]) -> str:

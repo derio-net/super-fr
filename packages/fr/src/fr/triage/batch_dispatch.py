@@ -11,7 +11,6 @@ runner, the adapter, the checkout, the console and every refusal through a `Driv
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -20,6 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 from fr.config.space import rel
+from fr.forge_body import hidden
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import FR_IN_PROGRESS
@@ -193,27 +193,7 @@ THREAD_RULE = (
 unadmitted (triage-privacy, l-security-r1): the brief says so, every time."""
 
 
-# What can hide or rewrite what a terminal shows is decided by category, never by a list of
-# code points (p1-sec-admit-escapes): controls (Cc: C0, C1, DEL, so ANSI sequences), format
-# characters (Cf: bidi embeddings, overrides and isolates, zero-width characters, the word
-# joiner, tag characters), private use (Co), unassigned (Cn) and the line and paragraph
-# separators (Zl, Zp); plus the variation selectors and the Hangul fillers, which render as
-# nothing. Newline and tab are kept.
-_HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cn", "Zl", "Zp"})
-_HIDDEN_EXTRA = frozenset({0x115F, 0x1160, 0x3164, 0xFFA0})
 _KEPT = frozenset({"\n", "\t"})
-
-
-def _hidden(ch: str) -> bool:
-    if ch in _KEPT:
-        return False
-    code = ord(ch)
-    return (
-        unicodedata.category(ch) in _HIDDEN_CATEGORIES
-        or 0xFE00 <= code <= 0xFE0F
-        or 0xE0100 <= code <= 0xE01EF
-        or code in _HIDDEN_EXTRA
-    )
 
 
 def _escaped(ch: str) -> str:
@@ -227,7 +207,7 @@ def visible(text: str) -> str:
     """*text* with every character that could hide or rewrite what an operator reads
     replaced by a visible escape (`\\x1b`, `\\u202e`, `\\U000e0041`); newline and tab are
     kept. Pure: for display only, never for a digest."""
-    return "".join(_escaped(ch) if _hidden(ch) else ch for ch in text)
+    return "".join(_escaped(ch) if hidden(ch, keep=_KEPT) else ch for ch in text)
 
 
 def quote_untrusted(text: Iterable[str]) -> list[str]:
