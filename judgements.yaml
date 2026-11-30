@@ -17603,6 +17603,14 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: claims_released
+    at: '2026-11-30T22:27:50.961634Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19964,6 +19972,14 @@ batches:
     patch_id: 2bb88a0b0cee0472f88fab4506f3536badbbbecc
   - kind: post_merge
     at: '2026-11-30T22:18:45.993406Z'
+  - kind: claims_released
+    at: '2026-11-30T22:27:50.961634Z'
+    keys:
+    - super-fr#1599
+    - super-fr#1637
+    - super-fr#1692
+    - super-fr#1752
+    - super-fr#1773
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
