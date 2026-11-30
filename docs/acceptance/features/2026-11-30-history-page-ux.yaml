@@ -61,3 +61,12 @@ rows:
     notes: candidate scenario named at plan time; written in phase 2
     verify: candidate
     scenario: tests/scenarios/history-page-ux.sh
+amendments:
+  - row: triage-history-page
+    op: reword
+    base: 0
+    acceptance: fr triage history render writes a history page with the board replay,
+      the finished-waves table, links to the archive pages and dated fragments, and
+      finished waves leave the board.
+    why: R8 removed the snapshot timeline section; the replay and the waves table replace
+      it
