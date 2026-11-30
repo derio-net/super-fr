@@ -114,7 +114,7 @@ def outcome(
     from fr.archive import display_path, outcome_id, recorded_outcomes, spec_slug_of
     from fr.journal.model import owed_body, resolve_journal_read_path
     from fr.record import apply as engine
-    from fr.record.model import JournalItem, StepRecord
+    from fr.record.model import JournalItem, Resolution, StepRecord
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
     chosen = [name for name, on in (("ran", ran), ("owed", owed), ("na", na)) if on]
@@ -141,6 +141,7 @@ def outcome(
         except RunElsewhereError as e:
             raise _refuse(str(e)) from e
     spec_path = _spec_of_run(root, run) if run is not None else _spec_arg(root, spec or "")
+    _require_housekeeping_workspace(root, run, spec_path)
     try:
         steps = test_plan_steps(spec_path.read_text(), source=display_path(root, spec_path))
     except TestPlanHeadingError as e:
@@ -163,14 +164,18 @@ def outcome(
             sid = f"{outcome_id(n)}-{k}"
         ids[n] = sid
 
+    selector = f"--run {run}" if run is not None else f"--spec {spec}"
+    discharged = (
+        _owed_to_discharge(journal, numbers) if kind in ("ran", "na") and pr_head is None else {}
+    )
     items = []
     for n in numbers:
         what = steps[n - 1].text
         sid = ids[n]
         if kind == "owed":
             how = (
-                f"fr journal resolve --scope spec --slug {slug} --id {sid} --state fixed "
-                '--note "<evidence>"'
+                f"fr closeout outcome {selector} --step {n} --ran "
+                "--evidence '<what it showed>' --supersede"
             )
             body = owed_body(what=what, why=text, how=how, key=f"spec:{slug}#step{n}")
             items.append(
@@ -200,19 +205,33 @@ def outcome(
         applied = engine.apply_record(
             root,
             None,
-            StepRecord(journal=tuple(items), acceptance=walks.items if walks else ()),
+            StepRecord(
+                journal=tuple(items),
+                resolves=tuple(
+                    Resolution(id=owed_entry.id, state="fixed", body=text)
+                    for owed_entry in discharged.values()
+                ),
+                acceptance=walks.items if walks else (),
+            ),
             target=engine.RecordTarget(
                 journal_scope="spec",
                 journal_slug=slug,
                 journal_file=journal,
                 message=f"chore(fr): closeout {slug} — Test Plan step(s) {step} {kind}",
                 feature=walks.feature if walks else None,
+                discharges_owed=bool(discharged),
             ),
         )
     except engine.RecordRefusedError as e:
         raise _refuse(str(e)) from e
     for n in numbers:
         typer.echo(f"{ids[n]}: {'n/a' if kind == 'na' else kind}")
+    if discharged:
+        from fr.commands.journal_cmd import discharge_filed
+
+        entries = _journal_entries(journal)
+        for owed_entry in discharged.values():
+            discharge_filed(root, entries, owed_entry, text)
     if not applied.committed:
         # Review p3-r3(b): the outcome is written but git does not hold it, and
         # `fr archive` refuses to move a spec journal with uncommitted outcomes. Said
@@ -239,6 +258,35 @@ def outcome(
                 soft_wrap=True,
             )
             raise typer.Exit(2) from e
+
+
+def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path) -> None:
+    """R6: under placement `repo` the outcome is committed with the close-out, and the
+    default branch takes no such commit, so refuse there (or where fr cannot tell, as
+    `fr archive` does, #1486) before anything is written."""
+    from fr.archive import spec_slug_of
+    from fr.artifacts.paths import outside_repo
+    from fr.git import default_branch_answer
+
+    if outside_repo(root) is not None or default_branch_answer(root) is False:
+        return
+    if run is not None:
+        from fr.run.closeout import run_housekeeping_branch
+
+        try:
+            housekeeping = run_housekeeping_branch(root, run)
+        except (ValueError, OSError) as e:
+            raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
+    else:
+        housekeeping = f"chore/closeout-{spec_slug_of(spec_path)}"
+    err_console.print(
+        "[red]refusing to record on the default branch: the outcome must be committed "
+        "with the close-out.[/red]\n"
+        f"  fr isolation up --branch {escape(housekeeping)}   "
+        "# then run this command again inside it",
+        soft_wrap=True,
+    )
+    raise typer.Exit(2)
 
 
 @dataclass(frozen=True)
@@ -382,6 +430,25 @@ def _shape_default(root: Path, run: str | None) -> str | None:
         return shape_default(root, parse_run_state(run_path(root, run).read_text()))
     except (RunStateError, OSError) as e:
         raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
+
+
+def _journal_entries(journal: Path) -> list[Any]:
+    from fr.journal.model import JournalParseError, parse_journal
+
+    try:
+        return parse_journal(journal.read_text()) if journal.is_file() else []
+    except JournalParseError, OSError:
+        return []
+
+
+def _owed_to_discharge(journal: Path, numbers: list[int]) -> dict[int, Any]:
+    """Step -> the owed entry its effective outcome is (R7), for each step of *numbers*
+    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`."""
+    from fr.ops.holds import effective_step_entries, fold_step_outcomes
+
+    entries = _journal_entries(journal)
+    kinds, latest = fold_step_outcomes(entries), effective_step_entries(entries)
+    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}
 
 
 def _effective_outcomes(journal: Path) -> dict[int, str]:

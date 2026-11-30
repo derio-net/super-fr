@@ -105,6 +105,13 @@ def _outcome(*args: str):  # noqa: ANN202
     return runner.invoke(app, ["closeout", "outcome", "--run", RUN_ID, *args])
 
 
+@pytest.fixture(autouse=True)
+def _off_the_default_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R6: under placement `repo` an outcome refuses on the default branch, or when fr cannot
+    tell. These repos have no remote, so say HEAD is on a branch unless a test says otherwise."""
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)
+
+
 def _entries(root: Path):  # noqa: ANN202
     path = journal_path(root, "spec", SLUG)
     return parse_journal(path.read_text()) if path.exists() else []
@@ -147,7 +154,7 @@ def test_owed_writes_an_owed_entry_with_its_key(repo: Path) -> None:
     assert fields["owed_key"] == f"spec:{SLUG}#step4"
     assert fields["why"] == "needs the workflow on main"
     assert fields["what"] == "A star step - nested, still step 4's"
-    assert f"fr journal resolve --scope spec --slug {SLUG} --id test-plan-step-4" in fields["how"]
+    assert f"fr closeout outcome --run {RUN_ID} --step 4 --ran" in fields["how"]
 
 
 @pytest.mark.parametrize(
@@ -253,6 +260,39 @@ def test_an_outcome_on_the_default_branch_says_the_journal_is_uncommitted(
     res = _outcome("--step", "1", "--na", "--reason", "r")
     assert res.exit_code == 0, res.output
     assert "uncommitted" in res.output and "fr archive" in res.output
+
+
+@pytest.mark.parametrize("answer", [True, None])
+def test_outcome_refuses_on_the_default_branch_before_writing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, answer: bool | None
+) -> None:
+    assert _outcome("--step", "2", "--na", "--reason", "r").exit_code == 0
+    journal = journal_path(repo, "spec", SLUG)
+    before = journal.read_bytes()
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: answer)
+
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+
+    assert res.exit_code == 2, res.output
+    assert "refusing to record on the default branch" in res.output
+    assert f"fr isolation up --branch chore/closeout-{RUN_ID}" in res.output
+    assert journal.read_bytes() == before
+
+    res = runner.invoke(
+        app, ["closeout", "outcome", "--spec", SPEC_REL, "--step", "1", "--na", "--reason", "r"]
+    )
+    assert res.exit_code == 2, res.output
+    assert f"fr isolation up --branch chore/closeout-{SLUG}" in res.output
+    assert journal.read_bytes() == before
+
+
+def test_outcome_refuses_when_the_default_branch_cannot_be_read(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: None)
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+    assert res.exit_code == 2, res.output
+    assert not journal_path(repo, "spec", SLUG).exists()
 
 
 def test_an_owed_entry_written_to_an_old_stamp_journal_restamps_it(repo: Path) -> None:
@@ -648,3 +688,116 @@ def test_l_errors_r10_a_close_command_failure_is_reported_never_a_traceback(
     assert res.exit_code == 2, res.output
     assert "the outcome is recorded, but its close commands cannot be read" in res.output
     assert "Traceback" not in res.output
+
+
+# --- R7-R8: --ran / --na discharge an owed step ------------------------------------------
+
+
+def _owed_step(root: Path, n: int = 1, *, filed: str | None = "acme/widgets#7") -> Path:
+    """The spec journal with an owed `test-plan-step-<n>`, filed as an issue by default."""
+    from fr.journal.model import JournalEntry, append_journal_entry, owed_body, resolution_entry
+
+    subprocess.run(
+        ["git", "remote", "add", "origin", "https://github.com/acme/widgets.git"],
+        cwd=root,
+        check=True,
+    )
+    path = journal_path(root, "spec", SLUG)
+    owed = JournalEntry(
+        kind="owed",
+        scope="spec",
+        id=f"test-plan-step-{n}",
+        created="2026-10-11T10:00:00+00:00",
+        title=f"Test Plan step {n} owed",
+        body=owed_body(what="step", why="needs main", how="x", key=f"spec:{SLUG}#step{n}"),
+    )
+    append_journal_entry(path, SLUG, owed)
+    if filed:
+        append_journal_entry(
+            path,
+            SLUG,
+            resolution_entry(
+                target=owed,
+                scope="spec",
+                taken={owed.id},
+                created="2026-10-11T11:00:00+00:00",
+                state="open",
+                body="filed",
+                filed_as=filed,
+            ),
+        )
+    return path
+
+
+def _open_owed(root: Path) -> list[str]:
+    from fr.journal.model import open_owed_ids
+
+    return open_owed_ids(_entries(root))
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_ran_or_na_over_an_owed_step_discharges_it_in_the_same_commit(
+    repo: Path, flags: list[str]
+) -> None:
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+    before = _commits(repo)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert _commits(repo) == before + 1, res.output
+    assert _open_owed(repo) == []
+    entries = _entries(repo)
+    resolved = [e for e in entries if e.resolves == "test-plan-step-1" and e.state == "fixed"]
+    assert len(resolved) == 1
+    assert "Closes acme/widgets#7" in res.output
+
+
+def test_a_pr_head_outcome_supersedes_the_owed_entry_without_resolving_it(repo: Path) -> None:
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede", "--pr-head", sha)
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == ["test-plan-step-1"]
+    assert "Closes" not in res.output
+
+
+def test_owed_names_the_command_that_discharges_it(repo: Path) -> None:
+    res = _outcome("--step", "1", "--owed", "--why", "needs main")
+    assert res.exit_code == 0, res.output
+    (owed,) = [e for e in _entries(repo) if e.kind == "owed"]
+    how = owed_fields(owed)["how"]
+    assert how == (
+        f"fr closeout outcome --run {RUN_ID} --step 1 --ran --evidence "
+        "'<what it showed>' --supersede"
+    )
+
+
+def test_owed_by_spec_names_the_spec_selector(repo: Path) -> None:
+    res = runner.invoke(
+        app, ["closeout", "outcome", "--spec", SPEC_REL, "--step", "1", "--owed", "--why", "w"]
+    )
+    assert res.exit_code == 0, res.output
+    (owed,) = [e for e in _entries(repo) if e.kind == "owed"]
+    assert owed_fields(owed)["how"] == (
+        f"fr closeout outcome --spec {SPEC_REL} --step 1 --ran --evidence "
+        "'<what it showed>' --supersede"
+    )

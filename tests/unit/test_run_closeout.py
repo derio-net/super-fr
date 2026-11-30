@@ -138,15 +138,31 @@ def test_closeout_brief_orders_every_section_correctly(tmp_path: Path) -> None:
         < i_plan
         < i_verify
         < i_stop
+        < i_up
         < i_test_plan
         < i_status
-        < i_up
         < i_spec_finding
         < i_plan_finding
         < i_archive
         < i_housekeeping_pr
         < i_down
     )
+
+
+def test_repo_placement_brief_brings_up_housekeeping_before_the_test_plan(tmp_path: Path) -> None:
+    """#1761 (R5): the outcome commands commit, so the workspace they run in comes first."""
+    _spec_file(tmp_path, with_test_plan=True)
+    _plan_dir(tmp_path)
+    housekeeping = f"chore/archive-{SPEC_SLUG}"
+
+    brief = closeout_brief(tmp_path, _state())
+
+    i_stop = brief.index("STOP")
+    i_up = brief.index(f"fr isolation up --branch {housekeeping}")
+    i_plan = brief.index("run the spec's Test Plan")
+    assert i_stop < i_up < i_plan
+    assert f"inside the new {housekeeping} workspace" in brief[i_plan : brief.index("\n", i_plan)]
+    assert brief.count("fr isolation up --branch") == 1
 
 
 def _finding_lines(brief: str) -> list[str]:

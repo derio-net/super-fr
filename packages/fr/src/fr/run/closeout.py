@@ -258,6 +258,26 @@ def _commit_message(branch: str, plan_path: str | None) -> str:
     return f"chore: close out {branch}"
 
 
+def run_housekeeping_branch(root: Path, run_id: str) -> str:
+    """The housekeeping branch the run's close-out brief names (R6): read from the
+    run's cursor, live or archived, so `fr closeout outcome --run` refuses with the
+    same name `fr pickup --run` prints."""
+    from fr.archive import _read_any_version, emitted_plan
+    from fr.run.model import archived_run_path, run_path
+
+    cursor = run_path(root, run_id)
+    if not cursor.exists():
+        cursor = archived_run_path(root, run_id)
+    state = _read_any_version(cursor.read_text())
+    if state is None:
+        raise ValueError(f"run {run_id}: the cursor cannot be read")
+    plan = emitted_plan(cursor)
+    extras = RunExtras(
+        run_id=run_id, pr=None, spec_path=None, plan_path=plan, has_test_plan=False, out_of_scope=[]
+    )
+    return _housekeeping_branch(state.branch, extras)
+
+
 def branch_closeout_brief(
     repo_root: Path, branch: str, *, run_extras: RunExtras | None = None
 ) -> str:
@@ -319,8 +339,22 @@ def branch_closeout_brief(
     )
     lines.append("  STOP here if that refuses — the branch is not actually merged yet.")
 
+    housekeeping_branch = _housekeeping_branch(branch, run_extras)
+    in_workspace = f"inside the new {housekeeping_branch} workspace"
+    if placement is None:
+        # #1761: the outcome commands commit, and cannot commit on the default
+        # branch, so the housekeeping workspace comes up before them.
+        lines.append(
+            f"  fr isolation up --branch {housekeeping_branch}   "
+            f"# from the base clone above — do NOT run the steps below inside "
+            f"{branch}, that workspace is the just-merged feature branch"
+        )
+
     if run_extras is not None and run_extras.spec_path and run_extras.has_test_plan:
-        lines.append(f"  run the spec's Test Plan: {run_extras.spec_path}")
+        lines.append(
+            f"  run the spec's Test Plan: {run_extras.spec_path}"
+            + (f"   # {in_workspace}" if placement is None else "")
+        )
         if run_extras.test_plan_problem:
             lines.append(
                 f"  FIX FIRST — fr cannot read this Test Plan: {run_extras.test_plan_problem}"
@@ -381,16 +415,10 @@ def branch_closeout_brief(
     # leaves it to the reader to invent one — a fresh session with no memory
     # of this run could otherwise `fr archive` right here, in the
     # just-merged feature workspace, and commit to a dead branch.
-    housekeeping_branch = _housekeeping_branch(branch, run_extras)
-    lines.append(
-        f"  fr isolation up --branch {housekeeping_branch}   "
-        f"# from the base clone above — do NOT run the steps below inside "
-        f"{branch}, that workspace is the just-merged feature branch"
-    )
     if out_of_scope:
         lines.append(
             f"  out-of-scope findings — `fr archive --issues` files one issue each and defers "
-            f"the finding to it, inside the new {housekeeping_branch} workspace:"
+            f"the finding to it, {in_workspace}:"
         )
         lines.extend(f"  - {qid}: {title}" for qid, title in out_of_scope)
         lines.append(
@@ -399,7 +427,7 @@ def branch_closeout_brief(
         )
     else:
         lines.append(
-            f"  fr archive --branch {branch}   # inside the new {housekeeping_branch} workspace"
+            f"  fr archive --branch {branch}   # {in_workspace}"
         )
     lines.append(
         "  git add -A && git commit -m "
