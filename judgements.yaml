@@ -19192,6 +19192,12 @@ batches:
     and hand-back path (batch_drive.py, wave_driver_execute.py, wave_driver_recovery.py, handback_rules.py,
     queue_exec.py, fr_herdr runner/restart). Urgent: the operator asked for these asap.'
   wave: 27
+  events:
+  - kind: dispatch
+    at: '2026-11-30T09:00:35.221024Z'
+    runner: herdr
+    handle: w38:p1V
+    branch: feat/batch-driver-truth
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
