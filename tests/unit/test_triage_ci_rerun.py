@@ -304,7 +304,7 @@ def test_an_already_running_refusal_waits_instead_of_handing_back() -> None:
     client = Client(CANCELLED_ONLY, rerun=GhError("HTTP 403: This workflow is already running"))
     memo, said = RerunMemo(), []
     action = _action(1)
-    assert execute(client, "o/r", action, said.append, memo) is False
+    assert execute(client, "o/r", action, said.append, memo) is True  # a re-run is going
     assert action.head and ("o/r", action.head) not in memo.red
     verdict = read_verdict(client, "o/r", action.head, lambda: GATES, memo, said.append)
     assert verdict == RerunVerdict("wait")
