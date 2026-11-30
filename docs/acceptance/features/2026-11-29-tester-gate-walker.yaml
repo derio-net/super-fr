@@ -160,11 +160,17 @@ rows:
       unit:
       - super-fr:tests/unit/test_tester_trust.py#test_no_probe_runs_before_a_grant
       - super-fr:tests/unit/test_tester_gate.py#test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry
+      - super-fr:tests/unit/test_tester_trust.py#test_the_store_root_is_its_own
+      - super-fr:tests/unit/test_tester_trust.py#test_the_default_root_is_not_the_ops_one
+      - super-fr:tests/unit/test_tester_trust.py#test_a_changed_set_is_shown_and_asked_again
+      - super-fr:tests/unit/test_tester_gate.py#test_a_declined_grant_walks_the_step_without_probes
+      - super-fr:tests/unit/test_tester_gate.py#test_no_probe_runs_before_a_grant
+      - super-fr:tests/unit/test_tester_trust.py#test_still_granted_is_false_after_a_new_commit
       int:
       - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
     status: ci
-    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
-      5)
+    notes: 'each clause of the grant is pinned: own store root, no probe runs before
+      a grant, changed set asked again, declined grant, fail-closed re-check'
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-handoffs
