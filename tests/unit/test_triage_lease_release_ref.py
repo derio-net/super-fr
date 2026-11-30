@@ -114,7 +114,7 @@ def _held(
 
 
 def _release(clone: Path, state: Path, origin: Path, base: str | None, who: str = HOST) -> str:
-    return release_lease_ref(state, str(origin), SID, who, expected_old=base, repo=clone)
+    return release_lease_ref(state, str(origin), SID, who, expected_old=base, repo=clone)[0]
 
 
 def test_release_pushes_the_base_tree_without_the_lease(tmp_path: Path, origin: Path) -> None:
@@ -296,3 +296,67 @@ def test_unpushed_local_state_is_named_with_fr_triage_state_push(
 
 def test_pushed_local_state_says_nothing(tmp_path: Path, origin: Path) -> None:
     assert "fr triage state push" not in _unpushed_said(tmp_path, origin, change=False)
+
+
+# ------------------------------------------------------------ review fixes (phase 2)
+
+
+def test_a_scope_with_no_state_repo_stops_silently(tmp_path: Path) -> None:
+    """p2-r1: a local-only scope has no remote lease, so its clean stop warns of none."""
+    driver, console = _driver(tmp_path, release=triage_cmd.release_now)
+    driver.release_lease()
+    assert not (tmp_path / "lease.yaml").exists()
+    assert "expire" not in console.said
+    assert "warning" not in console.said
+
+
+def test_each_release_outcome_says_why(tmp_path: Path, origin: Path) -> None:
+    """p2-r2: the reason names the cause, never the bare outcome."""
+    clone, state, base = _held(tmp_path, origin, holder=OTHER)
+    outcome, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=base, repo=clone)
+    assert outcome == "nothing" and "another holder" in why
+    _, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=None, repo=clone)
+    assert "never fetched or pushed" in why
+
+
+def test_a_moved_ref_says_another_writer_pushed(tmp_path: Path, origin: Path) -> None:
+    """p2-r2: a lost compare-and-swap names the moved ref."""
+    clone, state, base = _held(tmp_path, origin)
+    (state / "judgements.yaml").write_bytes(b"b\n")
+    push_state(state, str(origin), SID, expected_old=base, **PRIVATE)
+    outcome, why = release_lease_ref(state, str(origin), SID, HOST, expected_old=base, repo=clone)
+    assert outcome == "lost" and "another writer" in why
+
+
+def test_an_os_error_in_the_release_is_a_warning_not_a_raise(tmp_path: Path) -> None:
+    """p2-r3: the stop stays soft, also inside the KeyboardInterrupt handler."""
+
+    def boom(*_a: Any) -> tuple[str, str]:
+        raise OSError("disk gone")
+
+    driver, console = _driver(tmp_path, release=boom)
+    driver.release_lease()
+    assert "remote lease was left to expire" in console.said
+    assert "disk gone" in console.said
+
+
+def test_unpushed_state_is_named_even_when_the_local_lease_is_not_ours(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r4: R9 belongs to the stop, whether or not the local release removed a lease."""
+    driver, _console = _driver(tmp_path, release=lambda *_a: ("pushed", ""))
+    (tmp_path / "lease.yaml").unlink()
+    asked: list[int] = []
+    monkeypatch.setattr(driver, "_warn_unpushed_state", lambda: asked.append(1))
+    driver.release_lease()
+    assert asked == [1]
+
+
+def test_a_base_missing_from_the_clone_is_not_unpushed_state(tmp_path: Path, origin: Path) -> None:
+    """p2-r5: a recorded base the clone no longer holds cannot tell what was pushed."""
+    from fr.triage.state_ref import _write_base, unpushed_changes
+
+    clone, state, base = _held(tmp_path, origin)
+    assert not unpushed_changes(state, repo=clone)
+    _write_base(state, "0" * 40, remote=str(origin), ref=ref_name(SID))
+    assert not unpushed_changes(state, repo=clone)

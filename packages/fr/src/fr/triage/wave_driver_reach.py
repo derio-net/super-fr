@@ -305,11 +305,12 @@ class ReachMixin(DriverState):
         self.leased = False
         try:
             if not release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
+                self._warn_unpushed_state()  # R9 belongs to the stop, not the release (p2-r4)
                 return
             outcome, reason = self.ports.release_now(self.scope, self.target, self.lease.identity)
-        except TriageError as exc:
+        except (TriageError, OSError) as exc:  # soft, also inside the stop's handler (p2-r3)
             outcome, reason = "nothing", str(exc)
-        if outcome != "pushed":
+        if outcome not in ("pushed", "local"):  # "local": there is no remote lease (p2-r1)
             self.ports.err_console(
                 "[yellow]warning:[/yellow] the remote lease was left to expire"
                 f" ({escape(reason or outcome)})",
@@ -325,7 +326,7 @@ class ReachMixin(DriverState):
         try:
             if load_durable(self.target).state_repo is None or not unpushed_changes(self.target):
                 return
-        except TriageError:
+        except TriageError, OSError:
             return
         self.ports.err_console(
             "[yellow]warning:[/yellow] local state was not pushed; it stays local until a "
