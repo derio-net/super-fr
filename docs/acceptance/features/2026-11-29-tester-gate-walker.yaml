@@ -138,9 +138,15 @@ rows:
     - spec:2026-11-29-tester-gate-walker#R18
     - spec:2026-11-29-tester-gate-walker#R19
     - spec:2026-11-29-tester-gate-walker#R20
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_probes.py#test_snapshot_runs_before_and_compare_gets_FR_SNAPSHOT
+      - super-fr:tests/unit/test_tester_gate.py#test_ran_over_an_unconfirmed_probe_records_operator_judged_ran
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
     verify: candidate
     scenario: tests/scenarios/tester-gate-walk.sh
   - id: tgw-probe-trust
