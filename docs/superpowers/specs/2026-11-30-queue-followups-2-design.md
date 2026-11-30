@@ -187,6 +187,43 @@ import takes only it, and `replacement_scope_lock` never nests with it, so no cy
 A driver pass that runs `post_merge` can hold the lock for minutes. An import's `--wait`
 covers that.
 
+## Design shape
+
+```text
+packages/fr/src/fr/
+  triage/
+    checkouts.py           ~ checkout_map: dict[str, Path], never None          (R1)
+    wave_driver.py         ~ checkout_paths: dict[str, Path]                     (R1)
+    wave_driver_ports.py   ~ DriverState types follow                            (R1)
+    wave_driver_reach.py   ~ policy/cursor read the resolved clone               (R1)
+    wave_driver_queue.py   ~ supplies `prove`; records queue_trusted under --yes (R8-R10)
+    queue_trust.py         + merge_ref_proof (pure)                              (R8)
+    queue_exec.py          ~ settled_read_back + sleep port; read_slots(prove=);
+                             queue_config.release_stated                         (R4, R9, R5)
+    wave_queue.py          ~ _plan_releasing: immediate Need when unstated        (R6)
+    wave_overlap.py        ~ repo_name compared case-blind                        (R11)
+    operation_lock.py      ~ + state_write_lock(target, wait, say)                (R12, R13)
+    model.py               ~ QueueBlock.release optional; QueueTrustedEvent;
+                             FACTS_SCHEMA 23; JUDGEMENTS_SCHEMA 16                (R5, R10)
+    check.py               ~ "queue release unstated" line                       (R7)
+  commands/
+    triage_batch_cmd.py    ~ build_driver resolves the default clone or refuses;
+                             one_pass holds state_write_lock under --yes         (R1, R2, R12)
+    triage_state_cmd.py    ~ import: resolve unsynced, lock, sync+import+push     (R12, R13)
+  real_ghrestclient.py     ~ commit_checks records run_created_at                (R8d)
+```
+
+```text
+slot verdict, per pass
+  own checks failing ............................ failing   (as today)
+  own checks green .............................. green     (as today)
+  queue_trusted event for this sha .............. green
+  first entry, main == parent now, queue event T,
+    merge ref (parent, head) with the same tree,
+    head gates green, pull_request runs created >= T  green + queue_trusted (--yes)
+  anything else, or a read failed ............... pending   (as today)
+```
+
 ## Verification
 
 strategy: none
