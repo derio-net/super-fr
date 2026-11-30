@@ -85,3 +85,29 @@ _past_base_merges reads `git merge-base --all` and moves the fork only when ever
 ### p1-direct-noff-relanding-misses-an-earlier-ff-landing-resolved · finding [out-of-scope] · resolves p1-direct-noff-relanding-misses-an-earlier-ff-landing: A branch that landed by fast-forward, merged its base, then landed again by a direct --no-ff merge, does not judge the first landing's revert (phase 1)
 
 The gap is in _landing_fork's walk for a branch that re-lands by a direct --no-ff merge after an earlier fast-forward landing; this change does not touch that walk's result (the start branch it changes is not reached in that shape), so the gap predates it.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-existing-outcome-tests-on-no-remote-repos created=2026-11-30T00:42:25+00:00 phase=2 -->
+### p2-existing-outcome-tests-on-no-remote-repos · discovery · R6 refuses where fr cannot tell, so no-remote fixtures need default_branch_answer pinned (phase 2)
+
+Fixtures that run `fr closeout outcome` in a repo with no remote now hit the R6 refusal
+(default_branch_answer is None there). test_closeout_outcome.py gets an autouse fixture
+patching fr.git.default_branch_answer to False; test_printed_commands_run.py's World does
+the same, since the printed closeout lines run in the housekeeping workspace.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-walk-hints-are-non-strict created=2026-11-30T00:42:25+00:00 phase=2 -->
+### p2-walk-hints-are-non-strict · discovery · The R9 walk hints never refuse (phase 2)
+
+They print after the outcome is committed, so `_spec_rows(strict=False)` returns no hints
+for an unreadable matrix or Verification section instead of exiting 2 over a recorded
+outcome. `_row_walks` keeps the strict refusal.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-acceptance-moved-by-set-status created=2026-11-30T00:42:25+00:00 phase=2 -->
+### p2-acceptance-moved-by-set-status · discovery · The five phase rows moved to ci with fr acceptance set-status (phase 2)
+
+The implement-phase step has no acceptance section; each row was rewritten in place
+(commits 8a25793 to 70ff215), level refs named by test NAME.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-11-30T00:42:25+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the follower's plan and planless branches share no 'already exists' check: the planless branch falls through to the one archive_run_cursor call and the one existing check below it
