@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +117,9 @@ def _marked(item: pytest.Item) -> bool:
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_make_collect_report(collector: pytest.Collector) -> Iterator[None]:
+def pytest_make_collect_report(
+    collector: pytest.Collector,
+) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
     outer = _State.target
     _State.target = collector
     try:
@@ -136,7 +138,7 @@ def pytest_make_collect_report(collector: pytest.Collector) -> Iterator[None]:
                 unmarked.append(child.nodeid)
         else:
             # A class collected later: its items are charged with this module's read.
-            child._records_audit_path = path  # type: ignore[attr-defined]
+            setattr(child, "_records_audit_path", path)
     if unmarked:
         report.outcome = "failed"
         report.longrepr = _message(path, ", ".join(unmarked))
@@ -144,32 +146,31 @@ def pytest_make_collect_report(collector: pytest.Collector) -> Iterator[None]:
     return report
 
 
-def _charged(item: pytest.Item) -> Iterator[None]:
+def _charged(item: pytest.Item) -> Generator[None]:
     outer = _State.target
     _State.target = item
     try:
-        return (yield)
+        yield
     finally:
         _State.target = outer
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_setup(item: pytest.Item) -> Iterator[None]:
-    return (yield from _charged(item))
+def pytest_runtest_setup(item: pytest.Item) -> Generator[None]:
+    yield from _charged(item)
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
-    return (yield from _charged(item))
+def pytest_runtest_call(item: pytest.Item) -> Generator[None]:
+    yield from _charged(item)
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> Iterator[None]:
-    result = yield from _charged(item)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> Generator[None]:
+    yield from _charged(item)
     path = _State.hits.pop(item, None)
     if path is not None and not _marked(item):
         pytest.fail(_message(path, item.nodeid), pytrace=False)
-    return result
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
