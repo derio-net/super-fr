@@ -8,7 +8,6 @@ phase:
   - 1
   tracking_issue: null
   acceptance:
-  - epic-artifact-kind
   - epic-decisions-journal
   - epic-spec-link
   - epic-issue-index
