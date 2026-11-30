@@ -64,6 +64,10 @@ def _board(*cards: Card) -> Board:
     )
 
 
+def _waves(*cards: Card) -> dict[str, int | None]:
+    return {c.batch.id: c.wave for c in cards}
+
+
 def _at(minutes: float) -> datetime:
     return T0 + timedelta(minutes=minutes)
 
@@ -274,7 +278,7 @@ def test_wave_time_sums_a_two_batch_wave_and_names_the_longest() -> None:
     led = observe(led, _board(replace(a, column="pr-open", wait=Wait("ci")), b), _at(60))
     a2 = replace(a, column="pr-open", wait=Wait("ci"))
     now = _at(90)
-    waves = wave_time(led, _board(a2, b), now)
+    waves = wave_time(led, _waves(a2, b), now)
     assert [w.wave for w in waves] == [1]
     w = waves[0]
     rows = {r.key: r for r in w.columns}
@@ -291,13 +295,13 @@ def test_wave_time_sums_a_two_batch_wave_and_names_the_longest() -> None:
 def test_wave_time_marks_at_least_for_first_seen_and_truncated() -> None:
     a, b = _card("a", "running", "agent", 2), _card("b", "pr-open", "ci", 2)
     led = observe(Ledger(), _board(a, b), T0)  # both first-seen
-    w = wave_time(led, _board(a, b), _at(10))[0]
+    w = wave_time(led, _waves(a, b), _at(10))[0]
     assert all(r.at_least for r in (*w.columns, *w.parties))
     e = led.batches["b"].model_copy(
         update={"column_first_seen": False, "wait_first_seen": False, "truncated": True}
     )
     led2 = led.model_copy(update={"batches": {**led.batches, "b": e}})
-    w2 = wave_time(led2, _board(b), _at(10))[0]
+    w2 = wave_time(led2, _waves(b), _at(10))[0]
     assert {r.key: r.at_least for r in w2.columns} == {"pr-open": True}
 
 
@@ -305,11 +309,11 @@ def test_wave_time_puts_the_batches_with_no_wave_last() -> None:
     cards = (_card("a", "running", "agent", 3), _card("n", "running", "agent"),
              _card("c", "running", "agent", 1))  # fmt: skip
     led = observe(Ledger(), _board(*cards), T0)
-    assert [w.wave for w in wave_time(led, _board(*cards), _at(1))] == [1, 3, None]
+    assert [w.wave for w in wave_time(led, _waves(*cards), _at(1))] == [1, 3, None]
 
 
 def test_wave_time_leaves_out_the_done_column() -> None:
     cards = (_card("a", "done", None, 1),)
     led = observe(Ledger(), _board(*cards), T0)
-    w = wave_time(led, _board(*cards), _at(60))
+    w = wave_time(led, _waves(*cards), _at(60))
     assert w and w[0].columns == () and w[0].parties == ()

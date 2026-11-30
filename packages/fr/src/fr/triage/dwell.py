@@ -14,7 +14,7 @@ wave" section (R7).
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -228,19 +228,19 @@ def _per_batch(entry: Entry, now: datetime) -> tuple[_Tally, _Tally]:
     return cols, parties
 
 
-def wave_time(ledger: Ledger, board: Board, now: datetime) -> list[WaveTime]:
+def wave_time(ledger: Ledger, waves: Mapping[str, int | None], now: datetime) -> list[WaveTime]:
     """Per wave, ascending, then one block for the batches with no wave (R7): the time the
     wave's batches spent per column (board order) and per wait party (`PARTIES` order),
-    closed plus open intervals up to *now*, and per column the batch that spent longest."""
-    groups: dict[int | None, list[Card]] = {}
-    for card in _cards(board):
-        if card.batch.id in ledger.batches:
-            groups.setdefault(card.wave, []).append(card)
+    closed plus open intervals up to *now*, and per column the batch that spent longest.
+    *waves* maps a batch id to its wave; a batch the ledger does not hold is left out."""
+    groups: dict[int | None, list[str]] = {}
+    for bid, wave in waves.items():
+        if bid in ledger.batches:
+            groups.setdefault(wave, []).append(bid)
     order = sorted(w for w in groups if w is not None) + ([None] if None in groups else [])
     out: list[WaveTime] = []
     for wave in order:
-        cards = sorted(groups[wave], key=lambda c: c.batch.id)
-        per = {c.batch.id: _per_batch(ledger.batches[c.batch.id], now) for c in cards}
+        per = {bid: _per_batch(ledger.batches[bid], now) for bid in sorted(groups[wave])}
         out.append(
             WaveTime(
                 wave=wave,
