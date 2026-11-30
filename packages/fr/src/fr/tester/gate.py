@@ -9,7 +9,8 @@ tester instance:
 
 1. merged     `fr isolation verify-merge`; the PR's labels pick the instance (R10);
 2. workspace  the run's one evidence branch, reused or brought up (R11);
-3. trust      only when a step names a probe (phase 5 grants it; until then none runs);
+3. trust      only when a step names a probe: the operator's grant over the probe set and
+              the committed code tree (R21), else the steps are walked without probes;
 4. steps      each step not recorded ran or n/a, asked and recorded (R12, R13);
 5. rows       each row of the instance not walked, asked (R14);
 6. pass       `fr gate pass --gate <instance>`, confirmed (R15);
@@ -42,6 +43,8 @@ from fr.ops.gate import (
     record_ops_branch_push,
     valid_sha,
 )
+from fr.tester import probes as step_probes
+from fr.tester.probes_model import Probe, load_probes
 from fr.tester.state import HostTesterState, TesterStateError
 
 STEP_ANSWERS = ("ran", "dev", "fail", "owed", "na", "retry", "stop")
@@ -86,6 +89,7 @@ class TesterGate(Gate):
     devops: bool  # the run's exit holds a devops instance: the evidence branch is the ops one
     tester: HostTesterState
     instance_walked: str | None = field(default=None, repr=False)
+    granted: dict[str, Probe] = field(default_factory=dict, repr=False)
 
     # -- the evidence branch (R8, R11) ------------------------------------------
 
@@ -126,10 +130,32 @@ class TesterGate(Gate):
             ) from exc
         record_ops_branch_push(self.state, tree.head())
 
-    def probes_granted(self, steps: Sequence[Any]) -> bool:
-        """Whether the probes the steps name may run. The trust grant is phase 5's seam: it
-        grants nothing, so no probe runs and every step is walked without one."""
-        return False
+    def probes_granted(self, tree: OpsTree, steps: Sequence[Any]) -> bool:
+        """Whether the probes the steps name may run (R21): they are declared in the plan's
+        `probes.yaml` and the operator trusts that set and the committed code tree. Fills
+        `granted`; when false no probe runs and the steps are walked without them."""
+        from fr.tester import trust
+
+        t = self.target
+        try:
+            declared = load_probes(tree.path / t.plan_rel)
+        except ValueError as exc:
+            self.say(f"  probes do not run: {exc}")
+            return False
+        named = {i for s in steps for i in s.probes}
+        found = [p for p in (declared.probes if declared else ()) if p.id in named]
+        for missing in sorted(named - {p.id for p in found}):
+            self.say(f"  probe {missing} is not declared in the plan's probes.yaml")
+        if not found or not trust.ensure_grant(
+            tree.path, t.primary, t.slug, found, say=self.say, confirm=self.prompt.confirm
+        ):
+            return False
+        self.granted = {p.id: p for p in found}
+        return True
+
+    def probes_of(self, step: Any) -> list[Probe]:
+        """The granted probes a step names, in the step's order."""
+        return [self.granted[i] for i in step.probes if i in self.granted]
 
 
 # -------------------------------------------------------------------- the reads
@@ -325,17 +351,34 @@ def _ask_step(gate: TesterGate, prompt: str) -> tuple[str, str]:
 
 
 def _walk_step(gate: TesterGate, tree: OpsTree, step: Any, kind: str | None) -> None:
-    """R13: show the step, wait for the operator, ask one answer and record it."""
+    """R13: show the step, take its snapshots, wait for the operator, run its probes, ask
+    one answer and record it. The probes are evidence the operator sees; the answer decides
+    (R20)."""
     started = gate.tester.start(step.n)
+    mine = gate.probes_of(step)
     gate.say(f"Test Plan step {step.n} ({gate.instance_walked}): {step.text}")
     gate.say(f"  started {started}" + (f"; rows {', '.join(step.rows)}" if step.rows else ""))
+    results: list[step_probes.ProbeResult] = []
+    if mine:
+        for line in step_probes.take_snapshots(mine, tree.path, gate.tester, step.n, started):
+            gate.say(line)
+        if not gate.prompt.confirm(
+            f"Do step {step.n} now. Confirm when it is done (its probes run then):"
+        ):
+            raise Stopped
+        results = step_probes.run_probes(mine, tree.path, gate.tester, step.n, started)
+        step_probes.show(results, gate.say)
     prompt = (
         f"Walk step {step.n}, then answer `ran <evidence>`, `dev <deviation>`, "
         "`fail <what>`, `owed <why>`, `na <reason>`, `retry` or `stop`:"
     )
     how, text = _ask_step(gate, prompt)
-    while how == "retry":  # the probes run again (phase 5); with none there is nothing to run
-        gate.say("  no probe to run for this step")
+    while how == "retry":  # the step's probes run again
+        if mine:
+            results = step_probes.run_probes(mine, tree.path, gate.tester, step.n, started)
+            step_probes.show(results, gate.say)
+        else:
+            gate.say("  no probe to run for this step")
         how, text = _ask_step(gate, prompt)
     if how == "stop":
         raise Stopped
@@ -343,16 +386,16 @@ def _walk_step(gate: TesterGate, tree: OpsTree, step: Any, kind: str | None) -> 
         how, text = "ran", f"deviation: {text}"
     elif how == "fail":
         how, text = "owed", f"FAILED: {text}"
-    _record_outcome(gate, tree, step, kind, how, text)
+    _record_outcome(gate, tree, step, kind, how, step_probes.with_probes(how, text, results))
 
 
 def walk_steps(gate: TesterGate, tree: OpsTree, instance: str) -> int:
     """Walk the instance's steps that are not recorded; the number walked."""
     steps = _steps(gate, tree, instance)
     named = [s for s, _, walk in steps if walk and s.probes]
-    if named and not gate.probes_granted(named):
+    if named and not gate.probes_granted(tree, named):
         gate.say("  the probes of steps " + ", ".join(str(s.n) for s in named) +
-                 " do not run: no trust grant; the steps are walked without them")  # fmt: skip
+                 " do not run; the steps are walked without them")  # fmt: skip
     walked = 0
     for step, kind, walk in steps:
         if not walk:

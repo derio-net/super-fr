@@ -1,0 +1,111 @@
+"""A step's probes (spec 2026-11-29-tester-gate-walker R18-R20): loaded from the plan folder,
+run through `fr.ops.probe` in the minimal environment, never the verdict."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fr.tester import probes as sp
+from fr.tester.probes_model import PROBES_FILE, Probe, load_probes
+from fr.tester.state import HostTesterState
+
+STARTED = "2026-11-30T10:00:00Z"
+
+
+@pytest.fixture
+def state(tmp_path: Path) -> HostTesterState:
+    return HostTesterState(tmp_path / "state" / "run-1.json")
+
+
+def _run(probe: Probe, tmp_path: Path, state: HostTesterState, n: int = 2) -> sp.ProbeResult:
+    return sp.run_probes([probe], tmp_path, state, n, STARTED)[0]
+
+
+def test_probes_load_from_the_plan_folder(tmp_path: Path) -> None:
+    (tmp_path / PROBES_FILE).write_text(
+        "schema_version: 1\nprobes:\n  - id: deployed\n    run: curl -fsS http://x.example/h\n"
+        '  - id: printed\n    since: true\n    run: ./check --since "$FR_STEP_SINCE"\n'
+        '  - id: history\n    snapshot: ./snap\n    compare: ./cmp "$FR_SNAPSHOT"\n'
+    )
+    loaded = load_probes(tmp_path)
+    assert loaded is not None and loaded.ids() == {"deployed", "printed", "history"}
+    assert loaded.probes[1].since and loaded.probes[2].compare is not None
+
+
+def test_a_probe_supports_on_exit_0_and_does_not_confirm_otherwise(
+    tmp_path: Path, state: HostTesterState
+) -> None:
+    ok = _run(Probe(id="a", run="echo fine"), tmp_path, state)
+    bad = _run(Probe(id="b", run="echo nope; exit 3"), tmp_path, state)
+    assert ok.supports and ok.verdict == "supports" and ok.recorded == "fine"
+    assert not bad.supports and bad.verdict == "does not confirm: exit 3"
+    assert bad.evidence() == "b does not confirm: exit 3 (nope)"
+
+
+def test_a_since_probe_gets_FR_STEP_SINCE_and_only_the_minimal_env(  # noqa: N802
+    tmp_path: Path, state: HostTesterState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SECRET_TOKEN", "hunter2hunter2")
+    since = _run(Probe(id="s", since=True, run="env"), tmp_path, state)
+    plain = _run(Probe(id="p", run="env | grep -c FR_STEP_SINCE || true"), tmp_path, state)
+    assert f"FR_STEP_SINCE={STARTED}" in since.shown
+    assert "SECRET_TOKEN" not in since.shown and "hunter2" not in since.shown
+    assert plain.shown.strip() == "0"
+
+
+def test_snapshot_runs_before_and_compare_gets_FR_SNAPSHOT(  # noqa: N802
+    tmp_path: Path, state: HostTesterState
+) -> None:
+    probe = Probe(id="h", snapshot="echo before", compare='test "$(cat "$FR_SNAPSHOT")" = before')
+    said = sp.take_snapshots([probe], tmp_path, state, 2, STARTED)
+    saved = state.snapshot(2, "h")
+    assert saved is not None and saved.read_text() == "before\n"
+    assert saved.stat().st_mode & 0o777 == 0o600
+    assert "snapshot saved" in said[0]
+    assert _run(probe, tmp_path, state).supports
+    # a snapshot taken on an earlier walk is kept: the operator may already have acted
+    again = Probe(id="h", snapshot="echo after", compare="true")
+    sp.take_snapshots([again], tmp_path, state, 2, STARTED)
+    assert saved.read_text() == "before\n"
+
+
+def test_a_compare_with_no_snapshot_does_not_confirm(
+    tmp_path: Path, state: HostTesterState
+) -> None:
+    result = _run(Probe(id="h", snapshot="exit 1", compare="true"), tmp_path, state)
+    assert sp.take_snapshots([Probe(id="h", snapshot="exit 1", compare="true")],
+                             tmp_path, state, 2, STARTED)[0].endswith("(exit 1)")  # fmt: skip
+    assert not result.supports and "no snapshot" in result.verdict
+
+
+def test_a_timeout_reads_does_not_confirm_timed_out(tmp_path: Path, state: HostTesterState) -> None:
+    result = _run(Probe(id="t", run="sleep 5", timeout=0.3), tmp_path, state)
+    assert not result.supports
+    assert result.verdict == "does not confirm: timed out after 0.3 s"
+
+
+def test_output_is_masked_and_clipped(tmp_path: Path, state: HostTesterState) -> None:
+    command = (
+        "for i in $(seq 1 60); do echo line$i; done; "
+        "echo token abcdef0123456789abcdef0123456789; printf 'x%.0s' $(seq 1 400); echo; "
+        'echo \'{"body": "a response"}\''
+    )
+    result = _run(Probe(id="o", run=command), tmp_path, state)
+    lines = result.shown.splitlines()
+    assert len(lines) <= 40 and all(len(line) <= 200 for line in lines)
+    assert len(result.recorded) <= 300
+    assert "abcdef0123456789abcdef0123456789" not in result.recorded
+    assert "{" not in result.recorded and "xxxx" not in result.recorded
+
+
+def test_the_evidence_names_each_probe_and_the_operator_judged_words() -> None:
+    good = sp.ProbeResult("a", True, "supports", "", "")
+    bad = sp.ProbeResult("b", False, "does not confirm: exit 1", "", "seen")
+    both = [good, bad]
+    assert sp.with_probes("ran", "it worked", both) == (
+        "it worked | probes: a supports; b does not confirm: exit 1 (seen) | operator judged ran"
+    )
+    assert "operator judged ran" not in sp.with_probes("owed", "later", both)
+    assert "operator judged ran" not in sp.with_probes("ran", "ok", [good])
+    assert sp.with_probes("ran", "ok", []) == "ok"

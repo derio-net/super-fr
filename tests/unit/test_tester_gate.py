@@ -656,3 +656,91 @@ def test_the_preview_says_outcomes_are_not_judged_without_a_workspace(ops_root: 
     gate, *_ = _setup(ops_root, devops=False)
     text = "\n".join(tg.preview(gate))
     assert "not judged until the workspace is up" in text
+
+
+# ------------------------------------------------------------- probes (R18-R21)
+
+
+@pytest.fixture
+def trusted_probes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The workspace is a plain folder: stand in for git's view of it, and keep the grant's
+    store in the test's own directory."""
+    from fr.ops import trust as ops_trust
+
+    monkeypatch.setenv("FR_TESTER_TRUST_DIR", str(tmp_path / "tester-trust"))
+    monkeypatch.setattr(ops_trust, "head_tree", lambda root: {"app.py": "1"})
+    monkeypatch.setattr(ops_trust, "dirty_paths", lambda root: [])
+
+
+def _probes(root: Path, text: str) -> None:
+    (root / PLAN / "probes.yaml").write_text("schema_version: 1\nprobes:\n" + text)
+
+
+PROBE_STEP = "- [tester] (probe: up, history) print the page\n"
+PROBES_YAML = (
+    "  - id: up\n    run: echo up; exit 1\n"
+    "  - id: history\n    since: true\n    snapshot: echo before\n"
+    '    compare: test "$(cat "$FR_SNAPSHOT")" = before\n'
+)
+
+
+def test_ran_over_an_unconfirmed_probe_records_operator_judged_ran(
+    ops_root: Path, trusted_probes: None
+) -> None:
+    _spec(ops_root, PROBE_STEP)
+    _probes(ops_root, PROBES_YAML)
+    gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran it printed"])
+    assert tg.run(gate).ok
+    (args,) = _outcomes(tree)
+    evidence = _flag(args, "--evidence")
+    assert evidence.startswith("it printed | probes: up does not confirm: exit 1 (up);")
+    assert "history supports" in evidence and evidence.endswith("operator judged ran")
+    assert any("probe up does not confirm: exit 1" in line for line in said)
+    assert gate.tester.snapshot(1, "history") is not None
+
+
+def test_the_answer_decides_a_probe_never_does(ops_root: Path, trusted_probes: None) -> None:
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, "  - id: up\n    run: 'true'\n")
+    gate, host, tree, *_ = _setup(ops_root, answers=["fail it did not print"])
+    assert tg.run(gate).code == 1  # a passing probe, and the operator's `fail` still owes
+    (args,) = _outcomes(tree)
+    assert "--owed" in args and "FAILED: it did not print" in _flag(args, "--why")
+    assert "up supports" in _flag(args, "--why")
+
+
+def test_retry_runs_the_probes_again(ops_root: Path, trusted_probes: None) -> None:
+    marker = ops_root / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, f"  - id: up\n    run: echo x >> {marker}\n")
+    gate, host, tree, *_ = _setup(ops_root, answers=["retry", "retry", "ran fine"])
+    assert tg.run(gate).ok
+    assert marker.read_text().count("x") == 3  # once, then once per `retry`
+    assert len(_outcomes(tree)) == 1
+
+
+def test_each_probe_result_is_named_in_the_evidence(ops_root: Path, trusted_probes: None) -> None:
+    _spec(ops_root, "- [tester] (probe: up, down) print the page\n")
+    _probes(ops_root, "  - id: up\n    run: echo alive\n  - id: down\n    run: exit 2\n")
+    gate, host, tree, *_ = _setup(ops_root, answers=["na not in this env"])
+    assert tg.run(gate).ok
+    (args,) = _outcomes(tree)
+    evidence = _flag(args, "--reason")
+    assert "up supports (alive)" in evidence and "down does not confirm: exit 2" in evidence
+    assert "operator judged ran" not in evidence
+
+
+def test_a_declined_grant_walks_the_step_without_probes(
+    ops_root: Path, trusted_probes: None
+) -> None:
+    marker = ops_root / "ran-count"
+    _spec(ops_root, "- [tester] (probe: up) print the page\n")
+    _probes(ops_root, f"  - id: up\n    run: echo x >> {marker}\n")
+    gate, host, tree, forge, prompt, said = _setup(
+        ops_root, answers=["ran by hand"], confirms=[False, True]
+    )
+    assert tg.run(gate).ok
+    assert not marker.exists()
+    (args,) = _outcomes(tree)
+    assert _flag(args, "--evidence") == "by hand"
+    assert any("do not run; the steps are walked without them" in line for line in said)
