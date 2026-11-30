@@ -205,3 +205,10 @@ Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, ty
 Step: pre-merge — CI: every row of the rebuild table, re-dispatch after cancel, waiting on a merged and on an obsolete dependency, ledger overlay with `first_seen` and `truncated`, start spanning snapshots and ledger, snapshot ticks and panels, JSON escaping and byte-identical renders, the script parsed by `node --check` when node is present (R4–R9) (row `history-board-replay`).
 
 Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R4-R9 tests are in that suite
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-11-30T23:27:33+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: pre-merge — CI: the archive listing and its empty line, a manifest entry naming `archive/…` refused, `renamed` resolving `timeline` to `replay` in place with its note (R10) (row `history-archive-section`).
+
+Evidence: CI run 46424144926 on PR #1831's merged head baa8bea02 green (lint, typecheck, test shards 1-7, split-check, coverage, validate-artifacts, ci-ok); merged to main as 61734f5d1, verified by fr isolation verify-merge; the R10 tests are in that suite
