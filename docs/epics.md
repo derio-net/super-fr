@@ -29,7 +29,7 @@ An epic lives at `docs/superpowers/epics/<slug>.md`. A finished epic moves to
 `docs/superpowers/implemented/epics/`. The slug has no date, because an epic lives for months.
 
 The file starts with front matter. `fr_schema` is the version stamp. `issue` is optional and
-names the epic's issue in this repo. Then comes a title, then six sections in this order:
+names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Then comes a title, then six sections in this order:
 `Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`.
 
 Three of the sections hold a table. Every other section is free prose.
@@ -91,7 +91,7 @@ journal. The entry must be one of two kinds:
 To change a decision, append a new `decision` entry with `supersedes=<the old entry id>`. Then
 point the row at the new entry. The row keeps its `D<n>` id. To remove a decision, keep its
 row with the text `withdrawn`, and point it at the entry that withdrew it. A `decision` entry
-that no row names, and that no later entry supersedes, is an orphan, and the check refuses it.
+that no row names, and that no other entry supersedes, is an orphan, and the check refuses it.
 
 ## Reference an epic
 
@@ -137,9 +137,11 @@ is clean. It exits 2 when you misuse it: an unknown epic, or `--ready` with no s
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
 not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
 issue is closed. With no issue, it is delivered when the spec that names it is archived. With
-`--offline`, an issue cannot be read, so the check refuses and says so.
+`--offline`, an issue cannot be read. The check then refuses, and says so, for each needed
+sub-feature that has an issue.
 
-`status` stores nothing. With `--offline` it prints `—` in the issue column.
+`status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
+sub-feature with no issue shows `no issue`.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. With `--yes` it also refuses in these cases:

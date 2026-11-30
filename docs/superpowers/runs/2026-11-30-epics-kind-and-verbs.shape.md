@@ -12,7 +12,7 @@ checks it offline. The files this change adds or touches:
 +     close.py        # close_plan / apply_close: the close invariant and the archive moves
 +     create.py       # create_epic: the epic file and its journal
 +   commands/epic_cmd.py              # fr epic create | check | status | close
-    acceptance/logical.py             # `epic:<slug>#D<n>` and `#S<slug>` as logical refs
+    acceptance/logical.py             # `epic:<slug>#D<n>` and `#S<n>` as logical refs
     artifacts/
       registry.py                     # the epic kind at 1, the journal kind at 5
       structure.py                    # validate_epic
