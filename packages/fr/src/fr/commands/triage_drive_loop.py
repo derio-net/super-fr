@@ -34,7 +34,7 @@ from rich.markup import escape
 
 from fr import __version__
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
-from fr.triage.code_identity import running
+from fr.triage.code_identity import changed, running
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify, unexpected
 from fr.triage.drive_log import TRACEBACK_FILE, DriveLog, append_traceback
 from fr.triage.driver_record import (
@@ -364,6 +364,10 @@ def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None)
                 )
                 _stop(driver, stop, ledgered=failure)  # the cause stays transient (p1a-r10)
                 return LoopEnd(stop.code)
+            if failure.cause == "state:newer-schema":  # state a newer fr wrote (R5)
+                what = changed(driver.start_code, driver.ports.installed_code())
+                if what is not None:  # the newer code is installed: restart on it
+                    return LoopEnd(0, RestartCause("newer-state", what))
             if isinstance(failure, DriverRefusal):
                 _stop(driver, failure)
                 return LoopEnd(failure.code)

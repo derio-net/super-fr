@@ -25,7 +25,7 @@ class ConfigError(TriageError):
     stops on it as a refusal (spec 2026-11-19-batch-train-truth R2)."""
 
 
-class NewerStateSchema(TriageError):
+class NewerStateSchema(TriageError):  # noqa: N818 - the spec's name (R4)
     """A state file (`facts.json`, `judgements.yaml`) stamped with an integer schema above
     every schema this fr reads: a newer fr wrote it, and only newer code can read it (spec
     2026-11-30-batch-driver-resilience R4)."""

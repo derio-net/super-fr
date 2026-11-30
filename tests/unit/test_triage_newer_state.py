@@ -1,13 +1,18 @@
+# ruff: noqa: F811 - the `sleeps` fixture imported from the sibling test module
 """State a newer fr wrote (spec 2026-11-30-batch-driver-resilience R4-R6)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import typer
 import yaml
+from fr.commands import triage_batch_cmd
+from fr.commands.triage_drive_loop import LoopEnd
+from fr.triage.code_identity import CodeIdentity
 from fr.triage.drive_errors import (
     DriverRefusal,
     TransientPassFailure,
@@ -23,7 +28,10 @@ from fr.triage.model import (
     load_facts,
     load_judgements,
 )
+from fr.triage.wave_driver_ports import RestartCause
 from fr.triage.wave_driver_reach import ForgeReadError
+
+from tests.unit.test_triage_drive_pass_boundary import StubDriver, _script, sleeps  # noqa: F401
 
 
 def _newer(tmp_path: Path) -> NewerStateSchema:
@@ -91,3 +99,55 @@ def test_newer_schema_walk_survives_a_cycle(tmp_path: Path) -> None:
     found = _newer(tmp_path)
     a.__context__ = found
     assert newer_schema(a) is found
+
+
+# ---------------------------------------------------------- the loop (R5)
+
+
+class _Loop(StubDriver):
+    def __init__(self, target: Path, installed: CodeIdentity | None) -> None:
+        super().__init__(target)
+        self.start_code = CodeIdentity("1.0.0", "/x", "a")
+        self.ports = SimpleNamespace(installed_code=lambda: installed)
+
+
+def _hits_newer_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[int]:
+    found = _newer(tmp_path)
+    try:
+        raise ForgeReadError(str(found), code=2) from found
+    except ForgeReadError as wrapped:
+        return _script(monkeypatch, wrapped)
+
+
+def test_a_looping_pass_whose_collect_hits_newer_state_restarts_when_new_code_is_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    calls = _hits_newer_state(monkeypatch, tmp_path)
+    driver = _Loop(tmp_path, CodeIdentity("2.0.0", "/x", "b"))
+    assert triage_batch_cmd._host_loop(driver, once=False, interval=60) == LoopEnd(
+        0, RestartCause("newer-state", "fr 2.0.0")
+    )
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_without_new_code_it_stops_as_a_refusal_naming_the_upgrade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sleeps: list[float],
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    calls = _hits_newer_state(monkeypatch, tmp_path)
+    driver = _Loop(tmp_path, CodeIdentity("1.0.0", "/x", "a"))
+    assert triage_batch_cmd._host_loop(driver, once=False, interval=60) == LoopEnd(2)
+    assert len(calls) == 1
+    err = capsys.readouterr().err
+    assert "judgements.yaml" in err
+    assert f"schema {JUDGEMENTS_SCHEMA + 1}" in err
+    assert f"install an fr that reads schema {JUDGEMENTS_SCHEMA + 1}" in err
+
+
+def test_a_single_pass_returns_the_refusal_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    _hits_newer_state(monkeypatch, tmp_path)
+    driver = _Loop(tmp_path, CodeIdentity("2.0.0", "/x", "b"))
+    assert triage_batch_cmd._host_loop(driver, once=True, interval=60) == LoopEnd(2)
