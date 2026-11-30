@@ -385,6 +385,15 @@ def test_an_old_state_files_forgotten_stages_hold_for_every_instance(tmp_path: P
     assert 6 in state.forgotten("devops@prod")
 
 
+def test_a_forgotten_record_of_the_wrong_shape_forgets_every_stage(tmp_path: Path) -> None:
+    """Never fail open: an unreadable per-instance record holds every stage forgotten."""
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps({"forgotten_by_instance": ["6"]}))
+    assert {6, 7} <= HostGateState(path).forgotten("devops@prod")
+    path.write_text(json.dumps({"forgotten_scoped": [6], "forgotten": []}))
+    assert 6 in HostGateState(path).forgotten("tester@prod")
+
+
 def test_a_passed_label_does_not_hide_owed_or_forgotten_tester_work(ops_root: Path) -> None:
     """p3-r4: a `gate:tester@<env>-passed` label from before a refresh never releases the
     instance while it owes a step (one the refresh added) or its stage 7 was forgotten."""

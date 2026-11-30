@@ -354,17 +354,19 @@ class HostGateState:
         self._write({**self._data(), "pushed": sha})
 
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None:
-        data = self._split_forgotten(self._data())
+        data = self._data()
+        # the scoped record first: an older file's flat list is every instance's until now,
+        # so editing it for the unscoped instance must not edit theirs (p3-r3)
+        _put_forgotten_by(data, _forgotten_by(data))
         if _scoped(instance):
             by = data.get("stages_by_instance")
             by = dict(by) if isinstance(by, dict) else {}
             by[str(instance)] = sorted(self.stages(instance) | {n})
             data["stages_by_instance"] = by
             # done again for THIS instance only: another instance stays forgotten (R7)
-            again = data.get("remarked_by_instance")
-            again = dict(again) if isinstance(again, dict) else {}
-            again[str(instance)] = sorted(_ints(again.get(str(instance))) | {n})
-            data["remarked_by_instance"] = again
+            forgot = _forgotten_by(data)
+            forgot[str(instance)] = forgot.get(str(instance), forgot[ANY_INSTANCE]) - {n}
+            _put_forgotten_by(data, forgot)
         else:
             data["stages"] = sorted(self.stages() | {n})
             data["forgotten"] = sorted(self.forgotten() - {n})
@@ -418,7 +420,7 @@ class HostGateState:
     def forget(self, from_stage: int) -> None:
         """Drop stages *from_stage* and later; the heads, the lease and the reopened ops
         stay, so the same run goes back to *from_stage* (R6)."""
-        data = self._split_forgotten(self._data())
+        data = self._data()
         data["stages"] = sorted(n for n in self.stages() if n < from_stage)
         by = data.get("stages_by_instance")
         if isinstance(by, dict):  # every instance goes back too: one refresh, one workspace
@@ -426,44 +428,49 @@ class HostGateState:
                 i: sorted(n for n in self.stages(i) if n < from_stage) for i in by
             }
         dropped = set(range(from_stage, max(STAGE_BY_NUMBER) + 1))
-        data["forgotten_scoped"] = sorted(self._scoped_forgotten(data) | dropped)
+        _put_forgotten_by(data, {i: f | dropped for i, f in _forgotten_by(data).items()})
         data["forgotten"] = sorted(self.forgotten() | dropped)
-        again = data.get("remarked_by_instance")
-        if isinstance(again, dict):
-            data["remarked_by_instance"] = {i: sorted(_ints(v) - dropped) for i, v in again.items()}
         self._write(data)
 
     def forgotten(self, instance: str | None = None) -> set[int]:
         """The stages a refresh forgot that have not been done again since (review p1-r1):
         while stage 6 is one, a `gate:<instance>-passed` label on the PR predates the
-        refresh. Per instance (R7): a scoped instance's are the stages forgotten for every
-        scoped instance less those it did again itself; the unscoped one's are the flat
-        record, as before."""
+        refresh. Per instance (R7): a scoped instance's own record, else the `*` record of
+        the instances not done again since; the unscoped one's are the flat record."""
         data = self._data()
         if not _scoped(instance):
             return _ints(data.get("forgotten"))
-        again = data.get("remarked_by_instance")
-        mine = _ints(again.get(str(instance))) if isinstance(again, dict) else set()
-        return self._scoped_forgotten(data) - mine
-
-    @staticmethod
-    def _split_forgotten(data: dict[str, Any]) -> dict[str, Any]:
-        """*data* with an older file's flat `forgotten` copied to `forgotten_scoped` first
-        (p3-r3), so an edit of the unscoped instance's list never edits the scoped ones'."""
-        if "forgotten_scoped" not in data and "forgotten" in data:
-            data["forgotten_scoped"] = sorted(_ints(data.get("forgotten")))
-        return data
-
-    @staticmethod
-    def _scoped_forgotten(data: Mapping[str, Any]) -> set[int]:
-        # a file written before instances has only the flat record: it holds for them too
-        key = "forgotten_scoped" if "forgotten_scoped" in data else "forgotten"
-        return _ints(data.get(key))
+        forgot = _forgotten_by(data)
+        return forgot.get(str(instance), forgot[ANY_INSTANCE])
 
     def _write(self, data: dict[str, Any]) -> None:
         from fr.ops.trust import _write_private
 
         _write_private(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+ANY_INSTANCE = "*"
+"""The `forgotten_by_instance` key of every scoped instance with no record of its own."""
+
+
+def _forgotten_by(data: Mapping[str, Any]) -> dict[str, set[int]]:
+    """Each scoped instance's forgotten stages, `ANY_INSTANCE` for the rest. Fails closed:
+    a file written before instances (only the flat `forgotten`, or the branch-only
+    `forgotten_scoped`) reads as forgotten for every instance, and a record of the wrong
+    shape forgets every stage."""
+    raw = data.get("forgotten_by_instance")
+    if raw is None:
+        legacy = data.get("forgotten_scoped", data.get("forgotten"))
+        return {ANY_INSTANCE: _ints(legacy)}
+    if not isinstance(raw, dict) or not isinstance(raw.get(ANY_INSTANCE), list):
+        return {ANY_INSTANCE: set(STAGE_BY_NUMBER)}
+    return {str(i): _ints(v) for i, v in raw.items()}
+
+
+def _put_forgotten_by(data: dict[str, Any], forgot: Mapping[str, set[int]]) -> None:
+    data["forgotten_by_instance"] = {i: sorted(f) for i, f in sorted(forgot.items())}
+    data.pop("forgotten_scoped", None)  # the branch-only records it replaces
+    data.pop("remarked_by_instance", None)
 
 
 def _ints(raw: Any) -> set[int]:
