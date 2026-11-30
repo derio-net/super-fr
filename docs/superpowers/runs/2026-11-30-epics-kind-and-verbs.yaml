@@ -144,5 +144,13 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5
           lenses: docs-accuracy=23:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-11-30T05:46:18+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-11-30T05:46:18+00:00'
+          harness: claude-code
+          model: claude-fable-5-2
+          session: 5ad73ca2-88ce-41e5-8544-a47de7cf1980
 driver: standalone
