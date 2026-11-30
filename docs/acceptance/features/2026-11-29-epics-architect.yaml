@@ -327,3 +327,13 @@ amendments:
     ref: super-fr:tests/unit/test_epic_check.py#test_a_live_spec_naming_no_epic_is_refused
     why: 'ci: the spec key, its anchor check and the refusal of a key that names no
       epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+  - row: epic-issue-index
+    op: set-status
+    base: 3
+    status: not-implemented
+    notes: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+    issues:
+    - derio-net/super-fr#1658
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
