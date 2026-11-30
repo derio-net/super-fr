@@ -30,9 +30,12 @@ rows:
       which follow no plan, when the cursor's branch is the one archived
     origin:
     - spec:2026-11-29-closeout-across-release#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_archive_branch_planless_run.py#test_a_planless_delivered_run_of_the_branch_is_archived
+    status: ci
+    notes: fr archive --branch archives a planless, delivered run of the branch; other
+      branch and undelivered stay held
   - id: closeout-outcome-in-workspace
     capability: close-out
     acceptance: Under placement repo the close-out brief has the operator record Test
