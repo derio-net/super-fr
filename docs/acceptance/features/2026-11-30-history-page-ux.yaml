@@ -13,9 +13,14 @@ rows:
       waves only, and at most one between-waves report.
     origin:
     - spec:2026-11-30-history-page-ux#R1
-    levels: {}
-    status: not-implemented
-    notes: candidate scenario named at plan time; written in phase 2
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_kanban_render.py#test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo
+      - super-fr:tests/unit/test_triage_kanban_render.py#test_time_per_wave_omits_finished_waves
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_history_page_ux
+    status: ci
+    notes: candidate scenario history-page-ux and the Batches render tests
     verify: candidate
     scenario: tests/scenarios/history-page-ux.sh
   - id: history-waves-table
