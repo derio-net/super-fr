@@ -59,9 +59,12 @@ rows:
     origin:
     - spec:2026-11-29-closeout-across-release#R7
     - spec:2026-11-29-closeout-across-release#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_outcome.py#test_ran_or_na_over_an_owed_step_discharges_it_in_the_same_commit
+    status: ci
+    notes: ran or na with supersede resolves the owed entry in the same commit and prints
+      the Closes line; pr-head skips it
   - id: closeout-ran-prints-row-walks
     capability: close-out
     acceptance: After a ran outcome on steps naming no rows, fr prints a set-status
