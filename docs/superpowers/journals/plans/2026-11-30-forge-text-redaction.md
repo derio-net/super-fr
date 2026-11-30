@@ -173,3 +173,41 @@ Error-path, one-call and missing-cursor tests added.
 ### p2-r4-resolved · finding [out-of-scope] · resolves p2-r4: BOT_LOGINS keeps a bare github-actions, so the account-type check never constrains the debt bot (phase 2)
 
 Not caused by this change: the bare github-actions entry predates it and this change widens nothing for it.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-sec-export-guard created=2026-11-30T21:57:56+00:00 phase=3 -->
+### p3-sec-export-guard · discovery · export destination guard fails closed on every git and remote read (security review) (phase 3)
+
+Review of the R6 command guard, folded in: only a destination in no git checkout
+(git ran and said so) or a checkout with no remote at all exports unchecked, with the
+unchanged not-checked line; any other git failure refuses. A checkout with remotes but
+no origin checks every remote. For each remote the fetch URL and every push URL
+(get-url --push --all) must be github.com and readable, and the destination is guarded
+against each resolved repo. The checkout is resolved from the real write root
+<to>/<scope name> (or its nearest existing ancestor), so a nested checkout is judged.
+The wave driver's _export also resolves the checkout's origin fetch URL and every push
+URL (Checkout.remote_urls, fr.triage.export_remotes.remote_slug) and refuses, as an
+export refusal before add_worktree, any that is not the guarded repo on github.com.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-x1 created=2026-11-30T21:57:56+00:00 phase=3 -->
+### p3-x1 · discovery · gh CLI drops authorAssociation; origins reads it through issue_associations(state=all) (phase 3)
+
+ORIGINS_ISSUE_LIST_FIELDS now asks for author and authorAssociation; fr.gh.list_issues
+strips authorAssociation for the CLI, so collect fills it with one per-repo
+issue_associations read at state "all" and the issue limit. The shared fixtures
+(triage_origins_fixtures) gained ViewerReads (viewer, config 404, associations). The
+export guard now strict-reads snapshots, so a test writing a bogus snapshot was fixed.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-11-30T21:57:56+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the association read gained two parameters with unchanged defaults; nothing duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-11-30T21:57:56+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+guard_state gained one defaulted target_kind; refusal texts are built from one helper (_this); nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-11-30T21:57:56+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+the driver guard is one try block at the top of _export reusing guard_state; nothing to fold
