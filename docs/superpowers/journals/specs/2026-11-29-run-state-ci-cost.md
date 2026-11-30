@@ -454,3 +454,6 @@ Spec amended: R23 requires that the newest completed ci.yml pull_request run of 
 ### s2-r9-resolved · finding [out-of-scope] · resolves s2-r9: AGENTS.md's CI lanes paragraph names only light, landed and full
 
 AGENTS.md's CI lanes paragraph already omitted deferred and bookkeeping after PR 1807 merged; this amendment did not cause the gap. Filed at deliver.
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-bookkeeping-lane-cost-p1 created=2026-11-30T21:46:15+00:00 -->
+### tier-2026-11-30-bookkeeping-lane-cost-p1 · decision · hard: the phase changes what ci-ok trusts (the reused lane, R23) and installs an audit hook every test session runs under (R20)
