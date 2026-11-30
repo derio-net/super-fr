@@ -67,3 +67,88 @@ Operator chose candidate pre-merge and a tester-gated live walk row herdr-restar
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-11-30T20:48:34+00:00 lens=errors step=brainstorm -->
 ### lens-errors-1 · lens · restart failure paths must fail loud and never send an unintended key
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R1 says "← N agent" is never evidence, while the Design keeps the "← N agents > 1" rule, and the brief's request to re-read it goes unanswered
+
+R1 reads as no count being evidence while the Design keeps `← 2+ agents` as evidence (restart.py:217, :233-235); the brief asked for N to be re-read. Pick one and write it in both places.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · The panel reader treats any row after "⏺ main" as work, but no captured screen shows the panel after work ends, so a finished row could read as work for good
+
+With the glyph ignored, a row that lingers after its work ends would mark a pane busy for good in all three callers. Add a negative capture, and match `↓ to manage` only below the live prompt, since the hint also appears in the conversation above it (screen-subagent.json:2).
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · R3's "shell is a foreground process" test rests on no captured process-info from after /exit; if herdr does not list the shell, every restart becomes exit-timeout
+
+R3 makes `pid == shell_pid` among the foreground processes the condition for "gone", which no fixture shows (restart.py:343-351 falls back today). Capture process-info after a clean exit.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · The by-hand command R7 requires is wrong where the session is still running (exit-background-work; moved-to-background with no id)
+
+After R4's Esc, Claude is still in front with its work running, so the `--resume` line that fail() attaches (restart.py:431-436) is wrong; the same goes for R5's fallback.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R6's hold watches herdr's own argv-derived id, and the spec gives no evidence that herdr's report moves within RESUME_HOLD when Claude opens another session
+
+The 5 s hold proves something only if herdr's report changes within it; state the evidence or call R6 defence in depth. Also check the send-text fallback for a transient other id.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-11-30T20:54:53+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · The live walk's background work is a `sleep` shell, which the old `_SHELLS` rule already caught; it does not exercise the new R1 evidence or the incident's subagent case
+
+With a background shell the walk passes on unchanged code; use a background subagent with no shell.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-11-30T20:54:53+00:00 -->
+### spec-review · review · independent spec review: 6 findings, all in scope
+
+fr-spec-reviewer checked the spec against decisions q1-q5 (honoured), against the code (restart.py:221/357/367/422-472, runner.py:245/344-355, replacement.py:123, protocols.py:210-216, wave_driver_execute.py:384-396) and against itself. It raised s1-s6, all in scope; each is fixed in the spec.
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R1 says "← N agent" is never evidence, while the Design keeps the "← N agents > 1" rule, and the brief's request to re-read it goes unanswered
+
+R1 and the Design now agree: a count above one stays evidence, and the spec gives the reason (a wrong skip leaves a session as it is; a wrong restart can stop its work). `← 1 agent` alone, and the finished screen, are not.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: The panel reader treats any row after "⏺ main" as work, but no captured screen shows the panel after work ends, so a finished row could read as work for good
+
+Probe capture s5 (work ended) shows the panel gone, with only `/tasks to see subagents · ← 1 agent`. It is added as negative fixture screen-finished.json, and R1 and the Design now say every rule, the hint included, reads only from the live prompt down.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: R3's "shell is a foreground process" test rests on no captured process-info from after /exit; if herdr does not list the shell, every restart becomes exit-timeout
+
+Probe capture pi3, taken after Claude left the pane, lists one foreground process, the shell (`-zsh`, pid == shell_pid). It is cited in the Background and added to R8 as process-info-exited.json, which R3 is tested against.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: The by-hand command R7 requires is wrong where the session is still running (exit-background-work; moved-to-background with no id)
+
+R7 and the Design now give each outcome its own recovery line: none for exit-background-work (wait, then rerun), `claude attach <id>` or the `claude agents` hint for moved-to-background, the `--resume` command otherwise. fail() takes the line per outcome.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R6's hold watches herdr's own argv-derived id, and the spec gives no evidence that herdr's report moves within RESUME_HOLD when Claude opens another session
+
+The Background now says how #1763 read ok and that R3 and R5 close that path, with R6 as defence in depth and RESUME_HOLD a chosen bound, not a measured one. The Design explains why the send-text fallback cannot read as a false mismatch.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-11-30T20:54:53+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: The live walk's background work is a `sleep` shell, which the old `_SHELLS` rule already caught; it does not exercise the new R1 evidence or the incident's subagent case
+
+The live walk now uses a background subagent with no shell (`← 1 agent · ↓ to manage`), so the skip it sees comes from the new reading.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-11-30T20:54:59+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  herdr-restart-background-work: none
+  herdr-restart-exit-truth: none
+  herdr-restart-resumed-session: none
+  herdr-restart-truth-live: tester
+row_kinds:
+  herdr-restart-background-work: none
+  herdr-restart-exit-truth: none
+  herdr-restart-resumed-session: none
+  herdr-restart-truth-live: live
+run_gate: none
+run_kind: candidate
+```
