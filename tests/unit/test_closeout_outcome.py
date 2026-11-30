@@ -335,6 +335,7 @@ gate: devops
 3. (rows: r3) Check the unit.
 4. (rows: zz) Unknown row.
 5. (rows: r1, r2) Both.
+6. Check the rest by hand.
 """
 
 
@@ -801,3 +802,37 @@ def test_owed_by_spec_names_the_spec_selector(repo: Path) -> None:
         f"fr closeout outcome --spec {SPEC_REL} --step 1 --ran --evidence "
         "'<what it showed>' --supersede"
     )
+
+
+# --- R9: a step that names no rows prints the walk lines for the spec's walk-owed rows ---
+
+
+def test_ran_on_a_step_naming_no_rows_prints_a_walk_line_for_each_walk_owed_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _walk_repo(tmp_path)
+    before = _w_rows(root)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "the E log")
+
+    assert res.exit_code == 0, res.output
+    assert "row r1 is walk-owed; if this step walked it, record it:" in res.output
+    assert (
+        "fr acceptance set-status --id r1 --status walked --walk 'the E log' "
+        "--harness operator --model human --strategy live --walk-outcome pass "
+        f"--notes '<what the walk proved>' --feature {W_SLUG}"
+    ) in " ".join(res.output.split())
+    assert "row r2 is walk-owed" in res.output
+    assert "row r3" not in res.output  # strategy none: there is no walk to record
+    assert _w_rows(root) == before  # it moves no row
+
+
+def test_under_acceptance_off_no_walk_line_is_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _walk_repo(tmp_path, settings="artifacts:\n  acceptance: off\n")
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E")
+
+    assert res.exit_code == 0, res.output
+    assert "walk-owed" not in res.output

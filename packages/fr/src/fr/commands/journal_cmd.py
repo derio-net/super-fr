@@ -586,7 +586,9 @@ def resolve(
         discharge_filed(root, entries, target, note)
 
 
-def discharge_filed(root: Path, entries: list[JournalEntry], entry: JournalEntry, note: str) -> None:
+def discharge_filed(
+    root: Path, entries: list[JournalEntry], entry: JournalEntry, note: str
+) -> None:
     """The issue an owed *entry* was filed as, after its discharge was recorded: closed
     through the forge on the default branch, or when the discharge does not travel (R15:
     under quiet and stealth it never rides a PR), else the `Closes` line its PR body

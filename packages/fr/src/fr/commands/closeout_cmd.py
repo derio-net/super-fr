@@ -241,6 +241,9 @@ def outcome(
             f"warning: {rel} is uncommitted — fr archive will hold the plan until it is "
             "committed (commit it on a branch, not the default branch)"
         )
+    if kind == "ran" and walks is None:
+        for line in _walk_hints(root, run, spec_path, text, harness, model):
+            typer.echo(line)
     if walks:
         from fr.acceptance.model import AcceptanceError
         from fr.acceptance.walks import close_commands
@@ -317,31 +320,18 @@ def _row_walks(
     import datetime as _dt
 
     from fr.acceptance.fragment import fragment_slug_for_spec
-    from fr.acceptance.model import AcceptanceError, Walk
+    from fr.acceptance.model import Walk
     from fr.acceptance.walks import owed_harnesses, walk_verified
-    from fr.archive import display_path
     from fr.record.model import AcceptanceItem
-    from fr.requirements import load_spec_matrix, rows_citing
-    from fr.settings import SettingsError, disabled
     from fr.verification.model import RESERVED
-    from fr.verification.rows import spec_verification
-    from fr.verification.spec_section import SectionError
 
     named = {rid: n for n in reversed(numbers) for rid in steps[n - 1].rows}
     if not named:
         return None
-    try:
-        if disabled(root, "acceptance"):
-            return None
-    except SettingsError as e:
-        raise _refuse(str(e)) from e
-    spec_rel = display_path(root, spec_path)
-    try:
-        matrix, spec_ref = load_spec_matrix(root, spec_rel)
-        verification = spec_verification(root, spec_rel, _shape_default(root, run))
-    except (AcceptanceError, SectionError) as e:
-        raise _refuse(str(e)) from e
-    citing = {r.id: r for r in rows_citing(matrix, spec_ref)}
+    loaded = _spec_rows(root, run, spec_path)
+    if loaded is None:
+        return None
+    spec_rel, citing, verification = loaded
     head = _head_walks(root, pr_head) if pr_head else {}
     at = _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     items, before, lines = [], [], []
@@ -367,6 +357,70 @@ def _row_walks(
         items.append(AcceptanceItem(id=rid, status=status, notes=notes, walk=walk))
         before.append(row)
     return _RowWalks(tuple(items), fragment_slug_for_spec(spec_rel), tuple(before), tuple(lines))
+
+
+def _spec_rows(
+    root: Path, run: str | None, spec_path: Path, *, strict: bool = True
+) -> tuple[str, dict[str, Any], Any] | None:
+    """`(spec path, the rows citing the spec by id, its verification)`, or `None` when
+    acceptance is off (R8). Refuses on an unreadable matrix or Verification section; with
+    `strict=False` (the walk hints, printed after the outcome is recorded) that is `None`."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.archive import display_path
+    from fr.requirements import load_spec_matrix, rows_citing
+    from fr.settings import SettingsError, disabled
+    from fr.verification.rows import spec_verification
+    from fr.verification.spec_section import SectionError
+
+    try:
+        if disabled(root, "acceptance"):
+            return None
+    except SettingsError as e:
+        if not strict:
+            return None
+        raise _refuse(str(e)) from e
+    spec_rel = display_path(root, spec_path)
+    try:
+        matrix, spec_ref = load_spec_matrix(root, spec_rel)
+        verification = spec_verification(root, spec_rel, _shape_default(root, run))
+    except (AcceptanceError, SectionError) as e:
+        if not strict:
+            return None
+        raise _refuse(str(e)) from e
+    return spec_rel, {r.id: r for r in rows_citing(matrix, spec_ref)}, verification
+
+
+def _walk_hints(
+    root: Path, run: str | None, spec_path: Path, evidence: str, harness: str, model: str
+) -> list[str]:
+    """R9: for a `--ran` whose steps name no rows, one `fr acceptance set-status` line per
+    row citing the spec that is `walk-owed`, to run if the step did walk it. Moves no row;
+    prints nothing under `acceptance: off` or for a row on strategy `none`."""
+    import shlex
+
+    from fr.acceptance.amend import feature_flag
+    from fr.verification.model import RESERVED
+
+    loaded = _spec_rows(root, run, spec_path, strict=False)
+    if loaded is None:
+        return []
+    spec_rel, citing, verification = loaded
+    feature = feature_flag(root, spec=spec_rel)
+    lines: list[str] = []
+    for rid, row in sorted(citing.items()):
+        if row.status != "walk-owed":
+            continue
+        strategy = verification.strategy(row)
+        if strategy is None or strategy == RESERVED:
+            continue
+        lines.append(f"row {rid} is walk-owed; if this step walked it, record it:")
+        lines.append(
+            f"  fr acceptance set-status --id {rid} --status walked "
+            f"--walk {shlex.quote(evidence)} --harness {shlex.quote(harness)} "
+            f"--model {shlex.quote(model)} --strategy {strategy} --walk-outcome pass "
+            f"--notes '<what the walk proved>' {feature}"
+        )
+    return lines
 
 
 def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:

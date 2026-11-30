@@ -426,9 +426,7 @@ def branch_closeout_brief(
             f"# keep the ids you want filed; --no-issues files none"
         )
     else:
-        lines.append(
-            f"  fr archive --branch {branch}   # {in_workspace}"
-        )
+        lines.append(f"  fr archive --branch {branch}   # {in_workspace}")
     lines.append(
         "  git add -A && git commit -m "
         f"'{_commit_message(branch, plan_path)}' && git push -u origin {housekeeping_branch}"
