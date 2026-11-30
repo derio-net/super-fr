@@ -191,3 +191,9 @@ The run's `candidate` walk installs the branch into a throwaway prefix and smoke
   and see the driver line "handed back to its session" and the prompt arrive in the pane,
   including when the agent's name was cleared by hand first (`herdr agent rename <pane>
   --clear`). Record the walk on `herdr-handback-live`.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-30-batch-driver-truth | `derio-net/super-fr` | `2026-11-30-batch-driver-truth` | — |
