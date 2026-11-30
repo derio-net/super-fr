@@ -1,5 +1,5 @@
 ---
-fr_schema: 2
+fr_schema: 3
 ---
 # Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped, origins and export respect visibility
 
