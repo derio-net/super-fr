@@ -74,13 +74,20 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T00:01:12+00:00'
           agent: a494df3e25a64f7c4
           harness: claude-code
           model: claude-opus-5-5
           session: 149a609c-11b3-47cf-96fb-b33a71a3b569
+          returned: '2026-11-30T00:10:38+00:00'
+          outcome: done
+        evidence:
+          review: review-p1-1
+          reviewer: a494df3e25a64f7c4
+          visual: none
+          findings: p1-direct-noff-relanding-misses-an-earlier-ff-landing,p1-r1
   journal-check:
     state: pending
   lens-review:

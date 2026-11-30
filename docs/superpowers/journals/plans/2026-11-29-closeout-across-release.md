@@ -65,3 +65,23 @@ ref `unit=super-fr:tests/unit/test_landing_base_merges.py#test_a_merge_of_the_ba
 ### no-refactor-p1-t1 · discovery · no-refactor-because P1.T1 (phase 1)
 
 a smoke test and a change fragment: no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-11-30T00:10:36+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · _past_base_merges trusts a single `git merge-base`; on a criss-cross git may print the base-side ancestor and a reverted change of the branch's own reads present (phase 1)
+
+landing.py:492-500. When `merge-base --all p M^1` has several bases (the branch merged base F, then the base landed the branch's A on its own with --no-ff), plain merge-base prints one chosen by commit date; printing F moved the fork past A, so a later revert of a.txt read present (old code: missing). Reproduced with fixed dates. Fix: `merge-base --all`, every base must be the fork or older.
+
+<!-- fr:journal kind=review scope=plan id=review-p1-1 created=2026-11-30T00:10:36+00:00 phase=1 -->
+### review-p1-1 · review · phase 1 review: 1 in-scope finding (p1-r1), fixed with a date-pinned criss-cross test (phase 1)
+
+Independent reviewer read the phase-1 diff (66442d670..9e73b76f4) against spec R1-R3. Raised p1-r1 (criss-cross merge base), fixed in 'judge every merge base of a criss-cross' with test_a_criss_cross_landing_reverted_still_reads_missing in both commit orders (the base-first order fails on the old code). Checked sound: side-topic and earlier-landing halves each exercised alone, the #1711 fixture reaches the start branch, #757/#741/#753 behaviour and messages kept, octopus merges, every git failure raises, cost bounded by the base's movement since start.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-11-30T00:10:36+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: _past_base_merges trusts a single `git merge-base`; on a criss-cross git may print the base-side ancestor and a reverted change of the branch's own reads present (phase 1)
+
+_past_base_merges reads `git merge-base --all` and moves the fork only when every base is the fork or an ancestor of it (_at_or_below); spec R1/Design amended; test_a_criss_cross_landing_reverted_still_reads_missing pins both commit orders with fixed dates.
+
+<!-- fr:journal kind=finding scope=plan id=p1-direct-noff-relanding-misses-an-earlier-ff-landing-resolved created=2026-11-30T00:10:36+00:00 phase=1 state=open resolves=p1-direct-noff-relanding-misses-an-earlier-ff-landing out_of_scope=true -->
+### p1-direct-noff-relanding-misses-an-earlier-ff-landing-resolved · finding [out-of-scope] · resolves p1-direct-noff-relanding-misses-an-earlier-ff-landing: A branch that landed by fast-forward, merged its base, then landed again by a direct --no-ff merge, does not judge the first landing's revert (phase 1)
+
+The gap is in _landing_fork's walk for a branch that re-lands by a direct --no-ff merge after an earlier fast-forward landing; this change does not touch that walk's result (the start branch it changes is not reached in that shape), so the gap predates it.
