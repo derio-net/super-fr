@@ -306,3 +306,78 @@ the witness reuses _unreplaced/_superseded through ci_request.stranded_runs; set
 ### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
 
 prose and generated mirrors only
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · ci.yml defers by the branch's request_label while fr writes the default branch's (phase 3)
+
+On the PR that adopts the key, or one that renames it, fr either refused with a plain re-run hint or re-ran a run that deferred again, in a loop.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · A label added with no re-run counted as a change (phase 3)
+
+labeled starts no run, yet the witness returned 75 and settle said a new run was on its way.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · fr push re-ran the old head's cancelled run just before replacing it (phase 3)
+
+The push's synchronize run cancels the re-run: one wasted run start per deliver push.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · Label names were compared case-sensitively (phase 3)
+
+GitHub matches labels case-insensitively; a CI:run label deferred forever and fr reported added in a loop.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · The branch could choose which cancelled runs fr's token re-ran (phase 3)
+
+Gate names came partly from HEAD, and any workflow's run holding a gate-named check was re-run.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-11-30T07:57:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · No-run call sites promised a witness retry that never comes (phase 3)
+
+fr pr create outside a run and the debt sweep have no later witness, and the sweep's refresh never requested again.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-11-30T07:57:33+00:00 phase=3 -->
+### review-p3 · review · Phase 3 code review: six in-scope findings (p3-r1..r6) (phase 3)
+
+An independent reviewer (shell, focused tests: 761 passed) checked the default-branch label read, reserved_label, the label-then-rerun order, settle's once-per-call request, protocol completeness, run_id persistence (none), the fragment and privacy. Live evidence from PR 1807 then settled p3-absent-ci-ok-not-requested: a deferred head carries no ci-ok check run at all.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: ci.yml defers by the branch's request_label while fr writes the default branch's (phase 3)
+
+337bf3a20/77b56b8be: branch_request_label beside declared_request_label; request_ci refuses before any write on a mismatch the PR lacks, naming the branch label; witness, settle and fr pr request-ci say so. Doc sentence fixed. Tests in test_ci_request.py, test_run_ci_evidence.py, test_settle_ci_request.py, test_ci_request_call_sites.py.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: A label added with no re-run counted as a change (phase 3)
+
+337bf3a20: RequestReport.changed is rerun is not None; label-only refuses in the witness and settle says started no run. R9 reworded. test_a_label_added_with_no_re_run_is_not_a_change and two more.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: fr push re-ran the old head's cancelled run just before replacing it (phase 3)
+
+337bf3a20: request_ci(rerun=...); a push that moves the head adds only the label. test_a_push_that_moves_the_head_adds_only_the_label.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: Label names were compared case-sensitively (phase 3)
+
+337bf3a20: casefolded presence and mismatch compares in ci_request.py and ci_lane.deferred_lane. test_the_label_is_present_whatever_its_case; two cases in test_anything_else_does_not_defer.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: The branch could choose which cancelled runs fr's token re-ran (phase 3)
+
+337bf3a20: commit_checks records carry run_event/run_path; only pull_request runs of .github/workflows/ci.yml are re-run, with gate names from the base branch only. test_a_head_declared_gate_in_another_workflow_is_not_re_run.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: No-run call sites promised a witness retry that never comes (phase 3)
+
+337bf3a20: request_at_call_site(witness=...) names fr pr request-ci --pr <n> where no witness follows; the debt sweep requests again on refresh. Three call-site tests.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: The ci-lane notice round trip has never been captured live (phase 3)
+
+4f4a873b3: the live annotation list of ci-ok check run 141695978448 (CI run 46372706345, PR 1807) is the fixture annotations_ci_ok_notice.json; GitHub returned title ci-lane, level notice, message 'full <tree>' untouched. test_the_live_ci_lane_notice_reads_as_the_lane_and_tree reads it through _ci_ok_record.
+
+<!-- fr:journal kind=finding scope=plan id=p3-absent-ci-ok-not-requested-resolved created=2026-11-30T07:57:33+00:00 phase=3 state=fixed resolves=p3-absent-ci-ok-not-requested -->
+### p3-absent-ci-ok-not-requested-resolved · finding [fixed] · resolves p3-absent-ci-ok-not-requested: A deferred run whose ci-ok never reports makes the witness refuse as absent, without requesting CI (phase 3)
+
+Live evidence (commit 8a5d0c746, run 46358251278): a deferred head has no ci-ok check run at all. 8ab9f0f27: commit_checks records carry run_conclusion; deferred_runs finds the head's cancelled pull_request ci.yml run; verify_ci's absent branch and settle request CI there; any other absent gate refuses as before. R9 amended. Captured fixture tests/fixtures/github_rest/commit_checks/deferred-head/ and ten tests.

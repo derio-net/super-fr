@@ -3,7 +3,7 @@ run: 2026-11-29-feat-run-state-ci-cost
 workflow: fr-goal@1
 branch: feat/run-state-ci-cost
 started: '2026-11-29T00:57:02+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-11-30T07:08:55+00:00'
+    state: done
+    at: '2026-11-30T07:57:34+00:00'
     members:
     - implement-phase
     - review-phase
@@ -132,12 +132,19 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T07:08:55+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
+          returned: '2026-11-30T07:57:34+00:00'
+          outcome: done
+        evidence:
+          review: review-p3
+          reviewer: a6fd095b2f47145a6
+          visual: none
+          findings: p2-r6,p3-absent-ci-ok-not-requested,p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6
   journal-check:
     state: pending
   lens-review:
