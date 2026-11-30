@@ -814,3 +814,28 @@ def test_r10_restart_idle_labels_each_pane_from_the_captured_tab_list(
     fake.script["agent list"] = [listing]
     report = restart.restart_idle(yes=False, exclude=())
     assert report.lines[0].tab == chosen["label"]
+
+
+def test_a_restart_that_lost_the_name_says_so_in_its_line_and_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """batch-driver-truth R7 (review p3-r2): the reason reaches the operator, not only the
+    Outcome: the pane's line carries it and the summary counts it."""
+    _world(monkeypatch, tmp_path, {"a": "screen-empty.json"})
+    monkeypatch.setattr(
+        restart,
+        "restart",
+        lambda plan: restart.Outcome(plan.pane_id, True, "restarted; name not restored: refused"),
+    )
+    report = restart.restart_idle(yes=True, exclude=())
+    (line,) = [ln for ln in report.lines if ln.verdict == "ok"]
+    assert "(name not restored: refused)" in line.render()
+    assert report.summary().endswith("1 name(s) not restored")
+
+
+def test_a_plain_restart_line_carries_no_note() -> None:
+    line = restart.PaneLine("a", "t", "ok", "would restart")
+    assert line.render() == "ok  a  t"
+    assert restart.RestartReport(lines=[line], dry_run=True).summary() == (
+        "1 would restart, 0 skipped, 0 failed"
+    )

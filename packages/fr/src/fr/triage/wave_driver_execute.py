@@ -567,7 +567,9 @@ class ExecuteMixin(DriverState):
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
 
-    def _eject_handback(self, action: Action, facts: Facts, batch: Batch, repo: str) -> str:
+    def _eject_handback(
+        self, action: Action, facts: Facts, batch: Batch, repo: str
+    ) -> tuple[str, bool]:
         """Rebuild the queue's eject from the latest owed event and hand it back again; the
         hand-back's own event (or the head moving) discharges it (R9)."""
         from fr.triage.handback_rules import owed_handback
@@ -575,14 +577,18 @@ class ExecuteMixin(DriverState):
 
         owed = owed_handback(batch, action.head)
         if owed is None:
-            return ""
+            return "", False
         queued = QueueAction(
             kind="queue-eject", repo=repo, detail=owed.detail, entries=(batch.id,),
             slots=tuple(owed.slots), base=owed.base, head=owed.head, reason=owed.reason,
             checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
             batch=batch.id,
         )  # fmt: skip
-        return f"{owed.detail}; {self._queue_hand_back(queued, facts, repo)}"
+        line, did = self._queue_hand_back_did(queued, facts, repo)
+        if not line:
+            return "", did  # nothing new this pass (the hand-back's line names the eject)
+        # a retry that sent nothing is said once per owed head, not on every pass
+        return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}", line)), did
 
     def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
@@ -624,7 +630,8 @@ class ExecuteMixin(DriverState):
         if repo is None:
             return action.detail, False, in_flight
         if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
-            return self._eject_handback(action, facts, batch, repo), True, in_flight
+            line, did = self._eject_handback(action, facts, batch, repo)
+            return line, did, in_flight
         if action.kind == "conflict-probe":
             line, did = self._probe_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight

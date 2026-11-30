@@ -143,6 +143,17 @@ def test_a_red_handback_does_not_discharge_an_owed_conflict_and_vice_versa() -> 
     )
 
 
+def test_only_the_latest_owed_counts_an_older_one_is_stale() -> None:
+    """R10's "latest owed": a red hand-back owed, then a conflict one at the same head that
+    was delivered, owes nothing; the older red one is not re-delivered."""
+    batch = _owing(
+        _ev("handback_owed", 1),
+        _ev("handback_owed", 2, reason="conflict"),
+        _ev("conflict", 3),
+    )
+    assert owed_handback(batch, H) is None
+
+
 def test_an_earlier_event_or_one_at_another_head_discharges_nothing() -> None:
     assert owed_handback(_owing(_ev("red_handback", 0), _ev("handback_owed", 1)), H) is not None
     other = _owing(_ev("handback_owed", 1), _ev("red_handback", 2, head="c" * 40))
@@ -307,3 +318,34 @@ def test_a_failed_messenger_leaves_the_owed_handback_planned_until_one_is_delive
 
     code, out = _drive(tmp_path, "--once", "--yes")
     assert _lines(out, "eject-handback") == [] and len(messenger.messages) == 1, out
+
+
+def test_a_retry_that_sends_nothing_is_no_action(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review p3-r1: while the session is working the owed hand-back sends nothing, so a
+    pass with nothing else to do has not acted (`--once` exits 3, a wait), and its line
+    says the session is working, never that anything was handed over."""
+    from fr.triage.model import QueueBlock
+    from fr.triage.wave_driver import WaveDriver
+
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    owed = (
+        "      - {kind: handback_owed, at: '2026-10-01T10:30:00Z', pr: 101, head: sha-101, "
+        "reason: red, detail: 'eject b1: combination red', checks: [ci-ok], decision: handback}\n"
+    )
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + owed))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text("utf-8").replace("schema: 3\n", "schema: 15\n"), "utf-8")
+    messenger.status[BATCH_ITEM_B1] = "working"
+    _drive(tmp_path, "--once", "--yes")  # records the PR's approval: that pass acts
+    # no `queue.ci`: the queue is held this pass, so the owed retry is the pass's only work
+    monkeypatch.setattr(WaveDriver, "_queue_block", staticmethod(lambda facts, repo: QueueBlock()))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 3, out
+    (line,) = _lines(out, "eject-handback")
+    assert line.count("combination red") == 1 and "its session is working" in line, out
+    assert "handed" not in line and messenger.messages == [], out
+    assert not [e for e in _b1_events(tmp_path) if e.kind == "red_handback"]

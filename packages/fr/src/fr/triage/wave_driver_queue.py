@@ -308,15 +308,23 @@ class QueueMixin(DriverState):
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back
         rules: `conflict_decision` (R6) or `red_decision` (R13), budgets included."""
+        line, _ = self._queue_hand_back_did(action, facts, repo)
+        return line or "handed to the red recovery"
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]:
+        """`_queue_hand_back` with whether it acted, and "" when it has nothing new to say:
+        the owed retry (batch-driver-truth R10) reports only what it really did."""
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = next((b for b in judgements.batches if b.id == action.batch), None)
         live = self._queue_live.get(action.batch)
         if batch is None and live is not None:
-            return self._queue_hand_back_other(action, facts, judgements, repo, live)
+            return self._queue_hand_back_other(action, facts, judgements, repo, live), True
         if batch is None or live is None:
-            return "no batch session to hand it back to"
+            return "no batch session to hand it back to", False
         if action.kind == "queue-carry":  # wave-queue-gaps R4
-            return carry_hand_back(self, action, facts, judgements, batch, live, repo)
+            return carry_hand_back(self, action, facts, judgements, batch, live, repo), True
         if action.reason == "conflict":
             why = action.detail.removeprefix(f"eject {batch.id}: ")
             said = why if why.startswith("PR #") else f"PR #{live.number} (batch {batch.id}): {why}"
@@ -333,12 +341,10 @@ class QueueMixin(DriverState):
                 reissue=action.decision == "reissue",
             )
             merge = Action("warn", batch.id, action.detail, pr=live.number, head=action.head)
-            line, _ = self._conflict(exc, merge, facts, judgements, batch, repo)
-            return line
+            return self._conflict(exc, merge, facts, judgements, batch, repo)
         red = Action("warn", batch.id, action.detail, pr=live.number, head=action.head,
                      red=True, checks=action.checks)  # fmt: skip
-        line, _ = self._recover(red, facts)
-        return line or "handed to the red recovery"
+        return self._recover(red, facts)
 
     def _queue_hand_back_other(
         self, action: QueueAction, facts: Facts, judgements: Judgements, repo: str, live: LivePr

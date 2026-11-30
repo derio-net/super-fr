@@ -295,10 +295,14 @@ class PaneLine:
     verdict: str
     detail: str
     resume: str | None = None
+    # what an `ok` restart still owes the operator (batch-driver-truth R7: the agent's name
+    # was not restored), shown on every verdict, unlike an `ok` line's detail
+    note: str = ""
 
     def render(self) -> str:
         reason = f" {self.detail}" if self.detail and self.verdict != "ok" else ""
-        return f"{self.verdict}{reason}  {self.pane_id}  {self.tab}".rstrip()
+        note = f" ({self.note})" if self.note else ""
+        return f"{self.verdict}{reason}{note}  {self.pane_id}  {self.tab}".rstrip()
 
 
 @dataclass
@@ -315,7 +319,9 @@ class RestartReport:
         skipped = sum(1 for line in self.lines if line.verdict == "skip")
         failed = sum(1 for line in self.lines if line.verdict == "fail")
         verb = "would restart" if self.dry_run else "restarted"
-        return f"{done} {verb}, {skipped} skipped, {failed} failed"
+        unnamed = sum(1 for line in self.lines if line.note)
+        tail = f", {unnamed} name(s) not restored" if unnamed else ""
+        return f"{done} {verb}, {skipped} skipped, {failed} failed{tail}"
 
 
 def _poll[T](check: Callable[[], T | None], *, timeout: float) -> T | None:
@@ -373,8 +379,8 @@ def _same_session(pane: str, session_id: str) -> bool | None:
 
 
 def _start_named(plan: Plan) -> bool:
-    """`agent start` on the pane under its own name: that keeps `HerdrRunner.message`
-    working, which addresses agents by name. False when herdr refuses the name
+    """`agent start` on the pane under its own name, which the managed-pane checks and
+    `herdr agent list` read (messages address the pane, R6). False when herdr refuses the name
     (`agent_name_taken`: another pane holds it), so the caller types the command.
     A pane whose shell is not up yet is retried, as the runner's own starts are."""
     argv = ["agent", "start", str(plan.name), "--kind", "claude", "--pane", plan.pane_id]
@@ -527,7 +533,10 @@ def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:
                 report.lines.append(PaneLine(pane, tab, "skip", str(exc)))
                 continue
             if outcome.ok:
-                report.lines.append(PaneLine(pane, tab, "ok", ""))
+                note = outcome.reason.removeprefix("restarted; ")
+                report.lines.append(
+                    PaneLine(pane, tab, "ok", "", note=note if note != "restarted" else "")
+                )
             else:
                 report.lines.append(PaneLine(pane, tab, "fail", outcome.reason, outcome.resume))
     return report
