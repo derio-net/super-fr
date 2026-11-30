@@ -119,9 +119,9 @@ def render_command(
     workspace: WorkspaceOpt = None,
     open_: bool = typer.Option(False, "--open", help="Open the page in a browser."),
 ) -> None:
-    """Write the History page: the board replay, the finished waves as one table, the links
-    to `history/archive/*.html`, then the authored fragments `history/manifest.yaml` places
-    among them."""
+    """Write the History page: the board replay, the finished waves table and the archive links.
+
+    The authored fragments `history/manifest.yaml` names follow, in its order."""
     scope = triage_cmd._scope(repo, org)
     target, _, _ = triage_cmd._load_state(scope, dir_override, workspace)
     try:
