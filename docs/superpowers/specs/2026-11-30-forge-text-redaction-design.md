@@ -272,3 +272,9 @@ shows anything more.
 - A tripwire that finds `gh issue view` in skill prose beyond the three skills named in R9.
 - Admitting org-owned apps by default (code), and any standing trust for frank's `derio-fr-automation` app (§G).
 - Exact-login checks outside triage that trust fixed accounts, not `pr_authors`: `debt_cmd._trusted` (`commands/debt_cmd.py:250`) and gate backfill's author check (`gatebackfill/apply.py:168`). Filed as a follow-up.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-11-30-forge-text-redaction | `derio-net/super-fr` | `2026-11-30-forge-text-redaction` | — |
