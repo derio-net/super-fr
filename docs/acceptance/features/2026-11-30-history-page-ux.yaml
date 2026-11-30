@@ -55,9 +55,15 @@ rows:
     - spec:2026-11-30-history-page-ux#R7
     - spec:2026-11-30-history-page-ux#R8
     - spec:2026-11-30-history-page-ux#R9
-    levels: {}
-    status: not-implemented
-    notes: candidate scenario named at plan time; written in phase 2
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_replay.py#test_a_ledger_interval_overrides_events_and_is_exact
+      - super-fr:tests/unit/test_triage_history.py#test_the_replay_block_escapes_lt_gt_amp
+      - super-fr:tests/unit/test_triage_history.py#test_the_replay_script_parses
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_history_page_ux
+    status: ci
+    notes: replay data, escaping and script; candidate scenario history-page-ux
     verify: candidate
     scenario: tests/scenarios/history-page-ux.sh
   - id: history-archive-section
