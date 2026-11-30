@@ -51,6 +51,9 @@ from fr.triage.scope_config import scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.wave_driver_ports import DriverState
 
+_GUARD_UNREADABLE: tuple[type[BaseException], ...] = (OSError, *FORGE_ERRORS)
+"""What can fail while the export guard builds its client or reads the state: a refusal."""
+
 
 class ExportMixin(DriverState):
     """Archive-conflict hand-back and the state export of a wave."""
@@ -267,7 +270,7 @@ class ExportMixin(DriverState):
         except TriageError as exc:  # PrivacyError, VisibilityUnreadable: owed, never retried
             self._export_refusals += 1
             return f"refused, nothing committed or pushed: {exc}"
-        except (OSError, *FORGE_ERRORS) as exc:  # no client, or the state unreadable (p3-r3)
+        except _GUARD_UNREADABLE as exc:  # no client, or the state unreadable (p3-r3)
             self._export_refusals += 1
             return (
                 "refused, nothing committed or pushed: cannot read the export destination's "
