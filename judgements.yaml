@@ -14,6 +14,26 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1848:
+    tier: 1
+    theme: process
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: 'Post-merge operator steps sit in spec `## Rollout` and hand-written PR-body prose (#1831, #1784,
+      #1696); `ops.yaml` ops would make them a devops gate, but `deliver` and spec review never refuse the
+      prose.'
+  super-fr#1849:
+    tier: 1
+    theme: wave-driver
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: A landing that changes `docs/triage/<scope>/` needs `fr triage state import --only ...` on the
+      driver's host (#1831); the driver can import those paths itself after `post_merge`, the reverse of
+      its export.
   super-fr#1843:
     tier: 1
     theme: wave-driver
@@ -17576,6 +17596,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-11-30T22:27:32.831250Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20081,6 +20108,14 @@ batches:
   title: Post-merge restart spares sessions the pass just started
   ids:
   - super-fr#1843
+  wave: 28
+  after:
+  - driver-resilience
+- id: post-merge-steps
+  title: Post-merge steps are ops or done by the driver, never prose
+  ids:
+  - super-fr#1848
+  - super-fr#1849
   wave: 28
   after:
   - driver-resilience
