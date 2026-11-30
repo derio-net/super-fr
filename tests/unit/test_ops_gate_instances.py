@@ -323,3 +323,44 @@ def test_publish_pushes_with_the_shared_lease(ops_root: Path) -> None:
     gate.publish(tree)
     assert tree.leases == ["e" * 40]
     assert gate_mod.ops_branch_lease(gate.state) == tree.head()
+
+
+def test_a_refresh_that_reopens_both_instances_keeps_the_second_distrusting_its_label(
+    ops_root: Path,
+) -> None:
+    """Walking the first devops instance after a refresh never makes the second's stale
+    `gate:<instance>-passed` label read as passed: reopened ops and forgotten stages are
+    settled per instance (R7)."""
+    _env_root(ops_root)
+    state = _host(ops_root)
+    for inst in ("devops@staging", "devops@prod"):
+        for n in (4, 5, 6):
+            state.mark(n, instance=inst)
+    state.set_reopened({"post-staging", "post-prod"}, set())
+    state.forget(4)
+    labels = [*ENV_LABELS, "gate:devops@staging-passed", "gate:devops@prod-passed"]
+    gate, host, tree, forge, said = _env_gate(ops_root, labels=labels)
+    done6 = gate_mod.STAGE_BY_NUMBER[6].done
+
+    gate.instance = "devops@staging"
+    gate_mod.stage_4(gate)  # applies and settles only staging's reopened op
+    assert _applied(host) == ["post-staging"]
+    assert gate.state.reopened()[0] == {"post-prod"}
+    state.mark(6, instance="devops@staging")  # staging's stage 6 done again
+
+    gate.instance = "devops@prod"
+    assert not done6(gate, gate.state.stages("devops@prod"))  # its op is still reopened
+    gate.state.clear_reopened({"post-prod"})
+    assert 6 in gate.state.forgotten("devops@prod")  # and its stage 6 still forgotten
+    assert not done6(gate, gate.state.stages("devops@prod"))
+    assert 6 not in gate.state.forgotten("devops@staging")
+
+
+def test_an_old_state_files_forgotten_stages_hold_for_every_instance(tmp_path: Path) -> None:
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({"stages": [1, 3], "forgotten": [4, 5, 6, 7, 8]}))
+    state = HostGateState(path)
+    assert 6 in state.forgotten() and 6 in state.forgotten("devops@prod")
+    state.mark(6, instance="devops@staging")
+    assert 6 in state.forgotten("devops@prod") and 6 in state.forgotten()
+    assert 6 not in state.forgotten("devops@staging")

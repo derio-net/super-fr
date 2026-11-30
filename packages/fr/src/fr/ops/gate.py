@@ -293,7 +293,7 @@ class GateState(Protocol):
 
     def set_reopened(self, ops: Iterable[str], before: Iterable[str]) -> None: ...
 
-    def clear_reopened(self) -> None: ...
+    def clear_reopened(self, ops: Iterable[str] | None = None) -> None: ...
 
     def pending_merge(self) -> str | None: ...
 
@@ -301,7 +301,7 @@ class GateState(Protocol):
 
     def forget(self, from_stage: int) -> None: ...
 
-    def forgotten(self) -> set[int]: ...
+    def forgotten(self, instance: str | None = None) -> set[int]: ...
 
 
 class HostGateState:
@@ -359,9 +359,14 @@ class HostGateState:
             by = dict(by) if isinstance(by, dict) else {}
             by[str(instance)] = sorted(self.stages(instance) | {n})
             data["stages_by_instance"] = by
+            # done again for THIS instance only: another instance stays forgotten (R7)
+            again = data.get("remarked_by_instance")
+            again = dict(again) if isinstance(again, dict) else {}
+            again[str(instance)] = sorted(_ints(again.get(str(instance))) | {n})
+            data["remarked_by_instance"] = again
         else:
             data["stages"] = sorted(self.stages() | {n})
-        data["forgotten"] = sorted(self.forgotten() - {n})
+            data["forgotten"] = sorted(self.forgotten() - {n})
         if head is not None:
             data["head"] = head
         self._write(data)
@@ -381,9 +386,17 @@ class HostGateState:
     def set_reopened(self, ops: Iterable[str], before: Iterable[str]) -> None:
         self._write({**self._data(), "reopened": {"ops": sorted(ops), "before": sorted(before)}})
 
-    def clear_reopened(self) -> None:
+    def clear_reopened(self, ops: Iterable[str] | None = None) -> None:
+        """Clear the reopened ops: all of them, or only *ops* (the ones a devops instance's
+        stage 4 applied again, spec 2026-11-29-tester-gate-walker R7), so another
+        instance's reopened op stays reopened."""
         data = self._data()
-        data.pop("reopened", None)
+        left = set() if ops is None else set(self.reopened()[0]) - set(ops)
+        if left:
+            before = sorted(self.reopened()[1])
+            data["reopened"] = {"ops": sorted(left), "before": before}
+        else:
+            data.pop("reopened", None)
         self._write(data)
 
     def pending_merge(self) -> str | None:
@@ -412,19 +425,43 @@ class HostGateState:
                 i: sorted(n for n in self.stages(i) if n < from_stage) for i in by
             }
         dropped = set(range(from_stage, max(STAGE_BY_NUMBER) + 1))
+        data["forgotten_scoped"] = sorted(self._scoped_forgotten(data) | dropped)
         data["forgotten"] = sorted(self.forgotten() | dropped)
+        again = data.get("remarked_by_instance")
+        if isinstance(again, dict):
+            data["remarked_by_instance"] = {i: sorted(_ints(v) - dropped) for i, v in again.items()}
         self._write(data)
 
-    def forgotten(self) -> set[int]:
+    def forgotten(self, instance: str | None = None) -> set[int]:
         """The stages a refresh forgot that have not been done again since (review p1-r1):
-        while stage 6 is one, a `gate:devops-passed` label on the PR predates the refresh."""
-        raw = self._data().get("forgotten") or []
-        return {n for n in raw if isinstance(n, int) and not isinstance(n, bool)}
+        while stage 6 is one, a `gate:<instance>-passed` label on the PR predates the
+        refresh. Per instance (R7): a scoped instance's are the stages forgotten for every
+        scoped instance less those it did again itself; the unscoped one's are the flat
+        record, as before."""
+        data = self._data()
+        if not _scoped(instance):
+            return _ints(data.get("forgotten"))
+        again = data.get("remarked_by_instance")
+        mine = _ints(again.get(str(instance))) if isinstance(again, dict) else set()
+        return self._scoped_forgotten(data) - mine
+
+    @staticmethod
+    def _scoped_forgotten(data: Mapping[str, Any]) -> set[int]:
+        # a file written before instances has only the flat record: it holds for them too
+        key = "forgotten_scoped" if "forgotten_scoped" in data else "forgotten"
+        return _ints(data.get(key))
 
     def _write(self, data: dict[str, Any]) -> None:
         from fr.ops.trust import _write_private
 
         _write_private(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def _ints(raw: Any) -> set[int]:
+    """The stage numbers of a state-file list; anything else reads as none."""
+    if not isinstance(raw, list):
+        return set()
+    return {n for n in raw if isinstance(n, int) and not isinstance(n, bool)}
 
 
 def _scoped(instance: str | None) -> bool:
@@ -1177,7 +1214,9 @@ def stage_4(gate: Gate) -> None:
         if QUEUE_POSTMERGE_DONE.name not in labels:  # added by hand under `forge.labels: off`
             add_queue_label(gate, QUEUE_POSTMERGE_DONE)
     gate.finish(gate.tree(), 4, f"post-merge ops of {instance} closed")
-    gate.state.clear_reopened()  # applied again: a later refresh decides afresh (R6)
+    # applied again: a later refresh decides afresh (R6); only this instance's ops, so
+    # another instance's reopened op still distrusts its pass label (R7)
+    gate.state.clear_reopened(_instance_op_ids(gate, instance))
 
 
 _KEYWORD = re.compile(
@@ -1301,6 +1340,23 @@ def _probe_step(
             continue
         _record_outcome(gate, tree, step, kind, answer, text)
         return
+
+
+def _instance_op_ids(gate: Gate, instance: str) -> set[str]:
+    """The reopened op ids *instance*'s stage 4 settles: the ops whose `env` is its
+    environment; for the unscoped instance every reopened op no environment owns."""
+    from fr.gates import GateInstance
+    from fr.ops.load import OpsLoadError, load_ops
+
+    reopened = set(gate.state.reopened()[0])
+    env = GateInstance.parse(instance).env
+    try:
+        ops = load_ops(gate.tree().path / gate.target.plan_rel, gate.tree().path).ops
+    except OpsLoadError as exc:
+        raise StageFailed(f"the plan's ops cannot be read: {exc}") from exc
+    if env is None:
+        return reopened - {lo.op.id for lo in ops if lo.op.env is not None}
+    return {lo.op.id for lo in ops if lo.op.env == env}
 
 
 def _first_devops(gate: Gate) -> bool:
@@ -1866,7 +1922,7 @@ def _passed(gate: Gate, recorded: set[int]) -> bool:
     p1-r1): a pass from before the refresh is re-checked by stage 6 itself."""
     if 6 in recorded:
         return True
-    if gate.state.reopened()[0] or 6 in gate.state.forgotten():
+    if gate.state.reopened()[0] or 6 in gate.state.forgotten(gate.instance):
         return False
     return _pass_labelled(gate)
 
@@ -2026,7 +2082,8 @@ def run(gate: Gate) -> GateResult:
         gate.instance = inst
         try:
             if not s.done(gate, gate.state.stages(inst)):
-                gate.say(f"stage {s.number} ({s.name}{f', {inst}' if inst else ''}) …")
+                of = f", {inst}" if inst and "@" in inst else ""
+                gate.say(f"stage {s.number} ({s.name}{of}) …")
                 try:
                     s.act(gate)
                 except TestPlanHeadingError as exc:
