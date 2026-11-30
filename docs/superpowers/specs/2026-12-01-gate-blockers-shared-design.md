@@ -262,3 +262,7 @@ The run's `candidate` walk installs the branch into a throwaway prefix and smoke
 None: every requirement is proven before merge by CI unit tests, a scenario and the candidate walk.
 
 ## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|---|---|---|---|
+| 2026-12-01-gate-blockers-shared | `derio-net/super-fr` | `2026-12-01-gate-blockers-shared` | — |
