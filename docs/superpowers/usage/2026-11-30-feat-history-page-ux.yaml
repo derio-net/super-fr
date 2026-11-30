@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-11-30-feat-history-page-ux
+captures:
+- host: h-e7c3b9ce
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-11-30T10:36:25+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 2acdcc2d-5db7-4687-af21-6cf040ee213e
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 84
+        cache_write: 168453
+        cache_read: 5947923
+        output: 28485
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 15
+      other:
+        usd: null
+        turns: 12
+      paperwork:
+        usd: null
+        turns: 12
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 10
+        cache_write: 94721
+        cache_read: 381103
+        output: 792
+      brainstorm:
+        usd: null
+        turns: 35
+        input: 74
+        cache_write: 73732
+        cache_read: 5566820
+        output: 27693
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 10
+          cache_write: 94721
+          cache_read: 381103
+          output: 792
+        brainstorm:
+          usd: null
+          turns: 35
+          input: 74
+          cache_write: 73732
+          cache_read: 5566820
+          output: 27693

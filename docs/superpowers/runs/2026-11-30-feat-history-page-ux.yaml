@@ -3,11 +3,14 @@ run: 2026-11-30-feat-history-page-ux
 workflow: fr-goal@1
 branch: feat/history-page-ux
 started: '2026-11-30T09:43:22+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-11-30T09:43:45+00:00'
+    state: done
+    at: '2026-11-30T10:36:25+00:00'
+    answered_by: operator
+    emitted:
+      spec: docs/superpowers/specs/2026-11-30-history-page-ux-design.md
   spec-review:
     state: pending
   plan:

@@ -1,0 +1,59 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-30-history-page-ux
+repo: derio-net/super-fr
+rows:
+  - id: batches-unfinished-only
+    capability: triage-batches-page
+    acceptance: The Batches page shows the merge queue report and time per wave of unfinished
+      waves only, and at most one between-waves report.
+    origin:
+    - spec:2026-11-30-history-page-ux#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: history-waves-table
+    capability: triage-history-page
+    acceptance: The History page shows one row per finished wave with its dates, merged
+      and cancelled counts, wall time, CI cycles and longest batch, each row expanding
+      to the wave's batches, queue report and time per column.
+    origin:
+    - spec:2026-11-30-history-page-ux#R2
+    - spec:2026-11-30-history-page-ux#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: history-board-replay
+    capability: triage-history-page
+    acceptance: The History page replays the batch board over time with a draggable
+      slider, play/pause and a step selector; each card shows its wall time and each
+      wave its elapsed time; snapshots are ticks that show their figures and diff; time
+      before the dwell ledger is rebuilt from events and marked reconstructed.
+    origin:
+    - spec:2026-11-30-history-page-ux#R4
+    - spec:2026-11-30-history-page-ux#R5
+    - spec:2026-11-30-history-page-ux#R6
+    - spec:2026-11-30-history-page-ux#R7
+    - spec:2026-11-30-history-page-ux#R8
+    - spec:2026-11-30-history-page-ux#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: history-archive-section
+    capability: triage-history-page
+    acceptance: The History page links every page under history/archive/ in an Archive
+      section and never splices one into the page.
+    origin:
+    - spec:2026-11-30-history-page-ux#R10
+    - spec:2026-11-30-history-page-ux#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
