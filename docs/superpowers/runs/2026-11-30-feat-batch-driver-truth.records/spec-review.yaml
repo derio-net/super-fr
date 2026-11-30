@@ -1,0 +1,98 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-driver-truth
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  title: An owed hand-back whose eject decision is skip can never be discharged
+  body: R9 discharged only on a later event; a skip writes none, so R10 would plan it forever. Also a
+    probe's conflict event could discharge an owed red one.
+  review_scope: in
+- kind: finding
+  id: s2
+  title: Owed hand-backs no branch discharges are retried silently forever
+  body: carries-elsewhere, a lasting blocked/unknown status and a failing status read write no event;
+    nothing surfaces them.
+  review_scope: in
+- kind: finding
+  id: s3
+  title: The schema bump omits the skill, docs and AGENTS.md surfaces that pin 14
+  body: test_fr_triage_skill_schema pins the fr-triage skill's schema to JUDGEMENTS_SCHEMA; two docs pages
+    and AGENTS.md state 14.
+  review_scope: in
+- kind: finding
+  id: s4
+  title: The Test Plan step has no [tester] tag and its rows pointer is at the end
+  body: 'spec.py reads the tag and (rows: …) only at the item''s start.'
+  review_scope: in
+- kind: finding
+  id: s5
+  title: R5's non-red warns are printed every pass for the same head
+  body: a plain warn is planned and printed every pass; existing once-said warns key on snap.warned.
+  review_scope: in
+- kind: finding
+  id: s6
+  title: The Design shape omits batch_drive_types.py for the new action kind
+  body: ActionKind is a closed Literal; whether the action is pending work was unstated.
+  review_scope: in
+- kind: finding
+  id: s7
+  title: owe after queue_eject loses the retry on a crash between them
+  body: R8 must record the owed event before queue_eject.
+  review_scope: in
+- kind: finding
+  id: s8
+  title: batch_drive.py has ~60 lines of budget left
+  body: R5's branch and R10's planning would land in a budget-held module.
+  review_scope: in
+- kind: finding
+  id: s9
+  title: Version-drift re-home reads done as mid-turn
+  body: 'drift.py re-homes only idle sessions; a done session is never re-homed. A restart, not a message:
+    adjacent to R3.'
+  review_scope: out
+- kind: review
+  id: spec-review-1
+  title: 'independent spec review: 9 findings (8 in, 1 out)'
+  body: fr-spec-reviewer checked the spec against the five operator decisions, the codebase (file:line
+    for every named symbol) and itself. s1-s8 in scope and fixed in the spec; s9 out of scope.
+resolves:
+- id: s1
+  state: fixed
+  body: R8 records no owed hand-back on a skip decision; R9 discharges only on the event kind matching
+    the reason.
+- id: s2
+  state: fixed
+  body: 'New R10a: an owed hand-back undischarged after 30 minutes is a handback-owed Need on the board
+    and in the driver''s Needs.'
+- id: s3
+  state: fixed
+  body: R11 and the Design now name the fr-triage skill and its two mirrors, docs/explainers/fr-triage.md,
+    docs/herdr-control-sessions.md and AGENTS.md; Literal[15] and the stamp comment.
+- id: s4
+  state: fixed
+  body: 'Test Plan item now starts `[tester] (rows: herdr-handback-live)`.'
+- id: s5
+  state: fixed
+  body: R5 warns carry a red-wait key and are said once per batch, head and cursor state via snap.warned.
+- id: s6
+  state: fixed
+  body: Shape adds batch_drive_types.py (ActionKind + eject-handback) and views.py; the planned action
+    counts as pending work (R10).
+- id: s7
+  state: fixed
+  body: 'R8 and the Design: owe is recorded first, before queue_eject; a re-eject owes again and R9 absorbs
+    it.'
+- id: s8
+  state: fixed
+  body: R5's branch and R10's planning move to the new pure module handback_plan.py; batch_drive.py keeps
+    cap_occupants and two calls.
+- id: s9
+  state: out-of-scope
+  body: Drift re-homing is a restart policy, not a hand-back; this change does not touch drift.py and
+    did not cause it. To be filed at deliver.
+acceptance: []
+evidence:
+  review: spec-review-1
+  reviewer: a3067b32287a3da29
