@@ -103,3 +103,11 @@ amendments:
     ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane
     why: the test was renamed when the deferred lane (run-state-ci-cost R4) began skipping
       validate-artifacts on a deferred draft
+  - row: ci-deferred-drafts
+    op: reword
+    base: 0
+    acceptance: A push to a same-repo draft PR without the request label runs no CI
+      beyond the classifier, and leaves ci-ok not passed (absent, or cancelled), so
+      the PR cannot merge and fr reads the head as deferred and requests CI.
+    why: Live on PR 1807 a deferred run's force-cancel ends it before ci-ok starts,
+      so ci-ok is absent, not cancelled (finding p3-absent-ci-ok-not-requested)
