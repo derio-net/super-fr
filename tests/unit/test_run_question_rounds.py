@@ -626,6 +626,258 @@ def test_the_verdict_table(
         assert "--no-questions" not in got
 
 
+# --- answer-reopened-scope (spec 2026-11-29-batch-ci-evidence-truth R15, R16) ---
+
+_OFFERED = (("Which store?", ("A", "B", "C")), ("How wide?", ("Narrow", "Wide")))
+
+
+def _answered(
+    pairs: tuple[tuple[str, str], ...] | None,
+    labels: tuple[tuple[str, tuple[str, ...]], ...] | None = _OFFERED,
+) -> list[Any]:
+    from fr.run.telemetry import Round
+
+    first = Round(question_texts=("Which store?", "How wide?"), answer_pairs=pairs,
+                  option_labels=labels)  # fmt: skip
+    return [first, _round("q")]
+
+
+def _reopened(reason: str) -> Any:
+    from fr.record.model import QuestionRounds
+
+    return QuestionRounds(rounds=2, trigger="answer-reopened-scope", reason=reason)
+
+
+@pytest.mark.parametrize(
+    ("pairs", "reason", "refusal"),
+    [
+        # A free-text answer to question 2, and the reason names it.
+        ((("Which store?", "A"), ("How wide?", "wide, and for every repo")), "question 2", None),
+        ((("Which store?", "A"), ("How wide?", "Wide")), "question 2", "design-risk"),
+        # A Claude Code multi-select is the offered labels joined by `, `.
+        ((("Which store?", "A, B"), ("How wide?", "Wide")), "question 1", "no round-1 answer"),
+        # OpenCode stores a several-option answer as its JSON list text.
+        ((("Which store?", '["A", "B"]'), ("How wide?", "Wide")), "question 1", "free text"),
+        ((("Which store?", '["A", "Z"]'), ("How wide?", "Wide")), "Question 1 reopened", None),
+        # The reason names no free-text question.
+        ((("Which store?", "A"), ("How wide?", "something else")), "question 1", "question 2"),
+        ((("Which store?", "A"), ("How wide?", "something else")), "question 21", "question 2"),
+    ],
+)
+def test_answer_reopened_scope_needs_a_free_text_answer_its_reason_names(
+    pairs: tuple[tuple[str, str], ...], reason: str, refusal: str | None
+) -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(_answered(pairs), _reopened(reason))
+    if refusal is None:
+        assert got is None
+    else:
+        assert got is not None and refusal in got
+
+
+@pytest.mark.parametrize(
+    ("answer", "offered"),
+    [
+        ("Yes, ship it, No", True),
+        ("No, Yes, ship it", True),
+        ("Yes, ship it", True),
+        ("Yes, No", False),
+        ("Yes, ship it, Maybe", False),
+        ("Yes, ship it, ", False),
+    ],
+)
+def test_a_multi_select_of_labels_holding_commas_reads_as_offered(
+    answer: str, offered: bool
+) -> None:
+    """Review p3-r3 (a): a Claude Code multi-select is the chosen labels joined by `, `,
+    and a label may itself hold `, `: the answer is covered by labels, not naively split."""
+    from fr.run.provenance import _offered
+
+    assert _offered(answer, ("Yes, ship it", "No")) is offered
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
+def test_an_empty_answer_is_not_free_text(blank: str) -> None:
+    """Review p3-r3 (b): a blank answer reopened nothing."""
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(
+        _answered((("Which store?", "A"), ("How wide?", blank))), _reopened("question 2")
+    )
+    assert got is not None and "no round-1 answer was free text" in got
+
+
+def _second_call(rows: list[dict[str, Any]], free: str) -> list[dict[str, Any]]:
+    """The captured question call re-asked as a SECOND call of the same round: every
+    question text prefixed `Then: ` (in the call and in its answers map), and the
+    first question answered with the free text `free`."""
+    call, result = rows
+    for q in call["message"]["content"][0]["input"]["questions"]:
+        q["question"] = "Then: " + q["question"]
+    answers = result["toolUseResult"]["answers"]
+    renamed = {"Then: " + k: v for k, v in answers.items()}
+    renamed[next(iter(renamed))] = free
+    result["toolUseResult"]["answers"] = renamed
+    return [call, result]
+
+
+def test_the_second_calls_questions_number_on_from_the_first_call(tmp_path: Path) -> None:
+    """Review p3-r4: two question calls in ONE round number their questions across the
+    round, in `option_labels` order, so the second call's first question is
+    `question len(first call) + 1`, and a reason naming it is accepted."""
+    from fr.run.provenance import question_rounds_refusal
+    from fr.run.telemetry import answered_rounds_in
+
+    at = "2026-11-29T10:00:00.000Z"
+    first = question_rows(at, tool_use_id="toolu_r1a")
+    second = _second_call(question_rows(at, tool_use_id="toolu_r1b"), "neither, a new store")
+    n_first = len(first[0]["message"]["content"][0]["input"]["questions"])
+    session = conversation_at(
+        tmp_path / "projects", [*first, text_row(at), *second, *bash_rows(at, tool_use_id="b")],
+        session_id=SESSION,
+    )  # fmt: skip
+    start = parse_timestamp(at)
+    assert start is not None
+
+    rounds = answered_rounds_in(session, start)
+
+    assert rounds is not None and len(rounds) == 1
+    labels = rounds[0].option_labels
+    assert labels is not None and len(labels) == 2 * n_first
+    position = n_first + 1
+    assert labels[position - 1][0].startswith("Then: ")
+    pairs = dict(rounds[0].answer_pairs or ())
+    assert pairs[labels[position - 1][0]] == "neither, a new store"
+    two = [rounds[0], _round("q")]
+    assert question_rounds_refusal(two, _reopened(f"question {position} reopened it")) is None
+    refused = question_rounds_refusal(two, _reopened("question 1 reopened it"))
+    assert refused is not None and f"question {position}" in refused
+
+
+def test_offered_answers_only_name_the_two_other_triggers() -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal(
+        _answered((("Which store?", "A"), ("How wide?", "Wide"))), _reopened("question 1")
+    )
+    assert got is not None and "design-risk" in got and "operator-request" in got
+
+
+@pytest.mark.parametrize(
+    ("pairs", "labels"),
+    [(None, _OFFERED), ((("Which store?", "A"),), None), (None, None)],
+)
+def test_unreadable_options_leave_the_trigger_claimed(
+    pairs: tuple[tuple[str, str], ...] | None,
+    labels: tuple[tuple[str, tuple[str, ...]], ...] | None,
+) -> None:
+    from fr.run.provenance import question_rounds_claimed, question_rounds_refusal
+
+    rounds = _answered(pairs, labels)
+    assert question_rounds_refusal(rounds, _reopened("no position named")) is None
+    assert question_rounds_claimed(rounds, _reopened("x")) is True
+
+
+def test_a_readable_reopened_scope_or_another_trigger_is_not_claimed() -> None:
+    from fr.record.model import QuestionRounds
+    from fr.run.provenance import question_rounds_claimed
+
+    readable = _answered((("Which store?", "A"), ("How wide?", "free")))
+    assert question_rounds_claimed(readable, _reopened("question 2")) is False
+    other = QuestionRounds(**ROUND_TWO)
+    assert question_rounds_claimed(_answered(None, None), other) is False
+
+
+def test_the_count_mismatch_fix_names_all_three_triggers() -> None:
+    from fr.run.provenance import question_rounds_refusal
+
+    got = question_rounds_refusal([_round("q"), _round("q")], None)
+    assert got is not None
+    assert "design-risk|operator-request|answer-reopened-scope" in got
+
+
+def test_a_claimed_round_two_says_so_in_the_spec_journal(tmp_path: Path) -> None:
+    from fr.run import provenance
+
+    queued: list[tuple[str, str]] = []
+    token = provenance.GATE_DECISIONS.set([])
+    try:
+        provenance.record_round_two(
+            tmp_path, "brainstorm", _reopened("q2 changed it"), SPEC, claimed=True
+        )
+        queued = [(e.id, e.body) for _p, _s, e in provenance.GATE_DECISIONS.get() or []]
+    finally:
+        provenance.GATE_DECISIONS.reset(token)
+    assert queued == [
+        (
+            "gate-question-rounds-brainstorm",
+            "Trigger: answer-reopened-scope — claimed (fr cannot read the offered options). "
+            "q2 changed it",
+        )
+    ]
+
+
+# --- lens l-tests-r1: answer-reopened-scope, end to end through resolve ---------
+
+REOPENED_REASON = "question 2 reopened the review boundary"
+
+
+def _reopened_transcript(tmp_path: Path, at: str, *, readable: bool) -> None:
+    """Two answered rounds; round 1's second question answered with free text. With
+    `readable=False` round 1's call carries no `options`, so fr cannot read them."""
+    first = question_rows(at, tool_use_id="toolu_r1")
+    call, result = first
+    questions = call["message"]["content"][0]["input"]["questions"]
+    answers = result["toolUseResult"]["answers"]
+    answers[questions[1]["question"]] = "neither: review it in CI, and for every repo"
+    if not readable:
+        for q in questions:
+            del q["options"]
+    rows = [*first, *bash_rows(at, tool_use_id="toolu_b1")]
+    rows += [*question_rows(at, tool_use_id="toolu_r2"), *bash_rows(at, tool_use_id="toolu_b2")]
+    conversation_at(tmp_path / "projects", rows, session_id=SESSION)
+
+
+def _round_two_entry(root: Path) -> Any:
+    (entry,) = [
+        e
+        for e in parse_journal(journal_path(root, "spec", SPEC_SLUG).read_text())
+        if e.id == "gate-question-rounds-brainstorm"
+    ]
+    return entry
+
+
+def test_a_reopened_scope_round_two_resolves_by_flags_and_records_the_trigger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, at = _blocked(tmp_path, monkeypatch)
+    _reopened_transcript(tmp_path, at, readable=True)
+    declared = {"rounds": 2, "trigger": "answer-reopened-scope", "reason": REOPENED_REASON}
+
+    step = _cleared(root, _resolve_brainstorm(root, "flags", declared))
+
+    assert step.answered_by == "operator"
+    entry = _round_two_entry(root)
+    assert entry.kind == "decision"
+    assert "answer-reopened-scope" in entry.body and REOPENED_REASON in entry.body
+    assert "claimed" not in entry.body
+
+
+def test_a_reopened_scope_round_two_with_unreadable_options_resolves_as_claimed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, at = _blocked(tmp_path, monkeypatch)
+    _reopened_transcript(tmp_path, at, readable=False)
+    declared = {"rounds": 2, "trigger": "answer-reopened-scope", "reason": REOPENED_REASON}
+
+    _cleared(root, _resolve_brainstorm(root, "record", declared))
+
+    entry = _round_two_entry(root)
+    assert "answer-reopened-scope" in entry.body and "claimed" in entry.body
+    assert REOPENED_REASON in entry.body
+
+
 # --- gh#761: a STANDALONE brainstorm is interactive, one question per turn ---
 
 

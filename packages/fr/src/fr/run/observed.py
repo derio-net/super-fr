@@ -380,7 +380,7 @@ class OpenCodeSession:
         return tool_items(messages)
 
     def answered_rounds(self, since: _dt.datetime) -> list[Round] | None:
-        from fr.run.telemetry import _question_texts, question_rounds
+        from fr.run.telemetry import _question_options, _question_texts, question_rounds
 
         parts = self._parts()
         if parts is None:
@@ -392,6 +392,7 @@ class OpenCodeSession:
                     p.call_id,
                     _question_texts(p.input) if p.tool == OPENCODE_QUESTION_TOOL else [],
                     p.began,
+                    _question_options(p.input) if p.tool == OPENCODE_QUESTION_TOOL else None,
                 )
                 for p in parts
             ),
