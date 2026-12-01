@@ -90,3 +90,38 @@ Two optional fields and a one-line mapping in queue_config; nothing to clean.
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 The new need and check set follow the neighbouring patterns line for line; nothing to clean.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-01T00:53:42+00:00 phase=2 -->
+### p2-review · review · Phase 2 review: R4-R7 correct against the spec; one Need gap, one real-sleep test, one vacuous assert (phase 2)
+
+Independent reviewer (claude-sonnet-5-5) checked settled_read_back, the sleep port, the facts schema 23 round-trip, release_stated behaviour, the immediate Need and the check line; 218 targeted tests passed; fr docs check clean.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-01T00:53:42+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · the real driver's read-back slept 2 s per read in test_queue_drive_cmd; no way to replace the pause (phase 2)
+
+tests/integration/test_queue_drive_cmd.py test_a_landed_pr_the_forge_still_reads_open_keeps_its_approval
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-01T00:53:42+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · the unstated-release Need pre-empted the release_wait_hours Need and never named CLEAR_COMMAND (phase 2)
+
+packages/fr/src/fr/triage/wave_queue.py _plan_releasing
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-01T00:53:42+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · three-read test ended with vacuous asserts (phase 2)
+
+tests/unit/test_queue_exec.py
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-01T00:53:42+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: the real driver's read-back slept 2 s per read in test_queue_drive_cmd; no way to replace the pause (phase 2)
+
+QueuePorts.sleep defaults to the module function read_back_pause, looked up when ports are built; test_queue_drive_cmd replaces it in an autouse fixture (bf922cd14).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-01T00:53:42+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: the unstated-release Need pre-empted the release_wait_hours Need and never named CLEAR_COMMAND (phase 2)
+
+The unstated Need now also names the by-hand clear command; the planner test asserts CLEAR_COMMAND in it (bf922cd14).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-01T00:53:42+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: three-read test ended with vacuous asserts (phase 2)
+
+The field-exists and is-not-None asserts are removed (bf922cd14).
