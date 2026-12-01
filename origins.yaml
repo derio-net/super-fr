@@ -5283,3 +5283,48 @@ causes:
   batches:
   - closing-keywords
   process_change: settle the gate's grammar against GitHub's real closing-keyword rules before shipping a refusal
+- title: Security and trust-boundary hardening that predates the change, surfaced by lens/phase review (42 issues, 2026-11-14+)
+  categories:
+  - latent
+  - new-feature
+  - leftover
+  batches:
+  - forge-text-redaction
+  - triage-hardening
+  - triage-privacy
+  - hook-hardening
+  - consumer-followups
+  - ci-hygiene
+  - release-app-hardening-2
+  - gate-blockers-shared
+  - owed-followups
+  process_change: run a standing security sweep per subsystem (guards, redaction, trust checks, CI permissions) instead of letting each run's security lens file the neighbourhood one finding at a time
+- title: Wave driver and merge queue misbehave only under a live drive (33 issues, found by watching runs)
+  categories:
+  - latent
+  - gap
+  - new-feature
+  - regression
+  batches:
+  - closeout-truth
+  - train-truth
+  - triage-hardening
+  - landing-method
+  - queue-followups
+  - driver-truth
+  - driver-resilience
+  - restart-fresh-sessions
+  - merge-readiness
+  process_change: give the driver a scripted multi-pass scenario (restart, conflict, cancelled CI, release between passes) so these states are exercised before a live drive meets them
+- title: 'Error paths swallowed or unhandled: refusals, forge and git errors read as success or crash (17 issues)'
+  categories:
+  - latent
+  - leftover
+  - new-feature
+  batches:
+  - silent-failures
+  - gate-blockers-shared
+  - consumer-followups
+  - closeout-state
+  - hygiene-sweep
+  process_change: require a failing-dependency test (forge error, git error, malformed file) for every new reader or catch site; ban bare except/pass and `|| true` on fr calls by tripwire
