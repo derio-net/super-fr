@@ -389,7 +389,7 @@ def created_since(entries: list[JournalEntry], since: str | None) -> list[Journa
 
 def unreturned_since(
     entries: list[JournalEntry],
-    owns: Callable[[str], bool],
+    owns: Callable[[str], object],
     since: str | None,
     returned: Collection[str],
 ) -> list[str]:

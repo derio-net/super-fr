@@ -268,9 +268,7 @@ def check_lens_returns(
                 )
         ids = [fid for fid, _scope, _summary in rows or ()]
         if rows is not None:
-            minted = unreturned_since(
-                entries, lambda fid, mine=mine: mine.match(fid) is not None, since, ids
-            )
+            minted = unreturned_since(entries, mine.match, since, ids)
             if minted:
                 mine_problems.append(unreturned_problem(minted, f"the lens {lens_id} reviewer"))
         absent = [fid for fid in ids if fid not in journaled]
