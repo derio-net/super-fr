@@ -985,7 +985,7 @@ def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str]]:
         for e in entries:
             if e.kind != "finding" or e.resolves is not None:
                 continue
-            verdict = states.get(e.id, e.state or "open")
+            verdict: str = states.get(e.id, e.state or "open")
             if e.id in leftovers:
                 verdict = "leftover"
             line = _finding_line(scope, e, verdict, tracked.get(e.id))
