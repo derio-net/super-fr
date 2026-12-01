@@ -107,3 +107,17 @@ rows:
     notes: prove_key asks before the access_tokens POST and signs a fresh JWT after
       the answer
     verify: none
+amendments:
+  - row: release-guard-live
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1810#issuecomment-7304707748'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T08:09:44Z'
+      evidence: 'Test Plan step 1: https://github.com/derio-net/super-fr/pull/1810#issuecomment-7304707748'
+    why: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1810#issuecomment-7304707748'
