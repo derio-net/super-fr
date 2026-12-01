@@ -94,7 +94,9 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"): Posture(
         "terminal-ask",
         "the ops branch's push, reached only through the ops gate's publish, which approves "
-        "it first (`Gate.approve_remote`, R7)",
+        "it first (`Gate.approve_remote`, R7); under quiet and stealth `Gate.publish` and "
+        "`Gate.finish` push fr's artifact branch instead (`placement_writes.push_placement` "
+        "-> `atomic_push(code=False)`, the exempt `_atomic_push`), ungated by design",
     ),
     ("fr.ops.gate", "archive_and_publish"): Posture(
         "shared",
@@ -111,7 +113,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             ("fr.triage.batch_closeout", "execute"): "terminal-ask",
             ("fr.triage.wave_driver_export", "ExportMixin._export"): "unattended-refused",
             # calls `.push` on its ops tree (an OpsWorkspace), which the tripwire's name
-            # reading cannot tell from a Worktree; it approves first either way (R7)
+            # reading cannot tell from a Worktree; it approves first either way (R7).
+            # Under quiet and stealth `Gate.publish` (and `Gate.finish`, from stage 3 on)
+            # push fr's artifact branch instead, through
+            # `fr.ops.placement_writes.push_placement` -> `atomic_push(code=False)` (the
+            # exempt `_atomic_push` below; stealth pushes nothing): ungated by design, as
+            # fr's own bookkeeping. Only the product-branch path, the ops branch, asks.
             ("fr.ops.gate", "Gate.publish"): "terminal-ask",
         },
     ),
