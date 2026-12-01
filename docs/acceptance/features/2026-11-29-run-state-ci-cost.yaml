@@ -111,3 +111,19 @@ amendments:
       the PR cannot merge and fr reads the head as deferred and requests CI.
     why: Live on PR 1807 a deferred run's force-cancel ends it before ci-ok starts,
       so ci-ok is absent, not cancelled (finding p3-absent-ci-ok-not-requested)
+  - row: ci-deferred-drafts
+    op: set-status
+    base: 1
+    status: walked
+    notes: 'walked by Test Plan step 6: PR #1844 draft push, run 46520369708: only classify+defer
+      ran, no ci-ok'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T07:34:25Z'
+      evidence: 'Test Plan step 6: PR #1844 draft push, run 46520369708: only classify+defer
+        ran, no ci-ok'
+    why: 'walked by Test Plan step 6: PR #1844 draft push, run 46520369708: only classify+defer
+      ran, no ci-ok'

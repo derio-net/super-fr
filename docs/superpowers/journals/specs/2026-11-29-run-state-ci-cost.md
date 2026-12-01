@@ -340,3 +340,10 @@ Reason: pre-merge CI step, green in #1807's own CI
 Step: pre-merge — CI: the skill-sync tripwires pass after the fr-goal and fr-debugging edits, and `fr docs check` passes with `docs/merge-protection.md` covering `ci_lane.py` and `ci.yml` (R18; prose checked by review, not by a row).
 
 Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-12-01T07:34:25+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and `defer` and nothing else, `ci-ok` cancelled or absent, and GitHub refuses the merge; record which conclusion GitHub shows.
+
+Evidence: PR #1844 draft push, run 46520369708: only classify+defer ran, no ci-ok
