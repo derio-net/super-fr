@@ -272,7 +272,7 @@ def test_a_landed_pr_the_forge_still_reads_open_keeps_its_approval(
     assert approvals and all(getattr(e, "voided_at", None) is None for e in approvals)
     assert "approved-fr" in qw.prs[101]["labels"]
     assert not any(c == "label 101" for c in qw.calls)
-    assert any("did not mark #101 merged" in out for out in outs), outs
+    assert any("#101 not yet marked merged" in out for out in outs), outs
 
 
 def test_a_failed_post_merge_pauses_the_next_landing_and_runs_once_a_pass(

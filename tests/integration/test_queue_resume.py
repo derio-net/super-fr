@@ -60,7 +60,7 @@ class Driver:
             checkout=self.w.checkout, client=self.f, repo=REPO, scope=SCOPE, default="main",
             method="merge", version=None, config=self.config, scratch=self.w.scratch,
             record=self.record, entry_of=self.entry_of, pr_of=self.pr_of,
-            post_merge=self.post_merge, now=self.now,
+            post_merge=self.post_merge, now=self.now, sleep=lambda _s: None,
         )  # fmt: skip
 
     def record(self, event: Any, *, wave: int | None = None, base: str = "") -> None:
@@ -211,11 +211,10 @@ def test_a_landed_pr_the_forge_still_shows_open_pauses_the_queue(tmp_path: Path)
     lines: list[str] = []
     for _ in range(3):
         lines += d.one_pass()
-    assert any("did not mark #1 merged" in line for line in lines)
+    assert any("#1 not yet marked merged" in line for line in lines)
     for _ in range(3):
         lines += d.one_pass()  # b2 is built and green, but nothing lands behind #1
     assert len(d.events(QueueLandEvent)) == 1
-    assert any("lands nothing until" in line or "did not mark #1" in line for line in lines)
     plan = d.executor.gate(plan_queue(d.snapshot()), d.records[-1], d.batches.values())
     assert any(a.kind == "queue-need" and "did not mark #1 merged" in a.detail
                for a in plan.actions)  # fmt: skip
