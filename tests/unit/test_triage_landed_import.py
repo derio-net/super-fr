@@ -104,7 +104,7 @@ def test_a_batch_landing_imports_added_and_removed_paths(tmp_path: Path) -> None
     assert len(drv.said) == 1
     line = drv.said[0]
     assert "o/r" in line and "c" in line and "history/a.md" in line and "history/b.md" in line
-    assert not (drv.target / "landed-import").exists()
+    assert not any(p.name == ".git" for p in drv.target.rglob("*"))
 
 
 def test_an_export_only_landing_imports_nothing_and_reads_no_diff(tmp_path: Path) -> None:
@@ -177,7 +177,7 @@ def test_an_import_failure_is_a_warning_and_leaves_the_state(
     drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
     assert not (drv.target / "history").exists()
     assert len(drv.said) == 1 and drv.said[0].startswith("warn") and "nope" in drv.said[0]
-    assert not (drv.target / "landed-import").exists()
+    assert not any(p.name == ".git" for p in drv.target.rglob("*"))
 
 
 def test_a_repo_without_export_config_does_nothing(tmp_path: Path) -> None:
@@ -201,3 +201,114 @@ def test_queue_landed_calls_the_import_once_with_the_landings(tmp_path: Path) ->
     lands = [landing("batch", "c", "p")]
     QueueMixin._queue_landed(stub, "facts", "o/r", lands)  # type: ignore[arg-type]
     assert calls == [("facts", "o/r", lands)]
+
+
+def test_a_failure_after_the_import_wrote_restores_the_state(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """p2-r1: all or nothing. An import that copied and removed files, then failed,
+    leaves every path it touched as the state held it before."""
+    import fr.triage.wave_driver_landed as mod
+
+    real = mod.import_state
+
+    def half(*a: Any, **k: Any) -> Any:
+        real(*a, **k)  # every write happens, then the failure
+        raise TriageError("disk full")
+
+    monkeypatch.setattr(mod, "import_state", half)
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    (drv.target / "history").mkdir()
+    (drv.target / "history" / "a.md").write_text("old")
+    (drv.target / "history" / "b.md").write_text("b")
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert (drv.target / "history" / "a.md").read_text() == "old"
+    assert (drv.target / "history" / "b.md").read_text() == "b"
+    assert len(drv.said) == 1 and "the state is unchanged" in drv.said[0]
+
+
+def test_a_failure_removes_a_file_the_state_did_not_hold(tmp_path: Path, monkeypatch: Any) -> None:
+    import fr.triage.wave_driver_landed as mod
+
+    real = mod.import_state
+
+    def half(*a: Any, **k: Any) -> Any:
+        real(*a, **k)
+        raise TriageError("disk full")
+
+    monkeypatch.setattr(mod, "import_state", half)
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert not (drv.target / "history" / "a.md").exists()
+
+
+def test_the_scratch_directory_is_outside_the_state_and_removed(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """p2-r2: the snapshot is a git repo; the state directory is committed and pushed."""
+    import tempfile
+
+    import fr.triage.wave_driver_landed as mod
+
+    made: list[Path] = []
+    real = tempfile.mkdtemp
+
+    def record(*a: Any, **k: Any) -> str:
+        path = real(*a, **k)
+        made.append(Path(path))
+        return path
+
+    monkeypatch.setattr(mod.tempfile, "mkdtemp", record)
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert len(made) == 1
+    assert not made[0].is_relative_to(drv.target)
+    assert not made[0].exists()
+    assert not any(p.name == ".git" for p in drv.target.rglob("*"))
+
+
+def _git(cwd: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid",
+         "-c", "commit.gpgsign=false", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+    ).stdout.strip()  # fmt: skip
+
+
+def test_a_real_git_checkout_round_trip(tmp_path: Path) -> None:
+    """p2-r3: the real Checkout's diff_paths, show and snapshot_paths, not the fake."""
+    from fr.triage.gitseam import Checkout
+
+    repo = tmp_path / "repo"
+    (repo / ROOT / "history").mkdir(parents=True)
+    _git(tmp_path, "init", "--quiet", str(repo))
+    _git(repo, "remote", "add", "origin", "https://example.invalid/o/r.git")
+    (repo / ROOT / "exported-by").write_text(owner() + "\n")
+    (repo / ROOT / "history" / "b.md").write_text("b")
+    (repo / "README.md").write_text("r")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--quiet", "-m", "parent")
+    parent = _git(repo, "rev-parse", "HEAD")
+    (repo / ROOT / "history" / "b.md").unlink()
+    (repo / ROOT / "history" / "a.md").write_text("a")
+    (repo / ROOT / "README.md").write_text("not state")
+    (repo / "README.md").write_text("changed too")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--quiet", "-m", "landing")
+    commit = _git(repo, "rev-parse", "HEAD")
+
+    class Real(Driver):
+        def checkout(self, repo_name: str) -> Any:
+            return Checkout(repo)
+
+    drv = Real(tmp_path, FakeCheckout({}))
+    (drv.target / "history").mkdir()
+    (drv.target / "history" / "a.md").write_text("old")
+    (drv.target / "history" / "b.md").write_text("b")
+    drv._import_landed(drv.facts, "o/r", [landing("batch", commit, parent)])  # type: ignore[arg-type]
+    assert (drv.target / "history" / "a.md").read_text() == "a"
+    assert not (drv.target / "history" / "b.md").exists()
+    assert not (drv.target / "README.md").exists()
+    assert len(drv.said) == 1 and drv.said[0].startswith("export"), drv.said

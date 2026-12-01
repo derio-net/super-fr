@@ -9,7 +9,9 @@ The method is `WaveDriver`'s own; every command-layer effect it takes is read th
 from __future__ import annotations
 
 import shutil
+import tempfile
 from collections.abc import Collection, Sequence
+from pathlib import Path
 from typing import Any
 
 from rich.markup import escape
@@ -29,7 +31,27 @@ from fr.triage.state_sync import (
 from fr.triage.wave_driver_ports import DriverState
 
 _SKIPPED_PARTS = frozenset({"__pycache__"})
-_SCRATCH = "landed-import"
+
+
+def _back_up(state: Path, paths: Sequence[str], backup: Path) -> None:
+    """Copy each of *paths* the *state* holds into *backup*, at the same relative path."""
+    for rel in paths:
+        source = state / rel
+        if source.is_file() and not source.is_symlink():
+            (backup / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, backup / rel)
+
+
+def _restore(state: Path, paths: Sequence[str], backup: Path) -> None:
+    """Put each of *paths* back as *backup* holds it: copied back, or removed when the
+    state did not hold it before the import (p2-r1: a failed import changes nothing)."""
+    for rel in paths:
+        target, saved = state / rel, backup / rel
+        if saved.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(saved, target)
+        elif target.is_file() or target.is_symlink():
+            target.unlink()
 
 
 def landed_state_paths(
@@ -66,7 +88,8 @@ class LandedImportMixin(DriverState):
         entries = [lan for lan in landings if lan.ref.kind != "export"]  # R9
         if not entries:
             return
-        scratch = self.target / _SCRATCH
+        # Outside the state directory, which is itself committed and pushed (p2-r2).
+        scratch = Path(tempfile.mkdtemp(prefix="fr-landed-import-"))
         try:
             if any(not lan.parent for lan in entries):  # R11
                 say("warn", "landed import skipped: an entry's parent commit is unknown")
@@ -88,21 +111,25 @@ class LandedImportMixin(DriverState):
                     f"landed import skipped: {rel} is exported by {owner.strip()}, not this scope",
                 )
                 return
-            shutil.rmtree(scratch, ignore_errors=True)
-            scratch.mkdir(parents=True)
-            checkout.snapshot_paths(commit, tuple(f"{rel}/{p}" for p in paths), scratch)
+            snapshot, backup = scratch / "snapshot", scratch / "backup"
+            checkout.snapshot_paths(commit, tuple(f"{rel}/{p}" for p in paths), snapshot)
             paths = tuple(
-                p for p in paths if (scratch / rel / p).exists() or (self.target / p).exists()
+                p for p in paths if (snapshot / rel / p).exists() or (self.target / p).exists()
             )
             if not paths:
                 return
-            report = import_state(scratch, rel, self.target, force=False, only=paths)
+            _back_up(self.target, paths, backup)
+            try:
+                report = import_state(snapshot, rel, self.target, force=False, only=paths)
+            except TriageError, OSError:
+                _restore(self.target, paths, backup)  # all or nothing (p2-r1)
+                raise
             done = sorted({*report.copied, *report.removed})
             say(
                 "export",
                 f"imported {', '.join(done) or 'nothing'} from the landing at {commit[:12]}",
             )
         except (TriageError, OSError) as exc:
-            say("warn", f"landed import failed: {exc}")
+            say("warn", f"landed import failed, the state is unchanged: {exc}")
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
