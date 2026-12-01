@@ -395,3 +395,78 @@ the five head readers now share one Exclusions value instead of three ad-hoc rea
 ### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
 
 record_pin is one function in placement.py and both commands share one record_artifact_pin wrapper, so nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · fetch_and_fast_forward moved the shared fr worktree / stealth clone without fr_worktree_lock or an in-progress-merge check (phase 4)
+
+ops/placement.py ArtifactCheckout.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · record_pin judged against the local unfetched tip, missing stage entries pushed elsewhere (phase 4)
+
+ops/placement.py record_pin.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · record_pin accepted an arbitrarily early ancestor, so PR-era walks and entries counted inside the stage (R8 gap) (phase 4)
+
+Spec R8 amended twice (6876ab580, 20bc5500b): the one valid pin is the parent of the first gate-stage ledger entry.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · fr closeout outcome --pr-head judged walked status with no pin exclusion (phase 4)
+
+gate.py ~1436 → closeout_cmd._row_walks/_head_walks.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · the tester walk on the ops branch before stage 1 named --artifact-pin instead of fr ops gate stage 1 (phase 4)
+
+tester/gate.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-01T07:03:35+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · missing tests: archived journal at the pin, stealth target-dir prefix, record_pin on an archived journal (phase 4)
+
+tests/unit/test_ops_gate_artifact_pin.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-01T07:03:35+00:00 phase=5 state=open review_scope=out -->
+### p4-r7 · finding [open] (reviewer: out of scope) · refresh._settle_pending_merge reads head_entry_ids from the product tree, which holds no journals under quiet/stealth (phase 5)
+
+ops/refresh.py; belongs to phase 5's R15 refresh work, filed against phase 5.
+
+<!-- fr:journal kind=decision scope=plan id=d-p4-ledger-only-pin created=2026-12-01T07:03:35+00:00 phase=4 -->
+### d-p4-ledger-only-pin · decision · The pin is derived from gate-stage ledger entries only; the quiet/stealth no-author-separation limit is stated, not closed (phase 4)
+
+Executor found that test-plan-step-/op- entries a feature run writes could move the derived pin earlier. Narrowed to gate-stage-<n> ledger entries (b53f41624); R8 states that a writer of the artifact branch who forges a ledger entry is not stopped, since quiet/stealth has no author separation.
+
+<!-- fr:journal kind=review scope=plan id=review-p4 created=2026-12-01T07:03:35+00:00 phase=4 -->
+### review-p4 · review · phase 4 review: 7 findings (6 in, 1 out → phase 5) (phase 4)
+
+Independent reviewer confirmed every head reader goes through exclusions(), fail-closed paths, pin paths, ordering, the guard exception for --artifact-pin and repo-placement identity; six in-scope fixes (273088aa3, d2897952b, e78a74d63, b53f41624).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: fetch_and_fast_forward moved the shared fr worktree / stealth clone without fr_worktree_lock or an in-progress-merge check (phase 4)
+
+Lock held and in-progress merge refused; test_fast_forward_refuses_while_another_fr_command_holds_the_lock, test_fast_forward_refuses_a_merge_left_in_progress.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: record_pin judged against the local unfetched tip, missing stage entries pushed elsewhere (phase 4)
+
+record_pin fetches into origin/<branch> and judges the fetched tip; test_record_pin_refuses_when_the_fetch_fails and the pushed-entry cases.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: record_pin accepted an arbitrarily early ancestor, so PR-era walks and entries counted inside the stage (R8 gap) (phase 4)
+
+Only the parent of the first gate-stage ledger entry is accepted; test_record_pin_accepts_only_the_commit_before_the_first_ledger_entry, test_only_the_stage_ledger_marks_the_stages_first_write.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: fr closeout outcome --pr-head judged walked status with no pin exclusion (phase 4)
+
+closeout outcome --artifact-pin unions the pin's walks; test_p4_r4_a_walk_the_artifact_pin_carries_does_not_discharge_a_harness and two more.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: the tester walk on the ops branch before stage 1 named --artifact-pin instead of fr ops gate stage 1 (phase 4)
+
+Names fr ops gate --run <id> --yes; test_the_tester_walk_on_the_ops_branch_without_a_pin_names_devops_stage_1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-01T07:03:35+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: missing tests: archived journal at the pin, stealth target-dir prefix, record_pin on an archived journal (phase 4)
+
+test_an_archived_journal_entry_at_the_pin_is_excluded, test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix, archived record_pin cases.
