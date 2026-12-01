@@ -1,6 +1,6 @@
 // The session-directory resolver the gates judge in (spec 2026-11-19-consumer-followups R4).
 import { describe, expect, test } from "bun:test";
-import { createSessionDirectoryResolver, sharedSessionDirectories } from "../src/session";
+import { createSessionAncestry, createSessionDirectoryResolver, sharedSessionDirectories } from "../src/session";
 
 const FALLBACK = "/plugin/dir";
 
