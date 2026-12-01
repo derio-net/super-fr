@@ -21,6 +21,8 @@ literal starting `["push", ...]` or `["git", "push", ...]` (an argv).
 from __future__ import annotations
 
 import ast
+from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -122,6 +124,7 @@ class _References(_Sites):
         self.generic_visit(node)
 
 
+@cache
 def _sources() -> list[tuple[str, ast.Module]]:
     return [
         (_module(path), ast.parse(path.read_text(), filename=str(path)))
@@ -316,3 +319,289 @@ def test_the_leased_push_scanner_sees_a_call() -> None:
     visitor = _LeasedCalls()
     visitor.visit(ast.parse("def f():\n    c.push_leased([], {}, atomic=True)\n"))
     assert [where for where, _ in visitor.leased] == ["f"]
+
+
+# ---------------------------------------------------------------- a posture is TRUE (p3-r1)
+
+Site = tuple[str, str]
+
+PRIMITIVES: Mapping[str, frozenset[str]] = {
+    "terminal-ask": frozenset({"approve", "approve_remote"}),  # RemoteWriteGate / Gate
+    "run-ask": frozenset({"require_approval"}),  # fr.git_policy.ask
+    "unattended-refused": frozenset({"unattended_hold", "refuse_unattended_under_ask"}),
+}
+"""What a body of each kind must name: the approval primitive it calls, or a helper defined
+in its own module whose body names one (`_approve_push`, `_approve_sweep`, `_approve`,
+`_queue_refusal`)."""
+
+GUARDED_BY: Mapping[Site, tuple[Site, str]] = {
+    # a write whose own body cannot name the primitive: the function that reaches it (by
+    # the name given) approves first, and must itself pass the body check
+    ("fr.commands.debt_cmd", "_push"): (("fr.commands.debt_cmd", "archive_pr_cmd"), "_push"),
+    ("fr.commands.debt_cmd", "_open_or_refresh"): (
+        ("fr.commands.debt_cmd", "archive_pr_cmd"), "_open_or_refresh",
+    ),
+    ("fr.triage.batch_adopt", "adopt_batch._create"): (
+        ("fr.triage.batch_adopt", "adopt_batch"), "_create",
+    ),
+    # bound at module level as the `open_pr` hook, which only `open_change` calls
+    ("fr.config.change", "_forge_open_pr"): (("fr.config.change", "open_change"), "open_pr"),
+    # a method: reached as `tree.push(...)`, which no name reading can pin to this class,
+    # so its reachability is the registry's word; the guard's body is checked
+    ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"): (("fr.ops.gate", "Gate.publish"), "push"),
+}  # fmt: skip
+
+QUEUE_WRITERS = frozenset(WRITE_SITES[("fr.triage.gitseam", "Checkout.push_leased")].callers)
+"""The queue executor's writes: no body of theirs can name the driver's hold, so the hold is
+asserted in their caller (`test_the_queue_executor_is_reached_only_behind_the_hold`)."""
+
+
+class _Functions(ast.NodeVisitor):
+    def __init__(self, module: str, out: dict[Site, ast.AST]) -> None:
+        self.module, self.out, self.stack = module, out, list[str]()
+
+    def _scoped(self, node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self.stack.append(node.name)
+        if not isinstance(node, ast.ClassDef):
+            self.out[(self.module, ".".join(self.stack))] = node
+        self.generic_visit(node)
+        self.stack.pop()
+
+    visit_ClassDef = visit_FunctionDef = visit_AsyncFunctionDef = _scoped
+
+
+def _functions(sources: list[tuple[str, ast.Module]]) -> dict[Site, ast.AST]:
+    out: dict[Site, ast.AST] = {}
+    for module, tree in sources:
+        _Functions(module, out).visit(tree)
+    return out
+
+
+def _own_nodes(node: ast.AST) -> list[ast.AST]:
+    """*node*'s subtree without the bodies of the functions nested in it."""
+    out: list[ast.AST] = []
+    todo = list(ast.iter_child_nodes(node))
+    while todo:
+        sub = todo.pop()
+        out.append(sub)
+        if not isinstance(sub, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            todo += ast.iter_child_nodes(sub)
+    return out
+
+
+_NAMES: dict[ast.AST, frozenset[str]] = {}  # keyed by the node itself: it stays alive
+
+
+def _names(node: ast.AST) -> frozenset[str]:
+    """Every name a body loads, nested functions included: bare names and attribute names
+    (`gate.approve`)."""
+    if node not in _NAMES:
+        _NAMES[node] = frozenset(
+            sub.id if isinstance(sub, ast.Name) else sub.attr
+            for sub in ast.walk(node)
+            if isinstance(sub, ast.Name | ast.Attribute)
+        )
+    return _NAMES[node]
+
+
+def _true_in_body(funcs: Mapping[Site, ast.AST], site: Site, kind: str) -> bool:
+    """*site*'s body names *kind*'s primitive, or a helper of its own module that does."""
+    node = funcs.get(site)
+    if node is None:
+        return False
+    base = PRIMITIVES[kind]
+    helpers = {
+        where.rsplit(".", 1)[-1]
+        for (module, where), fn in funcs.items()
+        if module == site[0] and _names(fn) & base
+    }
+    return bool(_names(node) & (base | helpers))
+
+
+def _posture_violations(
+    funcs: Mapping[Site, ast.AST],
+    registry: Mapping[Site, Posture],
+    guarded_by: Mapping[Site, tuple[Site, str]],
+    asserted_in_caller: frozenset[Site] = frozenset(),
+) -> list[str]:
+    """Every declared run-ask, terminal-ask or unattended-refused site or caller whose body
+    does not honour its kind (see `PRIMITIVES`, `GUARDED_BY`)."""
+    out: list[str] = []
+
+    def check(site: Site, kind: str, shared: Site | None = None) -> None:
+        if kind not in PRIMITIVES or site in asserted_in_caller:
+            return
+        if _true_in_body(funcs, site, kind):
+            return
+        if shared is not None and _true_in_body(funcs, shared, kind):
+            return  # the gate sits inside the shared primitive itself
+        if site in guarded_by:
+            guard, via = guarded_by[site]
+            if via in _names(funcs.get(guard, ast.Module(body=[], type_ignores=[]))) and (
+                _true_in_body(funcs, guard, kind)
+            ):
+                return
+            out.append(f"{site} ({kind}): its guard {guard} does not reach it as `{via}` "
+                       f"behind {sorted(PRIMITIVES[kind])}")  # fmt: skip
+            return
+        out.append(f"{site} is declared {kind} but names none of {sorted(PRIMITIVES[kind])} "
+                   "(nor a helper of its module that does)")  # fmt: skip
+
+    for site, posture in registry.items():
+        check(site, posture.kind)
+        for caller, kind in posture.callers.items():
+            check(caller, kind, shared=site)
+    return out
+
+
+def _shared_kind_mismatches(registry: Mapping[Site, Posture]) -> list[str]:
+    """A shared site's caller declared one kind there and another as a site of its own."""
+    return [
+        f"{caller} is {kind} as a caller of {site} but {registry[caller].kind} as a site"
+        for site, posture in registry.items()
+        for caller, kind in posture.callers.items()
+        if caller in registry and registry[caller].kind != kind
+    ]
+
+
+def test_every_asking_posture_is_true_in_its_body() -> None:
+    """p3-r1 (a): a `terminal-ask` body approves on the terminal, a `run-ask` one asks
+    through the run's journal, an `unattended-refused` one reads the driver's hold; or the
+    one function that reaches it does (`GUARDED_BY`), or, for a shared site's caller, the
+    shared site itself does."""
+    funcs = _functions(_sources())
+    violations = _posture_violations(funcs, WRITE_SITES, GUARDED_BY, QUEUE_WRITERS)
+    assert not violations, "a declared posture its code does not honour:\n" + "\n".join(
+        violations
+    )
+    for site, (guard, via) in GUARDED_BY.items():
+        if "." in site[1]:
+            continue  # a method: see GUARDED_BY's comment
+        reached = {
+            where
+            for module, where in _referencing(via)
+            if module == site[0] and where != site[1]
+        }
+        assert reached <= {guard[1], "<module>"}, (
+            f"{site} is reached as `{via}` from {sorted(reached - {guard[1]})} too, not only "
+            f"behind its guard {guard}"
+        )
+
+
+def test_a_shared_callers_kind_matches_its_own_entry() -> None:
+    """p3-r1 (b): a caller declared as a site of its own has the same kind in both places."""
+    assert not _shared_kind_mismatches(WRITE_SITES)
+
+
+def test_the_queue_executor_is_reached_only_behind_the_hold() -> None:
+    """p3-r1: the queue's writes (`QUEUE_WRITERS`) live in `fr.triage.queue_exec`, reached
+    only through a `QueueExecutor`, which only `QueueMixin._queue_executor` builds; every
+    function asking for one first asks `_queue_refusal` (directly, or through `_queue_gate`,
+    whose plan holds a repo before the executor runs), and `_queue_refusal` names the
+    driver's hold. Asserted here, in their caller, because no body of theirs can name it."""
+    funcs = _functions(_sources())
+    queue = "fr.triage.queue_exec"
+    imports = {
+        alias.name for _, tree in _sources() for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == queue for alias in node.names
+    }  # fmt: skip
+    for module, where in QUEUE_WRITERS:
+        assert module == queue, (module, where)
+        if "." in where:
+            assert where.startswith("QueueExecutor."), where
+            continue
+        users = {w for m, w in _referencing(where) if m == queue} - {where}
+        assert users and all(w.startswith("QueueExecutor.") for w in users), (
+            f"{queue}.{where} is reached outside the QueueExecutor: {sorted(users)}"
+        )
+        assert where not in imports, f"{queue}.{where} is imported elsewhere"
+    built = {
+        site for site, node in funcs.items()
+        if any(isinstance(c, ast.Call) and getattr(c.func, "id", None) == "QueueExecutor"
+               for c in _own_nodes(node))
+    }  # fmt: skip
+    mixin = ("fr.triage.wave_driver_queue", "QueueMixin._queue_executor")
+    assert built == {mixin}, f"QueueExecutor is built outside {mixin}: {sorted(built)}"
+    askers = {
+        site for site in _referencing("_queue_executor")
+        if site != mixin and not site[1].startswith("DriverState")  # the protocol's stub
+    }  # fmt: skip
+    assert askers, "nothing asks for the queue executor: the check is blind"
+    for site in sorted(askers):
+        assert _names(funcs[site]) & {"_queue_refusal", "_queue_gate"}, (
+            f"{site} asks for the queue executor without `_queue_refusal` or `_queue_gate`"
+        )
+    refusal = ("fr.triage.wave_driver_queue", "QueueMixin._queue_refusal")
+    gate = ("fr.triage.wave_driver_queue", "QueueMixin._queue_gate")
+    assert "unattended_hold" in _names(funcs[refusal])
+    assert "_queue_refusal" in _names(funcs[gate])
+
+
+# ---------------------------------------------------------------- the checks see a lie
+
+
+def _synthetic(src: str) -> dict[Site, ast.AST]:
+    return _functions([("m", ast.parse(src))])
+
+
+@pytest.mark.parametrize("kind", ["terminal-ask", "run-ask", "unattended-refused"])
+def test_the_posture_check_fails_a_body_that_does_not_ask(kind: str) -> None:
+    funcs = _synthetic("def f():\n    _git(root, 'push', 'origin', b)\n")
+    found = _posture_violations(funcs, {("m", "f"): Posture(kind)}, {})
+    assert found and kind in found[0]
+
+
+@pytest.mark.parametrize(
+    ("kind", "call"),
+    [
+        ("terminal-ask", "gate.approve([w])"),
+        ("run-ask", "ask.require_approval(r)"),
+        ("unattended-refused", "self.unattended_hold(repo)"),
+    ],
+)
+def test_the_posture_check_passes_a_body_that_asks(kind: str, call: str) -> None:
+    funcs = _synthetic(f"def f():\n    {call}\n    _git(root, 'push')\n")
+    assert _posture_violations(funcs, {("m", "f"): Posture(kind)}, {}) == []
+
+
+def test_the_posture_check_reads_a_helper_of_the_same_module() -> None:
+    funcs = _synthetic(
+        "def _ok(g):\n    g.approve([])\n"
+        "def f(g):\n    _ok(g)\n    _git(root, 'push')\n"
+    )
+    assert _posture_violations(funcs, {("m", "f"): Posture("terminal-ask")}, {}) == []
+
+
+def test_the_posture_check_fails_a_shared_caller_that_does_not_ask() -> None:
+    funcs = _synthetic("def p():\n    _git(root, 'push')\ndef c():\n    p()\n")
+    registry = {("m", "p"): Posture("shared", "x", {("m", "c"): "terminal-ask"})}
+    assert _posture_violations(funcs, registry, {})
+    asking = _synthetic(
+        "def p(g):\n    g.approve_remote(w)\n    _git(root, 'push')\ndef c(g):\n    p(g)\n"
+    )
+    assert _posture_violations(asking, registry, {}) == []  # the gate sits in the primitive
+
+
+def test_the_posture_check_fails_a_guard_that_does_not_reach_or_ask() -> None:
+    registry = {("m", "w"): Posture("run-ask")}
+    guard = {("m", "w"): (("m", "g"), "w")}
+    silent = _synthetic("def w():\n    pr_create(r)\ndef g():\n    w()\n")
+    assert _posture_violations(silent, registry, guard)  # reaches it, never asks
+    elsewhere = _synthetic(
+        "def w():\n    pr_create(r)\ndef g():\n    ask.require_approval(r)\n"
+    )
+    assert _posture_violations(elsewhere, registry, guard)  # asks, never reaches it
+    good = _synthetic(
+        "def w():\n    pr_create(r)\ndef g():\n    ask.require_approval(r)\n    w()\n"
+    )
+    assert _posture_violations(good, registry, guard) == []
+
+
+def test_the_kind_check_fails_a_caller_declared_two_ways() -> None:
+    registry = {
+        ("m", "p"): Posture("shared", "x", {("m", "c"): "terminal-ask"}),
+        ("m", "c"): Posture("unattended-refused"),
+    }
+    assert _shared_kind_mismatches(registry)
+    registry[("m", "c")] = Posture("terminal-ask")
+    assert _shared_kind_mismatches(registry) == []
