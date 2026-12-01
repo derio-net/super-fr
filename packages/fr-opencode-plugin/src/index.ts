@@ -90,7 +90,7 @@ import { createNagHandler, sharedServed } from "./nag";
 import { createPinHandler, type ShellCreateEvent } from "./pin";
 import { decidePush } from "./push";
 import { createRulesHandler } from "./rules";
-import { gatingSession, writePipelineSentinel } from "./sentinel";
+import { gatingSession, isPipelineSkillCall, writePipelineSentinel } from "./sentinel";
 import {
   createSessionAncestry,
   createSessionDirectoryResolver,
@@ -341,7 +341,8 @@ const plugin: Plugin.Plugin = {
       if (event.tool === "skill" && event.status === "completed") {
         const cwd = await sessionDir(event.sessionID);
         // A child arms its ROOT session (R7); an incomplete walk arms the child itself.
-        const walked = await ancestry(event.sessionID);
+        // Only a pipeline skill can arm, so only it pays the walk (p1-r1).
+        const walked = isPipelineSkillCall(event) ? await ancestry(event.sessionID) : { ancestors: [], complete: false };
         const key = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
         writePipelineSentinel(event, cwd, key);
       }

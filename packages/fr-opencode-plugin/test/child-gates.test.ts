@@ -166,6 +166,24 @@ describe("a child's shell and push calls", () => {
     await plain.executeBefore(shell("ses_c", "git status"));
     expect(session.calls.filter((id) => id === "ses_c").length).toBe(withoutWalk.calls.filter((id) => id === "ses_c").length);
   });
+  test("a child's call heals an orphaned ancestor sentinel, as the ancestor's own would (R1)", async () => {
+    mkdirSync(join(root, "sentinels"), { recursive: true });
+    writeFileSync(
+      sentinelFile("ses_p"),
+      JSON.stringify({ repo_root: repoA, skill: "fr-goal", started_at: new Date().toISOString(), workspaces: ["worktrees/a/gone"] })
+    );
+    const { executeBefore } = await load({ directory: repoA, session: family(repoA) });
+    await expect(executeBefore(shell("ses_c", "git status"))).resolves.toBeUndefined();
+    expect(existsSync(sentinelFile("ses_p"))).toBe(false);
+  });
+
+  test("a completed non-pipeline skill walks no ancestor (p1-r1)", async () => {
+    const session = family(repoA);
+    const { executeAfter } = await load({ directory: repoA, session });
+    await executeAfter(skill("ses_c", "fr-acceptance"));
+    expect(session.calls).not.toContain("ses_p");
+    expect(existsSync(join(root, "sentinels"))).toBe(false);
+  });
 });
 
 describe("a child's pipeline skill arms the root (R7)", () => {

@@ -21,7 +21,7 @@
 //
 // NEVER THROWS. This runs after a skill call completed; an exception out of it
 // would be this plugin breaking the session it protects.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git";
@@ -60,10 +60,22 @@ export function armedSession(id: string, ancestors: readonly string[]): string |
 
 /** True when the sentinel directory holds a `*.json` file; false on any error (R6). */
 export function anySentinel(): boolean {
+  let dir: ReturnType<typeof opendirSync> | undefined;
   try {
-    return readdirSync(sentinelDir()).some((name) => name.endsWith(".json"));
+    dir = opendirSync(sentinelDir());
+    // Stop at the first match: the shell hot path pays one entry, not the listing (p1-r2).
+    for (let entry = dir.readSync(); entry !== null; entry = dir.readSync()) {
+      if (entry.name.endsWith(".json")) return true;
+    }
+    return false;
   } catch {
     return false;
+  } finally {
+    try {
+      dir?.closeSync();
+    } catch {
+      // already closed
+    }
   }
 }
 
@@ -208,6 +220,12 @@ function skillName(input: unknown): string {
     if (typeof args[key] === "string") return args[key] as string;
   }
   return "";
+}
+
+/** True for a completed `skill` call naming a pipeline skill — the only call the
+ * writer acts on, so the only one worth an ancestry walk (p1-r1). */
+export function isPipelineSkillCall(event: SkillCallEvent | null | undefined): boolean {
+  return !!event && event.tool === "skill" && event.status === "completed" && isPipelineSkill(skillName(event.input));
 }
 
 function isPipelineSkill(skill: string): boolean {

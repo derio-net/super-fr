@@ -30,6 +30,16 @@ describe("createSessionAncestry", () => {
     expect(await walk("r")).toEqual({ ancestors: [], complete: true });
   });
 
+  test("a chain whose 16th ancestor is an unlooked-up root is complete (p1-r3)", async () => {
+    const tree: Tree = {};
+    for (let i = 0; i < 16; i += 1) tree[`s${i}`] = `s${i + 1}`;
+    tree.s16 = undefined;
+    const walk = createSessionAncestry({ session: fakeSession(tree) });
+    const out = await walk("s0");
+    expect(out.ancestors.length).toBe(16);
+    expect(out.complete).toBe(true);
+  });
+
   test("stops at 16 hops, incomplete", async () => {
     const tree: Tree = {};
     for (let i = 0; i < 40; i += 1) tree[`s${i}`] = `s${i + 1}`;

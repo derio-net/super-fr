@@ -106,8 +106,16 @@ export function createSessionAncestry(
         ancestors.push(parent);
         current = parent;
       }
-      // Cap reached: complete only if the last ancestor is a known root.
-      return { ancestors, complete: cache.get(current) === "" };
+      // Cap reached: complete only if the last ancestor is a root — asked once
+      // more when its own link is not cached yet (p1-r3).
+      let last = cache.get(current);
+      if (last === undefined) {
+        const info = await boundedLookup(session, current, timeoutMs);
+        if (!info) return { ancestors, complete: false };
+        last = parentOf(info);
+        cache.set(current, last);
+      }
+      return { ancestors, complete: last === "" };
     } catch {
       return { ancestors, complete: false };
     }
