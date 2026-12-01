@@ -1,0 +1,63 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-run-leftovers-phase
+repo: derio-net/super-fr
+rows:
+  - id: run-leftovers-gate
+    capability: Leftovers gate
+    acceptance: A run cannot pass journal-check or deliver, or file through fr journal
+      file or fr archive, while a reviewer-in or run-authored finding ends out-of-scope
+      without the operator's answer.
+    origin:
+    - spec:2026-12-01-run-leftovers-phase#R1
+    - spec:2026-12-01-run-leftovers-phase#R2
+    - spec:2026-12-01-run-leftovers-phase#R3
+    - spec:2026-12-01-run-leftovers-phase#R4
+    - spec:2026-12-01-run-leftovers-phase#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: run-leftovers-phase
+    capability: Generated leftovers phase
+    acceptance: A run whose phases end with leftovers gets exactly one generated leftovers
+      phase, dispatched and reviewed by the unchanged executor and reviewer, and delivers
+      with none filed.
+    origin:
+    - spec:2026-12-01-run-leftovers-phase#R6
+    - spec:2026-12-01-run-leftovers-phase#R7
+    - spec:2026-12-01-run-leftovers-phase#R8
+    - spec:2026-12-01-run-leftovers-phase#R9
+    - spec:2026-12-01-run-leftovers-phase#R14
+    - spec:2026-12-01-run-leftovers-phase#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: run-leftovers-lens-return
+    capability: Lens leftovers phase
+    acceptance: Lens-review leftovers return the run to implement once for a lens leftovers
+      phase; lens leftovers after that refuse deliver.
+    origin:
+    - spec:2026-12-01-run-leftovers-phase#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: run-leftovers-budget-ask
+    capability: Leftovers budget ask
+    acceptance: 'Above twice the plan''s estimate the run asks the operator once: grow
+      generates the phase, hand off files one grouped issue with every leftover deferred
+      to it.'
+    origin:
+    - spec:2026-12-01-run-leftovers-phase#R11
+    - spec:2026-12-01-run-leftovers-phase#R12
+    - spec:2026-12-01-run-leftovers-phase#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
