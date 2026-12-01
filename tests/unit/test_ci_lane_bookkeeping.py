@@ -1076,7 +1076,7 @@ def test_a_newer_red_run_on_identical_inputs_blocks_reuse() -> None:
 def test_a_newer_red_run_whose_inputs_cannot_be_read_blocks_reuse(conclusion: str) -> None:
     runs = _older_on_this_head(conclusion=conclusion)
     records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
-    with pytest.raises(ci_lane.RecordUnreadable):
+    with pytest.raises(ci_lane.RecordUnreadableError):
         _reuse(runs, records)
 
 
@@ -1146,7 +1146,7 @@ def test_a_runs_payload_of_another_shape_reuses_nothing(payload: object) -> None
 def test_an_unreadable_green_record_on_this_head_reuses_nothing() -> None:
     runs = _older_on_this_head()
     records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
-    with pytest.raises(ci_lane.RecordUnreadable):
+    with pytest.raises(ci_lane.RecordUnreadableError):
         _reuse(runs, records)
 
 
@@ -1169,7 +1169,7 @@ def test_an_unreadable_candidate_gives_neither_reused_nor_bookkeeping(
     merge, forge = _clone_reuse(pr_clone)
 
     def unreadable(*_: Any, **__: Any) -> dict[str, str]:
-        raise ci_lane.RecordUnreadable("run 1: no readable ci-lane notice")
+        raise ci_lane.RecordUnreadableError("run 1: no readable ci-lane notice")
 
     monkeypatch.setattr(ci_lane, "_reused_lane", unreadable)
     monkeypatch.setattr(ci_lane, "bookkeeping_run", lambda *a, **k: NEWEST_CI)

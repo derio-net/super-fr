@@ -375,7 +375,7 @@ _NO_VERDICT = frozenset({"cancelled", "skipped"})
 _RESTED = frozenset({BOOKKEEPING, REUSED})
 
 
-class RecordUnreadable(Exception):
+class RecordUnreadableError(Exception):
     """A candidate run's ci-ok record could not be read (R23, review p1-r2): neither
     `reused` nor `bookkeeping` may be chosen, since the unread run might be a red one."""
 
@@ -403,7 +403,7 @@ def reused_run(
     over: it rested on an older trusted run, which the walk then reaches. A green run whose
     notice names another merge tree, or none (a two-token notice), is passed over; a red run
     only when its notice names another merge tree. A run whose record cannot be read raises
-    `RecordUnreadable`: the caller then chooses neither `reused` nor `bookkeeping`.
+    `RecordUnreadableError`: the caller then chooses neither `reused` nor `bookkeeping`.
 
     The head sha is GitHub's and equal to this run's, so the head-code-tree check of
     `bookkeeping_run` holds by identity and is not repeated."""
@@ -415,7 +415,7 @@ def reused_run(
             continue
         parsed, _ = _notice_of(notices, run_id)
         if parsed is None:
-            raise RecordUnreadable(f"run {run_id}: no readable ci-lane notice")
+            raise RecordUnreadableError(f"run {run_id}: no readable ci-lane notice")
         if conclusion != "success":
             if parsed[2] is None or parsed[2] == merge_tree:
                 return None
@@ -605,7 +605,7 @@ def bookkeeping_lane(
     if reuse:
         try:
             found = _reused_lane(runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd)
-        except RecordUnreadable as exc:
+        except RecordUnreadableError as exc:
             print(
                 f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr
             )
@@ -641,7 +641,7 @@ def _reused_lane(
     cwd: Path | None,
 ) -> dict[str, str]:
     """`lane=reused` and the run it reuses, or `{}` (R23). A failed git read is `{}`; an
-    unreadable candidate record raises `RecordUnreadable` (the caller then picks neither)."""
+    unreadable candidate record raises `RecordUnreadableError` (the caller then picks neither)."""
     try:
         merge_tree = _git_tree(merge_sha, cwd)
         head_sha = _git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], cwd, None)
