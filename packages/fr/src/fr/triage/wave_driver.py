@@ -54,7 +54,7 @@ class WaveDriver(
         target: Path,
         *,
         named: list[str] | None,
-        checkouts: dict[str, Path | None],
+        checkouts: dict[str, Path],
         max_inflight: int,
         yes: bool,
         workspace_prefix: str = DEFAULT_WORKSPACE_PREFIX,
