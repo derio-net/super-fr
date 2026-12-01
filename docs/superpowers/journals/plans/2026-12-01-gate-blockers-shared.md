@@ -327,3 +327,8 @@ Reviewer tag kept: spec-level hardening of acts_for. The hardening is already bu
 ### p3-r6-resolved · finding [out-of-scope] · resolves p3-r6: stealth.find_run finds only live runs; an archived stealth run is not found, unlike quiet's R11 (phase 3)
 
 Predates this change: stealth.find_run's live-only glob; this phase only calls it. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved-2 created=2026-12-01T06:02:32+00:00 phase=3 state=fixed resolves=p3-r5 answered_by=operator -->
+### p3-r5-resolved-2 · finding [fixed] · resolves p3-r5: R13 did not tie the gate workspace's slug to the acted-for feature, so any grammar-matching branch could act for any feature (phase 3)
+
+Operator confirmed: fixed on this branch by 4fca9ebe7 (the gate workspace slug must be the plan slug of a run of the acted-for feature; R13 amended in 839050e68). Tests: test_up_refuses_a_slug_no_run_of_the_feature_plans, test_a_run_of_another_branch_does_not_lend_its_slug, test_a_space_read_rechecks_the_slug.
