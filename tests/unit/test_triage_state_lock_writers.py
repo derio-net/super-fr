@@ -342,13 +342,16 @@ def _reach(target: Path, said: list[str]) -> Any:
         say=said.append,
         fetch_now=lambda scope, target: None,
         push_now=lambda scope, target: None,
+        release_now=lambda scope, target, identity: ("pushed", ""),
         now=lambda: NOW,
         err_console=lambda line, **kw: said.append(line),
     )
-    return SimpleNamespace(
+    driver = SimpleNamespace(
         lease=LeaseTerms("host:x", timedelta(minutes=30), 0), scope=SCOPE, target=target,
-        ports=ports, leased=False,
+        ports=ports, leased=False, yes=True,
     )  # fmt: skip
+    driver.warn_unpushed_state = lambda: None  # R9's own check is batch-driver-resilience's
+    return driver
 
 
 def test_a_renewal_outside_a_pass_holds_the_lock_for_itself(
@@ -413,16 +416,17 @@ def test_the_lease_release_holds_the_lock_and_a_held_one_is_a_warning(
     monkeypatch.setattr(wave_driver_reach, "release", release)
     said: list[str] = []
     driver = _reach(target, said)
+    driver.ports.release_now = lambda scope, t, identity: (seen.append(_what(t)), ("pushed", ""))[1]
     driver.leased = True
     ReachMixin.release_lease(driver)
-    assert seen == ["lease release"] and _what(target) is None
+    assert seen == ["lease release", "lease release"] and _what(target) is None
 
     monkeypatch.setattr(operation_lock, "PASS_WAIT", 0.0)
     driver.leased = True
     with operation_lock.state_write_lock(target, wait=0, say=print, what="state import"):
         ReachMixin.release_lease(driver)  # never raises: the lease expires on its own
-    assert seen == ["lease release"]
-    assert any("was not released" in line for line in said)
+    assert seen == ["lease release", "lease release"]
+    assert any("left to expire" in line for line in said)
 
 
 def test_a_stopped_drivers_board_is_written_under_the_lock(
