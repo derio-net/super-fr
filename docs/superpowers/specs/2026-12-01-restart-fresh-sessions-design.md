@@ -148,9 +148,11 @@ records it (the verb accepts the marker because it is no longer ended).
 | `check.py` unranked PRs; `render.py` board PR section | allowlist: they mean top-level unanchored PRs |
 | `collect.py`; `approval.py`'s label drop | allowlist: they write or rewrite each list |
 | `origins.py`, `components.py` `Linker.from_origins` | allowlist: `OriginsFacts`, another model |
+| `check.py` `stale_dispatches` | allowlist: asks about one issue's own linked PRs |
+| `lanes.py` `unlisted_gated_prs`, `pr_gates.py` `loose_prs` | allowlist: they mean the gate-labelled merged set |
 
 `tests/unit/test_tripwire_collected_prs.py` implements R12 with `ast`: an allowlist entry is
-`(module, function)` plus its reason, and an entry that no longer matches a read fails too.
+`(module, function, attribute)` plus its reason, and an entry that no longer matches a read fails too.
 
 ### F. The PR-history warning says what it is (R13)
 
