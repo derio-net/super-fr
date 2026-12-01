@@ -1,2 +1,52 @@
 <!-- fr:journal-schema=4 -->
 # Journal: 2026-12-01-restart-fresh-sessions
+
+<!-- fr:journal kind=decision scope=plan id=p1-revive-called-before-the-start-step created=2026-12-01T19:20:44+00:00 phase=1 -->
+### p1-revive-called-before-the-start-step · decision · revived_actions is called once before the close-out start loop, its actions appended in the archive step (phase 1)
+
+The plan says the archive step calls `revived_actions` and suppresses the repo's start, but in `drive_pass` the start loop (step 2) runs before the archive step (step 3). The call is made once just before the start loop, so its repo set can skip the start, and its actions are appended at the top of step 3; the outcome is the spec's (R8, R9).
+
+<!-- fr:journal kind=decision scope=plan id=p1-adopt-one-per-batch-set-per-pass created=2026-12-01T19:20:44+00:00 phase=1 -->
+### p1-adopt-one-per-batch-set-per-pass · decision · two revived markers of the same batches in one pass adopt only the first (phase 1)
+
+`revived_actions` treats a marker it adopts as covering its batches for the markers after it, so a second revived marker of the same batches is a `closeout-duplicate` Need naming the first, never a second reopened close-out.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-scenario-needs-a-fake-ps created=2026-12-01T19:20:44+00:00 phase=1 -->
+### p1-scenario-needs-a-fake-ps · discovery · the herdr-restart-idle scenario replays a process-info capture whose pids belong to the capturing host (phase 1)
+
+With the age check on by default, `fr-herdr restart-idle` would read `ps` for pid 24531 on whatever host runs the scenario. `tests/scenarios/fixtures/herdr-restart/ps` is a fake `ps` on the scenario's PATH (every process an hour old, `HERDR_FAKE_YOUNG_PID` 30 s), and the scenario now also proves `skip fresh` and `--grace 0`. Ran it locally: `test_herdr_restart_idle` passed.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-docs-check-wider-than-planned created=2026-12-01T19:20:44+00:00 phase=1 -->
+### p1-docs-check-wider-than-planned · discovery · fr docs check also needed fr-wave-driver, fr-triage, fr-dispatch, index and dispatch-lifecycle (phase 1)
+
+The plan named only docs/herdr-control-sessions.md. The touched modules are also covered by docs/explainers/fr-wave-driver.md (gained a paragraph on the late close-out PR and the fresh-session restart) and fr-triage.md, fr-dispatch.md, index.md and reference/dispatch-lifecycle.md (reviewed stamps). The writing-standard check (scripts/check-writing-standards.sh at the pinned blog-craft) passes.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t1 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t1 · discovery · no-refactor-because P1.T1 (phase 1)
+
+session_age.py holds one constant and its docstring; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t2 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t2 · discovery · no-refactor-because P1.T2 (phase 1)
+
+fresh_handles is one generator plus a filter, and the driver change is one load and one exclude argument; restart_exclude already keeps the load out of wave_driver_execute.py
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t3 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t3 · discovery · no-refactor-because P1.T3 (phase 1)
+
+the age check is two lines in classify and one read in _inputs; _process_age is a single parse with its ps call injected for tests
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t4 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
+
+the agent-list read in _restore_name was extracted into _listed while going green (it is read twice now); the driver's lines come from one builder in fresh_sessions.py
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t5 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
+
+closeout_revive.py is one pure function; the executor branch shares the closeout-reopened Need path rather than adding a second one
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t6 created=2026-12-01T19:20:44+00:00 phase=1 -->
+### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
+
+docs and acceptance rows only; no code to clean
