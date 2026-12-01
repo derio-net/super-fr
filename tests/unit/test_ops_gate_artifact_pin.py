@@ -789,3 +789,49 @@ def test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix(
     ex = ops_placement.exclusions(gate, tree)
     assert _walk_evidence(ex.walks) == {"at the pin"}
     assert "test-plan-step-1" in ex.entries_spec
+
+
+# ------------------------------- review p4-r4: closeout outcome reads the pin's walks
+
+
+def test_pin_walks_reads_every_features_fragments_under_quiet(
+    ops_root: Path, tmp_path: Path
+) -> None:
+    from fr.placement import quiet
+
+    from tests.unit.test_ops_gate_quiet import quiet_base
+
+    (tmp_path / "q").mkdir()
+    root, fr_wt = quiet_base(tmp_path / "q")
+    git(root, "checkout", "-q", "-b", "feat/x")
+    name, text = _walked_fragment(ops_root, "at the pin")
+    _commit(fr_wt, f"features/feat__x/docs/acceptance/features/{name}", text)
+    _commit(fr_wt, f"features/feat__y/docs/acceptance/features/{name}", text)
+    pin = _head(fr_wt)
+    assert quiet.worktree_path(root) == fr_wt
+    assert _walk_evidence(ops_placement.pin_walks(root, pin)) == {"at the pin"}
+    for bad in ("d" * 40, "HEAD"):
+        with pytest.raises(StageFailed) as caught:
+            ops_placement.pin_walks(root, bad)
+        assert caught.value.code == 2
+
+
+def test_a_recorded_outcome_carries_the_artifact_pin_under_quiet(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    from types import SimpleNamespace
+
+    gate, tree, checkout = pinned
+    gate_mod._record_outcome(gate, tree, SimpleNamespace(n=1), None, "ran", "E")  # type: ignore[arg-type]
+    (argv,) = [a for kind, (a, _) in tree.calls if kind == "fr"]  # type: ignore[attr-defined]
+    assert argv[argv.index("--pr-head") + 1] == HEAD
+    assert argv[argv.index("--artifact-pin") + 1] == _head(checkout)
+
+
+def test_a_recorded_outcome_carries_no_artifact_pin_under_repo(ops_root: Path) -> None:
+    from types import SimpleNamespace
+
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    gate_mod._record_outcome(gate, tree, SimpleNamespace(n=1), None, "ran", "E")  # type: ignore[arg-type]
+    (argv,) = [a for kind, (a, _) in tree.calls if kind == "fr"]
+    assert "--artifact-pin" not in argv

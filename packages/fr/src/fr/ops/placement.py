@@ -734,3 +734,38 @@ def record_pin(gate: Gate, sha: str) -> None:
     if gate.state.artifact_seen() is None:
         gate.state.set_artifact_seen(sha)
     gate.say(f"artifact pin {sha[:12]} recorded for run {t.run.run}")
+
+
+def outcome_pin_args(gate: Gate) -> list[str]:
+    """The `fr closeout outcome --ran` arguments that exclude the artifact pin's walks too
+    (review p4-r4): `--artifact-pin <pin>` under quiet and stealth, once the pin is checked
+    (R8 refuses here otherwise); none under repo."""
+    co = artifact_checkout(gate)
+    return [] if co is None else ["--artifact-pin", _checked_pin(gate, co)]
+
+
+def pin_walks(root: Path, sha: str) -> dict[str, set[Walk]]:
+    """Row id -> the walks every feature's acceptance fragments carry at artifact pin *sha*,
+    for the checkout at *root* (`fr closeout outcome --artifact-pin`, review p4-r4): its
+    artifact space's checkout, under quiet or stealth. Refuses (exit 2) under repo, and for
+    a *sha* that is not a commit there or not an ancestor of its tip, or whose fragments
+    do not parse: never an empty exclusion."""
+    from fr.ops.gate import valid_sha
+    from fr.settings import SettingsError
+    from fr.triage.gitseam import GitError
+
+    sha = valid_sha(sha, "--artifact-pin")
+    try:
+        space = paths.space_for(Path(root), create=False)
+        if space.placement == paths.REPO:
+            raise _refusal("--artifact-pin applies under placement quiet or stealth only")
+        feature = paths.feature_root(space)
+        top = Path(_toplevel(feature))
+        co = ArtifactCheckout(top, feature.resolve().relative_to(top.resolve()).as_posix())
+        if not co.is_commit(sha) or not any(co.is_ancestor(sha, t) for t in co.tips()):
+            raise _refusal(
+                f"the artifact pin {sha[:12]} is not a commit of {top} on its tip's history"
+            )
+        return _pin_walks(co, sha)
+    except (SettingsError, GitError, OSError, ValueError) as exc:
+        raise _refusal(f"the artifact pin {sha[:12]} cannot be read: {exc}") from exc

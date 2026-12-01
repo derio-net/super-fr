@@ -1433,7 +1433,7 @@ def _record_outcome(
     if walker is not None:
         argv += ["--harness", walker[0], "--model", walker[1]]
     if how == "ran":  # R12: a walk it writes counts owed harnesses over head-free walks
-        argv += ["--pr-head", gate.pinned_head()]
+        argv += ["--pr-head", gate.pinned_head(), *ops_placement.outcome_pin_args(gate)]
     if kind is not None:  # an outcome the PR carries, or an owed one: record over it
         argv.append("--supersede")
     code, out = tree.fr(argv)
