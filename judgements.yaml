@@ -17809,6 +17809,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T01:24:27.238845Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20357,6 +20364,8 @@ batches:
     pr: 1840
     head: ff4bcf45d514c36929aac30d7cbbc1f0be56557c
     patch_id: 57812c0f264e42ffa78f0f0d09e26823ff9b4ddc
+  - kind: post_merge
+    at: '2026-12-01T01:24:20.031082Z'
 - id: restart-fresh-sessions
   title: Post-merge restart spares sessions the pass just started
   ids:
@@ -22765,6 +22774,11 @@ queues:
     patch_id: 57812c0f264e42ffa78f0f0d09e26823ff9b4ddc
     base: b70e968fa4f9f6e9941c4253b29be1f54adc80a7
     parent: b70e968fa4f9f6e9941c4253b29be1f54adc80a7
+  - kind: queue_land
+    at: '2026-12-01T01:23:51.120582Z'
+    main: e3ae2852b2034f9e4753592e579125195471162e
+    entries:
+    - batch: driver-resilience
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
