@@ -431,3 +431,43 @@ def test_the_tester_engine_refuses_a_workspace_the_reuse_check_refuses(
     with pytest.raises(StageFailed) as caught:
         gate.tree()
     assert caught.value.code == 2 and "acts for nothing" in caught.value.why
+
+
+# ------------------------------------------- the engine reads no command module (p3-r3)
+
+
+def test_run_lookup_lives_beside_the_cursors(tmp_path: Path) -> None:
+    from fr.commands import gate_cmd
+    from fr.run import cursors
+
+    assert gate_cmd.RunLookupError is cursors.RunLookupError
+    assert issubclass(cursors.RunNotFoundError, cursors.RunLookupError)
+    with pytest.raises(cursors.RunNotFoundError):
+        cursors.find_run(make_repo(tmp_path), "run-1")
+
+
+def test_an_unreadable_cursor_is_no_not_found(tmp_path: Path) -> None:
+    from fr.run import cursors
+    from fr.run.model import RUNS_REL as RUNS
+
+    root = make_repo(tmp_path)
+    (root / RUNS).mkdir(parents=True)
+    (root / RUNS / "run-1.yaml").write_text("run: [unclosed\n")
+    with pytest.raises(cursors.RunLookupError) as caught:
+        ops_placement.locate_run(root, "run-1", None)
+    assert not isinstance(caught.value, cursors.RunNotFoundError)
+    assert "--stealth" not in str(caught.value)
+
+
+def test_the_placement_module_imports_no_command_module() -> None:
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(ops_placement))
+    names = [
+        n.module if isinstance(n, ast.ImportFrom) else a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Import | ast.ImportFrom)
+        for a in (n.names if isinstance(n, ast.Import) else [n])  # type: ignore[attr-defined]
+    ]
+    assert not [m for m in names if m and m.startswith("fr.commands")]

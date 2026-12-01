@@ -33,7 +33,14 @@ from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import gate_label, held_gates
-from fr.run.cursors import all_cursors
+from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
+    RunLookupError,
+    all_cursors,
+    find_run,
+)
+from fr.run.cursors import (
+    RunNotFoundError as RunNotFoundError,
+)
 from fr.verification.labels import (
     GATE_PASS_MARKER,
     CloseReport,
@@ -59,24 +66,6 @@ _FORGE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeO
 
 
 NO_RUN_EVIDENCE = "--no-run-evidence"
-
-
-class RunLookupError(Exception):
-    """A named run this checkout does not hold, or cannot read."""
-
-
-def find_run(root: Path, run: str) -> RunState:
-    """Run *run*'s cursor, live or archived (R14: archived runs count); `RunLookupError`
-    naming why when it is absent or unreadable. `fr ops gate` reads it too."""
-    from fr.run.model import RunStateError, parse_run_state
-
-    for path in all_cursors(root):
-        if path.stem == run:
-            try:
-                return parse_run_state(path.read_text())
-            except (RunStateError, OSError) as exc:
-                raise RunLookupError(f"cannot read run {run!r} ({path}): {exc}") from exc
-    raise RunLookupError(f"no run {run!r} in this checkout (live or archived)")
 
 
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:

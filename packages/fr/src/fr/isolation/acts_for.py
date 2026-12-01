@@ -2,8 +2,9 @@
 stage's workspace whose artifact reads and writes resolve to another branch's feature.
 
 `check` runs before `up` creates anything; each target's `up` then writes the key with the
-state and the marker (`carried_state`), so no marker ever exists without it. The conditions themselves are `fr.placement.quiet.acts_for_problem`, which
-`quiet_space` and `stealth_space` apply again at every later command.
+state and the marker (`carried_state`), so no marker ever exists without it. The conditions
+themselves are `fr.placement.quiet.acts_for_problem`, which `quiet_space` and `stealth_space`
+apply again at every later command.
 """
 
 from __future__ import annotations
@@ -53,4 +54,3 @@ def check(repo: Path, branch: str, acts_for: str, stealth: Any) -> None:
             "placement quiet or stealth, on chore/ops-<slug> or chore/archive-<slug>, for the "
             "branch the feature's OWNER names (R13); nothing was created"
         )
-

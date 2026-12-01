@@ -39,7 +39,7 @@ class Located:
 
 
 def _parse(path: Path) -> RunState:
-    from fr.commands.gate_cmd import RunLookupError
+    from fr.run.cursors import RunLookupError
     from fr.run.model import RunStateError, parse_run_state
 
     try:
@@ -49,8 +49,8 @@ def _parse(path: Path) -> RunState:
 
 
 def _owner(space_root: Path, fid: str) -> str:
-    from fr.commands.gate_cmd import RunLookupError
     from fr.placement.quiet import owner_of
+    from fr.run.cursors import RunLookupError
 
     owner = owner_of(space_root, fid)
     if owner is None:
@@ -63,8 +63,8 @@ def _owner(space_root: Path, fid: str) -> str:
 
 
 def _quiet(root: Path, run_id: str) -> Located:
-    from fr.commands.gate_cmd import RunLookupError
     from fr.placement.quiet import worktree_path
+    from fr.run.cursors import RunLookupError, RunNotFoundError
     from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL
 
     fr_root = worktree_path(root)
@@ -76,7 +76,7 @@ def _quiet(root: Path, run_id: str) -> Located:
         if (feature / rel / f"{run_id}.yaml").is_file()
     ]
     if not hits:
-        raise RunLookupError(
+        raise RunNotFoundError(
             f"no run {run_id!r} in any feature of the `fr` worktree {fr_root} (live or "
             f"archived){_STEALTH_HINT}"
         )
@@ -90,8 +90,8 @@ def _quiet(root: Path, run_id: str) -> Located:
 
 
 def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
-    from fr.commands.gate_cmd import RunLookupError
     from fr.placement import stealth
+    from fr.run.cursors import RunLookupError
     from fr.run.model import RUNS_REL
     from fr.settings import SettingsError
 
@@ -112,15 +112,12 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
 
 
 def _repo(root: Path, run_id: str) -> Located:
-    from fr.commands.gate_cmd import RunLookupError, find_run
-    from fr.run.cursors import all_cursors
+    from fr.run.cursors import RunNotFoundError, all_cursors, find_run
 
     try:
         state = find_run(root, run_id)
-    except RunLookupError as exc:
-        if "no run" in str(exc):
-            raise RunLookupError(f"{exc}{_STEALTH_HINT}") from exc
-        raise
+    except RunNotFoundError as exc:
+        raise RunNotFoundError(f"{exc}{_STEALTH_HINT}") from exc
     path = next(p for p in all_cursors(root) if p.stem == run_id)
     return Located(path, state, paths.REPO, None, state.branch)
 
@@ -129,7 +126,8 @@ def locate_run(root: Path, run_id: str, stealth_ref: StealthRef | None) -> Locat
     """Run *run_id*'s cursor for the gate stages (R11, R12): under stealth (*stealth_ref*,
     else the stealth marker of the checkout at *root*) in the tracking clone; under quiet in
     exactly one feature root of the `fr` worktree, live or archived; under repo in this
-    checkout (`gate_cmd.find_run`). A `RunLookupError` says why none was found."""
+    checkout (`fr.run.cursors.find_run`). A `RunNotFoundError` names `--stealth`; any other
+    `RunLookupError` says why the run could not be read."""
     from fr.placement.stealth import marker_tracking
 
     root = Path(root)
