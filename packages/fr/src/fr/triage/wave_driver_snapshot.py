@@ -530,7 +530,7 @@ class SnapshotMixin(DriverState):
                         approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
                                                                     pick.number, view)  # fmt: skip
                     key = (m.repo, pick.number)
-                    fact = next((p for p in facts.prs if (p.repo, p.number) == key), None)
+                    fact = facts.find_pr(*key)
                     # p6b-r2: only results for the head that will merge; none is pending
                     counts = (
                         (fact.checks or {}) if fact is not None and fact.head_oid == head else {}

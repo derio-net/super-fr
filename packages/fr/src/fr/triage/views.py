@@ -601,7 +601,7 @@ def archive_conflict_needs(
     event whose head is still the PR's, as far as the facts show it), and an export PR
     the driver stopped on for a conflict. Never a `failing-ci` or `merge-conflict` row."""
     out: list[Need] = []
-    known = {(p.repo, p.number): p for p in (*facts.prs, *(q for i in facts.issues for q in i.prs))}
+    known = {(p.repo, p.number): p for p in facts.collected_prs()}
     for b in judgements.batches:
         held = held_archive_conflict(b)
         repo = repos.get(b.id)
