@@ -215,3 +215,10 @@ run_kind: none
 ### s-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1813] · resolves s-r12: mirror_env passes the driver's UV_CACHE_DIR, which PR code can poison
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1813.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T07:57:31+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: post-merge — operator-driven: cut a branch from `main` after this merges, run `gh workflow run release.yml --ref <that branch>` and open the run: the `guard` job fails with a `refusing:` line naming the ref, and `prepare` and `publish` are skipped, never started.
+
+Evidence: release.yml run 46601419722 on test/release-guard-walk: guard failed "refusing: ref refs/heads/test/release-guard-walk is not refs/heads/main…", prepare and publish skipped
