@@ -175,3 +175,10 @@ run_kind: candidate
 ### s9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1827] · resolves s9: Version-drift re-home reads done as mid-turn
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1827.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T14:54:58+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: post-merge — operator-driven: on the live wave driver with herdr, restart an idle batch session with `fr-herdr restart-idle --yes`, then check `herdr agent list` shows the agent under its `b-…` name. Make that batch's PR red after `deliver` (or wait for a queue eject) and see the driver line "handed back to its session" and the prompt arrive in the pane, including when the agent's name was cleared by hand first (`herdr agent rename <pane> --clear`). Record the walk on `herdr-handback-live`.
+
+Evidence: with the rc.12 restart-idle evidence from earlier.
