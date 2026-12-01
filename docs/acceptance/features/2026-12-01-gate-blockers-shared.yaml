@@ -107,9 +107,13 @@ rows:
       reason, the DevOps stage says so and exits 2 instead of crashing.
     origin:
     - spec:2026-12-01-gate-blockers-shared#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate.py#test_r10_an_unexpected_error_reading_the_dod_is_exit_2
+      - super-fr:tests/unit/test_ops_gate.py#test_r10_an_unexpected_error_reading_what_is_held_is_exit_2
+      - super-fr:tests/unit/test_ops_gate.py#test_r10_the_dod_read_is_one_line
+    status: ci
+    notes: 'R10 proven in CI: the final reads exit 2 with one line'
     verify: none
   - id: gate-stages-quiet-stealth
     capability: post-merge gate stages under quiet and stealth
