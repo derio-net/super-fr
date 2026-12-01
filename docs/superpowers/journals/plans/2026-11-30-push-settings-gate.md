@@ -45,3 +45,53 @@ a smoke scenario and a change fragment: no production code to clean
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 a scenario extension and an acceptance status move: no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-01T18:35:47+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A resumed repo-to-quiet move rebuilds its gate from post-switch quiet settings, so a declined ask stops asking (phase 1)
+
+move.py resume path called _move_gate -> gate_for(load_settings) after the switch; the unit test and the scenario enshrined it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-01T18:35:47+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · migrate-branch asked about a product-branch push when only quiet's fr was pending (phase 1)
+
+drift.py _into_outside approved the gate before push_product_branch(code=False), which pushes only fr (never gated).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-01T18:35:47+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · The move passed no may=, so the one question named only the first of several asking pushes (phase 1)
+
+A stealth-to-repo move pushes the copy branch and the removal branch.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-01T18:35:47+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · The scenario's resume step flipped to auto, so it proved nothing about ask surviving a re-run (phase 1)
+
+push-settings-gate.sh passed with or without the gate on the re-run.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-01T18:35:47+00:00 phase=1 -->
+### p1-review · review · phase 1 review: 4 findings, all in scope, all fixed (phase 1)
+
+Independent reviewer over the phase diff (writer gate, placement move, migrate-branch, scenario). It confirmed the implementer's p1-resumed-move-reads-quiet-settings (= p1-r1) and found p1-r2..r4. No product push in move.py or drift.py escapes the gate; auto is unchanged; refusals leave the move resumable; writer.py imports no typer or fr.commands.
+
+<!-- fr:journal kind=finding scope=plan id=p1-resumed-move-reads-quiet-settings-resolved created=2026-12-01T18:35:47+00:00 phase=1 state=fixed resolves=p1-resumed-move-reads-quiet-settings -->
+### p1-resumed-move-reads-quiet-settings-resolved · finding [fixed] · resolves p1-resumed-move-reads-quiet-settings: a repo-to-quiet move refused under git.push: ask resumes without asking: the re-run reads quiet's settings (phase 1)
+
+The move keeps the git modes it read at its start in its state file (ctx.state['git']); a resumed move rebuilds the gate from them, falling back to a fresh read only for a state file an older fr wrote. Tests: test_a_move_reads_the_settings_once_and_resumes_after_a_refusal, test_a_state_file_without_kept_modes_reads_the_settings.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-01T18:35:47+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A resumed repo-to-quiet move rebuilds its gate from post-switch quiet settings, so a declined ask stops asking (phase 1)
+
+Same fix as p1-resumed-move-reads-quiet-settings (commit b0d3a02e5); the resume unit test now asserts the re-run is refused again with no terminal and asks once at one.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-01T18:35:47+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: migrate-branch asked about a product-branch push when only quiet's fr was pending (phase 1)
+
+_into_outside approves only when code is true, as _into_repo does. Test: test_an_fr_only_push_into_quiet_never_asks.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-01T18:35:47+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: The move passed no may=, so the one question named only the first of several asking pushes (phase 1)
+
+_push_product passes may= with every product branch the move may push (_product_pushes). Test: test_the_one_question_names_every_product_push_of_the_move.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-01T18:35:47+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: The scenario's resume step flipped to auto, so it proved nothing about ask surviving a re-run (phase 1)
+
+The scenario's re-run now stays under ask with no terminal and must be refused again, removal branch still off origin. Stealth and migrate-branch are covered by unit tests (they need a tracking repo or a drifted workspace and a tty respectively).
