@@ -19097,6 +19097,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T19:44:55.119754Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T19:45:02.365404Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21469,6 +21484,15 @@ batches:
     runner: herdr
     handle: w45:p7
     branch: feat/batch-push-settings-gate
+  - kind: conflict
+    at: '2026-12-01T19:44:58.357950Z'
+    head: 4a2c783c233c677b0d8ae0260547d81f8b1e329c
+    paths:
+    - packages/fr/src/fr/commands/ops_gate_cmd.py
+    - packages/fr/src/fr/commands/tester_cmd.py
+    - packages/fr/src/fr/ops/gate.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-push-settings-gate
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
