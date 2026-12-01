@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -39,8 +39,10 @@ fr tester gate --run 2026-11-11-add-webhook-limiter --yes
 ```
 
 The command refuses to run without a terminal, so an agent cannot run it for you. It
-refuses a PR that is not merged. It refuses a repo with the quiet placement, because it
-commits its evidence under `docs/` in the product repo.
+refuses a PR that is not merged. Under the quiet and stealth placements, it finds the run in
+the feature's artifact space. For a stealth run, name the tracking repo with
+`--stealth <repo>@<branch>`. There, the command only shows the preview: `--yes` refuses,
+because the walker cannot yet keep its evidence out of the product repo.
 
 The exit code tells you what happened:
 
