@@ -5,6 +5,12 @@ state directory (spec 2026-11-30-queue-followups-2 R12, R13, §F).
 Both live under one root, `$FR_TRIAGE_LOCK_DIR` (default `~/.cache/fr/triage-locks/`),
 outside every state directory. Lock order: `drive.lock` before the state-write lock;
 import takes only the state-write lock; `replacement_scope_lock` never nests with it.
+
+The lock is not re-entrant (flock is per open file description, so a second take in the
+same process contends with the first). The driver's takes (`driver_state_lock`,
+`pass_state_lock`) are: a driver take nested in a driver hold of the same thread takes
+nothing, so a lease renewal inside a pass, or a pass's save, never blocks on its own pass.
+An import's `state_write_lock` neither reads nor sets that mark.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
@@ -19,7 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from fr.file_lock import FileLockError, exclusive_file_lock
+from fr.artifacts.atomic import write_text_atomic
+from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.errors import TriageError
 
@@ -60,22 +68,57 @@ class StateLockUnenforced(TriageError):  # noqa: N818 - the name the spec gives 
     """The filesystem under the lock root does not enforce the lock: never wait on it."""
 
 
+class StateLockUnconfirmed(TriageError):  # noqa: N818 - names the state it reports
+    """The lock's exclusion probe timed out or failed: the lock cannot be confirmed now. A
+    pass reads it as transient, an import refuses; never a wait, never a traceback."""
+
+
+def _state_key(target: Path) -> str:
+    """The state directory's identity: its device and inode once it exists, so a symlink
+    and, on a case-insensitive filesystem, a case-differing spelling are one lock. A
+    directory that does not exist (only before its first take, which creates it) is keyed
+    on its resolved path."""
+    resolved = target.resolve()
+    try:
+        st = resolved.stat()
+    except OSError:
+        return _key(resolved)
+    return hashlib.sha256(f"dev:{st.st_dev}:ino:{st.st_ino}".encode()).hexdigest()
+
+
 def state_lock_path(target: Path) -> Path:
-    """The state-write lock of the state directory *target*, keyed on its resolved path."""
-    return _lock_root() / f"{_key(target)}.state.lock"
+    """The state-write lock of the state directory *target*, keyed on its identity."""
+    return _lock_root() / f"{_state_key(target)}.state.lock"
 
 
 def _note_path(target: Path) -> Path:
     return state_lock_path(target).with_suffix(".holder")
 
 
+def _alive(pid: object) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # it exists, as another user's process
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def state_lock_holder(target: Path) -> dict[str, Any] | None:
-    """The holder note of *target*'s state-write lock (`pid`, `what`, `since`), or None."""
+    """The holder note of *target*'s state-write lock (`pid`, `what`, `since`), or None:
+    also None for a note whose pid is no longer alive, so a dead process is never named."""
     try:
         note = json.loads(_note_path(target).read_text(encoding="utf-8"))
     except OSError, ValueError:
         return None
-    return note if isinstance(note, dict) else None
+    if not isinstance(note, dict) or not _alive(note.get("pid")):
+        return None
+    return note
 
 
 def _holder_text(target: Path) -> str:
@@ -97,6 +140,10 @@ def _take(
     """Take the lock (retrying while it is held, up to *wait* seconds) and write the
     holder note; the returned stack removes the note, then releases the lock."""
     clock, sleep = clock or _clock, sleep or _sleep
+    try:  # keyed on its identity from the first take on (p4-r7)
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass  # keyed on its path; the writer that needs it says why it cannot create it
     path = state_lock_path(target)
     deadline = clock() + wait
     told = False
@@ -104,8 +151,10 @@ def _take(
         stack = ExitStack()
         try:
             stack.enter_context(exclusive_file_lock(path))
+        except FileLockUnconfirmed as exc:
+            raise StateLockUnconfirmed(f"state-write lock {path}: {exc}") from exc
         except FileLockError as exc:
-            if str(exc) != "locked":
+            if not isinstance(exc, FileLockHeld):
                 raise StateLockUnenforced(
                     f"state-write lock {path}: {exc}; use a reliable local FR_TRIAGE_LOCK_DIR"
                 ) from exc
@@ -121,9 +170,11 @@ def _take(
             continue
         note = _note_path(target)
         since = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        note.write_text(
-            json.dumps({"pid": os.getpid(), "what": what, "since": since}), encoding="utf-8"
-        )
+        try:
+            write_text_atomic(note, json.dumps({"pid": os.getpid(), "what": what, "since": since}))
+        except BaseException:
+            stack.close()  # never keep the lock past a take that failed (p4-r6)
+            raise
         stack.callback(note.unlink, missing_ok=True)  # runs before the lock is released
         return stack
 
@@ -146,18 +197,56 @@ def state_write_lock(
         yield
 
 
+_DRIVER_HOLDS = threading.local()
+"""The state keys this thread's driver takes hold: the one re-entrancy mark."""
+
+
+def _driver_held() -> set[str]:
+    held: set[str] | None = getattr(_DRIVER_HOLDS, "keys", None)
+    if held is None:
+        held = _DRIVER_HOLDS.keys = set()
+    return held
+
+
+def _driver_take(target: Path, *, wait: float, say: Callable[[str], None], what: str) -> ExitStack:
+    """A driver take, re-entrant per thread: nested in this thread's own driver hold of the
+    same state directory it takes nothing (an empty stack); otherwise `_take`, marked held
+    until its stack closes."""
+    held = _driver_held()
+    key = _state_key(target)
+    if key in held:
+        return ExitStack()
+    stack = _take(target, wait=wait, say=say, what=what)
+    held.add(key)
+    stack.callback(held.discard, key)  # LIFO: unmarked first, then the note, then the lock
+    return stack
+
+
+@contextmanager
+def driver_state_lock(
+    target: Path, *, say: Callable[[str], None], what: str, wait: float | None = None
+) -> Iterator[None]:
+    """One driver write's short hold of the state-write lock (a lease renewal or release,
+    `drive record`, a stop's board), waiting up to `PASS_WAIT` seconds like a pass; a no-op
+    nested in a driver hold of this thread. It raises the `TriageError`s of `_take`
+    (`StateLockTimeout`, `StateLockUnenforced`, `StateLockUnconfirmed`)."""
+    with _driver_take(target, wait=PASS_WAIT if wait is None else wait, say=say, what=what):
+        yield
+
+
 def pass_state_lock(
-    target: Path, *, yes: bool, say: Callable[[str], None]
+    target: Path, *, yes: bool, say: Callable[[str], None], what: str = "driver pass"
 ) -> AbstractContextManager[Any]:
     """A driver pass's hold of the state-write lock (R12), taken when called: under --yes
-    only, waiting up to `PASS_WAIT` seconds, where a timeout is the transient `state-lock`
-    failure and an unenforced lock a refusal. A plan pass (no --yes) writes no state and
-    takes nothing."""
+    only, waiting up to `PASS_WAIT` seconds, where a timeout or a lock that cannot be
+    confirmed is the transient `state-lock` failure and an unenforced lock a refusal. A plan
+    pass (no --yes) writes no state and takes nothing; neither does a take nested in a driver
+    hold of this thread."""
     if not yes:
         return ExitStack()
     try:
-        return _take(target, wait=PASS_WAIT, say=say, what="driver pass")
-    except StateLockTimeout as exc:
+        return _driver_take(target, wait=PASS_WAIT, say=say, what=what)
+    except (StateLockTimeout, StateLockUnconfirmed) as exc:
         raise TransientPassFailure("state-lock", str(exc), original=exc) from exc
     except StateLockUnenforced as exc:
         raise DriverRefusal("state-lock", str(exc)) from exc
