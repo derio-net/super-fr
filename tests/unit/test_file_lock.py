@@ -80,3 +80,20 @@ def test_a_probe_that_fails_is_an_unconfirmed_lock_and_releases(
     monkeypatch.undo()
     with file_lock.exclusive_file_lock(path):  # released
         pass
+
+
+@pytest.mark.parametrize("code", [1, -9], ids=["crashed", "killed"])
+def test_a_probe_exit_other_than_0_or_3_is_unconfirmed_never_unenforced(
+    native_herdr_cache, monkeypatch, code
+):
+    """l-errors-r1: only exit 0 shows the filesystem does not enforce the lock; a crashed or
+    killed probe proves nothing, so it is `FileLockUnconfirmed`, carrying its stderr."""
+    monkeypatch.setattr(
+        file_lock.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args, code, "", "Traceback: boom"),
+    )
+    with pytest.raises(file_lock.FileLockUnconfirmed, match="boom") as raised:
+        with file_lock.exclusive_file_lock(native_herdr_cache / "shared.lock"):
+            pytest.fail("unconfirmed ownership yielded")
+    assert f"exited {code}" in str(raised.value)

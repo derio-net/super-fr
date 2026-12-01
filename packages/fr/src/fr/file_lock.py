@@ -55,8 +55,13 @@ def exclusive_file_lock(path: Path) -> Iterator[None]:
                 raise FileLockUnconfirmed(
                     f"cannot confirm the lock: its probe failed ({exc})"
                 ) from exc
-            if probe.returncode != 3:
+            if probe.returncode == 0:
                 raise FileLockError("filesystem does not enforce lock")
+            if probe.returncode != 3:
+                detail = (probe.stderr or "").strip()[-400:] or "no stderr"
+                raise FileLockUnconfirmed(
+                    f"cannot confirm the lock: its probe exited {probe.returncode} ({detail})"
+                )
             yield
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
