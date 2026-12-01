@@ -166,7 +166,7 @@ def test_create_takes_wave_and_repeatable_after(tmp_path: Path) -> None:
     assert code == 0, out
     new = next(b for b in _batches(tmp_path) if b.id == "c")
     assert (new.wave, new.after) == (2, ["a", "b"])
-    assert _raw(tmp_path)["schema"] == 15
+    assert _raw(tmp_path)["schema"] == 16
 
 
 def test_edit_changes_wave_and_after_of_a_proposed_batch(tmp_path: Path) -> None:

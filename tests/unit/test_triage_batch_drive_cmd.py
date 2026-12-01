@@ -4393,7 +4393,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 15
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -6610,6 +6610,99 @@ def _built_other(slot: int = 1, sha: str = DEAD_SHA) -> Any:
     return QueueBuiltEvent(kind="queue_built", at=NOW, slot=slot, sha=sha,
                            entry=QueueEntryRef(batch="b9"), head="sha-909", patch_id="p",
                            base=FETCHED_MAIN, parent=FETCHED_MAIN)  # fmt: skip
+
+
+MERGE_REF = "7" * 40
+
+
+def _provable_b1(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """b1 alone in its queue, built on `main` (which has not moved since the queue opened),
+    its combination SLOT_SHA still pending, and PR #101's merge ref the same tree over
+    (main, sha-101), its gate green on a `pull_request` run created after the open (spec
+    2026-11-30-queue-followups-2 R8)."""
+    from fr.triage.model import QueueBuiltEvent, QueueEntryRef
+
+    _queued_b1(tmp_path, world, QueueBuiltEvent(
+        kind="queue_built", at=NOW, slot=1, sha=SLOT_SHA, entry=QueueEntryRef(batch="b1"),
+        head="sha-101", patch_id="p", base=FETCHED_MAIN, parent=FETCHED_MAIN))  # fmt: skip
+    real_fetch = checkout.fetch_remote_ref
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: MERGE_REF
+                        if ref == "refs/pull/101/merge" else real_fetch(ref))  # fmt: skip
+    monkeypatch.setattr(checkout, "parents", lambda sha: (FETCHED_MAIN, "sha-101")
+                        if sha == MERGE_REF else (), raising=False)  # fmt: skip
+    monkeypatch.setattr(checkout, "tree_of", lambda rev: "t" * 40, raising=False)
+    gate = {"name": "test", "workflow": "CI", "status": "completed", "conclusion": "success",
+            "run_id": 9, "run_event": "pull_request",
+            "run_created_at": (NOW + timedelta(minutes=1)).isoformat()}  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [gate]
+                        if sha == "sha-101" else [], raising=False)  # fmt: skip
+
+
+def _trusted_events(tmp_path: Path) -> list[Any]:
+    return [e for q in load_judgements(tmp_path / "judgements.yaml").queues
+            for e in q.events if e.kind == "queue_trusted"]  # fmt: skip
+
+
+def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+    before = (tmp_path / "judgements.yaml").read_bytes()
+
+    code, out = _drive(tmp_path, "--once")  # plan mode: says the proof, writes nothing
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    assert f"merge ref {MERGE_REF[:12]}" in out and "slot 1" in out, out
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    (event,) = _trusted_events(tmp_path)
+    assert (event.slot, event.sha, event.source, event.head, event.base) == (
+        1, SLOT_SHA, MERGE_REF, "sha-101", FETCHED_MAIN)  # fmt: skip
+    assert (event.tree, event.since, event.checks) == ("t" * 40, NOW, ["test"])
+    assert f"merge ref {MERGE_REF[:12]}" in out
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+
+    # a later pass reads the event and proves nothing again
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: None)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    assert len(_trusted_events(tmp_path)) == 1
+    assert f"merge ref {MERGE_REF[:12]}" not in out
+
+
+def test_the_driver_proves_nothing_when_main_moved_since_the_queue_opened(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+    monkeypatch.setattr(checkout, "rev_parse", lambda ref: "moved" * 8)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
+
+
+def test_a_failed_merge_ref_read_proves_nothing_and_the_pass_goes_on(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage.gitseam import GitError
+
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+
+    def broken(rev: str) -> str:
+        raise GitError("bad object")
+
+    monkeypatch.setattr(checkout, "tree_of", broken, raising=False)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
 
 
 def test_the_planner_holds_a_carrying_head_with_one_queue_carry(

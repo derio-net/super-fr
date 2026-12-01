@@ -25,7 +25,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import yaml
 
@@ -59,6 +59,7 @@ from fr.triage.model import (
     QueueOpenEvent,
     QueueRecord,
     QueueSlotLostEvent,
+    QueueTrustedEvent,
     VersionBlock,
 )
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
@@ -66,6 +67,7 @@ from fr.triage.wave_queue import (
     HOLD_HALT,
     HOLD_REF,
     BuildConflict,
+    Combo,
     Hold,
     QueueAction,
     QueueConfig,
@@ -78,6 +80,9 @@ from fr.triage.wave_queue import (
     replay,
     slot_leases,
 )
+
+if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
+    from fr.triage.queue_trust import Proof
 
 Method = Literal["merge", "squash", "rebase"]
 
@@ -1093,19 +1098,32 @@ def read_slots(
     *,
     now: datetime,
     wait_minutes: int,
-) -> tuple[dict[str, SlotCheck], list[str]]:
+    prove: Callable[[Combo], Proof | None] | None = None,
+) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
-    cancelled there that no newer run replaced in time (spec 2026-11-24-ci-economy R4)."""
+    cancelled there that no newer run replaced in time (spec 2026-11-24-ci-economy R4).
+
+    A combination whose own verdict is pending is green when *record* holds a
+    `queue_trusted` event for it, else when *prove* proves it (spec 2026-11-30-queue-followups-2
+    R9): the proofs come back beside the verdicts, keyed by sha, for the caller to record. Its
+    own checks failing still read failing; *prove* returning None leaves it pending."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
+    trusted = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
+    proofs: dict[str, Proof] = {}
     for combo in replay(record).combos.values():
         checks = client.commit_checks(repo, combo.sha)
         verdict, late = slot_check(
             checks, required,
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
+        if verdict.verdict == "pending" and combo.sha in trusted:
+            verdict = SlotCheck("green")
+        elif verdict.verdict == "pending" and prove is not None:
+            if (proof := prove(combo)) is not None:
+                verdict, proofs[combo.sha] = SlotCheck("green"), proof
         out[combo.sha] = verdict
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
@@ -1125,7 +1143,90 @@ def read_slots(
                 f"run replaced {'them' if many else 'it'} within {wait_minutes} min: re-run "
                 f"the cancelled workflow on {combo.sha[:12]}"
             )
-    return out, needs
+    return out, needs, proofs
+
+
+class ProvingForge(ChecksForge, Protocol):
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]: ...
+
+
+def merge_ref_prover(
+    client: ProvingForge,
+    checkout: Checkout,
+    repo: str,
+    record: QueueRecord,
+    required: Sequence[str],
+    *,
+    default_now: str,
+    pr_of: PrOf,
+) -> Callable[[Combo], Proof | None]:
+    """`read_slots`' *prove* for *repo* (spec 2026-11-30-queue-followups-2 R8): reads what
+    `queue_trust.merge_ref_proof` judges, for a combination that is its queue's lone entry
+    on *default_now* (`origin/<default>` fetched now) with a T in *record*, and nothing
+    otherwise. The PR's head (`pr_view`), its merge ref (`refs/pull/<n>/merge`, fetched now:
+    parents and tree), the combination's tree and the checks on the entry head. A read that
+    fails proves nothing (fail closed): the slot waits for its own checks."""
+    from fr.triage.errors import TriageError
+    from fr.triage.queue_trust import merge_ref_proof, trust_since
+
+    failures: tuple[type[Exception], ...] = (
+        GitError, TriageError, UnsupportedForgeOperation, *FORGE_ERRORS,
+    )  # fmt: skip
+
+    def prove(combo: Combo) -> Proof | None:
+        if len(combo.chain) != 1 or combo.parent != combo.base or combo.parent != default_now:
+            return None
+        since = trust_since(record, combo.parent)
+        if since is None:
+            return None
+        try:
+            known = pr_of(combo.chain[0])
+            if known is None:
+                return None
+            head = str(client.pr_view(repo, known[0]).get("head_oid") or "")
+            source = checkout.fetch_remote_ref(f"refs/pull/{known[0]}/merge")
+            ref = None if source is None else (source, checkout.parents(source),
+                                               checkout.tree_of(source))  # fmt: skip
+            tree = checkout.tree_of(combo.sha)
+            checks = client.commit_checks(repo, combo.heads[0])
+        except failures:
+            return None
+        return merge_ref_proof(combo, head, default_now, since, ref, tree, checks, required)
+
+    return prove
+
+
+def trust_events(
+    record: QueueRecord, proofs: Mapping[str, Proof], at: datetime
+) -> list[QueueTrustedEvent]:
+    """The `queue_trusted` event of each combination of *record* proven in *proofs* (R10)."""
+    combos = {c.sha: c for c in replay(record).combos.values()}
+    return [
+        QueueTrustedEvent(
+            kind="queue_trusted",
+            at=at,
+            slot=c.slot,
+            sha=c.sha,
+            tree=p.tree,
+            source=p.source,
+            head=c.heads[-1],
+            base=c.parent,
+            since=p.since,
+            checks=list(p.checks),
+        )  # fmt: skip
+        for sha, p in sorted(proofs.items())
+        if (c := combos.get(sha)) is not None
+    ]
+
+
+def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
+    """The one line a proven combination is said with (R10)."""
+    what = "recorded queue_trusted" if recorded else "not recorded without --yes"
+    return (
+        f"{repo}: slot {event.slot} combination {event.sha[:12]} (tree {event.tree[:12]}) is "
+        f"proven by merge ref {event.source[:12]}, its PR's pull_request CI since "
+        f"{event.since.isoformat()}: it lands without waiting for its own CI ({what})"
+    )
 
 
 # ------------------------------------------------------------------ post_merge (R33)

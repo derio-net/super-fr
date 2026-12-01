@@ -64,7 +64,7 @@ reconstructs durable state, never the source transcript or initial goal.
 Scope ownership comes before shared server/pane ownership. On contention, the command
 stops without input. Both OS locks are independently verified. Use reliable local
 `FR_TRIAGE_LOCK_DIR` and `FR_HERDR_CACHE_DIR` when shared storage cannot enforce locks.
-Judgements writers stamp schema 15 (read 1–15); engine-owned replacement
+Judgements writers stamp schema 16 (read 1–16); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 
 A hand-back goes to the pane of the one agent in the batch's labelled tab

@@ -254,7 +254,7 @@ def test_the_need_for_a_cancelled_check_says_it_was_cancelled() -> None:
         def required_check_names(self, repo: str, base: str) -> list[str]:
             return []
 
-    out, needs = read_slots(Forge(), REPO, record, ["test", "docs"], now=NOW, wait_minutes=60)
+    out, needs, _ = read_slots(Forge(), REPO, record, ["test", "docs"], now=NOW, wait_minutes=60)
     assert out["c" * 40].verdict == "pending"
     assert len(needs) == 2
     cancelled = next(n for n in needs if "test" in n)
@@ -435,3 +435,116 @@ def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark()
     assert "#7 not yet marked merged (read again next pass)" in said
     assert "the forge did not mark" not in said
     assert slept == [2.0, 2.0]
+
+
+# ------------------------------------------------------------------ merge-ref witness (R9)
+
+
+_BUILT = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1, "sha": "c" * 40,
+          "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+          "base": "m" * 40}  # fmt: skip
+_OPEN = {"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}
+_TRUSTED = {"kind": "queue_trusted", "at": "2026-11-20T10:30:00Z", "slot": 1, "sha": "c" * 40,
+            "tree": "t" * 40, "source": "s" * 40, "head": "h" * 40, "base": "m" * 40,
+            "since": "2026-11-20T09:00:00Z", "checks": ["test"]}  # fmt: skip
+
+
+class _ChecksOf:
+    def __init__(self, checks: list[dict[str, Any]]) -> None:
+        self.checks = checks
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        return self.checks
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+
+def _proof() -> Any:
+    from fr.triage.queue_trust import Proof
+
+    return Proof(source="s" * 40, tree="t" * 40, since=NOW, checks=("test",))
+
+
+def test_read_slots_reads_a_proven_pending_combination_green_and_returns_the_proof() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT)
+    asked: list[str] = []
+
+    def prove(combo: Any) -> Any:
+        asked.append(combo.sha)
+        return _proof()
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == "green"
+    assert proofs == {"c" * 40: _proof()} and asked == ["c" * 40]
+
+
+def test_read_slots_without_prove_keeps_a_pending_combination_pending() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure"])
+def test_a_combination_whose_own_checks_settled_is_never_proven(conclusion: str) -> None:
+    from fr.triage.queue_exec import read_slots
+
+    def prove(combo: Any) -> Any:
+        raise AssertionError("a settled combination is not proven")
+
+    forge = _ChecksOf([_check("test", conclusion=conclusion)])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60, prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == ("green" if conclusion == "success" else "failing")
+    assert proofs == {}
+
+
+def test_a_combination_with_a_queue_trusted_event_is_green_without_proving_again() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    def prove(combo: Any) -> Any:
+        raise AssertionError("a trusted combination is not proven again")
+
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == "green" and proofs == {}
+    # with no prove callback at all (plan mode reads the record too)
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
+    assert out["c" * 40].verdict == "green"
+
+
+def test_a_trusted_combination_whose_own_checks_fail_is_failing() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", conclusion="failure")])
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                prove=lambda combo: _proof())  # fmt: skip
+    assert out["c" * 40].verdict == "failing"
+
+
+def test_a_trusted_event_for_another_combination_proves_nothing() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT, {**_TRUSTED, "sha": "x" * 40})
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
+    assert out["c" * 40].verdict == "pending"
+
+
+def test_a_failed_proof_read_leaves_the_slot_pending() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60, prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}

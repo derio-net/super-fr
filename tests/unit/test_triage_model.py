@@ -473,7 +473,7 @@ def _released_batch(schema: int) -> dict[str, object]:
 def test_a_claims_released_event_loads_in_schema_6() -> None:
     from fr.triage.model import JUDGEMENTS_READS, JUDGEMENTS_SCHEMA, Judgements
 
-    assert JUDGEMENTS_SCHEMA == 15 and JUDGEMENTS_READS == tuple(range(1, 16))
+    assert JUDGEMENTS_SCHEMA == 16 and JUDGEMENTS_READS == tuple(range(1, 17))
     j = Judgements.model_validate(_released_batch(6))
     assert j.batches[0].events[0].kind == "claims_released"
 

@@ -237,8 +237,8 @@ def test_a_write_upgrades_schema_1_to_2_and_touches_only_the_batches_section(
     save_batches(path, [batch], read=judgements.batches)
 
     text = path.read_text(encoding="utf-8")
-    assert JUDGEMENTS_SCHEMA == 15
-    assert text.startswith("schema: 15\n")
+    assert JUDGEMENTS_SCHEMA == 16
+    assert text.startswith("schema: 16\n")
     assert "# the agent's own comment survives" in text
     assert "super-fr#577: {tier: 1, note: 'keep: me'}" in text
     again = load_judgements(path)
@@ -704,8 +704,8 @@ def test_archive_conflict_event_round_trips(delivered: str) -> None:
 def test_judgements_schema_13_is_written_and_1_to_13_read(tmp_path: Path) -> None:
     from fr.triage.model import JUDGEMENTS_READS
 
-    assert JUDGEMENTS_SCHEMA == 15
-    assert JUDGEMENTS_READS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+    assert JUDGEMENTS_SCHEMA == 16
+    assert JUDGEMENTS_READS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
     for schema in JUDGEMENTS_READS:
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
     path = tmp_path / "judgements.yaml"
