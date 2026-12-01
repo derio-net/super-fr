@@ -46,7 +46,16 @@ steps:
           returned: '2026-12-01T20:50:22+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: failed
+    at: '2026-12-01T20:50:26+00:00'
+    exit: 1
+    stdout: "[error] spec ## Verification: row `run-leftovers-phase` is walked by\
+      \ an agent \nbefore merge (`candidate`) but names no `scenario` — set one with\
+      \ `fr acceptance\nset-status --id run-leftovers-phase ... --scenario <path>`\n\
+      [error] spec ## Verification: row `run-leftovers-lens-return` is walked by an\
+      \ \nagent before merge (`candidate`) but names no `scenario` — set one with\
+      \ `fr \nacceptance set-status --id run-leftovers-lens-return ... --scenario\
+      \ <path>`\n"
   implement:
     state: pending
     members:
