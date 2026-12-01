@@ -45,7 +45,7 @@ import re
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from fr.triage import gitseam, state_sync
 from fr.triage.errors import TriageError
@@ -398,6 +398,82 @@ def push_state(
         )
     _write_base(state_dir, sha, remote=remote_repo, ref=ref)
     return sha
+
+
+def unpushed_changes(state_dir: Path, *, repo: Path | None = None) -> bool:
+    """Whether *state_dir*'s `REF_FILES` entries, bar `lease.yaml`, differ from the tree of
+    the base it last fetched or pushed (none: an empty tree): state its last push did not
+    carry (spec 2026-11-30-batch-driver-resilience R9). A state directory in no clone has no
+    ref to differ from, so False."""
+    from fr.triage.lease import LEASE_FILE
+
+    try:
+        cwd = _repo(state_dir, repo)
+    except TriageError:
+        return False
+    recorded = read_base(state_dir)
+    if recorded is not None and not gitseam.has_commit(cwd, recorded):
+        return False  # the base left the clone: what was pushed cannot be told (p2-r5)
+    base = ref_tree(cwd, recorded)
+    now = local_tree(state_dir, repo=cwd)
+    return {k: v for k, v in now.items() if k != LEASE_FILE} != {
+        k: v for k, v in base.items() if k != LEASE_FILE
+    }
+
+
+def release_lease_ref(
+    state_dir: Path,
+    remote_repo: str,
+    scope_id: str,
+    holder: str,
+    *,
+    expected_old: str | None,
+    repo: Path | None = None,
+) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost"], str]:
+    """Remove *holder*'s lease from the scope's ref, and nothing else (spec
+    2026-11-30-batch-driver-resilience R8, gh#1835): a commit on *expected_old* (the base
+    *state_dir* last fetched or pushed) whose tree is that base's tree minus `lease.yaml`,
+    pushed once as a compare-and-swap onto that base, never by recreating a missing ref.
+    It reads one blob (the base's `lease.yaml`) and carries no byte the ref did not already
+    hold, so it skips the privacy scan. "nothing": no usable base, or the base's lease is
+    absent, unreadable or another holder's. "lost": the ref moved or is gone, or the remote
+    refused; nothing on it changed. The second element says why, "" when pushed (p2-r2)."""
+    import yaml
+    from pydantic import ValidationError
+
+    from fr.triage.lease import LEASE_FILE, Lease, holder_of
+
+    cwd = _repo(state_dir, repo)
+    ref = ref_name(scope_id)
+    if expected_old is None:
+        return "nothing", "this state was never fetched or pushed, so the ref holds no lease of it"
+    if not gitseam.has_commit(cwd, expected_old):
+        return "nothing", f"the base {expected_old[:12]} is not in the state clone"
+    blobs = {rel: blob for _m, blob, rel in gitseam.tree_files(cwd, expected_old)}
+    if LEASE_FILE not in blobs:
+        return "absent", "the ref holds no lease"
+    try:
+        lease = Lease.model_validate(
+            yaml.safe_load(gitseam.blob_bytes(cwd, blobs[LEASE_FILE]).decode("utf-8"))
+        )
+    except ValueError, yaml.YAMLError, ValidationError:
+        return "nothing", "the ref's lease cannot be read"
+    if lease.holder != holder_of(scope_id, holder):
+        return "foreign", f"the ref's lease is another holder's ({lease.holder})"
+    sha = gitseam.commit_tree_without(
+        cwd, parent=expected_old, path=LEASE_FILE, message=f"fr triage state {ref}: release lease"
+    )
+    try:
+        landed = gitseam.push_ref_cas(cwd, remote_repo, sha, ref, expected_old=expected_old)
+    except gitseam.PushRefusedError as exc:
+        return "lost", f"{remote_repo} refused the push: {exc}"
+    if not landed:
+        return "lost", f"{ref} moved or is gone on {remote_repo}: another writer pushed it"
+    try:
+        _write_base(state_dir, sha, remote=remote_repo, ref=ref)
+    except OSError as exc:  # it landed: never report it as not done (l-errors-r4)
+        return "pushed", f"the local base record was not updated: {exc}"
+    return "pushed", ""
 
 
 # ------------------------------------------------------------ where it lives

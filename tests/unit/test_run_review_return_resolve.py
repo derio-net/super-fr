@@ -35,6 +35,7 @@ from tests.unit.transcript_sessions import (
     TOOL_USE_ID,
     agent_result_row,
     dispatched_at,
+    write_session,
 )
 
 pytestmark = pytest.mark.own_artifacts
@@ -416,3 +417,340 @@ def test_a_resumed_reviewer_is_one_reviewer(tmp_path: Path) -> None:
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
 
     assert result.exit_code == 0, result.output
+
+
+# --- every dispatched reviewer (spec 2026-11-29-batch-ci-evidence-truth R8, R9) ---
+#
+# A flat review step that names a dispatched reviewer (`spec-review`,
+# `spec-plan-review`, fr-debugging's `review`) owes the reviewer's returned
+# block too: `s<k>` in the spec journal, `d-r<k>` in the debug journal, each a
+# finding with no phase created since the step opened, with the reviewer's tag.
+# Driven through a Claude Code transcript: the reviewer's dispatch, then the
+# parent-side result carrying what it returned.
+
+_DEBUG_SLUG = "2026-11-29-broken-thing"
+_DEBUG_REL = f"docs/superpowers/journals/debug/{_DEBUG_SLUG}.md"
+_DEBUG_SHAPE = """
+workflow: debugshape
+schema: 1
+unit: run
+steps:
+  - id: debug
+    kind: agent
+    emits: [debug, journal:debug]
+  - id: review
+    kind: agent
+    needs: [debug]
+    emits: [journal:debug]
+    evidence: [review, reviewer, findings]
+"""
+
+
+def _reviewer_returned(root: Path, opened: str, text: str | None) -> None:
+    """The session dispatched one reviewer after `opened`; it returned `text`
+    (`None`: its return is not readable yet)."""
+    session = dispatched_at(root, _later(opened), session_id="s-x", usage={}, agent_type="general")
+    if text is None:
+        return
+    row_ = agent_result_row(_later(opened), tool_use_id=TOOL_USE_ID, text=text)
+    with session.open("a") as handle:
+        handle.write(json.dumps(row_) + "\n")
+
+
+def _flat_finding(fid: str, scope: str, **extra: object) -> list[dict[str, object]]:
+    return [
+        {"kind": "finding", "id": fid, "title": fid, "state": "open", "review_scope": scope,
+         **extra},
+        {"kind": "finding", "id": f"{fid}-fixed", "title": f"resolves {fid}", "state": "fixed",
+         "resolves": fid, **extra},
+    ]  # fmt: skip
+
+
+def _at_the_debug_review(tmp_path: Path, root: Path) -> tuple[Path, Path, str]:
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+
+    from tests.unit.requirements_support import now
+    from tests.unit.test_run_cli import _repo, _write_shape
+    from tests.unit.test_run_evidence_separate_context import _run
+
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "debugshape", _DEBUG_SHAPE)
+    append_journal_entry(
+        journal_path(repo, "debug", _DEBUG_SLUG),
+        _DEBUG_SLUG,
+        JournalEntry(scope="debug", kind="discovery", id="seed", title="seed", created=now()),
+    )
+    start = ["run", "start", "debugshape", "--branch", "b", "--run-id", "r1"]
+    assert _run(repo, shipped, start, root, "s-x").exit_code == 0
+    assert _run(repo, shipped, ["run", "advance", "r1"], root, "s-x").exit_code == 0
+    debug = ["run", "resolve", "r1", "--step", "debug", "--state", "done"]
+    result = _run(repo, shipped, [*debug, "--emitted", f"debug={_DEBUG_REL}"], root, "s-x")
+    assert result.exit_code == 0, result.output
+    assert _run(repo, shipped, ["run", "advance", "r1"], root, "s-x").exit_code == 0
+    attempt = units.last_attempt(load_run_state(repo, "r1"), "step/review")
+    assert attempt is not None
+    return repo, shipped, attempt.dispatched
+
+
+def _debug_journal(repo: Path, *entries: dict[str, object]) -> None:
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+
+    from tests.unit.test_run_evidence_separate_context import _now_local
+
+    for e in entries:
+        append_journal_entry(
+            journal_path(repo, "debug", _DEBUG_SLUG),
+            _DEBUG_SLUG,
+            JournalEntry(scope="debug", **{"created": _now_local(), "body": "", **e}),  # type: ignore[arg-type]
+        )
+
+
+def _debug_review(repo: Path, shipped: Path, root: Path):
+    from tests.unit.test_run_evidence_separate_context import _run
+
+    argv = ["run", "resolve", "r1", "--step", "review", "--state", "done"]
+    evidence = ["--evidence", "review=d-review", "--evidence", f"reviewer={AGENT_ID}"]
+    return _run(repo, shipped, [*argv, *evidence], root, "s-x")
+
+
+_D_REVIEW = {"kind": "review", "id": "d-review", "title": "independent review"}
+
+
+def test_a_debug_reviewer_returned_id_missing_from_the_debug_journal_is_refused(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "projects"
+    repo, shipped, opened = _at_the_debug_review(tmp_path, root)
+    _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
+    _debug_journal(repo, _D_REVIEW)
+
+    result = _debug_review(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    out = _squash(result.output)
+    assert "d-r1" in out and "not in the debug journal" in out
+
+
+def test_a_debug_finding_journaled_with_the_other_tag_is_refused(tmp_path: Path) -> None:
+    root = tmp_path / "projects"
+    repo, shipped, opened = _at_the_debug_review(tmp_path, root)
+    _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
+    _debug_journal(repo, _D_REVIEW, *_flat_finding("d-r1", "out"))
+
+    result = _debug_review(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    out = _squash(result.output)
+    assert "d-r1" in out and "review_scope" in out
+
+
+def test_a_debug_reviewer_whose_findings_are_journaled_resolves(tmp_path: Path) -> None:
+    root = tmp_path / "projects"
+    repo, shipped, opened = _at_the_debug_review(tmp_path, root)
+    _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
+    _debug_journal(repo, _D_REVIEW, *_flat_finding("d-r1", "in"))
+
+    result = _debug_review(repo, shipped, root)
+
+    assert result.exit_code == 0, result.output
+    record = load_run_state(repo, "r1").steps["review"]
+    assert "unobserved" not in units.evidence_of(record, "step/review")
+
+
+def test_a_debug_reviewer_returning_phase_ids_is_refused_naming_the_grammar(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "projects"
+    repo, shipped, opened = _at_the_debug_review(tmp_path, root)
+    _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\np1-r1 | in | x\n```")
+    _debug_journal(repo, _D_REVIEW)
+
+    result = _debug_review(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    assert "d-r<k>" in _squash(result.output)
+
+
+def _spec_review_case(tmp_path: Path, returned: str | None):
+    from tests.unit.test_run_evidence_separate_context import _at_the_spec_review
+
+    root = tmp_path / "projects"
+    write_session(root, session_id="s-x")
+    repo, shipped, opened = _at_the_spec_review(tmp_path, root=root)
+    _reviewer_returned(root, opened, returned)
+    return root, repo, shipped, opened
+
+
+def _spec_resolve(repo: Path, shipped: Path, root: Path):
+    from tests.unit.test_run_evidence_separate_context import _spec_review
+
+    return _spec_review(repo, shipped, root, "s-x", "review=sr-1", f"reviewer={AGENT_ID}")
+
+
+_S_BLOCK = "Spec reviewed.\n\n```review-findings\ns1 | in | a gap\n```"
+_S_REVIEW = {"kind": "review", "id": "sr-1", "title": "spec review"}
+
+
+def test_a_spec_reviewer_returned_id_missing_from_the_spec_journal_is_refused(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.test_run_evidence_separate_context import _spec_journal
+
+    root, repo, shipped, _ = _spec_review_case(tmp_path, _S_BLOCK)
+    _spec_journal(repo, _S_REVIEW)
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    out = _squash(result.output)
+    assert "s1" in out and "not in the spec journal" in out
+
+
+def test_a_spec_finding_journaled_with_the_other_tag_is_refused(tmp_path: Path) -> None:
+    from tests.unit.test_run_evidence_separate_context import _spec_journal
+
+    root, repo, shipped, _ = _spec_review_case(tmp_path, _S_BLOCK)
+    _spec_journal(repo, _S_REVIEW, *_flat_finding("s1", "out"))
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    out = _squash(result.output)
+    assert "s1" in out and "review_scope" in out
+
+
+def test_a_spec_review_rerun_does_not_match_an_earlier_attempts_finding(
+    tmp_path: Path,
+) -> None:
+    """R9: only findings created since the step opened count — the first
+    attempt's `s1` is not the re-run reviewer's `s1`."""
+    from tests.unit.test_run_evidence_separate_context import _spec_journal
+
+    root, repo, shipped, opened = _spec_review_case(tmp_path, _S_BLOCK)
+    at = parse_timestamp(opened)
+    assert at is not None
+    before = (at - _dt.timedelta(minutes=5)).replace(microsecond=0).isoformat()
+    _spec_journal(repo, _S_REVIEW, *_flat_finding("s1", "in", created=before))
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 2, result.output
+    out = _squash(result.output)
+    assert "s1" in out and "not in the spec journal" in out
+
+
+def test_a_spec_reviewer_whose_findings_are_journaled_after_it_opened_resolves(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.test_run_evidence_separate_context import (
+        _spec_journal,
+        _spec_review_evidence,
+    )
+
+    root, repo, shipped, _ = _spec_review_case(tmp_path, _S_BLOCK)
+    _spec_journal(repo, _S_REVIEW, *_flat_finding("s1", "in"))
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 0, result.output
+    assert "unobserved" not in _spec_review_evidence(repo)
+
+
+def test_a_spec_review_rerun_numbering_on_from_the_journal_resolves(tmp_path: Path) -> None:
+    """Review p2-r1: attempt 1 took `s1` and `s2`; the re-run reviewer numbers on (`s3`),
+    which the orchestrator can journal, and the resolve passes."""
+    from tests.unit.test_run_evidence_separate_context import _spec_journal
+
+    block = "Spec reviewed.\n\n```review-findings\ns3 | in | a gap\n```"
+    root, repo, shipped, opened = _spec_review_case(tmp_path, block)
+    at = parse_timestamp(opened)
+    assert at is not None
+    before = (at - _dt.timedelta(minutes=5)).replace(microsecond=0).isoformat()
+    _spec_journal(
+        repo,
+        _S_REVIEW,
+        *_flat_finding("s1", "in", created=before),
+        *_flat_finding("s2", "out", created=before),
+        *_flat_finding("s3", "in"),
+    )
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 0, result.output
+
+
+def test_the_flat_rule_tells_the_reviewer_to_number_on_from_the_journal() -> None:
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.review_return import review_findings_rule_for
+
+    for scope, ids in (("spec", "s<k>"), ("debug", "d-r<k>")):
+        rule = review_findings_rule_for(EvidenceTarget(scope, None))
+        assert f"highest {ids} already in the {scope} journal" in rule
+
+
+def test_a_spec_reviewer_whose_return_is_unreadable_is_warned_unobserved(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.test_run_evidence_separate_context import (
+        _spec_journal,
+        _spec_review_evidence,
+    )
+
+    root, repo, shipped, _ = _spec_review_case(tmp_path, None)
+    _spec_journal(repo, _S_REVIEW)
+
+    result = _spec_resolve(repo, shipped, root)
+
+    assert result.exit_code == 0, result.output
+    assert "its return is not readable yet" in _squash(result.stderr)
+    assert "reviewer-return" in _spec_review_evidence(repo)["unobserved"].split(",")
+
+
+def _spec_review_with_foreign_child(tmp_path: Path):
+    """An OpenCode spec review whose named reviewer `ses_rev` raised nothing while an
+    UNNAMED child in the window (`ses_gen1`) returned a phase reviewer's block."""
+    from tests.unit.test_run_evidence_separate_context import (
+        _AGENT_SPEC_SHAPE,
+        _REVIEW,
+        _at_the_spec_review,
+        _spec_journal,
+    )
+
+    repo, shipped, opened = _at_the_spec_review(tmp_path, shape=_AGENT_SPEC_SHAPE)
+    start = parse_timestamp(opened)
+    assert start is not None
+    db = shifted(tmp_path, start)
+    _set_return(db, "ses_rev", "Spec reviewed.\n\n```review-findings\nnone\n```")
+    _set_return(db, "ses_gen1", "Reviewed phase 1.\n\n```review-findings\np1-r1 | in | x\n```")
+    _spec_journal(repo, _REVIEW)
+    argv = ["run", "resolve", "r1", "--step", "spec-review", "--state", "done"]
+    evidence = ["--evidence", "review=sr-1", "--evidence", "reviewer=ses_rev"]
+    return _invoke_as_harness(repo, shipped, [*argv, *evidence], opencode_env(db))
+
+
+def test_an_unnamed_child_in_another_reviews_grammar_is_skipped_and_warned(
+    tmp_path: Path,
+) -> None:
+    """Review p3-r2: the unnamed child's phase block is not this spec review's, so the
+    resolve passes, but the skip is visible: the warning names the child."""
+    result = _spec_review_with_foreign_child(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    err = _squash(result.stderr)
+    assert "ses_gen1" in err and "another review's ids" in err
+    assert "not checked against this journal" in err
+
+
+def test_without_the_skip_the_foreign_child_would_refuse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The skip is load-bearing: with `_foreign_block` answering no, the same window
+    refuses on the unnamed child's block."""
+    import fr.run.evidence.review as review
+
+    monkeypatch.setattr(review, "_foreign_block", lambda text, own: False)
+    result = _spec_review_with_foreign_child(tmp_path)
+
+    assert result.exit_code == 2, result.output
+    assert "ses_gen1" in _squash(result.output)

@@ -13,6 +13,7 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn
@@ -217,15 +218,24 @@ def same_agent(observed: str | None, expected: str) -> bool:
 def check_returned_findings(
     key: str,
     entries: list[JournalEntry],
-    phase: int,
+    target: EvidenceTarget,
     since: str | None,
     reviewer: str | None,
     *,
     warn: Warn,
 ) -> None:
-    """Every finding a phase reviewer RETURNED is a plan-journal finding
-    against `phase` with the reviewer's own scope tag — or `RunRefusal` (spec
-    2026-10-02-opencode-observe-2 §E, R7).
+    """Every finding a reviewer RETURNED is a finding of `target`'s journal
+    with the reviewer's own scope tag — or `RunRefusal` (spec
+    2026-10-02-opencode-observe-2 §E, R7; spec 2026-11-29-batch-ci-evidence-truth
+    R8, R9).
+
+    The id grammar comes from the target (`fr.run.review_return.id_grammar_for`):
+    a phase review's `p<N>-r<k>`, matched against plan-journal findings for phase
+    N or later; the debug review's `d-r<k>` and a spec review's `s<k>`, matched
+    against findings with no phase in the debug or spec journal created at or
+    after the step opened (`since`), so an earlier attempt's `s1` never matches a
+    re-run's. The feature target (the lens review) is `_lenses_witness`'s, never
+    this check's.
 
     A child dispatched since the review opened is a reviewer of this unit when
     it is the one the record names (`reviewer`), or when its return carries a
@@ -235,13 +245,18 @@ def check_returned_findings(
     (the orchestrator's own), never fewer. Where fr cannot read the session, or
     the named reviewer's return, the check is noted `unobserved=reviewer-return`
     and warned, never silently skipped."""
-    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
+    from fr.run.review_return import (
+        ReviewFindingsBlockError,
+        id_grammar_for,
+        parse_review_findings,
+    )
 
+    id_re, id_hint = id_grammar_for(target)
+    phase = target.phase
     dispatched = dispatches_since(since)
     if dispatched is None:
-        return_unobserved(
-            key, "the phase reviewers", why_unobservable("subagent returns"), warn=warn
-        )
+        who = "the phase reviewers" if phase is not None else "the reviewers"
+        return_unobserved(key, who, why_unobservable("subagent returns"), warn=warn)
         return
     problems: list[str] = []
     returned: dict[str, tuple[str, str]] = {}  # id -> (scope, reviewer)
@@ -254,8 +269,20 @@ def check_returned_findings(
                 )
             continue
         try:
-            rows = parse_review_findings(d.returned)
+            rows = parse_review_findings(d.returned, id_re=id_re, id_hint=id_hint)
         except ReviewFindingsBlockError as e:
+            # An unnamed child whose block is well-formed in ANOTHER target's grammar
+            # reviewed something else (a phase, the fix, the spec): not this review's.
+            if not named and _foreign_block(d.returned, id_re):
+                warn(
+                    Say(
+                        f"[yellow]{key}: child {d.agent_id} returned a review-findings "
+                        "block that uses another review's ids; it was not checked against "
+                        "this journal.[/yellow]",
+                        soft_wrap=True,
+                    )
+                )
+                continue
             problems.append(f"{d.agent_id}: {e}")
             continue
         if rows is None:
@@ -267,23 +294,27 @@ def check_returned_findings(
             continue
         for fid, scope, _summary in rows:
             if fid in returned:
+                letters = (
+                    " — give each reviewer its own letter (p<N>a-r<k>, p<N>b-r<k>)"
+                    if phase is not None
+                    else " — one reviewer per id: a later reviewer numbers on after the "
+                    "highest id already in the journal"
+                )
                 problems.append(
-                    f"{fid} is returned by both {returned[fid][1]} and {d.agent_id} — "
-                    "give each reviewer its own letter (p<N>a-r<k>, p<N>b-r<k>)"
+                    f"{fid} is returned by both {returned[fid][1]} and {d.agent_id}{letters}"
                 )
                 continue
             returned[fid] = (scope, d.agent_id)
-    # Phase N OR LATER (review p2-r3): the manifest files a finding that
-    # belongs to a later phase against THAT phase, where it gates that review.
-    journaled = {
-        e.id: e
-        for e in entries
-        if e.kind == "finding" and e.resolves is None and e.phase is not None and e.phase >= phase
-    }
+    journaled = _journaled_findings(entries, target, since)
     missing = [fid for fid in returned if fid not in journaled]
     if missing:
+        where = (
+            f"the plan journal against phase {phase} or later"
+            if phase is not None
+            else f"the {target.scope} journal as a finding created since the step opened"
+        )
         problems.append(
-            f"returned finding(s) not in the plan journal against phase {phase} or later: "
+            f"returned finding(s) not in {where}: "
             + ", ".join(f"{fid} (reviewer {returned[fid][1]})" for fid in missing)
             + " — journal each under its id with the reviewer's tag "
             "(`fr journal add --kind finding --id <id> --review-scope in|out ...`)"
@@ -303,6 +334,55 @@ def check_returned_findings(
             "Journal every returned finding under its id with the reviewer's tag, or "
             "re-dispatch a reviewer whose return is malformed; never edit a return.",
         )
+
+
+def _journaled_findings(
+    entries: list[JournalEntry], target: EvidenceTarget, since: str | None
+) -> dict[str, JournalEntry]:
+    """The findings a returned id may name, by id. A phase: phase N OR LATER
+    (review p2-r3) — the manifest files a finding that belongs to a later phase
+    against THAT phase, where it gates that review. A spec or debug review:
+    findings with no phase created at or after `since`, the rule
+    `verify_review_entry` applies to the review entry itself."""
+    findings = [e for e in entries if e.kind == "finding" and e.resolves is None]
+    phase = target.phase
+    if phase is not None:
+        return {e.id: e for e in findings if e.phase is not None and e.phase >= phase}
+    from fr.journal.model import journal_stamp_as_utc
+    from fr.run.telemetry import parse_timestamp
+
+    opened = parse_timestamp(since) if since else None
+    if opened is None:
+        return {}
+    floor = opened.replace(microsecond=0)
+    kept: dict[str, JournalEntry] = {}
+    for e in findings:
+        created = parse_timestamp(journal_stamp_as_utc(e.created))
+        if e.phase is None and created is not None and created >= floor:
+            kept[e.id] = e
+    return kept
+
+
+def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
+    """Whether *text*'s block parses under a review grammar other than *own* (phase,
+    debug, spec): the return of a reviewer of another target."""
+    from fr.run.review_return import (
+        DEBUG_FINDING_ID_RE,
+        FINDING_ID_RE,
+        SPEC_FINDING_ID_RE,
+        ReviewFindingsBlockError,
+        parse_review_findings,
+    )
+
+    for grammar in (FINDING_ID_RE, DEBUG_FINDING_ID_RE, SPEC_FINDING_ID_RE):
+        if grammar is own:
+            continue
+        try:
+            if parse_review_findings(text, id_re=grammar):
+                return True
+        except ReviewFindingsBlockError:
+            continue
+    return False
 
 
 def dispatches_since(since: str | None) -> list[ChildDispatch] | None:

@@ -156,6 +156,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     # The gate ledger (exit-gates R13, R14): a gated batch's first pass and its pass.
     "awaiting-live": "gated: its issues to label fr:awaiting-live",
     "gate-pass": "gate's rows walked; the drive passes it",
+    "gate-held": "gate's rows walked, but its steps or ops are still open",
     "ledger-unread": "gate labels unread; close-out waits",
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
@@ -168,6 +169,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "closeout-pr-closed": "close-out PR closed unmerged",
     "closeout-needs-review": "close-out PR needs review",
     "closeout-abandoned": "close-out ended with no PR",
+    "ci-rerun": "re-run CI",
 }
 NEEDS_YOU = "needs you: session blocked"
 NEEDS_YOU_ARCHIVE_HELD = "needs you: archive conflict, hand-backs spent"  # merge-truth R12

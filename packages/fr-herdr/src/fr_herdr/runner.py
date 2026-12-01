@@ -351,7 +351,11 @@ class HerdrRunner:
         return RestartSummary(
             ok=verdicts.count("ok"),
             skipped=verdicts.count("skip"),
-            failed=tuple((ln.pane_id, ln.detail) for ln in report.lines if ln.verdict == "fail"),
+            failed=tuple(
+                (ln.pane_id, f"{ln.detail}; recover with: {ln.resume}" if ln.resume else ln.detail)
+                for ln in report.lines
+                if ln.verdict == "fail"
+            ),
         )
 
     def describe(self, tab: str) -> AdoptTarget | None:

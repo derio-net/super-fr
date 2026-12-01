@@ -226,7 +226,7 @@ def test_list_issue_comments() -> None:
     got = client.list_issue_comments(REPO, 1074)
     assert [c["id"] for c in got] == [c["id"] for c in raw]
     assert got[0]["association"] == "MEMBER"
-    assert set(got[0]) == {"association", "author", "body", "created_at", "id"}
+    assert set(got[0]) == {"association", "author", "body", "created_at", "id", "is_bot"}
 
 
 def test_list_linked_prs_reads_the_timeline_and_keeps_closing_prs() -> None:

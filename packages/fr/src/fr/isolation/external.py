@@ -35,6 +35,7 @@ from fr.isolation.types import (
     _git_common_dir,
     carried_state,
     delete_state,
+    require_acts_for_placement,
     save_state,
 )
 
@@ -133,6 +134,7 @@ class ExternalTarget:
         branch: str,
         placement: str | None = None,
         tracking: dict[str, str] | None = None,
+        acts_for: str | None = None,
     ) -> None:
         """Rewrite the marker's `branch` claim in place, preserving every other
         preparer-written field. Never unlinks the file — it is the preparer's.
@@ -152,6 +154,10 @@ class ExternalTarget:
             data["placement"] = placement  # R23 "sticky", as the local targets record it
         if tracking is not None:
             data["tracking"] = tracking  # R24 "the local record"
+        if acts_for is not None:
+            data["acts_for"] = acts_for  # R13 (gate-blockers-shared)
+        else:
+            data.pop("acts_for", None)  # never a key left from another branch's `up`
         p.write_text(json.dumps(data, indent=2) + "\n")
 
     def _exclude_marker(self) -> None:
@@ -176,6 +182,7 @@ class ExternalTarget:
         base: str | None = None,
         no_fetch: bool = False,
         stealth: Any = None,
+        acts_for: str | None = None,
     ) -> IsolationState:
         self._load_marker()  # validate before touching anything
         placement = fetch_placement(
@@ -185,6 +192,7 @@ class ExternalTarget:
             lambda argv: run_network(self.run, self.repo_root, argv),
             stealth,
         )
+        require_acts_for_placement(placement, acts_for)
         if profile is not None:
             print(
                 f"[fr] note: --profile {profile!r} ignored in external mode — the "
@@ -200,6 +208,7 @@ class ExternalTarget:
             "external",
             placement=placement,
             tracking=stealth.text if stealth is not None else None,
+            acts_for=acts_for,
         )
         save_state(state)
         tracking = None
@@ -207,7 +216,7 @@ class ExternalTarget:
             from fr.placement.stealth import marker_entry, parse_ref, target_dir
 
             tracking = marker_entry(parse_ref(state.tracking), target_dir(self.repo_root))
-        self._set_marker_branch(branch, state.placement, tracking)
+        self._set_marker_branch(branch, state.placement, tracking, acts_for=state.acts_for)
         self._exclude_marker()
         return state
 

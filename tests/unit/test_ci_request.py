@@ -685,3 +685,28 @@ def test_a_fork_pr_gets_the_manual_lines_and_no_write(tmp_path: Path) -> None:
 
     assert report.label == "manual" and "not in this repository" in report.manual_lines[0]
     assert _writes(client) == []
+
+
+def test_the_rest_client_posts_the_rerun_failed_jobs_route() -> None:
+    fake = FixtureGh(writes={("POST", f"{R}/actions/runs/{CI_RUN}/rerun-failed-jobs"): ""})
+    assert RealGhRestClient(run=fake).rerun_failed_jobs(REPO, CI_RUN) is None
+    assert [parse_api(a)[:3] for a in fake.calls] == [
+        ("POST", None, f"{R}/actions/runs/{CI_RUN}/rerun-failed-jobs")
+    ]
+
+
+def test_the_gh_client_posts_the_rerun_failed_jobs_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_gh, "_run_gh", lambda argv: calls.append(list(argv)) or "")
+    RealGhClient().rerun_failed_jobs(REPO, CI_RUN)
+    assert calls == [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{CI_RUN}/rerun-failed-jobs"]]
+
+
+def test_rerun_failed_jobs_is_on_the_protocol_and_unsupported_elsewhere() -> None:
+    assert "rerun_failed_jobs" in GhClient.__dict__
+
+    class _Ops(UnsupportedBatchOps):
+        backend = "gitlab"
+
+    with pytest.raises(UnsupportedForgeOperation, match="rerun_failed_jobs"):
+        _Ops().rerun_failed_jobs(REPO, 1)

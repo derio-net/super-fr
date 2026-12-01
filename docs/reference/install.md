@@ -7,7 +7,7 @@ covers:
   - scripts/bootstrap.sh
   - scripts/install.sh
   - packages/fr-opencode-plugin/src/**
-reviewed: 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
+reviewed: 2026-12-01 opencode-child-guard, child sessions gated via ancestors, page updated; 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
 ---
 
 # Install super-fr
@@ -105,7 +105,9 @@ plugin as one directory, `~/.config/opencode/plugins/fr-opencode-plugin/`, and l
 `cli.json`'s `plugins`.
 
 The plugin gates tools that write files outside an isolated workspace. While a pipeline is live,
-it stops a base-repo shell command, and it judges the whole command line. It stops a push from
+it stops a base-repo shell command, and it judges the whole command line. A subagent (child
+session) is gated through the session that dispatched it, and a pipeline skill a subagent runs
+arms that session. It stops a push from
 a branch whose PR already merged. It pins the `fr` binary for the shell. It nags once per
 session about open acceptance debt. It nudges an idle run forward, and draws an fr status line
 in the TUI.

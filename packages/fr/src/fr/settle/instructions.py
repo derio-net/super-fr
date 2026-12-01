@@ -19,7 +19,8 @@ FIX_RULES: Final = (
     "or force-push) and a red check by an ordinary commit, otherwise do what the printed "
     "line says, push with `fr push` and run it again; on exit 75 run it again; on exit 2 "
     "fix what it names (open the PR, correct the override) and run it again, which is not "
-    "a fix round; after three fix rounds stop and report"
+    "a fix round; on exit 2 after 45 minutes pending, stop and report the PR blocked on what "
+    "it names; it is not a fix round; after three fix rounds stop and report"
 )
 """The fix rules every settle loop follows (R9)."""
 

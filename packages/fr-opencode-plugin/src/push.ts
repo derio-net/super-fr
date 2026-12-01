@@ -3,7 +3,8 @@
 //
 // super-fr-parity: fr-merged-pr-push-guard.sh
 //
-// While a pipeline sentinel exists for this session, a `git push` from a branch
+// While a pipeline sentinel exists for this session (a child session: its nearest
+// armed ancestor's, spec 2026-12-01-opencode-child-guard; the caller passes that id), a `git push` from a branch
 // whose PR is already MERGED or CLOSED is refused: pushing there orphans the
 // commit from `main` (#320's merge race).
 //

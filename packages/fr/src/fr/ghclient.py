@@ -308,10 +308,14 @@ class GhClient(Protocol):
     # `UnsupportedForgeOperation` for each (gh#611).
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        """Every comment on the issue, oldest first: `{author, body, created_at, id}`.
+        """Every comment on the issue, oldest first:
+        `{association, author, body, created_at, id, is_bot}`.
 
         `id` is the comment's numeric id (None when the forge gave none), the handle
-        `edit_issue_comment` takes (spec 2026-10-06-triage-claims §3.C)."""
+        `edit_issue_comment` takes (spec 2026-10-06-triage-claims §3.C). `is_bot` says
+        whether the author is a bot account: True or False, or None when the adapter
+        cannot tell (a deleted author), which never matches a listed `x[bot]` (spec
+        2026-11-30-forge-text-redaction R4)."""
         ...
 
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
@@ -383,16 +387,20 @@ class GhClient(Protocol):
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         """Every check on commit *sha*: `{name, workflow, status, conclusion, url, base_sha,
-        run_id, run_event, run_path, run_conclusion, run_attempt}` — check runs (latest per
-        workflow and name, so a failed attempt re-run green is one green record) and commit
-        statuses (latest per context; `workflow` ""). `status` is `completed` once finished;
-        `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
-        unfinished; `base_sha` the PR base GitHub reports for the run ("" when none);
-        `run_id` the Actions run holding the check run (0 for a commit status, or a check
-        run no Actions run holds); `run_event`/`run_path`/`run_conclusion` that run's
-        event, workflow file and conclusion ("" when none), `run_attempt` its attempt (0
-        when none). Spec 2026-10-07-cloud-triage §I: CI as test evidence. Empty when
-        nothing is reported (yet)."""
+        run_id, run_event, run_path, run_status, run_conclusion, run_attempt, run_created_at,
+        run_prs, run_pr_bases}` —
+        check runs (latest per workflow and name, so a failed attempt re-run green is one green
+        record) and commit statuses (latest per context; `workflow` ""). `status` is
+        `completed` once finished; `conclusion` GitHub's word (`success`, `failure`,
+        `skipped`, ...), "" while unfinished; `base_sha` the PR base GitHub reports for the
+        run ("" when none); `run_id` the Actions run holding the check run (0 for a commit
+        status, or a check run no Actions run holds); `run_event`/`run_path`/`run_status`/
+        `run_conclusion` that run's event, workflow file, status and conclusion ("" when
+        none), `run_attempt` its attempt (0 when none), `run_created_at` its `created_at` (""
+        when none; spec 2026-11-30-queue-followups-2 R8d), `run_prs` the PR numbers its
+        `pull_requests` lists ([] when none; review p3-sec1), `run_pr_bases` the base branch
+        each of those entries names, by PR number ({} when none; l-security-r1). Spec
+        2026-10-07-cloud-triage §I: CI as test evidence. Empty when nothing is reported (yet)."""
         ...
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
@@ -400,6 +408,14 @@ class GhClient(Protocol):
         request for CI re-runs the run that holds a cancelled gate check (spec
         2026-11-29-run-state-ci-cost R7). A refusal raises with the forge's own message;
         a forge without Actions raises `UnsupportedForgeOperation`."""
+        ...
+
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """Re-run only the failed and cancelled jobs of Actions run *run_id*
+        (`POST actions/runs/{id}/rerun-failed-jobs`): the wave driver's one re-run of a
+        head whose gate failed only on cancelled jobs (spec 2026-11-30-batch-driver-resilience
+        R10). A refusal raises with the forge's message; a forge without Actions raises
+        `UnsupportedForgeOperation`."""
         ...
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
@@ -671,6 +687,9 @@ class UnsupportedBatchOps:
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
         raise self._unsupported("rerun_workflow_run")
+
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        raise self._unsupported("rerun_failed_jobs")
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         raise self._unsupported("required_check_names")

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fr.acceptance.anchors import collected_node_at, is_python, line_of, node_line
+from fr.acceptance.fold import Held
 from fr.acceptance.model import (
     AcceptanceError,
     Matrix,
@@ -329,10 +330,20 @@ def cited_spec_paths(rows: Sequence[Row], own: str | None) -> set[str]:
 
 
 def check(
-    matrix: Matrix, root: Path, sibling_root: str = "..", *, retired: Sequence[Row] = ()
+    matrix: Matrix,
+    root: Path,
+    sibling_root: str = "..",
+    *,
+    retired: Sequence[Row] = (),
+    held: Held | None = None,
 ) -> CheckResult:
     """The gate over *matrix*. *retired* (the fold's retired rows) only answers the
     staleness guard: a spec whose rows were retired by amendment has been accounted for.
+
+    *held* (`fr.acceptance.fold.held_refs`, set only for a branch behind the default ref)
+    names the refs the branch's own fragments give each row: a ref outside it came from the
+    default ref's newer history, so this tree cannot hold what it names and it is neither
+    resolved nor reported as missing. The skip is counted in one warning (R5-R7).
     """
     result = CheckResult()
     own = resolve_identity(matrix, root)[1]
@@ -346,8 +357,12 @@ def check(
     )
 
     roots = feature_roots_of(root)
+    skipped: list[tuple[str, str]] = []
     for r in matrix.rows:
         for ref in r.refs():
+            if held is not None and ref not in held.refs.get(r.id, frozenset()):
+                skipped.append((r.id, ref))
+                continue
             if is_logical(ref):
                 # R18: `spec:<slug>` / `plan:<slug>` name this repo's artifacts.
                 problem = resolution_problem(ref, root, roots)
@@ -369,6 +384,15 @@ def check(
                 missing_repos.add(repo)
                 continue
             _resolve_ref(r.id, ref, base, result)
+    if held is not None and skipped:
+        n_refs, n_rows = len(skipped), len({row_id for row_id, _ in skipped})
+        one = n_refs == 1
+        result.warnings.append(
+            f"this branch is behind {held.ref}: {n_refs} ref{'' if one else 's'} "
+            f"of {n_rows} row{'' if n_rows == 1 else 's'} that only {held.ref} holds "
+            f"{'was' if one else 'were'} not resolved; merge {held.ref} to check "
+            f"{'it' if one else 'them'}"
+        )
     for repo in sorted(missing_repos):
         result.warnings.append(f"repo {repo} not checked out locally — its refs were not verified")
     # gh#1237: tolerated, never silent — a case-only spelling used to make every

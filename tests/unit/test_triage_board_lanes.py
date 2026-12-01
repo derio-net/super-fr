@@ -264,7 +264,7 @@ def test_p5_r6_the_reason_names_every_held_gate_and_what_is_owed() -> None:
     assert "tester" in reason and "devops" in reason
     assert "fr gate pass --pr 10 --gate tester" in reason
     assert "fr gate pass --pr 10 --gate devops" in reason
-    assert "walk" in reason
+    assert "fr tester gate --run <run>" in reason
 
 
 def test_p5_r7_the_conflicting_hint_replaces_merge_ready() -> None:
@@ -402,7 +402,10 @@ def test_the_rendered_board_shows_a_gated_pr_card() -> None:
         refresh=30,
         notes=[],
     )
-    assert "PR #30" in page and "merged, held by gate:tester (walk its gated rows" in page
+    assert (
+        "PR #30" in page
+        and "merged, held by gate:tester (record its Test Plan steps and rows" in page
+    )
 
 
 # ------------------------------------------------ review fixes p4-r1..p4-r5
@@ -425,7 +428,11 @@ def test_p4_r3_the_reason_groups_each_gate_with_its_command() -> None:
 
     both = gated_pr_lane(_gated_pr_of(1, ["gate:tester", "gate:devops"]))
     assert both is not None
-    assert both.reason.startswith("merged, held by gate:tester (walk its gated rows, or `fr gate")
+    assert both.reason.startswith(
+        "merged, held by gate:tester (record its Test Plan steps and rows: "
+        "fr tester gate --run <run>"
+    )
+    assert "when an fr run delivered it; or `fr gate pass --pr 1 --gate tester" in both.reason
     assert "); gate:devops (`fr gate pass --pr 1 --gate devops" in both.reason
     assert both.reason.endswith("`)")
 

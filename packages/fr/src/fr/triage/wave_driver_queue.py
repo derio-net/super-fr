@@ -81,7 +81,8 @@ from fr.triage.queue_exec import (
     queue_config,
     queue_refusal,
     read_hold,
-    read_slots,
+    read_proven_slots,
+    record_trusted,
     required_names,
 )
 from fr.triage.queue_handback import handback_onto
@@ -489,6 +490,7 @@ class QueueMixin(DriverState):
         slots: dict[str, Any] = {}
         holds: dict[str, Hold | None] = {}
         releases: dict[str, tuple[str, ...]] = {}
+        trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
             queues[repo] = queue_config(block)
@@ -527,12 +529,17 @@ class QueueMixin(DriverState):
                 self._report_once(f"checks-unread\0{repo}\0{exc}",
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
                 continue
-            read, needs = read_slots(
-                client, repo, record, required,
+            read, needs, events = read_proven_slots(
+                client, checkout, repo, record, required, default_now=bases[repo],
+                default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
-            )  # fmt: skip
+                trust_merge_ref=block.trust_merge_ref, report=self._report_once)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
+            trusted += [(repo, e) for e in events]
+        sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
+        record_trusted(trusted, yes=self.yes, say=self.ports.say,
+                       writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
         conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
         return {
             "wave_queues": queues,
