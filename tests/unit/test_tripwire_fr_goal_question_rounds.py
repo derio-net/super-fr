@@ -98,8 +98,13 @@ NEW_CONTRACT_MARKERS = tuple(
         "(Round 1 · question ",  # the per-question round label (gh#766, gh#783)
         "(Round 2 · question ",
         "a 2nd round may follow",  # the up-front announcement the gate looks for
-        "design-risk",  # the two triggers a second round may carry
+        "design-risk",  # the three triggers a second round may carry
         "operator-request",
+        # spec 2026-11-29-batch-ci-evidence-truth R17: a round-1 ANSWER, not a
+        # forecast, reopened the scope; its reason names `question <i>`.
+        "trigger: answer-reopened-scope",
+        "a round-1 answer, not a round-1 forecast",
+        "`question <i>`",
         "never a round 3",
         "one question per",  # sized per decision, not a fixed batch
         "~10",
@@ -203,7 +208,7 @@ def test_fr_goal_states_the_new_round_contract(skill: Path, marker: str) -> None
     assert marker in _surface_text(skill), (
         f"{_rel(skill)} is missing {marker!r} — spec §3.A/§3.A.1 requires the "
         "canonical fr-goal skill (and both mirrors) to state the round "
-        "announcement, the two triggers, the never-a-round-3 rule, per-decision "
+        "announcement, the three triggers, the never-a-round-3 rule, per-decision "
         "sizing, the tool-call round separation and the record's `questions:` "
         "declaration."
     )

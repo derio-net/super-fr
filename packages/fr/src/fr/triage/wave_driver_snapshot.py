@@ -58,6 +58,7 @@ from fr.triage.batch_preflight import _find as _find
 from fr.triage.batch_preflight import _replace as _replace
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
+from fr.triage.ci_rerun import batch_handed_back, closeout_handed_back
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
 from fr.triage.dedupe import candidates
@@ -174,20 +175,25 @@ class SnapshotMixin(DriverState):
                     self.trust(facts, repo), e.pr.number, APPROVED_FR.name
                 )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
                     approvals[e.batch.id] = Unlabelled(why)
-                live[e.batch.id] = LivePr(
-                    number=e.pr.number,
-                    state=str(view.get("state")),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    checks=verdict,
-                    failing=failing,
-                    head_ref=e.pr.head_ref,
-                    trusted=True,  # the queue holds `batch_pr`s only (gh#936)
-                    labels=tuple(str(n) for n in view.get("labels") or ()),
-                    base=str(view.get("base_ref") or ""),
-                    mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
-                    merge_state=str(view.get("merge_state") or ""),
-                    url=e.pr.url,
+                live[e.batch.id] = self._cancelled_only(
+                    client,
+                    repo,
+                    LivePr(
+                        number=e.pr.number,
+                        state=str(view.get("state")),
+                        draft=bool(view.get("draft")),
+                        head=str(view.get("head_oid") or ""),
+                        checks=verdict,
+                        failing=failing,
+                        head_ref=e.pr.head_ref,
+                        trusted=True,  # the queue holds `batch_pr`s only (gh#936)
+                        labels=tuple(str(n) for n in view.get("labels") or ()),
+                        base=str(view.get("base_ref") or ""),
+                        mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
+                        merge_state=str(view.get("merge_state") or ""),
+                        url=e.pr.url,
+                    ),
+                    batch_handed_back(e.batch.events, e.pr.number, head),
                 )
             # Every landed batch, selected or not: adopting a finished close-out is
             # bookkeeping (gh#990). Only the selection is read further.
@@ -531,6 +537,9 @@ class SnapshotMixin(DriverState):
                                    base=str(view.get("base_ref") or ""),
                                    mergeable=str(view.get("mergeable") or ""),
                                    merge_state=str(view.get("merge_state") or ""))  # fmt: skip
+                    pick = self._cancelled_only(client, m.repo, pick, closeout_handed_back(
+                        (ev for b in m.members if b in by_id for ev in by_id[b].events),
+                        m.item, head, m.handed))  # fmt: skip
                 prs[m.item] = pick
             if self.yes:
                 for repo in sorted({repos[b.id] for b in due if b.id in repos} - skip):

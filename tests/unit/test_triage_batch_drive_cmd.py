@@ -541,6 +541,24 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WaveDriver, "_closeout_waits", lambda self, due, repos: {})
 
 
+class _Visibility:
+    """The forge client the export guard reads visibility with: every repo public unless
+    named; `None` is a read that fails."""
+
+    def __init__(self, by_repo: dict[str, str | None] | None = None) -> None:
+        self.by_repo = by_repo or {}
+        self.read: list[str] = []
+
+    def repo_visibility(self, repo: str) -> str | None:
+        self.read.append(repo)
+        if repo in self.by_repo:
+            value = self.by_repo[repo]
+            if value is None:
+                raise ForgeError("HTTP 502")
+            return value
+        return "public"
+
+
 @pytest.fixture(name="world")
 def world_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> World:
     w = World()
@@ -552,6 +570,7 @@ def world_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> World:
 
     monkeypatch.setattr(triage_batch_cmd, "recollect", _recollect)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: w)
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: _Visibility())
     w.passes = passes  # type: ignore[attr-defined]
     RecordingQueue.world = w  # the pass's queue plans are read off the world
     return w
@@ -3478,6 +3497,15 @@ class GitDriveCheckout(Checkout):
     def origin_repo(self) -> str | None:
         return REPO
 
+    remote_url_list: list[str] | None = None
+
+    def remote_urls(self, remote: str) -> list[str]:
+        """The clone's origin is a local bare repo; it reads as REPO on github.com, as
+        `origin_repo` does, unless a test names other URLs."""
+        if self.remote_url_list is not None:
+            return self.remote_url_list
+        return [f"https://github.com/{REPO}.git"] * 2
+
 
 @pytest.fixture(name="git_checkout")
 def git_checkout_fixture(
@@ -3581,6 +3609,131 @@ def _export_pr(
 
 def _export_drive(state: Path, *args: str) -> tuple[int, str]:
     return _drive(state, "--keep-sessions", *args)
+
+
+def _spy_worktrees(git_checkout: GitDriveCheckout) -> list[str]:
+    added: list[str] = []
+    real = git_checkout.add_worktree
+
+    def spy(path: Path, ref: str) -> Any:
+        added.append(ref)
+        return real(path, ref)
+
+    git_checkout.add_worktree = spy  # type: ignore[method-assign]
+    return added
+
+
+def _with_private_key(state: Path) -> None:
+    """A hand-edited key naming a repo of the scope's owner that the scope does not hold."""
+    path = state / "judgements.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("issues:\n", "  issues:\n"[2:] + "  secret#7: {tier: 1}\n", 1))
+
+
+def test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_write(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """forge-text-redaction R6: the guard runs on the repo the export lands in, before the
+    worktree exists, and a refusal is an export refusal (owed, blocked), not a failure."""
+    monkeypatch.setattr(
+        triage_cmd, "make_visibility_client", lambda: _Visibility({"derio-net/secret": "private"})
+    )
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    _with_private_key(state)
+
+    code, out = _export_drive(state, "--once", "--yes")
+    again_code, again = _export_drive(state, "--once", "--yes")
+
+    assert "refused, nothing committed or pushed" in out and "export destination" in out
+    assert "secret#7" in out and REPO in out
+    assert "refused" in again
+    assert added == []  # no worktree, so nothing was written, and no pass retries it
+    assert _exports(state) == []
+    assert not any(c.startswith("pr_create") for c in world.calls)
+    assert "stopped:" not in out  # a refusal, not `_export_failed`
+
+
+def test_an_export_whose_origin_is_another_repo_than_the_guarded_one_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    """The guard judged the collected repo; the push goes to the checkout's origin, so a
+    fetch or push URL naming another repo, or another host, refuses before any write."""
+    added = _spy_worktrees(git_checkout)
+    for urls, named in (
+        (["https://github.com/example-org/elsewhere.git"] * 2, "example-org/elsewhere"),
+        ([f"https://github.com/{REPO}.git", "https://github.com/example-org/pub.git"], "pub"),
+        ([f"https://github.com/{REPO}.git", "git@gitlab.example.com:acme/x.git"], "gitlab"),
+    ):
+        git_checkout.remote_url_list = urls
+        root = tmp_path / named.replace("/", "_")
+        root.mkdir()
+        state = _finished_wave(root, world)
+        code, out = _export_drive(state, "--once", "--yes")
+        assert "refused, nothing committed or pushed" in out and named in out, out
+        assert _exports(state) == []
+    assert added == []
+    assert not any(c.startswith("pr_create") for c in world.calls)
+
+
+def test_an_export_whose_visibility_client_cannot_be_built_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p3-r3, l-errors-r1: a client that fails to build is a failed write this pass (tried
+    again later), never a crashed pass and never an operator-only refusal."""
+
+    def no_client() -> object:
+        raise OSError("gh: not found")
+
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", no_client)
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "stopped:" in out and "gh: not found" in out
+    assert "refused, nothing committed or pushed" not in out
+    assert code == 1  # a failed write: `--once` says so
+    assert added == []
+    assert _exports(state) == []
+
+
+def test_an_export_whose_origin_urls_cannot_be_read_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    def broken(remote: str) -> list[str]:
+        raise GitError("no such remote")
+
+    git_checkout.remote_urls = broken  # type: ignore[method-assign]
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "cannot read the export destination's remote URLs" in out
+    assert added == []
+
+
+def test_an_export_into_a_private_repo_goes_ahead(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        triage_cmd,
+        "make_visibility_client",
+        lambda: _Visibility({"derio-net/secret": "private", REPO: "private"}),
+    )
+    state = _finished_wave(tmp_path, world)
+    _with_private_key(state)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert code == 0, out
+    assert any(c.startswith("pr_create") for c in world.calls)
+
+
+def test_an_export_whose_destination_visibility_cannot_be_read_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: _Visibility({REPO: None}))
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "cannot read the visibility of the export destination" in out
+    assert added == [] and _exports(state) == []
 
 
 def test_plan_mode_prints_the_export_and_writes_nothing(
@@ -4103,7 +4256,9 @@ def test_files_the_target_repo_ignores_are_reported_never_force_added(
     _git(clone, "push", "--quiet", "origin", "main")
     state = _finished_wave(tmp_path, world)
     (state / "snapshots").mkdir()
-    (state / "snapshots" / "s.json").write_text("{}\n", encoding="utf-8")
+    (state / "snapshots" / "s.json").write_text(
+        '{"batches": {}, "issues": {}, "prs": {}, "figures": {}}\n', encoding="utf-8"
+    )
     bodies: list[str] = []
     real_create = world.pr_create
 
@@ -7141,3 +7296,29 @@ def clone_policy_from_forge(monkeypatch: pytest.MonkeyPatch, forge: Any, repo: s
     from fr.settings import remote
 
     monkeypatch.setattr(remote, "local_policy", lambda path, **_: remote.remote_policy(forge, repo))
+
+
+def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """batch-driver-resilience p3-r5: the executor hands `ci-rerun` to `ci_rerun.execute`,
+    which re-runs each run through the repo's client."""
+    from fr.triage.batch_drive import Action
+
+    _proposed(world, tmp_path)
+    driver = make_driver(
+        triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
+        checkouts={}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    reruns: list[tuple[str, int]] = []
+
+    class Client:
+        def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+            reruns.append((repo, run_id))
+
+    driver._clients[REPO] = Client()  # type: ignore[assignment]
+    line, did, _ = driver._act(
+        Action("ci-rerun", "b1", "re-run", pr=7, head="h" * 40, runs=(11, 12)), world.facts(), 0
+    )
+    assert did and line == "re-ran"
+    assert reruns == [(REPO, 11), (REPO, 12)]

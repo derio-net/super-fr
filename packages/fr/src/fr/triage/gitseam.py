@@ -411,6 +411,38 @@ def commit_tree_from_paths(
     return out.strip()
 
 
+def commit_tree_without(cwd: Path, *, parent: str, path: str, message: str) -> str:
+    """A commit on *parent* whose tree is *parent*'s tree with the one entry *path* removed
+    and nothing else changed, built in a temporary index (the clone's own index, HEAD and
+    worktree are never touched). `TriageError` when *path* is not a blob of *parent* (nothing
+    is written) or when the new tree is not exactly the parent's minus that path."""
+    import tempfile
+
+    before = {rel: (mode, blob) for mode, blob, rel in tree_files(cwd, parent)}
+    if path not in before:
+        raise TriageError(f"{path} is not in commit {parent}: nothing to remove")
+    with tempfile.TemporaryDirectory(prefix="fr-state-ref-") as tmp:
+        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        _run(["git", "read-tree", parent], cwd, env=env, timeout=GIT_TIMEOUT_SECONDS)
+        _run(
+            ["git", "update-index", "--force-remove", "--", path],
+            cwd,
+            env=env,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+        tree = _run(["git", "write-tree"], cwd, env=env, timeout=GIT_TIMEOUT_SECONDS).strip()
+    after = {rel: (mode, blob) for mode, blob, rel in tree_files(cwd, tree)}
+    if after != {rel: v for rel, v in before.items() if rel != path}:
+        raise TriageError(f"the tree without {path} is not {parent}'s tree minus that path")
+    out: str = _run(
+        ["git", "commit-tree", tree, "-p", parent, "-m", message],
+        cwd,
+        env=_REF_IDENTITY,
+        timeout=GIT_TIMEOUT_SECONDS,
+    )
+    return out.strip()
+
+
 class PushRefusedError(GitError):  # noqa: N818 - beside StateRefConflict, a refusal
     """The remote refused a push for a reason that is not a stale lease: a permission
     (HTTP 403 through a proxy), a hook that declined it, a connection the remote hung up.
@@ -747,6 +779,15 @@ class Checkout:
 
     def origin_repo(self) -> str | None:
         return repo_of_url(self.origin_url())
+
+    def remote_urls(self, remote: str) -> list[str]:
+        """Every URL a write to *remote* could reach: its fetch URLs, then its push URLs
+        (`get-url --push --all` differs from the fetch URL when `pushurl` is set)."""
+        out: list[str] = []
+        for flags in (["--all"], ["--push", "--all"]):
+            text = git(["remote", "get-url", *flags, remote], self.path)
+            out += [line.strip() for line in text.splitlines() if line.strip()]
+        return out
 
     def default_branch(self) -> str:
         """`origin/HEAD`'s branch, which `git clone` records. A clone without it (a

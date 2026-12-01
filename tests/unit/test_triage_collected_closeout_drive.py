@@ -23,6 +23,7 @@ from fr.triage.batch_drive import (
     collected_item_id,
     drive_pass,
 )
+from fr.triage.ci_rerun import RerunVerdict
 from fr.triage.model import CollectedCloseout, load_judgements
 from fr.triage.wave_driver import WaveDriver
 
@@ -344,6 +345,21 @@ def test_a_red_collected_pr_is_handed_back_naming_its_failing_checks() -> None:
     pr = _shared(checks="failing", failing=("lint", "test"))
     (back,) = [a for a in drive_pass(_under_way(pr, "a")).actions if a.kind == "closeout-handback"]
     assert back.checks == ("lint", "test")
+
+
+def test_a_failing_closeout_pr_with_a_rerun_verdict_is_rerun_not_handed_back() -> None:
+    pr = _shared(checks="failing", failing=("ci-ok",), rerun=RerunVerdict("rerun", (5,)))
+    plan = drive_pass(_under_way(pr, "a"))
+    (again,) = [a for a in plan.actions if a.kind == "ci-rerun"]
+    assert (again.runs, again.pr, again.head) == ((5,), 900, "h900")
+    assert "closeout-handback" not in _kinds_of(_under_way(pr, "a"))
+
+
+def test_a_conflicting_closeout_pr_is_handed_back_whatever_the_verdict() -> None:
+    pr = _shared(mergeable="CONFLICTING", checks="failing", failing=("ci-ok",),
+                 rerun=RerunVerdict("rerun", (5,)))  # fmt: skip
+    kinds = _kinds_of(_under_way(pr, "a"))
+    assert "closeout-handback" in kinds and "ci-rerun" not in kinds
 
 
 def _handback(head: str, delivered: str = "session") -> dict[str, Any]:

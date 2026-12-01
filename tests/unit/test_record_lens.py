@@ -169,15 +169,16 @@ journal:
 """
 
 
-def test_the_record_kind_is_at_version_twelve() -> None:
-    assert RECORD_SCHEMA_VERSION == 12
-    assert artifact_kind("record").current_version == 12
+def test_the_record_kind_is_at_least_version_twelve() -> None:
+    # 12 -> 13 follows; test_record_reopened pins the current version and the chain.
+    assert RECORD_SCHEMA_VERSION >= 12
+    assert artifact_kind("record").current_version == RECORD_SCHEMA_VERSION
 
 
 def test_the_record_chain_from_one_reaches_twelve_hop_by_hop() -> None:
     chain = MIGRATIONS.chain("record", PRE_FRAMEWORK_VERSION)
-    assert [s.to_version for s in chain] == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    assert [s.from_version for s in chain] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert [s.to_version for s in chain][:11] == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert [s.from_version for s in chain][:11] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     hop = MIGRATIONS.chain("record", 11)[0]
     assert (hop.from_version, hop.to_version) == (11, 12)
     assert hop.fn.__module__ == "fr.artifacts.record_lens"
@@ -189,8 +190,9 @@ def test_a_v11_record_is_stamped_with_no_body_rewrite(tmp_path: Path) -> None:
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.ok, report.failed
-    assert path.read_text() == _V11.replace("schema_version: 11\n", "schema_version: 12\n")
-    assert parse_record(path.read_text()).schema_version == 12
+    stamped = f"schema_version: {RECORD_SCHEMA_VERSION}\n"
+    assert path.read_text() == _V11.replace("schema_version: 11\n", stamped)
+    assert parse_record(path.read_text()).schema_version == RECORD_SCHEMA_VERSION
 
 
 def test_a_v11_record_carrying_a_lens_item_is_not_a_v11_record_and_is_left_alone(
@@ -219,7 +221,7 @@ def test_an_unreadable_v11_record_is_refused_and_left_alone(tmp_path: Path) -> N
 
 def test_the_validator_accepts_a_lens_item(tmp_path: Path) -> None:
     data = yaml.safe_load(_V11)
-    data["schema_version"] = 12
+    data["schema_version"] = RECORD_SCHEMA_VERSION
     data["journal"].append(LENS_ITEM)
     path = write_record_text(tmp_path, yaml.safe_dump(data))
     assert artifact_kind("record").validate(path) == []

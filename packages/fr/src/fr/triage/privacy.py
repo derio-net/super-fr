@@ -63,43 +63,66 @@ DEBT_KEY_SUFFIX = "#debt"
 `<owner/repo>#debt`, which can never be an issue key, so `refusal` words it as debt."""
 
 
-def refusal(issue: str, repo: str, state_repo: str) -> str:
+STATE_REPO = "state repo"
+EXPORT_DESTINATION = "export destination"
+"""What a guarded write goes to: the scope's state repo (the default) or the repo an export
+copies into (spec 2026-11-30-forge-text-redaction R6). It only words the refusal."""
+
+
+def _this(state_repo: str, target_kind: str) -> str:
+    """`this scope's state repo X`, or `this <target_kind> X`."""
+    if target_kind == STATE_REPO:
+        return f"this scope's state repo {state_repo}"
+    return f"this {target_kind} {state_repo}"
+
+
+def refusal(issue: str, repo: str, state_repo: str, target_kind: str = STATE_REPO) -> str:
     """THE refusal line, shared by every call site (P3.T4.S4)."""
+    where = _this(state_repo, target_kind)
+    fix = (
+        "move the scope's state to a private repo"
+        if target_kind == STATE_REPO
+        else f"export to a private {target_kind}"
+    )
     if issue.endswith(DEBT_KEY_SUFFIX):
         return (
-            f"a carried snapshot holds debt figures of {repo}, which is not public, and this "
-            f"scope's state repo {state_repo} is public: its state ref and exports would leak "
-            "them. Drop those snapshots, or move the scope's state to a private repo "
-            "(cloud-triage R8)"
+            f"a carried snapshot holds debt figures of {repo}, which is not public, and "
+            f"{where} is public: its state ref and exports would leak "
+            f"them. Drop those snapshots, or {fix} (cloud-triage R8)"
         )
     return (
-        f"{issue} is an issue of {repo}, which is not public, and this scope's state repo "
-        f"{state_repo} is public: its state ref and exports would leak it. Keep {issue} out, "
-        "or move the scope's state to a private repo (cloud-triage R8)"
+        f"{issue} is an issue of {repo}, which is not public, and {where} is public: "
+        f"its state ref and exports would leak it. Keep {issue} out, "
+        f"or {fix} (cloud-triage R8)"
     )
 
 
-def refusal_file(file: str, repo: str, state_repo: str) -> str:
+def refusal_file(file: str, repo: str, state_repo: str, target_kind: str = STATE_REPO) -> str:
     """THE refusal line for a carried file; it never quotes the matched text (R8)."""
+    fix = (
+        "the scope's state to a private repo"
+        if target_kind == STATE_REPO
+        else f"the export to a private {target_kind}"
+    )
     return (
-        f"{file} in the state directory names {repo}, which is not public, and this scope's "
-        f"state repo {state_repo} is public: its state ref and exports would leak it. Move "
-        f"the scope's state to a private repo, or remove that mention (cloud-triage R8)"
+        f"{file} in the state directory names {repo}, which is not public, and "
+        f"{_this(state_repo, target_kind)} is public: its state ref and exports would leak it. "
+        f"Move {fix}, or remove that mention (cloud-triage R8)"
     )
 
 
-def unreadable(state_repo: str) -> str:
+def unreadable(state_repo: str, target_kind: str = STATE_REPO) -> str:
     return (
-        f"cannot read the visibility of the state repo {state_repo} from the forge; refusing "
+        f"cannot read the visibility of the {target_kind} {state_repo} from the forge; refusing "
         "to write state that may hold private issues to it (cloud-triage R8)"
     )
 
 
-def unreadable_members(repos: list[str], state_repo: str) -> str:
+def unreadable_members(repos: list[str], state_repo: str, target_kind: str = STATE_REPO) -> str:
     return (
-        f"cannot read the visibility of {', '.join(repos)} from the forge, and this scope's "
-        f"state repo {state_repo} is public; refusing to write state that may hold private "
-        "issues to it (cloud-triage R8)"
+        f"cannot read the visibility of {', '.join(repos)} from the forge, and "
+        f"{_this(state_repo, target_kind)} is public; refusing to write state that may hold "
+        "private issues to it (cloud-triage R8)"
     )
 
 
@@ -141,7 +164,10 @@ def leak_risk(
 
 
 def check_or_refuse(
-    keys: Mapping[str, str], state_repo: str, visibility: Mapping[str, str | None]
+    keys: Mapping[str, str],
+    state_repo: str,
+    visibility: Mapping[str, str | None],
+    target_kind: str = STATE_REPO,
 ) -> None:
     """Raise `PrivacyError` naming every leaking issue, its repo and the state repo; or
     `VisibilityUnreadable` when the state repo's visibility is unknown and some key is
@@ -150,14 +176,16 @@ def check_or_refuse(
     it can never be read."""
     if visibility.get(state_repo) is None:
         if any(not is_public(visibility.get(r)) for r in keys.values()):
-            raise VisibilityUnreadable(unreadable(state_repo))
+            raise VisibilityUnreadable(unreadable(state_repo, target_kind))
         return
     found = leaks(keys, state_repo, visibility)
     certain = [(k, r) for k, r in found if visibility.get(r) is not None or _unnamed(r)]
     if certain:
-        raise PrivacyError("; ".join(refusal(k, r, state_repo) for k, r in certain))
+        raise PrivacyError("; ".join(refusal(k, r, state_repo, target_kind) for k, r in certain))
     if found:
-        raise VisibilityUnreadable(unreadable_members(sorted({r for _, r in found}), state_repo))
+        raise VisibilityUnreadable(
+            unreadable_members(sorted({r for _, r in found}), state_repo, target_kind)
+        )
 
 
 def live_visibility(client: Any, repo: str) -> str | None:
@@ -273,6 +301,7 @@ def guard_state(
     client_for: ClientFor,
     carried: Sequence[str] | None = None,
     read: Callable[[str], bytes] | None = None,
+    target_kind: str = STATE_REPO,
 ) -> None:
     """Refuse to push or export *state_dir* to *state_repo* when that would leak (R8). The
     state repo's visibility is read live first, and unreadable refuses; only when it is
@@ -281,10 +310,12 @@ def guard_state(
     `REF_FILES` walk; an export passes its durable set) is scanned for a mention of a repo
     that is not public (R8, R9); nothing is read when every look-for repo is public.
     *read* gives each carried file's bytes: a push passes the blobs of the commit it built,
-    so the bytes scanned are the bytes pushed (no window for a write in between)."""
+    so the bytes scanned are the bytes pushed (no window for a write in between).
+    *target_kind* names what *state_repo* is in the refusal text: `STATE_REPO` (default), or
+    `EXPORT_DESTINATION` for the repo an export copies into (forge-text-redaction R6)."""
     now = live_visibility(client_for(state_repo), state_repo)
     if now is None:
-        raise VisibilityUnreadable(unreadable(state_repo))
+        raise VisibilityUnreadable(unreadable(state_repo, target_kind))
     if not is_public(now):
         return
     facts_path = state_dir / "facts.json"
@@ -300,7 +331,7 @@ def guard_state(
     vis: dict[str, str | None] = dict(facts.visibility) if facts else {}
     vis[state_repo] = now
     _fill(vis, repos.values(), client_for)
-    check_or_refuse(repos, state_repo, vis)
+    check_or_refuse(repos, state_repo, vis, target_kind)
     look_for = _look_for(scope, facts, repos)
     _fill(vis, look_for, client_for)
     if all(is_public(vis.get(r)) for r in look_for):
@@ -309,9 +340,13 @@ def guard_state(
     found = carried_text_leaks(files, look_for, vis, root=state_dir, read=read)
     certain = [(f, r) for f, r in found if vis.get(r) is not None or _unnamed(r)]
     if certain:
-        raise PrivacyError("; ".join(refusal_file(f, r, state_repo) for f, r in certain))
+        raise PrivacyError(
+            "; ".join(refusal_file(f, r, state_repo, target_kind) for f, r in certain)
+        )
     if found:
-        raise VisibilityUnreadable(unreadable_members(sorted({r for _, r in found}), state_repo))
+        raise VisibilityUnreadable(
+            unreadable_members(sorted({r for _, r in found}), state_repo, target_kind)
+        )
 
 
 _BEFORE = r"(?<![\w.-])"

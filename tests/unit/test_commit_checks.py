@@ -102,6 +102,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_id": 37794967352,
         "run_event": "pull_request",
         "run_path": ".github/workflows/ci.yml",
+        "run_status": "completed",
         "run_conclusion": "success",
         "run_attempt": 1,
         "run_created_at": "2026-10-08T14:44:42Z",
@@ -181,6 +182,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_id": 0,
         "run_event": "",
         "run_path": "",
+        "run_status": "",
         "run_conclusion": "",
         "run_attempt": 0,
         "run_created_at": "",
@@ -321,6 +323,56 @@ def test_glab_and_tea_refuse_the_ci_evidence_reads(client: Any, op: str, call: A
     with pytest.raises(UnsupportedForgeOperation) as exc:
         call(client)
     assert exc.value.op == op
+
+
+# ---- batch-ci-evidence-truth Design A: the Actions run's own conclusion ----
+
+
+def test_check_record_carries_its_workflow_runs_conclusion() -> None:
+    """A check run in a suite whose Actions run was cancelled carries
+    `run_conclusion == "cancelled"`; a status context and a check run in no listed
+    suite carry ""."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "check_suite": {"id": 7},
+        },
+        {
+            "name": "other",
+            "status": "completed",
+            "conclusion": "success",
+            "check_suite": {"id": 99},
+        },
+    ]
+    statuses = [{"context": "ci/external", "state": "success", "target_url": ""}]
+    actions = [{"name": "CI", "check_suite_id": 7, "conclusion": "cancelled"}]
+
+    records = {r["name"]: r for r in _commit_check_records(runs, statuses, actions, "abc")}
+
+    assert records["ci-ok"]["run_conclusion"] == "cancelled"
+    assert records["other"]["run_conclusion"] == ""
+    assert records["ci/external"]["run_conclusion"] == ""
+
+
+@pytest.mark.parametrize("live", ["in_progress", "queued"])
+def test_check_record_carries_a_live_workflow_runs_status(live: str) -> None:
+    """Lens l-tests-r2: a check run whose Actions run has not completed carries that
+    run's status and no run conclusion yet, so `verify_ci` waits on it."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}
+    ]
+    actions = [{"name": "CI", "check_suite_id": 7, "status": live, "conclusion": None}]
+
+    (record,) = _commit_check_records(runs, [], actions, "abc")
+
+    assert record["run_status"] == live
+    assert record["run_conclusion"] == ""
 
 
 def test_each_check_run_names_the_actions_run_that_holds_it(client_for_moments) -> None:

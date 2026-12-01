@@ -674,3 +674,24 @@ def test_committed_at_reads_the_committer_date_with_its_offset(tmp_path: Path) -
     sha = _git(clone, "rev-parse", "HEAD").strip()
     stamp = checkout.committed_at(sha)
     assert parse_aware(stamp) == parse_aware(env_date)
+
+
+def test_remote_urls_reads_the_fetch_and_every_push_url_from_a_real_clone(tmp_path: Path) -> None:
+    """l-tests-r1: the guard depends on this read; run it against git, not a stub."""
+    checkout = _repo(tmp_path)
+    _git(checkout.path, "remote", "set-url", "origin", "https://github.com/acme/private-repo.git")
+    _git(
+        checkout.path, "config", "remote.origin.pushurl", "https://github.com/acme/public-repo.git"
+    )
+    _git(checkout.path, "config", "--add", "remote.origin.pushurl", "git@github.com:acme/other.git")
+    assert checkout.remote_urls("origin") == [
+        "https://github.com/acme/private-repo.git",
+        "https://github.com/acme/public-repo.git",
+        "git@github.com:acme/other.git",
+    ]
+
+
+def test_remote_urls_of_a_missing_remote_raises(tmp_path: Path) -> None:
+    checkout = _repo(tmp_path)
+    with pytest.raises(GitError):
+        checkout.remote_urls("no-such-remote")

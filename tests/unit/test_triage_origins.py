@@ -17,9 +17,11 @@ from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.unit.triage_origins_fixtures import (
+    MAINTAINER,
     REPO,
     SINCE,
     OriginsForge,
+    ViewerReads,
     classification_yaml,
     raw_pr,
 )
@@ -815,10 +817,12 @@ def test_issue_table_sits_in_the_scroll_wrapper_and_title_why_cells_may_wrap(
     assert "<th>Severity</th>" in table  # a short column stays a plain cell
 
 
-class _ManyForge:
+class _ManyForge(ViewerReads):
     """Per-repo issues and PRs, with optional repos that fail and optional full lists."""
 
     def __init__(self, repos: list[str], *, fail: tuple[str, ...] = ()) -> None:
+        self.associations = {}
+        self.association_calls = []
         self.repos = repos
         self.fail = fail
         self.listed: list[str] = []
@@ -845,6 +849,7 @@ class _ManyForge:
         pr: dict[str, Any] = {
             "number": 7 if name == "alpha" else 8,
             "title": f"fix {name}",
+            "author": {"login": MAINTAINER},
             "state": "MERGED",
             "isDraft": False,
             "createdAt": "2026-09-01T00:00:00Z",
@@ -986,7 +991,8 @@ def test_gh_issue_list_passes_the_fields_it_is_given(monkeypatch: pytest.MonkeyP
         repo="example-org/alpha", state="all", limit=5, fields=gh.ORIGINS_ISSUE_LIST_FIELDS
     )
     assert seen[0][-1] == gh.ISSUE_LIST_FIELDS
-    assert seen[1][-1] == gh.ORIGINS_ISSUE_LIST_FIELDS
+    # `authorAssociation` is REST-only: the gh CLI has no such field, so it is dropped here
+    assert seen[1][-1] == gh.ORIGINS_ISSUE_LIST_FIELDS.replace(",authorAssociation", "")
 
 
 def test_a_bad_origins_yaml_fails_every_verb_that_reads_it(
@@ -1015,7 +1021,7 @@ def _write_classification(d: Path, body: str, *, schema: int = 2) -> None:
     (d / "origins.yaml").write_text(f"schema: {schema}\n" + body, encoding="utf-8")
 
 
-def test_facts_stay_schema_1_and_origins_yaml_loads_1_and_2(
+def test_facts_are_schema_2_and_origins_yaml_loads_1_and_2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage.origins import (
@@ -1026,7 +1032,7 @@ def test_facts_stay_schema_1_and_origins_yaml_loads_1_and_2(
     )
 
     facts = _collect(monkeypatch, tmp_path)
-    assert facts["schema"] == FACTS_SCHEMA == 1
+    assert facts["schema"] == FACTS_SCHEMA == 2
     assert CLASSIFICATION_SCHEMA == 2
     assert load_origins_facts(tmp_path / "origins-facts.json").scope
     for schema in (1, 2):

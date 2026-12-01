@@ -33,6 +33,7 @@ from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
+from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
@@ -509,18 +510,20 @@ def _admitted(raw: dict[str, Any], trusted: frozenset[str]) -> bool:
     """Whether R2's login clause already admits *raw*, so its association cannot change the
     outcome. The `ready-fr` label does not: it admits only with an admit marker, which is read
     only when no other clause admits the issue (2026-11-22-triage-hardening R5)."""
-    login = _login(raw)
-    return login is not None and login.lower() in trusted
+    author = raw.get("author")
+    is_bot = record_is_bot(author) if isinstance(author, dict) else None
+    return matches(_login(raw), is_bot, trusted)
 
 
 def _association_read(
-    forge: Forge, repo: str, limit: int, cache: Associations
+    forge: Forge, repo: str, limit: int, cache: Associations, state: str = "open"
 ) -> dict[int, str] | None:
-    """The repo's open-issue associations, read once per collect. A failed or unsupported
-    read is one stderr line and caches `None`: the association stays unread, never admitted."""
+    """The repo's associations (open issues, or *state*'s), read once per collect. A failed
+    or unsupported read is one stderr line and caches `None`: the association stays unread,
+    never admitted."""
     if repo not in cache:
         try:
-            cache[repo] = forge.issue_associations(repo=repo, state="open", limit=limit)
+            cache[repo] = forge.issue_associations(repo=repo, state=state, limit=limit)
         except ForgeError as exc:
             print(f"fr triage: {repo}: author associations not read: {exc}", file=sys.stderr)
             cache[repo] = None
@@ -552,6 +555,7 @@ def _with_associations(
     trusted: frozenset[str],
     limit: int,
     cache: Associations,
+    state: str = "open",
 ) -> list[dict[str, Any]]:
     """*issues* with each record's `authorAssociation` filled in where the list lacked it
     (spec 2026-11-17-triage-intake R1).
@@ -563,7 +567,7 @@ def _with_associations(
     """
     if all("authorAssociation" in raw or _admitted(raw, trusted) for raw in issues):
         return issues
-    found = _association_read(forge, repo, limit, cache)
+    found = _association_read(forge, repo, limit, cache, state)
     if found is None:
         return issues
     return [
@@ -598,7 +602,7 @@ def _withhold_untrusted_pr_titles(facts: Facts) -> Facts:
 
     def keep(pr: PullRequest) -> PullRequest:
         trusted = claim_trusted(facts.config_for(pr.repo), facts.viewer)
-        if not pr.title or (pr.author is not None and pr.author.lower() in trusted):
+        if not pr.title or matches(pr.author, None, trusted):
             return pr
         return pr.model_copy(update={"title": ""})
 
