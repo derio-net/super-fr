@@ -119,3 +119,148 @@ Added test_a_relative_read_after_a_chdir_is_resolved_against_the_new_cwd, test_a
 ### p1-r4-resolved · finding [fixed] · resolves p1-r4: merge-protection.md omitted that queued and in-progress runs are also passed over by the reused search (phase 1)
 
 docs/merge-protection.md: a cancelled, skipped or unfinished run does not count, and neither does a green bookkeeping or reused run on the same inputs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · merge-protection.md said any failed read gives neither reused nor bookkeeping, but a failed git rev-parse in _reused_lane returned {} and bookkeeping could still be chosen
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · merge-protection.md's 'about 120 worker-seconds' was stale
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · scripts/ci_lane.py's module docstring lacked the reused lane and the three-token record notice
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · the audit's teardown hook skipped the unmarked-read check when a fixture teardown raised
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · the audit's busy/target/hits were process-global: a thread in the hook blinded others, and a leftover thread's read is blamed on the running test
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · RecordUnreadableError folded distinct causes into one vague message
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · the audit cannot see os.stat existence checks; the limit was neither documented nor pinned
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · _ci_ok_record(any_conclusion=True) reading a red run's notice had no test
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · the unreadable-candidate classify test mocked the code it should exercise
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · R22's per-test timeout was pinned by two hard-coded node ids, not a rule
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · the audit did getcwd+realpath on every open of every unmarked test; cost unmeasured
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · reused_run dropped this_run by id, so a re-run of a red run (or a cancelled re-run) could reuse an older green one
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-01T10:17:09+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · the narrowed lane dropped subprocess readers of the records trees the audit cannot see
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-01T10:17:09+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so any PR whose code runs can print lane=reused or light
+
+See the lens reviewer's return; evidence by file:line there.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T10:17:09+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, errors, security, tests — 15 findings, 14 in scope, all fixed
+
+One reviewer per lens over 5035286e..HEAD with the shape file. security found no path from a fork, an outside event, a forged annotation or a forge state to lane=reused; it found the re-run masking (r1) and the subprocess readers the audit cannot see (r2). Fixes: commits 12feb8848, d3d9f5fbf, 43cff7fca, 6b0b3a401, 6aebf8ac8, 27b8f8524; focused run 510 passed. l-security-r2's grep rejected readers whose verdict a records path cannot move: test_version_surfaces, test_installable, test_tripwire_explainers_fresh, test_triage_yaml_mirrors (git ls-files of other trees), test_ops_artifacts (tags), test_fr_scope and test_scenario_tier_commands (collect-only), test_skills_cmd, and hook and fr/git subprocess tests on tmp repos; the grep cannot prove no other helper reaches the checkout.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: merge-protection.md said any failed read gives neither reused nor bookkeeping, but a failed git rev-parse in _reused_lane returned {} and bookkeeping could still be chosen
+
+Code made to match R23: a git failure in _reused_lane raises RecordUnreadableError; test_a_head_git_cannot_read_as_a_commit_gives_neither_lane (12feb8848, d3d9f5fbf).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: merge-protection.md's 'about 120 worker-seconds' was stale
+
+Page and R21 give the measured 136 worker-seconds for 53 tests (2026-12-01, after every mark), say the budget test prints the sum, and that the sum leaves out collection time (27b8f8524).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: scripts/ci_lane.py's module docstring lacked the reused lane and the three-token record notice
+
+Docstring describes reused (with the re-run rules) and the three-token notice (12feb8848).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: the audit's teardown hook skipped the unmarked-read check when a fixture teardown raised
+
+The missing-marker message is attached to the teardown's exception (add_note); test_records_audit.py::test_a_teardown_that_raised_still_reports_the_missing_marker (43cff7fca).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: the audit's busy/target/hits were process-global: a thread in the hook blinded others, and a leftover thread's read is blamed on the running test
+
+busy is thread-local; a test's own worker-thread reads stay charged; the leftover-thread limit is stated in the docstring, R20 and merge-protection.md; test_a_thread_inside_the_hook_does_not_blind_another, test_a_read_from_a_tests_own_worker_thread_is_charged (43cff7fca, 27b8f8524).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: RecordUnreadableError folded distinct causes into one vague message
+
+_ci_ok_record states each cause on stderr and the exception carries it; test_an_unreadable_record_says_its_cause (six causes) (12feb8848, d3d9f5fbf).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: the audit cannot see os.stat existence checks; the limit was neither documented nor pinned
+
+Limit stated (docstring, R20, merge-protection.md) and pinned by test_a_stat_of_a_record_is_not_seen; test_models_hermes_first_run.py marked by hand (43cff7fca, 6aebf8ac8, 27b8f8524).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: _ci_ok_record(any_conclusion=True) reading a red run's notice had no test
+
+test_ci_ok_record_reads_a_red_runs_notice_with_any_conclusion and test_classify_does_not_reuse_past_a_newer_red_run_of_this_merge_tree (d3d9f5fbf).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: the unreadable-candidate classify test mocked the code it should exercise
+
+Rewritten over a real forge (no jobs reply; no ci-lane annotation), asserting bookkeeping alone would trust the older run and classify gives light (d3d9f5fbf).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: R22's per-test timeout was pinned by two hard-coded node ids, not a rule
+
+FR_RECORDS_LIST lists each reader and its timeout; test_records_budget.py's check_timeouts fails a reader whose recorded duration x4 exceeds the job's --timeout without a covering timeout below the job limit; five rule tests (43cff7fca, 6b0b3a401).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: the audit did getcwd+realpath on every open of every unmarked test; cost unmeasured
+
+Fast path on the path text before any getcwd/realpath (about 40 us -> under 1 us per non-record open); the symlink-name limit stated and pinned by test_a_record_reached_by_a_path_naming_neither_tree_is_not_seen; the budget's omission of collection time stated (43cff7fca, 27b8f8524).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: reused_run dropped this_run by id, so a re-run of a red run (or a cancelled re-run) could reuse an older green one
+
+classify reads GITHUB_RUN_ATTEMPT and never reuses above 1; a cancelled or skipped candidate with run_attempt above 1 blocks reuse; R23, docs and shape updated; test_a_re_run_attempt_never_reuses, test_the_first_attempt_still_reuses, test_a_cancelled_re_run_blocks_reuse (12feb8848, d3d9f5fbf, 27b8f8524).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-01T10:17:09+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: the narrowed lane dropped subprocess readers of the records trees the audit cannot see
+
+Marked reads_records: test_tripwire_acceptance_report_sync.py, test_tripwire_isolation_marker.py::test_marker_never_tracked, test_tripwire_worktrees_dir.py::test_worktree_dirs_never_tracked (and test_models_hermes_first_run.py for stat); the grep's rejections are listed in the lens review entry; budget still green at 53 tests / 136 s (6aebf8ac8).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-01T10:17:09+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so any PR whose code runs can print lane=reused or light
+
+Out of scope: the light lane was equally forgeable before this change; the gate's trust rests on push access and fork-approval settings. Filed at deliver.

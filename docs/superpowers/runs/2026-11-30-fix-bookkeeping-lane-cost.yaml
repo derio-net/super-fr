@@ -3,7 +3,7 @@ run: 2026-11-30-fix-bookkeeping-lane-cost
 workflow: fr-goal@1
 branch: fix/bookkeeping-lane-cost
 started: '2026-11-30T19:58:20+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -102,8 +102,8 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-01T09:58:29+00:00'
+    state: done
+    at: '2026-12-01T10:17:10+00:00'
     units:
       step/lens-review:
         attempts:
@@ -111,6 +111,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
+          returned: '2026-12-01T10:17:10+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=acfbace95444a7dc8,errors=a402d34c1b172c409,security=a5c94590d59d444ca,tests=abee713ef2206f3bd
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-errors-r1,l-errors-r2,l-errors-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-security-r1,l-security-r2,l-security-r3
+          lenses: docs-accuracy=9:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3;errors=9:l-errors-r1,l-errors-r2,l-errors-r3;security=9:l-security-r1,l-security-r2,l-security-r3;tests=10:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
   deliver:
     state: pending
 fr_version: 9.1.0rc11
