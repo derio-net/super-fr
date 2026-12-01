@@ -169,6 +169,14 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-security-r1,l-security-r2,l-security-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
           lenses: docs-accuracy=25:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4;security=21:l-security-r1,l-security-r2,l-security-r3;tests=22:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-01T20:50:31+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-01T20:50:31+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 4a3b92e2-ad7f-477b-8c27-53cf8bfdf630
 fr_version: 9.1.0rc11
 pr: https://github.com/derio-net/super-fr/pull/1891
