@@ -75,8 +75,9 @@ rows:
     levels:
       unit:
       - super-fr:tests/unit/test_driver_push_gate.py
-    status: unwired
-    notes: driver and settings-check unit tests land; CI runs them once merged
+    status: ci
+    notes: its unit tests (and, for the move, the scenario) run in this repo's CI suite
+      on every PR
     verify: none
 amendments:
   - row: push-gate-site-postures
