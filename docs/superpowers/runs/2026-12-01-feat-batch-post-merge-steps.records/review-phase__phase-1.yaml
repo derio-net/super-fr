@@ -6,14 +6,15 @@ outcome: done
 journal:
   - kind: finding
     id: p1-r1
-    phase: 2
-    review_scope: in
+    phase: 1
+    review_scope: out
     title: "docs/ops.md describes the driver's landed import (R8-R12) before phase 2 implements it"
-    body: "Reviewer tagged out (doc written for the finished feature). Reclassified in scope: this change wrote the text; it becomes true when phase 2 lands in the same PR, so it is filed against phase 2, whose review closes it once docs/ops.md matches the implemented import."
+    body: "Reviewer: the docs/ops.md section describes R8-R12 (phase 2) before it exists; harmless if phase 2 lands in the same PR, wrong if phase 1 ships alone."
   - kind: review
     id: review-p1
     phase: 1
-    title: "phase 1 review (independent reviewer): no defects; 1 finding filed against phase 2"
+    title: "phase 1 review (independent reviewer): no defects; 1 finding (refuted)"
     body: "Reviewer checked R1-R7 against the diff 7de4754a2^..e02b7ab25: prose.py section semantics, live specs (only the merged 2026-11-30-history-page-ux spec, the motivating case, is refused; this spec is not), run_cmd.py at its budget, deliver ordering, PR-body word list and allowed headings by constant, the agents kind 8->9 recipe and mirrors, harness-neutral wording. 133 targeted tests passed. Raised p1-r1."
-resolves: []
+resolves:
+  - {id: p1-r1, state: refuted, body: "Phase 1 never ships alone: both phases are delivered in this one PR (batch post-merge-steps, PR #1889), and phase 2 implements exactly the import docs/ops.md describes. Phase 2's docs step re-checks that paragraph against the implemented behaviour."}
 evidence: {review: review-p1, reviewer: a00db282f1a97018a, model: claude-opus-5-5}
