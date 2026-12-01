@@ -149,7 +149,7 @@ steps:
           visual: none
           findings: p3-sec1,p3-policy-tests-red-on-branch,p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7
       phase/4/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-01T02:00:55+00:00'
           agent: aa7c5743bfdd19477
@@ -159,6 +159,10 @@ steps:
           tier: hard
           bound: claude-opus-5-5
           session: 3ab7dad9-8644-4bbe-ba9c-d09e6f3a2435
+          returned: '2026-12-01T02:10:08+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

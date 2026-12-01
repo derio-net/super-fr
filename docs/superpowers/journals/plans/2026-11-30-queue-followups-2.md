@@ -267,3 +267,37 @@ ca4fbfb96 and 531b1a6ba: each negative test satisfies every other condition; eac
 ### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: the batch claim reads its forge policy through the forge while the driver reads the clone's (R1) (phase 3)
 
 Pre-existing with an explicit --checkout; R1 only widened when a clone exists. To be filed as a follow-up at deliver.
+
+<!-- fr:journal kind=decision scope=plan id=p4-lock-seam created=2026-12-01T02:10:07+00:00 phase=4 -->
+### p4-lock-seam · decision · The state-write lock takes one test seam, operation_lock._clock/_sleep, and pass_state_lock takes the lock when called (phase 4)
+
+`state_write_lock` and the pass wrapper read `operation_lock._clock`/`_sleep` (time.monotonic/time.sleep)
+at call time unless given a clock, so the CLI and pass tests advance a fake clock and never wait.
+`pass_state_lock(target, yes, say)` takes the lock when it is called (not on `__enter__`) so only the take
+is mapped to `TransientPassFailure("state-lock")`/`DriverRefusal("state-lock")`; an error raised by the pass
+body is never read as a lock failure. The holder note is `<key>.state.holder` beside `<key>.state.lock`
+(JSON pid/what/since), written after the take and removed before the release. "locked" is told apart from
+an unenforced lock by `fr.file_lock`'s message, `str(exc) == "locked"`.
+
+<!-- fr:journal kind=decision scope=plan id=p4-cloud-pass-lock created=2026-12-01T02:10:07+00:00 phase=4 -->
+### p4-cloud-pass-lock · decision · The cloud drive pass takes the state-write lock itself, around its lease, self-update and one_pass (phase 4)
+
+`fr triage drive pass` takes the lease before its self-update and then calls `one_pass(lease_taken=True)`,
+so a lock inside `one_pass` alone would leave its lease fetch outside (R12 names the lease). The cloud pass
+now holds `pass_state_lock` together with `drive.lock` (lock order: drive.lock first, §F) across take_lease,
+the self-update check and one_pass; `one_pass` skips the lock when `lease_taken`. A re-exec runs after the
+block, so it never holds the lock.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-lease-only-renewals-unlocked created=2026-12-01T02:10:07+00:00 phase=4 -->
+### p4-lease-only-renewals-unlocked · discovery · The cloud wake's lease-only renewals (a wake within half an interval, a rate-limited wait) write the state outside the lock (phase 4)
+
+`triage_drive_cmd.drive_pass_command` renews the lease and pushes the state with `acquire(..., push=push_now)`
+on two paths that never reach the pass: the rate-limit wait and a wake within half an interval of the last
+pass. R12 names the pass (lease, run_pass, save), so they were left as they were; a targeted import racing
+one of them can still meet a state-ref conflict on push (which refuses with the fetch-and-retry line), not a
+silent overwrite.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-01T02:10:07+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+replacement_scope_lock and the new lock now share _lock_root/_key in operation_lock.py; nothing else to clean in a new module
