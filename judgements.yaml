@@ -19229,6 +19229,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T21:37:47.819055Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T21:38:52.238983Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21762,6 +21777,12 @@ batches:
   - super-fr#1791
   rationale: 'A release shard failed on #1719; small, independent fixes.'
   wave: 28
+  events:
+  - kind: dispatch
+    at: '2026-12-01T21:38:06.118189Z'
+    runner: herdr
+    handle: w45:pB
+    branch: feat/batch-test-flakes
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -21926,6 +21947,11 @@ batches:
     patch_id: 211c465b48b5c68a9ddcdce58ecc5b3fea54c062
   - kind: post_merge
     at: '2026-12-01T21:28:52.672242Z'
+  - kind: claims_released
+    at: '2026-12-01T21:38:52.238983Z'
+    keys:
+    - super-fr#1843
+    - super-fr#1857
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
