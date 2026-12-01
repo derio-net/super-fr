@@ -514,6 +514,17 @@ class GateTarget:
     plan_rel: str  # docs/superpowers/plans/<slug>
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
+    # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run
+    # was found, the branch its feature's OWNER names (the stage's workspace acts for it),
+    # and the stealth tracking ref (`fr.placement.stealth.StealthRef`).
+    placement: str = "repo"
+    owner_branch: str | None = None
+    stealth_ref: Any = None
+
+    @property
+    def feature_branch(self) -> str:
+        """The branch the stage acts for: the feature's OWNER, else the run's branch."""
+        return self.owner_branch or self.run.branch
 
     @property
     def slug(self) -> str:

@@ -1,0 +1,142 @@
+"""The DevOps and tester stages under quiet and stealth (spec 2026-12-01-gate-blockers-shared
+R11-R13): finding the run in the artifact space, and the `fr isolation up` arguments that make
+the stage's workspace act for the run's feature.
+
+Kept apart from `fr.ops.gate`, which only calls in here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fr.artifacts import paths
+
+if TYPE_CHECKING:
+    from fr.placement.stealth import StealthRef
+    from fr.run.model import RunState
+
+_STEALTH_HINT = (
+    "; a run kept under placement stealth is found with --stealth <repo>@<branch> "
+    "(its tracking repo and branch)"
+)
+
+
+@dataclass(frozen=True)
+class Located:
+    """Where a run's cursor was found, and the feature the stage works for."""
+
+    path: Path
+    state: RunState
+    placement: str  # repo | quiet | stealth
+    feature_id: str | None  # None under repo
+    feature_branch: str  # the branch the feature's OWNER names (the run's branch under repo)
+    stealth_ref: StealthRef | None = None
+
+
+def _parse(path: Path) -> RunState:
+    from fr.commands.gate_cmd import RunLookupError
+    from fr.run.model import RunStateError, parse_run_state
+
+    try:
+        return parse_run_state(path.read_text())
+    except (RunStateError, OSError) as exc:
+        raise RunLookupError(f"cannot read run {path.stem!r} ({path}): {exc}") from exc
+
+
+def _owner(space_root: Path, fid: str) -> str:
+    from fr.commands.gate_cmd import RunLookupError
+    from fr.placement.quiet import owner_of
+
+    owner = owner_of(space_root, fid)
+    if owner is None:
+        raise RunLookupError(
+            f"the feature {fid!r} records no owner branch "
+            f"({space_root / paths.FEATURES_DIR / fid / paths.FEATURE_OWNER} is missing or "
+            "unsafe), so fr cannot tell which branch the stage acts for"
+        )
+    return owner
+
+
+def _quiet(root: Path, run_id: str) -> Located:
+    from fr.commands.gate_cmd import RunLookupError
+    from fr.placement.quiet import worktree_path
+    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL
+
+    fr_root = worktree_path(root)
+    space = paths.ArtifactSpace(paths.QUIET, fr_root, None)
+    hits = [
+        (feature, feature / rel / f"{run_id}.yaml")
+        for feature in paths.feature_roots(space)
+        for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL)
+        if (feature / rel / f"{run_id}.yaml").is_file()
+    ]
+    if not hits:
+        raise RunLookupError(
+            f"no run {run_id!r} in any feature of the `fr` worktree {fr_root} (live or "
+            f"archived){_STEALTH_HINT}"
+        )
+    if len(hits) > 1:
+        raise RunLookupError(
+            f"run {run_id!r} is held by more than one feature of the `fr` worktree "
+            f"({', '.join(sorted(f.name for f, _ in hits))}); fr will not pick one"
+        )
+    feature, path = hits[0]
+    return Located(
+        path, _parse(path), paths.QUIET, feature.name, _owner(fr_root, feature.name)
+    )
+
+
+def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
+    from fr.commands.gate_cmd import RunLookupError
+    from fr.placement import stealth
+    from fr.run.model import RUNS_REL
+    from fr.settings import SettingsError
+
+    try:
+        placement_file = stealth.find_run(root, ref, run_id)
+    except SettingsError as exc:
+        raise RunLookupError(str(exc)) from exc
+    path = placement_file.with_name(f"{run_id}.yaml")
+    feature = path.parents[len(RUNS_REL.parts)]  # <space root>/features/<fid>
+    return Located(
+        path,
+        _parse(path),
+        paths.STEALTH,
+        feature.name,
+        _owner(feature.parent.parent, feature.name),
+        ref,
+    )
+
+
+def _repo(root: Path, run_id: str) -> Located:
+    from fr.commands.gate_cmd import RunLookupError, find_run
+    from fr.run.cursors import all_cursors
+
+    try:
+        state = find_run(root, run_id)
+    except RunLookupError as exc:
+        if "no run" in str(exc):
+            raise RunLookupError(f"{exc}{_STEALTH_HINT}") from exc
+        raise
+    path = next(p for p in all_cursors(root) if p.stem == run_id)
+    return Located(path, state, paths.REPO, None, state.branch)
+
+
+def locate_run(root: Path, run_id: str, stealth_ref: StealthRef | None) -> Located:
+    """Run *run_id*'s cursor for the gate stages (R11, R12): under stealth (*stealth_ref*,
+    else the stealth marker of the checkout at *root*) in the tracking clone; under quiet in
+    exactly one feature root of the `fr` worktree, live or archived; under repo in this
+    checkout (`gate_cmd.find_run`). A `RunLookupError` says why none was found."""
+    from fr.placement.stealth import marker_tracking
+
+    root = Path(root)
+    if stealth_ref is None:
+        marked = marker_tracking(root)
+        stealth_ref = marked[0] if marked is not None else None
+    if stealth_ref is not None:
+        return _stealth(root, run_id, stealth_ref)
+    if paths.outside_repo(root) == paths.QUIET:
+        return _quiet(root, run_id)
+    return _repo(root, run_id)
