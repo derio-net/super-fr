@@ -18,7 +18,19 @@
   (`record`), and whose PR head's code tree equals that run's PR head's (the sha GitHub
   reports for it), so the notice was written by this same ci.yml and ci_lane.py. Only
   the jobs an artifact change can break run.
+- `reused` (spec 2026-11-29-run-state-ci-cost R23): a pull request run, tried before
+  `bookkeeping`, whose PR head sha and merge commit's full git tree (records included)
+  equal those of an earlier run that `bookkeeping` would trust, the newest completed run
+  on those inputs being that green one (a newer red run is never masked). Only `classify`
+  and `ci-ok` run. A re-run (`GITHUB_RUN_ATTEMPT` above 1) never reuses, and a cancelled
+  or skipped candidate is passed over only on its first attempt. On any failed read
+  (git, the forge, a record) neither `reused` nor `bookkeeping` is chosen.
 - `full`: everything else, and every answer this script cannot reach for sure.
+
+`ci-ok` records its lane first (`record`, R12): a `ci-lane` notice annotation holding
+three tokens, `<lane> <code tree> <merge tree>`, the merge tree being git's own tree id of
+the tested commit (`git rev-parse <sha>^{tree}`). A two-token notice written before the
+2026-11-30 amendment is still trusted for `bookkeeping`, never for `reused`.
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
 
@@ -392,18 +404,21 @@ def reused_run(
 ) -> int | None:
     """The id of the earlier run this one may reuse (R23), or None.
 
-    Candidates are `bookkeeping_run`'s (this CI workflow, *pr*, *base_repo*, not
-    *this_run*, the first `MAX_CANDIDATES`, newest first) that ran on *head_sha* and
-    completed. Walking them newest first, a cancelled or skipped run is passed over; any
-    other is read from *notices* (which must hold a red run's notice too). The first whose
-    notice records *merge_tree* decides: it is reused when it succeeded and is trusted as
-    `bookkeeping_run` trusts (a `full` or `light` lane, *tree*, a successful ci-ok), and
-    otherwise nothing is reused, so a newer red run on identical inputs is never masked by
-    an older green one. A green `bookkeeping` or `reused` run on identical inputs is passed
-    over: it rested on an older trusted run, which the walk then reaches. A green run whose
-    notice names another merge tree, or none (a two-token notice), is passed over; a red run
-    only when its notice names another merge tree. A run whose record cannot be read raises
-    `RecordUnreadableError`: the caller then chooses neither `reused` nor `bookkeeping`.
+    Candidates are `bookkeeping_run`'s (this CI workflow, *pr*, *base_repo*, not *this_run*,
+    the first `MAX_CANDIDATES`, newest first) that ran on *head_sha* and completed. Walking
+    them newest first, a cancelled or skipped run is passed over when its `run_attempt` is 1
+    and blocks reuse otherwise (a re-run's conclusion hides its earlier attempt, which may
+    have been red); any other is read from *notices* (which must hold a red run's notice
+    too). The first whose notice records *merge_tree* decides: it is reused when it
+    succeeded and is trusted as `bookkeeping_run` trusts (a `full` or `light` lane, *tree*,
+    a successful ci-ok), and otherwise nothing is reused, so a newer red run on identical
+    inputs is never masked by an older green one. A green `bookkeeping` or `reused` run on
+    identical inputs is passed over: it rested on an older trusted run, which the walk then
+    reaches. A green run whose notice names another merge tree, or none (a two-token
+    notice), is passed over; a red run only when its notice names another merge tree. A run
+    whose record cannot be read raises `RecordUnreadableError`, naming the cause when
+    *notices* keeps one (`causes`, by run id): the caller then chooses neither `reused` nor
+    `bookkeeping`.
 
     The head sha is GitHub's and equal to this run's, so the head-code-tree check of
     `bookkeeping_run` holds by identity and is not repeated."""
@@ -412,10 +427,16 @@ def reused_run(
             continue
         conclusion = run.get("conclusion")
         if conclusion in _NO_VERDICT:
-            continue
+            # Lens l-security-r1: a re-run's conclusion hides its earlier attempt, which
+            # may have been red, so only a first attempt's says nothing about its inputs.
+            if run.get("run_attempt") == 1:
+                continue
+            return None
         parsed, _ = _notice_of(notices, run_id)
         if parsed is None:
-            raise RecordUnreadableError(f"run {run_id}: no readable ci-lane notice")
+            causes = getattr(notices, "causes", None)
+            cause = causes.get(run_id) if isinstance(causes, dict) else None
+            raise RecordUnreadableError(f"run {run_id}: {cause or 'no readable ci-lane notice'}")
         if conclusion != "success":
             if parsed[2] is None or parsed[2] == merge_tree:
                 return None
@@ -452,29 +473,47 @@ def _gh_json(runner: Runner, path: str) -> object | None:
 
 
 def _ci_ok_record(
-    runner: Runner, repo: str, run_id: int, *, any_conclusion: bool = False
+    runner: Runner,
+    repo: str,
+    run_id: int,
+    *,
+    any_conclusion: bool = False,
+    causes: dict[int, str] | None = None,
 ) -> tuple[str | None, str | None]:
     """`(notice text | None, ci-ok conclusion | None)` of one run's latest attempt. A read
     that fails, a ci-ok that is missing or twice there, and an annotation list holding no
-    `ci-lane` notice or more than one, all read None: that candidate is not trusted.
+    `ci-lane` notice or more than one, all read None: that candidate is not trusted. Each
+    of those, and a notice that does not parse, is said on stderr (lens l-errors-r3) and
+    kept in *causes* under *run_id*, so a refusal can name it.
 
     The notice of a ci-ok that did not succeed is read only with *any_conclusion*: the
     reused lane must know a red run's inputs to tell whether it masks one (R23)."""
+
+    def unread(cause: str, conclusion: str | None = None) -> tuple[None, str | None]:
+        print(f"ci_lane: run {run_id}: {cause}", file=sys.stderr)
+        if causes is not None:
+            causes[run_id] = cause
+        return None, conclusion
+
     jobs = _gh_json(runner, f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     listed = jobs.get("jobs") if isinstance(jobs, dict) else None
     if not isinstance(listed, list):
-        return None, None
+        return unread("the jobs read failed")
     ci_oks = [j for j in listed if isinstance(j, dict) and j.get("name") == CI_OK]
+    if not ci_oks:
+        return unread("no ci-ok job")
     if len(ci_oks) != 1:
-        return None, None
+        return unread(f"{len(ci_oks)} ci-ok jobs")
     conclusion = ci_oks[0].get("conclusion")
     conclusion = conclusion if isinstance(conclusion, str) else None
     check_run = str(ci_oks[0].get("check_run_url") or "").rsplit("/", 1)[-1]
-    if (conclusion != "success" and not any_conclusion) or not check_run.isdigit():
+    if conclusion != "success" and not any_conclusion:
         return None, conclusion
+    if not check_run.isdigit():
+        return unread("ci-ok names no check run", conclusion)
     annotations = _gh_json(runner, f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100")
     if not isinstance(annotations, list):
-        return None, conclusion
+        return unread("the annotations read failed", conclusion)
     texts = [
         a.get("message")
         for a in annotations
@@ -482,8 +521,11 @@ def _ci_ok_record(
         and a.get("annotation_level") == "notice"
         and a.get("title") == NOTICE_TITLE
     ]
-    if len(texts) != 1 or not isinstance(texts[0], str):
-        return None, conclusion
+    if len(texts) != 1:
+        return unread(f"{len(texts)} ci-lane notices", conclusion)
+    if not isinstance(texts[0], str) or parse_notice(texts[0]) is None:
+        unread(f"a ci-lane notice that does not parse: {texts[0]!r}", conclusion)
+        return (texts[0] if isinstance(texts[0], str) else None), conclusion
     return texts[0], conclusion
 
 
@@ -493,11 +535,13 @@ class _LazyRecords(Mapping[int, "tuple[str | None, str | None]"]):
     def __init__(self, runner: Runner, repo: str, *, any_conclusion: bool = False) -> None:
         self._runner, self._repo, self._any = runner, repo, any_conclusion
         self._read: dict[int, tuple[str | None, str | None]] = {}
+        self.causes: dict[int, str] = {}
+        """Why a run's notice reads None or does not parse, by run id (lens l-errors-r3)."""
 
     def __getitem__(self, run_id: int) -> tuple[str | None, str | None]:
         if run_id not in self._read:
             self._read[run_id] = _ci_ok_record(
-                self._runner, self._repo, run_id, any_conclusion=self._any
+                self._runner, self._repo, run_id, any_conclusion=self._any, causes=self.causes
             )
         return self._read[run_id]
 
@@ -574,10 +618,12 @@ def bookkeeping_lane(
     cwd: Path | None,
     head_sha: str | None = None,
     reuse: bool = False,
+    run_attempt: int = 1,
 ) -> dict[str, str]:
     """`lane=bookkeeping` and the run it trusts, or `{}` when no run qualifies or anything
     cannot be read (R11): the caller then takes the lane the diff gives. With *reuse*,
-    `lane=reused` and the run it reuses is tried first, over the same list of runs (R23).
+    `lane=reused` and the run it reuses is tried first, over the same list of runs (R23);
+    a *run_attempt* above 1 (a re-run) reuses nothing.
 
     *head_sha* is this run's PR head (the event's `pull_request.head.sha`); without it, the
     merge commit's second parent. A merge commit with one parent and no *head_sha* gives
@@ -604,7 +650,9 @@ def bookkeeping_lane(
         return {}
     if reuse:
         try:
-            found = _reused_lane(runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd)
+            found = _reused_lane(
+                runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd, run_attempt
+            )
         except RecordUnreadableError as exc:
             print(f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr)
             return {}
@@ -637,21 +685,25 @@ def _reused_lane(
     this_run: str,
     runner: Runner,
     cwd: Path | None,
+    run_attempt: int = 1,
 ) -> dict[str, str]:
-    """`lane=reused` and the run it reuses, or `{}` (R23). A failed git read is `{}`; an
-    unreadable candidate record raises `RecordUnreadableError` (the caller then picks neither)."""
+    """`lane=reused` and the run it reuses, or `{}` (R23). A *run_attempt* above 1 is `{}`:
+    "Re-run all jobs" keeps the run's id, so the walk would pass over this red run and reach
+    an older green one (lens l-security-r1). A failed git read, like an unreadable candidate
+    record, raises `RecordUnreadableError` (the caller then picks neither, lens
+    l-docs-accuracy-r1)."""
+    if run_attempt != 1:
+        print(f"ci_lane: run attempt {run_attempt} is a re-run; no reused lane", file=sys.stderr)
+        return {}
     try:
         merge_tree = _git_tree(merge_sha, cwd)
         head_sha = _git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], cwd, None)
     except subprocess.CalledProcessError as exc:
-        print(
-            f"ci_lane: git rev-parse failed (exit {exc.returncode}); no reused lane",
-            file=sys.stderr,
-        )
-        return {}
+        raise RecordUnreadableError(
+            f"git {' '.join(map(str, exc.cmd[1:]))} failed (exit {exc.returncode})"
+        ) from exc
     except OSError as exc:
-        print(f"ci_lane: git could not run: {exc}; no reused lane", file=sys.stderr)
-        return {}
+        raise RecordUnreadableError(f"git could not run: {exc}") from exc
     records = _LazyRecords(runner, repo, any_conclusion=True)
     reused = reused_run(
         runs, records, pr, tree, merge_tree, repo, this_run, head_sha.decode().strip()
@@ -827,6 +879,16 @@ def _emit(pairs: Mapping[str, str], env: Mapping[str, str]) -> None:
     sys.stdout.write(lines)
 
 
+def _run_attempt(environ: Mapping[str, Any]) -> int:
+    """`$GITHUB_RUN_ATTEMPT` (1 when unset). A value that is no positive number reads 0,
+    said on stderr: an attempt this script cannot read is not a first attempt."""
+    raw = str(environ.get("GITHUB_RUN_ATTEMPT") or "1").strip()
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    print(f"ci_lane: GITHUB_RUN_ATTEMPT {raw!r} is no attempt number", file=sys.stderr)
+    return 0
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -876,6 +938,7 @@ def main(
                 cwd=cwd,
                 head_sha=args.head_sha,
                 reuse=True,
+                run_attempt=_run_attempt(environ),
             )
             if found:
                 _emit(found, environ)
