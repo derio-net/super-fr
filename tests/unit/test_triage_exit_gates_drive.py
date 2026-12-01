@@ -744,17 +744,21 @@ def test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracke
 def test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes(
     tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.gh import GhError
+    """A defaulted driver reads its policy from its clone (spec 2026-11-30-queue-followups-2
+    R1): the clone's policy read itself failing (`SettingsError`) is the unknown policy."""
+    from fr.settings import SettingsError, remote
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
 
-    def broken(repo: str, path: str) -> str:
-        raise GhError("HTTP 502", stderr="HTTP 502")
+    def broken(path: Path, **_: object) -> object:
+        raise SettingsError(".fr/settings.yaml: unreadable")
 
-    gworld.read_file = broken  # type: ignore[method-assign]
-    clone_policy_from_forge(monkeypatch, gworld, REPO)
+    monkeypatch.setattr(remote, "local_policy", broken)
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
-    assert not [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
-    assert "its forge policy is unknown, so nothing was written" in out
+    # the batch's claim reads its own policy through the forge (`claim_writes.quiet_block`),
+    # which still reads: only the claim's label may be written, none of the driver's own
+    writes = [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
+    assert all("fr:claimed" in c for c in writes), writes
+    assert f"not labelled {ISSUE}: its forge policy is unknown, so nothing was written" in out
