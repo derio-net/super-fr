@@ -291,9 +291,15 @@ def test_the_tester_engine_refuses_a_walk_outside_repo() -> None:
     ],
 )
 def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
-    ops_root: Path, placement: str, ref: str | None, extra: list[str]
+    ops_root: Path,
+    placement: str,
+    ref: str | None,
+    extra: list[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import dataclasses
+
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)  # fake host
 
     from fr.ops import gate as gate_mod
 
@@ -316,9 +322,11 @@ def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
     ("placement", "extra"), [("repo", []), ("quiet", ["--acts-for", "feat/o"])]
 )
 def test_the_tester_archive_workspace_acts_for_the_feature(
-    ops_root: Path, placement: str, extra: list[str]
+    ops_root: Path, placement: str, extra: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import dataclasses
+
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)  # fake host
 
     from fr.tester import gate as tg
 
@@ -330,3 +338,96 @@ def test_the_tester_archive_workspace_acts_for_the_feature(
     (up,) = [c[0] for c in host.calls if c[0][:2] == ["isolation", "up"]]
     assert up[up.index("--branch") + 1] == ARCHIVE_BRANCH
     assert up[up.index("--base") + 2 :] == extra
+
+
+# ------------------------------------- a reused workspace is checked too (R13, p3-r1)
+
+
+def _quiet_target(root: Path) -> object:
+    from fr.ops.gate import GateTarget
+
+    return GateTarget(
+        _delivered(), "o/r", 5, "docs/superpowers/plans/x", "ops", root, "quiet", "feat/x"
+    )
+
+
+def _quiet_feature(tmp_path: Path) -> Path:
+    root, fr_wt = quiet_base(tmp_path)
+    state = _delivered()
+    state.steps["plan"] = StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/x"})
+    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, state, "feat/x")
+    return root
+
+
+def test_a_reused_workspace_that_acts_for_nothing_is_a_problem(tmp_path: Path) -> None:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    root = _quiet_feature(tmp_path)
+    HostWorktreeTarget(root).up(profile=None, branch="chore/ops-x")  # before --acts-for
+    why = ops_placement.reuse_problem(_quiet_target(root), "chore/ops-x")
+    assert why is not None
+    assert "acts for nothing" in why
+    assert "--acts-for feat/x" in why and "fr isolation down --branch chore/ops-x" in why
+
+
+def test_a_reused_workspace_acting_for_the_feature_is_fine(tmp_path: Path) -> None:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    root = _quiet_feature(tmp_path)
+    HostWorktreeTarget(root).up(profile=None, branch="chore/ops-x", acts_for="feat/x")
+    assert ops_placement.reuse_problem(_quiet_target(root), "chore/ops-x") is None
+
+
+def test_a_reused_workspace_acting_for_another_feature_is_a_problem(tmp_path: Path) -> None:
+    import dataclasses
+
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    root = _quiet_feature(tmp_path)
+    HostWorktreeTarget(root).up(profile=None, branch="chore/ops-x", acts_for="feat/x")
+    other = dataclasses.replace(_quiet_target(root), owner_branch="feat/y")  # type: ignore[type-var]
+    why = ops_placement.reuse_problem(other, "chore/ops-x")
+    assert why is not None and "'feat/x'" in why and "'feat/y'" in why
+
+
+def test_repo_placement_never_checks_reuse(tmp_path: Path) -> None:
+    import dataclasses
+
+    target = dataclasses.replace(_quiet_target(tmp_path), placement="repo")  # type: ignore[type-var]
+    assert ops_placement.reuse_problem(target, "chore/ops-x") is None
+
+
+def test_the_ops_engine_refuses_a_workspace_the_reuse_check_refuses(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import dataclasses
+
+    from fr.ops import gate as gate_mod
+
+    from tests.unit.test_ops_gate import _gate
+
+    gate, *_ = _gate(ops_root, up=True)
+    gate.target = dataclasses.replace(gate.target, placement="quiet", owner_branch="feat/o")
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: f"{b} acts for nothing")
+    with pytest.raises(gate_mod.StageFailed) as caught:
+        gate.tree()
+    assert caught.value.code == 2 and "chore/ops-p acts for nothing" in caught.value.why
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)
+    assert gate.tree() is not None
+
+
+def test_the_tester_engine_refuses_a_workspace_the_reuse_check_refuses(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import dataclasses
+
+    from fr.ops.gate import StageFailed
+
+    from tests.unit.test_tester_gate import _setup
+
+    gate, *_ = _setup(ops_root, devops=True)
+    gate.target = dataclasses.replace(gate.target, placement="quiet", owner_branch="feat/o")
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: f"{b} acts for nothing")
+    with pytest.raises(StageFailed) as caught:
+        gate.tree()
+    assert caught.value.code == 2 and "acts for nothing" in caught.value.why

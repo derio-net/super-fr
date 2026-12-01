@@ -47,7 +47,7 @@ from fr.journal.model import (
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
 from fr.ops.answers import TooManyMisses, ask_answer
-from fr.ops.placement import isolation_up_args
+from fr.ops import placement as ops_placement
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk
@@ -641,6 +641,8 @@ class Gate:
         tree = self.host.workspace(self.branch)
         if tree is None:
             raise StageFailed(f"the ops workspace {self.branch} is not up")
+        if (why := ops_placement.reuse_problem(self.target, self.branch)) is not None:
+            raise StageFailed(why, code=2)  # R13: never write a feature it does not act for
         return tree
 
     def recorded(self) -> set[int]:
@@ -1023,7 +1025,7 @@ def stage_1(gate: Gate) -> None:
     if reused is None:
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--profile",
                                 t.profile, "--branch", t.ops_branch, "--base", base,
-                                *isolation_up_args(t.placement, t.feature_branch,
+                                *ops_placement.isolation_up_args(t.placement, t.feature_branch,
                                                    t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(t.ops_branch) is None:
             raise StageFailed(f"`fr isolation up --branch {t.ops_branch}` exited {code}")

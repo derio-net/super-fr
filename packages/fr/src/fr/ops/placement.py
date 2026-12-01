@@ -16,6 +16,7 @@ from fr.artifacts import paths
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fr.ops.gate import GateTarget
     from fr.placement.stealth import StealthRef
     from fr.run.model import RunState
 
@@ -173,3 +174,44 @@ def isolation_up_args(
     if placement == paths.STEALTH and stealth_ref is not None:
         args += ["--stealth", stealth_ref.text]
     return args
+
+
+def reuse_problem(target: GateTarget, branch: str) -> str | None:
+    """Why the existing workspace of *branch* may not serve the stage (R13: a reused
+    workspace is checked like a new one), or None; always None under repo.
+
+    A workspace brought up before `--acts-for` existed, or by hand, carries no key, and
+    would otherwise write the artifacts of its own feature. The check reads the isolation
+    record and then resolves the workspace's artifact space, which applies every R13
+    condition again (`fr.placement.quiet.acts_for_holds`)."""
+    from fr.isolation.types import load_state
+    from fr.settings import SettingsError
+
+    if target.placement == paths.REPO:
+        return None
+    wanted = target.feature_branch
+    fix = (
+        f"bring it up acting for the feature with `fr isolation up --repo {target.primary} "
+        f"--branch {branch} --acts-for {wanted}`, or remove it with `fr isolation down "
+        f"--branch {branch}` and re-run the stage"
+    )
+    try:
+        state = load_state(target.primary, branch)
+    except (ValueError, OSError) as exc:
+        return f"the workspace {branch}'s isolation record cannot be read ({exc}); {fix}"
+    if state is None:
+        return f"the workspace {branch} has no isolation record here; {fix}"
+    if state.acts_for is None:
+        return f"the workspace {branch} acts for nothing, so it would write its own feature; {fix}"
+    if state.acts_for != wanted:
+        return f"the workspace {branch} acts for {state.acts_for!r}, not {wanted!r}; {fix}"
+    try:
+        space = paths.space_for(state.worktree, create=False)
+    except SettingsError as exc:
+        return f"{exc}; {fix}"
+    if space.feature != paths.feature_id(wanted):
+        return (
+            f"the workspace {branch} resolves to the feature {space.feature!r}, not "
+            f"{paths.feature_id(wanted)!r}; {fix}"
+        )
+    return None

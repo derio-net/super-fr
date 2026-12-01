@@ -46,7 +46,7 @@ from fr.ops.gate import (
     valid_sha,
 )
 from fr.ops.mask import strip_control
-from fr.ops.placement import isolation_up_args
+from fr.ops import placement as ops_placement
 from fr.tester import probes as step_probes
 from fr.tester.probes_model import Probe, load_probes
 from fr.tester.state import HostTesterState, TesterStateError
@@ -123,6 +123,8 @@ class TesterGate(Gate):
                     code=2,
                 )
             raise StageFailed(f"the evidence workspace {self.branch} is not up", code=2)
+        if (why := ops_placement.reuse_problem(self.target, self.branch)) is not None:
+            raise StageFailed(why, code=2)  # R13: never write a feature it does not act for
         return tree
 
     def pinned_head(self) -> str:
@@ -262,7 +264,7 @@ def workspace(gate: TesterGate) -> EvidenceTree:
         )
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--branch",
                                 gate.branch, "--base", tip,
-                                *isolation_up_args(t.placement, t.feature_branch,
+                                *ops_placement.isolation_up_args(t.placement, t.feature_branch,
                                                    t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(gate.branch) is None:
             raise StageFailed(f"`fr isolation up --branch {gate.branch}` exited {code}", code=2)
