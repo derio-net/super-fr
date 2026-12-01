@@ -17728,6 +17728,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T00:26:30.350296Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T00:26:43.137436Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -19998,6 +20013,15 @@ batches:
     patch_id: d434cc9720889a5bbe5eb0d1df9789a085013eda
   - kind: post_merge
     at: '2026-12-01T00:12:59.932776Z'
+  - kind: claims_released
+    at: '2026-12-01T00:26:43.137436Z'
+    keys:
+    - super-fr#1758
+    - super-fr#1765
+    - super-fr#1766
+    - super-fr#1786
+    - super-fr#1787
+    - super-fr#1788
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
@@ -20255,6 +20279,13 @@ batches:
     runner: herdr
     handle: w38:p1X
     branch: feat/batch-driver-resilience
+  - kind: conflict
+    at: '2026-12-01T00:26:38.552479Z'
+    head: 91927794627ef77378d877a3e4de26a6f270f714
+    paths:
+    - tests/unit/test_triage_driver_ports.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-driver-resilience
 - id: restart-fresh-sessions
   title: Post-merge restart spares sessions the pass just started
   ids:
