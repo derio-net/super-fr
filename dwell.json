@@ -181,8 +181,8 @@
       "column": "pr-open",
       "column_since": "2026-12-01T18:39:26.260966Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-01T20:23:52.476339Z",
+      "wait": "background",
+      "wait_since": "2026-12-01T20:31:42.279751Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -232,6 +232,13 @@
           "wait": "background",
           "start": "2026-12-01T20:09:54.359765Z",
           "end": "2026-12-01T20:23:52.476339Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-01T20:23:52.476339Z",
+          "end": "2026-12-01T20:31:42.279751Z",
           "first_seen": false
         }
       ],
@@ -1001,8 +1008,8 @@
       "column": "closing-out",
       "column_since": "2026-12-01T15:19:28.678548Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-01T15:19:28.678548Z",
+      "wait": "queue",
+      "wait_since": "2026-12-01T20:31:42.279751Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -1123,6 +1130,13 @@
           "start": "2026-12-01T13:43:48.037084Z",
           "end": "2026-12-01T15:19:28.678548Z",
           "first_seen": false
+        },
+        {
+          "column": "closing-out",
+          "wait": "agent",
+          "start": "2026-12-01T15:19:28.678548Z",
+          "end": "2026-12-01T20:31:42.279751Z",
+          "first_seen": false
         }
       ],
       "truncated": false
@@ -1131,8 +1145,8 @@
       "column": "closing-out",
       "column_since": "2026-12-01T10:56:02.182881Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-01T10:56:02.182881Z",
+      "wait": "queue",
+      "wait_since": "2026-12-01T20:31:42.279751Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -1252,6 +1266,13 @@
           "wait": "you",
           "start": "2026-12-01T08:06:55.451145Z",
           "end": "2026-12-01T10:56:02.182881Z",
+          "first_seen": false
+        },
+        {
+          "column": "closing-out",
+          "wait": "agent",
+          "start": "2026-12-01T10:56:02.182881Z",
+          "end": "2026-12-01T20:31:42.279751Z",
           "first_seen": false
         }
       ],
