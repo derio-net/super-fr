@@ -49,3 +49,12 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: push-gate-site-postures
+    op: reword
+    base: 0
+    acceptance: Every site in fr that pushes to a git remote or opens a PR declares
+      whether it asks through the run's journal, asks on the terminal, is refused when
+      unattended, is exempt with a stated reason, or is shared by callers that each
+      declare their own; a new site or caller without a declaration fails CI.
+    why: spec review added the unattended-refused and shared postures
