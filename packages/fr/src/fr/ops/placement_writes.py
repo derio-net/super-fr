@@ -89,8 +89,9 @@ def require_clean(co: ArtifactCheckout) -> None:
     if files:
         raise StageFailed(
             f"the feature root in {co.toplevel} has uncommitted files the stage did not "
-            f"write ({_named(files)}); commit or remove them there, then re-run. Nothing "
-            "was done",
+            f"write ({_named(files)}): another writer's, or an earlier stop's evidence whose "
+            "best-effort commit failed (that run said so). Commit or remove them there, then "
+            "re-run. Nothing was done",
             code=2,
         )
 
@@ -140,15 +141,17 @@ def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: st
         )
 
 
-def keep_partial(gate: Gate, tree: OpsTree | None, message: str) -> None:
+def keep_partial(gate: Gate, message: str) -> None:
     """A stage that stopped part-way leaves its own evidence committed under quiet and
-    stealth, as the next run's clean-start check needs; best effort: a commit that fails is
-    said, and the stop it follows stands."""
+    stealth, as the next run's clean-start check needs; best effort, its workspace lookup
+    included (lens l-errors-r2): a failure is said, and the stop or the result it follows
+    stands."""
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
 
     try:
         co = artifact_checkout(gate)
+        tree = gate.host.workspace(gate.branch) if co is not None else None
         if co is None or tree is None:
             return
         commit_evidence(gate, tree, co, message)

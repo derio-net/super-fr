@@ -2406,7 +2406,6 @@ def _act(gate: Gate, s: Stage) -> None:
             if co is not None:  # what the stage wrote before it stopped stays committed
                 placement_writes.keep_partial(
                     gate,
-                    gate.host.workspace(gate.branch),
                     f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped",
                 )
             raise

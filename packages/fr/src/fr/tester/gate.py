@@ -616,9 +616,7 @@ def _run(gate: TesterGate) -> GateResult:
         return _walk(gate)
     finally:
         placement_writes.keep_partial(
-            gate,
-            gate.host.workspace(gate.branch),
-            f"chore(tester): {gate.target.slug} outcomes recorded so far",
+            gate, f"chore(tester): {gate.target.slug} outcomes recorded so far"
         )
 
 

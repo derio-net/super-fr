@@ -569,3 +569,50 @@ def test_finish_keeps_a_refusals_exit_code(
     with pytest.raises(StageFailed) as caught:
         gate.finish(tree, 4, "body")
     assert caught.value.code == 2 and "does not write" in caught.value.why
+
+
+def _workspace_lookup_breaks(host: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(branch: str) -> None:
+        raise ValueError("state file unreadable")
+
+    monkeypatch.setattr(host, "workspace", broken)
+
+
+def test_a_failed_workspace_lookup_never_replaces_a_stages_own_stop(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-errors-r2: keep_partial is best effort, its workspace lookup included."""
+    gate, host, *_ = _gate(ops_root)
+    _quiet(gate, ops_root)
+    monkeypatch.setattr(placement_writes, "require_clean", lambda co: None)
+    _workspace_lookup_breaks(host, monkeypatch)
+
+    def act(g: Gate) -> None:
+        raise StageFailed("the stage's own stop", code=1)
+
+    with pytest.raises(StageFailed, match="the stage's own stop"):
+        gate_mod._act(gate, gate_mod.Stage(9, "x", "x", lambda g, r: False, act))
+
+
+def test_a_failed_workspace_lookup_never_replaces_a_walks_result(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.tester import gate as tg
+
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester"])
+    monkeypatch.setattr(placement_writes, "require_clean", lambda co: None)
+    monkeypatch.setattr(tg, "_walk", lambda g: gate_mod.GateResult(True, (7,)))
+    _workspace_lookup_breaks(gate.host, monkeypatch)
+    result = tg._run(gate)
+    assert result.ok
+
+
+def test_the_clean_start_refusal_names_an_earlier_failed_keep(tmp_path: Path) -> None:
+    repo = _artifact_repo(tmp_path)
+    _write(repo, PLAN_JOURNAL)
+    with pytest.raises(StageFailed, match="earlier stop"):
+        placement_writes.require_clean(ops_placement.ArtifactCheckout(repo, FEATURE))
