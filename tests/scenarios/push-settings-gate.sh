@@ -13,15 +13,56 @@ scenario_require_fresh_repo
 
 HOME="$(mktemp -d)" && export HOME
 export FR_ISOLATION_TARGET=worktree
+base="$(pwd)"
 origin="$(mktemp -d)/origin.git"
 git init -q --bare -b main "$origin" || fail "bare origin"
 git symbolic-ref HEAD refs/heads/main || fail "branch main"
 git remote add origin "$origin"
 echo seed > README.md
+mkdir -p .fr
+printf 'schema: 3\ngit:\n  push: ask\n' > .fr/settings.yaml
 git add -A && git commit -qm seed || fail "seed commit"
 git push -q -u origin main || fail "seed push"
 git remote set-head origin main >/dev/null
+repo="$(basename "$(git rev-parse --show-toplevel)")"
 
 run_fr out status
 require_exit 0 "$out"
+
+# feat/old: an archived spec and an acceptance row, merged into main (fr artifacts to move)
+run_fr out isolation up --branch feat/old
+require_exit 0 "$out"
+cd "$HOME/.cache/fr/worktrees/$repo/feat__old" || fail "no worktree for feat/old: $out"
+mkdir -p docs/superpowers/implemented/specs
+echo "# old" > docs/superpowers/implemented/specs/2026-11-13-old-design.md
+git add -A && git commit -qm "docs(old): the spec" || fail "old spec"
+run_fr out acceptance init
+require_exit 0 "$out"
+run_fr out acceptance add --id old-row --capability c --acceptance "the old feature holds" \
+  --origin spec:2026-11-13-old#R1 --feature 2026-11-13-old --status manual --notes n --repo derio-net/m
+require_exit 0 "$out"
+git push -q origin HEAD:refs/heads/feat/old || fail "push feat/old"
+cd "$base" || fail "cd base"
+git fetch -q origin && git merge -q --no-ff -m "Merge feat/old" origin/feat/old \
+  && git push -q origin main && git fetch -q origin || fail "merge feat/old"
+removal=refs/heads/chore/fr-placement-move-to-quiet
+
+# git.push: ask, no terminal (stdin from /dev/null, output captured): refused, exit 2
+out="$(fr placement move --to quiet </dev/null 2>&1)"; RC=$?
+require_exit 2 "$out"
+expect_grep 'git\.push: ask' "$out" "the refusal names the setting"
+expect_grep 'at a terminal' "$out" "the refusal says to re-run at a terminal"
+git --git-dir="$origin" rev-parse -q --verify "$removal" >/dev/null \
+  && fail "the removal branch reached origin under ask"
+[ -f "$(git rev-parse --git-common-dir)/fr-placement-move.json" ] \
+  || fail "the refused move left no state to resume: $out"
+
+# Back to auto on the default branch: the re-run completes and pushes the removal branch.
+printf 'schema: 3\ngit:\n  push: auto\n' > .fr/settings.yaml
+git add -A && git commit -qm "chore: git.push auto" && git push -q origin main || fail "auto"
+out="$(fr placement move --to quiet </dev/null 2>&1)"; RC=$?
+require_exit 0 "$out"
+expect_grep 'moved to placement quiet' "$out" "the move completes"
+git --git-dir="$origin" rev-parse -q --verify "$removal" >/dev/null \
+  || fail "no removal branch on origin: $out"
 echo "ok: push-settings-gate"
