@@ -18,7 +18,7 @@ from fr.ops.prose import (
 
 
 def test_the_gap_heuristic_calls_a_kubectl_span_a_command() -> None:
-    assert fr.ops.gap._span_is_command("kubectl apply -f x")
+    assert fr.ops.gap.span_is_command("kubectl apply -f x")
 
 
 # --- R1: post_merge_prose ---------------------------------------------------------------

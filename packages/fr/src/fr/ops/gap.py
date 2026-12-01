@@ -124,11 +124,6 @@ def fenced_commands(lines: Sequence[str]) -> list[str]:
     return out
 
 
-_span_is_command = span_is_command
-_fenced_commands = fenced_commands
-"""The old private names, kept so no caller changes (spec 2026-12-01-post-merge-steps §A)."""
-
-
 def step_apply_parts(step: Step) -> tuple[list[str], str]:
     """`(runnable commands, prose)` of a step, for `fr ops stub`: the fenced commands
     cleaned by `fenced_commands`, then the inline command spans; the prose is the step
