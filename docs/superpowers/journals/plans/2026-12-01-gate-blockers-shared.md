@@ -572,3 +572,8 @@ A bind mount of the quiet fr worktree (or stealth tracking clone) at its host pa
 ### p5-devcontainer-plan-path-resolved · finding [fixed] · resolves p5-devcontainer-plan-path: under quiet in devcontainer mode, the absolute plan path the stage passes to `fr isolation exec … fr ops` may not exist inside the container (phase 5)
 
 Operator confirmed: same defect as review finding p5-r1; fixed by ffefc7329 and the devcontainer support that follows (R13a).
+
+<!-- fr:journal kind=finding scope=plan id=p5-ops-gap-quiet-resolved created=2026-12-01T10:53:11+00:00 phase=5 state=fixed resolves=p5-ops-gap-quiet answered_by=operator -->
+### p5-ops-gap-quiet-resolved · finding [fixed] · resolves p5-ops-gap-quiet: stage 1's ops-gap check reads the run's spec and plan at the PR head, which holds none under quiet and stealth, so it says "not checked" (phase 5)
+
+Operator confirmed: same defect as review finding p5-r2; fixed by 83f6fee16 (stage 1 reads the ops gap at the artifact pin).
