@@ -159,6 +159,7 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     monkeypatch.setattr(fr.settings, "load_settings", lambda _root: minimal_settings)
     monkeypatch.setattr(fr.record.pr_body, "render_pr_body", lambda *_a: "## Findings\n")
     monkeypatch.setattr(deliver, "deliver_pr_ask_gate", lambda *_a: None)
+    monkeypatch.setattr(deliver, "deliver_prose_gate", lambda *_a: None)
     monkeypatch.setattr(fr.shape, "deliver_shape_refusal", lambda *_a: None)
     monkeypatch.setattr(deliver, "refuse_premature_closes", lambda *_a: None)
     forge = SimpleNamespace(pr_body=lambda ref, cwd=None: PLAIN)

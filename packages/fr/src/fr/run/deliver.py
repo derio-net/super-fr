@@ -281,6 +281,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
         PrBodyRefused,
         durable_pr_body_path,
         fr_markers,
+        handwritten_after_merge,
         missing_sections,
         render_pr_body,
         required_sections,
@@ -329,6 +330,22 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             2,
         ) from e
     refuse_unclosed_owed(repo_root, state, live, ref, rel)
+    if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
+        edit = pr_command(repo_root, "edit", ref=ref, body=rel)
+        lines = "\n".join(f"  {line}" for line in handwritten)
+        raise RunRefusal(
+            (
+                Say(
+                    "refused: the PR body carries a hand-written after-merge section:\n"
+                    f"{lines}\nA step someone runs after merge belongs in the plan's ops.yaml, "
+                    "whose ops fr renders under `## Manual operations`. Move it there, remove "
+                    f"the section (`{edit}`), and resolve again",
+                    markup=False,
+                    soft_wrap=True,
+                ),
+            ),
+            2,
+        )
     if minimal:
         markers = fr_markers(live)
         if markers:
