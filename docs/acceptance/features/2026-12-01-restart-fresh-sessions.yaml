@@ -100,7 +100,9 @@ rows:
       that open PRs are listed separately
     origin:
     - spec:2026-12-01-restart-fresh-sessions#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_collected_prs.py#test_the_prs_truncation_names_the_all_state_history
+    status: ci
+    notes: Truncation.describe prs sentence is a CI unit test
     verify: none
