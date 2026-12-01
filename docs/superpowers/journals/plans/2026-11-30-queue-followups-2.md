@@ -381,3 +381,148 @@ Fixed in review (p4-r2): the cloud wake's lease-only renewals, the host loop's r
 ### p4-r7-resolved · finding [fixed] · resolves p4-r7: the lock key was not case-folded, so case-differing --dir paths took two locks on macOS (phase 4)
 
 87006daed, f76576337: the key is the directory's st_dev:st_ino, the resolved path for a directory that does not exist yet; symlink, case-differing and missing-dir tests.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T04:01:00+00:00 -->
+### lens-review-1 · review · Lens review over the whole diff: security, errors, tests, docs-accuracy
+
+One independent reviewer per lens, each given only its lens brief and return rule, the diff from merge base 5035286e7 and the run's shape file. Security and errors on claude-opus-5-5, tests and docs-accuracy on claude-sonnet-5-5. In-scope findings fixed by the orchestrator (3031ec3a5) and a fix agent on claude-opus-5-5 (d2a337906..cf8c494c0), each with a test; 6050 touching tests passed. origin/main was then merged (4269b9f33, 22399a935): ruff, mypy, fr docs check, fr validate artifacts (305 valid) and the sync checks clean.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage SKILL.md stated only the T bound for the witness's runs, not the merge-ref commit date
+
+plugins/super-fr/skills/fr-triage/SKILL.md:98
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · clone_policy_from_forge masks local_policy; no driver test read policy from a real git clone
+
+tests/unit/test_triage_batch_drive_cmd.py
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · settled_read_back's unread path and the could-not-read land line had no test
+
+queue_exec.py read_back_split / settled_read_back
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · merge-ref proof driver tests stubbed the git seam; no real merge commit ran through the prover
+
+tests/unit/test_triage_batch_drive_cmd.py _provable_b1
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · run_prs binds to GitHub's head-matched pull_requests list, not the triggering PR: another (closed) PR on the same head could prove a tree never tested
+
+queue_trust.py, real_ghrestclient.py _pr_numbers
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · a stored queue_trusted event made a slot green by sha alone; the state branch is unprotected and state import writes it
+
+queue_exec.py read_slots
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · the witness was on for every queue repo and assumed the gate tested the merge commit
+
+wave_driver_queue.py
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-01T04:01:00+00:00 state=open review_scope=out -->
+### l-security-r4 · finding [open] (reviewer: out of scope) · a shared FR_TRIAGE_LOCK_DIR allows symlink planting, lock denial of service and forged holder text (default umask, no owner check, open follows symlinks)
+
+file_lock.py exclusive_file_lock; predates this change (replacement_scope_lock)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a lock probe that crashed or was killed was reported as an unenforced filesystem, a driver refusal
+
+file_lock.py probe exit handling
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · OSError from the lock root or the holder-note write escaped unclassified: traceback and exit 1
+
+file_lock.py, operation_lock.py
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · the land line promised a re-read that never ran after a wave's last landing, hiding the forge-side remedy
+
+queue_exec.py land line and gate
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · merge_ref_prover turned every read failure into a silent None
+
+queue_exec.py merge_ref_prover
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · the default-clone refusal said 'in no git clone' for any git refusal
+
+triage_batch_cmd._default_toplevel, checkouts.default_clone
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-01T04:01:00+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · a state-lock failure on the end-of-command push did not say the work was done and how to send the state
+
+commands/triage_cmd.py
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage SKILL.md stated only the T bound for the witness's runs, not the merge-ref commit date
+
+3031ec3a5: the skill names both bounds; mirrors regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: clone_policy_from_forge masks local_policy; no driver test read policy from a real git clone
+
+b8dda8f43: a driver test with a real clone of a bare origin whose main turns comments off while the forge fake has them on; local_policy is not faked.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: settled_read_back's unread path and the could-not-read land line had no test
+
+740036463: unreadable on the first read and open-then-unreadable, plus the could-not-read land line.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: merge-ref proof driver tests stubbed the git seam; no real merge commit ran through the prover
+
+ac3800556: a real origin and clone with a real merge-ref commit through merge_ref_prover with the real Checkout; swapped parents, another tree and a missing merge ref are refused.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: run_prs binds to GitHub's head-matched pull_requests list, not the triggering PR: another (closed) PR on the same head could prove a tree never tested
+
+d2a337906, af8e8be3b: #n must be the only PR of the repository, open or closed, on its head branch (unreadable or capped list is unproven), and the run's pull_requests entry must name the default branch as base. Spec R8d.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: a stored queue_trusted event made a slot green by sha alone; the state branch is unprotected and state import writes it
+
+af8e8be3b: the slot is proven again every pass; the event is an audit record written once. Spec R9, R10.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: the witness was on for every queue repo and assumed the gate tested the merge commit
+
+af8e8be3b: queue.trust_merge_ref opt-in, default false; this repo turns it on in .fr/triage.yaml because ci.yml checks out the default ref (the merge commit) on pull_request. Spec R8e.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-01T04:01:00+00:00 state=open resolves=l-security-r4 out_of_scope=true -->
+### l-security-r4-resolved · finding [out-of-scope] · resolves l-security-r4: a shared FR_TRIAGE_LOCK_DIR allows symlink planting, lock denial of service and forged holder text (default umask, no owner check, open follows symlinks)
+
+The lock root and the open path predate this change (replacement_scope_lock); the new holder note is written with mkstemp and replace. Low risk under the default ~/.cache/fr/triage-locks. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a lock probe that crashed or was killed was reported as an unenforced filesystem, a driver refusal
+
+d54fdb3c0: exit 0 is unenforced, any other but 3 is FileLockUnconfirmed with the probe's stderr.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: OSError from the lock root or the holder-note write escaped unclassified: traceback and exit 1
+
+8dbe27a2d: an unopenable lock root is StateLockUnenforced naming the path and FR_TRIAGE_LOCK_DIR; an unwritable note releases the lock and is StateLockUnconfirmed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: the land line promised a re-read that never ran after a wave's last landing, hiding the forge-side remedy
+
+96b8bc8cd: the last landing is read back every pass until merged; with nothing to land an unmerged PR is a Need naming the forge-side remedy. Spec R4.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: merge_ref_prover turned every read failure into a silent None
+
+af8e8be3b: a failed read is said once per repo and cause through the driver's report-once.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: the default-clone refusal said 'in no git clone' for any git refusal
+
+85460e09b, 664913911: gitseam.NotAClone; other git refusals keep git's reason in the refusal. Spec R2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-01T04:01:00+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: a state-lock failure on the end-of-command push did not say the work was done and how to send the state
+
+266385cd8: the message says the command's work is done, the state stays local, and fr triage state push sends it.
