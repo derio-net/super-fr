@@ -470,7 +470,9 @@ def test_the_tester_walkers_head_readers_refuse_without_a_pin(
     with pytest.raises(StageFailed) as caught:
         tg._steps(gate, tree, "tester")
     assert caught.value.code == 2
-    assert "fr tester gate --run run-1 --artifact-pin <sha>" in caught.value.why
+    # a walk on its own evidence branch pins itself (l-docs-accuracy-r1): no --artifact-pin
+    assert "fr tester gate --run run-1 --yes" in caught.value.why
+    assert "--artifact-pin" not in caught.value.why
     gate.state.set_artifact_pin(_head(checkout))
     assert tg._steps(gate, tree, "tester")  # the same read, with the pin's sets
 
@@ -632,6 +634,8 @@ def pin_cli(quiet_gate: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     from fr.placement import quiet
 
     monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / "gate-state"))
+    # the tester walk takes --artifact-pin on the ops branch only (l-docs-accuracy-r1)
+    monkeypatch.setattr("fr.run.closeout.devops_gated", lambda root, state: True)
     fr_wt = quiet.worktree_path(quiet_gate)
     git(fr_wt, "add", "-A")
     git(fr_wt, "commit", "-qm", "the run")
@@ -859,3 +863,46 @@ def test_a_recorded_outcome_carries_no_artifact_pin_under_repo(ops_root: Path) -
     gate_mod._record_outcome(gate, tree, SimpleNamespace(n=1), None, "ran", "E")  # type: ignore[arg-type]
     (argv,) = [a for kind, (a, _) in tree.calls if kind == "fr"]
     assert "--artifact-pin" not in argv
+
+
+# ----------------- a run with no devops gate pins on its own walk (l-docs-accuracy-r1)
+
+
+def _tester_only(ops_root: Path) -> object:
+    from tests.unit.test_tester_gate import _setup
+
+    gate, *_ = _setup(ops_root, devops=False)
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=ops_root / FEATURE
+    )
+    return gate
+
+
+def test_artifact_pin_on_a_tester_only_run_refuses_naming_the_walks_own_pin(
+    ops_root: Path,
+) -> None:
+    gate = _tester_only(ops_root)
+    with pytest.raises(StageFailed) as caught:
+        ops_placement.record_pin(gate, "a" * 40)  # type: ignore[arg-type]
+    why = caught.value.why
+    assert caught.value.code == 2
+    assert "fr ops gate" not in why and str(gate.tester.path) in why  # type: ignore[attr-defined]
+    assert "fr tester gate --run run-1 --yes" in why
+
+
+def test_a_tester_only_run_with_no_pin_names_its_own_remedy(ops_root: Path) -> None:
+    gate = _tester_only(ops_root)
+    why = str(ops_placement.missing_pin(gate))  # type: ignore[arg-type]
+    assert "--artifact-pin" not in why and "fr ops gate" not in why
+    assert "fr tester gate --run run-1 --yes" in why
+
+
+def test_tester_artifact_pin_on_a_run_with_no_devops_gate_refuses(
+    pin_cli: tuple[Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, tip = pin_cli
+    monkeypatch.setattr("fr.run.closeout.devops_gated", lambda root, state: False)
+    code, out = _cli("tester", "gate", "--run", "run-1", "--artifact-pin", tip)
+    assert code == 2, out
+    assert "devops gate only" in " ".join(out.split())
+    assert _cli_state(root).artifact_pin() is None
