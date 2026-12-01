@@ -304,14 +304,40 @@ def _prompt() -> Prompt:
     return TtyPrompt()
 
 
+_GIT_MODES: Final = ("auto", "ask")
+
+
 def _move_gate(ctx: Ctx) -> RemoteWriteGate:
-    """The move's gate, from the effective settings read once: a move whose source or
-    destination is stealth asks for both `git.push` and `git.pr`, whatever the file says
-    (R3). Raises `SettingsError` as the loader does."""
-    from fr.git_policy.writer import gate_for
+    """The move's gate, from the effective settings read when the MOVE started (R3): a
+    move whose source or destination is stealth asks for both `git.push` and `git.pr`,
+    whatever the file says. The modes are kept in the move's state, so a re-run after a
+    refusal keeps them: by then the switch may have moved the repo to a placement whose
+    settings say something else (review p1-r1: a repo-to-quiet move refused at its
+    removal push would otherwise read quiet's `auto` and push unasked). A state file an
+    older fr wrote holds none, and the settings are read now. Raises `SettingsError` as
+    the loader does."""
+    from fr.git_policy.writer import RemoteWriteGate, gate_for
 
     stealthy = paths.STEALTH in (ctx.source, ctx.to)
-    return gate_for(ctx.root, force_ask=stealthy, prompt=_prompt())
+    kept = ctx.state.get("git")
+    if isinstance(kept, dict) and kept.get("push") in _GIT_MODES and kept.get("pr") in _GIT_MODES:
+        push, pr = ("ask", "ask") if stealthy else (kept["push"], kept["pr"])
+        return RemoteWriteGate(push, pr, _prompt())
+    gate = gate_for(ctx.root, force_ask=stealthy, prompt=_prompt())
+    ctx.state["git"] = gate.modes
+    return gate
+
+
+def _product_pushes(ctx: Ctx) -> list[str]:
+    """Every product-side branch this move may push, so the one question names them all
+    (review p1-r3): the copy-back branch of a move to repo, and the removal branch of a
+    repo-wide move out of a placement other than quiet."""
+    out: list[str] = []
+    if ctx.to == paths.REPO and ctx.run is None:
+        out.append(COPY_BRANCH)
+    if ctx.source != paths.QUIET and ctx.run is None:
+        out.append(f"chore/fr-placement-move-to-{ctx.to}")
+    return out
 
 
 def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
@@ -326,7 +352,10 @@ def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
     if ctx.gate is None:
         ctx.gate = _move_gate(ctx)
     try:
-        ctx.gate.approve([RemoteWrite("push", branch)])
+        ctx.gate.approve(
+            [RemoteWrite("push", branch)],
+            may=[RemoteWrite("push", b) for b in _product_pushes(ctx) if b != branch],
+        )
     except RemoteWriteRefused as e:
         raise MoveError(
             f"fr placement move: stopped before pushing {branch}: {e}; re-run "

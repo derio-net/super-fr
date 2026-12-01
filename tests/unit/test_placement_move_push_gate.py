@@ -152,10 +152,44 @@ def test_a_move_reads_the_settings_once_and_resumes_after_a_refusal(
     assert built == [1]
     assert move.state_path(root).is_file()  # resumable
 
-    # The re-run is a new invocation: it reads the settings once more, at its own start.
-    # The refusal came at the removal, after the switch, so they are quiet's now.
-    _prompt(monkeypatch, FakePrompt())
+    # The refusal came at the removal, after the switch: quiet's settings now say auto.
+    # The re-run keeps the modes the move started with (review p1-r1): with no terminal it
+    # is refused again, and nothing reads the post-switch settings.
+    with pytest.raises(move.MoveError, match="at a terminal"):
+        _run(root, "quiet")
+    assert built == [1]
+
+    # At a terminal the re-run asks, and a yes finishes the move.
+    prompt = _prompt(monkeypatch, FakePrompt())
     out = "\n".join(_run(root, "quiet"))
     assert "resuming the move to quiet" in out
     assert "moved to placement quiet" in out
-    assert built == [1, 1]
+    assert len(prompt.asked) == 1 and "git.push: ask" in prompt.asked[0]
+    assert built == [1]
+
+
+def test_a_state_file_without_kept_modes_reads_the_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A move an older fr started kept no modes: the gate reads the settings now, once."""
+    calls = _settings(monkeypatch, push="ask")
+    _prompt(monkeypatch, FakePrompt())
+    ctx = _ctx(tmp_path)
+    assert move._move_gate(ctx).modes == {"push": "ask", "pr": "auto"} and calls == [1]
+    assert ctx.state["git"] == {"push": "ask", "pr": "auto"}
+    assert move._move_gate(ctx).modes == {"push": "ask", "pr": "auto"} and calls == [1]
+
+
+def test_the_one_question_names_every_product_push_of_the_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r3: a stealth-to-repo move pushes the copy branch and the removal branch;
+    the first question names both."""
+    _settings(monkeypatch)
+    prompt = _prompt(monkeypatch, FakePrompt())
+    _pushes(monkeypatch)
+    ctx = _ctx(tmp_path, source="stealth", to="repo")
+    move._push_branch(tmp_path, move.COPY_BRANCH, ctx)
+    assert len(prompt.asked) == 1
+    assert move.COPY_BRANCH in prompt.asked[0]
+    assert "chore/fr-placement-move-to-repo" in prompt.asked[0]

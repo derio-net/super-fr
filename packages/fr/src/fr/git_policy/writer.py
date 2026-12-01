@@ -97,6 +97,12 @@ class RemoteWriteGate:
             return cls("ask", "ask", prompt, on_no_terminal=on_no_terminal)
         return cls(settings.git.push, settings.git.pr, prompt, on_no_terminal=on_no_terminal)
 
+    @property
+    def modes(self) -> dict[str, str]:
+        """`{"push": ..., "pr": ...}` as this gate decides them, for a caller that must
+        keep them across a resumed invocation (a placement move, review p1-r1)."""
+        return dict(self._modes)
+
     def asks(self, write: RemoteWrite) -> bool:
         return self._modes[write.kind] == "ask"
 

@@ -103,6 +103,27 @@ def test_ask_on_the_quiet_to_repo_push_refuses_too(
     assert pushed == []
 
 
+def test_an_fr_only_push_into_quiet_never_asks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r2: with no product commit pending, `push_product_branch(code=False)`
+    pushes only quiet's `fr`, which is never gated, so no question is asked or refused."""
+    from fr.git_policy import push as push_mod
+    from fr.git_policy.writer import RemoteWriteGate
+
+    monkeypatch.setattr(drift, "branch_files", lambda _r: (None, []))
+    monkeypatch.setattr(drift, "_remote", lambda _r: "origin")
+    monkeypatch.setattr(drift, "_migration_pending", lambda *_a: False)
+    monkeypatch.setattr(push_mod, "fr_pending", lambda *_a: True)
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(product, "push_product_branch", lambda *a, **kw: calls.append(kw) or ["fr"])
+    prompt = FakePrompt(terminal=False)
+    gate = RemoteWriteGate("ask", "ask", prompt)
+    drift._into_outside(tmp_path, "feat/q", "quiet", lambda _l: None, gate)
+    assert calls and calls[0].get("code") is False
+    assert prompt.asked == []
+
+
 def test_stealth_pushes_no_product_branch_and_never_asks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

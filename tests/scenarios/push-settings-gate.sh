@@ -57,12 +57,13 @@ git --git-dir="$origin" rev-parse -q --verify "$removal" >/dev/null \
 [ -f "$(git rev-parse --git-common-dir)/fr-placement-move.json" ] \
   || fail "the refused move left no state to resume: $out"
 
-# Back to auto on the default branch: the re-run completes and pushes the removal branch.
-printf 'schema: 3\ngit:\n  push: auto\n' > .fr/settings.yaml
-git add -A && git commit -qm "chore: git.push auto" && git push -q origin main || fail "auto"
+# The refusal came after the switch, so the repo is quiet now and quiet's own settings say
+# auto. The re-run keeps the modes the move started with (review p1-r1): still no
+# terminal, so it is refused again and the removal branch stays off origin.
 out="$(fr placement move --to quiet </dev/null 2>&1)"; RC=$?
-require_exit 0 "$out"
-expect_grep 'moved to placement quiet' "$out" "the move completes"
+require_exit 2 "$out"
+expect_grep 'resuming the move to quiet' "$out" "the re-run resumes the move"
+expect_grep 'git\.push: ask' "$out" "the resumed move still asks"
 git --git-dir="$origin" rev-parse -q --verify "$removal" >/dev/null \
-  || fail "no removal branch on origin: $out"
+  && fail "the resumed move pushed the removal branch without asking"
 echo "ok: push-settings-gate"

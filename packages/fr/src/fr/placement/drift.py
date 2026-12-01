@@ -371,7 +371,8 @@ def _into_outside(
     if not code and not (current == paths.QUIET and fr_pending(root, remote)):
         emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
         return
-    _approve_push(gate, branch)
+    if code:  # code=False pushes only quiet's `fr`, which is never gated (review p1-r2)
+        _approve_push(gate, branch)
     try:
         pushed = push_product_branch(root, remote, branch, code=code)
     except PushRefusedError as e:
