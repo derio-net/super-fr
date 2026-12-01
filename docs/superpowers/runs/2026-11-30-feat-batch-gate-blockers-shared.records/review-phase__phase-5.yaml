@@ -28,4 +28,4 @@ resolves:
   - {id: p5b-r4, state: out-of-scope, body: "Predates this change: the common-dir mount; filed at deliver."}
   - {id: p5b-r5, state: fixed, body: "Refuses only inside the container (59e96cce8). test_on_the_host_a_devcontainer_with_no_recorded_path_resolves_as_before."}
   - {id: p5b-r6, state: fixed, body: "test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending."}
-evidence: {review: review-p5, reviewer: "a5cd97cdab55f9076,ab2fc4695ef666db0", model: claude-opus-5-5}
+evidence: {review: review-p5, reviewer: a5cd97cdab55f9076, model: claude-opus-5-5}
