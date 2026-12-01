@@ -213,7 +213,8 @@ def test_no_pin_refuses_naming_artifact_pin(quiet: tuple, tmp_path: Path) -> Non
     gate.state = HostGateState(tmp_path / "fresh.json")  # nothing recorded
     with pytest.raises(StageFailed) as caught:
         refresh(gate, tree, 5)
-    assert caught.value.code == 2 and "--artifact-pin" in caught.value.why
+    # no stage wrote yet, so stage 1 records it (l-docs-accuracy-r2: never a `<sha>` stub)
+    assert caught.value.code == 2 and "stage 1 records it itself" in caught.value.why
 
 
 # ----------------------------- stage 1's ops-gap check reads the artifact pin (p5-r2)

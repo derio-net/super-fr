@@ -417,7 +417,7 @@ def test_no_pin_refuses_naming_artifact_pin(pinned: tuple[gate_mod.Gate, object,
     del data["artifact_pin"]
     gate.state.path.write_text(json.dumps(data))  # type: ignore[attr-defined]
     why = _refused(gate, tree).why
-    assert "fr ops gate --run run-1 --artifact-pin <sha>" in why
+    assert "stage 1 records it itself (`fr ops gate --run run-1 --yes`)" in why  # no write yet
 
 
 def test_a_pin_the_checkout_does_not_know_refuses(
@@ -425,7 +425,7 @@ def test_a_pin_the_checkout_does_not_know_refuses(
 ) -> None:
     gate, tree, _ = pinned
     gate.state.set_artifact_pin("d" * 40)
-    assert "--artifact-pin" in _refused(gate, tree).why
+    assert "stage 1 records it itself" in _refused(gate, tree).why
 
 
 def test_a_pin_off_the_artifact_tip_refuses(pinned: tuple[gate_mod.Gate, object, Path]) -> None:
@@ -906,3 +906,27 @@ def test_tester_artifact_pin_on_a_run_with_no_devops_gate_refuses(
     assert code == 2, out
     assert "devops gate only" in " ".join(out.split())
     assert _cli_state(root).artifact_pin() is None
+
+
+# ------------------------------ the missing-pin refusal names the sha (l-docs-accuracy-r2)
+
+
+def test_the_missing_pin_refusal_names_the_one_sha_it_accepts(
+    ops_root: Path, artifact: tuple[Path, Path]
+) -> None:
+    gate, checkout, before, first = _staged(
+        ops_root, artifact, PLAN_JOURNAL, "plan", "p", "gate-stage-1"
+    )
+    git(checkout, "fetch", "-q", "origin")  # the stage's writes are in the fetched tip
+    why = str(ops_placement.missing_pin(gate))
+    assert f"--artifact-pin {before}" in why and "<sha>" not in why
+
+
+def test_the_missing_pin_refusal_with_no_stage_write_names_stage_1(
+    ops_root: Path, artifact: tuple[Path, Path]
+) -> None:
+    _, checkout = artifact
+    gate, *_ = _gate(ops_root, up=True)
+    _quiet(gate, checkout)
+    why = str(ops_placement.missing_pin(gate))
+    assert "<sha>" not in why and "stage 1 records it" in why

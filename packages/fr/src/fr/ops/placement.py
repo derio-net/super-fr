@@ -665,10 +665,33 @@ def _at_pin(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> _AtPin:
         ) from exc
 
 
+def _known_pin(gate: Gate) -> str | None:
+    """The one pin `--artifact-pin` would accept, read from the artifact checkout's local
+    and already-fetched tips (no network in a refusal), or None when no stage has written
+    there yet or it cannot be read (lens l-docs-accuracy-r2)."""
+    try:
+        co = artifact_checkout(gate)
+        if co is None:
+            return None
+        for tip in reversed(co.tips()):  # the fetched tip first, when it differs
+            if (found := required_pin(gate, co, tip)) is not None:
+                return found
+    except Exception:  # noqa: BLE001 — a hint only: the refusal stands without it
+        return None
+    return None
+
+
 def _fix(gate: Gate) -> str:
+    run = gate.target.run.run
+    if (sha := _known_pin(gate)) is None:
+        return (
+            f"no stage has written on the artifact branch yet, so stage 1 records it itself "
+            f"(`fr ops gate --run {run} --yes`); if a stage wrote on another clone, fetch "
+            "the artifact branch and re-run"
+        )
     return (
-        f"record one with `{gate.COMMAND} --run {gate.target.run.run} --artifact-pin <sha>`: "
-        "the commit of the artifact branch before the stage's first write"
+        f"record it with `{gate.COMMAND} --run {run} --artifact-pin {sha}`: the commit of the "
+        "artifact branch before the stage's first write"
     )
 
 
@@ -698,10 +721,13 @@ def _no_pin_fix(gate: Gate) -> str:
     records its own."""
     run = gate.target.run.run
     if getattr(gate, "devops", False):
-        return (
-            f"DevOps stage 1 records it: run `fr ops gate --run {run} --yes` first (when stage "
-            f"1 already ran, `fr ops gate --run {run} --artifact-pin <sha>`)"
+        sha = _known_pin(gate)
+        when = (
+            f" (stage 1 already ran: `fr ops gate --run {run} --artifact-pin {sha}`)"
+            if sha is not None
+            else ""
         )
+        return f"DevOps stage 1 records it: run `fr ops gate --run {run} --yes`{when}"
     if _own_walk(gate):
         return _own_walk_fix(gate)
     return _fix(gate)
