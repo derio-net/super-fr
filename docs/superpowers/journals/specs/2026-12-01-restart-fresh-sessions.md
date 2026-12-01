@@ -53,3 +53,125 @@ Operator chose strategy none, every row proven by CI unit tests, no Test Plan ro
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-01T18:33:36+00:00 lens=errors step=brainstorm -->
 ### lens-errors-1 · lens · restart and adoption paths must fail closed and report, never restart or start twice silently
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · FRESH_SESSION_GRACE in fr_dispatch.protocols cannot be imported by fr.triage
+
+fr imports no fr_dispatch outside three find_spec-guarded command modules (tests/unit/test_import_direction.py:39,60) and the driver modules may not at all (tests/unit/test_triage_driver_layering.py:22). Put the constant in a non-triage fr module fr_herdr already can import.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · R1's every-session-this-pass guarantee fails when the pass outlasts the grace
+
+Events are stamped before launch; post_merge + queue + dispatches can exceed 10 minutes. Use cutoff = min(now - grace, pass_start).
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · A recovery replacement's new session is target_pane, not pane
+
+model.py ReplacementEvent target_pane is the fresh pane of a --recover replacement; exclude target_pane when set.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · Wrong names and Design shape omissions
+
+_post_merge not _run_post_merge; Snapshot is batch_drive.py's; CLI is restart-idle; actions run in _act; missing ActionKind, Need labels in views/kanban, _LIVE_READ_ACTIONS, docs/herdr-control-sessions.md; no override for the fresh skip.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R11/R12 reader inventory incomplete
+
+batch.py:318, components.py:765/781, origins.py:777, probe.py:74, render.py:1470, check.py:372/565, wave_driver_reads.py:398 unclassified.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · R10 accessor misses judged/gated PRs, state-agnostic unstated; tripwire misses issue-only lookups
+
+Include judged_prs and gated_prs or say why; state the precedence and that callers filter state; widen the AST rule to issues iteration.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · Code added to modules at their line caps with no overflow home
+
+wave_driver_queue 984/1000, wave_driver_execute 955/1000, batch_drive 1863/1900.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · Adopted marker stays closeout-unrecorded with nobody told; revived PR unnoticed when no start is planned
+
+Name the verb in the action line; adopt without waiting for a planned start.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-01T18:42:08+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · A systematic age-unreadable skip silently disables restarts
+
+Carry and print an age-unreadable count.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-12-01T18:42:08+00:00 -->
+### spec-review-1 · review · independent spec review: 9 findings
+
+fr-spec-reviewer checked q1-q6 and the operator brief against R1-R13, every named file/function against the code, requirements vs design, import direction, layering caps, module budgets, and persisted shapes (none change: Facts gains methods, Snapshot is in-memory, a reopened marker uses the existing closed field, RestartSummary gets defaulted fields). Findings raised: s1-s9, all in scope; all fixed in the spec.
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-01T18:42:08+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · restart exclusion depends on pass timing and herdr/ps fakes; tests must cover long passes and recovery replacements
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: FRESH_SESSION_GRACE in fr_dispatch.protocols cannot be imported by fr.triage
+
+R2/Design A: FRESH_SESSION_GRACE lives in new fr/session_age.py (non-triage); fr_herdr reads it as it already imports fr.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: R1's every-session-this-pass guarantee fails when the pass outlasts the grace
+
+R1/Design A: cutoff = min(pass_started, now - grace); the driver records pass_started.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: A recovery replacement's new session is target_pane, not pane
+
+R1: a replacement event's target_pane when set, else pane.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: Wrong names and Design shape omissions
+
+Names corrected; Design D names ActionKind, _LIVE_READ_ACTIONS, views/kanban labels, _act; Design G and the shape add docs/herdr-control-sessions.md; R3 adds restart-idle --grace (0 turns the check off).
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R11/R12 reader inventory incomplete
+
+Design E lists every reader as switched or allowlisted with reason.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: R10 accessor misses judged/gated PRs, state-agnostic unstated; tripwire misses issue-only lookups
+
+R10 includes judged_prs and gated_prs, states order, first copy wins, every state (callers filter); R12 also forbids .prs on a name bound by iterating facts.issues.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: Code added to modules at their line caps with no overflow home
+
+New leaf modules fresh_sessions.py and closeout_revive.py take the logic; batch_drive and wave_driver_execute gain a call and a few lines.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: Adopted marker stays closeout-unrecorded with nobody told; revived PR unnoticed when no start is planned
+
+R8 adopts any revived marker with no conflicting open/merged marker, independent of a planned start, suppresses the repo's start that pass, and names fr triage batch closeout --branch <b> --yes.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-01T18:42:08+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: A systematic age-unreadable skip silently disables restarts
+
+R4/R5: RestartSummary.age_unreadable, said once per process by the driver.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-01T18:42:11+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  closeout-adopts-late-pr: none
+  herdr-restart-skips-young-process: none
+  operator-entry-closing-issue-admitted: none
+  pr-history-warning-wording: none
+  restart-reports-lost-name: none
+  restart-spares-fresh-sessions: none
+row_kinds:
+  closeout-adopts-late-pr: none
+  herdr-restart-skips-young-process: none
+  operator-entry-closing-issue-admitted: none
+  pr-history-warning-wording: none
+  restart-reports-lost-name: none
+  restart-spares-fresh-sessions: none
+run_gate: none
+run_kind: none
+```
