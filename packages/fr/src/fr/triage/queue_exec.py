@@ -1428,6 +1428,8 @@ class QueueExecutor:
         self.ports = ports
         self.conflicts: dict[str, BuildConflict] = {}
         self._leases: dict[int, str | None] = {}
+        # The landings whose PRs all read merged: never read back again (l-errors-r3).
+        self._merged_landings: set[tuple[datetime, str]] = set()
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -1713,36 +1715,45 @@ class QueueExecutor:
     ) -> QueuePlan:
         """Before any landing: the last landing's `post_merge`, run once if it is owed
         (R33), and its PRs read back from the forge (R35). Either one unfinished pauses
-        the landings with a Need."""
-        if record is None or plan.phase != "open":
+        the landings with a Need. The read-back runs every pass, whatever the phase and
+        whether anything lands, until the landing's PRs all read merged (l-errors-r3): after
+        a wave's last landing nothing waits on it, so a PR still unmerged is a Need that
+        names the forge-side remedy without pausing anything."""
+        if record is None:
             return plan
         p = self.ports
-        owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
-        if owed and p.post_merge is not None:
-            failed = p.post_merge(owed)
-            if failed is not None:
-                return pause_landings(
-                    plan,
-                    f"post_merge failed after the landing of "
-                    f"{', '.join(owed)}: {failed}; it runs again next pass",
-                )
-        if not any(a.kind == "queue-land" for a in plan.actions):
-            return plan
+        lands = plan.phase == "open" and any(a.kind == "queue-land" for a in plan.actions)
+        if plan.phase == "open":
+            owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
+            if owed and p.post_merge is not None:
+                failed = p.post_merge(owed)
+                if failed is not None:
+                    return pause_landings(
+                        plan,
+                        f"post_merge failed after the landing of "
+                        f"{', '.join(owed)}: {failed}; it runs again next pass",
+                    )
         land = last_landing(record)
-        if land is None:
+        if land is None or (land.at, land.main) in self._merged_landings:
             return plan
         numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
+        reason: str | None = None
         if unread:  # l-errors-r7: a failed read is no verdict on the merge
             why = "; ".join(f"#{n}: {w}" for n, w in sorted(unread.items()))
-            return pause_landings(plan, f"cannot read whether the queue's last landing merged "
-                                  f"({why}); read again next pass")  # fmt: skip
-        if unmerged:
+            reason = (f"cannot read whether the queue's last landing merged ({why}); read "
+                      "again next pass")  # fmt: skip
+        elif unmerged:
             prs = ", ".join(f"#{n}" for n in unmerged)
-            return pause_landings(plan, f"the forge did not mark {prs} merged after the "
-                                  "queue landed it; check the PR (on Gitea, enable "
-                                  "\"autodetect manual merge\")")  # fmt: skip
-        return plan
+            reason = (f"the forge did not mark {prs} merged after the queue landed it; check "
+                      "the PR (on Gitea, enable \"autodetect manual merge\")")  # fmt: skip
+        else:
+            self._merged_landings.add((land.at, land.main))
+            return plan
+        if lands:
+            return pause_landings(plan, reason)
+        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}", wave=plan.wave)
+        return replace(plan, actions=(*plan.actions, need))
 
     # ---------------------------------------------------------- executing (§C, §D)
 

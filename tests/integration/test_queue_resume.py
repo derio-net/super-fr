@@ -400,3 +400,35 @@ def test_resume_never_repushes_over_a_slot_another_writer_moved(tmp_path: Path) 
     assert d.w.remote(slot_ref(SCOPE, 1)) == theirs
     assert [e.found for e in d.events(QueueSlotLostEvent)] == [theirs]
     assert d.executor.resume(d.records[-1], d.records) == []  # said once, never retried
+
+
+def test_after_the_wave_s_last_landing_an_unmerged_pr_is_read_again_and_its_remedy_shown(
+    tmp_path: Path,
+) -> None:
+    """l-errors-r3: "read again next pass" holds after the wave's last landing too. The
+    queue drained, so no landing waits on the read-back; the gate still reads the landed PRs
+    each pass whatever the phase, shows the forge-side remedy as a Need while one is still
+    unmerged, and stops reading once all read merged. (The wave does not drain while its
+    batch's PR reads open, so the phase stays `open` with nothing to land.)"""
+    d = _driver(tmp_path)
+    d.f.sticky.add(1)
+    lines: list[str] = []
+    for _ in range(5):
+        lines += d.one_pass()
+    assert any("#1 not yet marked merged (read again next pass)" in line for line in lines)
+    plan = plan_queue(d.snapshot())
+    assert not any(a.kind == "queue-land" for a in plan.actions)  # nothing left to land
+
+    gated = d.executor.gate(plan, d.records[-1], d.batches.values())
+    needs = [a.detail for a in gated.actions if a.kind == "queue-need"]
+    assert any("did not mark #1 merged" in n and "autodetect" in n for n in needs), needs
+
+    d.f.sticky.clear()
+    gated = d.executor.gate(plan, d.records[-1], d.batches.values())
+    assert not any(a.kind == "queue-need" for a in gated.actions)
+
+    read: list[int] = []
+    real = d.f.pr_view
+    d.f.pr_view = lambda repo, n: read.append(n) or real(repo, n)  # type: ignore[method-assign]
+    d.executor.gate(plan, d.records[-1], d.batches.values())
+    assert read == []  # read merged once: never read again
