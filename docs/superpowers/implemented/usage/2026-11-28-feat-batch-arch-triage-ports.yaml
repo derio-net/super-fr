@@ -4,7 +4,7 @@ captures:
 - host: h-12da8d63
   harness: claude-code
   mode: devcontainer
-  captured_at: '2026-12-01T11:05:20+00:00'
+  captured_at: '2026-12-01T11:00:14+00:00'
   at:
   - resolve:brainstorm
   - deliver
