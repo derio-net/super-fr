@@ -18,8 +18,9 @@ rows:
     - spec:2026-11-30-push-settings-gate#R2
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario tests/scenarios/push-settings-gate.sh lands in phase 1
     verify: candidate
+    scenario: tests/scenarios/push-settings-gate.sh
   - id: push-gate-terminal-writers
     capability: run-less writers honour git.push and git.pr
     acceptance: Under ask, fr placement migrate-branch, fr triage batch adopt --yes
