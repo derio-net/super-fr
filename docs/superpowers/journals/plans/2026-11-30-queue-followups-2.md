@@ -526,3 +526,8 @@ af8e8be3b: a failed read is said once per repo and cause through the driver's re
 ### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: a state-lock failure on the end-of-command push did not say the work was done and how to send the state
 
 266385cd8: the message says the command's work is done, the state stays local, and fr triage state push sends it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved-2 created=2026-12-01T04:04:09+00:00 phase=3 state=open resolves=p3-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1861 -->
+### p3-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1861] · resolves p3-r3: the witness assumes main only moves forward; a default branch that allows force-push can rewind main to the parent (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1861.
