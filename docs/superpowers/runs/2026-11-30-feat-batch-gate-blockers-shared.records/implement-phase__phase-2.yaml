@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-11-30-feat-batch-gate-blockers-shared
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2]
+refactor:
+  P2.T1: "the change deleted the label branch of _passed and shared one wording helper; nothing left to clean"
+  P2.T2: "the new helper _rebase_unless_pushed is the extraction; stage_3 stayed short"
+  P2.T3: "two small except clauses; nothing to clean"
+journal:
+  - {kind: discovery, phase: 2, id: p2-d1, title: "OpsTree.is_ancestor takes a full sha only, so R9 needed a ref variant", body: "Added OpsTree.contains_ref(ref) (fetch, then git merge-base --is-ancestor ref HEAD) to the protocol, the real tree in commands/ops_gate_cmd.py and the FakeTree; is_ancestor stays for the refresh merge."}
+resolves: []
+evidence: {}
