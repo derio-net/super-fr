@@ -69,9 +69,11 @@ rows:
       repos; fr settings check names a queue scope under ask.
     origin:
     - spec:2026-11-30-push-settings-gate#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_driver_push_gate.py
+    status: unwired
+    notes: driver and settings-check unit tests land; CI runs them once merged
     verify: none
 amendments:
   - row: push-gate-site-postures
