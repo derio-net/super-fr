@@ -657,3 +657,42 @@ def test_artifact_pin_with_yes_is_refused(pin_cli: tuple[Path, str], group: str)
     code, out = _cli(group, "gate", "--run", "run-1", "--artifact-pin", tip, "--yes")
     assert code == 2, out
     assert _cli_state(root).artifact_pin() is None
+
+
+# ------------------------------------------- review p4-r1: the shared checkout's lock
+
+
+def test_fast_forward_refuses_while_another_fr_command_holds_the_lock(
+    artifact: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    from fr.placement import quiet
+
+    seed, checkout = artifact
+    _commit(seed, f"{FEATURE}/a.txt", "a\n")
+    git(seed, "push", "-q", "origin", "fr")
+    before = _head(checkout)
+    monkeypatch.setattr(quiet, "LOCK_WAIT_SECONDS", 0.2)
+    lock = Path(git(checkout, "rev-parse", "--absolute-git-dir").strip()) / quiet.LOCK_NAME
+    with lock.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(StageFailed) as caught:
+            ops_placement.ArtifactCheckout(checkout, FEATURE).fetch_and_fast_forward()
+    assert caught.value.code == 2
+    assert "holds" in caught.value.why
+    assert _head(checkout) == before
+
+
+def test_fast_forward_refuses_a_merge_left_in_progress(artifact: tuple[Path, Path]) -> None:
+    seed, checkout = artifact
+    _commit(seed, f"{FEATURE}/a.txt", "a\n")
+    git(seed, "push", "-q", "origin", "fr")
+    before = _head(checkout)
+    git_dir = Path(git(checkout, "rev-parse", "--absolute-git-dir").strip())
+    (git_dir / "MERGE_HEAD").write_text(before + "\n")
+    with pytest.raises(StageFailed) as caught:
+        ops_placement.ArtifactCheckout(checkout, FEATURE).fetch_and_fast_forward()
+    assert caught.value.code == 2
+    assert "merge in progress" in caught.value.why
+    assert _head(checkout) == before

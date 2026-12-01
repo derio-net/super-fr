@@ -289,10 +289,23 @@ class ArtifactCheckout:
                          f"{folder.rstrip('/')}/"], self.toplevel)  # fmt: skip
         return sorted(p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p)
 
-    def fetch_and_fast_forward(self) -> str:
-        """Fetch the checked-out artifact branch and fast-forward to it; the new head. A
-        local commit the remote lacks, or a branch that cannot fast-forward, refuses (exit
-        2): the pin must be a commit everyone sees (R7)."""
+    def fetch(self) -> str:
+        """Fetch the checked-out artifact branch into `refs/remotes/origin/<branch>` and
+        return that ref's commit; the checkout does not move. A failed fetch refuses (exit
+        2)."""
+        from fr.triage.gitseam import GitError
+
+        branch, upstream = self._upstream()
+        try:
+            self._git(["fetch", "--quiet", "origin", "--end-of-options",
+                       f"+refs/heads/{branch}:{upstream}"])  # fmt: skip
+            return self._git(["rev-parse", "--verify", f"{upstream}^{{commit}}"]).strip()
+        except GitError as exc:
+            raise _refusal(
+                f"cannot fetch the artifact branch {branch} into {self.toplevel}: {exc}"
+            ) from exc
+
+    def _upstream(self) -> tuple[str, str]:
         from fr.triage.gitseam import GitError
 
         try:
@@ -302,15 +315,34 @@ class ArtifactCheckout:
                 f"the artifact checkout {self.toplevel} has no branch checked out ({exc}); "
                 "nothing read"
             ) from exc
-        upstream = f"refs/remotes/origin/{branch}"
+        return branch, f"refs/remotes/origin/{branch}"
+
+    def fetch_and_fast_forward(self) -> str:
+        """Fetch the checked-out artifact branch and fast-forward to it; the new head. The
+        checkout is shared (the quiet `fr` worktree, the stealth clone), so this holds its
+        lock (`fr.placement.quiet.fr_worktree_lock`, review p4-r1). A rebase or merge left
+        in progress there, a local commit the remote lacks, or a branch that cannot
+        fast-forward refuses (exit 2): the pin must be a commit everyone sees (R7)."""
+        from fr.placement.quiet import fr_worktree_lock, fr_worktree_problem
+        from fr.settings import SettingsError
+
         try:
-            self._git(["fetch", "--quiet", "origin", "--end-of-options",
-                       f"+refs/heads/{branch}:{upstream}"])  # fmt: skip
+            with fr_worktree_lock(self.toplevel):
+                if (why := fr_worktree_problem(self.toplevel, dirty=False)) is not None:
+                    raise _refusal(f"{why}; nothing was recorded")
+                return self._fast_forward()
+        except SettingsError as exc:
+            raise _refusal(f"{exc}; nothing was recorded") from exc
+
+    def _fast_forward(self) -> str:
+        from fr.triage.gitseam import GitError
+
+        self.fetch()
+        branch, upstream = self._upstream()
+        try:
             ahead = self._git(["rev-list", "--count", f"{upstream}..HEAD"]).strip()
         except GitError as exc:
-            raise _refusal(
-                f"cannot fetch the artifact branch {branch} into {self.toplevel}: {exc}"
-            ) from exc
+            raise _refusal(f"cannot compare {branch} with origin/{branch}: {exc}") from exc
         if ahead != "0":
             raise _refusal(
                 f"the artifact checkout {self.toplevel} has {ahead} commit(s) on {branch} that "
