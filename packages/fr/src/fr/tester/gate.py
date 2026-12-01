@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from fr.hostclient import FORGE_ERRORS
+from fr.ops import placement as ops_placement
 from fr.ops.answers import TooManyMisses, ask_answer
 from fr.ops.gate import (
     Gate,
@@ -46,7 +47,6 @@ from fr.ops.gate import (
     valid_sha,
 )
 from fr.ops.mask import strip_control
-from fr.ops import placement as ops_placement
 from fr.tester import probes as step_probes
 from fr.tester.probes_model import Probe, load_probes
 from fr.tester.state import HostTesterState, TesterStateError

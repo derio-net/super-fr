@@ -46,8 +46,8 @@ from fr.journal.model import (
     resolve_journal_read_path,
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
-from fr.ops.answers import TooManyMisses, ask_answer
 from fr.ops import placement as ops_placement
+from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk

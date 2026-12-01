@@ -1043,7 +1043,7 @@ def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
         for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
             try:
                 state = parse_run_state(path.read_text())
-            except (RunStateError, OSError, ValueError):
+            except RunStateError, OSError, ValueError:
                 continue
             if state.branch != branch:
                 continue

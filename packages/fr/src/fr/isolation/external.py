@@ -34,8 +34,8 @@ from fr.isolation.types import (
     IsolationState,
     _git_common_dir,
     carried_state,
-    require_acts_for_placement,
     delete_state,
+    require_acts_for_placement,
     save_state,
 )
 

@@ -55,12 +55,12 @@ from fr.isolation.types import (
     IsolationState,
     _git_common_dir,
     carried_state,
-    require_acts_for_placement,
     check_slug_free,
     default_worktree_path,
     delete_state,
     harden_secret_file,
     repo_cache_name,
+    require_acts_for_placement,
     resolve_profile,
     save_state,
 )
