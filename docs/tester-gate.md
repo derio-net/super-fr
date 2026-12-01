@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -45,7 +45,9 @@ the feature's artifact space. For a stealth run, name the tracking repo with
 
 ### Under quiet and stealth
 
-The walker records its evidence on the artifact branch, not on a product branch. It records
+The walker records its evidence on the artifact branch, not on a product branch. Its
+workspace can be a devcontainer or a host worktree. In both, it reads the artifact checkout
+of the feature at its host path, which a devcontainer mounts. It records
 the artifact pin before it reads evidence, as DevOps stage 1 does (on the ops branch, stage 1
 records it). Evidence that the pin holds counts for nothing in the walk. Record a missing pin
 with `fr tester gate --run <id> --artifact-pin <sha>`. The artifact branch has no author
