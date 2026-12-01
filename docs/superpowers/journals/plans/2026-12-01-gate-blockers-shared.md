@@ -867,3 +867,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1883.
 ### p5b-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1884] · resolves p5b-r4: the read-write git common-dir mount already lets a container run code on the host and rewrite the fr ref; marker checks are defence in depth (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1884.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-01T12:47:09+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1885 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1885] · resolves l-security-r3: the driver's gate_blockers check reads the default-branch snapshot, not head-free, so PR-carried outcomes still discharge an automated gate-pass
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1885.
