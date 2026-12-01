@@ -74,9 +74,10 @@ def _ran_on_the_parent(check: Mapping[str, Any], since: datetime, number: int) -
     head sha for another PR, against another base, tested another merge), and whose
     `created_at` is at or after *since* (max(T, the merge ref's committer date)). A status
     context (no run), any other event, a run listing no PR, another PR or more than one, an
-    unreadable or naive time, or an earlier run is not. The Actions run exposes neither the merge commit it checked out nor the base
-    it merged with (its `pull_requests` base is the PR's base NOW), so the run is bound to
-    the merge by this PR number and T, never by a sha."""
+    unreadable or naive time, or an earlier run is not. The Actions run exposes neither the
+    merge commit it checked out nor the base it merged with (its `pull_requests` base is the
+    PR's base NOW), so the run is bound to the merge by this PR number and the time bound,
+    never by a sha."""
     if not check.get("workflow") or not check.get("run_id"):
         return False
     if check.get("run_event") != PULL_REQUEST or check.get("run_prs") != [number]:
