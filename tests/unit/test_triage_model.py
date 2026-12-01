@@ -113,9 +113,9 @@ def test_an_unknown_cx_is_refused(tmp_path: Path) -> None:
         load_judgements(path)
 
 
-def test_schema_16_in_judgements_is_refused_naming_the_file(tmp_path: Path) -> None:
-    """Schemas 2 to 15 load (batches to the `handback_owed` event); the next is refused."""
-    path = _write(tmp_path / "judgements.yaml", JUDGEMENTS_YAML.replace("schema: 1", "schema: 16"))
+def test_schema_17_in_judgements_is_refused_naming_the_file(tmp_path: Path) -> None:
+    """Schemas 2 to 16 load (batches to the `queue_trusted` event); the next is refused."""
+    path = _write(tmp_path / "judgements.yaml", JUDGEMENTS_YAML.replace("schema: 1", "schema: 17"))
 
     with pytest.raises(TriageError, match=str(path)) as exc:
         load_judgements(path)

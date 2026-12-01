@@ -105,6 +105,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_conclusion": "success",
         "run_attempt": 1,
         "run_created_at": "2026-10-08T14:44:42Z",
+        "run_prs": [1088],
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -182,6 +183,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_conclusion": "",
         "run_attempt": 0,
         "run_created_at": "",
+        "run_prs": [],
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -378,3 +380,15 @@ def test_a_status_context_has_no_run_created_at(client_for_moments) -> None:
     records = _by_name(client.commit_checks(REPO, _sha("green")))
 
     assert records["legacy/build"]["run_created_at"] == ""
+
+
+def test_a_check_record_names_the_prs_its_actions_run_lists(client_for_moments) -> None:
+    """Review p3-sec1: the merge-ref witness binds a gate check to THIS PR, so each record
+    carries the PR numbers its Actions run's `pull_requests` lists (the captured green head's
+    runs list PR 1088); a status context lists none."""
+    client, _ = client_for_moments("green-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("green-head")))
+
+    assert records["ci-ok"]["run_prs"] == [1088]
+    assert all(r["run_prs"] == [1088] for r in records.values() if r["workflow"])

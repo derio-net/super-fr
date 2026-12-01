@@ -1191,7 +1191,8 @@ def merge_ref_prover(
             checks = client.commit_checks(repo, combo.heads[0])
         except failures:
             return None
-        return merge_ref_proof(combo, head, default_now, since, ref, tree, checks, required)
+        return merge_ref_proof(combo, known[0], head, default_now, since, ref, tree, checks,
+                               required)  # fmt: skip
 
     return prove
 

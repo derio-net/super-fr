@@ -305,7 +305,7 @@ def test_a_quoted_batches_key_is_replaced_not_duplicated(tmp_path: Path, quote: 
 
     text = path.read_text(encoding="utf-8")
     assert text.count("batches") == 1
-    assert text.startswith(f"schema: 15\n{_REST}batches:\n")
+    assert text.startswith(f"schema: 16\n{_REST}batches:\n")
     assert [b.id for b in load_judgements(path).batches] == ["new"]
 
 
@@ -330,7 +330,7 @@ def test_a_leading_document_marker_stays_one_document(
     save_batches(path, [batch], read=[])
 
     text = path.read_text(encoding="utf-8")
-    assert text.startswith(f"{head}schema: 15\n{_REST}batches:\n")
+    assert text.startswith(f"{head}schema: 16\n{_REST}batches:\n")
     assert load_judgements(path).batches == [batch]
 
 
@@ -342,7 +342,7 @@ def test_a_document_end_marker_keeps_the_batches_inside_the_document(tmp_path: P
     save_batches(path, [batch], read=[])
 
     text = path.read_text(encoding="utf-8")
-    assert text.startswith(f"---\nschema: 15\n{_REST}batches:\n")
+    assert text.startswith(f"---\nschema: 16\n{_REST}batches:\n")
     assert text.endswith("...\n")
     assert load_judgements(path).batches == [batch]
 
@@ -358,7 +358,7 @@ def test_a_prepended_key_goes_after_the_document_start(head: str) -> None:
 
 def test_a_write_keeps_every_other_byte(tmp_path: Path) -> None:
     path = tmp_path / "judgements.yaml"
-    head = "schema: 15\n"
+    head = "schema: 16\n"
     path.write_text("schema: 2\n" + _REST, encoding="utf-8")
 
     save_batches(path, [Batch.model_validate(_batch())], read=[])
@@ -715,4 +715,4 @@ def test_judgements_schema_13_is_written_and_1_to_13_read(tmp_path: Path) -> Non
         "utf-8",
     )
     save_batches(path, [Batch.model_validate(_batch())], read=load_judgements(path).batches)
-    assert path.read_text("utf-8").startswith("schema: 15\n")
+    assert path.read_text("utf-8").startswith("schema: 16\n")

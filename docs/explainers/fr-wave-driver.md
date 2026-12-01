@@ -115,8 +115,8 @@ is true now, not from what it remembers. In order, a pass:
     own, and lands the longest green run with one atomic push. A pull request alone in the
     queue can skip the wait for its own run. Its combination has the same parents and the
     same files as the merge GitHub tests for the pull request. If the base branch has not
-    moved since the queue recorded it, and the pull request's checks passed on runs started
-    after that, the driver treats the combination as green. It still pushes and lands it
+    moved since the queue recorded it, and the checks passed on runs of that pull request
+    alone, started after that, the driver treats the combination as green. It still pushes and lands it
     the same way. With `--yes` it records this as a `queue_trusted` event. If any read
     fails, the combination waits for its own checks. The collected close-out, an
     archive pull request, the state export and a DevOps housekeeping pull request are

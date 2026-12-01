@@ -6634,7 +6634,7 @@ def _provable_b1(
                         if sha == MERGE_REF else (), raising=False)  # fmt: skip
     monkeypatch.setattr(checkout, "tree_of", lambda rev: "t" * 40, raising=False)
     gate = {"name": "test", "workflow": "CI", "status": "completed", "conclusion": "success",
-            "run_id": 9, "run_event": "pull_request",
+            "run_id": 9, "run_event": "pull_request", "run_prs": [101],
             "run_created_at": (NOW + timedelta(minutes=1)).isoformat()}  # fmt: skip
     monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [gate]
                         if sha == "sha-101" else [], raising=False)  # fmt: skip

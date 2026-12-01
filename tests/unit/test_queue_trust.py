@@ -21,6 +21,7 @@ COMBO_SHA = "c" * 40
 SOURCE = "d" * 40
 TREE = "e" * 40
 SINCE = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
+NUMBER = 101
 
 
 def _combo(**over: Any) -> Combo:
@@ -45,6 +46,7 @@ def _gate(name: str, **over: Any) -> dict[str, Any]:
         "run_id": 7,
         "run_event": "pull_request",
         "run_created_at": "2026-11-30T10:05:00Z",
+        "run_prs": [NUMBER],
     }
     check.update(over)
     return check
@@ -53,6 +55,7 @@ def _gate(name: str, **over: Any) -> dict[str, Any]:
 def _prove(**over: Any) -> Proof | None:
     args: dict[str, Any] = {
         "combo": _combo(),
+        "number": NUMBER,
         "entry_head": HEAD,
         "default_now": PARENT,
         "since": SINCE,
@@ -155,6 +158,44 @@ def test_every_check_of_a_gate_name_must_qualify() -> None:
     """Two workflows report one gate name: an older run of either breaks the witness."""
     other = _gate("ci-ok", workflow="Other", run_created_at="2026-11-29T10:00:00Z")
     assert _prove(head_checks=[_gate("ci-ok"), other]) is None
+
+
+# --------------------------------------------- the run is THIS PR's (review p3-sec1)
+
+
+def test_not_proven_when_the_run_is_another_prs() -> None:
+    """A green `pull_request` run on the same head sha from another PR (the branch tip
+    opened against another base) witnesses nothing for this PR's merge."""
+    assert _prove(head_checks=[_gate("ci-ok", run_prs=[202])]) is None
+
+
+def test_not_proven_when_the_run_lists_this_pr_and_another() -> None:
+    """A run GitHub associates with two PRs cannot say which merge it tested."""
+    assert _prove(head_checks=[_gate("ci-ok", run_prs=[NUMBER, 202])]) is None
+
+
+@pytest.mark.parametrize("prs", [[], None, "101", [str(NUMBER)]])
+def test_not_proven_when_the_run_lists_no_pr(prs: Any) -> None:
+    """A fork PR's run (GitHub lists no fork PR), or a record without the field."""
+    assert _prove(head_checks=[_gate("ci-ok", run_prs=prs)]) is None
+    record = {k: v for k, v in _gate("ci-ok").items() if k != "run_prs"}
+    assert _prove(head_checks=[record]) is None
+
+
+def test_not_proven_when_a_newer_run_after_since_is_not_this_prs() -> None:
+    """`commit_checks` keeps the latest run per (workflow, name): a newer run of the gate
+    name created after T by another PR, or another event, is the one read, and it is not
+    skipped for an older matching run."""
+    other_pr = _gate("ci-ok", run_prs=[202], run_created_at="2026-11-30T10:30:00Z")
+    assert _prove(head_checks=[other_pr]) is None
+    other_event = _gate(
+        "ci-ok", run_event="push", run_prs=[], run_created_at="2026-11-30T10:30:00Z"
+    )
+    assert _prove(head_checks=[other_event]) is None
+    # a matching run beside a newer failing one of another workflow: unproven
+    failing = _gate("ci-ok", workflow="Other", conclusion="failure", run_prs=[202],
+                    run_created_at="2026-11-30T10:30:00Z")  # fmt: skip
+    assert _prove(head_checks=[_gate("ci-ok"), failing]) is None
 
 
 # ------------------------------------------------------------------ trust_since (R8b)

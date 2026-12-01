@@ -64,13 +64,18 @@ def _gate_checks(
     return [c for c in checks if str(c.get("name")) in names]
 
 
-def _ran_on_the_parent(check: Mapping[str, Any], since: datetime) -> bool:
-    """R8d: *check* is a check run of an Actions run whose event is `pull_request` and whose
-    `created_at` is at or after *since*. A status context (no run), any other event, an
-    unreadable or naive time, or an earlier run is not."""
+def _ran_on_the_parent(check: Mapping[str, Any], since: datetime, number: int) -> bool:
+    """R8d: *check* is a check run of an Actions run whose event is `pull_request`, that
+    GitHub associates with PR *number* alone (`run_prs`, review p3-sec1: a run on the same
+    head sha for another PR, against another base, tested another merge), and whose
+    `created_at` is at or after *since*. A status context (no run), any other event, a run
+    listing no PR, another PR or more than one, an unreadable or naive time, or an earlier
+    run is not. The Actions run exposes neither the merge commit it checked out nor the base
+    it merged with (its `pull_requests` base is the PR's base NOW), so the run is bound to
+    the merge by this PR number and T, never by a sha."""
     if not check.get("workflow") or not check.get("run_id"):
         return False
-    if check.get("run_event") != PULL_REQUEST:
+    if check.get("run_event") != PULL_REQUEST or check.get("run_prs") != [number]:
         return False
     created = parse_aware(str(check.get("run_created_at") or ""))
     return created is not None and created >= since
@@ -78,6 +83,7 @@ def _ran_on_the_parent(check: Mapping[str, Any], since: datetime) -> bool:
 
 def merge_ref_proof(
     combo: Combo,
+    number: int,
     entry_head: str,
     default_now: str,
     since: datetime | None,
@@ -87,10 +93,11 @@ def merge_ref_proof(
     required: Sequence[str],
 ) -> Proof | None:
     """The proof that *combo* (its own *tree*) is the tree its PR's CI tested, else None
-    (R8). *entry_head* is the PR's head now, *default_now* `origin/<default>` fetched now,
-    *since* T from `trust_since`, *merge_ref* `(sha, parents, tree)` of
-    `refs/pull/<n>/merge` fetched now, *head_checks* `commit_checks` on the entry head and
-    *required* the gate check names the slot uses. Every condition must hold:
+    (R8). *number* is the entry's PR, *entry_head* the PR's head now, *default_now*
+    `origin/<default>` fetched now, *since* T from `trust_since`, *merge_ref*
+    `(sha, parents, tree)` of `refs/pull/<n>/merge` fetched now, *head_checks*
+    `commit_checks` on the entry head and *required* the gate check names the slot uses.
+    Every condition must hold:
 
     - R8a: *combo* is its queue's first entry (one entry, built on the queue's base) and
       `main` is that parent now;
@@ -98,7 +105,9 @@ def merge_ref_proof(
     - R8c: the merge ref's parents are exactly (parent, entry head), its tree is *tree*,
       and the PR head is still the entry's head;
     - R8d: the gate checks read green under `slot_check`, and each is a check run of a
-      `pull_request` Actions run created at or after T.
+      `pull_request` Actions run of PR *number* alone, created at or after T. `commit_checks`
+      keeps the latest run per (workflow, name), so a newer run of another PR or event is
+      the one read, and it breaks the witness.
     """
     if len(combo.chain) != 1 or len(combo.heads) != 1:
         return None
@@ -116,7 +125,7 @@ def merge_ref_proof(
     if verdict.verdict != "green":
         return None
     gates = _gate_checks(head_checks, required)
-    if not gates or not all(_ran_on_the_parent(c, since) for c in gates):
+    if not gates or not all(_ran_on_the_parent(c, since, number) for c in gates):
         return None
     names = tuple(sorted({str(c.get("name")) for c in gates}))
     return Proof(source=source, tree=tree, since=since, checks=names)

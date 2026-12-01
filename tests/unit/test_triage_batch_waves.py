@@ -135,9 +135,9 @@ def test_every_schema_this_fr_reads_loads(tmp_path: Path, schema: int) -> None:
 
 
 def test_a_future_schema_is_refused(tmp_path: Path) -> None:
-    _state(tmp_path, schema=16)
+    _state(tmp_path, schema=17)
     code, out = _run(tmp_path, "list")
-    assert code == 2 and "unsupported schema 16" in out
+    assert code == 2 and "unsupported schema 17" in out
 
 
 def test_wave_and_after_need_schema_3(tmp_path: Path) -> None:
@@ -151,7 +151,7 @@ def test_the_first_write_stamps_5_and_keeps_the_rest(tmp_path: Path) -> None:
     _state(tmp_path, schema=1)
     code, out = _run(tmp_path, "create", "a", "--title", "t", "--issue", "super-fr#1")
     assert code == 0, out
-    assert (tmp_path / "judgements.yaml").read_text("utf-8").startswith("schema: 15\n")
+    assert (tmp_path / "judgements.yaml").read_text("utf-8").startswith("schema: 16\n")
 
 
 # ------------------------------------------------------------ create / edit
