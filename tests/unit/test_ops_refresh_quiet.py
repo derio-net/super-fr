@@ -282,3 +282,78 @@ def test_stage_1_with_no_gap_at_the_pin_goes_on(
     monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
     gate_mod.stage_1(gate)
     assert not any("not checked" in line for line in said), said
+
+
+# ------------------------- the update lands exactly on the commit it diffed (p5-r3)
+
+
+class _MovingPrompt(FakePrompt):
+    """Confirms, and while the operator reads the question something else happens."""
+
+    def __init__(self, during: object) -> None:
+        super().__init__(confirms=[True, True, True])
+        self.during = during
+
+    def confirm(self, text: str) -> bool:
+        if self.during is not None:
+            self.during()  # type: ignore[operator]
+            self.during = None
+        return super().confirm(text)
+
+
+def test_the_update_fast_forwards_to_the_diffed_tip_not_a_newer_one(
+    quiet: tuple,  # type: ignore[type-arg]
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    tip = _changed_op(seed)
+
+    def newer() -> None:  # origin moves on after the diff
+        _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})
+        _push(seed)
+
+    gate.prompt = _MovingPrompt(newer)
+    with pytest.raises(Restart):
+        refresh(gate, tree, 5)
+    assert git(checkout, "rev-parse", "HEAD").strip() == tip
+    assert gate.state.artifact_seen() == tip
+
+
+def test_a_checkout_moved_past_the_tip_is_diffed_again(
+    quiet: tuple,  # type: ignore[type-arg]
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+
+    def moved() -> None:  # another fr command moves the shared checkout past the tip
+        _commit(seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS.replace(
+            "summary: after merge", "summary: v2").replace(
+            "summary: rewrite the other thing", "summary: rewritten")})  # fmt: skip
+        _push(seed)
+        git(checkout, "pull", "-q", "--ff-only", "origin", "fr")
+
+    gate.prompt = _MovingPrompt(moved)
+    with pytest.raises(Restart):
+        refresh(gate, tree, 5)
+    head = git(checkout, "rev-parse", "HEAD").strip()
+    assert gate.state.artifact_seen() == head  # what was diffed and confirmed last
+    asked = gate.prompt.asked  # type: ignore[attr-defined]
+    assert len(asked) == 2 and "changed: mut, post" in asked[1]
+    assert gate.state.reopened()[0] == frozenset({"post", "mut"})
+
+
+def test_a_move_past_the_tip_that_changes_nothing_more_is_not_asked_again(
+    quiet: tuple,  # type: ignore[type-arg]
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+
+    def moved() -> None:
+        _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})
+        _push(seed)
+        git(checkout, "pull", "-q", "--ff-only", "origin", "fr")
+
+    gate.prompt = _MovingPrompt(moved)
+    with pytest.raises(Restart):
+        refresh(gate, tree, 5)
+    assert len(gate.prompt.asked) == 1  # type: ignore[attr-defined]
+    assert gate.state.artifact_seen() == git(checkout, "rev-parse", "HEAD").strip()

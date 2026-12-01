@@ -463,6 +463,35 @@ class ArtifactCheckout:
         except SettingsError as exc:
             raise _refusal(f"{exc}; nothing was recorded") from exc
 
+    def fast_forward_to(self, sha: str) -> str:
+        """Fast-forward the checkout to exactly commit *sha* (review p5-r3), under its lock,
+        and return its head: *sha*, or a later head when another fr command already moved the
+        checkout past it (an ancestor check, nothing changed). A rebase or merge left in
+        progress, or a head that is neither an ancestor nor a descendant of *sha*, refuses
+        (exit 2)."""
+        from fr.placement.quiet import fr_worktree_lock, fr_worktree_problem
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
+
+        try:
+            with fr_worktree_lock(self.toplevel):
+                if (why := fr_worktree_problem(self.toplevel, dirty=False)) is not None:
+                    raise _refusal(f"{why}; nothing was updated")
+                head = self.head()
+                if head == sha or self.is_ancestor(sha, head):
+                    return head
+                if not self.is_ancestor(head, sha):
+                    raise _refusal(
+                        f"the artifact checkout {self.toplevel} is at {head[:12]}, which is not "
+                        f"on the history of {sha[:12]}; nothing was updated"
+                    )
+                self._git(["merge", "--ff-only", "--quiet", sha])
+                return self.head()
+        except GitError as exc:
+            raise _refusal(f"cannot fast-forward {self.toplevel} to {sha[:12]}: {exc}") from exc
+        except SettingsError as exc:
+            raise _refusal(f"{exc}; nothing was updated") from exc
+
     def _fast_forward(self) -> str:
         from fr.triage.gitseam import GitError
 

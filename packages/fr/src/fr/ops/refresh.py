@@ -309,15 +309,43 @@ def _restart_after(gate: Gate, d: Drift, stage: int) -> int | None:
     return None
 
 
+MAX_MOVES = 3
+"""How often an update follows the shared artifact checkout moving past the commit it diffed
+before it refuses (review p5-r3)."""
+
+
+def _artifact_drift(
+    co: ArtifactCheckout, tree: OpsTree, plan_rel: str, spec_rel: str | None, seen: str, tip: str
+) -> Drift:
+    """The run's ops and Test Plan at *seen* against *tip*, both read from the artifact
+    checkout's history (snapshots removed afterwards), the runbook read for the workspace."""
+    import shutil
+
+    rels = [plan_rel, *([spec_rel] if spec_rel else [])]
+    mine = theirs = None
+    try:
+        mine = co.materialise(seen, rels)
+        theirs = co.materialise(tip, rels)
+        return drift(
+            mine, theirs, plan_rel, spec_rel, ops_root=Path(tree.path),
+            sides=(f"the artifact branch at {seen[:12]}", f"the artifact branch at {tip[:12]}"),
+        )  # fmt: skip
+    finally:
+        for snapshot in (mine, theirs):
+            if snapshot is not None:
+                shutil.rmtree(snapshot, ignore_errors=True)
+
+
 def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout) -> None:
     """R15: compare the run's ops and Test Plan as the stage last saw them (`artifact_seen`,
     else the pin) with the artifact branch's fetched tip; says nothing when they did not
     change. A change is asked about (under `--yes` too); confirmed, the changed and added ops
-    are reopened, the artifact checkout fast-forwarded and the tip recorded as the next
-    comparison point (the pin never moves), and trust asked again. An update that cannot
-    fast-forward refuses and stays pending: its plan journal is settled on the next run."""
-    import shutil
-
+    are reopened, the artifact checkout fast-forwarded to exactly the diffed tip and that
+    commit recorded as the next comparison point (the pin never moves), and trust asked again.
+    The checkout is shared: when another fr command already moved it past the tip, what it
+    now holds is diffed instead, asked about again if it changed more, and recorded (review
+    p5-r3). An update that cannot fast-forward refuses and stays pending: its plan journal is
+    settled on the next run."""
     from fr.ops.gate import valid_sha
     from fr.ops.placement import missing_pin, working_entry_ids
     from fr.requirements import run_spec
@@ -332,31 +360,38 @@ def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout
     if tip == seen:
         return
     spec_rel = run_spec(t.run)
-    rels = [t.plan_rel, *([spec_rel] if spec_rel else [])]
-    mine = theirs = None
-    try:
-        mine = co.materialise(seen, rels)
-        theirs = co.materialise(tip, rels)
-        d = drift(
-            mine, theirs, t.plan_rel, spec_rel, ops_root=Path(tree.path),
-            sides=(f"the artifact branch at {seen[:12]}", f"the artifact branch at {tip[:12]}"),
-        )  # fmt: skip
-    finally:
-        for snapshot in (mine, theirs):
-            if snapshot is not None:
-                shutil.rmtree(snapshot, ignore_errors=True)
+    d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
     if not d.differs:
         return
-    if not gate.prompt.confirm(_artifact_question(d, seen, tip)):  # asked under --yes too
-        raise StageFailed(f"updating the run's ops to the artifact branch at {tip[:12]} declined")
-    reopen = {*d.changed, *d.added}
+    confirmed: Drift | None = None
+    reopen: set[str] = set()
     before = working_entry_ids(co, "plan", t.slug)  # the feature root's journal, read now
-    if reopen:
-        ops, _ = gate.state.reopened()
-        gate.state.set_reopened(ops | reopen, before)
-    back_to = _restart_after(gate, d, stage)
-    gate.state.set_pending_merge(tip)  # settled by the next run if the update fails
-    co.fetch_and_fast_forward()  # refuses (exit 2) and leaves the update pending
+    for _ in range(MAX_MOVES):
+        if d.differs and d != confirmed:  # asked under --yes too; asked again if it grew
+            if not gate.prompt.confirm(_artifact_question(d, seen, tip)):
+                raise StageFailed(
+                    f"updating the run's ops to the artifact branch at {tip[:12]} declined"
+                )
+            confirmed = d
+        reopen |= {*d.changed, *d.added}
+        if reopen:
+            ops, _ = gate.state.reopened()
+            gate.state.set_reopened(ops | reopen, before)
+        gate.state.set_pending_merge(tip)  # settled by the next run if the update fails
+        head = co.fast_forward_to(tip)  # exactly the diffed commit; refuses, left pending
+        if head == tip:
+            break
+        # another fr command moved the shared checkout past it: what the stage now reads
+        # is *head*, so that is diffed (and asked about when it changed more) and recorded
+        tip = head
+        d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
+    else:
+        raise StageFailed(
+            f"the artifact checkout {co.toplevel} keeps moving while the run's ops are "
+            "updated; re-run once other fr commands there are done",
+            code=2,
+        )
+    back_to = _restart_after(gate, Drift(tuple(sorted(reopen)), (), (), d.test_plan), stage)
     gate.state.set_pending_merge(None)
     if reopen:  # what the update brought in is the artifact branch's, never recorded here
         ops, _ = gate.state.reopened()
