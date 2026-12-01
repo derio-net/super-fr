@@ -54,8 +54,10 @@ R8). Any of them set (on the default ref) is driven scope."""
 
 def _driven_triage(root: Path, settings: Settings) -> tuple[str, ...]:
     """The driven-scope keys `.fr/triage.yaml` sets, read from the default ref's commit
-    (under stealth, from the tracking space, where `git.push` is always `ask`)."""
-    if settings.git.push != "ask":
+    (under stealth, from the tracking space, where `git.push` is always `ask`), when
+    `git.push` or `git.pr` asks: the driver holds a repo under either
+    (`fr.git_policy.writer.refuse_unattended_under_ask`)."""
+    if not _asking_git(settings):
         return ()
     space = config_space(root)
     if settings.placement == "stealth":
@@ -141,6 +143,12 @@ def _every_shape_disabled(root: Path, settings: Settings) -> tuple[str, ...]:
     return () if left else tuple(names)
 
 
+def _asking_git(settings: Settings) -> list[str]:
+    """`git.push: ask` / `git.pr: ask`, for each of the two that asks."""
+    git = settings.git
+    return [f"git.{key}: ask" for key, mode in (("push", git.push), ("pr", git.pr)) if mode == "ask"]
+
+
 def _driven_triage_message(settings: Settings) -> str:
     """Under stealth `git.push: ask` is forced (epic D7), so the fix is the triage keys."""
     if settings.placement == "stealth":
@@ -152,9 +160,10 @@ def _driven_triage_message(settings: Settings) -> str:
             ".fr/triage.yaml"
         )
     return (
-        "git.push: ask while .fr/triage.yaml (default branch) sets {detail}: driven triage "
-        "scope is any of post_merge, export, version, post_merge_restart, queue, and "
-        "`fr triage batch drive` is unattended by design and cannot answer"
+        f"{', '.join(_asking_git(settings))} while .fr/triage.yaml (default branch) sets "
+        "{detail}: driven triage scope is any of post_merge, export, version, "
+        "post_merge_restart, queue, and `fr triage batch drive` is unattended by design and "
+        "cannot answer"
     )
 
 
