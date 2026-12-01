@@ -257,15 +257,10 @@ def test_the_reference_scanner_sees_names_and_attributes() -> None:
     assert method.referencing == {"f"}
 
 
-QUEUE_LEASED_PUSH_CALLERS = {
-    # the slot pushes (R4) and the one atomic landing (R10): the queue's executor alone
-    ("fr.triage.queue_exec", "build"),
-    ("fr.triage.queue_exec", "land_push"),
-    ("fr.triage.queue_exec", "QueueExecutor.resume"),
-    # the hold's one push (R17): a bare ref `refs/heads/fr-hold/queue` over a commit of the
-    # base's own tree, every state change leased; carries no PR or product content
-    ("fr.triage.queue_exec", "push_hold"),
-}
+LEASED_PUSH = ("fr.triage.gitseam", "Checkout.push_leased")
+QUEUE_LEASED_PUSH_CALLERS = set(WRITE_SITES[LEASED_PUSH].callers)
+"""The slot pushes (R4), the one atomic landing (R10) and the hold's push (R17): the queue
+executor alone, derived from the registry (review p3-r4) so the two cannot drift."""
 QUEUE_ATOMIC_PUSH_CALLERS = {("fr.triage.queue_exec", "land_push")}
 
 
@@ -293,14 +288,19 @@ def _leased_calls() -> list[tuple[str, str, ast.Call]]:
 
 def test_only_the_queue_executor_calls_the_leased_push() -> None:
     """p3-r6: `Checkout.push_leased` moves the default branch and PR branches by a leased
-    push (R10), which no placement scan sees; pinned by caller, so any new one fails until
-    it is argued into this list. Only the landing asks for `--atomic`; every other caller
-    passes the literal `atomic=False`."""
+    push (R10), which no placement scan sees; its callers are the registry's (review p3-r4),
+    all in the queue's executor, so any new one fails until it is declared there. Only the
+    landing asks for `--atomic`; every other caller passes the literal `atomic=False`."""
     calls = _leased_calls()
     callers = {(module, where) for module, where, _ in calls}
+    assert QUEUE_LEASED_PUSH_CALLERS, "the registry lists no push_leased caller: blind"
+    assert all(module == "fr.triage.queue_exec" for module, _ in QUEUE_LEASED_PUSH_CALLERS), (
+        "only the wave merge queue's executor pushes leased; argue a new caller in "
+        "fr.git_policy.sites"
+    )
     assert callers == QUEUE_LEASED_PUSH_CALLERS, (
         f"Checkout.push_leased callers changed: {sorted(callers ^ QUEUE_LEASED_PUSH_CALLERS)}. "
-        "Only the wave merge queue's executor pushes leased; argue a new caller here"
+        "Declare each in fr.git_policy.sites, under Checkout.push_leased"
     )
     for module, where, call in calls:
         atomic = next((k.value for k in call.keywords if k.arg == "atomic"), None)
