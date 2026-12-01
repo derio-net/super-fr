@@ -27,7 +27,7 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from fr.hostclient import FORGE_ERRORS
 from fr.ops import placement as ops_placement
@@ -98,6 +98,8 @@ class Stopped(Exception):  # noqa: N818 — the operator's `stop`, not a fault
 @dataclass(kw_only=True)
 class TesterGate(Gate):
     """One `fr tester gate` invocation."""
+
+    COMMAND: ClassVar[str] = "fr tester gate"
 
     root: Path  # the base checkout the run, its spec and its exit are read from
     devops: bool  # the run's exit holds a devops instance: the evidence branch is the ops one

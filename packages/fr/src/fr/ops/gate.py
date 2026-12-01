@@ -33,7 +33,7 @@ import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from fr.artifacts.paths import KIND_DIRS
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
@@ -573,6 +573,8 @@ class GateTarget:
 class Gate:
     """One `fr ops gate` invocation: the target, its ports and what it said."""
 
+    COMMAND: ClassVar[str] = "fr ops gate"  # what a refusal tells the operator to run
+
     target: GateTarget
     host: GateHost
     forge: GateForge
@@ -794,11 +796,11 @@ def _ops(tree: OpsTree, plan_rel: str, phase: str, instance: str | None = None) 
 def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
     """The ids of the journal entries the PR head itself carries: PR-controlled, so none
     of them closes anything inside the stage (p4-r2)."""
-    from fr.journal.model import JournalParseError, journal_read_candidates, parse_journal
+    from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
 
     ids: set[str] = set()
     # every location the evidence readers resolve, never only the live one (p4-r2 addendum)
-    for path in journal_read_candidates(Path("."), scope, slug):  # type: ignore[arg-type]
+    for path in journal_read_rels(scope, slug):  # type: ignore[arg-type]
         rel = path.as_posix()
         text = tree.show(head, rel)
         if not text:
@@ -854,7 +856,7 @@ def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
     op a refresh reopened, every entry from before that refresh (R6)."""
     from fr.ops.refresh import closure_exclusions
 
-    at_head = head_entry_ids(tree, gate.pinned_head(), "plan", gate.target.slug)
+    at_head = ops_placement.exclusions(gate, tree).entries_plan
     return closure_exclusions(gate.state, at_head)
 
 
@@ -1535,8 +1537,7 @@ def stage_5(gate: Gate) -> None:
     _refresh(gate, 5)
     t = gate.target
     tree = gate.tree()
-    spec_slug = _spec_slug(t.run)
-    at_head = head_entry_ids(tree, gate.pinned_head(), "spec", spec_slug) if spec_slug else set()
+    at_head = ops_placement.exclusions(gate, tree).entries_spec
     instance = gate.instance_of("devops")
     every = gated_steps(tree.path, t.run, instance)
     trusted = gated_steps(tree.path, t.run, instance, exclude=at_head)
@@ -1569,19 +1570,18 @@ def head_walks(tree: OpsTree, head: str) -> dict[str, set[Walk]]:
     """Row id -> the walks the PR head carries, read from every acceptance fragment there,
     since a row citing the spec may live in another feature's fragment: PR-controlled, so
     none of them walks a row inside the stage (ops-gate-truth R12). An unreadable fragment
-    is a refusal, never an empty exclusion."""
+    is a refusal, never an empty exclusion. The head is a product commit, so its fragments
+    are read where the product keeps them; under quiet and stealth the artifact branch's
+    own are the pin's (`fr.ops.placement.exclusions`, spec 2026-12-01-gate-blockers-shared
+    R7)."""
     from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import artifact_root
 
-    folder = artifact_root(tree.path) / FRAGMENTS_DIR
-    if not folder.is_relative_to(tree.path):  # not in the product: the head cannot carry it
-        return {}
     texts: list[tuple[str, str]] = []
     # the fragments the HEAD's tree holds, never the workspace's listing (l-security-r4): a
     # fragment only the head carries still names walks the head wrote
-    for path in tree.list_files(head, folder.relative_to(tree.path).as_posix()):
+    for path in tree.list_files(head, FRAGMENTS_DIR.as_posix()):
         if not path.endswith(".yaml"):
             continue
         text = tree.show(head, path)
@@ -1665,7 +1665,7 @@ def _ask_rows(
     rows = gated_rows(tree.path, _gate_exit(tree, t.run), instance)
     if not rows:
         return []
-    head = head_walks(tree, gate.pinned_head())
+    head = ops_placement.exclusions(gate, tree).walks
     asked: list[str] = []
     for r, strategy in rows:
         skip = head.get(r.id, set())
@@ -1770,15 +1770,15 @@ def _owed_items(gate: Gate, tree: OpsTree, gate_name: StepGate | str) -> list[Ga
 
 
 def _head_exclusions(gate: Gate, tree: OpsTree) -> tuple[set[str], dict[str, set[Walk]]]:
-    """The spec-journal entry ids and the walks the pinned PR head carries: PR-controlled,
-    so none of them counts inside the stage (R12)."""
-    head = gate.pinned_head()
-    spec_slug = _spec_slug(gate.target.run)
-    at_head = head_entry_ids(tree, head, "spec", spec_slug) if spec_slug else set()
-    return at_head, head_walks(tree, head)
+    """The spec-journal entry ids and the walks the pinned PR head carries (and, under
+    quiet and stealth, the artifact pin): none of them counts inside the stage (R12)."""
+    ex = ops_placement.exclusions(gate, tree)
+    return ex.entries_spec, ex.walks
 
 
-def head_manual_ticks(tree: OpsTree, head: str, run: RunState, plan_rel: str) -> set[int]:
+def head_manual_ticks(
+    tree: Any, head: str, run: RunState, plan_rel: str, *, where: str = "the PR head's"
+) -> set[int]:
     """The `[manual]` phases whose tick the pinned PR head itself carries (R20): complete in
     a copy of the phase file the head holds, at ANY location `run_plan_dir` can resolve
     (the live plan and the archived one, security review), with the same step and
@@ -1809,12 +1809,12 @@ def head_manual_ticks(tree: OpsTree, head: str, run: RunState, plan_rel: str) ->
             try:
                 at_head = yaml.safe_load(text) or {}
             except yaml.YAMLError as exc:  # never an empty exclusion: a refusal
-                raise StageFailed(f"the PR head's {rel} cannot be read ({exc})", code=2) from exc
+                raise StageFailed(f"{where} {rel} cannot be read ({exc})", code=2) from exc
             phase = at_head.get("phase") if isinstance(at_head, dict) else None
             number = phase.get("number") if isinstance(phase, dict) else None
             if not isinstance(phase, dict) or not isinstance(number, int) or number is True:
                 # fail closed (l-errors-r9): a malformed head copy is never "not ticked"
-                raise StageFailed(f"the PR head's {rel} is not a plan phase file", code=2)
+                raise StageFailed(f"{where} {rel} is not a plan phase file", code=2)
             state = at_head.get("state")
             if phase.get("tag") == "manual" and _ticked(state) and state == here.get("state"):
                 out.add(number)
@@ -1844,15 +1844,14 @@ def _say_done(gate: Gate) -> str | None:
     t = gate.target
     try:
         tree = gate.tree()
-        at_head, excluded = _head_exclusions(gate, tree)
-        head = gate.pinned_head()
+        ex = ops_placement.exclusions(gate, tree)
         dod = definition_of_done(
             tree.path,
             t.run,
-            exclude_walks=excluded,
-            exclude_outcomes=at_head,
-            exclude_entries={"spec": at_head, "plan": head_entry_ids(tree, head, "plan", t.slug)},
-            exclude_manual_ticks=head_manual_ticks(tree, head, t.run, t.plan_rel),
+            exclude_walks=ex.walks,
+            exclude_outcomes=ex.entries_spec,
+            exclude_entries={"spec": ex.entries_spec, "plan": ex.entries_plan},
+            exclude_manual_ticks=ex.manual_ticks,
             exclude_op_entries=_excluded(gate, tree),
         )
     except Exception as exc:  # noqa: BLE001 — R10: an unexpected read error is exit 2

@@ -242,3 +242,231 @@ def test_an_untouched_tester_state_is_one_with_no_start_pass_or_finish(tmp_path:
     assert state.untouched()
     state.start(1)
     assert not state.untouched()
+
+
+# ------------------------------------- one exclusions read for every head reader (R7, R8)
+
+
+def _walked_fragment(ops_root: Path, evidence: str) -> tuple[str, str]:
+    """(the name, the text) of the ops workspace's fragment with one walk on row r1."""
+    import yaml
+
+    (frag,) = (ops_root / "docs/acceptance/features").glob("*.yaml")
+    data = yaml.safe_load(frag.read_text())
+    walk = {"strategy": "live", "harness": "operator", "model": "human", "outcome": "pass",
+            "at": "2026-12-01T10:00:00Z", "evidence": evidence}  # fmt: skip
+    data["rows"][0]["walks"] = [walk]
+    return frag.name, yaml.safe_dump(data, sort_keys=False)
+
+
+def _entry_text(tmp: Path, scope: str, slug: str, eid: str, kind: str = "discovery") -> str:
+    from fr.journal.model import JournalEntry, append_journal_entry
+
+    path = tmp / f"{scope}-{slug}-{eid}.md"
+    entry = JournalEntry(kind=kind, scope=scope, id=eid, created="2026-12-01T10:00:00+00:00",
+                         title=f"{eid} title", body="x")  # fmt: skip
+    append_journal_entry(path, slug, entry)
+    return path.read_text()
+
+
+SPEC_JOURNAL = f"{FEATURE}/docs/superpowers/journals/specs/2026-10-22-s.md"
+PLAN_JOURNAL = f"{FEATURE}/docs/superpowers/journals/plans/p.md"
+
+
+@pytest.fixture
+def pinned(
+    ops_root: Path, artifact: tuple[Path, Path], tmp_path: Path
+) -> tuple[gate_mod.Gate, object, Path]:
+    """A quiet gate whose pin carries a walk on r1 (in this feature's fragment and in
+    another feature's), the spec-journal entry `test-plan-step-1` and a plan-journal entry
+    `op-pre-1`; its tree is the fake ops workspace."""
+    _, checkout = artifact
+    name, text = _walked_fragment(ops_root, "at the pin")
+    _commit(checkout, f"{FEATURE}/docs/acceptance/features/{name}", text)
+    _commit(checkout, f"features/feat__y/docs/acceptance/features/{name}", text)
+    _commit(
+        checkout, SPEC_JOURNAL, _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-1")
+    )
+    _commit(checkout, PLAN_JOURNAL, _entry_text(tmp_path, "plan", "p", "op-pre-1"))
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, checkout)
+    gate.state.set_artifact_pin(_head(checkout))
+    return gate, tree, checkout
+
+
+def _walk_evidence(walks: dict[str, set[object]]) -> set[str]:
+    return {w.evidence for ws in walks.values() for w in ws}  # type: ignore[attr-defined]
+
+
+def test_the_pins_walks_and_entries_are_excluded(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, tree, _ = pinned
+    ex = ops_placement.exclusions(gate, tree)  # type: ignore[arg-type]
+    assert _walk_evidence(ex.walks) == {"at the pin"}
+    assert "test-plan-step-1" in ex.entries_spec
+    assert "op-pre-1" in ex.entries_plan
+
+
+def test_evidence_committed_after_the_pin_counts(
+    pinned: tuple[gate_mod.Gate, object, Path], ops_root: Path, tmp_path: Path
+) -> None:
+    gate, tree, checkout = pinned
+    name, text = _walked_fragment(ops_root, "after the pin")
+    _commit(checkout, f"{FEATURE}/docs/acceptance/features/{name}", text)
+    _commit(
+        checkout, SPEC_JOURNAL, _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-2")
+    )
+    ex = ops_placement.exclusions(gate, tree)  # type: ignore[arg-type]
+    assert _walk_evidence(ex.walks) == {"at the pin"}
+    assert "test-plan-step-2" not in ex.entries_spec
+
+
+def test_the_head_readers_go_through_the_one_read(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, tree, _ = pinned
+    at_head, walks = gate_mod._head_exclusions(gate, tree)  # type: ignore[arg-type]
+    assert "test-plan-step-1" in at_head and _walk_evidence(walks) == {"at the pin"}
+    assert "op-pre-1" in gate_mod._excluded(gate, tree)("pre")  # type: ignore[arg-type]
+
+
+def test_a_step_outcome_the_pin_carries_is_still_owed(
+    pinned: tuple[gate_mod.Gate, object, Path], ops_root: Path
+) -> None:
+    """The ops workspace carries `test-plan-step-1` (ran) for the devops step; the pin
+    carries the same entry, so inside the stage the step is still owed."""
+    from tests.unit.test_ops_gate import FakeTree
+
+    gate, tree, _ = pinned
+    FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+    owed = gate_mod._owed_items(gate, tree, "devops")  # type: ignore[arg-type]
+    assert any("step 1" in i.line for i in owed), [i.line for i in owed]
+
+
+def test_a_step_outcome_after_the_pin_discharges_it(
+    ops_root: Path, artifact: tuple[Path, Path]
+) -> None:
+    from tests.unit.test_ops_gate import FakeTree
+
+    _, checkout = artifact
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, checkout)
+    gate.state.set_artifact_pin(_head(checkout))
+    FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+    owed = gate_mod._owed_items(gate, tree, "devops")
+    assert not any("step 1" in i.line for i in owed), [i.line for i in owed]
+
+
+MANUAL_PHASE = """schema_version: 2
+phase:
+  number: 2
+  title: Manual phase
+  tag: manual
+  depends_on: []
+  tracking_issue: null
+  tier: standard
+  skeleton: true
+  files: []
+tasks:
+  - number: 1
+    title: Do it by hand
+    steps:
+      - id: P2.T1.S1
+        text: by hand
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
+"""
+
+
+def test_a_manual_tick_the_pin_carries_is_excluded(
+    ops_root: Path, artifact: tuple[Path, Path]
+) -> None:
+    from tests.unit.test_ops_gate import PLAN
+
+    _, checkout = artifact
+    (ops_root / PLAN / "02.yaml").write_text(MANUAL_PHASE)
+    _commit(checkout, f"{FEATURE}/{PLAN}/02.yaml", MANUAL_PHASE)
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, checkout)
+    gate.state.set_artifact_pin(_head(checkout))
+    assert ops_placement.exclusions(gate, tree).manual_ticks == {2}
+
+
+def _refused(gate: gate_mod.Gate, tree: object) -> StageFailed:
+    with pytest.raises(StageFailed) as caught:
+        ops_placement.exclusions(gate, tree)  # type: ignore[arg-type]
+    assert caught.value.code == 2
+    return caught.value
+
+
+def test_no_pin_refuses_naming_artifact_pin(pinned: tuple[gate_mod.Gate, object, Path]) -> None:
+    gate, tree, _ = pinned
+    data = json.loads(gate.state.path.read_text())  # type: ignore[attr-defined]
+    del data["artifact_pin"]
+    gate.state.path.write_text(json.dumps(data))  # type: ignore[attr-defined]
+    why = _refused(gate, tree).why
+    assert "fr ops gate --run run-1 --artifact-pin <sha>" in why
+
+
+def test_a_pin_the_checkout_does_not_know_refuses(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, tree, _ = pinned
+    gate.state.set_artifact_pin("d" * 40)
+    assert "--artifact-pin" in _refused(gate, tree).why
+
+
+def test_a_pin_off_the_artifact_tip_refuses(pinned: tuple[gate_mod.Gate, object, Path]) -> None:
+    gate, tree, checkout = pinned
+    tip = _head(checkout)
+    git(checkout, "checkout", "-q", "-b", "side")
+    side = _commit(checkout, f"{FEATURE}/side.txt", "s\n")
+    git(checkout, "checkout", "-q", "fr")
+    assert tip == _head(checkout)
+    gate.state.set_artifact_pin(side)
+    assert "not an ancestor" in _refused(gate, tree).why
+
+
+def test_a_fragment_at_the_pin_that_does_not_parse_refuses(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, tree, checkout = pinned
+    _commit(checkout, "features/feat__y/docs/acceptance/features/bad.yaml", "rows: [unclosed\n")
+    gate.state.set_artifact_pin(_head(checkout))
+    assert "bad.yaml" in _refused(gate, tree).why
+
+
+def test_a_journal_at_the_pin_that_does_not_parse_refuses(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, tree, checkout = pinned
+    _commit(checkout, PLAN_JOURNAL, "<!-- fr:journal scope=plan id=x -->\n")
+    gate.state.set_artifact_pin(_head(checkout))
+    assert "p.md" in _refused(gate, tree).why
+
+
+def test_the_tester_walkers_head_readers_refuse_without_a_pin(
+    ops_root: Path, artifact: tuple[Path, Path]
+) -> None:
+    from fr.tester import gate as tg
+
+    from tests.unit.test_tester_gate import _setup
+
+    _, checkout = artifact
+    gate, _, tree, *_ = _setup(ops_root, devops=False)
+    _quiet(gate, checkout)
+    with pytest.raises(StageFailed) as caught:
+        tg._steps(gate, tree, "tester")
+    assert caught.value.code == 2
+    assert "fr tester gate --run run-1 --artifact-pin <sha>" in caught.value.why
+    gate.state.set_artifact_pin(_head(checkout))
+    assert tg._steps(gate, tree, "tester")  # the same read, with the pin's sets

@@ -9,15 +9,17 @@ Kept apart from `fr.ops.gate`, which only calls in here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 from fr.artifacts import paths
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
-    from fr.ops.gate import Gate, GateTarget
+    from fr.acceptance.model import Walk
+    from fr.ops.gate import Gate, GateTarget, OpsTree
     from fr.placement.stealth import StealthRef
     from fr.run.model import RunState
 
@@ -364,3 +366,188 @@ def ensure_pin(gate: Gate, *, fresh: bool) -> None:
     gate.state.set_artifact_pin(tip)
     gate.state.set_artifact_seen(tip)
     gate.say(f"artifact pin: {tip[:12]} (evidence there counts for nothing inside the stage)")
+
+
+@dataclass(frozen=True)
+class _AtPin:
+    """The evidence the artifact pin carries in the run's feature root, read once."""
+
+    entries_spec: frozenset[str]
+    entries_plan: frozenset[str]
+    walks: Mapping[str, frozenset[Walk]]
+    manual_ticks: frozenset[int]
+
+
+class Exclusions:
+    """The evidence that counts for nothing inside a stage: what the pinned PR head carries
+    (ops-gate-truth R12) and, under quiet and stealth, what the artifact pin carries (spec
+    2026-12-01-gate-blockers-shared R7). Built only by `exclusions`; the PR head's sets are
+    read when first asked for, as each head reader read them before."""
+
+    def __init__(self, gate: Gate, tree: OpsTree, pin: _AtPin | None) -> None:
+        self._gate = gate
+        self._tree = tree
+        self._pin = pin
+
+    @cached_property
+    def _head(self) -> str:
+        return self._gate.pinned_head()
+
+    @cached_property
+    def entries_spec(self) -> set[str]:
+        """Spec-journal entry ids: Test Plan outcomes among them."""
+        from fr.ops.gate import _spec_slug, head_entry_ids
+
+        slug = _spec_slug(self._gate.target.run)
+        ids = head_entry_ids(self._tree, self._head, "spec", slug) if slug else set()
+        return ids | (set(self._pin.entries_spec) if self._pin else set())
+
+    @cached_property
+    def entries_plan(self) -> set[str]:
+        """Plan-journal entry ids: op evidence among them."""
+        from fr.ops.gate import head_entry_ids
+
+        ids = head_entry_ids(self._tree, self._head, "plan", self._gate.target.slug)
+        return ids | (set(self._pin.entries_plan) if self._pin else set())
+
+    @cached_property
+    def walks(self) -> dict[str, set[Walk]]:
+        """Row id -> the walks, from every acceptance fragment."""
+        from fr.ops.gate import head_walks
+
+        out = head_walks(self._tree, self._head)
+        for row, walks in (self._pin.walks if self._pin else {}).items():
+            out.setdefault(row, set()).update(walks)
+        return out
+
+    @cached_property
+    def manual_ticks(self) -> set[int]:
+        """The `[manual]` phases whose tick is carried with the same state as here."""
+        from fr.ops.gate import head_manual_ticks
+
+        t = self._gate.target
+        ticks = head_manual_ticks(self._tree, self._head, t.run, t.plan_rel)
+        return ticks | (set(self._pin.manual_ticks) if self._pin else set())
+
+
+@dataclass(frozen=True)
+class _PinTree:
+    """The ops workspace's own files, with `show` reading the feature root at a commit of
+    the artifact checkout: what `head_manual_ticks` compares."""
+
+    path: Path
+    checkout: ArtifactCheckout
+
+    def show(self, ref: str, rel: str) -> str | None:
+        return self.checkout.show(ref, f"{self.checkout.feature_rel}/{rel}")
+
+
+def exclusions(gate: Gate, tree: OpsTree) -> Exclusions:
+    """THE read every head reader goes through (R7, R8). Under repo, the PR head's sets.
+    Under quiet and stealth, also the artifact pin's: the walks in every feature's
+    acceptance fragments there, the run's spec- and plan-journal entries and the `[manual]`
+    ticks in its feature root. Every R8 failure refuses (exit 2), never an empty exclusion:
+    no pin, a pin that is not a commit of the artifact checkout or not an ancestor of its
+    tip, a fragment, journal or phase file there that does not parse."""
+    co = artifact_checkout(gate)
+    return Exclusions(gate, tree, None if co is None else _at_pin(gate, tree, co))
+
+
+def _at_pin(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> _AtPin:
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.gate import StageFailed, _spec_slug, head_manual_ticks
+    from fr.triage.gitseam import GitError
+
+    t = gate.target
+    pin = _checked_pin(gate, co)
+    try:
+        slug = _spec_slug(t.run)
+        ticks = head_manual_ticks(
+            _PinTree(tree.path, co), pin, t.run, t.plan_rel, where="the artifact pin's"
+        )
+        return _AtPin(
+            frozenset(_pin_entries(co, pin, "spec", slug) if slug else ()),
+            frozenset(_pin_entries(co, pin, "plan", t.slug)),
+            {r: frozenset(w) for r, w in _pin_walks(co, pin).items()},
+            frozenset(ticks),
+        )
+    except StageFailed:
+        raise
+    except (GitError, AcceptanceError, OSError) as exc:
+        raise _refusal(
+            f"the evidence at the artifact pin {pin[:12]} cannot be read ({exc}); nothing it "
+            "carries can be told apart from the stage's own"
+        ) from exc
+
+
+def _fix(gate: Gate) -> str:
+    return (
+        f"record one with `{gate.COMMAND} --run {gate.target.run.run} --artifact-pin <sha>`: "
+        "a commit of the artifact branch from before the stage wrote anything"
+    )
+
+
+def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
+    """The recorded pin, once it is a commit of *co* and an ancestor of its tip (R8)."""
+    from fr.triage.gitseam import GitError
+
+    pin = gate.state.artifact_pin()
+    if pin is None:
+        raise _refusal(
+            f"no artifact pin is recorded for run {gate.target.run.run}, so the evidence the "
+            f"artifact branch already carried cannot be told apart from the stage's own; "
+            f"{_fix(gate)}"
+        )
+    if not co.is_commit(pin):
+        raise _refusal(f"the artifact pin {pin!r} is not a commit of {co.toplevel}; {_fix(gate)}")
+    try:
+        tip = co.head()
+    except GitError as exc:
+        raise _refusal(f"the artifact checkout {co.toplevel} has no readable tip: {exc}") from exc
+    if not co.is_ancestor(pin, tip):
+        raise _refusal(
+            f"the artifact pin {pin[:12]} is not an ancestor of the artifact checkout's tip "
+            f"{tip[:12]}; {_fix(gate)}"
+        )
+    return pin
+
+
+def _pin_entries(co: ArtifactCheckout, pin: str, scope: str, slug: str) -> set[str]:
+    """The ids of the run's *scope* journal entries at *pin*, live and archived."""
+    from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
+
+    ids: set[str] = set()
+    for rel in journal_read_rels(scope, slug):  # type: ignore[arg-type]
+        path = f"{co.feature_rel}/{rel.as_posix()}"
+        text = co.show(pin, path)
+        if not text:
+            continue
+        try:
+            ids |= {e.id for e in parse_journal(text)}
+        except JournalParseError as exc:
+            raise _refusal(
+                f"the journal {path} at the artifact pin {pin[:12]} cannot be read ({exc}); "
+                "nothing it carries can be told apart from the stage's own evidence"
+            ) from exc
+    return ids
+
+
+def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
+    """Row id -> the walks every feature's acceptance fragments carry at *pin*: a row citing
+    the spec may live in another feature's fragment."""
+    from fr.acceptance.fragment import FRAGMENTS_DIR
+    from fr.acceptance.model import AcceptanceError
+    from fr.acceptance.walks import fragment_walks
+
+    texts: list[tuple[str, str]] = []
+    for feature in co.list_files(pin, co.features_rel):
+        for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
+            if path.endswith(".yaml") and (text := co.show(pin, path)):
+                texts.append((path, text))
+    try:
+        return fragment_walks(texts)
+    except AcceptanceError as exc:
+        raise _refusal(
+            f"the acceptance fragments at the artifact pin {pin[:12]} cannot be read ({exc}); "
+            "their walks cannot be told apart from the stage's own"
+        ) from exc
