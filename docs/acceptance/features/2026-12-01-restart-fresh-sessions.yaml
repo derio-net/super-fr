@@ -57,9 +57,14 @@ rows:
       unreadable)
     origin:
     - spec:2026-12-01-restart-fresh-sessions#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_a_young_process_is_fresh_and_an_unreadable_age_is_never_restarted
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_restart_idle_skips_a_young_pane_and_sends_it_nothing
+      - super-fr:tests/unit/test_fr_herdr_cli.py#test_grace_reaches_the_engine_and_zero_turns_the_age_check_off
+    status: ci
+    notes: classify's fresh and age-unreadable skips, _process_age parsing, restart_idle
+      skipping a young pane and restart-idle --grace are CI unit tests
     verify: none
   - id: operator-entry-closing-issue-admitted
     capability: triage merge queue
