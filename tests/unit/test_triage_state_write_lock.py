@@ -298,15 +298,16 @@ def test_the_key_folds_a_case_differing_path_on_a_case_insensitive_fs(tmp_path: 
                 pytest.fail("two locks for one directory")
 
 
-def test_a_missing_state_dir_is_created_before_it_is_keyed(tmp_path: Path) -> None:
-    """p4-r7: the taker creates the directory, so its key is its identity from the first
-    take on, and a later take of the same directory is the same lock."""
+def test_a_missing_state_dir_is_keyed_on_its_path_and_never_created(tmp_path: Path) -> None:
+    """p4-r7: a take creates nothing (a refused import leaves no directory behind); a
+    directory that does not exist yet is keyed on its resolved path."""
     target = tmp_path / "fresh" / "state"
     with state_write_lock(target, wait=0, say=print, what="state import"):
-        assert target.is_dir()
+        assert not target.exists()
         with pytest.raises(StateLockTimeout):
             with state_write_lock(target, wait=0, say=print, what="driver pass"):
-                pytest.fail("two locks for one directory")
+                pytest.fail("two locks for one path")
+    assert not target.exists()
 
 
 # ----------------------------------------------- re-entrant driver holds (p4-r2)

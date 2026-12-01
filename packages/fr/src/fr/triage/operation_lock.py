@@ -76,8 +76,9 @@ class StateLockUnconfirmed(TriageError):  # noqa: N818 - names the state it repo
 def _state_key(target: Path) -> str:
     """The state directory's identity: its device and inode once it exists, so a symlink
     and, on a case-insensitive filesystem, a case-differing spelling are one lock. A
-    directory that does not exist (only before its first take, which creates it) is keyed
-    on its resolved path."""
+    directory that does not exist yet is keyed on its resolved path: no take creates it (an
+    import that refuses must leave nothing behind), and a driver's state directory always
+    exists before its first write."""
     resolved = target.resolve()
     try:
         st = resolved.stat()
@@ -140,10 +141,6 @@ def _take(
     """Take the lock (retrying while it is held, up to *wait* seconds) and write the
     holder note; the returned stack removes the note, then releases the lock."""
     clock, sleep = clock or _clock, sleep or _sleep
-    try:  # keyed on its identity from the first take on (p4-r7)
-        target.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass  # keyed on its path; the writer that needs it says why it cannot create it
     path = state_lock_path(target)
     deadline = clock() + wait
     told = False
