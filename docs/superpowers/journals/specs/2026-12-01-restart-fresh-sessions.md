@@ -175,3 +175,6 @@ row_kinds:
 run_gate: none
 run_kind: none
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-restart-fresh-sessions-p2 created=2026-12-01T18:44:42+00:00 -->
+### phase-split-2026-12-01-restart-fresh-sessions-p2 · decision · ask: #1857 (collected-PR accessor, operator entries that close an issue, PR-history warning) is its own issue, independently reviewable from #1843
