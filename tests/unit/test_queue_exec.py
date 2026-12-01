@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -839,3 +840,127 @@ def test_record_trusted_writes_under_yes_only_and_says_each_line(yes: bool) -> N
     assert written == expected
     assert len(said) == 2 and all(("recorded queue_trusted" in s) == yes for s in said)
     assert said[0].startswith(f"{REPO}: slot 1")
+
+
+# -------------------------- merge_ref_prover over a real git merge commit (l-tests-r3)
+
+
+def _git(cwd: Path, *args: str, date: str = "2026-11-20T09:10:00+00:00") -> str:
+    import os
+    import subprocess
+
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date,
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}  # fmt: skip
+    out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True,
+                         text=True)  # fmt: skip
+    return out.stdout.strip()
+
+
+class _RealForge:
+    """Only the forge is faked: PR #7 has head *head* on `feat/a`, alone on that branch,
+    and its gate passed on a `pull_request` run of #7 against main at 09:30."""
+
+    def __init__(self, head: str) -> None:
+        self.head = head
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        run = {"run_id": 3, "run_event": "pull_request", "run_prs": [7],
+               "run_pr_bases": {7: "main"}, "run_created_at": "2026-11-20T09:30:00Z"}  # fmt: skip
+        return [{**_check("test"), **run}]
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return {"head_oid": self.head, "head_ref": "feat/a"}
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        return [{"number": 7, "isCrossRepository": False}]
+
+
+def _real_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """A bare origin and a clone of it: `main` at M, PR #7's head H on `feat/a` (one more
+    file), and in the clone the queue's combination C, a merge of (M, H) written by
+    commit-tree (its own sha, the merge's tree). Returns (clone, M, H, C)."""
+    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    (clone / "a.txt").write_text("alpha\n")
+    _git(clone, "add", "a.txt")
+    _git(clone, "commit", "-q", "-m", "base")
+    main = _git(clone, "rev-parse", "HEAD")
+    _git(clone, "push", "-q", "origin", "HEAD:refs/heads/main")
+    _git(clone, "checkout", "-q", "-b", "feat/a")
+    (clone / "b.txt").write_text("bravo\n")
+    _git(clone, "add", "b.txt")
+    _git(clone, "commit", "-q", "-m", "feature")
+    head = _git(clone, "rev-parse", "HEAD")
+    _git(clone, "push", "-q", "origin", "feat/a")
+    _git(clone, "checkout", "-q", "main")
+    _git(clone, "merge", "-q", "--no-ff", "--no-edit", "feat/a")  # the tree of merge(M, H)
+    tree = _git(clone, "rev-parse", "HEAD^{tree}")
+    _git(clone, "reset", "-q", "--hard", main)
+    combo = _git(clone, "commit-tree", tree, "-p", main, "-p", head, "-m", "queue combination",
+                 date="2026-11-20T09:20:00+00:00")  # fmt: skip
+    return clone, main, head, combo
+
+
+def _push_merge_ref(clone: Path, tree: str, *parents: str) -> str:
+    """GitHub's `refs/pull/7/merge`: a commit of *tree* on *parents*, written at 09:10."""
+    argv = ["commit-tree", tree]
+    for p in parents:
+        argv += ["-p", p]
+    sha = _git(clone, *argv, "-m", "Merge feat/a into main")
+    _git(clone, "push", "-q", "--force", "origin", f"{sha}:refs/pull/7/merge")
+    return sha
+
+
+def _prove_real(clone: Path, main: str, head: str, combo: str) -> Any:
+    from fr.triage.gitseam import Checkout
+    from fr.triage.queue_exec import merge_ref_prover
+    from fr.triage.wave_queue import replay
+
+    record = QueueRecord.model_validate({
+        "repo": REPO, "wave": 1, "scope": "s", "base": main, "events": [
+            {"kind": "queue_open", "at": "2026-11-20T09:00:00Z"},
+            {"kind": "queue_built", "at": "2026-11-20T09:20:00Z", "slot": 1, "sha": combo,
+             "entry": {"batch": "a"}, "head": head, "patch_id": "p", "base": main},
+        ],
+    })  # fmt: skip
+    prove = merge_ref_prover(_RealForge(head), Checkout(clone), REPO, record, ["test"],
+                             default_now=main, default_branch="main",
+                             pr_of=lambda key: (7, "feat/a"))  # fmt: skip
+    (built,) = replay(record).combos.values()
+    return prove(built)
+
+
+def test_the_real_prover_proves_a_merge_ref_with_the_combination_s_parents_and_tree(
+    tmp_path: Path,
+) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    tree = _git(clone, "rev-parse", f"{combo}^{{tree}}")
+    source = _push_merge_ref(clone, tree, main, head)
+    assert source != combo
+    proof = _prove_real(clone, main, head, combo)
+    assert proof is not None and (proof.source, proof.tree) == (source, tree)
+
+
+def test_the_real_prover_refuses_a_merge_ref_with_swapped_parents(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    tree = _git(clone, "rev-parse", f"{combo}^{{tree}}")
+    _push_merge_ref(clone, tree, head, main)
+    assert _prove_real(clone, main, head, combo) is None
+
+
+def test_the_real_prover_refuses_a_merge_ref_with_another_tree(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    other = _git(clone, "rev-parse", f"{main}^{{tree}}")  # main's tree, not the merge's
+    _push_merge_ref(clone, other, main, head)
+    assert _prove_real(clone, main, head, combo) is None
+
+
+def test_the_real_prover_proves_nothing_without_a_merge_ref(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    assert _prove_real(clone, main, head, combo) is None
