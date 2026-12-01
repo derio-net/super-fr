@@ -42,10 +42,24 @@ def _wt_dir(name: str) -> Path:
     return Path(os.environ["HOME"]) / ".cache/fr/worktrees/work" / name
 
 
-def _owner(space_root: Path, fid: str, branch: str) -> None:
+def _owner(space_root: Path, fid: str, branch: str, slug: str | None = None) -> None:
+    """The feature root *fid*: its OWNER names *branch*, and it holds one run of *branch*
+    whose plan slug is *slug* (default: the branch's last segment, `feat/x` -> `x`)."""
+    from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
+
     feature = space_root / FEATURES_DIR / fid
-    feature.mkdir(parents=True, exist_ok=True)
+    (feature / RUNS_REL).mkdir(parents=True, exist_ok=True)
     (feature / FEATURE_OWNER).write_text(branch + "\n")
+    plan = f"docs/superpowers/plans/{slug or branch.rsplit('/', 1)[-1]}"
+    state = RunState(
+        run="run-1",
+        workflow="fr-goal@1",
+        branch=branch,
+        started="2026-12-01T00:00:00+00:00",
+        cursor="plan",
+        steps={"plan": StepRecord(state="done", emitted={"plan": plan})},
+    )
+    (feature / RUNS_REL / "run-1.yaml").write_text(dump_run_state(state))
 
 
 def _quiet(tmp_path: Path, owner: str | None = "feat/x") -> tuple[Path, Path]:
@@ -161,3 +175,44 @@ def test_stealth_acts_for_reaches_the_tracking_feature(tmp_path: Path) -> None:
 
     res = _up(repo, "chore/ops-t", "--stealth", ref.text, "--acts-for", "feat/t")
     assert res.exit_code == 2 and FEATURE_OWNER in res.output
+
+
+# ------------------------------------------------- the slug names a run's plan (R13, p3-r5)
+
+
+def test_up_refuses_a_slug_no_run_of_the_feature_plans(tmp_path: Path) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    _owner(fr_wt, "feat__x", "feat/x", slug="2026-12-01-x")
+    res = _up(repo, "chore/ops-other", "--acts-for", "feat/x")
+    assert res.exit_code == 2
+    assert "plan slug" in res.output and "2026-12-01-x" in res.output
+    assert load_state(repo, "chore/ops-other") is None
+    assert _up(repo, "chore/ops-2026-12-01-x", "--acts-for", "feat/x").exit_code == 0
+
+
+def test_a_run_of_another_branch_does_not_lend_its_slug(tmp_path: Path) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    _owner(fr_wt, "feat__x", "feat/x", slug="mine")
+    from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
+
+    other = RunState(
+        run="run-2",
+        workflow="fr-goal@1",
+        branch="feat/other",
+        started="2026-12-01T00:00:00+00:00",
+        cursor="plan",
+        steps={"plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/theirs"})},
+    )
+    runs = fr_wt / FEATURES_DIR / "feat__x" / RUNS_REL
+    (runs / "run-2.yaml").write_text(dump_run_state(other))
+    res = _up(repo, "chore/ops-theirs", "--acts-for", "feat/x")
+    assert res.exit_code == 2 and "plan slug" in res.output
+
+
+def test_a_space_read_rechecks_the_slug(tmp_path: Path) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    assert _up(repo, "chore/ops-x", "--acts-for", "feat/x").exit_code == 0
+    _owner(fr_wt, "feat__x", "feat/x", slug="renamed")
+    with pytest.raises(SettingsError, match="plan slug"):
+        space_for(_wt_dir("chore__ops-x"))
+

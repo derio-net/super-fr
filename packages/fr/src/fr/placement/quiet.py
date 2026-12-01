@@ -1027,9 +1027,31 @@ def branch_of(root: Path) -> str | None:
     return branch
 
 
-ACTS_FOR_BRANCH: Final = re.compile(r"chore/(?:ops|archive)-[A-Za-z0-9._-]+")
+ACTS_FOR_BRANCH: Final = re.compile(r"chore/(?:ops|archive)-([A-Za-z0-9._-]+)")
 """The workspace branches that may act for a feature (R13): the DevOps stage's ops
 workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
+
+
+def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
+    """The plan slugs of the runs of *branch* that the feature root holds, live or archived
+    (R13). A cursor that cannot be read lends no slug: the check fails closed."""
+    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunStateError, parse_run_state
+
+    slugs: set[str] = set()
+    for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL):
+        directory = feature_root / rel
+        for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
+            try:
+                state = parse_run_state(path.read_text())
+            except (RunStateError, OSError, ValueError):
+                continue
+            if state.branch != branch:
+                continue
+            for record in state.steps.values():
+                plan = (record.emitted or {}).get("plan")
+                if isinstance(plan, str) and plan.strip("/"):
+                    slugs.add(Path(plan).name)
+    return slugs
 
 
 def acts_for_problem(
@@ -1037,11 +1059,12 @@ def acts_for_problem(
 ) -> str | None:
     """Why a workspace on *workspace_branch* may not act for *acted* (R13), or None when all
     three conditions hold: placement quiet or stealth, a `chore/ops-<slug>` or
-    `chore/archive-<slug>` workspace, and the feature's OWNER (below *space_root*) naming
-    *acted*."""
+    `chore/archive-<slug>` workspace whose `<slug>` is the plan slug of a run of *acted* that
+    the feature holds, and the feature's OWNER (below *space_root*) naming *acted*."""
     if placement not in (paths.QUIET, paths.STEALTH):
         return f"the placement is {placement or 'repo'}, not quiet or stealth"
-    if workspace_branch is None or not ACTS_FOR_BRANCH.fullmatch(workspace_branch):
+    match = ACTS_FOR_BRANCH.fullmatch(workspace_branch or "")
+    if match is None:
         return (
             f"the workspace branch {workspace_branch!r} is neither chore/ops-<slug> nor "
             "chore/archive-<slug>"
@@ -1054,6 +1077,13 @@ def acts_for_problem(
     if owner != acted:
         where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
         return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
+    slugs = run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
+    if match.group(1) not in slugs:
+        held = ", ".join(sorted(slugs)) or "none"
+        return (
+            f"{match.group(1)!r} is not the plan slug of a run of {acted!r} in "
+            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held})"
+        )
     return None
 
 
