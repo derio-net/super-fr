@@ -231,3 +231,66 @@ def test_an_export_under_ask_is_a_warning_and_pushes_and_opens_nothing(
     assert "export" not in heads
     (line,) = [x for x in out.splitlines() if x.startswith("warn ") and "export" in x]
     assert "git.push: ask" in line
+
+
+# ------------------------------------------------------------------ the read is this pass's
+
+
+def test_a_repo_switched_to_ask_between_passes_is_held_the_very_next_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p3-r2: the settings are read from the clone's remote default ref, so the hold
+    fetches before it reads. A repo whose `main` turns `git.push: ask` between two passes is
+    held by the first hold read of the next pass, before anything else of that pass fetched,
+    never one pass late."""
+    from fr.triage.gitseam import Checkout
+
+    from tests.unit.settings_repo import git
+
+    work = make_repo(tmp_path)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path / "state", named=None, checkouts={},
+        max_inflight=4, yes=True,
+    )  # fmt: skip
+    clone = Checkout(work)
+    monkeypatch.setattr(driver, "checkout", lambda repo: clone)
+    assert driver.unattended_hold(REPO) is None  # pass 1: auto
+
+    other = tmp_path / "other"  # the operator turns the repo to ask, between the passes
+    git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(other))
+    land_on_main(other, "git:\n  push: ask\n")
+
+    driver._forget_fetches()  # pass 2 starts: its per-pass reads are forgotten
+    driver._under_ask.clear()
+    why = driver.unattended_hold(REPO)  # the pass's first read of the repo
+    assert why is not None and REASON in why
+
+
+def test_a_failed_fetch_in_the_hold_read_is_the_passs_failed_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p3-r2: the hold's fetch is the pass's one fetch of the repo (R19). When it
+    fails, the settings are read from the last fetched ref, and every later fetch of the
+    repo this pass raises the same failure, which holds the repo (default branch unknown)."""
+    from fr.triage.gitseam import Checkout, GitError
+
+    work = make_repo(tmp_path)
+    land_on_main(work, "git:\n  pr: ask\n")  # what the last fetch saw
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path / "state", named=None, checkouts={},
+        max_inflight=4, yes=True,
+    )  # fmt: skip
+    clone = Checkout(work)
+    tries: list[int] = []
+
+    def refuse() -> None:
+        tries.append(1)
+        raise GitError("origin unreachable")
+
+    monkeypatch.setattr(clone, "fetch", refuse)
+    monkeypatch.setattr(driver, "checkout", lambda repo: clone)
+    why = driver.unattended_hold(REPO)
+    assert why is not None and "git.pr: ask" in why
+    with pytest.raises(GitError, match="origin unreachable"):
+        driver._fetch_once(REPO, clone)
+    assert tries == [1]  # one fetch per repo per pass, failed or not
