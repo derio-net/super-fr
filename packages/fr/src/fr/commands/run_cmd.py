@@ -3080,6 +3080,7 @@ def _resolve_body(
         with _refusals():
             deliver.deliver_placement_gate(repo_root)
             deliver.deliver_acceptance_gate(repo_root, _say)
+            deliver.deliver_run_leftovers_gate(repo_root, state)
             deliver.deliver_leftovers_gate(repo_root, state)
             local_stamps = deliver.deliver_local_stamp_plan(
                 repo_root,

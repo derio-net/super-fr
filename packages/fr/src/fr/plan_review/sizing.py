@@ -13,7 +13,7 @@ from fr.plan_review.checks import (
 )
 from fr.plan_review.journal import (
     _spec_journal_entries,
-    _spec_journal_slug,
+    plan_spec_journal_slug,
 )
 from fr.types import PHASE_TIERS
 from fr.version_floor import CEILING_VERSION
@@ -27,7 +27,7 @@ def _split_record_hint(plan: Plan, split_id: str, reasons: str) -> str:
     the NEXT FREE id (`fr.phase_sizing.next_split_id`): `journal add` refuses
     a taken one, so naming the bare id after a decision exists would wedge
     plan-review (review r1)."""
-    slug = _spec_journal_slug(plan) or "<spec-journal-slug>"
+    slug = plan_spec_journal_slug(plan) or "<spec-journal-slug>"
     return (
         f"`fr journal add --scope spec --slug {slug} --kind decision "
         f'--id {split_id} --title "<reason>: …"` '
@@ -304,7 +304,7 @@ def _tier_issues(plan: Plan) -> list[ReviewIssue]:
     ]
     if above:
         reasoned = tier_reasons(_spec_journal_entries(plan), plan.meta.plan)
-        slug = _spec_journal_slug(plan)
+        slug = plan_spec_journal_slug(plan)
         for h in above:
             if h.number in reasoned:
                 continue

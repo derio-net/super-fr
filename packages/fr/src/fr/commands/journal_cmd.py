@@ -1045,6 +1045,8 @@ def check(
             for p in plan.phases
             if plan_locally_complete(p) and p.phase.tag != "manual"
         }
+        if _leftovers_fail(root, plan, resolved_slug, entries):
+            failed = True
         missing = sorted(owed - reviewed_phases(entries))
         if missing:
             phases_str = ", ".join(str(n) for n in missing)
@@ -1070,6 +1072,36 @@ def check(
             failed = True
     if failed:
         raise typer.Exit(1)
+
+
+def _leftovers_fail(root: Path, plan: Any, slug: str, entries: list[JournalEntry]) -> bool:
+    """Spec 2026-12-01-run-leftovers-phase R3: print every leftover of the plan journal
+    and of the journal of the spec its `_meta.yaml` names, with both ways out; True
+    when there is one (or the spec journal does not parse)."""
+    from fr.journal.leftovers import LEFTOVER_RULE, leftover_lines
+    from fr.plan_review.journal import plan_spec_journal_slug
+
+    lines = leftover_lines("plan", slug, entries)
+    spec_slug = plan_spec_journal_slug(plan) if plan.repo_root is not None else None
+    if spec_slug is not None:
+        spec_path = resolve_journal_read_path(root, "spec", spec_slug)
+        try:
+            spec_entries = _load(spec_path)
+        except JournalParseError as e:
+            err_console.print(
+                f"cannot check the spec journal {spec_slug} for leftovers: {e}",
+                markup=False,
+                soft_wrap=True,
+            )
+            return True
+        lines += leftover_lines("spec", spec_slug, spec_entries)
+    if not lines:
+        return False
+    count = sum(1 for line in lines if not line.startswith(" "))
+    err_console.print(f"{count} leftover(s) — {LEFTOVER_RULE}:", markup=False, soft_wrap=True)
+    for line in lines:
+        err_console.print(f"  {line}", markup=False, soft_wrap=True)
+    return True
 
 
 @journal_app.command("handoff")

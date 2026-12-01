@@ -25,7 +25,7 @@ def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[Jou
         return []
 
 
-def _spec_journal_slug(plan: Plan) -> str | None:
+def plan_spec_journal_slug(plan: Plan) -> str | None:
     """The slug of the plan's same-repo spec journal, or None (no repo, no
     spec, a cross-repo spec — whose journal lives in its own repo — or a
     spec ref that is not a `.md` path)."""
@@ -48,7 +48,7 @@ def _spec_journal_entries(plan: Plan) -> list[JournalEntry]:
     against). A missing or unparseable journal holds no entries — its own
     `fr journal check` owns malformed files. Shared by the skeleton override
     and the phase-split decisions, so the two read the journal one way."""
-    slug = _spec_journal_slug(plan)
+    slug = plan_spec_journal_slug(plan)
     if slug is None or plan.repo_root is None:
         return []
     return journal_entries(plan.repo_root, "spec", slug)

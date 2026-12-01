@@ -25,6 +25,7 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     effective_finding_states,
+    leftover_ids,
     parse_journal,
     resolve_journal_read_path,
     spec_journal_slug,
@@ -867,11 +868,15 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
                 return f"fr journal file --scope {scope} --slug {slug} --id {eid}"
 
             states = effective_finding_states(entries)
+            # A leftover is fixed or answered, never filed (spec 2026-12-01 R4): the
+            # leftover gate asks for it, so this one does not.
+            leftovers = set(leftover_ids(entries))
             for e in entries:
                 if (
                     e.kind == "finding"
                     and e.resolves is None
                     and states.get(e.id) == "out-of-scope"
+                    and e.id not in leftovers
                 ):
                     out.append(Leftover("finding", e.id, f"out of scope: {e.title}", file(e.id)))
             filed = owed_filed_as(entries)
@@ -955,6 +960,13 @@ def _journals(
     return out
 
 
+def run_journals(repo_root: Path, state: RunState) -> list[tuple[str, str, list[JournalEntry]]]:
+    """`(scope, slug, entries)` of every journal the run owns, strictly read: what the
+    `deliver` gates judge (a journal that does not parse raises
+    `UnreadableJournalError`)."""
+    return _journals(repo_root, state, strict=True)
+
+
 def _finding_line(scope: str, entry: JournalEntry, state: str, where: str | None) -> str:
     phase = f", phase {entry.phase}" if entry.phase is not None else ""
     tail = f" → {where}" if where else ""
@@ -967,10 +979,15 @@ def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str]]:
     for scope, _slug, entries in _journals(repo_root, state):
         states = effective_finding_states(entries)
         tracked = {e.resolves: e.tracked_by for e in entries if e.resolves and e.tracked_by}
+        # A leftover is the run's own work, never out of scope (spec
+        # 2026-12-01-run-leftovers-phase R4): listed among the change's findings.
+        leftovers = set(leftover_ids(entries))
         for e in entries:
             if e.kind != "finding" or e.resolves is not None:
                 continue
             verdict = states.get(e.id, e.state or "open")
+            if e.id in leftovers:
+                verdict = "leftover"
             line = _finding_line(scope, e, verdict, tracked.get(e.id))
             (outside if verdict in _CLOSED_OUT else inside).append(line)
     return inside, outside
