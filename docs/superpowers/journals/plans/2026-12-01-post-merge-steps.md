@@ -40,3 +40,18 @@ handwritten_after_merge reuses _prose_lines for fences and the marker, and build
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 Prose and generated mirrors only; the regenerations are the scripts' output, not hand edits.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-01T19:57:01+00:00 phase=1 state=open review_scope=out -->
+### p1-r1 · finding [open] (reviewer: out of scope) · docs/ops.md describes the driver's landed import (R8-R12) before phase 2 implements it (phase 1)
+
+Reviewer: the docs/ops.md section describes R8-R12 (phase 2) before it exists; harmless if phase 2 lands in the same PR, wrong if phase 1 ships alone.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-01T19:57:01+00:00 phase=1 -->
+### review-p1 · review · phase 1 review (independent reviewer): no defects; 1 finding (refuted) (phase 1)
+
+Reviewer checked R1-R7 against the diff 7de4754a2^..e02b7ab25: prose.py section semantics, live specs (only the merged 2026-11-30-history-page-ux spec, the motivating case, is refused; this spec is not), run_cmd.py at its budget, deliver ordering, PR-body word list and allowed headings by constant, the agents kind 8->9 recipe and mirrors, harness-neutral wording. 133 targeted tests passed. Raised p1-r1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-01T19:57:01+00:00 phase=1 state=refuted resolves=p1-r1 -->
+### p1-r1-resolved · finding [refuted] · resolves p1-r1: docs/ops.md describes the driver's landed import (R8-R12) before phase 2 implements it (phase 1)
+
+Phase 1 never ships alone: both phases are delivered in this one PR (batch post-merge-steps, PR #1889), and phase 2 implements exactly the import docs/ops.md describes. Phase 2's docs step re-checks that paragraph against the implemented behaviour.
