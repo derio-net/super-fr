@@ -1296,3 +1296,27 @@ def test_import_syncs_the_ref_only_inside_the_lock(
     assert seen[0] == "state import"
     assert seen[1][0] == "push" and seen[1][1].get("what") == "state import"  # type: ignore[index]
     assert operation_lock.state_lock_holder(state) is None
+
+
+def test_import_refuses_a_lock_whose_probe_times_out(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p4-r5: a lock probe that times out cannot confirm the lock: exit 2 with the reason,
+    no traceback and nothing written."""
+    import subprocess
+
+    from fr import file_lock
+
+    def timed_out(*args: object, **kwargs: object) -> object:
+        raise subprocess.TimeoutExpired(["python"], 5)
+
+    out, state, clock = held_state
+    before = _stats(state)
+    monkeypatch.setattr(file_lock.subprocess, "run", timed_out)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    assert result.exit_code == 2, result.output
+    assert "cannot confirm" in result.output and result.exception is not None
+    assert not isinstance(result.exception, subprocess.TimeoutExpired)
+    assert _stats(state) == before and clock[0] == 0.0
