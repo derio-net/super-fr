@@ -264,3 +264,8 @@ Marked reads_records: test_tripwire_acceptance_report_sync.py, test_tripwire_iso
 ### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so any PR whose code runs can print lane=reused or light
 
 Out of scope: the light lane was equally forgeable before this change; the gate's trust rests on push access and fork-approval settings. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-01T10:21:03+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1876 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1876] · resolves l-security-r3: ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so any PR whose code runs can print lane=reused or light
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1876.
