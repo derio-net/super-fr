@@ -531,3 +531,8 @@ af8e8be3b: a failed read is said once per repo and cause through the driver's re
 ### p3-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1861] · resolves p3-r3: the witness assumes main only moves forward; a default branch that allows force-push can rewind main to the parent (phase 3)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1861.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved-2 created=2026-12-01T04:04:16+00:00 phase=3 state=open resolves=p3-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1862 -->
+### p3-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1862] · resolves p3-r7: the batch claim reads its forge policy through the forge while the driver reads the clone's (R1) (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1862.
