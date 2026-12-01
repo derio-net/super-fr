@@ -268,3 +268,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1895.
 ### l-simplicity-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1896] · resolves l-simplicity-r2: _import_landed packs many early returns and nested try/except into one function; consider splitting compute vs apply-with-rollback
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1896.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved-2 created=2026-12-01T20:36:23+00:00 state=open resolves=l-tests-r6 tracked_by=https://github.com/derio-net/super-fr/issues/1897 -->
+### l-tests-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1897] · resolves l-tests-r6: OSError branch and _restore/_back_up edge cases (symlinks, partial restore failure) have no test
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1897.
