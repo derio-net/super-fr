@@ -543,11 +543,16 @@ def _gate_names(repo_root: Path, client: Any, repo: str, base: str) -> list[str]
 
 def _ci_sha(
     repo_root: Path, client: Any, repo: str, gates: list[str]
-) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-    """§I step 3: `(ci sha, its checks, every check on the walked commits)` —
-    the first of HEAD's first-parent ancestors (HEAD first, at most
-    `WALK_LIMIT`) whose code tree is HEAD's and on which CI reported a gate
-    check. `ci sha` is "" when none is."""
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], bool]:
+    """§I step 3: `(ci sha, its checks, every check on the walked commits, pending)` —
+    the first of HEAD's first-parent ancestors (HEAD first, at most `WALK_LIMIT`) whose
+    code tree is HEAD's and on which CI reported a gate check. `ci sha` is "" when none is.
+
+    A same-tree commit that has checks but no gate check yet, and at least one
+    unfinished check run (a workflow job; a commit status does not count), stops the
+    walk with `pending` true: its CI is still running, and a gate on an older commit says
+    nothing about it (batch-ci-evidence-truth R1). `ci sha` is then that commit and its
+    checks are the ones that report."""
     from fr.run.code_tree import code_tree
 
     walked: list[dict[str, Any]] = []
@@ -562,10 +567,15 @@ def _ci_sha(
             checks = client.commit_checks(repo, rev)
             walked += checks
             if any(c.get("name") in gates for c in checks):
-                return rev, checks, walked
+                return rev, checks, walked, False
+            # Only an unfinished check RUN (a workflow job) says CI is going: a commit
+            # status a third-party integration leaves pending for good would hold the
+            # walk forever (review p1-r3).
+            if any(not _finished(c) and c.get("workflow") for c in checks):
+                return rev, checks, walked, True
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
-    return "", [], walked
+    return "", [], walked, False
 
 
 def _finished(check: dict[str, Any]) -> bool:
@@ -573,9 +583,22 @@ def _finished(check: dict[str, Any]) -> bool:
 
 
 def _superseded(check: dict[str, Any]) -> bool:
-    """A finished check that was cancelled: superseded, so still owed a run, never a
-    failure (spec 2026-11-24-ci-economy R3, `fr.checkstate`)."""
-    return _finished(check) and is_superseded(str(check.get("conclusion") or ""))
+    """A finished check that was cancelled, or that did not succeed inside an Actions run
+    GitHub cancelled (`run_conclusion`): superseded, so still owed a run, never a failure
+    (spec 2026-11-24-ci-economy R3, `fr.checkstate`; batch-ci-evidence-truth R2)."""
+    if not _finished(check):
+        return False
+    conclusion = str(check.get("conclusion") or "")
+    if is_superseded(conclusion):
+        return True
+    return conclusion != "success" and is_superseded(str(check.get("run_conclusion") or ""))
+
+
+def _run_going(check: dict[str, Any]) -> bool:
+    """The check's Actions run has not completed (`run_status` known and not
+    `completed`): its conclusion, cancelled or not, is still to come."""
+    status = str(check.get("run_status") or "")
+    return bool(status) and status != "completed"
 
 
 def _unreplaced(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -698,7 +721,13 @@ def verify_ci(
         client = client_for(repo_root)
     pr, checks_page, base = _open_pr(client, repo, branch)
     gates = _gate_names(repo_root, client, repo, base)
-    ci_sha, checks, walked = _ci_sha(repo_root, client, repo, gates)
+    ci_sha, checks, walked, ci_running = _ci_sha(repo_root, client, repo, gates)
+    if ci_running:
+        raise CiPending(
+            ci_sha,
+            f"waiting on {', '.join(gates)}; "
+            + _where([c for c in checks if not _finished(c)], checks_page),
+        )
     if not ci_sha:
         # No same-tree commit carries a gate yet. While CI is still running a
         # gate whose job waits on others has no check run yet: pending, not
@@ -713,6 +742,8 @@ def verify_ci(
                 f"workflow is going to answer. See {checks_page}; run the full suite into a "
                 "log and name it instead."
             )
+        # Live only for an unfinished commit status (a check run stops the walk above):
+        # with no gate anywhere, a pending status may still be the gate's precursor.
         unfinished = [c for c in walked if not _finished(c)]
         if unfinished:
             raise CiPending(
@@ -749,11 +780,20 @@ def verify_ci(
     busy = {str(c.get("workflow")) for c in unfinished if c.get("workflow")}
     failed: list[str] = []
     rerunning: list[str] = []
+    # Each red gate held for its run, named with its URL (lens l-errors-r1): without
+    # it the pending line read "no check reported yet" over a gate that reported.
+    held: list[str] = []
     for g, cs in by_gate.items():
         for c in cs:
             if _finished(c) and not _superseded(c) and c.get("conclusion") != "success":
-                if c.get("workflow") and c.get("workflow") in busy:
+                # Its Actions run not concluded yet (review p1-r2): a push may be cancelling
+                # it, and `ci-ok` (`if: always()`) reports before the run says `cancelled`.
+                if (c.get("workflow") and c.get("workflow") in busy) or _run_going(c):
                     rerunning.append(g)
+                    held.append(
+                        f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'}): "
+                        "waiting for its run to conclude (a push may be cancelling it)"
+                    )
                 else:
                     failed.append(
                         f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'})"
@@ -770,6 +810,13 @@ def verify_ci(
     # one: beside a green check of another workflow it would otherwise wait on nothing.
     stranded = [g for g, cs in by_gate.items() if any(_superseded(c) for c in cs)]
     if stranded and not unfinished and not rerunning:
+        if ci_sha != head and now() - _committed_at(repo_root) < NO_CI_WAIT_SECONDS:
+            # HEAD's own CI has not reported yet: the cancelled gate belongs to an older
+            # commit of this tree, and HEAD's run may still replace it (R3).
+            raise CiPending(
+                head,
+                f"waiting on {', '.join(stranded)}; {_where([], checks_page)}",
+            )
         urls = sorted(
             {
                 str(c.get("url"))
@@ -795,9 +842,12 @@ def verify_ci(
     ]
     absent = [g for g, cs in by_gate.items() if not cs]
     if running or rerunning or (absent and unfinished):
+        where = "; ".join(held) if held and not waiting else _where(waiting, checks_page)
+        if held and waiting:
+            where += "; " + "; ".join(held)
         raise CiPending(
             ci_sha,
-            f"waiting on {', '.join(running + rerunning + absent)}; {_where(waiting, checks_page)}",
+            f"waiting on {', '.join(running + rerunning + absent)}; {where}",
         )
     if absent:
         raise CiEvidenceRefused(

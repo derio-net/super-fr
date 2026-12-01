@@ -294,6 +294,16 @@ def _issue_record(issue: dict[str, Any]) -> dict[str, Any]:
 _COMMENT_ID = re.compile(r"#issuecomment-(\d+)$")
 
 
+def _is_bot(account_type: object) -> bool | None:
+    """`Bot` is a bot, `User` and `Organization` are not; any other type, or none, is
+    unknown, as the GraphQL client reads `__typename` (l-tests-r2)."""
+    if account_type == "Bot":
+        return True
+    if account_type in ("User", "Organization"):
+        return False
+    return None
+
+
 def _comment_record(c: dict[str, Any]) -> dict[str, Any]:
     """`list_issue_comments`' record; the id from `html_url` (§A row 8), the same
     `#issuecomment-<id>` shape the GraphQL client parses."""
@@ -304,6 +314,8 @@ def _comment_record(c: dict[str, Any]) -> dict[str, Any]:
         "body": c.get("body") or "",
         "created_at": c.get("created_at") or "",
         "id": int(m.group(1)) if m else None,
+        # spec 2026-11-30-forge-text-redaction R4: the account type, beside the login
+        "is_bot": _is_bot((c.get("user") or {}).get("type")),
     }
 
 
@@ -352,7 +364,7 @@ def _commit_check_records(
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
     per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
-    run_event, run_path, run_conclusion, run_attempt}`,
+    run_event, run_path, run_status, run_conclusion, run_attempt}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -366,7 +378,10 @@ def _commit_check_records(
     `run_conclusion` that run's `event`, workflow `path` and `conclusion` ("" when none),
     which say whether fr may re-run it and whether a deferred run was cancelled before its
     gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested); `run_attempt`
-    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4)."""
+    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4);
+    `run_status` that run's lower-case status (`queued`/`in_progress`/`completed`; "" when
+    none): a non-green check inside a cancelled or still-running run is superseded or
+    pending, never failed (batch-ci-evidence-truth R2, review p1-r2)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -394,6 +409,7 @@ def _commit_check_records(
                     "run_id": 0,
                     "run_event": "",
                     "run_path": "",
+                    "run_status": "",
                     "run_conclusion": "",
                     "run_attempt": 0,
                 }
@@ -412,6 +428,7 @@ def _commit_check_records(
                 "run_id": _run_id(suite_run.get(suite)),
                 "run_event": str((suite_of.get(suite) or {}).get("event") or ""),
                 "run_path": str((suite_of.get(suite) or {}).get("path") or ""),
+                "run_status": str((suite_of.get(suite) or {}).get("status") or "").lower(),
                 "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
                 "run_attempt": _run_id((suite_of.get(suite) or {}).get("run_attempt")),
             }
@@ -641,6 +658,10 @@ class RealGhRestClient:
             "assignees": [a["login"] for a in raw.get("assignees") or [] if "login" in a],
             "body": raw.get("body") or "",
         }
+
+    def issue_association(self, repo: str, number: int) -> str:
+        """The issue author's association with the repo, as `RealGhClient.issue_association`."""
+        return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
         return _project(

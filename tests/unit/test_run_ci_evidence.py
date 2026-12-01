@@ -626,6 +626,112 @@ def test_a_code_change_then_its_revert_breaks_the_walk_at_the_change(tmp_path: P
     assert ("commit_checks", {"repo": REPO, "sha": tested}) not in client.calls
 
 
+# --- batch-ci-evidence-truth R1-R4: a cancelled run's check is superseded ---
+
+
+def _bookkept(tmp_path: Path, gate: dict[str, Any]) -> tuple[Path, FakeGhClient, str, str]:
+    """A tested commit whose `ci-ok` is *gate* (DERIVED from the captured green head), then
+    a bookkeeping commit on the same code tree as HEAD. Returns `(repo, client, tested, head)`."""
+    repo, client, tested = _world(tmp_path)
+    client.commit_checks_by_sha[(REPO, tested)] = _with("green-head", "ci-ok", **gate)
+    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
+    head = _commit(repo, "chore(fr): run r1 — resolve")
+    _git(repo, "push", "-q", "origin", BRANCH)
+    return repo, client, tested, head
+
+
+_CANCELLED = {"conclusion": "failure", "run_conclusion": "cancelled"}
+
+
+def test_head_still_running_holds_pending_over_a_cancelled_parent(tmp_path: Path) -> None:
+    repo, client, _tested, head = _bookkept(tmp_path, _CANCELLED)
+    shard = {**_captured("pending")[0], "status": "in_progress", "conclusion": ""}
+    shard.update(name="shard-1")
+    client.commit_checks_by_sha[(REPO, head)] = [shard]
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client)
+
+    assert head in str(exc.value) and "shard-1" in str(exc.value)
+
+
+def test_head_without_checks_waits_while_fresh_over_a_cancelled_parent(tmp_path: Path) -> None:
+    repo, client, _tested, _head = _bookkept(tmp_path, _CANCELLED)
+    at = _committed_at(repo)
+
+    with pytest.raises(CiPending):
+        verify_ci(repo, client, now=lambda: at + 60)
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, now=lambda: at + 20 * 60)
+    assert "ci-ok" in str(exc.value) and "cancelled" in str(exc.value)
+    assert "re-run" in str(exc.value)
+
+
+def test_a_gate_that_failed_in_a_failed_run_is_still_failed(tmp_path: Path) -> None:
+    repo, client, _tested, _head = _bookkept(
+        tmp_path, {"conclusion": "failure", "run_conclusion": "failure"}
+    )
+
+    with pytest.raises(CiEvidenceRefused) as exc:
+        verify_ci(repo, client, now=lambda: _committed_at(repo) + 60)
+
+    assert "did not succeed" in str(exc.value)
+
+
+def test_a_green_gate_in_a_cancelled_run_is_accepted(tmp_path: Path) -> None:
+    repo, client, tested, _head = _bookkept(
+        tmp_path, {"conclusion": "success", "run_conclusion": "cancelled"}
+    )
+
+    assert verify_ci(repo, client).startswith(f"ci:{tested}+")
+
+
+def test_heads_own_green_gate_is_still_accepted(tmp_path: Path) -> None:
+    repo, client, tested, head = _bookkept(tmp_path, _CANCELLED)
+    client.commit_checks_by_sha[(REPO, head)] = _captured("green-head")
+
+    assert verify_ci(repo, client).startswith(f"ci:{head}+")
+
+
+def test_a_failed_gate_whose_run_is_still_going_is_pending(tmp_path: Path) -> None:
+    """Review p1-r2: `ci-ok` (`if: always()`) reports `failure` before its run's own
+    conclusion turns `cancelled`; while that run is not completed, wait."""
+    repo, client, _tested, _head = _bookkept(
+        tmp_path, {"conclusion": "failure", "run_conclusion": "", "run_status": "in_progress"}
+    )
+
+    with pytest.raises(CiPending) as exc:
+        verify_ci(repo, client)
+
+    # Lens l-errors-r1: the message names the red gate and why it is waited on, never
+    # "no check reported yet" over a gate that did report.
+    message = str(exc.value)
+    assert "no check reported yet" not in message
+    assert "ci-ok failure (" in message
+    assert "waiting for its run to conclude (a push may be cancelling it)" in message
+
+
+def test_a_status_left_pending_on_head_does_not_hold_the_walk(tmp_path: Path) -> None:
+    """Review p1-r3: only an unfinished check RUN stops the walk; a commit status an
+    integration leaves pending for good is walked past to the parent's gate."""
+    repo, client, tested, head = _bookkept(tmp_path, {"conclusion": "success"})
+    client.commit_checks_by_sha[(REPO, head)] = [
+        {
+            "name": "third-party/scan",
+            "workflow": "",
+            "status": "pending",
+            "conclusion": "",
+            "url": "",
+            "base_sha": "",
+            "run_status": "",
+            "run_conclusion": "",
+        }
+    ]
+
+    assert verify_ci(repo, client).startswith(f"ci:{tested}+")
+
+
 # --- the declared request label (spec 2026-11-29-run-state-ci-cost R6) --------------------
 
 

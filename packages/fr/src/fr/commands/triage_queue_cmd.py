@@ -41,6 +41,7 @@ from fr.triage.batch import (
     save_queue_requests,
 )
 from fr.triage.errors import TriageError
+from fr.triage.logins import matches
 from fr.triage.model import (
     Facts,
     Judgements,
@@ -215,7 +216,7 @@ def queue_add_command(
         + (" (preapproved)" if preapproved and not batch else ""),
         markup=False,
     )
-    if preapproved and login.lower() not in allowed_authors(owner_repo, facts):
+    if preapproved and not matches(login, None, allowed_authors(owner_repo, facts)):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "
             "not approve it",

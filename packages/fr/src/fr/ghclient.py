@@ -308,10 +308,14 @@ class GhClient(Protocol):
     # `UnsupportedForgeOperation` for each (gh#611).
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        """Every comment on the issue, oldest first: `{author, body, created_at, id}`.
+        """Every comment on the issue, oldest first:
+        `{association, author, body, created_at, id, is_bot}`.
 
         `id` is the comment's numeric id (None when the forge gave none), the handle
-        `edit_issue_comment` takes (spec 2026-10-06-triage-claims §3.C)."""
+        `edit_issue_comment` takes (spec 2026-10-06-triage-claims §3.C). `is_bot` says
+        whether the author is a bot account: True or False, or None when the adapter
+        cannot tell (a deleted author), which never matches a listed `x[bot]` (spec
+        2026-11-30-forge-text-redaction R4)."""
         ...
 
     def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
@@ -383,10 +387,10 @@ class GhClient(Protocol):
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         """Every check on commit *sha*: `{name, workflow, status, conclusion, url, base_sha,
-        run_id, run_event, run_path, run_conclusion, run_attempt}` — check runs (latest per
-        workflow and name, so a failed attempt re-run green is one green record) and commit
-        statuses (latest per context; `workflow` ""). `status` is `completed` once finished;
-        `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
+        run_id, run_event, run_path, run_status, run_conclusion, run_attempt}` — check runs
+        (latest per workflow and name, so a failed attempt re-run green is one green record)
+        and commit statuses (latest per context; `workflow` ""). `status` is `completed` once
+        finished; `conclusion` GitHub's word (`success`, `failure`, `skipped`, ...), "" while
         unfinished; `base_sha` the PR base GitHub reports for the run ("" when none);
         `run_id` the Actions run holding the check run (0 for a commit status, or a check
         run no Actions run holds); `run_event`/`run_path`/`run_conclusion` that run's

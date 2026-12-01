@@ -741,6 +741,15 @@ class Checkout:
     def origin_repo(self) -> str | None:
         return repo_of_url(self.origin_url())
 
+    def remote_urls(self, remote: str) -> list[str]:
+        """Every URL a write to *remote* could reach: its fetch URLs, then its push URLs
+        (`get-url --push --all` differs from the fetch URL when `pushurl` is set)."""
+        out: list[str] = []
+        for flags in (["--all"], ["--push", "--all"]):
+            text = git(["remote", "get-url", *flags, remote], self.path)
+            out += [line.strip() for line in text.splitlines() if line.strip()]
+        return out
+
     def default_branch(self) -> str:
         """`origin/HEAD`'s branch, which `git clone` records. A clone without it (a
         cloud session's, gh#1100) asks origin once and records the answer."""
