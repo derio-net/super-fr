@@ -367,7 +367,14 @@ class _Functions(ast.NodeVisitor):
         self.generic_visit(node)
         self.stack.pop()
 
-    visit_ClassDef = visit_FunctionDef = visit_AsyncFunctionDef = _scoped
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._scoped(node)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._scoped(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._scoped(node)
 
 
 def _functions(sources: list[tuple[str, ast.Module]]) -> dict[Site, ast.AST]:
@@ -471,16 +478,12 @@ def test_every_asking_posture_is_true_in_its_body() -> None:
     shared site itself does."""
     funcs = _functions(_sources())
     violations = _posture_violations(funcs, WRITE_SITES, GUARDED_BY, QUEUE_WRITERS)
-    assert not violations, "a declared posture its code does not honour:\n" + "\n".join(
-        violations
-    )
+    assert not violations, "a declared posture its code does not honour:\n" + "\n".join(violations)
     for site, (guard, via) in GUARDED_BY.items():
         if "." in site[1]:
             continue  # a method: see GUARDED_BY's comment
         reached = {
-            where
-            for module, where in _referencing(via)
-            if module == site[0] and where != site[1]
+            where for module, where in _referencing(via) if module == site[0] and where != site[1]
         }
         assert reached <= {guard[1], "<module>"}, (
             f"{site} is reached as `{via}` from {sorted(reached - {guard[1]})} too, not only "
@@ -566,8 +569,7 @@ def test_the_posture_check_passes_a_body_that_asks(kind: str, call: str) -> None
 
 def test_the_posture_check_reads_a_helper_of_the_same_module() -> None:
     funcs = _synthetic(
-        "def _ok(g):\n    g.approve([])\n"
-        "def f(g):\n    _ok(g)\n    _git(root, 'push')\n"
+        "def _ok(g):\n    g.approve([])\ndef f(g):\n    _ok(g)\n    _git(root, 'push')\n"
     )
     assert _posture_violations(funcs, {("m", "f"): Posture("terminal-ask")}, {}) == []
 
@@ -587,9 +589,7 @@ def test_the_posture_check_fails_a_guard_that_does_not_reach_or_ask() -> None:
     guard = {("m", "w"): (("m", "g"), "w")}
     silent = _synthetic("def w():\n    pr_create(r)\ndef g():\n    w()\n")
     assert _posture_violations(silent, registry, guard)  # reaches it, never asks
-    elsewhere = _synthetic(
-        "def w():\n    pr_create(r)\ndef g():\n    ask.require_approval(r)\n"
-    )
+    elsewhere = _synthetic("def w():\n    pr_create(r)\ndef g():\n    ask.require_approval(r)\n")
     assert _posture_violations(elsewhere, registry, guard)  # asks, never reaches it
     good = _synthetic(
         "def w():\n    pr_create(r)\ndef g():\n    ask.require_approval(r)\n    w()\n"
