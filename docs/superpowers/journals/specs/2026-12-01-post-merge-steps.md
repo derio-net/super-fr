@@ -39,3 +39,127 @@ Operator chose: import runs right after the landing inside the pass and is repor
 ### q6-verification · decision · Verified by CI tests; gate developer (holds nothing)
 
 Operator chose: CI unit/integration tests prove both halves; the run's gate is developer, which holds nothing after merge. Declined: a candidate walk with per-row scenarios; a tester-gated post-merge row. (The run keeps the shape's default candidate strategy for its smoke walk; every row is `none`, verified by CI.)
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · The spec fails its own R1 check: the H1 title and the ### A heading name post-merge, and their fences count as commands
+
+Fix: only ## and deeper headings are sections, and only untagged or shell-tagged fences hold commands; heading A reworded.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · In a mixed landing, the base..main diff imports the export entry's paths, which R9 forbids
+
+Fix: diff each remaining entry (entry.parent..entry.commit); export entries are told by Landing.ref.kind == export, stable across passes.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · _import_landed needs main, but QueuePorts.landed and _queue_landed do not carry it
+
+Fix: the landed commit is the last landing's commit; no port change.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · A non-durable or absent path makes import_state(only=...) raise and the whole import is lost
+
+Fix: landed_state_paths keeps only DURABLE_FILES / DURABLE_DIRS paths; a path absent from both the snapshot and the state is dropped before the call.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · run_cmd.py has 2 lines left under its module budget
+
+Fix: spec_prose_refusal lives in fr/ops/prose.py; _refuse_spec_shape's one condition also asks it (plus one import line).
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · Adding a mixin breaks the test pinning WaveDriver's seven bases, and AGENTS.md
+
+Fix: QueueMixin inherits LandedImportMixin so WaveDriver's bases stay seven; the layering test's mixin list gains the new module.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · R4's PR-body word list adds deploy/deployment beyond the operator's q3 list
+
+Fix: R4 has its own list (after merge, post-merge, operator action, rollout and spellings), PR_BODY_STEP_WORDS.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · Docs-currency pages for wave_driver*.py and the skills are missing from scope
+
+Fix: §D names fr-wave-driver.md for the landed import and every other covering page fr docs check names (edit or reviewed stamp).
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-01T15:26:44+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · The Design shape leaves out generated agent copies, mirrors, registry and the layering test
+
+Fix: the shape now draws them.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-12-01T15:26:44+00:00 -->
+### spec-review-1 · review · independent spec review (fr-spec-reviewer): 9 findings, all in scope
+
+Reviewer verified the named code (gap.py:70,106; pr_body.py:88-98,140,169,535,1201,1594; deliver.py:248-393; run_cmd.py:1157-1192; queue_exec.py:581-591,1887-1893; state_sync.py:68-85,723-748; gitseam.py:813,1133,1278; test_triage_driver_layering.py) and raised s1-s9, each fixed in the spec.
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-01T15:26:44+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · the driver import catches every failure as a warning; each must be visible and leave no partial state
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-01T15:26:44+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · R8-R11 rest on a fake checkout; check its diff/snapshot behaviour against gitseam and state_sync._select
+
+<!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-12-01T15:26:44+00:00 lens=simplicity step=spec-review -->
+### lens-simplicity-1 · lens · one rule stated in the spec check, PR-body check and reviewer prose; word lists and allowed headings defined once
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: The spec fails its own R1 check: the H1 title and the ### A heading name post-merge, and their fences count as commands
+
+R1 and §A: title excluded, fence rule limited to untagged/shell fences, heading A reworded.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: In a mixed landing, the base..main diff imports the export entry's paths, which R9 forbids
+
+R8, R9, §E step 2-3: per-entry diff; export told by ref.kind.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: _import_landed needs main, but QueuePorts.landed and _queue_landed do not carry it
+
+§E: landed commit = last landing's commit; no port change.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: A non-durable or absent path makes import_state(only=...) raise and the whole import is lost
+
+R8, §E steps 4 and 6: durable-only paths; absent-on-both dropped.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: run_cmd.py has 2 lines left under its module budget
+
+§B: no new function in run_cmd.py; condition widened.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: Adding a mixin breaks the test pinning WaveDriver's seven bases, and AGENTS.md
+
+§E: QueueMixin(LandedImportMixin); layering test list updated.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: R4's PR-body word list adds deploy/deployment beyond the operator's q3 list
+
+R4 and §C: PR_BODY_STEP_WORDS per q3.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: Docs-currency pages for wave_driver*.py and the skills are missing from scope
+
+§D: docs pages named.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-01T15:26:44+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: The Design shape leaves out generated agent copies, mirrors, registry and the layering test
+
+Design shape redrawn.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-01T15:26:46+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  driver-imports-landed-state: none
+  post-merge-step-guidance: none
+  pr-body-after-merge-refused: none
+  spec-post-merge-prose-refused: none
+row_kinds:
+  driver-imports-landed-state: none
+  post-merge-step-guidance: none
+  pr-body-after-merge-refused: none
+  spec-post-merge-prose-refused: none
+run_gate: developer
+run_kind: candidate
+```
