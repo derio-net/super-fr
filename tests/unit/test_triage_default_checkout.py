@@ -197,3 +197,45 @@ def test_the_default_toplevel_is_none_only_outside_a_clone(
     monkeypatch.setattr(gitseam, "_run", refusing)
     with pytest.raises(TriageError, match="dubious ownership"):
         triage_batch_cmd._default_toplevel()
+
+
+def _git(cwd: Path, *args: str) -> str:
+    import os
+    import subprocess
+
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}  # fmt: skip
+    out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True,
+                         text=True)  # fmt: skip
+    return out.stdout.strip()
+
+
+def test_a_defaulted_driver_reads_its_policy_from_a_real_clone_over_the_forge_copy(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r1: no fake of `local_policy`. The driver's clone is a real git clone whose
+    origin's default branch says `forge.comments: off`; the forge's copy says `on`. The
+    policy the driver reads is the clone's."""
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(seed))
+    (seed / ".fr").mkdir()
+    (seed / ".fr" / "settings.yaml").write_text("forge:\n  comments: 'off'\n")
+    _git(seed, "add", ".fr/settings.yaml")
+    _git(seed, "commit", "-q", "-m", "settings")
+    _git(seed, "push", "-q", "origin", "HEAD:refs/heads/main")
+    _git(tmp_path, "clone", "-q", str(origin), str(checkout.path))  # the (empty) clone dir
+    world.files[".fr/settings.yaml"] = "forge:\n  comments: 'on'\n"
+
+    _proposed(world, tmp_path, 1)
+    monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", lambda: checkout.path)
+    driver = _build(tmp_path, yes=False)
+    policy = driver.policy(world.facts(), REPO)
+
+    assert not isinstance(policy, str), policy
+    assert policy.first_block("comments") is not None  # the clone's `off`
+    from fr.settings.remote import remote_policy
+
+    assert remote_policy(world, REPO).first_block("comments") is None  # the forge's `on`
