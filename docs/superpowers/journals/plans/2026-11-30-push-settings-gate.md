@@ -265,3 +265,93 @@ mypy clean; `fr docs check` current.
 ### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
 
 one reader (refuse_unattended_under_ask) and one per-pass driver method (unattended_hold) that the four sites share; ruff and mypy clean, nothing duplicated to fold
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · The tripwire never checks that a posture is true (phase 3)
+
+No approval-reference check per site; a shared caller's declared kind was not matched to its own entry.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · The driver's first per-pass settings read preceded the fetch, so a flip to ask landed one pass late (phase 3)
+
+wave_driver_queue.py _queue_refusal before _fetched_reader; _queue_resume; _collected_close_out held before fast_forward.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · Registry silent that Gate.publish/finish push the artifact branch ungated under quiet/stealth (phase 3)
+
+sites.py Gate.publish entry; main's push_placement path.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · QUEUE_LEASED_PUSH_CALLERS duplicated the registry (phase 3)
+
+Spec §G: one list.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · Help and docs said the driver pushes nothing; git.push help said configuration changes ask under it (phase 3)
+
+The driver still pushes its lease and state ref; config changes ask only under git.pr.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · No test for the per-batch close-out hold or the foreground batch merge end to end (phase 3)
+
+wave_driver_queue.py per-batch _close_out hold; WaveDriver.queue_only.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=out -->
+### p3-r7 · finding [open] (reviewer: out of scope) · fr settings check's driven-triage conflict keys only on git.push, silent for git.pr: ask alone (phase 3)
+
+settings/check.py _driven_triage returns () unless git.push is ask; the driver holds on either.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-01T20:24:10+00:00 phase=3 state=open review_scope=out -->
+### p3-r8 · finding [open] (reviewer: out of scope) · batch_closeout.execute(gate=None) and Gate.remote=None default to no ask (phase 3)
+
+Optional gate parameters fail open for a caller that passes none; the operator commands pass one and the driver is held by unattended_hold.
+
+<!-- fr:journal kind=review scope=plan id=p3-review created=2026-12-01T20:24:10+00:00 phase=3 -->
+### p3-review · review · phase 3 review: 8 findings (6 in, 2 out); 6 fixed (phase 3)
+
+Independent reviewer traced every driver write path (queue resume, snapshot, _queue_gate incl. batch merge, executor, collected and per-batch close-outs, export at the merge resolution) and the registry against the code incl. main's push_placement. R8 held on every path; the registry was true as written. In-scope gaps were the tripwire's truth check, the pre-fetch settings read, a registry note, a duplicate list, two overclaims and missing tests; all fixed (068c43448, 4ca57576e, e30b15e9b, 4eb0f18f4, 9a05527d1, 1048cf352, 9121d5e51).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: The tripwire never checks that a posture is true (phase 3)
+
+Tripwire asserts each terminal-ask/run-ask/unattended-refused body names its approval call (or a same-module helper that does, or is reached only through a GUARDED_BY function), and a shared caller's kind equals its own entry; self-tests show each check failing. Commits 068c43448, 4ca57576e.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: The driver's first per-pass settings read preceded the fetch, so a flip to ask landed one pass late (phase 3)
+
+unattended_hold makes the pass's one fetch of the repo before reading its settings; test_a_repo_switched_to_ask_between_passes_is_held_the_very_next_pass. Commit e30b15e9b.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: Registry silent that Gate.publish/finish push the artifact branch ungated under quiet/stealth (phase 3)
+
+Registry notes on Gate.publish (and finish) and OpsWorkspace.push. Commit 4eb0f18f4.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: QUEUE_LEASED_PUSH_CALLERS duplicated the registry (phase 3)
+
+push_leased callers derived from WRITE_SITES; atomic= checks kept. Commit 9a05527d1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: Help and docs said the driver pushes nothing; git.push help said configuration changes ask under it (phase 3)
+
+Help and the three explainers say the driver pushes no branch and opens no PR in that repo (its own lease and state ref still move); config changes ask under git.pr only. Commit 1048cf352.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: No test for the per-batch close-out hold or the foreground batch merge end to end (phase 3)
+
+Per-batch close-out hold tests and test_batch_merge_holds_a_repo_under_ask_end_to_end (the real command). Commit 9121d5e51.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=open resolves=p3-r7 out_of_scope=true -->
+### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: fr settings check's driven-triage conflict keys only on git.push, silent for git.pr: ask alone (phase 3)
+
+The settings rule predates this change and the spec extends it only with queue; the driver itself now holds under either setting, so the rule is advisory. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=open resolves=p3-r8 out_of_scope=true -->
+### p3-r8-resolved · finding [out-of-scope] · resolves p3-r8: batch_closeout.execute(gate=None) and Gate.remote=None default to no ask (phase 3)
+
+Every operator-typed caller passes a gate and the driver is held by unattended_hold; making the parameters required is a type-level hardening beyond R5-R7. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p3-board-does-not-show-ask-hold-resolved created=2026-12-01T20:24:10+00:00 phase=3 state=open resolves=p3-board-does-not-show-ask-hold out_of_scope=true -->
+### p3-board-does-not-show-ask-hold-resolved · finding [out-of-scope] · resolves p3-board-does-not-show-ask-hold: the board's readiness verdict does not know a repo is held under ask (phase 3)
+
+The board's readiness view predates this change; the driver reports the hold in its pass output. Filed at deliver.
