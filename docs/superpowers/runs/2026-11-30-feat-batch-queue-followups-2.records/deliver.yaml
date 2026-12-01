@@ -1,0 +1,7 @@
+schema_version: 13
+run: 2026-11-30-feat-batch-queue-followups-2
+step: deliver
+outcome: done
+acceptance: []
+emitted: {pr: "https://github.com/derio-net/super-fr/pull/1850"}
+evidence: {tests: ci, walk: none}
