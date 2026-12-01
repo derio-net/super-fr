@@ -187,3 +187,83 @@ Two record keys added beside run_attempt in the one record builder and one docst
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 queue_trust.py is one pure module of small guards over slot_check and parse_aware; no I/O and no duplication to factor out.
+
+<!-- fr:journal kind=review scope=plan id=p3-review created=2026-12-01T02:00:53+00:00 phase=3 -->
+### p3-review · review · Phase 3 review: the witness is sound on T, run collapse, fail-closed reads and the event; one async merge-ref gap and four smaller findings (phase 3)
+
+Independent adversarial reviewer (claude-opus-5-5) over a7f6158a1..HEAD including the phase-1 test fix bcb6ac29b; 171 targeted tests passed. Fixes applied by a fix agent (claude-opus-5-5) in 531b1a6ba..e90a42414, then 1379 touching tests passed, ruff, mypy and fr docs check clean.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · a pull_request run created after T but before GitHub recomputed refs/pull/n/merge may have tested the stale merge (phase 3)
+
+queue_trust.py _ran_on_the_parent
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · run_prs == [n] binds the run to the PR number, not its base: a retargeted PR's earlier run was accepted (phase 3)
+
+queue_trust.py:80
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=out -->
+### p3-r3 · finding [open] (reviewer: out of scope) · the witness assumes main only moves forward; a default branch that allows force-push can rewind main to the parent (phase 3)
+
+A spec-level assumption shared by the queue's leases; fr.config.protection can read the no-force-push rule.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · negative witness tests changed several conditions at once; no tests for empty tree/source or the prover's pr_of-None/head-mismatch branches (phase 3)
+
+tests/unit/test_queue_trust.py
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · read_slots raised never-reported Needs for a slot green by proof or queue_trusted (phase 3)
+
+queue_exec.py read_slots
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · wave_driver_queue.py at 989/1000 lines (phase 3)
+
+trust recording moved to queue_exec
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-01T02:00:53+00:00 phase=3 state=open review_scope=out -->
+### p3-r7 · finding [open] (reviewer: out of scope) · the batch claim reads its forge policy through the forge while the driver reads the clone's (R1) (phase 3)
+
+claim_writes.quiet_block reads remote policy; with an explicit --checkout the two readers already disagreed before this change. Raised by the p3 fix agent while reworking the unreadable-policy test.
+
+<!-- fr:journal kind=finding scope=plan id=p3-policy-tests-red-on-branch-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-policy-tests-red-on-branch -->
+### p3-policy-tests-red-on-branch-resolved · finding [fixed] · resolves p3-policy-tests-red-on-branch: Five forge-policy driver tests fail on this branch before phase 3 and pass on origin/main (phase 3)
+
+bcb6ac29b: the five tests set the policy on the forge fake; the defaulted clone (R1) now reads it from the clone, so the fake clone's read is routed to the forge fake (the clone's default ref holds what the forge's does). The reviewer found it hides no driver regression; e90a42414 makes the unreadable case fail in the clone read itself.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: a pull_request run created after T but before GitHub recomputed refs/pull/n/merge may have tested the stale merge (phase 3)
+
+531b1a6ba: every gate run must be created at or after max(T, the merge-ref commit's committer date), read through gitseam.Checkout.committed_at and parse_aware; unreadable or naive is unproven. Spec R8d and Design D, and the wave-driver explainer, state the bound.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: run_prs == [n] binds the run to the PR number, not its base: a retargeted PR's earlier run was accepted (phase 3)
+
+531b1a6ba: retargeting recomputes the merge ref, so the committer-date bound rejects the earlier run; a retarget test pins it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=open resolves=p3-r3 out_of_scope=true -->
+### p3-r3-resolved · finding [out-of-scope] · resolves p3-r3: the witness assumes main only moves forward; a default branch that allows force-push can rewind main to the parent (phase 3)
+
+Not caused by this change: every queue lease already assumes a forward-only default branch. To be filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: negative witness tests changed several conditions at once; no tests for empty tree/source or the prover's pr_of-None/head-mismatch branches (phase 3)
+
+ca4fbfb96 and 531b1a6ba: each negative test satisfies every other condition; each guard was deleted in turn and its test went red; empty tree/source and the prover's pr_of-None and head-mismatch branches are tested.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: read_slots raised never-reported Needs for a slot green by proof or queue_trusted (phase 3)
+
+45de08976: a slot green through a queue_trusted event or a proof raises no late-check Need; an untrusted late slot still does.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: wave_driver_queue.py at 989/1000 lines (phase 3)
+
+7c7e882d6: read_proven_slots and record_trusted in queue_exec; wave_driver_queue.py is 983 lines.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-01T02:00:53+00:00 phase=3 state=open resolves=p3-r7 out_of_scope=true -->
+### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: the batch claim reads its forge policy through the forge while the driver reads the clone's (R1) (phase 3)
+
+Pre-existing with an explicit --checkout; R1 only widened when a clone exists. To be filed as a follow-up at deliver.
