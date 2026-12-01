@@ -109,3 +109,40 @@ def test_forced_ask_asks_under_auto_settings() -> None:
 def test_describe() -> None:
     assert PUSH.describe() == "push branch feat/x to origin"
     assert PR.describe() == "open a PR from feat/x"
+
+
+def test_a_second_approve_after_a_skip_returns_the_same_skip_without_asking() -> None:
+    """l-tests-r6: a skipped invocation stays skipped; nothing asks the second time."""
+    prompt = FakePrompt(terminal=False)
+    gate = RemoteWriteGate.from_settings(_settings(push="ask"), prompt, on_no_terminal="skip")
+    first = gate.approve([PUSH])
+    assert isinstance(first, Skipped)
+    prompt.terminal = True  # a terminal appearing later changes nothing
+    assert gate.approve([PR, PUSH]) is first
+    assert prompt.asked == []
+    assert gate.approved is False
+
+
+def test_a_declined_gate_never_becomes_approved() -> None:
+    """l-tests-r6 (R1: one question per invocation; a no writes nothing more): a second
+    approve after a decline raises again without asking, even if the answer would be yes."""
+    prompt = FakePrompt(answer=False)
+    gate = RemoteWriteGate.from_settings(_settings(push="ask", pr="ask"), prompt)
+    with pytest.raises(RemoteWriteRefused, match="declined"):
+        gate.approve([PUSH])
+    prompt.answer = True
+    with pytest.raises(RemoteWriteRefused, match="declined"):
+        gate.approve([PR])
+    assert len(prompt.asked) == 1
+    assert gate.approved is False
+
+
+def test_a_refused_no_terminal_gate_stays_refused() -> None:
+    prompt = FakePrompt(terminal=False)
+    gate = RemoteWriteGate.from_settings(_settings(push="ask"), prompt)
+    with pytest.raises(RemoteWriteRefused):
+        gate.approve([PUSH])
+    prompt.terminal = True
+    with pytest.raises(RemoteWriteRefused, match="no terminal"):
+        gate.approve([PUSH])
+    assert prompt.asked == []

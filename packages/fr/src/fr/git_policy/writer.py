@@ -9,7 +9,8 @@ and call `approve` immediately before each write:
 - the first write that asks asks the operator once, on the terminal, naming every asking
   write the invocation will or may make; a yes covers the rest of the invocation;
 - a declined question, or no terminal to ask on, raises `RemoteWriteRefused` (or, under
-  `on_no_terminal="skip"`, returns a `Skipped` the caller reports).
+  `on_no_terminal="skip"`, returns a `Skipped` the caller reports); every later `approve`
+  of the invocation raises the same refusal (or returns the same skip) without asking.
 
 A library module: no typer and no `fr.commands` import; each command turns the refusal
 into its own exit-2 message.
@@ -82,6 +83,7 @@ class RemoteWriteGate:
         self.on_no_terminal = on_no_terminal
         self.approved = False
         self._skipped: Skipped | None = None
+        self._refused: RemoteWriteRefused | None = None
 
     @classmethod
     def from_settings(
@@ -115,6 +117,9 @@ class RemoteWriteGate:
             return None
         if self._skipped is not None:
             return self._skipped
+        if self._refused is not None:
+            # one question per invocation: a no (or no terminal) never becomes a yes
+            raise self._refused
         named: list[RemoteWrite] = []
         for write in [*now, *may]:
             if self.asks(write) and write not in named:
@@ -130,9 +135,11 @@ class RemoteWriteGate:
             if self.on_no_terminal == "skip":
                 self._skipped = Skipped(reason)
                 return self._skipped
-            raise RemoteWriteRefused(reason)
+            self._refused = RemoteWriteRefused(reason)
+            raise self._refused
         if not self.prompt.confirm(f"fr asks before it writes to the remote ({settings}): {what}"):
-            raise RemoteWriteRefused(f"the operator declined ({settings}): {what}")
+            self._refused = RemoteWriteRefused(f"the operator declined ({settings}): {what}")
+            raise self._refused
         self.approved = True
         return None
 
