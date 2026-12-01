@@ -562,3 +562,8 @@ artifact_entries and artifact_tree are new functions in ops/trust.py and _curren
 ### no-refactor-p5-t4 · discovery · no-refactor-because P5.T4 (phase 5)
 
 a scenario and docs; no code to clean
+
+<!-- fr:journal kind=decision scope=plan id=p5-r1-refuse-devcontainer created=2026-12-01T08:03:25+00:00 phase=5 -->
+### p5-r1-refuse-devcontainer · decision · under quiet and stealth the gate stages refuse a devcontainer workspace instead of mounting the artifact checkout (review p5-r1) (phase 5)
+
+A bind mount of the quiet fr worktree (or stealth tracking clone) at its host path is not enough: an in-container fr computes those paths from the container's own HOME (fr.placement.quiet.worktree_path), so it would not find the mount, and with create=True ensure_worktree could register a second fr worktree in the mounted shared git dir. Making it work needs a path override honoured by every quiet/stealth path reader and passed into the container, which is a design change beyond this phase. So devcontainer_refusal (fr.ops.placement) stops both stages before anything is fetched or brought up, naming FR_ISOLATION_TARGET=worktree, and fr isolation up --acts-for refuses in devcontainer mode before it creates anything. Commit ffefc7329.
