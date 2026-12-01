@@ -50,3 +50,18 @@ closeout_revive.py is one pure function; the executor branch shares the closeout
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 docs and acceptance rows only; no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-01T19:23:00+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · restart-idle --grace accepts negative values, which silently disable the age check like 0 (phase 1)
+
+packages/fr-herdr/src/fr_herdr/cli.py:35 used type=float; spec R3 says only 0 turns the check off.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-1 created=2026-12-01T19:23:00+00:00 phase=1 -->
+### review-phase-1 · review · phase 1 review: 1 finding (p1-r1), fixed (phase 1)
+
+Independent reviewer (feature-dev:code-reviewer) checked R1-R9 against fresh_sessions.py, wave_driver_execute.py, restart.py, runner.py, cli.py, wave_driver_snapshot.py, closeout_revive.py, batch_drive.py, views.py, kanban.py and the layering/import rules; all requirements pass. One in-scope finding p1-r1, fixed with a test (negative, nan, inf refused, exit 2, engine never asked).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-01T19:23:00+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: restart-idle --grace accepts negative values, which silently disable the age check like 0 (phase 1)
+
+cli.py `_grace` refuses a negative or non-finite value; tests/unit/test_fr_herdr_cli.py::test_a_grace_that_is_not_a_finite_non_negative_number_is_refused.
