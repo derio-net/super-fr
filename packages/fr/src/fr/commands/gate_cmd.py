@@ -34,12 +34,16 @@ from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import gate_label, held_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
-    RunLookupError,
-    all_cursors,
-    find_run,
+    RunLookupError as RunLookupError,
 )
 from fr.run.cursors import (
     RunNotFoundError as RunNotFoundError,
+)
+from fr.run.cursors import (
+    all_cursors,
+)
+from fr.run.cursors import (
+    find_run as find_run,
 )
 from fr.verification.labels import (
     GATE_PASS_MARKER,

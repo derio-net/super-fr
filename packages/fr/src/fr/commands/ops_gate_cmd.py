@@ -319,9 +319,9 @@ def _profile(root: Path, named: str | None) -> str:
 def locate(root: Path, run: str, stealth: str | None, refuse: Callable[[str], NoReturn]) -> Located:
     """The run for `fr ops gate` / `fr tester gate` under any placement (spec
     2026-12-01-gate-blockers-shared R11, R12), or *refuse* naming why it was not found."""
-    from fr.commands.gate_cmd import RunLookupError
     from fr.ops.placement import locate_run
     from fr.placement.stealth import parse_ref
+    from fr.run.cursors import RunLookupError
     from fr.settings import SettingsError
 
     try:
