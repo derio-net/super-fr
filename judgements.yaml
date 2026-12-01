@@ -19002,6 +19002,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T18:21:43.253051Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21319,6 +21326,10 @@ batches:
     patch_id: 2438080bce38f896eb702930fe065161abb4c6a3
   - kind: post_merge
     at: '2026-12-01T18:13:18.698646Z'
+  - kind: claims_released
+    at: '2026-12-01T18:22:27.399568Z'
+    keys:
+    - super-fr#1591
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -21673,6 +21684,12 @@ batches:
   wave: 28
   after:
   - driver-resilience
+  events:
+  - kind: dispatch
+    at: '2026-12-01T18:21:48.222619Z'
+    runner: herdr
+    handle: w45:pA
+    branch: feat/batch-restart-fresh-sessions
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
