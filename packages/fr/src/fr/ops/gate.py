@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from fr.artifacts.paths import KIND_DIRS
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
 from fr.ghclient import UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused
 from fr.hostclient import FORGE_ERRORS
 from fr.journal.model import (
     JournalEntry,
@@ -544,6 +545,9 @@ class Gate:
     instance: str | None = None
     walk: tuple[str, ...] = ()  # the instances `run` walks, in R3's order
     passed_here: set[str] = field(default_factory=set)  # instances this run passed
+    # The invocation's git.push/git.pr gate, asking through `prompt` (spec
+    # 2026-11-30-push-settings-gate R7); None asks nothing, as before.
+    remote: RemoteWriteGate | None = None
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -622,8 +626,22 @@ class Gate:
         branch, so it never carries unmerged PR code), leased on the sha fr last pushed by
         either walker; the sha pushed becomes the next push's lease (spec
         2026-11-29-tester-gate-walker R8a)."""
+        self.approve_remote(RemoteWrite("push", self.branch))
         tree.push(self.branch, lease=self.state.pushed())
         self.state.set_pushed(tree.head())
+
+    def approve_remote(self, write: RemoteWrite) -> None:
+        """R7 (push-settings-gate): the first asking write of the invocation asks once,
+        naming the ops-branch push and the housekeeping PR; a refusal is the stage's
+        (exit 2), before the write."""
+        if self.remote is None:
+            return
+        try:
+            self.remote.approve(
+                [write], may=[RemoteWrite("push", self.branch), RemoteWrite("pr", self.branch)]
+            )
+        except RemoteWriteRefused as exc:
+            raise StageFailed(f"{exc}; nothing was pushed or opened", code=2) from exc
 
     def tree(self) -> OpsTree:
         tree = self.host.workspace(self.branch)
@@ -715,6 +733,8 @@ class Gate:
             tree.commit_paths(["docs"], f"chore(ops): {self.target.slug} DevOps stage {n} — {name}")
             if n >= FIRST_PUSHED_STAGE:
                 self.publish(tree)
+        except StageFailed:  # the remote-write gate's refusal, already worded
+            raise
         except Exception as exc:  # noqa: BLE001 — git's own words
             raise StageFailed(
                 f"cannot commit and push stage {n}'s record to {self.target.ops_branch}: {exc}"
@@ -1925,6 +1945,8 @@ def push_branch(gate: Gate, tree: OpsTree) -> None:
     refusal (exit 2) that names the branch."""
     try:
         gate.publish(tree)
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
     except Exception as exc:  # noqa: BLE001 — git's own words
         raise StageFailed(
             f"the push of {gate.branch} was refused ({exc}); nothing more was done", code=2
@@ -1988,9 +2010,12 @@ def archive_and_publish(
                     f"{hk.who}'s evidence and archive for PR #{t.pr} (run {t.run.run}): "
                     f"{hk.what} and `fr archive --branch {t.feature}`."
                 )
+            gate.approve_remote(RemoteWrite("pr", gate.branch))
             number = gate.forge.pr_create(t.repo, head=gate.branch, base=gate.default,
                                           title=hk.title, body=body)  # fmt: skip
             gate.say(f"housekeeping PR #{number} opened from {gate.branch}")
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
     except Exception as exc:  # noqa: BLE001 — the forge's own words
         raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
     return held
