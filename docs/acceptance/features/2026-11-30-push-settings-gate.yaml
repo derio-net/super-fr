@@ -49,6 +49,18 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+  - id: push-gate-driver-held
+    capability: the unattended triage driver honours git.push and git.pr
+    acceptance: The triage driver and the foreground queue write nothing (no slot push,
+      landing, close-out or export) to a repo whose effective git.push or git.pr is
+      ask, report that repo held with the reason, and proceed with the scope's other
+      repos; fr settings check names a queue scope under ask.
+    origin:
+    - spec:2026-11-30-push-settings-gate#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
 amendments:
   - row: push-gate-site-postures
     op: reword
