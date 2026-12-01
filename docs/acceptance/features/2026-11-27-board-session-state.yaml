@@ -168,3 +168,20 @@ amendments:
       are marked, a departed batch is dropped, a fetch adopts the ref's ledger, and
       an unreadable ledger is an empty one plus a note.
     why: 'spec-review s5, s7: one writer, defined interval semantics'
+  - row: batch-background-live
+    op: set-status
+    base: 0
+    status: walked
+    notes: walked in the Tester gate of run 2026-11-27-feat-batch-board-session-state
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T11:04:40Z'
+      evidence: 'same evidence as Test Plan step 1: dwell.json on the live driver, dispatched
+        Claude batch queue-followups-2 idle at its prompt with its own background shells
+        showed "waits for background" 06:02:57–06:10:01Z and 06:16:30–07:23:43Z on 2026-12-01,
+        then "waits for agent" from 07:23:43Z once the shells ended; 10 other batches
+        show the same transition.'
+    why: walked in the Tester gate of run 2026-11-27-feat-batch-board-session-state
