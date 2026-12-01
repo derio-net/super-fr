@@ -40,7 +40,7 @@ def test_the_queue_block_takes_the_specs_defaults() -> None:
     assert ignored == () and config.queue is not None
     assert queue_config(config.queue) == QueueConfig(
         ci="push", depth=2, land="push", check_wait_minutes=60, release="workflow",
-        release_workflow=None, release_wait_hours=6, stall_hours=4,
+        release_workflow=None, release_wait_hours=6, stall_hours=4, release_stated=False,
     )  # fmt: skip
     assert TriageConfig().queue is None  # no block: the repo is not driven by the queue
 
