@@ -877,3 +877,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1885.
 ### l-errors-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1886] · resolves l-errors-r4: a malformed journal reads as [] so the driver's gate-held says 'no recorded outcome' instead of 'journal unreadable'
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1886.
+
+<!-- fr:journal kind=finding scope=plan id=followup-stealth-devcontainer created=2026-12-01T12:47:34+00:00 state=open review_scope=out -->
+### followup-stealth-devcontainer · finding [open] (reviewer: out of scope) · Stealth gate workspaces cannot be devcontainers: running fr ops gate / fr tester gate for a stealth run inside a container needs the tracking repo's credentials in the container and the stealth config clone mounted
+
+Operator decision d-stealth-devcontainer-refuse (spec R13a): this batch refuses stealth + devcontainer at fr isolation up --acts-for and at stage 1, naming FR_ISOLATION_TARGET=worktree. Supporting it needs: mounting the stealth tracking clone and its config clone at their host paths, skipping the in-container reachability check and sync (the host stage already syncs and pins), and pushing every stealth commit to the tracking repo from inside the container, with that repo's credentials in the container's secrets. Quiet + devcontainer is supported (R13a).
