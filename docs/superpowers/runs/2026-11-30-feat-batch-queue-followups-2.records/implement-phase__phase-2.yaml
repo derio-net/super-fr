@@ -1,0 +1,15 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-queue-followups-2
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2]
+refactor:
+  P2.T1: "settled_read_back is a small loop over the existing read_back_split; nothing to clean."
+  P2.T2: "Two optional fields and a one-line mapping in queue_config; nothing to clean."
+  P2.T3: "The new need and check set follow the neighbouring patterns line for line; nothing to clean."
+journal:
+  - {kind: discovery, id: p2-facts-bump-needs-only-constant, title: "Facts schema 23 needed only the constant, a comment and two test pins", body: "FACTS_READS derives from FACTS_SCHEMA. The pins to move were test_the_facts_schema_is_pinned_here_once (test_triage_model.py), test_the_facts_schema_is_23 (test_triage_lane_owners.py) and the refused-stamp parametrize (23 became 24). Fixtures that write schema=22 still load.", phase: 2}
+  - {kind: discovery, id: p2-settled-read-back-keeps-unread, title: "settled_read_back keeps a PR unread on any read as unread", body: "Re-reading only the unmerged PRs must not drop the unread ones of the first read, so the unread map accumulates across reads.", phase: 2}
+resolves: []
+evidence: {}
