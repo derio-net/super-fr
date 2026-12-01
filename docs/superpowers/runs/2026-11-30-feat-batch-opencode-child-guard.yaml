@@ -3,7 +3,7 @@ run: 2026-11-30-feat-batch-opencode-child-guard
 workflow: fr-goal@1
 branch: feat/batch-opencode-child-guard
 started: '2026-11-30T20:10:53+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,16 @@ steps:
           returned: '2026-12-01T16:21:23+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-01T16:21:27+00:00'
+    exit: 0
+    stdout: "[warn] acceptance row `opencode-child-shell-guard` is gated `tester`,\
+      \ but no \n`tester` Test Plan step names it with `(rows: opencode-child-shell-guard)`:\
+      \ add \nthe pointer to the step that walks it, so recording that step walks\
+      \ the row\n[warn] acceptance row `opencode-child-sentinel-root` is gated `tester`,\
+      \ but no \n`tester` Test Plan step names it with `(rows: opencode-child-sentinel-root)`:\
+      \ \nadd the pointer to the step that walks it, so recording that step walks\
+      \ the row\n"
   implement:
     state: pending
     members:
