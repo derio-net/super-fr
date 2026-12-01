@@ -842,3 +842,8 @@ Reviewer tag kept: the fail-open policy predates this change. The new pin read i
 ### l-errors-r5-resolved-2 · finding [fixed] · resolves l-errors-r5: _refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read
 
 Operator confirmed: fixed by 4e49327f5 — under an artifact checkout a failed ops-gap read at the pin refuses (exit 2); test_a_failed_read_at_the_artifact_pin_refuses_never_not_checked. Repo placement's older fail-open is unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved-2 created=2026-12-01T12:46:23+00:00 phase=1 state=open resolves=p1-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1880 -->
+### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1880] · resolves p1-r7: gate_cmd._refuse_on_blockers does not catch TestPlanInstanceError, so fr gate pass can end in a traceback (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1880.
