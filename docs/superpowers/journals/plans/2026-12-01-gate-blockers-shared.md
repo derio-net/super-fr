@@ -847,3 +847,8 @@ Operator confirmed: fixed by 4e49327f5 — under an artifact checkout a failed o
 ### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1880] · resolves p1-r7: gate_cmd._refuse_on_blockers does not catch TestPlanInstanceError, so fr gate pass can end in a traceback (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1880.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved-2 created=2026-12-01T12:46:32+00:00 phase=2 state=open resolves=p2-r8 tracked_by=https://github.com/derio-net/super-fr/issues/1881 -->
+### p2-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1881] · resolves p2-r8: dying between push and set_pushed loses the lease, so the next stage 3 rebases and its push is refused (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1881.
