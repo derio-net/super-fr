@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-12-01-feat-batch-post-merge-steps
+captures:
+- host: h-3d2d049a
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-01T15:21:22+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 34b3d77e-57d5-443d-8c70-efaf52e76e9c
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 54
+        cache_write: 179416
+        cache_read: 4241946
+        output: 19539
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 14
+      other:
+        usd: null
+        turns: 4
+      paperwork:
+        usd: null
+        turns: 8
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 114159
+        cache_read: 134850
+        output: 282
+      brainstorm:
+        usd: null
+        turns: 24
+        input: 50
+        cache_write: 65257
+        cache_read: 4107096
+        output: 19257
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 114159
+          cache_read: 134850
+          output: 282
+        brainstorm:
+          usd: null
+          turns: 24
+          input: 50
+          cache_write: 65257
+          cache_read: 4107096
+          output: 19257
