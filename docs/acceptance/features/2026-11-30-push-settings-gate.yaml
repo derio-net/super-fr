@@ -61,8 +61,9 @@ rows:
     levels:
       unit:
       - super-fr:tests/unit/test_tripwire_product_push.py
-    status: unwired
-    notes: the posture tripwire lands; CI runs it once merged
+    status: ci
+    notes: its unit tests (and, for the move, the scenario) run in this repo's CI suite
+      on every PR
     verify: none
   - id: push-gate-driver-held
     capability: the unattended triage driver honours git.push and git.pr
