@@ -567,3 +567,8 @@ a scenario and docs; no code to clean
 ### p5-r1-refuse-devcontainer · decision · under quiet and stealth the gate stages refuse a devcontainer workspace instead of mounting the artifact checkout (review p5-r1) (phase 5)
 
 A bind mount of the quiet fr worktree (or stealth tracking clone) at its host path is not enough: an in-container fr computes those paths from the container's own HOME (fr.placement.quiet.worktree_path), so it would not find the mount, and with create=True ensure_worktree could register a second fr worktree in the mounted shared git dir. Making it work needs a path override honoured by every quiet/stealth path reader and passed into the container, which is a design change beyond this phase. So devcontainer_refusal (fr.ops.placement) stops both stages before anything is fetched or brought up, naming FR_ISOLATION_TARGET=worktree, and fr isolation up --acts-for refuses in devcontainer mode before it creates anything. Commit ffefc7329.
+
+<!-- fr:journal kind=finding scope=plan id=p5-devcontainer-plan-path-resolved created=2026-12-01T10:53:08+00:00 phase=5 state=fixed resolves=p5-devcontainer-plan-path answered_by=operator -->
+### p5-devcontainer-plan-path-resolved · finding [fixed] · resolves p5-devcontainer-plan-path: under quiet in devcontainer mode, the absolute plan path the stage passes to `fr isolation exec … fr ops` may not exist inside the container (phase 5)
+
+Operator confirmed: same defect as review finding p5-r1; fixed by ffefc7329 and the devcontainer support that follows (R13a).
