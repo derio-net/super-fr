@@ -1,0 +1,42 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-queue-followups-2
+step: lens-review
+outcome: done
+journal:
+  - kind: review
+    id: lens-review-1
+    global: true
+    title: "Lens review over the whole diff: security, errors, tests, docs-accuracy"
+    body: "One independent reviewer per lens, each given only its lens brief and return rule, the diff from merge base 5035286e7 and the run's shape file. Security and errors on claude-opus-5-5, tests and docs-accuracy on claude-sonnet-5-5. In-scope findings fixed by the orchestrator (3031ec3a5) and a fix agent on claude-opus-5-5 (d2a337906..cf8c494c0), each with a test; 6050 touching tests passed. origin/main was then merged (4269b9f33, 22399a935): ruff, mypy, fr docs check, fr validate artifacts (305 valid) and the sync checks clean."
+  - {kind: finding, id: l-docs-accuracy-r1, global: true, review_scope: in, title: "fr-triage SKILL.md stated only the T bound for the witness's runs, not the merge-ref commit date", body: "plugins/super-fr/skills/fr-triage/SKILL.md:98"}
+  - {kind: finding, id: l-tests-r1, global: true, review_scope: in, title: "clone_policy_from_forge masks local_policy; no driver test read policy from a real git clone", body: "tests/unit/test_triage_batch_drive_cmd.py"}
+  - {kind: finding, id: l-tests-r2, global: true, review_scope: in, title: "settled_read_back's unread path and the could-not-read land line had no test", body: "queue_exec.py read_back_split / settled_read_back"}
+  - {kind: finding, id: l-tests-r3, global: true, review_scope: in, title: "merge-ref proof driver tests stubbed the git seam; no real merge commit ran through the prover", body: "tests/unit/test_triage_batch_drive_cmd.py _provable_b1"}
+  - {kind: finding, id: l-security-r1, global: true, review_scope: in, title: "run_prs binds to GitHub's head-matched pull_requests list, not the triggering PR: another (closed) PR on the same head could prove a tree never tested", body: "queue_trust.py, real_ghrestclient.py _pr_numbers"}
+  - {kind: finding, id: l-security-r2, global: true, review_scope: in, title: "a stored queue_trusted event made a slot green by sha alone; the state branch is unprotected and state import writes it", body: "queue_exec.py read_slots"}
+  - {kind: finding, id: l-security-r3, global: true, review_scope: in, title: "the witness was on for every queue repo and assumed the gate tested the merge commit", body: "wave_driver_queue.py"}
+  - {kind: finding, id: l-security-r4, global: true, review_scope: out, title: "a shared FR_TRIAGE_LOCK_DIR allows symlink planting, lock denial of service and forged holder text (default umask, no owner check, open follows symlinks)", body: "file_lock.py exclusive_file_lock; predates this change (replacement_scope_lock)"}
+  - {kind: finding, id: l-errors-r1, global: true, review_scope: in, title: "a lock probe that crashed or was killed was reported as an unenforced filesystem, a driver refusal", body: "file_lock.py probe exit handling"}
+  - {kind: finding, id: l-errors-r2, global: true, review_scope: in, title: "OSError from the lock root or the holder-note write escaped unclassified: traceback and exit 1", body: "file_lock.py, operation_lock.py"}
+  - {kind: finding, id: l-errors-r3, global: true, review_scope: in, title: "the land line promised a re-read that never ran after a wave's last landing, hiding the forge-side remedy", body: "queue_exec.py land line and gate"}
+  - {kind: finding, id: l-errors-r4, global: true, review_scope: in, title: "merge_ref_prover turned every read failure into a silent None", body: "queue_exec.py merge_ref_prover"}
+  - {kind: finding, id: l-errors-r5, global: true, review_scope: in, title: "the default-clone refusal said 'in no git clone' for any git refusal", body: "triage_batch_cmd._default_toplevel, checkouts.default_clone"}
+  - {kind: finding, id: l-errors-r6, global: true, review_scope: in, title: "a state-lock failure on the end-of-command push did not say the work was done and how to send the state", body: "commands/triage_cmd.py"}
+resolves:
+  - {id: l-docs-accuracy-r1, state: fixed, body: "3031ec3a5: the skill names both bounds; mirrors regenerated."}
+  - {id: l-tests-r1, state: fixed, body: "b8dda8f43: a driver test with a real clone of a bare origin whose main turns comments off while the forge fake has them on; local_policy is not faked."}
+  - {id: l-tests-r2, state: fixed, body: "740036463: unreadable on the first read and open-then-unreadable, plus the could-not-read land line."}
+  - {id: l-tests-r3, state: fixed, body: "ac3800556: a real origin and clone with a real merge-ref commit through merge_ref_prover with the real Checkout; swapped parents, another tree and a missing merge ref are refused."}
+  - {id: l-security-r1, state: fixed, body: "d2a337906, af8e8be3b: #n must be the only PR of the repository, open or closed, on its head branch (unreadable or capped list is unproven), and the run's pull_requests entry must name the default branch as base. Spec R8d."}
+  - {id: l-security-r2, state: fixed, body: "af8e8be3b: the slot is proven again every pass; the event is an audit record written once. Spec R9, R10."}
+  - {id: l-security-r3, state: fixed, body: "af8e8be3b: queue.trust_merge_ref opt-in, default false; this repo turns it on in .fr/triage.yaml because ci.yml checks out the default ref (the merge commit) on pull_request. Spec R8e."}
+  - {id: l-security-r4, state: out-of-scope, body: "The lock root and the open path predate this change (replacement_scope_lock); the new holder note is written with mkstemp and replace. Low risk under the default ~/.cache/fr/triage-locks. Filed as a follow-up at deliver."}
+  - {id: l-errors-r1, state: fixed, body: "d54fdb3c0: exit 0 is unenforced, any other but 3 is FileLockUnconfirmed with the probe's stderr."}
+  - {id: l-errors-r2, state: fixed, body: "8dbe27a2d: an unopenable lock root is StateLockUnenforced naming the path and FR_TRIAGE_LOCK_DIR; an unwritable note releases the lock and is StateLockUnconfirmed."}
+  - {id: l-errors-r3, state: fixed, body: "96b8bc8cd: the last landing is read back every pass until merged; with nothing to land an unmerged PR is a Need naming the forge-side remedy. Spec R4."}
+  - {id: l-errors-r4, state: fixed, body: "af8e8be3b: a failed read is said once per repo and cause through the driver's report-once."}
+  - {id: l-errors-r5, state: fixed, body: "85460e09b, 664913911: gitseam.NotAClone; other git refusals keep git's reason in the refusal. Spec R2."}
+  - {id: l-errors-r6, state: fixed, body: "266385cd8: the message says the command's work is done, the state stays local, and fr triage state push sends it."}
+evidence:
+  review: lens-review-1
+  reviewer: "security=adf6f8e4fe0758134,errors=aba1991df2289ea49,tests=a268bebea51a6be6d,docs-accuracy=a58524431a4076c4b"
