@@ -7,6 +7,7 @@ into the lines every refusal prints — `fr journal check --require-reviews`, `d
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection
 
 from fr.journal.model import JournalEntry, leftover_ids
@@ -24,13 +25,25 @@ def qualified_id(scope: str, slug: str, fid: str) -> str:
     return f"{scope}/{slug}/{fid}"
 
 
-def _reopen(scope: str, slug: str, entry: JournalEntry | None, fid: str) -> str:
+def reopen_id(fid: str, entries: list[JournalEntry]) -> str:
+    """`<fid>-reopen-<n>`, n one past the highest reopen id the journal holds for
+    `fid` (review p1-r4): the id `fr journal add` would derive is the same every
+    time, so a second reopen of one finding would be refused as a duplicate."""
+    pattern = re.compile(rf"^{re.escape(fid)}-reopen-([1-9][0-9]*)$")
+    taken = [int(m.group(1)) for e in entries if (m := pattern.match(e.id))]
+    return f"{fid}-reopen-{max(taken, default=0) + 1}"
+
+
+def _reopen(
+    scope: str, slug: str, entry: JournalEntry | None, fid: str, entries: list[JournalEntry]
+) -> str:
     where = ""
     if scope == "plan":
         where = f" --phase {entry.phase}" if entry and entry.phase is not None else " --global"
     return (
         f"fr journal add --scope {scope} --slug {slug} --kind finding --resolves {fid} "
-        f'--state open --title "reopen {fid}: a leftover is this change\'s"{where}'
+        f"--state open --id {reopen_id(fid, entries)} "
+        f'--title "reopen {fid}: a leftover is this change\'s"{where}'
     )
 
 
@@ -49,7 +62,7 @@ def leftover_lines(
         title = f" — {entry.title}" if entry is not None else ""
         lines.append(f"{qualified_id(scope, slug, fid)}{title}")
         lines.append(
-            f"    fix it: {_reopen(scope, slug, entry, fid)}; fix it in this change; then "
+            f"    fix it: {_reopen(scope, slug, entry, fid, entries)}; fix it in this change; then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
             '--note "<the evidence>"'
         )

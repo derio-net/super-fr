@@ -634,6 +634,49 @@ class TestJournalCheckLeftovers:
         res = _journal_check("--require-reviews")
         assert res.exit_code == 0, res.output
 
+    def test_the_printed_reopen_and_fix_lines_work_twice(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # review p1-r4: each reopen line carries a fresh `--id <fid>-reopen-<n>`, so a
+        # finding moved back out of scope can be reopened and fixed again, through the
+        # real CLI, by pasting what fr printed.
+        import shlex
+
+        from fr.cli import app
+        from fr.journal.model import journal_path, parse_journal
+        from typer.testing import CliRunner
+
+        root = self._repo(tmp_path, monkeypatch)
+        for cfg in (["user.email", "t@example.com"], ["user.name", "T"]):
+            subprocess.run(["git", "config", *cfg], cwd=root, check=True)
+
+        def fr(argv: list[str]):  # type: ignore[no-untyped-def]
+            res = CliRunner().invoke(app, argv)
+            assert res.exit_code == 0, (argv, res.output)
+            return res
+
+        def paste_fix() -> None:
+            res = _journal_check("--require-reviews")
+            assert res.exit_code != 0, res.output
+            line = next(
+                ln for ln in res.output.splitlines() if "fix it:" in ln and "note-plan" in ln
+            )
+            reopen, _, rest = line.split("fix it: ", 1)[1].partition("; fix it in this change; ")
+            fix = rest.removeprefix("then ")
+            for cmd in (reopen, fix):
+                argv = shlex.split(cmd)
+                assert argv[0] == "fr", cmd
+                fr(argv[1:])
+
+        paste_fix()
+        fr(["journal", "resolve", "--scope", "plan", "--slug", "P", "--id", "note-plan",
+            "--state", "out-of-scope", "--note", "out again"])  # fmt: skip
+        paste_fix()
+
+        ids = [e.id for e in parse_journal(journal_path(root, "plan", "P").read_text())]
+        assert "note-plan-reopen-1" in ids and "note-plan-reopen-2" in ids
+
+
 # --- R4: deliver, the unaccounted gate and the PR body ------------------------
 
 
