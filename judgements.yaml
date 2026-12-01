@@ -18270,6 +18270,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T08:06:33.333042Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T08:06:52.067325Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22338,6 +22353,16 @@ closeouts:
   - "D\tdocs/superpowers/specs/2026-11-28-retire-plan-ops-tick-design.md"
   - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-arch-plan-ops-record.yaml"
   - "D\tdocs/superpowers/usage/2026-11-28-feat-batch-arch-triage-ports.yaml"
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-12-01-1
+  branch: chore/closeout-2026-12-01-1
+  at: '2026-12-01T08:06:38.687568Z'
+  runner: herdr
+  handle: w47:p1
+  planned:
+  - tester-gate-walker
+  - gitea-ci
+  - release-app-hardening-2
 queues:
 - repo: derio-net/super-fr
   wave: 22
