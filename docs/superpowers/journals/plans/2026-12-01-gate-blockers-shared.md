@@ -119,3 +119,88 @@ the new helper _rebase_unless_pushed is the extraction; stage_3 stayed short
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 two small except clauses; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · docs/ops.md stage-6 row still said a pass label marks stage 6 done (phase 2)
+
+docs/ops.md:254, ~383; explainer ~121.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · R9 push-window recovery required the moving origin/<default> tip and its refusal named stages that cannot run (phase 2)
+
+gate.py _rebase_unless_pushed; spec R9 amended (23d1da796) to test the verified PR head.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · contains_ref docstring said a missing ref raises; git_ok returned False (phase 2)
+
+gate.py protocol ~183, ops_gate_cmd.py OpsWorkspace.contains_ref.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · held_after_last_devops catch-all did not say what could not be read (phase 2)
+
+gate.py run().
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · R10 one-line guarantee not enforced for multi-line exception text (phase 2)
+
+gate.py _say_done and run().
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · docs said stage 3 refuses once a push is recorded, omitting the push-window case (phase 2)
+
+docs/ops.md stage-3 row and ~359, explainer ~109, SKILL row.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · missing tests: unreadable branch state, scoped R6 through run(), real git ref check (phase 2)
+
+tests/unit/test_ops_gate*.py.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-01T00:58:35+00:00 phase=2 state=open review_scope=out -->
+### p2-r8 · finding [open] (reviewer: out of scope) · dying between push and set_pushed loses the lease, so the next stage 3 rebases and its push is refused (phase 2)
+
+Gate.publish; outside R9's window and true before this change.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-01T00:58:35+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 8 findings (7 in, 1 out) (phase 2)
+
+Independent reviewer read 19d3c5c08 in context: R6 resume and scoped bookkeeping, R9 lease and fetch, R10 control flow. Seven in-scope defects fixed (b938ac224, 165aa9476), spec R9 amended (23d1da796).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: docs/ops.md stage-6 row still said a pass label marks stage 6 done (phase 2)
+
+Stage-6 row and both restart paragraphs say a label stage 6 has not recorded is re-checked (165aa9476).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: R9 push-window recovery required the moving origin/<default> tip and its refusal named stages that cannot run (phase 2)
+
+Push window = pushed == HEAD and the verified merged PR head an ancestor of HEAD; refusal names isolation down + rerun; test_r9_a_pushed_head_holding_the_merged_pr_head_is_not_rebased_though_main_moved, test_r9_any_other_pushed_state_refuses_with_a_runnable_recovery.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: contains_ref docstring said a missing ref raises; git_ok returned False (phase 2)
+
+contains_ref removed; is_ancestor(sha) used; test_r9_the_real_workspace_asks_git_whether_a_commit_is_in_the_branch against a real repo.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: held_after_last_devops catch-all did not say what could not be read (phase 2)
+
+Prefix names the tester-held read; test_r10_the_held_read_names_what_it_could_not_read_on_one_line.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: R10 one-line guarantee not enforced for multi-line exception text (phase 2)
+
+Both catch-alls collapse whitespace; test_r10_the_dod_read_is_one_line and the held-read test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: docs said stage 3 refuses once a push is recorded, omitting the push-window case (phase 2)
+
+Push-window clause in ops.md, explainer and SKILL (+ mirrors).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: missing tests: unreadable branch state, scoped R6 through run(), real git ref check (phase 2)
+
+test_r9_an_unreadable_branch_state_is_exit_2, test_r6_a_scoped_pass_label_the_host_has_not_recorded_is_rechecked_by_stage_6, real-repo test.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-01T00:58:35+00:00 phase=2 state=open resolves=p2-r8 out_of_scope=true -->
+### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: dying between push and set_pushed loses the lease, so the next stage 3 rebases and its push is refused (phase 2)
+
+Predates this change: the lease bookkeeping in Gate.publish; R9 covers only the push-then-mark window. Filed at deliver.
