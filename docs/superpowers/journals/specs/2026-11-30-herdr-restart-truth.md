@@ -152,3 +152,10 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T10:57:57+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: post-merge — operator-driven: in a scratch herdr tab, start `claude` and give it a background subagent with a long task and no background shell, so the status line shows `← 1 agent · ↓ to manage` and an agent row with no `N shells`. Run `fr-herdr restart-idle` and see the pane `skip background-work` (the old reading would have restarted it). With `--exclude` of every other pane, force a restart through `fr-herdr restart-idle --yes` once the work ended, and see `ok` with the same session id in `herdr agent list` and the pane's conversation unchanged. The dialog path (R4) cannot be reached on purpose, because the skip comes first; its unit tests use the live-captured screen. Record the walk on `herdr-restart-truth-live`.
+
+Evidence: deviation: walked with main's fr-herdr at 962f407bb (post-merge, pre-rc.13). Scratch Claude pane w38:p22 with one background subagent and no shells (status "← 1 agent · ↓ to manage"): restart-idle skipped it, but as "status working", not "background-work", because herdr itself now reads a pane with a running subagent as working. "skip background-work" was seen live on w45:p8 (1 shell + agent) and w3G:p13 (3 shells + 2 agents). After the subagent finished, restart-idle --yes with every other pane excluded: "1 restarted", same session 53ffe817-486e-4a8f-81ad-3b35552500ad, name kept, conversation tail unchanged.
