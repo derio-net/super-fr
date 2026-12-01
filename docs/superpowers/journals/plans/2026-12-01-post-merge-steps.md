@@ -55,3 +55,23 @@ Reviewer checked R1-R7 against the diff 7de4754a2^..e02b7ab25: prose.py section 
 ### p1-r1-resolved · finding [refuted] · resolves p1-r1: docs/ops.md describes the driver's landed import (R8-R12) before phase 2 implements it (phase 1)
 
 Phase 1 never ships alone: both phases are delivered in this one PR (batch post-merge-steps, PR #1889), and phase 2 implements exactly the import docs/ops.md describes. Phase 2's docs step re-checks that paragraph against the implemented behaviour.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-ops-md-matches created=2026-12-01T20:24:12+00:00 phase=2 -->
+### p2-ops-md-matches · discovery · docs/ops.md's landed-import paragraph already matches what phase 2 implements (phase 2)
+
+Checked p1-r1: the page says the driver reads the paths a landing changed under its export path and imports them into its state, which is what _import_landed does; left unedited (its covered paths did not change).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-01T20:24:12+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+landed_state_paths is one small pure function reusing state_sync's DURABLE_FILES/DURABLE_DIRS; nothing to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-01T20:24:12+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+_import_landed is one linear method with a single try/finally and one say helper; nothing duplicated.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-01T20:24:12+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+One mixin base change and one call line; nothing to clean.
