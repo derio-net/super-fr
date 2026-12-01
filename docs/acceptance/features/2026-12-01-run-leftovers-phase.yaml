@@ -49,8 +49,9 @@ rows:
     - spec:2026-12-01-run-leftovers-phase#R10a
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario named at plan time; phase 3 writes it and moves the row
     verify: candidate
+    scenario: tests/scenarios/run-leftovers.sh
   - id: run-leftovers-budget-ask
     capability: Leftovers budget ask
     acceptance: 'Above twice the plan''s estimate the run asks the operator once: grow
