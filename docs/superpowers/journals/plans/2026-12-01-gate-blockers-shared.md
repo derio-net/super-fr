@@ -837,3 +837,8 @@ Predates this change: holds/evidence journal swallow; filed at deliver.
 ### l-errors-r5-resolved · finding [out-of-scope] · resolves l-errors-r5: _refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read
 
 Reviewer tag kept: the fail-open policy predates this change. The new pin read is already made to refuse (4e49327f5); the operator confirms it fixed in a later resolution.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved-2 created=2026-12-01T12:43:35+00:00 state=fixed resolves=l-errors-r5 answered_by=operator -->
+### l-errors-r5-resolved-2 · finding [fixed] · resolves l-errors-r5: _refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read
+
+Operator confirmed: fixed by 4e49327f5 — under an artifact checkout a failed ops-gap read at the pin refuses (exit 2); test_a_failed_read_at_the_artifact_pin_refuses_never_not_checked. Repo placement's older fail-open is unchanged.
