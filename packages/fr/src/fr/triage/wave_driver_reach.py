@@ -37,6 +37,7 @@ from fr.triage.gitseam import Checkout, GitError
 from fr.triage.label_trust import TrustReader
 from fr.triage.lease import acquire, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
+from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.privacy import VisibilityUnreadable
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverPorts, DriverState, RunnerLike
@@ -248,39 +249,44 @@ class ReachMixin(DriverState):
     def take_lease(self) -> None:
         """Before a pass: fetch the state ref, then take or renew the lease and push it
         as a compare-and-swap (R9, R12), so a second driver loses before it acts. A lease
-        another driver holds, or a lost push, refuses (exit 2)."""
+        another driver holds, or a lost push, refuses (exit 2). It holds the state-write
+        lock like a pass (R12): inside a pass it takes nothing more; a renewal while the loop
+        waits takes it for the renewal alone."""
         if self.lease is None:
             return
         terms, scope, target = self.lease, self.scope, self.target
-        try:
-            self.ports.fetch_now(scope, target)
-            acquire(
-                target,
-                terms.identity,
-                self.ports.now(),
-                scope_id=scope_id(scope),
-                duration=terms.duration,
-                generation=terms.generation,
-                push=lambda: self.ports.push_now(scope, target),
-            )
-        except VisibilityUnreadable as exc:  # a looping drive skips the pass (gh#1134)
-            raise ForgeReadError(str(exc), code=2) from exc
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
+        with pass_state_lock(target, yes=True, say=self.ports.say, what="lease renewal"):
+            try:
+                self.ports.fetch_now(scope, target)
+                acquire(
+                    target,
+                    terms.identity,
+                    self.ports.now(),
+                    scope_id=scope_id(scope),
+                    duration=terms.duration,
+                    generation=terms.generation,
+                    push=lambda: self.ports.push_now(scope, target),
+                )
+            except VisibilityUnreadable as exc:  # a looping drive skips the pass (gh#1134)
+                raise ForgeReadError(str(exc), code=2) from exc
+            except TriageError as exc:
+                raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
         self.leased = True
 
     def save_pass(self) -> None:
         """After a pass: record it on the lease and push the state ref, every pass of a
-        long-running drive, not only when the command ends (cloud-triage §B)."""
+        long-running drive, not only when the command ends (cloud-triage §B). Under the
+        state-write lock (R12): inside `one_pass`'s hold, it takes nothing more."""
         if not self.leased:
             return
-        try:
-            mark_pass(self.target, self.ports.now())
-            self.ports.push_now(self.scope, self.target)
-        except VisibilityUnreadable as exc:  # the next pass pushes what this one left
-            raise ForgeReadError(str(exc), code=2) from exc
-        except TriageError as exc:
-            raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
+        with pass_state_lock(self.target, yes=True, say=self.ports.say, what="pass save"):
+            try:
+                mark_pass(self.target, self.ports.now())
+                self.ports.push_now(self.scope, self.target)
+            except VisibilityUnreadable as exc:  # the next pass pushes what this one left
+                raise ForgeReadError(str(exc), code=2) from exc
+            except TriageError as exc:
+                raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
 
     def warn_single_pass(self) -> None:
         """Once: the single-pass notice, when this pass planned a dispatch (R4). It is
@@ -297,13 +303,15 @@ class ReachMixin(DriverState):
 
     def release_lease(self) -> None:
         """On a clean stop: remove this driver's lease and push that. Soft: a failure is
-        a warning, and the lease then expires on its own."""
+        a warning, and the lease then expires on its own. Under the state-write lock (R12):
+        a lock that cannot be taken is that warning too."""
         if not self.leased or self.lease is None:
             return
         self.leased = False
         try:
-            if release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
-                self.ports.push_now(self.scope, self.target)
+            with driver_state_lock(self.target, say=self.ports.say, what="lease release"):
+                if release(self.target, self.lease.identity, scope_id=scope_id(self.scope)):
+                    self.ports.push_now(self.scope, self.target)
         except TriageError as exc:
             self.ports.err_console(
                 f"[yellow]warning:[/yellow] the drive lease was not released ({escape(str(exc))});"

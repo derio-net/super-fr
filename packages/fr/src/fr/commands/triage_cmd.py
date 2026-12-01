@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import webbrowser
 from collections.abc import Callable, Collection, Iterable
+from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
@@ -198,12 +199,15 @@ def resolve_state_dir(
     *,
     sync: bool = True,
     prepare: bool = True,
+    locked: bool = False,
 ) -> Path:
     """`fr.triage.model.state_dir`, with its refusal (a `--workspace` that is no clone) as
     exit 2, and THE state-ref wrapper (cloud-triage R5, §B, p3-r1): every triage command
     reaches its state directory here. With *sync*, the scope's ref is fetched first and
     pushed after a change (`_sync_with_ref`). Replacement previews disable both *sync*
-    and *prepare*; acts prepare/sync only inside exclusive scope ownership."""
+    and *prepare*; acts prepare/sync only inside exclusive scope ownership. *locked*: the
+    fetch and the push each hold the state-write lock (a driver command under --yes,
+    queue-followups-2 R12)."""
     try:
         target = (
             state_dir(scope, dir_override, workspace=workspace)
@@ -213,7 +217,7 @@ def resolve_state_dir(
     except TriageError as exc:
         fail(str(exc))
     if sync:
-        _sync_with_ref(scope, target)
+        _sync_with_ref(scope, target, locked=locked)
     return target
 
 
@@ -230,8 +234,20 @@ def state_remote(state_repo: str) -> str:
     return f"https://github.com/{state_repo}.git"
 
 
+def _state_hold(target: Path, locked: bool, what: str) -> AbstractContextManager[Any]:
+    """A driver command's short hold of the state-write lock around one fetch or push (R12):
+    a no-op unless *locked*, or nested in a driver hold of this thread."""
+    from fr.triage.operation_lock import driver_state_lock
+
+    if not locked:
+        return nullcontext()
+    return driver_state_lock(
+        target, say=lambda line: err_console.print(line, markup=False, soft_wrap=True), what=what
+    )
+
+
 def _sync_with_ref(
-    scope: Scope, target: Path, *, defer_push: bool = True
+    scope: Scope, target: Path, *, defer_push: bool = True, locked: bool = False
 ) -> Callable[[], None] | None:
     """Fetch the scope's state ref into *target* now, and push it when the command that
     asked for *target* has changed it (cloud-triage R5, §B "One state across workspaces").
@@ -246,7 +262,9 @@ def _sync_with_ref(
     proxy's HTTP 403) is a warning: the command's own work is done, and the state stays
     local until a push succeeds. The default state directory is its own git repository (the
     cache, spec 2026-11-19 R17), so it always syncs; a `--dir` outside any clone has nowhere
-    to hold the ref: it is used as before, unsynced, and the command says so."""
+    to hold the ref: it is used as before, unsynced, and the command says so. *locked*: the
+    fetch and the push each hold the state-write lock (`_state_hold`); a lock that cannot
+    be taken refuses (exit 2) like a conflict."""
     from fr.triage.state_ref import fetch_state, local_tree
 
     command = _COMMAND.get()
@@ -270,13 +288,14 @@ def _sync_with_ref(
             return None
         before = None  # no state repo yet: one decided by this command is a change
         if state_repo is not None:
-            fetch_state(target, state_remote(state_repo), scope_id(scope), repo=clone)
+            with _state_hold(target, locked, "state fetch"):
+                fetch_state(target, state_remote(state_repo), scope_id(scope), repo=clone)
             before = local_tree(target, repo=clone)
     except TriageError as exc:
         fail(str(exc))
 
     def finish() -> None:
-        _push_if_changed(scope, target, clone, before)
+        _push_if_changed(scope, target, clone, before, locked=locked)
 
     if defer_push:
         ctx.call_on_close(finish)
@@ -284,7 +303,9 @@ def _sync_with_ref(
     return finish  # replacement executes this while it still owns the scope lock
 
 
-def _push_if_changed(scope: Scope, target: Path, clone: Path, before: object) -> None:
+def _push_if_changed(
+    scope: Scope, target: Path, clone: Path, before: object, *, locked: bool = False
+) -> None:
     """The wrapper's second half: push *target* to the scope's ref when its ref files are
     not what they were when the command started. Exit 2 on a conflict (the
     fetch-and-retry line included) or the privacy guard; a push the remote refuses
@@ -309,7 +330,8 @@ def _push_if_changed(scope: Scope, target: Path, clone: Path, before: object) ->
         base = read_base(target, remote=remote, ref=ref_name(sid))
         if base is not None and ref_tree(clone, base) == now:
             return  # pushed already, mid-command (`push_now`: the drive's every pass)
-        sha = push_now(scope, target, clone=clone)
+        with _state_hold(target, locked, "state push"):
+            sha = push_now(scope, target, clone=clone)
     except StateRefPushRefused as exc:
         err_console.print(
             f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} was not pushed; "
@@ -825,7 +847,12 @@ def _previous_facts(path: Path, scope: Scope) -> Facts | None:
 
 
 def _load_state(
-    scope: Scope, dir_override: Path | None, workspace: Path | None, *, read_only: bool = False
+    scope: Scope,
+    dir_override: Path | None,
+    workspace: Path | None,
+    *,
+    read_only: bool = False,
+    locked: bool = False,
 ) -> tuple[Path, Facts, Judgements]:
     """The scope's facts and judgements, through the `fr.triage.model` loaders.
 
@@ -834,11 +861,12 @@ def _load_state(
     allowed — everything is then unranked.
     `read_only` disables ref synchronization, exclusion writes and legacy import; all
     other callers keep their original preparation and sync behavior by default.
+    `locked` makes the ref fetch and push hold the state-write lock (`resolve_state_dir`).
     """
     target_dir = (
         resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False)
         if read_only
-        else resolve_state_dir(scope, dir_override, workspace)
+        else resolve_state_dir(scope, dir_override, workspace, locked=locked)
     )
     facts_path = target_dir / "facts.json"
     if not facts_path.exists():

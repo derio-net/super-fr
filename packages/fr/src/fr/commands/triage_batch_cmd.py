@@ -1945,7 +1945,7 @@ def batch_merge_command(
     if method is not None and method not in MERGE_METHODS:
         _fail(f"--method must be one of {', '.join(sorted(MERGE_METHODS))}, got {method!r}")
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, locked=yes)
     queue = pr_open_queue(judgements.batches, facts, judgements.issues)
     if batch_ids:
         wanted = {b.lower() for b in batch_ids}
@@ -2918,7 +2918,7 @@ def batch_drive_command(
     if supervise and supervised_by is not None:
         _fail("--supervise and --supervised-by are exclusive: the second is the child's")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, locked=yes)  # R12
     if supervise:
         _supervise_drive(scope, target, repo=repo, org=org, dir_override=dir_override,
                          workspace=workspace, batch_ids=batch_ids, max_inflight=max_inflight,
