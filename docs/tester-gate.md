@@ -94,8 +94,8 @@ evidence but opens no housekeeping PR. It lists each `held:` reason and exits wi
 instance stays passed but not published. Clear the hold, then run the walker again. The
 rerun archives and opens the PR.
 
-When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once, before its
-first write whose setting is `ask`, and names the push and the housekeeping PR. Under
+When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once. It asks
+before its first write whose setting is `ask`, and names the push and the housekeeping PR. Under
 `git.push: ask` that write is its first push of the evidence branch. Under `git.pr: ask`
 alone it is the housekeeping PR, after the walker pushes the evidence branch. A declined
 question stops the walk before that write.

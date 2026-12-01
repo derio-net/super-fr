@@ -340,9 +340,10 @@ is held and names the command that archives it. When that is the tester walker, 
 and the stage ends with the same `next:` line.
 
 Under `git.push: ask` or `git.pr: ask` each walker asks once per run of the command, on the
-terminal, before its first write whose setting is `ask`: its first push of the evidence
-branch under `git.push: ask`, else the housekeeping PR, after the evidence branch is pushed.
-The question names the push and the housekeeping PR. A declined question stops the stage
+terminal. It asks before its first write whose setting is `ask`. Under `git.push: ask` that
+write is its first push of the evidence branch. Under `git.pr: ask` alone it is the
+housekeeping PR, after the walker pushes the evidence branch. The question names the push
+and the housekeeping PR. A declined question stops the stage
 before that write.
 
 ### What the stage trusts
