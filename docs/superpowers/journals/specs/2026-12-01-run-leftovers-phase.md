@@ -226,3 +226,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-run-leftovers-phase-p2 created=2026-12-01T20:50:04+00:00 -->
+### phase-split-2026-12-01-run-leftovers-phase-p2 · decision · ask: the generated leftovers phase, its budget and ask (R6-R9, R11-R13) is an independently reviewable ask
