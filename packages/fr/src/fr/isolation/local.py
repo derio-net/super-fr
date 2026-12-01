@@ -156,6 +156,12 @@ class LocalWorktreeDevcontainerTarget:
         stealth: Any = None,
         acts_for: str | None = None,
     ) -> IsolationState:
+        if acts_for is not None:  # review p5-r1: the container cannot reach the artifact space
+            raise IsolationError(
+                f"--acts-for {acts_for}: a devcontainer cannot reach the quiet `fr` worktree or "
+                "the stealth tracking clone the gate stage writes; bring it up with "
+                "FR_ISOLATION_TARGET=worktree. Nothing was created"
+            )
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)

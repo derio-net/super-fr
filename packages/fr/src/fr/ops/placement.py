@@ -175,6 +175,62 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     return Path(target.feature_root) / target.plan_rel
 
 
+def _creation_mode(primary: Path) -> str:
+    """The isolation mode `fr isolation up` would create a new workspace in, read as it
+    reads it (`fr.commands.isolation_cmd._target`): an adopted external marker, else
+    `FR_ISOLATION_TARGET` (a cloud session with it unset is `worktree`), else devcontainer."""
+    import os
+
+    from fr import cloud
+    from fr.isolation.external import ExternalTarget
+
+    try:
+        external = ExternalTarget.detect(Path(primary))
+    except OSError:  # a base checkout that is not there adopts no marker
+        external = None
+    if external is not None:
+        return "external"
+    mode = os.environ.get("FR_ISOLATION_TARGET")
+    if mode in (None, "") and cloud.detect():
+        return "worktree"
+    return "devcontainer" if mode in (None, "") else str(mode)
+
+
+def devcontainer_refusal(target: GateTarget, branch: str) -> str | None:
+    """Why the stage may not run its workspace *branch* in a devcontainer, or None (review
+    p5-r1). Under quiet and stealth the `fr` commands it runs there would read and write
+    the artifact checkout, which the container does not mount, and an in-container `fr`
+    computes the `fr` worktree (or tracking clone) from the container's own HOME. A reused
+    workspace is judged by the mode it was created in, a new one by the mode `fr isolation
+    up` would choose. Always None under repo."""
+    from fr.isolation import types
+
+    if target.placement == paths.REPO:
+        return None
+    try:
+        state = types.load_state(target.primary, branch)
+    except ValueError, OSError:
+        state = None
+    mode = types.recorded_mode(state) if state is not None else _creation_mode(target.primary)
+    if mode != "devcontainer":
+        return None
+    where = (
+        f"the workspace {branch} is a devcontainer"
+        if state is not None
+        else ("a new workspace would be a devcontainer")
+    )
+    fix = (
+        f"remove it with `fr isolation down --repo {target.primary} --branch {branch}`, then "
+        if state is not None
+        else ""
+    )
+    return (
+        f"under placement {target.placement} the stage's `fr` commands must reach the artifact "
+        f"checkout, which a devcontainer does not mount, and {where}; {fix}re-run with "
+        "FR_ISOLATION_TARGET=worktree (the host worktree). Nothing was done"
+    )
+
+
 def isolation_up_args(
     placement: str, owner_branch: str, stealth_ref: StealthRef | None
 ) -> list[str]:

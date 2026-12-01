@@ -1030,6 +1030,8 @@ def stage_1(gate: Gate) -> None:
     branch once the PR merged); pre-merge ops. Under quiet and stealth the artifact pin is
     recorded first, before anything reads evidence (R7)."""
     t = gate.target
+    if (why := ops_placement.devcontainer_refusal(t, t.ops_branch)) is not None:
+        raise StageFailed(why, code=2)  # review p5-r1: before anything is fetched or up
     ops_placement.ensure_pin(gate, fresh=1 not in gate.state.stages())
     view = gate.view(fresh=True)
     head = valid_sha(str(view.get("head_oid") or ""), f"PR #{t.pr}'s head")
