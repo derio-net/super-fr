@@ -1,0 +1,72 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-queue-followups-2
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T1.S2, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T3.S2, P3.T3.S3]
+refactor:
+  P3.T1: "Two record keys added beside run_attempt in the one record builder and one docstring each; nothing duplicated to clean."
+  P3.T2: "queue_trust.py is one pure module of small guards over slot_check and parse_aware; no I/O and no duplication to factor out."
+journal:
+  - kind: decision
+    id: p3-prover-in-queue-exec
+    phase: 3
+    title: The merge-ref prover's reads live in queue_exec, the judgement in queue_trust
+    body: |
+      wave_driver_queue.py was at 977 of its 1,000-line budget, so the I/O side of the
+      witness (`merge_ref_prover`: pr_view head, fetch of refs/pull/<n>/merge, parents,
+      trees, commit_checks on the head; any GitError, TriageError or forge error is "no
+      proof"), `trust_events` and `trust_line` are in queue_exec.py; queue_trust.py stays
+      pure (merge_ref_proof, trust_since). queue_exec imports queue_trust lazily (queue_trust
+      reads slot_check from queue_exec). The driver adds 12 lines (989).
+  - kind: decision
+    id: p3-merge-ref-proof-signature
+    phase: 3
+    title: merge_ref_proof takes the PR number and the combination's tree explicitly
+    body: |
+      Spec §D's signature names neither; the combination's tree is read by the caller
+      (`tree`) and the PR number binds each gate run to this PR (p3-sec1). A queue's T is
+      the latest queue_land onto the parent, else the latest queue_open of a record whose
+      base is the parent.
+  - kind: discovery
+    id: p3-no-merge-sha-on-actions-runs
+    phase: 3
+    title: An Actions run exposes neither the merge commit it checked out nor the base it merged with
+    body: |
+      The captured workflow-run payloads (tests/fixtures/github_rest/commit_checks/*/actions-runs.json)
+      carry `head_sha` (the PR head) and `pull_requests[].base.sha` (the PR's base NOW, as
+      real_ghrestclient._pr_base_sha already notes), never the refs/pull/<n>/merge sha the
+      run checked out. So the witness binds a gate run to the merge by the PR number alone
+      (`run_prs` must be exactly [n]) plus created_at >= T, main == parent now, the merge
+      ref's parents (parent, head) and its tree, never by a sha.
+  - kind: finding
+    id: p3-sec1
+    phase: 3
+    review_scope: in
+    state: fixed
+    title: The witness accepted a green pull_request run on the same head sha from another PR
+    body: |
+      Gate checks are read by the entry head sha, so a run for a different PR on the same
+      tip (opened against another base, or a fork PR) could witness the slot. Fixed:
+      commit_checks records `run_prs` (the PR numbers the Actions run's pull_requests lists);
+      merge_ref_proof requires each gate check's run_prs == [this PR]. A missing or empty
+      field, another PR, two PRs, and a newer non-matching run after T (commit_checks keeps
+      the latest per (workflow, name), so it is the one read) all leave the slot unproven.
+  - kind: finding
+    id: p3-policy-tests-red-on-branch
+    phase: 3
+    review_scope: in
+    title: Five forge-policy driver tests fail on this branch before phase 3 and pass on origin/main
+    body: |
+      test_wave_queue_operator_view.py::test_forge_comments_off_posts_no_queue_comment,
+      test_triage_exit_gates_drive.py::{test_p3_r5_labels_off_on_the_repo_writes_neither_the_awaiting_label_nor_the_gate,
+      test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracker,
+      test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes} and
+      test_triage_collected_closeout_drive.py::test_p3_r2_labels_off_leaves_a_landed_collected_prs_closes_labelled
+      fail with the packages at a7f6158a1 (phase 2 done, before any phase 3 change) and
+      pass with origin/main's packages: the driver no longer honours the repo's forge
+      policy (labels/comments off, an unreadable policy) in these tests. Likely phase 1's
+      R1 change of where the policy is read (the resolved clone). Not investigated further
+      in phase 3.
+resolves: []
+evidence: {}
