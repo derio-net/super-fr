@@ -6,8 +6,12 @@ ref (`refs/pull/<n>/merge`). GitHub attaches the `pull_request` run to the PR he
 the merge commit it tested, and the `base_sha` it reports is the PR's base as it is NOW, so
 the witness pins time instead: `main` only moves forward, so if the queue recorded `main` at
 the parent at T and `main` reads the parent now, it read the parent the whole time between,
-and a `pull_request` run created at or after T tested the merge (parent, head). T comes only
-from the queue's own events (`trust_since`), never from a commit date.
+and a `pull_request` run created at or after T was triggered while the base was the parent.
+GitHub recomputes the merge ref asynchronously after a base push (and on a retarget), so the
+run must also be created at or after the committer date of the merge-ref commit it is
+matched against: GitHub writes that commit, so a run created after it checked out it, or a
+later identical one (review p3-r1, p3-r2). T itself comes only from the queue's own events
+(`trust_since`), never from a commit date.
 
 Pure: no git, no forge, no clock. The caller reads every input; anything it could not read
 is passed as None and proves nothing (fail closed).
@@ -32,7 +36,7 @@ PULL_REQUEST = "pull_request"
 class Proof:
     """A combination proven by its PR's CI (R8): the merge-ref commit *source* holds the
     same *tree*, and the gate *checks* ran on `pull_request` runs created at or after
-    *since* (T)."""
+    *since* (T) and after *source* was written."""
 
     source: str
     tree: str
@@ -68,9 +72,9 @@ def _ran_on_the_parent(check: Mapping[str, Any], since: datetime, number: int) -
     """R8d: *check* is a check run of an Actions run whose event is `pull_request`, that
     GitHub associates with PR *number* alone (`run_prs`, review p3-sec1: a run on the same
     head sha for another PR, against another base, tested another merge), and whose
-    `created_at` is at or after *since*. A status context (no run), any other event, a run
-    listing no PR, another PR or more than one, an unreadable or naive time, or an earlier
-    run is not. The Actions run exposes neither the merge commit it checked out nor the base
+    `created_at` is at or after *since* (max(T, the merge ref's committer date)). A status
+    context (no run), any other event, a run listing no PR, another PR or more than one, an
+    unreadable or naive time, or an earlier run is not. The Actions run exposes neither the merge commit it checked out nor the base
     it merged with (its `pull_requests` base is the PR's base NOW), so the run is bound to
     the merge by this PR number and T, never by a sha."""
     if not check.get("workflow") or not check.get("run_id"):
@@ -87,7 +91,7 @@ def merge_ref_proof(
     entry_head: str,
     default_now: str,
     since: datetime | None,
-    merge_ref: tuple[str, tuple[str, ...], str] | None,
+    merge_ref: tuple[str, tuple[str, ...], str, datetime | None] | None,
     tree: str,
     head_checks: Sequence[Mapping[str, Any]],
     required: Sequence[str],
@@ -95,7 +99,8 @@ def merge_ref_proof(
     """The proof that *combo* (its own *tree*) is the tree its PR's CI tested, else None
     (R8). *number* is the entry's PR, *entry_head* the PR's head now, *default_now*
     `origin/<default>` fetched now, *since* T from `trust_since`, *merge_ref*
-    `(sha, parents, tree)` of `refs/pull/<n>/merge` fetched now, *head_checks*
+    `(sha, parents, tree, committed)` of `refs/pull/<n>/merge` fetched now (*committed* its
+    committer date, None when unreadable), *head_checks*
     `commit_checks` on the entry head and *required* the gate check names the slot uses.
     Every condition must hold:
 
@@ -105,7 +110,9 @@ def merge_ref_proof(
     - R8c: the merge ref's parents are exactly (parent, entry head), its tree is *tree*,
       and the PR head is still the entry's head;
     - R8d: the gate checks read green under `slot_check`, and each is a check run of a
-      `pull_request` Actions run of PR *number* alone, created at or after T. `commit_checks`
+      `pull_request` Actions run of PR *number* alone, created at or after both T and the
+      merge-ref commit's committer date (a run created earlier may have checked out a stale
+      merge, before GitHub recomputed it for a base push or a retarget). `commit_checks`
       keeps the latest run per (workflow, name), so a newer run of another PR or event is
       the one read, and it breaks the witness.
     """
@@ -116,16 +123,19 @@ def merge_ref_proof(
         return None
     if since is None or merge_ref is None or not tree:
         return None
-    source, parents, ref_tree = merge_ref
+    source, parents, ref_tree, committed = merge_ref
     if not source or tuple(parents) != (parent, head) or ref_tree != tree:
         return None
+    if committed is None or committed.tzinfo is None:
+        return None
+    bound = max(since, committed)
     if entry_head != head:
         return None
     verdict, _ = slot_check(head_checks, required, built_at=since, now=since, wait_minutes=0)
     if verdict.verdict != "green":
         return None
     gates = _gate_checks(head_checks, required)
-    if not gates or not all(_ran_on_the_parent(c, since, number) for c in gates):
+    if not gates or not all(_ran_on_the_parent(c, bound, number) for c in gates):
         return None
     names = tuple(sorted({str(c.get("name")) for c in gates}))
     return Proof(source=source, tree=tree, since=since, checks=names)

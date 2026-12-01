@@ -548,3 +548,89 @@ def test_a_failed_proof_read_leaves_the_slot_pending() -> None:
     out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
                                      wait_minutes=60, prove=lambda combo: None)  # fmt: skip
     assert out["c" * 40].verdict == "pending" and proofs == {}
+
+
+# ------------------------------------------- merge_ref_prover's reads (review p3-r1, p3-r4)
+
+_PR_HEAD = "h" * 40
+_MAIN = "m" * 40
+
+
+class _ProverForge:
+    def __init__(self, head: str = _PR_HEAD, created: str = "2026-11-20T09:30:00Z") -> None:
+        self.head = head
+        self.created = created
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        return [{**_check("test"), "run_id": 3, "run_event": "pull_request", "run_prs": [7],
+                 "run_created_at": self.created}]  # fmt: skip
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return {"head_oid": self.head}
+
+
+class _ProverCheckout:
+    def __init__(self, committed: str = "2026-11-20T09:10:00+00:00") -> None:
+        self.committed = committed
+
+    def fetch_remote_ref(self, ref: str) -> str | None:
+        return "s" * 40 if ref == "refs/pull/7/merge" else None
+
+    def parents(self, sha: str) -> tuple[str, ...]:
+        return (_MAIN, _PR_HEAD)
+
+    def tree_of(self, rev: str) -> str:
+        return "t" * 40
+
+    def committed_at(self, sha: str) -> str:
+        return self.committed
+
+
+def _prover_proof(
+    forge: Any = None, checkout: Any = None, pr_of: Any = lambda key: (7, "feat/a")
+) -> Any:
+    from fr.triage.queue_exec import merge_ref_prover
+    from fr.triage.wave_queue import replay
+
+    record = _record(_OPEN, _BUILT)
+    prove = merge_ref_prover(forge or _ProverForge(), checkout or _ProverCheckout(), REPO,
+                             record, ["test"], default_now=_MAIN, pr_of=pr_of)  # fmt: skip
+    (combo,) = replay(record).combos.values()
+    return prove(combo)
+
+
+def test_the_prover_proves_a_lone_entry_whose_run_postdates_t_and_the_merge_ref() -> None:
+    proof = _prover_proof()
+    assert proof is not None and proof.source == "s" * 40
+
+
+def test_the_prover_refuses_a_run_created_before_the_merge_ref_was_recomputed() -> None:
+    """The merge ref was rewritten at 09:40 (a base push, a retarget): the 09:30 run, after
+    T (09:00), may have checked out the stale merge."""
+    assert _prover_proof(checkout=_ProverCheckout("2026-11-20T09:40:00+00:00")) is None
+
+
+@pytest.mark.parametrize("stamp", ["", "garbage", "2026-11-20T09:10:00"])
+def test_the_prover_refuses_an_unreadable_merge_ref_commit_date(stamp: str) -> None:
+    assert _prover_proof(checkout=_ProverCheckout(stamp)) is None
+
+
+def test_the_prover_refuses_a_failing_merge_ref_commit_date_read() -> None:
+    from fr.triage.gitseam import GitError
+
+    class Broken(_ProverCheckout):
+        def committed_at(self, sha: str) -> str:
+            raise GitError("bad object")
+
+    assert _prover_proof(checkout=Broken()) is None
+
+
+def test_the_prover_proves_nothing_for_an_entry_with_no_pr() -> None:
+    assert _prover_proof(pr_of=lambda key: None) is None
+
+
+def test_the_prover_proves_nothing_when_the_pr_head_moved() -> None:
+    assert _prover_proof(forge=_ProverForge(head="9" * 40)) is None

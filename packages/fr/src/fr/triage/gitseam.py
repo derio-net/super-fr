@@ -1206,6 +1206,10 @@ class Checkout:
     def merge_base(self, one: str, two: str) -> str:
         return git(["merge-base", one, two], self.path).strip()
 
+    def committed_at(self, sha: str) -> str:
+        """*sha*'s committer date, strict ISO 8601 with its offset (`%cI`)."""
+        return git(["show", "-s", "--format=%cI", sha], self.path).strip()
+
     def parents(self, sha: str) -> tuple[str, ...]:
         """*sha*'s parents, first parent first."""
         return tuple(git(["rev-list", "--parents", "-1", sha], self.path).split()[1:])

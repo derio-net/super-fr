@@ -21,6 +21,7 @@ COMBO_SHA = "c" * 40
 SOURCE = "d" * 40
 TREE = "e" * 40
 SINCE = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
+MERGED_AT = datetime(2026, 11, 30, 9, 30, tzinfo=UTC)  # the merge ref's committer date
 NUMBER = 101
 
 
@@ -59,7 +60,7 @@ def _prove(**over: Any) -> Proof | None:
         "entry_head": HEAD,
         "default_now": PARENT,
         "since": SINCE,
-        "merge_ref": (SOURCE, (PARENT, HEAD), TREE),
+        "merge_ref": (SOURCE, (PARENT, HEAD), TREE, MERGED_AT),
         "tree": TREE,
         "head_checks": [_gate("ci-ok"), _gate("lint")],
         "required": ["ci-ok"],
@@ -100,11 +101,11 @@ def test_not_proven_when_the_merge_ref_is_missing() -> None:
     [(HEAD, PARENT), (PARENT,), (PARENT, HEAD, "f" * 40), ("f" * 40, HEAD), (PARENT, "f" * 40)],
 )
 def test_not_proven_when_the_merge_ref_parents_differ(parents: tuple[str, ...]) -> None:
-    assert _prove(merge_ref=(SOURCE, parents, TREE)) is None
+    assert _prove(merge_ref=(SOURCE, parents, TREE, MERGED_AT)) is None
 
 
 def test_not_proven_when_the_tree_differs() -> None:
-    assert _prove(merge_ref=(SOURCE, (PARENT, HEAD), "f" * 40)) is None
+    assert _prove(merge_ref=(SOURCE, (PARENT, HEAD), "f" * 40, MERGED_AT)) is None
 
 
 def test_not_proven_when_the_head_moved() -> None:
@@ -152,6 +153,33 @@ def test_not_proven_when_a_run_creation_time_is_unreadable(stamp: str | None) ->
 
 def test_a_run_created_exactly_at_since_counts() -> None:
     assert _prove(head_checks=[_gate("ci-ok", run_created_at="2026-11-30T10:00:00Z")])
+
+
+# ---------------- the run checked out the CURRENT merge ref (review p3-r1, p3-r2)
+
+
+def test_not_proven_when_a_run_after_since_predates_the_merge_ref_commit() -> None:
+    """GitHub recomputes `refs/pull/<n>/merge` asynchronously after a base push: a run
+    created after T but before the current merge-ref commit was written may have checked
+    out the stale merge (old base, head). Only a run created at or after max(T, the merge
+    ref's committer date) checked out this merge (or a later identical one)."""
+    late_merge = (SOURCE, (PARENT, HEAD), TREE, datetime(2026, 11, 30, 10, 10, tzinfo=UTC))
+    assert _prove(merge_ref=late_merge) is None  # the run was created at 10:05
+    on_time = _gate("ci-ok", run_created_at="2026-11-30T10:10:00Z")
+    assert _prove(merge_ref=late_merge, head_checks=[on_time]) is not None
+
+
+def test_not_proven_when_the_pr_was_retargeted_after_its_run() -> None:
+    """`run_prs == [n]` binds the run to the PR number, not its base. Retargeting the PR
+    onto the parent after its run recomputes the merge ref, so the merge-ref commit is
+    newer than the run: the run tested the merge with the OLD base, and proves nothing."""
+    retargeted = (SOURCE, (PARENT, HEAD), TREE, datetime(2026, 11, 30, 10, 20, tzinfo=UTC))
+    run = _gate("ci-ok", run_created_at="2026-11-30T10:15:00Z")  # after T, before retarget
+    assert _prove(merge_ref=retargeted, head_checks=[run]) is None
+
+
+def test_not_proven_when_the_merge_ref_commit_date_is_unreadable() -> None:
+    assert _prove(merge_ref=(SOURCE, (PARENT, HEAD), TREE, None)) is None
 
 
 def test_every_check_of_a_gate_name_must_qualify() -> None:

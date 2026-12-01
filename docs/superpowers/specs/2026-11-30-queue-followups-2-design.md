@@ -66,7 +66,7 @@ only.
 | R8a | It is its queue's first entry: its parent is the queue's base, and `origin/<default>`, fetched now, is that parent. |
 | R8b | The queue's own events show `main` read the parent at a time T: the latest `queue_land` whose `main` is the parent, else the `queue_open` of a queue whose base is the parent. With neither, there is no witness. |
 | R8c | `refs/pull/<n>/merge`, fetched now, has exactly the parents (parent, entry head), and its tree equals the combination's tree. The PR head is still the entry's head. |
-| R8d | On the entry head, the gate checks pass the same rule the slot uses (`slot_check` over the same required names) and read green. Every gate check is a check run of an Actions run whose event is `pull_request` and whose `created_at` is at or after T. A status context, any other event, or an earlier run means there is no witness. |
+| R8d | On the entry head, the gate checks pass the same rule the slot uses (`slot_check` over the same required names) and read green. Every gate check is a check run of an Actions run whose event is `pull_request` and whose `created_at` is at or after both T and the committer date of the merge-ref commit read in R8c. A status context, any other event, an earlier run, or a merge-ref commit date that cannot be read means there is no witness. |
 | R9 | A combination proven by R8 is green for the queue's plan, so it lands without waiting for its own CI, unless its own checks already read failing. A failed forge or git read, a missing merge ref, or any unmet condition leaves the slot to its own checks, as today. The combination is still pushed to its slot and still lands as today. |
 | R10 | The first time a pass with `--yes` proves a combination, the driver records a `queue_trusted` event on the queue record and says one line naming the slot, the tree, the merge-ref commit and T. The event holds `at`, `slot`, `sha` (the combination), `tree`, `source` (the merge-ref commit), `head`, `base`, `since` (T) and the gate check names. A pass without `--yes` reports the proof and writes nothing. A later pass reads the event and does not prove the combination again. The judgements schema moves to 16: every engine write stamps 16, as for every earlier bump, and the reader accepts 1–16. |
 | R11 | `wave_overlaps` compares two batches' repo names without regard to case, so batches of one repo whose ids spell it differently are checked for overlap. |
@@ -129,6 +129,19 @@ base was the parent, and so tested the merge (parent, head). A re-run keeps its 
 `created_at`, so a re-run of an older event is refused too. T comes only from the queue's
 own recorded events, never from a commit date.
 
+GitHub recomputes `refs/pull/<n>/merge` asynchronously after a base push, and again when
+the PR is retargeted. A `pull_request` run created just after T (a `labeled` or
+`ready_for_review` event, say) may have checked out the stale merge (old base, head), and
+the merge ref is only later rewritten to (parent, head) with the tree the witness compares.
+So each qualifying run must also be created at or after the committer date of the merge-ref
+commit fetched now: GitHub writes that commit, so a run created after it checked out it or
+a later identical one. The same bound closes a retarget: `run_prs` names the PR, not its
+base, and a retarget after the run rewrites the merge ref after the run was created. The
+date is read through the driver's checkout (`committed_at`, git's `%cI`) and parsed with
+`timestamps.parse_aware`; a read that fails, or a date that does not parse to an aware
+time, proves nothing. The bound is enforced only: the `queue_trusted` event keeps `since`
+as T and gains no field.
+
 `commit_checks` records gain `run_created_at` (the Actions run's `created_at`, "" when
 none) in both GitHub clients. A pure function in a new module `fr/triage/queue_trust.py`:
 
@@ -136,8 +149,9 @@ none) in both GitHub clients. A pure function in a new module `fr/triage/queue_t
 def merge_ref_proof(combo, entry_head, default_now, since, merge_ref, head_checks, required) -> Proof | None
 ```
 
-`merge_ref` is `(sha, parents, tree) | None`, read through the driver's checkout
-(`fetch_ref` of `refs/pull/<n>/merge`, `parents`, `tree_of`). `since` is T from the queue
+`merge_ref` is `(sha, parents, tree, committed) | None`, read through the driver's checkout
+(`fetch_ref` of `refs/pull/<n>/merge`, `parents`, `tree_of`, and `committed_at` parsed to an
+aware time, None when it does not parse). `since` is T from the queue
 record (R8b). `head_checks` is `commit_checks(repo, entry_head)`. It returns `None` on any
 unmet R8 condition, and otherwise the proof (source sha, tree, since, check names).
 `slot_check` stays the one green rule.
@@ -220,7 +234,8 @@ slot verdict, per pass
   queue_trusted event for this sha .............. green
   first entry, main == parent now, queue event T,
     merge ref (parent, head) with the same tree,
-    head gates green, pull_request runs created >= T  green + queue_trusted (--yes)
+    head gates green, pull_request runs created
+    >= max(T, merge-ref commit date)               green + queue_trusted (--yes)
   anything else, or a read failed ............... pending   (as today)
 ```
 
@@ -233,7 +248,7 @@ settle.ci: report — batch queue-followups-2: the wave driver owns this PR's CI
 - drive-default-checkout: none — (R1–R3) CI unit tests: a single-repo drive with no --checkout admits a delivered PR; the no-clone and wrong-origin refusals under --yes; plan mode outside a clone; the policy read from the clone.
 - queue-land-readback: none — (R4) CI unit tests over `_land` with a fake forge that reports merged on the second read, and one that never does.
 - queue-release-stated: none — (R5–R7) CI unit tests over `_plan_releasing`, `queue_config` and `fr triage check` with stated and unstated release.
-- queue-merge-ref-trust: none — (R8–R10) CI unit tests over `merge_ref_proof` (each guard, including a run created before T and a non-`pull_request` run), `read_slots`, the driver recording `queue_trusted` once under --yes and never in plan mode, plus the judgements schema round trip.
+- queue-merge-ref-trust: none — (R8–R10) CI unit tests over `merge_ref_proof` (each guard, including a run created before T, a run created before the merge-ref commit (a stale merge or a retarget) and a non-`pull_request` run), `read_slots`, the driver recording `queue_trusted` once under --yes and never in plan mode, plus the judgements schema round trip.
 - wave-overlap-case-blind: none — (R11) a CI unit test over `wave_overlaps` with mixed-case repo names.
 - state-import-pass-lock: none — (R12, R13) CI unit tests: an import waits for a held lock, then proceeds; one times out and refuses with nothing written; an unenforced lock refuses at once; `one_pass` holds the lock across lease, pass and save, and a timeout is a transient `state-lock` failure.
 

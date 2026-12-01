@@ -6633,6 +6633,7 @@ def _provable_b1(
     monkeypatch.setattr(checkout, "parents", lambda sha: (FETCHED_MAIN, "sha-101")
                         if sha == MERGE_REF else (), raising=False)  # fmt: skip
     monkeypatch.setattr(checkout, "tree_of", lambda rev: "t" * 40, raising=False)
+    monkeypatch.setattr(checkout, "committed_at", lambda sha: NOW.isoformat(), raising=False)
     gate = {"name": "test", "workflow": "CI", "status": "completed", "conclusion": "success",
             "run_id": 9, "run_event": "pull_request", "run_prs": [101],
             "run_created_at": (NOW + timedelta(minutes=1)).isoformat()}  # fmt: skip

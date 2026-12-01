@@ -63,6 +63,7 @@ from fr.triage.model import (
     VersionBlock,
 )
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
+from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
     HOLD_HALT,
     HOLD_REF,
@@ -1164,7 +1165,9 @@ def merge_ref_prover(
     `queue_trust.merge_ref_proof` judges, for a combination that is its queue's lone entry
     on *default_now* (`origin/<default>` fetched now) with a T in *record*, and nothing
     otherwise. The PR's head (`pr_view`), its merge ref (`refs/pull/<n>/merge`, fetched now:
-    parents and tree), the combination's tree and the checks on the entry head. A read that
+    parents, tree and committer date: a run created before GitHub wrote that commit may have
+    checked out a stale merge), the combination's tree and the checks on the entry head. A
+    read that
     fails proves nothing (fail closed): the slot waits for its own checks."""
     from fr.triage.errors import TriageError
     from fr.triage.queue_trust import merge_ref_proof, trust_since
@@ -1185,8 +1188,10 @@ def merge_ref_prover(
                 return None
             head = str(client.pr_view(repo, known[0]).get("head_oid") or "")
             source = checkout.fetch_remote_ref(f"refs/pull/{known[0]}/merge")
-            ref = None if source is None else (source, checkout.parents(source),
-                                               checkout.tree_of(source))  # fmt: skip
+            ref = None if source is None else (
+                source, checkout.parents(source), checkout.tree_of(source),
+                parse_aware(checkout.committed_at(source)),
+            )  # fmt: skip
             tree = checkout.tree_of(combo.sha)
             checks = client.commit_checks(repo, combo.heads[0])
         except failures:

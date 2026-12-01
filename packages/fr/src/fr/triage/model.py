@@ -1453,7 +1453,8 @@ class QueueApprovalEvent(_Strict):
 class QueueTrustedEvent(_Strict):
     """Combination *sha* in slot *slot* (tree *tree*, entry *head* over *base*) is proven by
     its PR's CI: the merge-ref commit *source* holds the same tree, and the gate *checks* ran
-    on `pull_request` runs created at or after *since*, when the queue recorded `main` at
+    on `pull_request` runs created at or after *since* (and after the merge-ref commit was
+    written; that bound is enforced, not recorded), when the queue recorded `main` at
     *base* (spec 2026-11-30-queue-followups-2 R8, R10). The combination reads green while its
     own checks do not fail. Needs judgements schema 16. Written by the engine only, under
     --yes."""
