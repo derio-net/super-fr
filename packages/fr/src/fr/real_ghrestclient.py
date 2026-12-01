@@ -352,7 +352,7 @@ def _commit_check_records(
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
     per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
-    run_event, run_path, run_conclusion, run_attempt}`,
+    run_event, run_path, run_conclusion, run_attempt, run_created_at}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -366,7 +366,10 @@ def _commit_check_records(
     `run_conclusion` that run's `event`, workflow `path` and `conclusion` ("" when none),
     which say whether fr may re-run it and whether a deferred run was cancelled before its
     gate ran (`fr.ci_request`, review p3-r5, p3-absent-ci-ok-not-requested); `run_attempt`
-    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4)."""
+    its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4);
+    `run_created_at` its `created_at` as GitHub reports it ("" when none), which a re-run
+    keeps, so the merge-ref witness can tell when the run was triggered (spec
+    2026-11-30-queue-followups-2 R8d)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -396,6 +399,7 @@ def _commit_check_records(
                     "run_path": "",
                     "run_conclusion": "",
                     "run_attempt": 0,
+                    "run_created_at": "",
                 }
             )
             continue
@@ -414,6 +418,7 @@ def _commit_check_records(
                 "run_path": str((suite_of.get(suite) or {}).get("path") or ""),
                 "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
                 "run_attempt": _run_id((suite_of.get(suite) or {}).get("run_attempt")),
+                "run_created_at": str((suite_of.get(suite) or {}).get("created_at") or ""),
             }
         )
     return out
