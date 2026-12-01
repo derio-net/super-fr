@@ -75,3 +75,61 @@ _import_landed is one linear method with a single try/finally and one say helper
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 One mixin base change and one call line; nothing to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-01T20:27:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · import_state is not atomic across several paths, so a mid-way failure leaves a partial import; the failure test mocked import_state to raise before any write (phase 2)
+
+state_sync._sync copies and removes file by file with no rollback; R11 says a failed import changes nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-01T20:27:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · the scratch directory (a git repo) is created inside the state directory that is committed and pushed (phase 2)
+
+A hard kill between creation and the finally could leave a nested .git in the state.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-01T20:27:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · the tests use only a hand-written fake checkout; no real-git test, no post_merge-after-landed order test (phase 2)
+
+snapshot_paths also needs origin_url() and git; exported-by is never read from a real blob.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-01T20:27:26+00:00 phase=2 state=open review_scope=out -->
+### p2-r4 · finding [open] (reviewer: out of scope) · wave_driver_queue.py is 985 of 1000 lines, so the module has almost no headroom (phase 2)
+
+Pre-existing; the change added about 3 lines.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-01T20:27:26+00:00 phase=2 state=open review_scope=out -->
+### p2-r5 · finding [open] (reviewer: out of scope) · in-memory judgements loaded earlier in the pass may be written back over an imported judgements.yaml (unverified) (phase 2)
+
+Probably guarded by compare-and-swap.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-01T20:27:26+00:00 phase=2 -->
+### review-p2 · review · phase 2 review (independent reviewer): 5 findings, 3 in scope fixed (phase 2)
+
+Reviewer checked R8-R12 against 77b4335ed and the real code (state_sync._sync/_select, gitseam diff_paths/show/snapshot_paths, queue_exec Landing and land path, lock holding in drive pass and batch merge, cloud save_pass push, layering) and raised p2-r1..r5. Fixed in the commit after 77b4335ed: backup and restore around import_state, scratch in a temp dir, three new tests including a real-git round trip; 29 targeted tests pass.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-12-01T20:27:26+00:00 phase=2 lens=errors step=review-phase -->
+### lens-errors-1 · lens · the landed import's failure handling: all-or-nothing restore and the warning path (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-01T20:27:26+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: import_state is not atomic across several paths, so a mid-way failure leaves a partial import; the failure test mocked import_state to raise before any write (phase 2)
+
+wave_driver_landed backs up every path it will touch and restores it when import_state raises (copied back, or removed when the state did not hold it); the warning says the state is unchanged. Tests: test_a_failure_after_the_import_wrote_restores_the_state, test_a_failure_removes_a_file_the_state_did_not_hold.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-01T20:27:26+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: the scratch directory (a git repo) is created inside the state directory that is committed and pushed (phase 2)
+
+The snapshot and backup live under tempfile.mkdtemp(), outside the state, removed in finally. Test: test_the_scratch_directory_is_outside_the_state_and_removed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-01T20:27:26+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: the tests use only a hand-written fake checkout; no real-git test, no post_merge-after-landed order test (phase 2)
+
+test_a_real_git_checkout_round_trip runs the real gitseam.Checkout against a temp repo with an origin (diff_paths, show of exported-by, snapshot_paths; a non-durable README under the root is ignored). The post_merge-after-landed order is unchanged code (queue_exec.py, `p.landed(landings)` then `p.post_merge(keys)`), which this change does not touch; the reviewer verified it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-01T20:27:26+00:00 phase=2 state=refuted resolves=p2-r4 -->
+### p2-r4-resolved · finding [refuted] · resolves p2-r4: wave_driver_queue.py is 985 of 1000 lines, so the module has almost no headroom (phase 2)
+
+Not a defect: an observation about headroom. The layering test enforces the 1000-line cap and will force a split when a later change needs the room; this change kept the module under it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-01T20:27:26+00:00 phase=2 state=refuted resolves=p2-r5 -->
+### p2-r5-resolved · finding [refuted] · resolves p2-r5: in-memory judgements loaded earlier in the pass may be written back over an imported judgements.yaml (unverified) (phase 2)
+
+Guarded: every judgements write is a section-level compare-and-swap (fr/triage/batch.py save_batches/save_exports -> _rewrite(unchanged=...)), which refuses when the file's section differs from what the pass read. An imported judgements.yaml can make a later write in that pass refuse (retried next pass); it is never silently overwritten.

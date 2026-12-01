@@ -3,7 +3,7 @@ run: 2026-12-01-feat-batch-post-merge-steps
 workflow: fr-goal@1
 branch: feat/batch-post-merge-steps
 started: '2026-12-01T15:13:22+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-01T20:24:15+00:00'
+    state: done
+    at: '2026-12-01T20:27:27+00:00'
     members:
     - implement-phase
     - review-phase
@@ -104,13 +104,20 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-01T20:24:15+00:00'
           agent: a33611e0b5d920539
           harness: claude-code
           model: claude-sonnet-5-5
           session: 34b3d77e-57d5-443d-8c70-efaf52e76e9c
+          returned: '2026-12-01T20:27:27+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: a33611e0b5d920539
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
   journal-check:
     state: pending
   lens-review:
