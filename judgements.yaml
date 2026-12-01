@@ -17772,6 +17772,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T01:01:22.397111Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T01:01:29.372345Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20315,6 +20330,11 @@ batches:
     - tests/unit/test_triage_driver_ports.py
     delivered: session
     handle: derio-net/super-fr/run/batch-driver-resilience
+  - kind: approval
+    at: '2026-12-01T00:59:03.529517Z'
+    pr: 1840
+    head: ff4bcf45d514c36929aac30d7cbbc1f0be56557c
+    patch_id: 57812c0f264e42ffa78f0f0d09e26823ff9b4ddc
 - id: restart-fresh-sessions
   title: Post-merge restart spares sessions the pass just started
   ids:
