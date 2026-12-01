@@ -536,3 +536,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1861.
 ### p3-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1862] · resolves p3-r7: the batch claim reads its forge policy through the forge while the driver reads the clone's (R1) (phase 3)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1862.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved-2 created=2026-12-01T04:04:23+00:00 state=open resolves=l-security-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1863 -->
+### l-security-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1863] · resolves l-security-r4: a shared FR_TRIAGE_LOCK_DIR allows symlink planting, lock denial of service and forged holder text (default umask, no owner check, open follows symlinks)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1863.
