@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-herdr-restart-truth
+base: 8eec3d16136e9440145c1be6e703d153b6d6da4d
+heads:
+- 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
+formerly:
+  features:
+  - feat__batch-herdr-restart-truth
+  - moved__2026-11-30-herdr-restart-truth
+  spec: 2026-11-30-herdr-restart-truth
+  plans:
+    herdr-restart-truth: 2026-11-30-herdr-restart-truth
+  runs:
+    batch-herdr-restart-truth: 2026-11-30-feat-batch-herdr-restart-truth
+  acceptance_merged: 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
+  merge_records:
+  - base: 8eec3d16136e9440145c1be6e703d153b6d6da4d
+    heads:
+    - 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
+    branch: moved/2026-11-30-herdr-restart-truth
+    merged: 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
