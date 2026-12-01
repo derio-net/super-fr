@@ -1,0 +1,35 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-opencode-child-guard
+repo: derio-net/super-fr
+rows:
+  - id: opencode-child-shell-guard
+    capability: OpenCode adaptation
+    acceptance: In OpenCode 2.x a subagent (child session) of a session running an fr
+      pipeline is held to the same shell gate and merged-PR push guard as its parent,
+      and is not gated when no ancestor runs one
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R1
+    - spec:2026-12-01-opencode-child-guard#R2
+    - spec:2026-12-01-opencode-child-guard#R3
+    - spec:2026-12-01-opencode-child-guard#R4
+    - spec:2026-12-01-opencode-child-guard#R5
+    - spec:2026-12-01-opencode-child-guard#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: opencode-child-sentinel-root
+    capability: OpenCode adaptation
+    acceptance: In OpenCode 2.x a subagent that invokes an fr pipeline skill in a base
+      clone arms the top-level session's pipeline, as on Claude Code
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
