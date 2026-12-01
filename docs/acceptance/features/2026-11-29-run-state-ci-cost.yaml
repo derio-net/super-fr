@@ -128,9 +128,14 @@ rows:
       its per-test limit instead of the job being cancelled unnamed.
     origin:
     - spec:2026-11-29-run-state-ci-cost#R22
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_records_timeout.py#test_a_test_past_the_timeout_fails_naming_itself
+      - super-fr:tests/unit/test_records_budget.py#test_every_slow_reader_asks_for_a_timeout_that_covers_it
+    status: ci
+    notes: 'R22: artifact-tests passes --timeout=120 in a 10-minute job; a hang fails
+      naming itself; reads_records(timeout=N) becomes a timeout mark only under --timeout;
+      slow readers must ask for a covering timeout'
     verify: none
   - id: ci-ready-reuse
     capability: CI cost of run state
