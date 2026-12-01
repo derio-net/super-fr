@@ -135,7 +135,18 @@ rows:
     - spec:2026-12-01-gate-blockers-shared#R15
     - spec:2026-12-01-gate-blockers-shared#R16
     - spec:2026-12-01-gate-blockers-shared#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_quiet_finds_the_run_in_its_feature_root
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_stealth_with_a_ref_asks_the_tracking_clone
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_another_writer_still_refuses_under_quiet
+      - super-fr:tests/unit/test_isolation_acts_for.py#test_up_records_acts_for_and_the_space_is_the_features
+      - super-fr:tests/unit/test_ops_gate_quiet_writes.py#test_finish_commits_through_the_placement_and_never_the_ops_branch
+      - super-fr:tests/unit/test_ops_refresh_quiet.py#test_a_changed_op_asks_fast_forwards_and_reopens_it
+      - super-fr:tests/unit/test_ops_trust_artifact.py#test_under_quiet_the_trust_tree_holds_the_artifact_entries
+      - super-fr:tests/unit/test_isolation_artifact_mount.py#test_up_acting_for_a_feature_in_devcontainer_mode_records_and_mounts_the_checkout
+      - super-fr:tests/unit/test_ops_gate_quiet_devcontainer.py#test_stage_1_under_stealth_refuses_a_devcontainer_before_anything
+    status: ci
+    notes: 'R11-R17, R13a proven in CI and the ops-gate-quiet scenario: lookup, --stealth,
+      acts_for, placement writes, refresh, trust, quiet devcontainer mount'
     verify: none
