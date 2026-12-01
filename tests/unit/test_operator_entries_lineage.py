@@ -88,7 +88,7 @@ def _judgements(onto: str | None = None) -> Any:
 
 def _facts(*others: tuple[int, str]) -> Any:
     prs = [SimpleNamespace(repo=REPO, state="OPEN", head_oid=h, number=n) for n, h in others]
-    return SimpleNamespace(prs=prs)
+    return SimpleNamespace(collected_prs=lambda repo=None: prs)
 
 
 LIVE = {"b": LivePr(number=101, state="OPEN", draft=False, head="head-b", checks="green")}
