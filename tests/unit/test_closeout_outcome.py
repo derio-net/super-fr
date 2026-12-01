@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import fr.git as fr_git
 import pytest
 import yaml
 from fr.cli import app
@@ -13,6 +14,8 @@ from fr.spec import test_plan_steps as plan_steps
 from typer.testing import CliRunner
 
 runner = CliRunner()
+
+_REAL_DEFAULT_BRANCH_ANSWER = fr_git.default_branch_answer
 
 SLUG = "2026-10-11-widget"
 SPEC_REL = f"docs/superpowers/specs/{SLUG}-design.md"
@@ -105,6 +108,13 @@ def _outcome(*args: str):  # noqa: ANN202
     return runner.invoke(app, ["closeout", "outcome", "--run", RUN_ID, *args])
 
 
+@pytest.fixture(autouse=True)
+def _off_the_default_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R6: under placement `repo` an outcome refuses on the default branch, or when fr cannot
+    tell. These repos have no remote, so say HEAD is on a branch unless a test says otherwise."""
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)
+
+
 def _entries(root: Path):  # noqa: ANN202
     path = journal_path(root, "spec", SLUG)
     return parse_journal(path.read_text()) if path.exists() else []
@@ -113,6 +123,9 @@ def _entries(root: Path):  # noqa: ANN202
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = _repo(tmp_path)
+    # fr commits the outcome itself; CI has no global git identity.
+    for key, value in (("user.email", "t@e"), ("user.name", "t")):
+        subprocess.run(["git", "config", key, value], cwd=root, check=True)
     monkeypatch.chdir(root)
     return root
 
@@ -147,7 +160,7 @@ def test_owed_writes_an_owed_entry_with_its_key(repo: Path) -> None:
     assert fields["owed_key"] == f"spec:{SLUG}#step4"
     assert fields["why"] == "needs the workflow on main"
     assert fields["what"] == "A star step - nested, still step 4's"
-    assert f"fr journal resolve --scope spec --slug {SLUG} --id test-plan-step-4" in fields["how"]
+    assert f"fr closeout outcome --run {RUN_ID} --step 4 --ran" in fields["how"]
 
 
 @pytest.mark.parametrize(
@@ -238,21 +251,103 @@ def test_outcome_command_prints_one_pasteable_line_per_alternative() -> None:
 # --- review p3-r3(b) / p3-r7 ----------------------------------------------
 
 
-def test_an_outcome_on_the_default_branch_says_the_journal_is_uncommitted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _on_main_with_origin(tmp_path: Path, root: Path) -> None:
+    """Commit the fixture on `main` and give it a real origin whose default ref is
+    `main` (`origin/HEAD`), so `default_branch_answer` reads git, not a stub."""
+    bare = tmp_path.parent / f"{tmp_path.name}-origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    for args in (
+        ["checkout", "-q", "-b", "main"],
+        ["add", "-A"],
+        ["-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        ["remote", "add", "origin", str(bare)],
+        ["push", "-q", "-u", "origin", "main"],
+        ["remote", "set-head", "origin", "main"],
+    ):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def real_default_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Undo the module's `_off_the_default_branch` stub: git answers."""
+    monkeypatch.setattr("fr.git.default_branch_answer", _REAL_DEFAULT_BRANCH_ANSWER)
+
+
+def test_r6_on_the_default_branch_in_real_git_the_outcome_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_default_branch: None
 ) -> None:
+    """l-tests-r3: no stubbed answer; HEAD on `main`, origin's default ref."""
     root = _repo(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "main"], cwd=root, check=True)
-    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-    subprocess.run(
-        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
-        cwd=root,
-        check=True,
+    journal = journal_path(root, "spec", SLUG)
+    journal.parent.mkdir(parents=True)
+    journal.write_text(
+        "# Journal: x\n\n"
+        "<!-- fr:journal kind=discovery scope=spec id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n"
     )
+    _on_main_with_origin(tmp_path, root)
+    monkeypatch.chdir(root)
+    before = journal.read_bytes()
+
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+
+    assert res.exit_code == 2, res.output
+    assert "refusing to record on the default branch" in " ".join(res.output.split())
+    assert journal.read_bytes() == before
+
+
+def test_an_outcome_on_a_detached_head_says_the_journal_is_uncommitted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_default_branch: None
+) -> None:
+    """Review p3-r3(b): a recorded outcome fr could not commit says so. R6 refuses the
+    default branch, so this pins the context that can still leave it uncommitted: a
+    detached HEAD (readably not the default branch, and fr never commits there)."""
+    root = _repo(tmp_path)
+    _on_main_with_origin(tmp_path, root)
+    subprocess.run(["git", "checkout", "-q", "--detach"], cwd=root, check=True)
     monkeypatch.chdir(root)
     res = _outcome("--step", "1", "--na", "--reason", "r")
     assert res.exit_code == 0, res.output
     assert "uncommitted" in res.output and "fr archive" in res.output
+
+
+@pytest.mark.parametrize("answer", [True, None])
+def test_outcome_refuses_on_the_default_branch_before_writing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, answer: bool | None
+) -> None:
+    assert _outcome("--step", "2", "--na", "--reason", "r").exit_code == 0
+    journal = journal_path(repo, "spec", SLUG)
+    before = journal.read_bytes()
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: answer)
+
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+
+    assert res.exit_code == 2, res.output
+    out = " ".join(res.output.split())
+    if answer is True:
+        assert "refusing to record on the default branch" in out
+    else:  # l-errors-r1: an unreadable default ref is not "on the default branch"
+        assert "on the default branch" not in out
+        assert "fr cannot tell whether HEAD is the default branch" in out
+        assert "git remote set-head origin -a" in out and "checkout.defaultRemote" in out
+    assert f"fr isolation up --branch chore/closeout-{RUN_ID}" in out
+    assert journal.read_bytes() == before
+
+    res = runner.invoke(
+        app, ["closeout", "outcome", "--spec", SPEC_REL, "--step", "1", "--na", "--reason", "r"]
+    )
+    assert res.exit_code == 2, res.output
+    assert f"fr isolation up --branch chore/closeout-{SLUG}" in res.output
+    assert journal.read_bytes() == before
+
+
+def test_outcome_refuses_when_the_default_branch_cannot_be_read(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: None)
+    res = _outcome("--step", "1", "--na", "--reason", "r")
+    assert res.exit_code == 2, res.output
+    assert not journal_path(repo, "spec", SLUG).exists()
 
 
 def test_an_owed_entry_written_to_an_old_stamp_journal_restamps_it(repo: Path) -> None:
@@ -295,6 +390,7 @@ gate: devops
 3. (rows: r3) Check the unit.
 4. (rows: zz) Unknown row.
 5. (rows: r1, r2) Both.
+6. Check the rest by hand.
 """
 
 
@@ -648,6 +744,320 @@ def test_l_errors_r10_a_close_command_failure_is_reported_never_a_traceback(
     assert res.exit_code == 2, res.output
     assert "the outcome is recorded, but its close commands cannot be read" in res.output
     assert "Traceback" not in res.output
+
+
+# --- R7-R8: --ran / --na discharge an owed step ------------------------------------------
+
+
+def _owed_step(root: Path, n: int = 1, *, filed: str | None = "acme/widgets#7") -> Path:
+    """The spec journal with an owed `test-plan-step-<n>`, filed as an issue by default."""
+    from fr.journal.model import JournalEntry, append_journal_entry, owed_body, resolution_entry
+
+    subprocess.run(
+        ["git", "remote", "add", "origin", "https://github.com/acme/widgets.git"],
+        cwd=root,
+        check=True,
+    )
+    path = journal_path(root, "spec", SLUG)
+    owed = JournalEntry(
+        kind="owed",
+        scope="spec",
+        id=f"test-plan-step-{n}",
+        created="2026-10-11T10:00:00+00:00",
+        title=f"Test Plan step {n} owed",
+        body=owed_body(what="step", why="needs main", how="x", key=f"spec:{SLUG}#step{n}"),
+    )
+    append_journal_entry(path, SLUG, owed)
+    if filed:
+        append_journal_entry(
+            path,
+            SLUG,
+            resolution_entry(
+                target=owed,
+                scope="spec",
+                taken={owed.id},
+                created="2026-10-11T11:00:00+00:00",
+                state="open",
+                body="filed",
+                filed_as=filed,
+            ),
+        )
+    return path
+
+
+def _open_owed(root: Path) -> list[str]:
+    from fr.journal.model import open_owed_ids
+
+    return open_owed_ids(_entries(root))
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_ran_or_na_over_an_owed_step_discharges_it_in_the_same_commit(
+    repo: Path, flags: list[str]
+) -> None:
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+    before = _commits(repo)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert _commits(repo) == before + 1, res.output
+    assert _open_owed(repo) == []
+    entries = _entries(repo)
+    resolved = [e for e in entries if e.resolves == "test-plan-step-1" and e.state == "fixed"]
+    assert len(resolved) == 1
+    assert "Closes acme/widgets#7" in res.output
+
+
+def test_a_pr_head_outcome_supersedes_the_owed_entry_without_resolving_it(repo: Path) -> None:
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede", "--pr-head", sha)
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == ["test-plan-step-1"]
+    assert "Closes" not in res.output
+
+
+def test_owed_names_the_command_that_discharges_it(repo: Path) -> None:
+    res = _outcome("--step", "1", "--owed", "--why", "needs main")
+    assert res.exit_code == 0, res.output
+    (owed,) = [e for e in _entries(repo) if e.kind == "owed"]
+    how = owed_fields(owed)["how"]
+    assert how == (
+        f"fr closeout outcome --run {RUN_ID} --step 1 --ran --evidence "
+        "'<what it showed>' --supersede"
+    )
+
+
+def test_owed_by_spec_names_the_spec_selector(repo: Path) -> None:
+    res = runner.invoke(
+        app, ["closeout", "outcome", "--spec", SPEC_REL, "--step", "1", "--owed", "--why", "w"]
+    )
+    assert res.exit_code == 0, res.output
+    (owed,) = [e for e in _entries(repo) if e.kind == "owed"]
+    assert owed_fields(owed)["how"] == (
+        f"fr closeout outcome --spec {SPEC_REL} --step 1 --ran --evidence "
+        "'<what it showed>' --supersede"
+    )
+
+
+# --- R9: a step that names no rows prints the walk lines for the spec's walk-owed rows ---
+
+
+def test_ran_on_a_step_naming_no_rows_prints_a_walk_line_for_each_walk_owed_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _walk_repo(tmp_path)
+    before = _w_rows(root)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "the E log")
+
+    assert res.exit_code == 0, res.output
+    assert "row r1 is walk-owed; if this step walked it, record it:" in res.output
+    assert (
+        "fr acceptance set-status --id r1 --status walked --walk 'the E log' "
+        "--harness operator --model human --strategy live --walk-outcome pass "
+        f"--notes '<what the walk proved>' --feature {W_SLUG}"
+    ) in " ".join(res.output.split())
+    assert "row r2 is walk-owed" in res.output
+    assert "row r3" not in res.output  # strategy none: there is no walk to record
+    assert _w_rows(root) == before  # it moves no row
+
+
+def test_under_acceptance_off_no_walk_line_is_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _walk_repo(tmp_path, settings="artifacts:\n  acceptance: off\n")
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E")
+
+    assert res.exit_code == 0, res.output
+    assert "walk-owed" not in res.output
+
+
+def test_no_discharge_supersedes_the_owed_entry_without_resolving_it(repo: Path) -> None:
+    """Review p2-r1: the DevOps stage marks every outcome call `--no-discharge`, n/a
+    included, so a stage outcome never resolves an owed entry or prints `Closes`."""
+    _owed_step(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    res = _outcome("--step", "1", "--na", "--reason", "R", "--supersede", "--no-discharge")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == ["test-plan-step-1"]
+    assert "Closes" not in res.output
+
+
+def test_a_walk_line_keeps_the_status_of_a_row_still_owed_on_another_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r3: r2 names harnesses a and b; a walk on `a` leaves it owed on `b`,
+    so the printed command keeps `walk-owed` instead of marking it walked."""
+    root = _walk_repo(tmp_path)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E", "--harness", "a")
+
+    assert res.exit_code == 0, res.output
+    out = " ".join(res.output.split())
+    assert "(it stays walk-owed: still owed on b)" in out
+    assert "fr acceptance set-status --id r2 --status walk-owed --walk E --harness a" in out
+
+
+def test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk hints run after the outcome is written: an unreadable matrix is one warning
+    line, never silence and never a refusal."""
+    from fr.acceptance.model import AcceptanceError
+
+    root = _walk_repo(tmp_path)
+    before = _commits(root)
+
+    def broken(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        raise AcceptanceError("the fold cannot be read")
+
+    monkeypatch.setattr("fr.requirements.load_spec_matrix", broken)
+
+    res = _w(root, monkeypatch, "--step", "6", "--ran", "--evidence", "E")
+
+    assert res.exit_code == 0, res.output
+    assert _commits(root) == before + 1
+    out = " ".join(res.output.split())
+    assert (
+        f"warning: fr could not read the rows citing {W_SPEC} (the fold cannot be read); "
+        "check walk-owed rows with fr acceptance status"
+    ) in out
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_l_errors_r4_an_unreadable_spec_journal_refuses_before_writing(
+    repo: Path, flags: list[str]
+) -> None:
+    """Read as empty, an owed step would be recorded over and never discharged: refuse."""
+    path = _owed_step(repo)
+    entry = (
+        "\n<!-- fr:journal kind=discovery scope=spec id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n"
+    )
+    path.write_text(path.read_text() + entry + entry)  # a duplicate id does not parse
+    before = path.read_bytes()
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 2, res.output
+    out = " ".join(res.output.split())
+    assert "cannot be read" in out and "nothing written" in out
+    assert path.read_bytes() == before
+
+
+# --- l-tests-r2: R7's discharge, end to end ----------------------------------------------
+
+
+def _seeded_owed(repo: Path, *, filed: str | None = "acme/widgets#7") -> None:
+    """An owed (by default filed) step 1, committed, with HEAD on a feature branch."""
+    _owed_step(repo, filed=filed)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "seed"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+
+def _fixed_resolutions(root: Path) -> list[object]:
+    return [e for e in _entries(root) if e.resolves == "test-plan-step-1" and e.state == "fixed"]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+def test_r7_where_the_discharge_does_not_travel_the_issue_is_closed_through_the_forge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """Under quiet or stealth (or on the default branch) no PR carries a `Closes` line, so
+    `discharge_filed` closes the filed issue itself, as `fr journal resolve` does."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.test_debt_owed import OwnedGh
+
+    _seeded_owed(repo)
+    gh = OwnedGh()
+    gh.add_issue(
+        "acme/widgets", 7, labels={"fr:owed"}, body=f"Owed\n\n<!-- fr-owed:spec:{SLUG}#step1 -->"
+    )
+    monkeypatch.setattr(journal_cmd, "_discharge_travels", lambda root: False)
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    closes = [kw for n, kw in gh.calls if n == "edit_issue_state"]
+    assert [(c["number"], c["state"]) for c in closes] == [(7, "CLOSED")]
+    assert gh.issues[("acme/widgets", 7)].state == "CLOSED"
+    assert "closed acme/widgets#7" in res.output
+    assert "Closes acme/widgets#7" not in res.output
+
+
+def test_r7_an_unfiled_owed_step_is_resolved_and_prints_no_closes_line(repo: Path) -> None:
+    _seeded_owed(repo, filed=None)
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert len(_fixed_resolutions(repo)) == 1
+    assert _open_owed(repo) == []
+    assert "Closes" not in res.output
+
+
+@pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "it showed E"], ["--na", "--reason", "it does not apply"]]
+)
+def test_r7_the_resolution_body_is_the_outcomes_text(repo: Path, flags: list[str]) -> None:
+    _seeded_owed(repo)
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    (resolution,) = _fixed_resolutions(repo)
+    assert resolution.body.strip() == flags[2]  # type: ignore[attr-defined]
+
+
+def test_r7_a_second_ran_after_a_discharge_resolves_nothing_again(repo: Path) -> None:
+    _seeded_owed(repo)
+    assert _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede").exit_code == 0
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "F", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert len(_fixed_resolutions(repo)) == 1
+    assert "Closes" not in res.output
 
 
 # --- review p4-r4: under quiet and stealth the artifact pin's walks are excluded too ----

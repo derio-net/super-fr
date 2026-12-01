@@ -1,0 +1,142 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Close-out from the archive workspace, owed discharge, row walks, debug-run
+    archive (R4-R10,
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - archive-branch-planless-run
+  - closeout-outcome-in-workspace
+  - closeout-ran-discharges-owed
+  - closeout-ran-prints-row-walks
+  - migration-carry-line
+  tier: standard
+  files:
+  - packages/fr/src/fr/archive.py
+  - packages/fr/src/fr/commands/archive_cmd.py
+  - packages/fr/src/fr/run/closeout.py
+  - packages/fr/src/fr/commands/closeout_cmd.py
+  - packages/fr/src/fr/commands/journal_cmd.py
+  - packages/fr/src/fr/ops/holds.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - tests/unit/test_archive_*.py
+  - tests/unit/test_closeout_*.py
+  - tests/unit/test_run_closeout.py
+  - tests/unit/test_journal_*.py
+  - tests/unit/test_migration_trigger.py
+  - tests/unit/test_printed_commands_run.py
+  - tests/unit/test_ops_gate*.py
+  - tests/scenarios/*.sh
+  - docs/acceptance/features/2026-11-29-closeout-across-release.yaml
+  - docs/**/*.md
+  - plugins/super-fr/skills/fr-goal/SKILL.md
+  - .opencode/skills/fr-goal/SKILL.md
+  - .hermes/skills/fr/fr-goal/SKILL.md
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: fr archive --branch archives a planless, delivered run (R4)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_archive_branch_planless_run.py, reusing the fixture style of tests/unit/test_archive_owed.py: a landed branch whose cursor names no plan, `deliver` done, with a usage file → `fr archive --branch <b>` moves both to implemented/runs (and usage); a cursor of another branch, and one whose deliver is not done, stay held with the reason naming that condition. Run: fails ("follows no recorded plan").
+  - id: P2.T1.S2
+    text: |-
+      GREEN: add `archive.run_branch(cursor) -> str | None` beside `deliver_done` (any version via `_read_any_version`); `_archive_follower(repo_root, a, branch)` takes the --branch value from `_archive_branch` and, for no recorded plan, holds "names no plan and belongs to branch <x>" / "names no plan and its deliver is not done", else `archive_run_cursor(repo_root, run_id)` and returns the archived path. Run the new file and tests/unit/test_archive_owed.py: green.
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR: if `_archive_follower`'s plan and planless branches now repeat the "already exists" check, fold it; else record why not. Re-run.
+- number: 2
+  title: The brief brings up the housekeeping workspace first; outcome refuses on
+    the default branch (R5, R6)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: in tests/unit/test_run_closeout.py add `test_repo_placement_brief_brings_up_housekeeping_before_the_test_plan` (the `fr isolation up --branch chore/...` line precedes the "run the spec's Test Plan" line and the outcome commands, whose lead line says inside the new workspace; quiet/stealth order unchanged). In tests/unit/test_closeout_outcome.py add `test_outcome_refuses_on_the_default_branch_before_writing` (repo placement, HEAD on main → exit 2, journal byte-identical, message names `fr isolation up --branch chore/archive-<plan>` for --run and `chore/closeout-<spec-slug>` for --spec) and `test_outcome_refuses_when_the_default_branch_cannot_be_read` (`default_branch_answer` None → same refusal). Run: fail.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: in run/closeout.py add `run_housekeeping_branch(root, run_id)` (reads the cursor live or archived via `archive._read_any_version`, returns `_housekeeping_branch(state.branch, extras)` with the cursor's emitted plan) and move the `fr isolation up --branch <housekeeping>` line in `branch_closeout_brief` above the Test Plan block under `placement is None`, with the lead line "inside the new <housekeeping> workspace". In closeout_cmd.outcome, after resolving root: when `outside_repo(root) is None` and `default_branch_answer(root)` is True or None, refuse (exit 2) before reading the Test Plan, printing the spec's refusal. Fix any existing test that ran outcome on the default branch by moving it onto a branch. Run tests/unit/test_run_closeout.py tests/unit/test_closeout_outcome.py tests/unit/test_printed_commands_run.py tests/unit/test_ops_gate.py: green.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: reuse one string for the "inside the new <housekeeping> workspace" wording between the Test Plan lead and the archive line. Re-run.
+- number: 3
+  title: --ran/--na discharges an owed step; --owed names that command (R7, R8)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: in tests/unit/test_closeout_outcome.py: (a) a journal with an owed `test-plan-step-1` filed as an issue (an `owed_filed_as` record); `outcome --run <id> --step 1 --ran --evidence E --supersede` on a branch → one commit holding the new discovery and a `fixed` resolution of `test-plan-step-1`, and the output carries `Closes <owner/repo>#<n>`; (b) the same with `--na`; (c) with `--pr-head <sha>` no resolution is written; (d) `--owed` writes a `how:` naming `fr closeout outcome --run <id> --step 1 --ran --evidence '<what it showed>' --supersede` (and the --spec form). Run: fail.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: add `effective_step_entries(entries) -> dict[int, JournalEntry]` to ops/holds.py beside `fold_step_outcomes` (the same latest-wins walk; make `fold_step_outcomes` derive from it). In journal_cmd.py lift the close-or-print choice of `journal_resolve` (default branch or no travel → `_close_owed_issue`, else `_close_at_merge`) into `discharge_filed(root, entries, entry, note)` and call it from both. In closeout_cmd.outcome for kind ran/na and no `pr_head`, each step whose effective entry is `owed` adds `Resolution(id, state="fixed", body=text)` to the record and sets `RecordTarget(discharges_owed=True)`; after the apply, call `discharge_filed` per resolved entry. Rewrite the `--owed` `how` line per R8. Run the outcome, journal and ops-gate tests: green.
+  - id: P2.T3.S3
+    text: |-
+      REFACTOR: confirm tests/unit/test_journal_*.py still cover `journal resolve`'s owed close through `discharge_filed`; drop any duplication left in journal_resolve. Re-run.
+- number: 4
+  title: Walk lines for unnamed rows (R9) and the carry line (R10)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED: (a) in tests/unit/test_closeout_outcome.py, a spec whose step names no rows and a `walk-owed` row citing it: `--ran` prints `row <id> is walk-owed; if this step walked it, record it:` and the exact `fr acceptance set-status --id <id> --status walked --walk '<E>' --harness operator --model human --strategy <s> --walk-outcome pass --notes '<what the walk proved>' <feature flag>` line, moves no row, and prints nothing under `acceptance: off` or for a row whose strategy is `none`; (b) in tests/unit/test_migration_trigger.py pin the new `CARRY_LINE` text (keeps `carry it:  fr isolation up --branch`, names `fr migrate artifacts --yes`). Run: fail.
+  - id: P2.T4.S2
+    text: |-
+      GREEN: implement R9 after `_row_walks` returns None for no named rows (reuse `load_spec_matrix`, `rows_citing`, `effective_strategy` and `fr.acceptance.amend.feature_flag(root, spec=...)`); change `CARRY_LINE` in artifacts/trigger.py per R10 and update tests/scenarios that grep the old suffix. Run the touched tests: green.
+  - id: P2.T4.S3
+    text: |-
+      REFACTOR + close: move rows archive-branch-planless-run, closeout-outcome-in-workspace, closeout-ran-discharges-owed, closeout-ran-prints-row-walks and migration-carry-line to `ci` with their new tests as level refs (step record `acceptance:`). Update the fr-goal skill's Post-merge close-out paragraph to say outcomes are recorded inside the housekeeping workspace (canonical plugins/super-fr/skills/fr-goal/SKILL.md, then `scripts/sync-opencode.py` and `scripts/sync-hermes.py`). Run `uv run fr docs check` and update or re-stamp the pages it names; run the fast tier.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T1.S3:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T2.S3:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T3.S2:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T3.S3:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T4.S1:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T4.S2:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+    P2.T4.S3:
+      state: x
+      ticked_at: '2026-11-30T00:42:25+00:00'
+      note: null
+  completion:
+    at: '2026-11-30T00:42:25+00:00'
+    note: null
+    observed_prs: []

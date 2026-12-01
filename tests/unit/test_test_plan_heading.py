@@ -301,6 +301,8 @@ def test_closeout_outcome_refuses_a_near_miss_naming_the_fix(tmp_path, monkeypat
 
     root = co._repo(tmp_path, spec=_near_spec())
     monkeypatch.chdir(root)
+    # R6: the fixture has no remote; say HEAD is on a branch, so the heading is judged
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)
     res = CliRunner().invoke(
         app, ["closeout", "outcome", "--run", co.RUN_ID, "--step", "1", "--owed", "--why", "x"]
     )

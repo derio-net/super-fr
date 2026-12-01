@@ -40,12 +40,14 @@ from fr.archive import (
     archive_journal,
     archive_plan_dir,
     archive_run_cursor,
+    deliver_done,
     emitted_plan,
     merge_evidence,
     note_owed_journal,
     outcome_hold,
     paths_dirty,
     recording_moves,
+    run_branch,
     spec_archive_sweep,
     undoing_staged_moves,
     unticked_manual_phases,
@@ -244,7 +246,7 @@ def _archive_branch(repo_root: Path, branch: str, *, no_spec_sweep: bool) -> Non
     for a in artifacts:
         if a.kind in ("plan", "spec"):
             continue
-        outcome = _archive_follower(repo_root, a)
+        outcome = _archive_follower(repo_root, a, branch)
         if isinstance(outcome, Path):
             moved_followers = True
             _echo_archived(a.path, outcome)
@@ -558,7 +560,7 @@ def _archive_branch_specs(
     return [repo_root / m.dst for m in sweep.moves]
 
 
-def _archive_follower(repo_root: Path, a: BranchArtifact) -> Path | str:
+def _archive_follower(repo_root: Path, a: BranchArtifact, branch: str) -> Path | str:
     """A journal/run/usage artifact's repo-relative destination when it is
     archived — by its owner's move earlier in this run, or here — else the
     reason it is held.
@@ -587,17 +589,28 @@ def _archive_follower(repo_root: Path, a: BranchArtifact) -> Path | str:
         cursor = archived_run_path(repo_root, run_id)
     plan = emitted_plan(cursor)
     if not plan:
-        return "follows no recorded plan"
-    if (repo_root / plan).exists():
+        # A run that names no plan (a debug run) follows its branch (R4): the
+        # branch has landed, so a delivered cursor of it is archived.
+        owner = run_branch(cursor)
+        if owner is None:
+            return "names no plan and fr cannot read its branch"
+        if owner != branch:
+            return f"names no plan and belongs to branch {owner}"
+        if not deliver_done(cursor):
+            return "names no plan and its deliver is not done"
+    elif (repo_root / plan).exists():
         return f"follows plan {plan}, still live"
-    if not (artifact_root(repo_root) / IMPLEMENTED_REL / "plans" / Path(plan).name).is_dir():
+    elif not (artifact_root(repo_root) / IMPLEMENTED_REL / "plans" / Path(plan).name).is_dir():
         return f"follows plan {plan}, which is neither live nor archived"
-    # The orphan rule (§C): its plan is already archived, so it follows.
+    # The orphan rule (§C): its plan is already archived (or it names none and
+    # follows its branch), so it follows.
     try:
         archive_run_cursor(repo_root, run_id)
     except ArchiveError as e:
         return str(e)
     if (repo_root / a.path).exists():
+        if not plan:
+            return f"names no plan, and {dst.relative_to(repo_root)} already exists"
         return f"plan {plan} is archived, but {dst.relative_to(repo_root)} already exists"
     return dst.relative_to(repo_root)
 

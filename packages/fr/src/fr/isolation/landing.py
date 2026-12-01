@@ -409,6 +409,17 @@ def _fork_point(
     fork. A `start` that is not an ancestor (a branch name reused after a
     reset) is no evidence about this branch and is ignored.
 
+    A branch that merged its base after `start` got those base commits by
+    merge, and they are not its own changes (#1711): diffed from `start`, a
+    line the base later rewrote (a release's version bump) reads as missing.
+    So from `start` the fork moves past each merge of the base on the branch's
+    first-parent line, oldest first, to the newest base commit merged in
+    (`_past_base_merges`). A merged parent is the base only when it lies on the
+    base's own first-parent line AND shares no history with the branch beyond
+    the fork reached so far; a merged side topic, or a base commit holding an
+    earlier landing of this branch, carries the branch's own work and never
+    moves the fork (spec 2026-11-29-closeout-across-release R1, R2).
+
     A failed git call raises rather than returning `merge_base`, which here
     would read as ALL CHANGES PRESENT (the #705 shape).
     """
@@ -420,7 +431,7 @@ def _fork_point(
         return fork
     ancestor = run(["git", "merge-base", "--is-ancestor", start, merge_base], cwd=repo_root)
     if ancestor.returncode == 0:
-        return start
+        return _past_base_merges(run, repo_root, start, branch, base_ref)
     if ancestor.returncode == 1:
         return fork
     raise IsolationError(
@@ -429,37 +440,108 @@ def _fork_point(
     )
 
 
+def _git_out(
+    run: Runner, repo_root: Path, args: list[str], what: str, *, nonempty: bool = False
+) -> str:
+    """`git <args>`'s stripped stdout, raising `IsolationError` naming `what`
+    when it fails (or, with `nonempty`, prints nothing): the fork walks' one
+    failure shape, because a swallowed failure here reads as ALL CHANGES
+    PRESENT (#705)."""
+    res = run(["git", *args], cwd=repo_root)
+    out = (res.stdout or "").strip()
+    if res.returncode != 0:
+        raise IsolationError(f"{what} failed (exit {res.returncode}): {(res.stderr or '').strip()}")
+    if nonempty and not out:  # l-errors-r5: exit 0 and no output is no commit, not a failure
+        raise IsolationError(f"{what} printed no commit")
+    return out
+
+
+def _past_base_merges(run: Runner, repo_root: Path, start: str, branch: str, base_ref: str) -> str:
+    """The newest base commit the branch merged in after `start`, else `start`
+    (`_fork_point`'s `start` case; spec 2026-11-29-closeout-across-release R1, R2).
+
+    Each merge `M` on the branch's first-parent line in `start..branch`, oldest
+    first: a non-first parent `p` moves the fork to `p` when `p` is on the
+    base's first-parent line after `start` and every `merge-base --all p M^1`
+    is the fork or an ancestor of it. Under `_fork_point`'s precondition every parent is an
+    ancestor of the base, so ancestry alone cannot tell the base from a merged
+    side topic (not on the base's line) or from a base commit that holds an
+    earlier landing of this branch (its merge-base with `M^1` is newer than the
+    fork); both carry the branch's own work. Every failed git call raises (the
+    #705 shape: a wrong fork here reads as ALL CHANGES PRESENT)."""
+    merges = _git_out(
+        run,
+        repo_root,
+        ["rev-list", "--first-parent", "--merges", "--parents", "--reverse", f"{start}..{branch}"],
+        f"git rev-list --merges {start[:12]}..{branch}",
+    )
+    lines = [line.split() for line in merges.splitlines() if line.strip()]
+    if not lines:
+        return start
+    base_line = set(
+        _git_out(
+            run,
+            repo_root,
+            ["rev-list", "--first-parent", f"{start}..{base_ref}"],
+            f"git rev-list --first-parent {start[:12]}..{base_ref}",
+        ).split()
+    )
+    fork = start
+    for merge, first, *others in lines:
+        for parent in others:
+            if parent not in base_line:
+                continue  # a side topic: it reached the base only through this branch
+            # EVERY best common ancestor (`--all`): on a criss-cross, plain
+            # `merge-base` prints one of several, chosen by commit date, and the
+            # one it skips may hold an earlier landing of this branch (p1-r1).
+            commons = _git_out(
+                run,
+                repo_root,
+                ["merge-base", "--all", parent, first],
+                f"git merge-base --all {parent[:12]} {merge[:12]}^1",
+                nonempty=True,
+            ).split()
+            if all(_at_or_below(run, repo_root, common, fork) for common in commons):
+                fork = parent
+    return fork
+
+
+def _at_or_below(run: Runner, repo_root: Path, commit: str, fork: str) -> bool:
+    """`commit` is `fork` or an ancestor of it; any git failure but "no" raises."""
+    if commit == fork:
+        return True
+    older = run(["git", "merge-base", "--is-ancestor", commit, fork], cwd=repo_root)
+    if older.returncode == 0:
+        return True
+    if older.returncode == 1:
+        return False  # newer than the fork: it holds an earlier landing of this branch
+    raise IsolationError(
+        f"git merge-base --is-ancestor {commit[:12]} {fork[:12]} failed "
+        f"(exit {older.returncode}): {(older.stderr or '').strip()}"
+    )
+
+
 def _landing_fork(run: Runner, repo_root: Path, merge_base: str, branch: str, base_ref: str) -> str:
     """`_fork_point`'s walk for an ancestor branch: back through each landing
     merge to where the branch left the base before its first landing."""
     fork, upper = merge_base, base_ref
     while True:
-        line = run(
-            [
-                "git",
-                "rev-list",
-                "--first-parent",
-                "--ancestry-path",
-                "--reverse",
-                f"{fork}..{upper}",
-            ],
-            cwd=repo_root,
+        line = _git_out(
+            run,
+            repo_root,
+            ["rev-list", "--first-parent", "--ancestry-path", "--reverse", f"{fork}..{upper}"],
+            f"git rev-list {fork[:12]}..{upper}",
         )
-        if line.returncode != 0:
-            raise IsolationError(
-                f"git rev-list {fork[:12]}..{upper} failed (exit {line.returncode}): "
-                f"{(line.stderr or '').strip()}"
-            )
-        landing = next(iter(line.stdout.split()), None)
+        landing = next(iter(line.split()), None)
         if landing is None:  # nothing on the base's line descends from `fork`
             return fork
-        res = run(["git", "merge-base", f"{landing}^1", branch], cwd=repo_root)
-        if res.returncode != 0 or not res.stdout.strip():
-            raise IsolationError(
-                f"git merge-base {landing[:12]}^1 {branch} failed (exit {res.returncode}): "
-                f"{(res.stderr or '').strip()}"
-            )
-        earlier = res.stdout.strip()
+        earlier = _git_out(
+            run,
+            repo_root,
+            ["merge-base", f"{landing}^1", branch],
+            f"git merge-base {landing[:12]}^1 {branch}",
+            nonempty=True,
+        )
         if earlier == fork:  # fast-forward: the line already held the fork
             return fork
         fork, upper = earlier, f"{landing}^1"
