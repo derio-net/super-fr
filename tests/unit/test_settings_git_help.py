@@ -9,14 +9,14 @@ from fr.settings.model import Git
 ASKING = (
     "fr push",
     "fr pr create",
-    "fr placement move",
-    "migrate-branch",
     "fr triage batch adopt",
     "closeout",
     "fr debt archive-pr",
     "fr ops gate",
     "fr tester gate",
 )
+PUSH_ONLY = ("fr placement move", "migrate-branch")
+"""Push a branch but open no PR (l-docs-accuracy-r3): named under git.push only."""
 
 
 def _text(name: str) -> str:
@@ -28,6 +28,12 @@ def test_the_help_names_every_command_that_asks(name: str) -> None:
     text = _text(name)
     for command in ASKING:
         assert command in text, command
+
+
+def test_the_placement_commands_ask_under_git_push_only() -> None:
+    for command in PUSH_ONLY:
+        assert command in _text("push"), command
+        assert command not in _text("pr"), command
 
 
 @pytest.mark.parametrize("name", ["push", "pr"])

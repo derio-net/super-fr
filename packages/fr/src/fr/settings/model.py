@@ -275,10 +275,9 @@ class Git(_Closed):
         description="Default: fr opens the PR without asking (always a draft).\n"
         "Ask: fr asks before every PR it opens on this repo, the same way as git.push:\n"
         "fr push, fr pr create and configuration changes through the run's journal;\n"
-        "fr placement move and migrate-branch, fr triage batch adopt and closeout,\n"
-        "fr debt archive-pr, fr ops gate and fr tester gate on the terminal. The unattended\n"
-        "triage driver pushes no branch and opens no PR in such a repo. Ready and merge are\n"
-        "never fr's.",
+        "fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate and fr tester\n"
+        "gate on the terminal. The unattended triage driver pushes no branch and opens no PR\n"
+        "in such a repo. Ready and merge are never fr's.",
     )
     history: HistoryType = _choice(
         "keep",
