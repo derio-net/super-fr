@@ -171,3 +171,72 @@ def test_the_refusal_fires_before_the_migration_gate(monkeypatch: pytest.MonkeyP
     result = CliRunner().invoke(app, ["status"])
     assert result.exit_code == 2
     assert calls == []
+
+
+def test_installed_identity_runs_fr_identity_and_fingerprints_its_dir(tmp_path: Path) -> None:
+    import subprocess
+
+    from fr.binary_identity import installed_identity
+    from fr.safe_spawn import fr_argv
+    from fr.triage.code_identity import fingerprint
+
+    (tmp_path / "m.py").write_text("x = 1\n")
+    seen: dict[str, object] = {}
+
+    def fake(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen["argv"], seen["kwargs"] = argv, kwargs
+        return subprocess.CompletedProcess(argv, 0, stdout=f"9.9.9 {tmp_path}\n", stderr="")
+
+    got = installed_identity(run=fake)
+    assert got is not None
+    assert (got.version, got.package_dir) == ("9.9.9", str(tmp_path))
+    assert got.fingerprint == fingerprint(tmp_path)
+    assert seen["argv"] == fr_argv("--identity")
+    kwargs = seen["kwargs"]
+    assert isinstance(kwargs, dict)
+    assert kwargs["timeout"] == 30
+    env = kwargs["env"]
+    assert isinstance(env, dict)
+    assert all(p.startswith("/") for p in env.get("PYTHONPATH", "").split(":") if p)
+
+
+def _failing(kind: str, tmp_path: Path):  # noqa: ANN202
+    import subprocess
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if kind == "exit":
+            return subprocess.CompletedProcess(argv, 1, stdout="", stderr="boom")
+        if kind == "timeout":
+            raise subprocess.TimeoutExpired(argv, 30)
+        if kind == "oserror":
+            raise OSError("gone")
+        if kind == "garbage":
+            return subprocess.CompletedProcess(argv, 0, stdout="garbage\n", stderr="")
+        return subprocess.CompletedProcess(
+            argv, 0, stdout=f"1.0.0 {tmp_path / 'missing'}\n", stderr=""
+        )
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("kind", "says"),
+    [
+        ("exit", "exited 1 boom"),
+        ("timeout", "did not answer within 30 s"),
+        ("oserror", "could not start: gone"),
+        ("garbage", "printed 'garbage'"),
+        ("nodir", "does not exist"),
+    ],
+)
+def test_installed_identity_says_why_it_could_not_be_read(
+    kind: str, says: str, tmp_path: Path
+) -> None:
+    """An unread identity never restarts, and carries its reason (lens l-errors-r1)."""
+    from fr.binary_identity import installed_identity
+    from fr.triage.code_identity import IdentityUnread, changed, running
+
+    got = installed_identity(run=_failing(kind, tmp_path))
+    assert isinstance(got, IdentityUnread)
+    assert says in got.reason
+    assert changed(running(), got) is None

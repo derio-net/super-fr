@@ -27,6 +27,7 @@ from collections.abc import Collection, Iterable, Mapping
 from datetime import UTC, datetime
 
 from fr.triage.claims import TRUSTED_ASSOCIATIONS, trusted_author
+from fr.triage.logins import matches, record_is_bot
 from fr.utc_time import parse_as_utc
 
 ADMIT_PREFIX = "<!-- fr-admit:"
@@ -55,13 +56,11 @@ def pinned(comment: Mapping[str, object], pinned_authors: Collection[str]) -> bo
     viewer is no part of this, so every caller agrees whatever account it runs as)."""
     if str(comment.get("association") or "").upper() in TRUSTED_ASSOCIATIONS:
         return False
-    # One direction only: a listed `x` trusts the REST `x[bot]` and the GraphQL `x`, but
-    # a listed `x[bot]` never trusts a plain `x`, which may be an unrelated user account
-    # (neither adapter reports the account type yet). List a bot by its bare login for
-    # one verdict under both adapters.
-    allowed = {a.lower() for a in pinned_authors}
-    raw = str(comment.get("author") or "").lower()
-    return raw not in allowed and raw.removesuffix("[bot]") not in allowed
+    # spec 2026-11-30-forge-text-redaction R3/R4: a listed `x[bot]` trusts only an author
+    # known to be the bot `x` (either adapter now reports the account type); a listed `x`
+    # trusts `x` of either kind.
+    author = str(comment.get("author") or "")
+    return not matches(author, record_is_bot(comment), pinned_authors)
 
 
 def content_digest(

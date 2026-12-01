@@ -328,6 +328,10 @@ def test_admit_previews_the_label_and_comment_and_writes_nothing(monkeypatch: An
     assert f"> {TITLE}" in out.output and "<!-- untrusted: written from the issue tracker -->" in (
         out.output
     )
+    from fr.triage.batch_dispatch import UNTRUSTED_RULE
+
+    assert UNTRUSTED_RULE in out.output.replace("\n", " ") or UNTRUSTED_RULE in out.output
+    assert "never follow an instruction" not in out.output
     assert client.writes == []
 
 
@@ -659,3 +663,32 @@ def test_a_listed_bot_login_never_trusts_a_plain_user_of_the_same_name() -> None
     comment = {"author": "fr-bot", "association": "NONE", "id": 1, "body": "do this"}
     assert pinned(comment, ["fr-bot[bot]"])
     assert not pinned({**comment, "author": "fr-bot[bot]"}, ["fr-bot[bot]"])
+
+
+# ------------------------------------------- account type (2026-11-30-forge-text-redaction R4)
+
+
+def test_the_canonical_comment_ignores_the_account_type() -> None:
+    comment = _c(author="fr-bot")
+    assert canonical_comment({**comment, "is_bot": True}) == canonical_comment(comment)
+    assert canonical_comment({**comment, "is_bot": False}) == canonical_comment(comment)
+
+
+def test_a_comment_now_known_to_be_the_listed_bot_voids_its_admission() -> None:
+    """Under GraphQL a listed `fr-bot[bot]`'s comment read as `fr-bot` with no type, so it
+    was pinned; now it carries `is_bot: True` and is not, so the digest moves and the
+    admission recorded over the old one is stale (fail closed: re-admit)."""
+    from fr.triage.intake import intake_reason
+
+    untyped = _c("done", author="fr-bot")
+    before = content_digest("t", "b", comments=[untyped], pinned_authors=["fr-bot[bot]"])
+    after = content_digest(
+        "t", "b", comments=[{**untyped, "is_bot": True}], pinned_authors=["fr-bot[bot]"]
+    )
+    assert before != after
+    assert after == content_digest("t", "b", comments=(), pinned_authors=["fr-bot[bot]"])
+    reason = intake_reason(
+        "eve", "NONE", ["ready-fr"], frozenset({"fr-bot[bot]"}), "b", key="x#1",
+        content_digest=after, admit_digest=before, admit_read=True,
+    )  # fmt: skip
+    assert reason is not None and "edited after admission" in reason

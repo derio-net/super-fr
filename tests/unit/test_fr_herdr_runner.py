@@ -946,6 +946,29 @@ def test_restart_idle_is_a_session_restarter_and_summarises_the_engine_report(
     assert seen == [{"yes": True, "exclude": ("pX",)}]
 
 
+def test_r7_the_summary_failure_reason_names_the_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """spec 2026-11-30-herdr-restart-truth R7: a failed pane's reason carries its resume line."""
+    from fr_herdr import restart as restart_mod
+
+    def _engine(*, yes: bool, exclude: object = ()) -> restart_mod.RestartReport:
+        return restart_mod.RestartReport(
+            lines=[
+                restart_mod.PaneLine("p", "t", "fail", "resume-timeout", "claude --resume X"),
+                restart_mod.PaneLine("q", "t", "fail", "exit-background-work; wait"),
+            ],
+            dry_run=False,
+        )
+
+    monkeypatch.setattr(restart_mod, "restart_idle", _engine)
+    summary = HerdrRunner.from_env().restart_idle()
+    assert summary.failed == (
+        ("p", "resume-timeout; recover with: claude --resume X"),
+        ("q", "exit-background-work; wait"),
+    )
+
+
 # ------------------------------------------------- session adoption (spec 2026-10-06 §E)
 #
 # The fixtures are one live capture (tests/fixtures/herdr/README.md): `wT:t1` is a

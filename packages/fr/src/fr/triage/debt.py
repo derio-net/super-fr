@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fr.debt.render import BOT_LOGINS, MARKER, parse_figures
+from fr.triage.logins import matches
 
 if TYPE_CHECKING:
     from fr.triage.model import Facts, Issue
@@ -85,11 +86,7 @@ def is_marked(issue: Issue) -> bool:
 def is_trusted_digest(issue: Issue, facts: Facts) -> bool:
     """An open, marked issue whose author is trusted. A marker anyone can paste selects
     nothing by itself; an author fr never read is not trusted."""
-    return (
-        is_marked(issue)
-        and issue.author is not None
-        and issue.author.lower() in trusted_authors(facts, issue.repo)
-    )
+    return is_marked(issue) and matches(issue.author, None, trusted_authors(facts, issue.repo))
 
 
 def digest_for(facts: Facts, repo: str) -> Issue | None:

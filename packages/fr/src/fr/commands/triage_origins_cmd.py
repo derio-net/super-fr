@@ -144,7 +144,7 @@ def check_command(
     result = check_origins(facts, origins)
     console.print(f"[bold]unclassified ({len(result.unclassified)})[/bold] — filed, no origin yet")
     for i in result.unclassified:
-        console.print(f"  {escape(i.key)}  {escape(i.title)}", soft_wrap=True)
+        console.print(f"  {escape(i.key)}  {escape(i.title or '(title withheld)')}", soft_wrap=True)
     console.print(
         f"[bold]not in the facts ({len(result.unknown)})[/bold] — classified, "
         "but the facts do not hold the issue; never pruned"

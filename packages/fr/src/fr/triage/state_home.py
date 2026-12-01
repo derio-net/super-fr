@@ -294,7 +294,7 @@ def _move_lock(cache: Path) -> Iterator[None]:
     mover per scope on this host, and no S1 command holding it shared. A shared hold of this
     process's own is dropped first (the caller takes it again after the move). A second
     mover waits up to `MOVE_WAIT_SECONDS`, then refuses."""
-    from fr.file_lock import FileLockError, exclusive_file_lock
+    from fr.file_lock import FileLockError, FileLockHeld, exclusive_file_lock
 
     path = _move_lock_path(cache)
     mine = _SHARED.pop(str(path), None)
@@ -307,7 +307,7 @@ def _move_lock(cache: Path) -> Iterator[None]:
                 yield
                 return
         except FileLockError as exc:
-            if str(exc) != "locked":
+            if not isinstance(exc, FileLockHeld):
                 raise TriageError(f"cannot take {path}: {exc}") from exc
             if time.monotonic() > deadline:
                 raise TriageError(

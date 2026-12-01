@@ -196,25 +196,25 @@ class TestIssueComments:
     """Comment ids and comment edits (spec 2026-10-06-triage-claims §3.C, R12)."""
 
     def test_list_issue_comments_parses_the_id_from_the_url(self, monkeypatch):
-        raw = {
-            "comments": [
-                {
-                    "author": {"login": "a"},
-                    "body": "x",
-                    "createdAt": "2026-10-06T10:00:00Z",
-                    "url": "https://github.com/o/r/issues/7#issuecomment-123",
-                },
-                {"author": {"login": "b"}, "body": "y", "createdAt": "2026-10-06T11:00:00Z"},
-                {
-                    "author": {"login": "c"},
-                    "body": "z",
-                    "createdAt": "2026-10-06T12:00:00Z",
-                    "url": "https://github.com/o/r/issues/7",
-                },
-            ]
-        }
+        nodes = [
+            {
+                "author": {"__typename": "User", "login": "a"},
+                "body": "x",
+                "createdAt": "2026-10-06T10:00:00Z",
+                "url": "https://github.com/o/r/issues/7#issuecomment-123",
+            },
+            {"author": {"login": "b"}, "body": "y", "createdAt": "2026-10-06T11:00:00Z"},
+            {
+                "author": {"login": "c"},
+                "body": "z",
+                "createdAt": "2026-10-06T12:00:00Z",
+                "url": "https://github.com/o/r/issues/7",
+            },
+        ]
+        page = {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
+        raw = {"data": {"repository": {"issueOrPullRequest": {"comments": page}}}}
         monkeypatch.setattr(
-            _gh, "_run_gh", _fake_run_gh_factory({("issue", "view"): json.dumps(raw)})
+            _gh, "_run_gh", _fake_run_gh_factory({("api", "graphql"): json.dumps(raw)})
         )
         got = RealGhClient().list_issue_comments("o/r", 7)
         assert [c["id"] for c in got] == [123, None, None]
@@ -224,6 +224,7 @@ class TestIssueComments:
             "body": "x",
             "created_at": "2026-10-06T10:00:00Z",
             "id": 123,
+            "is_bot": False,
         }
 
     def test_edit_issue_comment_patches_the_comment(self, monkeypatch):

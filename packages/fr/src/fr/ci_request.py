@@ -310,7 +310,7 @@ def _pr_rev(repo_root: Path, pr: int, head_oid: str) -> tuple[str | None, tuple[
     )
 
 
-def _gates(repo_root: Path, client: Any, repo: str, base: str) -> list[str]:
+def gate_names(repo_root: Path, client: Any, repo: str, base: str) -> list[str]:
     """The gates a re-run may answer: `.fr/ci.yaml` at the PR's base (`origin/<base>`, the
     default branch when *base* is empty) only, never HEAD's, so a branch never chooses what
     fr re-runs (review p3-r5); else the names *base* requires. Empty when neither names one
@@ -461,7 +461,7 @@ def request_ci(
         head = sha or str(view.get("head_oid") or "")
         runs: list[int] = []
         if head and rerun:
-            gates = _gates(repo_root, client, repo, str(view.get("base_ref") or ""))
+            gates = gate_names(repo_root, client, repo, str(view.get("base_ref") or ""))
             checks = client.commit_checks(repo, head)
             runs = stranded_runs(checks, gates)
             again = deferred_again(checks, runs)
@@ -500,7 +500,7 @@ def _runs_to_name(
         head = sha or str(view.get("head_oid") or "")
         if not head:
             return []
-        gates = _gates(repo_root, client, repo, str(view.get("base_ref") or ""))
+        gates = gate_names(repo_root, client, repo, str(view.get("base_ref") or ""))
         return stranded_runs(client.commit_checks(repo, head), gates)
     except _FORGE_FAILURES:
         return []

@@ -40,6 +40,11 @@ queue:
   land: push
   release: workflow
   # No `release_workflow:` on purpose: release.yml already runs on the drained `fr-hold/**` push.
+  # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e): a lone entry's combination
+  # lands on its PR's own green `pull_request` CI. On here because ci.yml's every job checks
+  # out with `actions/checkout`'s default ref, which on a pull_request run is the merge commit
+  # (GITHUB_SHA, refs/pull/<n>/merge), never the PR head: the gate `ci-ok` tested the merge.
+  trust_merge_ref: true
 # The commands that regenerate this repo's generated files, and the globs of the files they
 # write in whole (spec 2026-11-24-ci-economy R13). The wave merge queue takes the combination's
 # side of a conflicted generated file (and of a conflicted `<!-- generated:NAME -->` block) and
