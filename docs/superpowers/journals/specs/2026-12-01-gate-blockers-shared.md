@@ -285,3 +285,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-gate-blockers-shared-p5-1 created=2026-11-30T23:36:50+00:00 -->
 ### phase-split-2026-12-01-gate-blockers-shared-p5-1 · decision · review-size: quiet/stealth support of the gate stages (R11-R17) is ~1450 lines; lookup and acting-for (p3) and publishing/refresh/trust (p5) are reviewed apart, with the evidence boundary (p4) between them
+
+<!-- fr:journal kind=decision scope=spec id=d-devcontainer-build created=2026-12-01T10:53:13+00:00 decided_by=operator -->
+### d-devcontainer-build · decision · Quiet/stealth gate stages also run in devcontainer mode, built in this batch (R13a)
