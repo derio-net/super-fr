@@ -273,6 +273,7 @@ def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
     import dataclasses
 
     monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)  # fake host
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")  # a host worktree (review p5-r1)
     # no artifact checkout: the pin and its exclusions are test_ops_gate_artifact_pin's
     monkeypatch.setattr(ops_placement, "artifact_checkout", lambda g: None)
 

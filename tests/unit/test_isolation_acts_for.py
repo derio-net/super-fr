@@ -240,32 +240,17 @@ def test_the_target_refuses_acts_for_under_repo_before_creating_anything(tmp_pat
     assert load_state(repo, "chore/ops-x") is None
 
 
-def test_a_failed_devcontainer_leaves_a_marker_that_already_acts_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The record and the marker are written before the devcontainer starts (gh#578): a
-    failure there must not leave a key-less marker a stage would reuse as its own feature."""
+def test_a_devcontainer_never_acts_for_a_feature(tmp_path: Path) -> None:
+    """Review p5-r1: an in-container fr cannot reach the quiet `fr` worktree (the container
+    does not mount it, and fr computes its path from the container's HOME), so `up
+    --acts-for` in devcontainer mode refuses before it creates anything: no state, no
+    marker, no worktree (the gh#578 order no longer arises for an acts-for workspace)."""
     from fr.isolation.local import LocalWorktreeDevcontainerTarget
     from fr.isolation.types import IsolationError
 
-    repo, fr_wt = _quiet(tmp_path)
-    dc = repo / ".devcontainer" / "ops"
-    dc.mkdir(parents=True)
-    (dc / "devcontainer.json").write_text("{}\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "profile")
-    git(repo, "push", "-q", "origin", "main")
-
-    def boom(self: object, worktree: Path, name: str) -> None:
-        raise IsolationError("devcontainer up failed")
-
-    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_devcontainer_up", boom)
-    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
-    with pytest.raises(IsolationError, match="devcontainer up failed"):
+    repo, _ = _quiet(tmp_path)
+    with pytest.raises(IsolationError, match="FR_ISOLATION_TARGET=worktree"):
         LocalWorktreeDevcontainerTarget(repo).up(
             profile="ops", branch="chore/ops-x", acts_for="feat/x"
         )
-    state = load_state(repo, "chore/ops-x")
-    assert state is not None and state.acts_for == "feat/x"
-    assert _marker(state.worktree)["acts_for"] == "feat/x"
-    assert space_for(state.worktree).feature == "feat__x"
+    assert load_state(repo, "chore/ops-x") is None

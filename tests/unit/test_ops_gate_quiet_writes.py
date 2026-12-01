@@ -33,6 +33,12 @@ from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the 
 FEATURE = "features/feat__x"
 
 
+@pytest.fixture(autouse=True)
+def _host_worktree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gate stages run under quiet only in a host worktree (review p5-r1)."""
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+
+
 @dataclasses.dataclass
 class Placed:
     """What the placement's own writes were asked to do."""

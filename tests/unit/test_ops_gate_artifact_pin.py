@@ -157,6 +157,7 @@ def test_stage_1_records_the_pin_before_it_reads_any_evidence(
     pushed = _commit(seed, f"{FEATURE}/a.txt", "a\n")
     git(seed, "push", "-q", "origin", "fr")
     monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")  # a host worktree (review p5-r1)
     gate, host, *_ = _gate(ops_root)
     _quiet(gate, checkout)
     seen: list[tuple[str | None, int]] = []
@@ -165,12 +166,12 @@ def test_stage_1_records_the_pin_before_it_reads_any_evidence(
         seen.append((g.state.artifact_pin(), len(host.calls)))
         raise _StopError
 
-    def materialise(ref: str, paths: list[str]) -> Path:  # the ops-gap read: evidence too
-        seen.append((gate.state.artifact_pin(), -1))
+    def materialise(_co: object, ref: str, paths: list[str]) -> Path:  # the ops-gap read
+        seen.append((gate.state.artifact_pin(), -1))  # at the pin, after it is recorded
         raise OSError("not read here")
 
     monkeypatch.setattr(gate_mod, "apply_phase", apply_phase)
-    monkeypatch.setattr(host, "materialise", materialise)
+    monkeypatch.setattr(ops_placement.ArtifactCheckout, "materialise", materialise)
     with pytest.raises(_StopError):
         gate_mod.stage_1(gate)
     assert [pin for pin, _ in seen] == [pushed, pushed]
