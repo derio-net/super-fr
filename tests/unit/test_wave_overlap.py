@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest, TriageConfig
 from fr.triage.wave_overlap import (
     Overlap,
@@ -209,6 +210,22 @@ def test_batches_of_different_repos_never_overlap_though_they_cite_one_path() ->
     )
     assert wave_overlaps([a, b], j, facts) == []
     assert wave_overlaps([a, _batch("c", 1)], j, facts) != []
+
+
+def test_repo_names_differing_only_in_case_still_overlap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R11: the comparison itself is case-blind, whatever spelling reaches it (a batch
+    # built without the loader's lowercasing keeps its case)
+    import fr.triage.wave_overlap as wo
+
+    monkeypatch.setattr(wo, "is_open", lambda b, facts: True)
+    monkeypatch.setattr(wo, "expected_paths", lambda b, j, f: frozenset({"a/same.py"}))
+    a = _batch("a", 1).model_copy(update={"ids": ["Super-FR#1"]})
+    b = _batch("b", 2)
+    assert a.repo_name != b.repo_name
+    (o,) = wave_overlaps([a, b], _judged(), _facts())
+    assert o.paths == ("a/same.py",)
 
 
 def test_batches_of_one_repo_spelled_in_two_cases_are_compared() -> None:

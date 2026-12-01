@@ -111,3 +111,29 @@ def test_a_defaulted_driver_reads_its_policy_from_the_clone(
     driver = _build(tmp_path, yes=False)
     driver.policy(world.facts(), REPO)
     assert seen == ["local"]
+
+
+def test_without_the_default_a_delivered_pr_is_not_admitted(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    # the contrast to the test above: with no clone found, the same PR is not opened
+    _pr_open(world, tmp_path)
+    monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", lambda: None)
+    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+    world.checks[101] = []
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert not _opened(world)
+    assert code == 2 or "no clone" in out, out
+
+
+def test_a_clone_with_no_forge_origin_is_named_in_the_refusal(tmp_path: Path) -> None:
+    from fr.triage.checkouts import default_clone
+
+    got = default_clone(
+        SCOPE, {}, {REPO}, yes=True, toplevel=lambda: tmp_path, origin_of=lambda p: None
+    )
+    assert got == (
+        f"the working directory's clone has no forge origin, not {REPO}: "
+        f"give --checkout {REPO}=PATH"
+    )

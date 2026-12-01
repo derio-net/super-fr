@@ -85,7 +85,11 @@ def default_clone(
         except TriageError as exc:
             origin, why = None, str(exc)
         else:
-            why = f"the working directory's clone has origin {origin or 'not a forge repo'}"
+            why = (
+                f"the working directory's clone has origin {origin}"
+                if origin
+                else "the working directory's clone has no forge origin"
+            )
         if origin is not None and origin.lower() == key:
             checkouts[key] = top
             return None
