@@ -57,10 +57,21 @@ steps:
       \ \nadd the pointer to the step that walks it, so recording that step walks\
       \ the row\n"
   implement:
-    state: pending
+    state: running
+    at: '2026-12-01T16:21:28+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-01T16:21:28+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 080ff3c4-4ce2-4ddc-a414-1310b3334cc7
   journal-check:
     state: pending
   lens-review:
