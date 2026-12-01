@@ -477,9 +477,7 @@ def test_a_state_lock_failure_on_the_end_push_says_the_work_is_done_and_how_to_s
 
     target = tmp_path / "state"
     target.mkdir()
-    monkeypatch.setattr(
-        triage_cmd, "load_durable", lambda t: SimpleNamespace(state_repo=REPO)
-    )
+    monkeypatch.setattr(triage_cmd, "load_durable", lambda t: SimpleNamespace(state_repo=REPO))
     monkeypatch.setattr(state_ref, "local_tree", lambda t, repo: "new")
     monkeypatch.setattr(state_ref, "read_base", lambda t, remote, ref: None)
 
