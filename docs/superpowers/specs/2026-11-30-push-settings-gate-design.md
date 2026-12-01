@@ -226,4 +226,5 @@ gate: developer
 
 ## Implementation Plans
 
-(written by fr-plan)
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
