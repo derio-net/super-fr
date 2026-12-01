@@ -18738,6 +18738,13 @@ batches:
     at: '2026-12-01T15:03:07.608450Z'
     keys:
     - super-fr#1402
+  - kind: closeout
+    at: '2026-12-01T15:12:04.946872Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21399,6 +21406,12 @@ batches:
   wave: 28
   after:
   - driver-resilience
+  events:
+  - kind: dispatch
+    at: '2026-12-01T15:12:10.929410Z'
+    runner: herdr
+    handle: w45:p9
+    branch: feat/batch-post-merge-steps
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
