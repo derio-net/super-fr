@@ -175,7 +175,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.checkouts import checkout_map
+from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -219,7 +219,7 @@ from fr.triage.model import (
     load_judgements,
     load_scope_facts,
 )
-from fr.triage.operation_lock import replacement_scope_lock
+from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
 from fr.triage.privacy import VisibilityUnreadable, guard_write
@@ -1945,7 +1945,7 @@ def batch_merge_command(
     if method is not None and method not in MERGE_METHODS:
         _fail(f"--method must be one of {', '.join(sorted(MERGE_METHODS))}, got {method!r}")
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, locked=yes)
     queue = pr_open_queue(judgements.batches, facts, judgements.issues)
     if batch_ids:
         wanted = {b.lower() for b in batch_ids}
@@ -1983,11 +1983,11 @@ def batch_merge_command(
     with drive_lock(drive_lock_dir(scope, dir_override)) if yes else nullcontext():
         waited = 0.0
         while True:
-            try:
-                acted, _, _ = driver.run_pass()
+            try:  # one_pass: under --yes each pass holds the state-write lock (R12, p4-r1)
+                acted, _, _ = one_pass(driver)
             except ForgeReadError as exc:
                 _fail(str(exc), code=exc.code)
-            except (DriverRefusal, TransientPassFailure) as exc:  # the pass's own boundary
+            except (DriverRefusal, TransientPassFailure) as exc:  # a held lock too: exit 2
                 _fail(exc.message, code=exc.code)
             plan = driver.last_pass
             if batch_ids and plan is not None and (refused := merge_refusal(names, plan)):
@@ -2402,11 +2402,8 @@ def _names_repo(checkout: list[str] | None, repo: str) -> bool:
 
 def _default_toplevel() -> Path | None:
     """The clone a single-repo scope's defaulted `--checkout` names: the working
-    directory's git toplevel, None when it is in none."""
-    try:
-        return make_checkout(None).path
-    except TriageError:
-        return None
+    directory's git toplevel, None when it is in none; git's refusal raises."""
+    return cwd_toplevel(make_checkout)
 
 
 def single_pass_notice(command: list[str]) -> str:
@@ -2789,6 +2786,11 @@ def build_driver(
         checkouts = checkout_map(checkout, scope, names)
     except TriageError as exc:
         _fail(str(exc))
+    if why := default_clone(
+        scope, checkouts, names, yes=yes, toplevel=_default_toplevel,
+        origin_of=lambda top: make_checkout(top).origin_repo(),
+    ):  # fmt: skip
+        _fail(why)
     return WaveDriver(
         scope,
         target,
@@ -2811,12 +2813,15 @@ def one_pass(driver: WaveDriver, *, lease_taken: bool = False) -> tuple[bool, Su
     """THE pass, the host loop's body and the cloud driver's every wake alike (cloud-triage
     R12, R13): with --yes, fetch the state ref and renew the lease (pushed), run the pass
     (`WaveDriver.run_pass`: collect, plan with `batch_drive.drive_pass`, act), then record the
-    pass on the lease and push the state. Whether it acted, the summary, the blocked ids."""
-    if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
-        driver.take_lease()
-    result = driver.run_pass()
-    if driver.yes:
-        driver.save_pass()
+    pass on the lease and push the state. Whether it acted, the summary, the blocked ids.
+    With --yes, all of it holds the state-write lock (queue-followups-2 R12); the cloud
+    pass, which took the lease itself, already holds it (`lease_taken`)."""
+    with pass_state_lock(driver.target, yes=driver.yes and not lease_taken, say=driver.ports.say):
+        if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
+            driver.take_lease()
+        result = driver.run_pass()
+        if driver.yes:
+            driver.save_pass()
     return result
 
 
@@ -2901,7 +2906,7 @@ def batch_drive_command(
     if supervise and supervised_by is not None:
         _fail("--supervise and --supervised-by are exclusive: the second is the child's")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, locked=yes)  # R12
     if supervise:
         _supervise_drive(scope, target, repo=repo, org=org, dir_override=dir_override,
                          workspace=workspace, batch_ids=batch_ids, max_inflight=max_inflight,
@@ -2920,7 +2925,7 @@ def batch_drive_command(
             workspace_prefix=workspace_prefix,
             keep_sessions=keep_sessions,
             checkout=checkout,
-            toplevel=_default_toplevel()
+            toplevel=quiet_toplevel(_default_toplevel)
             if scope.kind == "repo" and not _names_repo(checkout, scope.target)
             else None,
         )

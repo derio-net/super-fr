@@ -53,6 +53,7 @@ from fr.triage.driver_record import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
+from fr.triage.operation_lock import driver_state_lock
 from fr.triage.quota import Pace
 from fr.triage.scope_config import load_durable
 from fr.triage.wave_driver_ports import RestartCause
@@ -486,11 +487,19 @@ def _supervise(
         if scope is None:
             return
         # The child that held drive.lock has stopped: the supervisor renders in its place,
-        # so it is the dwell ledger's one writer (board-session-state R5).
-        out, _ = triage_kanban_cmd.write_board(
-            scope, target, scope_args=scope_args, prefix=workspace_prefix, writer=True
-        )
-        triage_kanban_cmd.publish(scope, target, out, set())
+        # so it is the dwell ledger's one writer (board-session-state R5), under the
+        # state-write lock like every other driver write (R12).
+        try:
+            with driver_state_lock(target, say=_say, what="board render"):
+                out, _ = triage_kanban_cmd.write_board(
+                    scope, target, scope_args=scope_args, prefix=workspace_prefix, writer=True
+                )
+                triage_kanban_cmd.publish(scope, target, out, set())
+        except TriageError as err:
+            err_console.print(
+                f"[yellow]warning:[/yellow] the board was not rendered: {escape(str(err))}",
+                soft_wrap=True,
+            )
 
     code = Supervisor(
         lambda pid: fr_argv(*args, "--supervised-by", str(pid)),
@@ -531,7 +540,11 @@ def _stop(
         _error(refusal.message)
     elif refusal.message:  # printed where it was raised, so only the log is owed it
         _log("refusal", refusal.message)
-    driver._write_board()
+    try:  # the board writes ref files (dwell.json, drive-pages.json): under the lock (R12)
+        with driver_state_lock(driver.target, say=_say, what="board render"):
+            driver._write_board()
+    except TriageError as err:
+        _report_read_failure(driver, f"the board: {err}", "not rewritten")
     err_console.print(
         f"[red]driver stopped[/red] ({refusal.cause}); resume: {escape(refusal.resume)}; "
         f"track it: {FAILURES_COMMAND}",
