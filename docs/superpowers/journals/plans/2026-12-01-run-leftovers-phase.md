@@ -64,3 +64,53 @@ the reverse check reuses the one dispatch walk and one message builder (review_r
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 the filing refusal and the archive body read leftover_ids through the formatter (fr.journal.leftovers) and the one _ends_in filter; nothing duplicated to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-01T23:55:20+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · R1a's phase reverse check owned only the reviewed phase's ids (phase 1)
+
+Raised by the independent phase-1 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-01T23:55:20+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · R1a judged only ids journaled inside a review window (phase 1)
+
+Raised by the independent phase-1 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-01T23:55:20+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · legacy s-r<k> spec-reviewer ids counted as run-authored (phase 1)
+
+Raised by the independent phase-1 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-01T23:55:20+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · printed reopen line reused a derived id (phase 1)
+
+Raised by the independent phase-1 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-01T23:55:20+00:00 phase=1 -->
+### review-p1 · review · phase 1 review: 4 findings, all in scope, all fixed (phase 1)
+
+Dispatched reviewer read journal/model.py, journal/leftovers.py, journal/file.py, run/review_return.py, run/evidence/review.py and lenses.py, run/deliver.py, record/pr_body.py, archive_followups.py, journal_cmd.py, run_cmd.py and the tests. Confirmed R1-R5, layering and the fixture renames; judged the executor reopen-first decision sound. Raised p1-r1..p1-r4, all fixed with tests (86331a99f, e1682a4b7, c6cc2682e, 9c80a506b); fast tier 12420 passed.
+
+<!-- fr:journal kind=decision scope=plan id=reverse-check-window-2 created=2026-12-01T23:55:20+00:00 phase=1 -->
+### reverse-check-window-2 · decision · Supersedes reverse-check-window: a phase review owns every phase id (p1-r1); the later-phase filing case still holds because the id is in the reviewer block (phase 1)
+
+Review p1-r1 showed own-phase narrowing left a minting route.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-01T23:55:20+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: R1a's phase reverse check owned only the reviewed phase's ids (phase 1)
+
+Fixed in 86331a99f: _owns removed, a phase review owns the whole FINDING_ID_RE; pinned by TestReverseReviewerReturn::test_a_phase_review_owns_every_phases_ids_not_only_its_own (later-phase filing still pinned by test_a_reviewer_files_a_later_phases_finding_under_its_own_phase).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-01T23:55:20+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: R1a judged only ids journaled inside a review window (phase 1)
+
+Fixed in e1682a4b7: the record engine (_check_reviewer_ids) and fr journal add refuse a reviewer-grammar finding id unless the writing step is the review that owns that grammar (review_target, owned_id_grammars; no step ids hard-coded); pinned by tests/unit/test_record_reviewer_ids.py and test_record_verbs.py::test_journal_add_with_no_run_journals_a_reviewer_grammar_id.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-01T23:55:20+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: legacy s-r<k> spec-reviewer ids counted as run-authored (phase 1)
+
+Fixed in e1682a4b7: frozen LEGACY_SPEC_FINDING_ID_RE, owned by the spec target at reverse check and write time, read through reviewer_id_grammars(); pinned by test_the_spec_reviewers_legacy_spelling_tagged_out_is_not_a_leftover and the s-r1-13 write-time cases. Blast radius measured: 0 leftovers in all 16 live plan and 22 live spec journals.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-01T23:55:20+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: printed reopen line reused a derived id (phase 1)
+
+Fixed in c6cc2682e: --id <fid>-reopen-<n>; pinned by TestJournalCheckLeftovers::test_the_printed_reopen_and_fix_lines_work_twice through the real CLI.
