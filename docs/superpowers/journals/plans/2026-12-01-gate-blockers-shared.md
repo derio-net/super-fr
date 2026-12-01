@@ -857,3 +857,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1881.
 ### p3-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1882] · resolves p3-r6: stealth.find_run finds only live runs; an archived stealth run is not found, unlike quiet's R11 (phase 3)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1882.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved-2 created=2026-12-01T12:46:52+00:00 phase=5 state=open resolves=p5-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1883 -->
+### p5-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1883] · resolves p5-r5: stage 8 under quiet/stealth runs bare fr archive --branch, which files none of the run's out-of-scope findings (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1883.
