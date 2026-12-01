@@ -200,3 +200,68 @@ Deliberate: the closeout verb asks before its first side effect (the marker, the
 ### p2-r3-resolved · finding [refuted] · resolves p2-r3: help text and explainers say the driver holds a repo under ask before the driver code does (phase 2)
 
 R8 (the driver holding a repo under ask) is phase 3 of this same plan and PR; the words ship only with the code. Phase 3's review re-reads them against the driver it builds.
+
+<!-- fr:journal kind=decision scope=plan id=p3-unreadable-settings-hold created=2026-12-01T19:46:02+00:00 phase=3 -->
+### p3-unreadable-settings-hold · decision · refuse_unattended_under_ask fails closed on settings fr cannot read (phase 3)
+
+A SettingsError from `load_settings` is a reason, not None: settings fr cannot read may
+say `ask`, and the driver cannot ask. Under auto (readable settings) nothing changes.
+The driver reads it once per repo per pass (`WaveDriver.unattended_hold`, cache
+`_under_ask`, reset with `_ctx_held`), from `self.checkout(repo).path`, the clone it
+pushes from.
+
+<!-- fr:journal kind=decision scope=plan id=p3-hold-sites created=2026-12-01T19:46:02+00:00 phase=3 -->
+### p3-hold-sites · decision · the queue hold is the last check of _queue_refusal; close-outs and export hold before any write (phase 3)
+
+`_queue_refusal` returns `queue_refusal(...) or self.unattended_hold(repo)`, so a repo
+another rule already refuses opens no checkout it did not open before; `_queue_gate`
+(drive and `batch merge`), the resume pass and operator entries all read it. The
+collected close-out returns `close-out held: <reason>` before its fast-forward (left
+owed); the single `_close_out` holds only its dispatch (a recorded live tab is no
+write). `_export` counts the hold as an export refusal, so the pass prints it as a warn
+and counts it blocked, and pushes nothing. The archive-conflict hand-back is a session
+message, not a push, and is not held. No new DriverPorts field: wave_driver_* calls
+`fr.git_policy.writer` directly (no command import), so triage_batch_cmd.py is untouched.
+
+<!-- fr:journal kind=decision scope=plan id=p3-method-sites-calls-only created=2026-12-01T19:46:02+00:00 phase=3 -->
+### p3-method-sites-calls-only · decision · the shared-site caller scan reads calls only for a method site (phase 3)
+
+For a module-level function the tripwire counts every ast.Name or ast.Attribute
+reference (so `open_pr = _forge_open_pr` counts). For a method site (`Class.method`)
+it counts only calls of `.method(`: the bare-attribute reading of `push` matched 15
+functions (`settings.git.push`, `git.push` help...). A method bound without a call is
+the one reference this misses; the test docstring says so. `Gate.publish` is declared
+a caller of `Worktree.push` (terminal-ask): it calls `.push` on its ops tree, which a
+name reading cannot tell apart, and it approves first either way.
+
+<!-- fr:journal kind=decision scope=plan id=p3-gitseam-primitives-shared created=2026-12-01T19:46:02+00:00 phase=3 -->
+### p3-gitseam-primitives-shared · decision · the gitseam push primitives are shared sites even with one caller (phase 3)
+
+`Checkout.publish_branch` (adopt only) and `Checkout.push_leased` (the queue only) are
+`shared` with their callers listed, so a new caller of a primitive fails the tripwire
+until its posture is declared. `push_product_branch`, `archive_and_publish` and
+`Worktree.push` are shared as spec §G says. The old QUEUE_LEASED_PUSH_CALLERS pin stays.
+
+<!-- fr:journal kind=finding scope=plan id=p3-board-does-not-show-ask-hold created=2026-12-01T19:46:02+00:00 phase=3 state=open review_scope=out -->
+### p3-board-does-not-show-ask-hold · finding [open] (reviewer: out of scope) · the board's readiness verdict does not know a repo is held under ask (phase 3)
+
+`fr.triage.wave_queue.queue_held_reason` (the board's and readiness's reading) reads
+only `queue.ci`, another scope's hold and a halt. A repo the driver holds under
+`git.push: ask` still shows its batches as merging next on the board; the driver's own
+pass output says `queue-held` with the reason. R8 asks only the driver to report it.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-fast-tier-not-finished created=2026-12-01T19:46:02+00:00 phase=3 -->
+### p3-fast-tier-not-finished · discovery · the --fr-scope fast tier reached 3% in about 17 minutes and was stopped (phase 3)
+
+`uv run pytest --fr-scope origin/main -n 2 -q --no-cov` (host load ~26-42) reached 3%
+with no failure after the last code commit and was stopped; CI is the suite evidence
+(`tests: ci`). Targeted runs, green after the code changes: `-k "driver or queue or
+settings_check or layering or module_budget or drive or export or closeout"` (2102
+passed), and the driver push gate, posture tripwire, settings check/stealth, layering
+and module budget files (86 passed, after the last code edit). ruff, ruff format and
+mypy clean; `fr docs check` current.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-01T19:46:02+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+one reader (refuse_unattended_under_ask) and one per-pass driver method (unattended_hold) that the four sites share; ruff and mypy clean, nothing duplicated to fold
