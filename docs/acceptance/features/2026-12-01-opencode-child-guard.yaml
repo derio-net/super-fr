@@ -32,9 +32,12 @@ rows:
       clone arms the top-level session's pipeline, as on Claude Code
     origin:
     - spec:2026-12-01-opencode-child-guard#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/sentinel.test.ts
+    status: walk-owed
+    notes: unit-proven in CI; live OpenCode 2.x walk owed post-merge (spec Test Plan)
     verify: live
   - id: opencode-child-guard-ci
     capability: OpenCode adaptation
