@@ -137,3 +137,63 @@ def test_a_clone_with_no_forge_origin_is_named_in_the_refusal(tmp_path: Path) ->
         f"the working directory's clone has no forge origin, not {REPO}: "
         f"give --checkout {REPO}=PATH"
     )
+
+
+def test_a_clone_git_cannot_read_names_git_s_reason(tmp_path: Path) -> None:
+    """l-errors-r5: a toplevel read git refused (dubious ownership, a timeout) is said with
+    git's reason, never as "in no git clone"."""
+    from fr.triage.checkouts import default_clone
+    from fr.triage.gitseam import GitError
+
+    def refused() -> Path:
+        raise GitError("fatal: detected dubious ownership in repository at '/x'")
+
+    got = default_clone(SCOPE, {}, {REPO}, yes=True, toplevel=refused, origin_of=lambda p: REPO)
+    assert got == (
+        "git could not read the working directory's clone: fatal: detected dubious ownership "
+        f"in repository at '/x'; give --checkout {REPO}=PATH"
+    )
+
+
+def test_an_origin_read_failure_is_worded_cleanly(tmp_path: Path) -> None:
+    from fr.triage.checkouts import default_clone
+    from fr.triage.gitseam import GitError
+
+    def broken(top: Path) -> str:
+        raise GitError("fatal: bad config line 3")
+
+    got = default_clone(SCOPE, {}, {REPO}, yes=True, toplevel=lambda: tmp_path, origin_of=broken)
+    assert got == (
+        "could not read the working directory's clone's origin: fatal: bad config line 3; "
+        f"give --checkout {REPO}=PATH"
+    )
+
+
+def test_the_default_toplevel_is_none_only_outside_a_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside any clone: None. A clone git refuses to read: its reason, raised."""
+    import subprocess
+
+    from fr.triage import gitseam
+    from fr.triage.errors import TriageError
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    monkeypatch.chdir(outside)
+    assert triage_batch_cmd._default_toplevel() is None
+
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "init", "-q", str(clone)], check=True)
+    monkeypatch.chdir(clone)
+    real = gitseam._run
+
+    def refusing(argv: list[str], cwd: Path, **kw: Any) -> str:
+        if argv[1:] == ["rev-parse", "--show-toplevel"]:
+            raise gitseam.GitError("fatal: detected dubious ownership in repository")
+        return real(argv, cwd, **kw)
+
+    monkeypatch.setattr(gitseam, "_run", refusing)
+    with pytest.raises(TriageError, match="dubious ownership"):
+        triage_batch_cmd._default_toplevel()

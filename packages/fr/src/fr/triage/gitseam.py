@@ -42,6 +42,11 @@ class GitError(TriageError):
     """A git command failed; the message carries git's own words."""
 
 
+class NotAClone(GitError):  # noqa: N818 - reads as the state it names
+    """The directory is in no git clone: git said "not a git repository", the one toplevel
+    failure that is no refusal (a clone git cannot read is a plain `GitError`)."""
+
+
 GIT_TIMEOUT_SECONDS = 300.0
 """The longest one `git` call may take (gh#921): a fetch or push that stalls on a
 degraded forge raises like a failed one, so the wave driver skips that pass and
@@ -696,7 +701,9 @@ class Checkout:
         try:
             top = git(["rev-parse", "--show-toplevel"], start).strip()
         except GitError as exc:
-            raise GitError(
+            if "not a git repository" not in str(exc).lower():
+                raise GitError(f"git could not read the clone at {start}: {exc}") from exc
+            raise NotAClone(
                 f"{start} is not inside a git clone; give --checkout PATH to a clone "
                 "of the batch's repo"
             ) from exc

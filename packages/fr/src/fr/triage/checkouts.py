@@ -73,17 +73,22 @@ def default_clone(
     (`toplevel()`, read only for such a scope) when its origin is the scope repo (spec
     2026-11-30-queue-followups-2 R1, R2); the repo otherwise stays absent. Returns the
     refusal under `--yes` when a batch of the repo is to be driven and no clone was found,
-    else None."""
+    else None. `toplevel()` returns None outside any clone and raises `TriageError` with
+    git's reason for a clone git could not read: the refusal then says that reason."""
     key = scope.target.lower()
     if scope.kind != "repo" or key in checkouts:
         return None
-    why = "the working directory is in no git clone"
-    top = toplevel()
+    why, failed = "the working directory is in no git clone", False
+    try:
+        top = toplevel()
+    except TriageError as exc:  # a clone git refused to read: its reason (l-errors-r5)
+        top, why, failed = None, f"git could not read the working directory's clone: {exc}", True
     if top is not None:
         try:
             origin = origin_of(top)
         except TriageError as exc:
-            origin, why = None, str(exc)
+            origin, failed = None, True
+            why = f"could not read the working directory's clone's origin: {exc}"
         else:
             why = (
                 f"the working directory's clone has origin {origin}"
@@ -94,5 +99,16 @@ def default_clone(
             checkouts[key] = top
             return None
     if yes and any(n.lower() == key for n in names):
+        if failed:
+            return f"{why}; give --checkout {scope.target}=PATH"
         return f"{why}, not {scope.target}: give --checkout {scope.target}=PATH"
     return None
+
+
+def quiet_toplevel(toplevel: Callable[[], Path | None]) -> Path | None:
+    """*toplevel()*, or None when git could not read the clone: for a caller that only
+    names the default, where `default_clone` says the reason."""
+    try:
+        return toplevel()
+    except TriageError:
+        return None

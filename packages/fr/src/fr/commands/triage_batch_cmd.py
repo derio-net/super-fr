@@ -175,7 +175,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.checkouts import checkout_map, default_clone
+from fr.triage.checkouts import checkout_map, default_clone, quiet_toplevel
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -192,7 +192,7 @@ from fr.triage.drive_lock import DRIVE_LOCK, lock_holder
 from fr.triage.drive_lock import lock_text as _lock_text
 from fr.triage.driver import HOST, Driver, driver_of_holder
 from fr.triage.errors import TriageError
-from fr.triage.gitseam import Checkout, GitError
+from fr.triage.gitseam import Checkout, GitError, NotAClone
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
 from fr.triage.ledger import closeout_read
 from fr.triage.model import (
@@ -2402,10 +2402,10 @@ def _names_repo(checkout: list[str] | None, repo: str) -> bool:
 
 def _default_toplevel() -> Path | None:
     """The clone a single-repo scope's defaulted `--checkout` names: the working
-    directory's git toplevel, None when it is in none."""
+    directory's git toplevel, None when it is in none; git's refusal raises."""
     try:
         return make_checkout(None).path
-    except TriageError:
+    except NotAClone:
         return None
 
 
@@ -2937,7 +2937,7 @@ def batch_drive_command(
             workspace_prefix=workspace_prefix,
             keep_sessions=keep_sessions,
             checkout=checkout,
-            toplevel=_default_toplevel()
+            toplevel=quiet_toplevel(_default_toplevel)
             if scope.kind == "repo" and not _names_repo(checkout, scope.target)
             else None,
         )
