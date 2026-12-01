@@ -330,6 +330,18 @@ def locate(root: Path, run: str, stealth: str | None, refuse: Callable[[str], No
         refuse(f"{exc}; run it from a checkout that holds the run")
 
 
+def record_artifact_pin(g: Any, sha: str, refuse: Callable[[str], NoReturn]) -> None:
+    """`--artifact-pin` for both gate commands (spec 2026-12-01-gate-blockers-shared R8): the
+    host state only, never a stage; a refusal is *refuse*'s exit 2."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import record_pin
+
+    try:
+        record_pin(g, sha)
+    except StageFailed as exc:
+        refuse(exc.why)
+
+
 def gate(
     run: Annotated[
         str, typer.Option("--run", help="The delivered run whose DevOps stage this is.")
@@ -346,6 +358,14 @@ def gate(
             "(default: this workspace's own stealth tracking ref).",
         ),
     ] = None,
+    artifact_pin: Annotated[
+        str | None,
+        typer.Option(
+            "--artifact-pin",
+            help="Under quiet or stealth, record this commit of the artifact branch as the "
+            "run's artifact pin and exit; for a run whose stage 1 ran before it had one.",
+        ),
+    ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
 
@@ -357,7 +377,8 @@ def gate(
 
     Runs on the harness host at a terminal; previews without --yes. The release asks its
     own confirmation even with --yes, and the merge queue lands the PR: re-run once it has.
-    A rerun resumes at the first unrecorded stage."""
+    A rerun resumes at the first unrecorded stage. Under quiet or stealth, --artifact-pin
+    <sha> records the artifact pin of a run whose stage 1 already ran, and exits."""
     from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as engine
@@ -373,6 +394,8 @@ def gate(
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
     located = locate(root, run, stealth, _refuse)
+    if artifact_pin is not None and yes:
+        _refuse("--artifact-pin records the pin and exits; it takes no --yes")
     if yes:  # fail-closed until phase 5 publishes into the artifact space (spec R14)
         from fr.ops.placement import refuse_publishing
 
@@ -406,6 +429,9 @@ def gate(
         typer.echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
     )
+    if artifact_pin is not None:
+        record_artifact_pin(g, artifact_pin, _refuse)
+        return
     if not yes:
         try:
             lines = engine.preview(g)

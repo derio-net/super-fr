@@ -15,7 +15,13 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from fr.commands.ops_gate_cmd import HostCheckout, _forge, _prompt, locate
+from fr.commands.ops_gate_cmd import (
+    HostCheckout,
+    _forge,
+    _prompt,
+    locate,
+    record_artifact_pin,
+)
 
 tester_app = typer.Typer(
     help="The tester gate: walk a delivered run's post-merge tester steps.",
@@ -55,6 +61,14 @@ def gate(
             "(default: this workspace's own stealth tracking ref).",
         ),
     ] = None,
+    artifact_pin: Annotated[
+        str | None,
+        typer.Option(
+            "--artifact-pin",
+            help="Under quiet or stealth, record this commit of the artifact branch as the "
+            "run's artifact pin and exit; for a run whose stage 1 ran before it had one.",
+        ),
+    ] = None,
 ) -> None:
     """Walk the next held tester gate instance of a delivered run.
 
@@ -63,7 +77,8 @@ def gate(
     The walk resumes: a step recorded ran or n/a is skipped, an owed one is walked again.
     Each step asks one answer: `ran <evidence>`, `dev <deviation>`, `fail <what>`,
     `owed <why>`, `na <reason>`, `retry` or `stop`. Exit 0 when the walk is done or hands
-    off to the next walker, 1 when it stopped or something is owed, 2 on a refusal."""
+    off to the next walker, 1 when it stopped or something is owed, 2 on a refusal. Under
+    quiet or stealth, --artifact-pin <sha> records the artifact pin and exits."""
     from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as ops_engine
@@ -81,6 +96,8 @@ def gate(
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
     located = locate(root, run, stealth, _refuse)
+    if artifact_pin is not None and (yes or reset_step is not None):
+        _refuse("--artifact-pin records the pin and exits; it takes no --yes or --reset-step")
     if yes:  # fail-closed until phase 5 publishes into the artifact space (spec R14)
         from fr.ops.placement import refuse_publishing
 
@@ -130,6 +147,9 @@ def gate(
         devops=devops,
         tester=tester,
     )
+    if artifact_pin is not None:
+        record_artifact_pin(g, artifact_pin, _refuse)
+        return
     if not yes:
         try:
             lines = engine.preview(g)

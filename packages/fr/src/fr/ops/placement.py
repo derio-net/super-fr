@@ -551,3 +551,60 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
             f"the acceptance fragments at the artifact pin {pin[:12]} cannot be read ({exc}); "
             "their walks cannot be told apart from the stage's own"
         ) from exc
+
+
+STAGE_WRITTEN_PREFIXES = ("gate-stage-", "test-plan-step-", "op-")
+"""The journal entry ids a stage writes: its audit lines (`fr.ops.gate.STAGE_PREFIX`), the
+Test Plan outcomes `fr closeout outcome` records and the op evidence `fr ops` records."""
+
+
+def record_pin(gate: Gate, sha: str) -> None:
+    """`--artifact-pin <sha>` (R8): record the pin for a run whose stage 1 already ran,
+    after the merge too. Writes the host state only: it fetches nothing and moves no
+    checkout. Refuses (exit 2) under repo placement, a pin already recorded as another
+    commit, a *sha* that is not a commit of the artifact checkout or not an ancestor of
+    its tip, and a *sha* after which the run's plan or spec journal already holds an entry
+    the stage wrote: that evidence would then count, though the stage never saw it begin."""
+    from fr.ops.gate import _spec_slug, valid_sha
+    from fr.triage.gitseam import GitError
+
+    t = gate.target
+    if t.placement == paths.REPO:
+        raise _refusal(
+            f"run {t.run.run} is kept under placement repo: the PR head is its only exclusion, "
+            "and there is no artifact pin to record"
+        )
+    sha = valid_sha(sha, "the artifact pin")
+    recorded = gate.state.artifact_pin()
+    if recorded == sha:
+        gate.say(f"artifact pin {sha[:12]} is already recorded; nothing changed")
+        return
+    if recorded is not None:
+        raise _refusal(
+            f"an artifact pin is already recorded for run {t.run.run} ({recorded[:12]}); a "
+            "recorded pin never moves"
+        )
+    co = artifact_checkout(gate)
+    assert co is not None  # not repo placement
+    try:
+        tip = co.head()
+    except GitError as exc:
+        raise _refusal(f"the artifact checkout {co.toplevel} has no readable tip: {exc}") from exc
+    if not co.is_commit(sha):
+        raise _refusal(f"{sha} is not a commit of the artifact checkout {co.toplevel}")
+    if not co.is_ancestor(sha, tip):
+        raise _refusal(f"{sha[:12]} is not an ancestor of the artifact checkout's tip {tip[:12]}")
+    slug = _spec_slug(t.run)
+    scopes = [("plan", t.slug), *([("spec", slug)] if slug else [])]
+    for scope, name in scopes:
+        since = _pin_entries(co, tip, scope, name) - _pin_entries(co, sha, scope, name)
+        written = sorted(i for i in since if i.startswith(STAGE_WRITTEN_PREFIXES))
+        if written:
+            raise _refusal(
+                f"the run's {scope} journal gained {', '.join(written)} after {sha[:12]}: the "
+                "stage already wrote there, so the pin must be a commit at or after them"
+            )
+    gate.state.set_artifact_pin(sha)
+    if gate.state.artifact_seen() is None:
+        gate.state.set_artifact_seen(sha)
+    gate.say(f"artifact pin {sha[:12]} recorded for run {t.run.run}")

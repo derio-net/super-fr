@@ -18,6 +18,8 @@ from fr.ops.gate import HostGateState, StageFailed
 from tests.unit.settings_repo import git
 from tests.unit.test_ops_gate import HEAD, _gate
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
+from tests.unit.test_ops_gate_quiet import _home as _home  # noqa: F401 — HOME per test
+from tests.unit.test_ops_gate_quiet import quiet_gate as quiet_gate  # noqa: F401 — the fixture
 
 FEATURE = "features/feat__x"
 
@@ -470,3 +472,188 @@ def test_the_tester_walkers_head_readers_refuse_without_a_pin(
     assert "fr tester gate --run run-1 --artifact-pin <sha>" in caught.value.why
     gate.state.set_artifact_pin(_head(checkout))
     assert tg._steps(gate, tree, "tester")  # the same read, with the pin's sets
+
+
+# --------------------------------------------- recording a pin after the merge (R8)
+
+
+def test_record_pin_writes_the_pin_and_nothing_else(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, _, checkout = pinned
+    data = json.loads(gate.state.path.read_text())  # type: ignore[attr-defined]
+    del data["artifact_pin"]
+    gate.state.path.write_text(json.dumps(data))  # type: ignore[attr-defined]
+    before = (_head(checkout), git(checkout, "status", "--porcelain"))
+    sha = _head(checkout)
+    ops_placement.record_pin(gate, sha)
+    assert (gate.state.artifact_pin(), gate.state.artifact_seen()) == (sha, sha)
+    assert (_head(checkout), git(checkout, "status", "--porcelain")) == before
+    ops_placement.record_pin(gate, sha)  # the same pin again: nothing to change
+
+
+def _unpinned(gate: gate_mod.Gate) -> None:
+    gate.state.path.write_text("{}")  # type: ignore[attr-defined]
+
+
+def _record_refused(gate: gate_mod.Gate, sha: str) -> str:
+    with pytest.raises(StageFailed) as caught:
+        ops_placement.record_pin(gate, sha)
+    assert caught.value.code == 2
+    return caught.value.why
+
+
+def test_record_pin_refuses_a_sha_off_the_artifact_tip(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, _, checkout = pinned
+    _unpinned(gate)
+    git(checkout, "checkout", "-q", "-b", "side")
+    side = _commit(checkout, f"{FEATURE}/side.txt", "s\n")
+    git(checkout, "checkout", "-q", "fr")
+    assert "not an ancestor" in _record_refused(gate, side)
+    assert "not a full commit sha" in _record_refused(gate, "HEAD")
+    assert gate.state.artifact_pin() is None
+
+
+@pytest.mark.parametrize(
+    ("journal", "scope", "slug", "eid"),
+    [
+        (PLAN_JOURNAL, "plan", "p", "gate-stage-1"),
+        (PLAN_JOURNAL, "plan", "p", "op-pre-2"),
+        (SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-1-2"),
+    ],
+)
+def test_record_pin_refuses_a_sha_the_stage_already_wrote_after(
+    pinned: tuple[gate_mod.Gate, object, Path],
+    tmp_path: Path,
+    journal: str,
+    scope: str,
+    slug: str,
+    eid: str,
+) -> None:
+    gate, _, checkout = pinned
+    _unpinned(gate)
+    early = _head(checkout)
+    from fr.journal.model import JournalEntry, append_journal_entry
+
+    entry = JournalEntry(
+        kind="decision",
+        scope=scope,  # type: ignore[arg-type]
+        id=eid,
+        created="2026-12-01T11:00:00+00:00",
+        title="by the stage",
+        body="x",
+    )
+    append_journal_entry(checkout / journal, slug, entry)
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-qm", "the stage wrote")
+    assert eid in _record_refused(gate, early)
+    ops_placement.record_pin(gate, _head(checkout))  # after the stage's writes: accepted
+    assert gate.state.artifact_pin() == _head(checkout)
+
+
+def test_record_pin_refuses_under_repo(ops_root: Path) -> None:
+    gate, *_ = _gate(ops_root)
+    assert "placement repo" in _record_refused(gate, "a" * 40)
+
+
+def test_record_pin_refuses_to_move_a_recorded_pin(
+    pinned: tuple[gate_mod.Gate, object, Path],
+) -> None:
+    gate, _, checkout = pinned
+    first = _head(checkout)
+    later = _commit(checkout, f"{FEATURE}/later.txt", "l\n")
+    assert "already recorded" in _record_refused(gate, later)
+    assert gate.state.artifact_pin() == first
+
+
+def test_the_stage_written_prefixes_are_the_stages_own() -> None:
+    from fr.archive import OUTCOME_PREFIX
+
+    assert gate_mod.STAGE_PREFIX in ops_placement.STAGE_WRITTEN_PREFIXES
+    assert OUTCOME_PREFIX in ops_placement.STAGE_WRITTEN_PREFIXES
+
+
+# ------------------------------------------------------- the commands' --artifact-pin
+
+
+@pytest.fixture
+def pin_cli(quiet_gate: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
+    """A quiet base clone whose `fr` worktree holds run-1 committed; (the root, its tip)."""
+    from fr.placement import quiet
+
+    monkeypatch.setenv("FR_OPS_GATE_DIR", str(tmp_path / "gate-state"))
+    fr_wt = quiet.worktree_path(quiet_gate)
+    git(fr_wt, "add", "-A")
+    git(fr_wt, "commit", "-qm", "the run")
+    return quiet_gate, _head(fr_wt)
+
+
+def _cli(*args: str) -> tuple[int, str]:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    result = CliRunner().invoke(app, list(args))
+    return result.exit_code, result.output
+
+
+def _cli_state(root: Path) -> HostGateState:
+    from fr.run.closeout import primary_checkout
+
+    return HostGateState(gate_mod.gate_state_path(primary_checkout(root), "run-1"))
+
+
+@pytest.mark.parametrize("group", ["ops", "tester"])
+@pytest.mark.parametrize("merged", [False, True], ids=["open", "merged"])
+def test_artifact_pin_records_the_pin_and_runs_no_stage(
+    pin_cli: tuple[Path, str],
+    group: str,
+    merged: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import ops_gate_cmd, tester_cmd
+
+    from tests.unit.test_ops_gate import FakeForge
+
+    root, tip = pin_cli
+    for mod in (ops_gate_cmd, tester_cmd):
+        monkeypatch.setattr(
+            mod, "_forge", lambda url: FakeForge(state="MERGED" if merged else "OPEN")
+        )
+
+    def no_stage(*_a: object, **_k: object) -> None:
+        raise AssertionError("a stage ran")
+
+    monkeypatch.setattr(gate_mod, "run", no_stage)
+    monkeypatch.setattr(gate_mod, "preview", no_stage)
+    code, out = _cli(group, "gate", "--run", "run-1", "--artifact-pin", tip)
+    assert code == 0, out
+    assert f"artifact pin {tip[:12]} recorded" in out
+    assert _cli_state(root).artifact_pin() == tip
+
+
+@pytest.mark.parametrize("group", ["ops", "tester"])
+def test_artifact_pin_refuses_a_sha_off_the_tip(pin_cli: tuple[Path, str], group: str) -> None:
+    root, _ = pin_cli
+    code, out = _cli(group, "gate", "--run", "run-1", "--artifact-pin", "d" * 40)
+    assert code == 2, out
+    assert _cli_state(root).artifact_pin() is None
+
+
+@pytest.mark.parametrize("group", ["ops", "tester"])
+def test_artifact_pin_refuses_to_move_a_recorded_pin(pin_cli: tuple[Path, str], group: str) -> None:
+    root, tip = pin_cli
+    _cli_state(root).set_artifact_pin("e" * 40)
+    code, out = _cli(group, "gate", "--run", "run-1", "--artifact-pin", tip)
+    assert code == 2, out
+    assert "never moves" in out
+    assert _cli_state(root).artifact_pin() == "e" * 40
+
+
+@pytest.mark.parametrize("group", ["ops", "tester"])
+def test_artifact_pin_with_yes_is_refused(pin_cli: tuple[Path, str], group: str) -> None:
+    root, tip = pin_cli
+    code, out = _cli(group, "gate", "--run", "run-1", "--artifact-pin", tip, "--yes")
+    assert code == 2, out
+    assert _cli_state(root).artifact_pin() is None
