@@ -17,9 +17,17 @@ rows:
     - spec:2026-12-01-gate-blockers-shared#R1
     - spec:2026-12-01-gate-blockers-shared#R2
     - spec:2026-12-01-gate-blockers-shared#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r1_an_unrecorded_step_blocks_the_tester_gate
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r1_a_scoped_instance_gets_its_own_key
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r2_issue_1050_walked_rows_and_an_unrecorded_step_pass_nothing
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r2_unknown_blockers_hold_with_the_reason
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r3_the_executor_says_a_held_gate_once_and_writes_nothing
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_the_loose_route_copies_the_blockers_onto_its_ledger
+    status: ci
+    notes: 'R1-R3 proven in CI: ledger blockers per instance, pass only on known-empty
+      blockers, gate-held once (#1050 reproduced)'
     verify: none
   - id: driver-malformed-cursor-refuses
     capability: wave driver ledger read
