@@ -887,3 +887,8 @@ Operator decision d-stealth-devcontainer-refuse (spec R13a): this batch refuses 
 ### followup-stealth-devcontainer-resolved · finding [out-of-scope] · resolves followup-stealth-devcontainer: Stealth gate workspaces cannot be devcontainers: running fr ops gate / fr tester gate for a stealth run inside a container needs the tracking repo's credentials in the container and the stealth config clone mounted
 
 Scoped out by operator decision d-stealth-devcontainer-refuse; filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=followup-stealth-devcontainer-resolved-2 created=2026-12-01T12:47:46+00:00 state=open resolves=followup-stealth-devcontainer tracked_by=https://github.com/derio-net/super-fr/issues/1887 -->
+### followup-stealth-devcontainer-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1887] · resolves followup-stealth-devcontainer: Stealth gate workspaces cannot be devcontainers: running fr ops gate / fr tester gate for a stealth run inside a container needs the tracking repo's credentials in the container and the stealth config clone mounted
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1887.
