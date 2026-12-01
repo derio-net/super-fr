@@ -632,7 +632,7 @@ def file_cmd(
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
-    plan = jf.plan_filing(entries, ids)
+    plan = jf.plan_filing(entries, ids, scope=scope, slug=slug)
     if plan.refusals:
         err_console.print(
             "refused, nothing filed: " + "; ".join(plan.refusals), markup=False, soft_wrap=True

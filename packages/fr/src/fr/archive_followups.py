@@ -28,6 +28,7 @@ from fr.journal.model import (
     append_journal_entry,
     effective_finding_states,
     journal_now,
+    leftover_ids,
     parse_journal,
     resolution_entry,
     resolve_journal_read_path,
@@ -77,6 +78,9 @@ class OpenEnd:
     body: str
     state: str
     path: Path
+    leftover: bool = False
+    """A leftover of the run (spec 2026-12-01-run-leftovers-phase R5): filed at archive,
+    when nothing can be fixed any more, and its issue says so."""
 
     @property
     def qid(self) -> str:
@@ -113,12 +117,18 @@ def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
     entries = _entries(path)
     states = effective_finding_states(entries)
+    leftovers = set(leftover_ids(entries))
     ends: list[OpenEnd] = []
     for e in entries:
         if e.kind != "finding" or e.resolves is not None:
             continue
         if states.get(e.id) in _OPEN_STATES and not any(x.id == e.id for x in ends):
-            ends.append(OpenEnd(scope, slug, e.id, e.title, e.body, str(states[e.id]), path))
+            ends.append(
+                OpenEnd(
+                    scope, slug, e.id, e.title, e.body, str(states[e.id]), path,
+                    leftover=e.id in leftovers,
+                )
+            )  # fmt: skip
     return ends
 
 
@@ -187,6 +197,13 @@ def _issue_body(end: OpenEnd, repo_root: Path, context: list[str]) -> str:
     except ValueError:
         journal = end.path.as_posix()
     lines = [end.body.strip() or end.title, "", f"Journal: `{journal}`"]
+    if end.leftover:
+        lines[:0] = [
+            "**An unauthorized leftover of the run:** this change's own work (a reviewer's "
+            "in-scope finding, or the run's own note) was moved out of scope without the "
+            "operator and the run delivered without fixing it.",
+            "",
+        ]
     lines.extend(f"Context: `{c}`" for c in context)
     lines += ["", marker(end)]
     return "\n".join(lines)

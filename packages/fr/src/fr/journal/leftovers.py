@@ -7,6 +7,8 @@ into the lines every refusal prints — `fr journal check --require-reviews`, `d
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from fr.journal.model import JournalEntry, leftover_ids
 
 __all__ = ["LEFTOVER_RULE", "leftover_lines", "qualified_id"]
@@ -32,13 +34,17 @@ def _reopen(scope: str, slug: str, entry: JournalEntry | None, fid: str) -> str:
     )
 
 
-def leftover_lines(scope: str, slug: str, entries: list[JournalEntry]) -> list[str]:
-    """Each leftover of one journal by qualified id, then its two ways out: reopen and
-    fix it (a fix from `open` needs no operator), or record the operator's answer on an
-    out-of-scope record. Empty when the journal holds none."""
+def leftover_lines(
+    scope: str, slug: str, entries: list[JournalEntry], *, only: Collection[str] | None = None
+) -> list[str]:
+    """Each leftover of one journal (of `only`, when given) by qualified id, then its two
+    ways out: reopen and fix it (a fix from `open` needs no operator), or record the
+    operator's answer on an out-of-scope record. Empty when the journal holds none."""
     by_id = {e.id: e for e in entries if e.kind == "finding" and e.resolves is None}
     lines: list[str] = []
     for fid in leftover_ids(entries):
+        if only is not None and fid not in only:
+            continue
         entry = by_id.get(fid)
         title = f" — {entry.title}" if entry is not None else ""
         lines.append(f"{qualified_id(scope, slug, fid)}{title}")
