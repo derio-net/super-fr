@@ -65,3 +65,164 @@ Round 2 q3, recommended.
 ### gate-question-rounds-brainstorm · decision · Operator gate `brainstorm` took two question rounds
 
 Trigger: design-risk. Round 1 chose where the leftovers phase lives and how it is triggered; checking those answers against the code (non-interactive advance, lens-review after the phase, fr-debugging's shape) left three decisions only the operator could make.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · implement group usually completes in _resolve_member, which the spec never hooks
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · R1 grammars omit fr-debugging's d-r<k>
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · rewind before the open-finding refusal skips lens checks and leaves the dispatch open
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · second lens review ids restart at r1 and collide
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · R9 needs the findings gate and adopt to read the marker and the spec journal
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · existing unaccounted gate tells the run to journal-file a leftover
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · R2's verification already exists; window misstated
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · self-minted p<N>-r<k> ids evade R1
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · R5 at archive strands leftovers of merged runs
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · budget base stated two ways; _size has no number; R8 silent on files/estimate
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · two-answer ask does not fit the binary pattern; lens re-entry
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · rewind hard-codes step ids; shifts cost windows
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-01T20:46:47+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · Design shape omits modules and draws no-op edits
+
+Raised by the independent spec reviewer; see its review entry spec-review.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-12-01T20:46:47+00:00 -->
+### spec-review · review · independent spec review: 13 findings, all in scope, all fixed in the spec
+
+Reviewer verified every cited file:line (run_cmd._advance_group/_resolve_member, steps.group_phases/complete_step, journal fold, operator verify, review_return grammars, lenses review, archive_followups, journal file, proportionality _size, git_policy ask, deliver leftovers gate, record apply, liveness.position) and confirmed no artifact kind changes shape. Findings s1-s13 fixed in the spec; two pending rows re-pointed to R1a and R10a.
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-01T20:46:47+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · fail-closed paths: unreadable size/estimate/transcript, ask re-entry, the return and its restore on refusal
+
+<!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-12-01T20:46:47+00:00 lens=simplicity step=spec-review -->
+### lens-simplicity-1 · lens · a cursor return plus a generated phase plus an ask is a lot of mechanism; each piece must be the smallest that meets R6-R13
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: implement group usually completes in _resolve_member, which the spec never hooks
+
+R6 now names every group-completion path (_advance_group, _resolve_member, whole-group resolve) and says the ask refuses the resolve, restoring every byte.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: R1 grammars omit fr-debugging's d-r<k>
+
+R1 lists all four existing patterns (FINDING_ID_RE, DEBUG_FINDING_ID_RE, SPEC_FINDING_ID_RE, LENS_FINDING_ID_RE), imported, never re-spelled.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: rewind before the open-finding refusal skips lens checks and leaves the dispatch open
+
+R10 orders it: every evidence check, close the dispatch, then collect/generate/return; it states what happens to the step's state, attempts, evidence and records file.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: second lens review ids restart at r1 and collide
+
+New R10a: the lens return rule numbers after the highest l-<lens>-r<k> in the plan journal; R14 carves it out.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: R9 needs the findings gate and adopt to read the marker and the spec journal
+
+R9 says the gate reads the marker's qualified ids across both journals, prints each resolve with its own scope/slug, adopt counts the same, and the reviewer-return check is unchanged.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: existing unaccounted gate tells the run to journal-file a leftover
+
+R4 makes unaccounted() and the PR body's out-of-scope section skip leftovers; record/pr_body.py added to the shape.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: R2's verification already exists; window misstated
+
+R2 restated as existing behaviour pinned by tests, with the real window (last out-of-scope record, else the finding); no-op shape rows dropped.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: self-minted p<N>-r<k> ids evade R1
+
+New R1a: where the return is readable, a step's resolve refuses a journaled id in its grammar that no observed block names; unobserved stays advisory.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: R5 at archive strands leftovers of merged runs
+
+R5: journal file refuses; archive still files a leftover, marked as an unauthorized leftover, since nothing can be fixed after merge; In-flight paragraph says so.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: budget base stated two ways; _size has no number; R8 silent on files/estimate
+
+R11: remote-tracking default ref, one shared numeric size function; R8: files = union of earlier agentic phases', estimate_lines 0.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: two-answer ask does not fit the binary pattern; lens re-entry
+
+R12: new request kind `leftovers`, the choice is the decision title, the answer must equal `<title> <id>`, the ask refuses the command that reached it and re-running that command acts.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: rewind hard-codes step ids; shifts cost windows
+
+R10 defines the return structurally (the grouped phase step, and every later step up to the step deriving `lenses`); the Design states the cost-window shift and accepts it.
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-01T20:46:47+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: Design shape omits modules and draws no-op edits
+
+Shape lists _resolve_member/whole-group resolve, pr_body, lenses/review, adopt, ask, review_return/evidence, proportionality; operator.py/apply.py rows dropped; flow shows checks and close before the return.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-01T20:46:49+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  run-leftovers-budget-ask: none
+  run-leftovers-gate: none
+  run-leftovers-lens-return: none
+  run-leftovers-phase: none
+row_kinds:
+  run-leftovers-budget-ask: none
+  run-leftovers-gate: none
+  run-leftovers-lens-return: candidate
+  run-leftovers-phase: candidate
+run_gate: none
+run_kind: candidate
+```
