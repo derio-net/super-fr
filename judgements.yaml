@@ -19310,6 +19310,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T22:38:46.775802Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -24610,6 +24617,35 @@ queues:
     patch_id: 0d9e946c6166f3988b79d7dac24b04128c3930bf
     base: 7f34b2386d5e7d291711bd53b2657220d0817ed4
     parent: 7f34b2386d5e7d291711bd53b2657220d0817ed4
+  - kind: queue_trusted
+    at: '2026-12-01T22:35:06.806714Z'
+    slot: 1
+    sha: 6cd2d023d900630e53ed8643bfb9c0dbca5d56a8
+    tree: 9e565f3aeb5bad0824b7938750311d44ab012bdf
+    source: 947cb67555937b89ac13be12e4d9442d4a9d2479
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+    base: 7f34b2386d5e7d291711bd53b2657220d0817ed4
+    since: '2026-12-01T21:28:22.998734Z'
+    checks:
+    - ci-ok
+  - kind: queue_halt
+    at: '2026-12-01T22:38:40.506362Z'
+    state: held
+    detail: "the default branch refused the queue's push (`git push --quiet --no-verify --atomic --force-with-lease=refs/heads/main:7f34b2386d5e7d291711bd53b2657220d0817ed4\
+      \ --force-with-lease=refs/heads/feat/batch-push-settings-gate:27b759673aea661a0605fa1af96e433e398eeb2e\
+      \ origin 6cd2d023d900630e53ed8643bfb9c0dbca5d56a8:refs/heads/main 27b759673aea661a0605fa1af96e433e398eeb2e:refs/heads/feat/batch-push-settings-gate`\
+      \ failed in /Users/idermitzakis/Docs/projects/super-fr: remote: error: GH013: Repository rule violations\
+      \ found for refs/heads/main.        \nremote: Review all repository rules at https://github.com/derio-net/super-fr/rules?ref=refs%2Fheads%2Fmain\
+      \        \nremote: \nremote: - Required status check \"ci-ok\" is expected.        \nremote: \n\
+      To https://github.com/derio-net/super-fr\n ! [remote rejected]     6cd2d023d900630e53ed8643bfb9c0dbca5d56a8\
+      \ -> main (push declined due to repository rule violations)\nerror: failed to push some refs to\
+      \ 'https://github.com/derio-net/super-fr'). Under `queue.land: push` it must accept the driver's\
+      \ direct push: a ruleset with no \"require a pull request\" rule (a tested combination's required\
+      \ checks already passed), or a bypass identity dedicated to the driver; fr never makes your own\
+      \ credential a bypass actor. Or set `queue.land: merge` in .fr/triage.yaml to land through the forge's\
+      \ merge API"
+    land: push
+    main: 7f34b2386d5e7d291711bd53b2657220d0817ed4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
