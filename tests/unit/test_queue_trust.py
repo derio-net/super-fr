@@ -1,0 +1,202 @@
+"""The merge-ref witness (spec 2026-11-30-queue-followups-2 R8, R8a-R8d).
+
+`merge_ref_proof` is pure: every input is read by its caller. One case proves a lone entry;
+every other case breaks exactly one condition, and each alone leaves the slot unproven.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fr.triage.model import QueueRecord
+from fr.triage.queue_trust import Proof, merge_ref_proof, trust_since
+from fr.triage.wave_queue import Combo
+
+REPO = "example-org/demo"
+PARENT = "a" * 40
+HEAD = "b" * 40
+COMBO_SHA = "c" * 40
+SOURCE = "d" * 40
+TREE = "e" * 40
+SINCE = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
+
+
+def _combo(**over: Any) -> Combo:
+    fields: dict[str, Any] = {
+        "slot": 1,
+        "sha": COMBO_SHA,
+        "parent": PARENT,
+        "chain": ("a-batch",),
+        "heads": (HEAD,),
+        "base": PARENT,
+    }
+    fields.update(over)
+    return Combo(**fields)
+
+
+def _gate(name: str, **over: Any) -> dict[str, Any]:
+    check = {
+        "name": name,
+        "workflow": "CI",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 7,
+        "run_event": "pull_request",
+        "run_created_at": "2026-11-30T10:05:00Z",
+    }
+    check.update(over)
+    return check
+
+
+def _prove(**over: Any) -> Proof | None:
+    args: dict[str, Any] = {
+        "combo": _combo(),
+        "entry_head": HEAD,
+        "default_now": PARENT,
+        "since": SINCE,
+        "merge_ref": (SOURCE, (PARENT, HEAD), TREE),
+        "tree": TREE,
+        "head_checks": [_gate("ci-ok"), _gate("lint")],
+        "required": ["ci-ok"],
+    }
+    args.update(over)
+    return merge_ref_proof(**args)
+
+
+def test_a_lone_entry_matching_its_green_merge_ref_is_proven() -> None:
+    proof = _prove()
+    assert proof == Proof(source=SOURCE, tree=TREE, since=SINCE, checks=("ci-ok",))
+
+
+def test_with_no_required_names_every_check_is_a_gate_check() -> None:
+    proof = _prove(required=[])
+    assert proof is not None and proof.checks == ("ci-ok", "lint")
+
+
+def test_not_proven_when_not_the_first_entry() -> None:
+    assert _prove(combo=_combo(parent="f" * 40)) is None  # built on the entry ahead
+    assert _prove(combo=_combo(chain=("x", "a-batch"), heads=("9" * 40, HEAD))) is None
+
+
+def test_not_proven_when_main_moved() -> None:
+    assert _prove(default_now="f" * 40) is None
+
+
+def test_not_proven_when_no_queue_event_names_the_parent() -> None:
+    assert _prove(since=None) is None
+
+
+def test_not_proven_when_the_merge_ref_is_missing() -> None:
+    assert _prove(merge_ref=None) is None
+
+
+@pytest.mark.parametrize(
+    "parents",
+    [(HEAD, PARENT), (PARENT,), (PARENT, HEAD, "f" * 40), ("f" * 40, HEAD), (PARENT, "f" * 40)],
+)
+def test_not_proven_when_the_merge_ref_parents_differ(parents: tuple[str, ...]) -> None:
+    assert _prove(merge_ref=(SOURCE, parents, TREE)) is None
+
+
+def test_not_proven_when_the_tree_differs() -> None:
+    assert _prove(merge_ref=(SOURCE, (PARENT, HEAD), "f" * 40)) is None
+
+
+def test_not_proven_when_the_head_moved() -> None:
+    assert _prove(entry_head="f" * 40) is None
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [
+        _gate("ci-ok", conclusion="failure"),
+        _gate("ci-ok", status="in_progress", conclusion=""),
+        _gate("ci-ok", conclusion="cancelled"),
+    ],
+)
+def test_not_proven_when_a_gate_check_is_not_green(gate: dict[str, Any]) -> None:
+    assert _prove(head_checks=[gate]) is None
+
+
+def test_not_proven_when_a_gate_check_is_missing() -> None:
+    assert _prove(head_checks=[_gate("lint")]) is None
+    assert _prove(head_checks=[], required=[]) is None
+
+
+def test_not_proven_when_a_gate_check_is_a_status_context() -> None:
+    status = _gate("ci-ok", workflow="", run_id=0, run_event="", run_created_at="")
+    assert _prove(head_checks=[status]) is None
+    # with no required names a status context beside a green run is a gate check too
+    assert _prove(head_checks=[_gate("lint"), status], required=[]) is None
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request_target", "workflow_dispatch", ""])
+def test_not_proven_when_a_run_is_not_pull_request(event: str) -> None:
+    assert _prove(head_checks=[_gate("ci-ok", run_event=event)]) is None
+
+
+def test_not_proven_when_a_run_was_created_before_since() -> None:
+    early = _gate("ci-ok", run_created_at="2026-11-30T09:59:59Z")
+    assert _prove(head_checks=[early]) is None
+
+
+@pytest.mark.parametrize("stamp", ["", "not a time", "2026-11-30T10:05:00", None])
+def test_not_proven_when_a_run_creation_time_is_unreadable(stamp: str | None) -> None:
+    assert _prove(head_checks=[_gate("ci-ok", run_created_at=stamp)]) is None
+
+
+def test_a_run_created_exactly_at_since_counts() -> None:
+    assert _prove(head_checks=[_gate("ci-ok", run_created_at="2026-11-30T10:00:00Z")])
+
+
+def test_every_check_of_a_gate_name_must_qualify() -> None:
+    """Two workflows report one gate name: an older run of either breaks the witness."""
+    other = _gate("ci-ok", workflow="Other", run_created_at="2026-11-29T10:00:00Z")
+    assert _prove(head_checks=[_gate("ci-ok"), other]) is None
+
+
+# ------------------------------------------------------------------ trust_since (R8b)
+
+
+def _record(base: str, *events: dict[str, Any]) -> QueueRecord:
+    return QueueRecord.model_validate(
+        {"repo": REPO, "wave": 1, "scope": "s", "base": base, "events": list(events)}
+    )
+
+
+def _land(at: str, main: str) -> dict[str, Any]:
+    return {"kind": "queue_land", "at": at, "main": main, "entries": [{"batch": "x"}]}
+
+
+OPEN = {"kind": "queue_open", "at": "2026-11-30T08:00:00Z"}
+
+
+def test_since_is_the_latest_land_onto_the_parent_else_its_open() -> None:
+    at = datetime.fromisoformat
+    # the queue opened on the parent and landed nothing: its open
+    assert trust_since(_record(PARENT, OPEN), PARENT) == at("2026-11-30T08:00:00+00:00")
+    # a land moved main to the parent: that land, not the open
+    record = _record(
+        "f" * 40,
+        OPEN,
+        _land("2026-11-30T09:00:00Z", "9" * 40),
+        _land("2026-11-30T09:30:00Z", PARENT),
+    )
+    assert trust_since(record, PARENT) == at("2026-11-30T09:30:00+00:00")
+    # the latest land onto the parent wins over an earlier one
+    record = _record(
+        PARENT,
+        OPEN,
+        _land("2026-11-30T09:00:00Z", PARENT),
+        _land("2026-11-30T09:30:00Z", PARENT),
+    )
+    assert trust_since(record, PARENT) == at("2026-11-30T09:30:00+00:00")
+
+
+def test_since_is_none_when_no_event_names_the_parent() -> None:
+    assert trust_since(_record("f" * 40, OPEN), PARENT) is None
+    assert trust_since(_record(PARENT), PARENT) is None  # no queue_open recorded
+    record = _record("f" * 40, OPEN, _land("2026-11-30T09:00:00Z", "9" * 40))
+    assert trust_since(record, PARENT) is None

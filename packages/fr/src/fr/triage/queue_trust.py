@@ -1,0 +1,122 @@
+"""The merge-ref witness: when the PR's own CI already tested a queue combination's tree
+(spec 2026-11-30-queue-followups-2 R8, R8a-R8d, §D).
+
+A lone queue entry's combination has the same parents and the same tree as GitHub's PR merge
+ref (`refs/pull/<n>/merge`). GitHub attaches the `pull_request` run to the PR head, not to
+the merge commit it tested, and the `base_sha` it reports is the PR's base as it is NOW, so
+the witness pins time instead: `main` only moves forward, so if the queue recorded `main` at
+the parent at T and `main` reads the parent now, it read the parent the whole time between,
+and a `pull_request` run created at or after T tested the merge (parent, head). T comes only
+from the queue's own events (`trust_since`), never from a commit date.
+
+Pure: no git, no forge, no clock. The caller reads every input; anything it could not read
+is passed as None and proves nothing (fail closed).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from fr.triage.model import QueueLandEvent, QueueOpenEvent, QueueRecord
+from fr.triage.queue_exec import slot_check
+from fr.triage.timestamps import parse_aware
+from fr.triage.wave_queue import Combo
+
+PULL_REQUEST = "pull_request"
+
+
+@dataclass(frozen=True)
+class Proof:
+    """A combination proven by its PR's CI (R8): the merge-ref commit *source* holds the
+    same *tree*, and the gate *checks* ran on `pull_request` runs created at or after
+    *since* (T)."""
+
+    source: str
+    tree: str
+    since: datetime
+    checks: tuple[str, ...]
+
+
+def trust_since(record: QueueRecord, parent: str) -> datetime | None:
+    """T (R8b): when the queue's own events show `main` read *parent*. The latest
+    `queue_land` whose `main` is *parent*, else the latest `queue_open` of *record* when its
+    base is *parent*; None when no event says so."""
+    lands = [e.at for e in record.events if isinstance(e, QueueLandEvent) and e.main == parent]
+    if lands:
+        return max(lands)
+    if record.base != parent:
+        return None
+    opens = [e.at for e in record.events if isinstance(e, QueueOpenEvent)]
+    return max(opens) if opens else None
+
+
+def _gate_checks(
+    checks: Sequence[Mapping[str, Any]], required: Sequence[str]
+) -> list[Mapping[str, Any]]:
+    """The checks that gate: those named in *required*, else every check (`slot_check`'s
+    rule)."""
+    if not required:
+        return list(checks)
+    names = set(required)
+    return [c for c in checks if str(c.get("name")) in names]
+
+
+def _ran_on_the_parent(check: Mapping[str, Any], since: datetime) -> bool:
+    """R8d: *check* is a check run of an Actions run whose event is `pull_request` and whose
+    `created_at` is at or after *since*. A status context (no run), any other event, an
+    unreadable or naive time, or an earlier run is not."""
+    if not check.get("workflow") or not check.get("run_id"):
+        return False
+    if check.get("run_event") != PULL_REQUEST:
+        return False
+    created = parse_aware(str(check.get("run_created_at") or ""))
+    return created is not None and created >= since
+
+
+def merge_ref_proof(
+    combo: Combo,
+    entry_head: str,
+    default_now: str,
+    since: datetime | None,
+    merge_ref: tuple[str, tuple[str, ...], str] | None,
+    tree: str,
+    head_checks: Sequence[Mapping[str, Any]],
+    required: Sequence[str],
+) -> Proof | None:
+    """The proof that *combo* (its own *tree*) is the tree its PR's CI tested, else None
+    (R8). *entry_head* is the PR's head now, *default_now* `origin/<default>` fetched now,
+    *since* T from `trust_since`, *merge_ref* `(sha, parents, tree)` of
+    `refs/pull/<n>/merge` fetched now, *head_checks* `commit_checks` on the entry head and
+    *required* the gate check names the slot uses. Every condition must hold:
+
+    - R8a: *combo* is its queue's first entry (one entry, built on the queue's base) and
+      `main` is that parent now;
+    - R8b: the queue's events give a T;
+    - R8c: the merge ref's parents are exactly (parent, entry head), its tree is *tree*,
+      and the PR head is still the entry's head;
+    - R8d: the gate checks read green under `slot_check`, and each is a check run of a
+      `pull_request` Actions run created at or after T.
+    """
+    if len(combo.chain) != 1 or len(combo.heads) != 1:
+        return None
+    parent, head = combo.parent, combo.heads[0]
+    if parent != combo.base or default_now != parent:
+        return None
+    if since is None or merge_ref is None or not tree:
+        return None
+    source, parents, ref_tree = merge_ref
+    if not source or tuple(parents) != (parent, head) or ref_tree != tree:
+        return None
+    if entry_head != head:
+        return None
+    verdict, _ = slot_check(head_checks, required, built_at=since, now=since, wait_minutes=0)
+    if verdict.verdict != "green":
+        return None
+    gates = _gate_checks(head_checks, required)
+    if not gates or not all(_ran_on_the_parent(c, since) for c in gates):
+        return None
+    names = tuple(sorted({str(c.get("name")) for c in gates}))
+    return Proof(source=source, tree=tree, since=since, checks=names)
