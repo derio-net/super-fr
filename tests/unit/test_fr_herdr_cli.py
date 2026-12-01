@@ -86,6 +86,19 @@ def test_grace_reaches_the_engine_and_zero_turns_the_age_check_off(
     assert [s["grace"] for s in seen] == [0.0, 600.0]
 
 
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "soon"])
+def test_a_grace_that_is_not_a_finite_non_negative_number_is_refused(
+    inside_herdr: None, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """Only `0` turns the age check off (R3; review p1-r1): a negative grace is refused,
+    never read as `0`, and the engine is never asked."""
+    seen = _fake(monkeypatch, _report(dry_run=False))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["restart-idle", "--yes", "--grace", value])
+    assert exc.value.code == 2
+    assert seen == []
+
+
 def test_outside_herdr_it_refuses_with_exit_two(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
