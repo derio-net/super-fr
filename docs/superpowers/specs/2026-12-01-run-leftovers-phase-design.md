@@ -60,110 +60,129 @@ one).
 
 | ID | Requirement |
 |----|-------------|
-| R1 | A **leftover** is a finding in a run's spec, plan or debug journal whose effective state is `out-of-scope`, whose last out-of-scope record does not carry `answered_by=operator`, and which is either tagged `review_scope=in` or **run-authored**. Run-authored means its id is outside every reviewer grammar (`p<N>[a-z]?-r<k>`, `l-<lens>-r<k>`, `s<k>`). A finding with a reviewer-grammar id and `review_scope=out` is not a leftover. One function in `fr.journal` owns this definition, and every check below reads it. |
-| R2 | A resolution record moving a finding to `out-of-scope` may carry `answered_by: operator` (the verb flags and the step record's `resolves:` entry). fr verifies that claim the way it verifies an out-of-scope → fixed claim: refused when the transcript shows no operator answer since the finding's last record; advisory where fr cannot read one. |
-| R3 | `fr journal check --require-reviews` (the `journal-check` step of `fr-goal` and `fr-goal-light`) fails while the plan journal or its spec's journal holds a leftover. It prints each leftover with its two ways out: fix it, or get the operator's answer recorded on the out-of-scope record. |
-| R4 | `deliver` refuses while any journal of the run (spec, plan, or the debug journal for `fr-debugging`) holds a leftover, and prints the same lines as R3. This applies to every shipped shape, `fr-debugging` included. |
-| R5 | `fr journal file` and `fr archive --issues` refuse to file a leftover and name it. Every other open end files as today. |
-| R6 | When the `implement` group has no pending unit and the run holds leftovers, and no **phase leftovers marker** exists, fr generates the leftovers phase instead of completing the group. It appends one agentic phase file to the plan, writes the marker, reopens each carried finding, and commits all of it in one commit. The group then dispatches the new phase's `implement-phase` and `review-phase` like any other phase. |
-| R7 | The marker is a plan-journal `decision` that fr writes itself: id `leftovers-phase` for the phase leftovers phase, `leftovers-lens` for the lens leftovers phase. Its body names the generated phase's number and the qualified ids of the findings it carries. A run gets at most one of each. Once a marker exists, fr never generates that kind of phase again, and the leftovers left after it are judged by R3–R5 alone. |
-| R8 | The generated phase file passes `fr plan self-review`'s phase checks and carries the next phase number, `tag: agentic`, `depends_on` every earlier agentic phase, the highest `tier` among the plan's agentic phases, and one task per carried finding. The task's title is the finding's id and title, its body is the finding's body, and its steps are red → green → refactor. |
-| R9 | "Reopens" means fr appends an `open` resolution record for each carried finding whose body names the leftovers phase. The executor's fix then resolves it `fixed` from `open`, which needs no operator answer. The leftovers phase's `review-phase` findings gate counts the carried findings as filed against that phase, so the phase cannot close while one is still open. |
-| R10 | When `lens-review` resolves `done` and its lens findings include leftovers, and no `leftovers-lens` marker exists, fr generates the lens leftovers phase (R6–R9) and returns the run to `implement`. `implement` goes back to `running`, `journal-check` and `lens-review` go back to `pending`, and nothing else on the cursor changes. The first lens review stays in the plan journal. After the phase, `journal-check` and `lens-review` run again. If the second `lens-review` returns leftovers, R4 refuses `deliver`. |
-| R11 | Before generating either phase, fr compares the run's diff (merge-base with the local default ref, to `HEAD`) with 2× the plan's summed `estimate_lines`, using `fr plan proportionality`'s own size computation. At or below the budget, it generates the phase without asking. Above the budget, or when the size or the estimate cannot be read, it asks the operator once per marker id and generates nothing. |
-| R12 | The ask uses the git-policy request pattern. `advance` (or the resolve that reached the point) exits 2 with a request id and two exact options, `Grow <id>` and `Hand off <id>`, plus the `fr journal add --scope spec --kind decision --id <id> --answered-by operator` line that records the choice. fr verifies the answer against the transcript (advisory where unreadable) and acts on the recorded decision at the next advance. |
-| R13 | `Grow` generates the phase as R6–R10. `Hand off` files ONE follow-up issue listing every leftover the phase would have carried. It records each as `deferred`, with `tracked_by` set to that issue and `answered_by=operator`, and then lets the step complete. Under `tracking: none`, `forge.issues: off` or `forge.labels: off` it files nothing and records each as `out-of-scope` with `answered_by=operator`. |
-| R14 | Reviewers stay read-only: no change to `fr-spec-reviewer`, `fr-phase-executor`, or a review step's skills or evidence. The generated phase is executed and reviewed by the unchanged agents. |
-| R15 | The fr-goal skill (§6, §7, §7a, §8), the fr-debugging skill's deliver step, the workflow manifests' comments and the explainer pages that describe in/out of scope and reclassification all say this. A reclassification or a run-authored out-of-scope note is now carried to the leftovers phase, and only the operator's answer lets one stand. |
+| R1 | A **leftover** is a finding in a run's spec, plan or debug journal whose effective state is `out-of-scope`, whose last out-of-scope record does not carry `answered_by=operator`, and which is either tagged `review_scope=in` or **run-authored**. Run-authored means its id is outside every reviewer grammar: `p<N>[a-z]?-r<k>` (`FINDING_ID_RE`), `d-r<k>` (`DEBUG_FINDING_ID_RE`), `s<k>` (`SPEC_FINDING_ID_RE`) and `l-<lens>-r<k>` (`LENS_FINDING_ID_RE`), each imported from where it is defined, never re-spelled. A finding with a reviewer-grammar id and `review_scope=out` is not a leftover. One function in `fr.journal` owns this definition, and every check below reads it. |
+| R1a | A reviewer-grammar id counts as reviewer-returned only when a reviewer returned it. Where fr reads the reviewer's return (a phase review, the debug review, the spec review, a lens review), resolving that step refuses a finding journaled since the step opened, in that step's grammar, that no observed `review-findings` block names. Where fr cannot read the return, the check is noted `unobserved=reviewer-return`, as the existing checks are. The orchestrator's own notes therefore take ids outside the reviewer grammars, and R1 treats them as run-authored. |
+| R2 | An out-of-scope record may already carry `answered_by: operator`, and the record engine (`fr.record.apply._verify`) already verifies that claim on every write path. It looks for an operator answer since the finding's last out-of-scope record, or since the finding itself when there is none. This spec changes neither and pins both with tests. |
+| R3 | `fr journal check --require-reviews` (the `journal-check` step of `fr-goal` and `fr-goal-light`) fails while the plan journal or the journal of the plan's spec holds a leftover. It prints each leftover by qualified id with its two ways out: fix it, or record the operator's answer on an out-of-scope record. |
+| R4 | `deliver` refuses while any journal of the run (spec, plan, or the debug journal for `fr-debugging`) holds a leftover, and prints the same lines as R3. This applies to every shipped shape. The existing unaccounted-leftovers gate (`fr.record.pr_body.unaccounted`, `fr.run.deliver.deliver_leftovers_gate`) and the PR body's out-of-scope section exclude every leftover, so no gate tells the run to file one. |
+| R5 | `fr journal file` refuses to file a leftover and names it. `fr archive --issues` (run after merge, when nothing can be fixed any more) still files a leftover, so it is never dropped from the backlog, and its issue says it is an unauthorized leftover of the run. No leftover of a run delivered under this fr reaches archive, because R4 refused it. |
+| R6 | Every path that completes a grouped `for_each: phase` step first calls one leftovers decision: `_advance_group`'s nothing-pending branch, `_resolve_member` when the last unit resolves, and a whole-group `resolve --step <group>`. When the run holds leftovers and no phase leftovers marker exists, fr generates the leftovers phase instead of completing the group. It appends one agentic phase file to the plan, writes the marker, reopens each carried finding, and the run's write machinery commits all of it with the resolve. The group then dispatches the new phase's `implement-phase` and `review-phase` like any other phase. |
+| R7 | The marker is a plan-journal `decision` that fr writes itself: `leftovers-phase` for the phase leftovers phase and `leftovers-lens` for the lens leftovers phase. Its body names the generated phase's number and the qualified ids (`<scope>/<slug>/<id>`) of the findings it carries. A run gets at most one of each. Once a marker exists, fr never generates that kind of phase again, and the leftovers left after it are judged by R3–R5 alone. |
+| R8 | The generated phase file passes `fr plan self-review`'s phase checks. It carries the next phase number, `tag: agentic`, `depends_on` every earlier agentic phase, the highest `tier` among the plan's agentic phases, `files` set to the union of the earlier agentic phases' `files`, and `estimate_lines: 0`, so the plan's budget does not grow. It has one task per carried finding, whose title is the finding's qualified id and title, whose body is the finding's body, and whose steps are red → green → refactor. |
+| R9 | "Reopens" means fr appends an `open` resolution record for each carried finding, in that finding's own journal, whose body names the leftovers phase. The executor's fix then resolves it `fixed` from `open`, which needs no operator answer. The leftovers phase's `review-phase` findings gate also counts the carried findings, read from the marker's qualified ids across both journals, and its refusal prints each one's resolve command with its own scope and slug. `fr run adopt` counts them the same way before inferring that phase reviewed. The leftovers reviewer returns `p<N>-r<k>` ids for the new phase N, so the existing reviewer-return check is unchanged. |
+| R10 | `lens-review`'s resolve first runs every existing evidence check (the lens reviewer-return checks and the findings gate) and closes the step's dispatch. Then, if its lens findings include leftovers and no `leftovers-lens` marker exists, fr generates the lens leftovers phase (R6–R9, the budget and ask of R11–R13 included) and **returns the run**. The step that runs the phases (the shape's grouped `for_each: phase` step) goes back to `running`, and every step after it, up to and including the step whose evidence derives `lenses`, goes back to `pending`, keeping its closed attempts and dropping its evidence. The first lens review stays in the plan journal, and the marker names its review entry. After the phase, those steps run again, with fresh dispatches and evidence. If the second lens review returns leftovers, R4 refuses `deliver`. |
+| R10a | A lens review's return rule numbers its findings from after the highest `l-<lens>-r<k>` already in the plan journal (k from 1 when there is none), as the spec and debug rules already do, so a second lens review never reuses an id. |
+| R11 | Before generating either phase, fr compares the run's diff (from the merge-base with the remote-tracking default ref, as `fr plan proportionality` takes it, without fetching) with 2× the plan's summed `estimate_lines`. It uses one numeric size function that `fr plan proportionality`'s size section also uses. At or below the budget it generates the phase without asking. Above the budget, or when the size or the estimate cannot be read, it asks the operator once per marker id and generates nothing. |
+| R12 | The ask refuses (exit 2) the command that reached the decision, and the record engine restores every byte of a refused resolve. It prints a request id (git-policy `request_id` with a new request kind, `leftovers`, over the branch and `HEAD`), the question text to ask with that id in it, two exact options `Grow <id>` and `Hand off <id>`, and the `fr journal add --scope spec --kind decision --id <id> --answered-by operator --title "<Grow or Hand off>"` line that records the choice. fr verifies that the operator's answer to the question naming the id is exactly the label of the recorded title (advisory where the transcript is unreadable). Re-running the same command then acts on the decision. |
+| R13 | `Grow` generates the phase as R6–R10. `Hand off` files ONE follow-up issue listing every leftover the phase would have carried, then records each as `deferred`, with `tracked_by` set to that issue and `answered_by=operator`, and lets the step complete. Under `tracking: none`, `forge.issues: off` or `forge.labels: off` it files nothing and records each as `out-of-scope` with `answered_by=operator`. |
+| R14 | Reviewers stay read-only. Neither `fr-spec-reviewer` nor `fr-phase-executor` changes, and neither do a review step's skills or evidence keys. Two exceptions: the lens return rule's numbering (R10a), and the reverse reviewer-return check (R1a). The generated phase is executed and reviewed by the unchanged agents. |
+| R15 | The fr-goal skill (§6, §7, §7a, §8), the fr-debugging skill's deliver step, the workflow manifests' comments and the explainer pages that describe in/out of scope and reclassification all say this: a reclassification or a run-authored out-of-scope note is carried to the leftovers phase, the orchestrator's own notes take ids outside the reviewer grammars, and only the operator's answer lets a leftover stand. |
 
 ## Design shape
 
 ```text
 packages/fr/src/fr/
   journal/model.py          ~ leftover_ids(entries) — R1, beside unauthorized_fixes
-  journal/operator.py       ~ verify the claim on an out-of-scope record too — R2
-  record/apply.py           ~ resolves: {answered_by} accepted on out-of-scope — R2
-  commands/journal_cmd.py   ~ check --require-reviews: spec+plan leftovers — R3
+  run/review_return.py      ~ reverse check: a reviewer-grammar id no block names — R1a
+  run/evidence/review.py    ~ calls it for phase / debug / spec returns — R1a
+  run/evidence/lenses.py    ~ calls it for lens returns — R1a
+  commands/journal_cmd.py   ~ check --require-reviews: spec + plan leftovers — R3
                             ~ file: refuse a leftover — R5
-  archive_followups.py      ~ select(): refuse a leftover — R5
-  run/leftovers.py          + the one module: collect, budget, generate phase,
-                              marker, reopen, ask, hand-off — R6–R13
+  archive_followups.py      ~ a leftover's issue body says so — R5
+  record/pr_body.py         ~ unaccounted() and the out-of-scope section skip leftovers — R4
   run/deliver.py            ~ leftover gate, every shape — R4
-  commands/run_cmd.py       ~ _advance_group: at "pending is None", call leftovers — R6
-                            ~ lens-review resolve: lens leftovers → rewind — R10
-  run/steps.py / units      ~ rewind helper: implement running, journal-check
-                              + lens-review pending — R10
-  run/evidence/…            ~ review-phase findings gate counts carried ids — R9
-plugins/super-fr/skills/fr-goal/SKILL.md, fr-debugging/SKILL.md   ~ R15
-plugins/super-fr/defaults/workflows/*.yaml (comments only)         ~ R15
+  run/leftovers.py          + the one module: collect, budget, ask, generate phase,
+                              marker, reopen, hand-off — R6–R9, R11–R13
+  run/steps.py              ~ return_to_phases(state, manifest) — R10
+  commands/run_cmd.py       ~ _advance_group, _resolve_member, whole-group resolve:
+                              call leftovers before completing — R6
+                            ~ flat resolve of the lenses step: after evidence +
+                              close, call leftovers, maybe return — R10
+  run/evidence/journals.py  ~ findings gate counts the marker's carried ids — R9
+  run/adopt.py              ~ same count before inferring a review — R9
+  lenses/review.py          ~ lens_review_rule: k continues — R10a
+  proportionality.py        ~ size_figures() shared by _size and leftovers — R11
+  git_policy/ask.py         ~ RequestKind "leftovers"; chose(answers, id, label) — R12
+plugins/super-fr/skills/fr-goal/SKILL.md, fr-debugging/SKILL.md     ~ R15
+plugins/super-fr/defaults/workflows/*.yaml (comments only)           ~ R15
 docs/explainers/01-fr-goal.md (+ any page covering the touched code) ~ R15
 ```
 
 ```text
-implement group (per phase: implement-phase → review-phase)
-  └─ no pending unit
-       ├─ no leftovers ──────────────────────────────→ complete → journal-check
-       ├─ leftovers, marker leftovers-phase exists ──→ complete → journal-check (R3 judges)
-       └─ leftovers, no marker
-            ├─ diff ≤ 2× estimate ─→ generate phase N+1 ─→ dispatch it
-            └─ diff > 2× / unreadable ─→ ask once (Grow | Hand off)
-                    Grow ─→ generate      Hand off ─→ 1 issue, deferred+operator → complete
-lens-review resolve done
-  ├─ no lens leftovers ─────────────────────────────→ deliver
-  ├─ lens leftovers, marker leftovers-lens exists ──→ deliver refuses (R4)
-  └─ lens leftovers, no marker ─→ (budget/ask as above) ─→ generate phase
-          ─→ implement running; journal-check, lens-review pending (R10)
+grouped phase step, about to complete (advance or last resolve)
+  ├─ no leftovers ─────────────────────────────────→ complete
+  ├─ leftovers, marker leftovers-phase exists ─────→ complete (R3 judges at journal-check)
+  └─ leftovers, no marker
+       ├─ diff ≤ 2× estimate ─→ generate phase N+1 ─→ dispatch it
+       └─ diff > 2× or unreadable ─→ ask: refuse the command (exit 2)
+              re-run after the decision:  Grow ─→ generate
+                                          Hand off ─→ 1 issue, deferred+operator ─→ complete
+lenses step resolve (done)
+  1. evidence checks (reviewer returns, findings gate) — unchanged
+  2. close the dispatch
+  3. leftovers among lens findings?
+       ├─ none ──────────────────────────────→ complete → deliver
+       ├─ marker leftovers-lens exists ──────→ complete → deliver refuses (R4)
+       └─ no marker ─→ budget / ask as above ─→ generate phase
+              ─→ phase step running; every later step up to the lenses step pending
 ```
 
 ## Design
 
-**One definition (R1).** `fr.journal.model.leftover_ids(entries)` is a projection of the same
-fold as `effective_finding_states` and `unauthorized_fixes`. For each finding id it keeps the
-finding entry's `review_scope`, the effective state, and whether the last record that set
-`out-of-scope` carries `answered_by=operator`. The reviewer grammars are the existing compiled
-patterns, imported (phase, lens) or added beside them (`s<k>`), never re-spelled. A
-reviewer-grammar id is trusted as reviewer-returned. Where fr reads the reviewer's return, the
-review-return checks already tie those ids to the reviewer's block.
+**One definition (R1, R1a).** `fr.journal.model.leftover_ids(entries)` is a projection of the
+same fold as `effective_finding_states` and `unauthorized_fixes`. For each finding id it keeps
+the finding entry's `review_scope`, the effective state, and whether the last record that set
+`out-of-scope` carries `answered_by=operator`. The grammars are the four existing compiled
+patterns. Today the review-return checks run in one direction only: every returned id must be
+journaled, and the journal may hold more (`run/evidence/review.py:244-245`). R1a adds the other
+direction for ids in the step's own grammar. That closes the route where the orchestrator mints
+a `p3-r9` with `review_scope=out` that no reviewer returned.
 
-**Recording the operator (R2).** `answered_by` is already valid on any resolution record.
-What changes is the verification. `verify_operator_claim` runs for an `out-of-scope` record that
-claims `operator`, not only for a `fixed` one, and it uses the same window (since the finding's
-last record).
+**Recording the operator (R2).** Nothing changes. `_verify` in `fr/record/apply.py` already
+verifies an `answered_by: operator` claim on any resolution, out-of-scope included. This spec
+adds tests that pin it.
 
 **Where it is judged (R3–R5).** `journal-check` reads the plan journal and the journal of the
-spec named in the plan's `_meta.yaml`. `deliver`'s new leftover gate sits beside its existing
-"leftovers, before the body" checks (out-of-scope findings must be filed). A leftover can never
-be filed, so these two gates never ask for contradictory fixes. `archive_followups.select` and
-`fr journal file` refuse a leftover by qualified id, so no route files one.
+spec named in the plan's `_meta.yaml`. `deliver`'s leftover gate sits beside the existing
+unaccounted gate, which now skips leftovers, so the two never ask for contradictory fixes.
+`fr journal file` refuses a leftover. At archive the run has merged and nothing can be fixed, so
+refusing would only drop the finding from the backlog. Archive files it with a body that says
+it is an unauthorized leftover, which is the "something is up" signal.
 
 **The generated phase (R6–R9).** All of it lives in `fr/run/leftovers.py`. `run_cmd.py` only
-calls it at the two decision points: `_advance_group`'s "nothing pending" branch, and the
-`lens-review` resolve after its record is applied and before its open-finding refusal. The
-generator writes the phase file, appends the marker and the reopen records to the plan and
-spec journals, and returns the new phase number. The run's write machinery
-(`_RUN_WRITES` / `_commit_run_writes_now`) commits it with the cursor change. The plan has no
-new field, and the marker is an ordinary `decision`, so no artifact kind changes shape and no
-migration is owed. In the `implement` case the cursor does not move. The group sees a new
-expected unit and dispatches it in the same advance chain.
+calls it at the group-completion points and in the lenses step's resolve. The generator writes
+the phase file, appends the marker and the reopen records, and returns the new phase number. The
+run's write machinery (`RUN_WRITES` / `commit_run_writes_now`) commits it with the cursor change.
+The plan gains no field, the marker is an ordinary `decision`, the rewind writes only existing
+`StepRecord` fields, and the request store lives under the git directory. So no artifact kind
+changes shape and no migration is owed. In the group case the cursor does not move: the group
+sees a new expected unit and dispatches it in the same advance chain.
 
-**The lens return (R10).** This is the one place a run's cursor moves backward, and it moves
-only to `implement` and only once per run (the marker bounds it). The rewind is one function in
-`fr.run.steps`. It rewrites three step records and keeps every unit and attempt `implement`
-already holds. `liveness.position` hashes the cursor and its step's state, so the idle guard
-sees the move as progress. `journal-check` then runs again over the new phase, and `lens-review`
-runs again over the whole diff, with fresh dispatches and evidence.
+**The return (R10).** This is the one place a cursor moves backward. It is bounded to once per
+run by the marker, and it is defined by the shape's structure, not by step ids, so a repo shape
+with another step in between cannot end up with a `done` step ahead of the cursor.
+`liveness.position` hashes the cursor and its step's state, so the idle guard reads the return
+as movement. The step's dispatch is closed before the return, so no open attempt holds the run.
+The step record file is transient and is deleted by the resolve that applied it, as always.
+`complete_step`, `fr run status` and `adopt` read the cursor as they find it. Cost attribution
+shifts: `fr run cost` and `fr usage` attribute turns to a step's window, which ends at its last
+`at`. Once the phase step is `running` again, the first `journal-check` and lens-review turns fall
+inside its window. The cost table says nothing wrong, but it reads that way, and the spec accepts
+it.
 
-**Budget and the ask (R11–R13).** The size is the `_size` input that `fr plan proportionality`
-computes. It is read locally (no fetch) from the merge-base with the remote default ref. The
-request id is derived from the run, the marker id and `HEAD`, so a new commit produces a new
-question. The ask fires only above budget, so a run inside its estimate stays unattended. The
-operator noted that a run above budget is no longer fire-and-forget. That is the price of not
-filing silently. The hand-off issue reuses the archive filer's labels and marker, with one body
-that lists each carried finding's qualified id, title and body.
+**Budget and the ask (R11–R13).** The size is the number `fr plan proportionality`'s size section
+prints, computed once in one function. The ask reuses the git-policy request mechanics with one
+new request kind. The choice is the decision's title (`Grow` or `Hand off`). The transcript check
+compares the operator's answer with `<title> <id>` exactly. The request id includes `HEAD`, so a
+new commit produces a new question. The ask fires only above budget, so a run inside its estimate
+stays unattended. As the operator noted, a run above budget is no longer fire-and-forget. That is
+the price of not filing silently. The hand-off issue reuses the archive filer's labels and marker,
+with one body that lists each carried finding's qualified id, title and body.
 
 **In-flight runs.** The rule applies to every run from the first fr that has it. A run whose
 group is still open gets the phase. A run already past it is refused at `journal-check` or
-`deliver` until each leftover is fixed or answered.
+`deliver` until each leftover is fixed or answered. A run already merged files its leftovers at
+archive, marked as such (R5).
 
 ## Out of scope
 
@@ -172,6 +191,7 @@ group is still open gets the phase. A run already past it is refused at `journal
   way elsewhere and will be posted on #1893). It is not a requirement or a row.
 - A fix by a reviewer (rejected in #1893: a reviewer that fixes grades its own work).
 - More than one leftovers phase of each kind.
+- A cost window per pass of a re-run step (R10 accepts the shifted attribution).
 - `fr-debugging` gets no generated phase. It has no phase group, so R4's gate is its whole share.
 - A finding that is truly out of scope (a reviewer's `out`) keeps being filed as today.
 
