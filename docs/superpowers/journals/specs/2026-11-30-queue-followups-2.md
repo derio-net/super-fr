@@ -178,3 +178,8 @@ run_kind: none
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-queue-followups-2-p4 created=2026-11-30T22:44:55+00:00 -->
 ### tier-2026-11-30-queue-followups-2-p4 · decision · hard: a concurrency lock every writing driver pass and state import take
+
+<!-- fr:journal kind=decision scope=spec id=d-witness-opt-in created=2026-12-01T04:04:33+00:00 -->
+### d-witness-opt-in · decision · The merge-ref witness is opt-in per repo (queue.trust_merge_ref, default false), narrowing round-1 Q3's on-for-every-repo answer
+
+The security lens (l-security-r3) showed the witness assumes every gate run tested the merge commit; a repo whose CI checks out the PR head would land combinations proven only by head tests, and the API cannot show which commit a run checked out. The orchestrator made it opt-in (spec R8e) as the fail-closed default and turned it on for super-fr, whose ci.yml checks out the default ref (the merge commit) on pull_request. Raised to the operator in the session and in the PR body; the operator may ask to make it on by default.
