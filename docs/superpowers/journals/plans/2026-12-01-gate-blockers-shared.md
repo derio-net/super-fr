@@ -332,3 +332,66 @@ Predates this change: stealth.find_run's live-only glob; this phase only calls i
 ### p3-r5-resolved-2 · finding [fixed] · resolves p3-r5: R13 did not tie the gate workspace's slug to the acted-for feature, so any grammar-matching branch could act for any feature (phase 3)
 
 Operator confirmed: fixed on this branch by 4fca9ebe7 (the gate workspace slug must be the plan slug of a run of the acted-for feature; R13 amended in 839050e68). Tests: test_up_refuses_a_slug_no_run_of_the_feature_plans, test_a_run_of_another_branch_does_not_lend_its_slug, test_a_space_read_rechecks_the_slug.
+
+<!-- fr:journal kind=decision scope=plan id=p4-one-pin-store created=2026-12-01T06:35:48+00:00 phase=4 -->
+### p4-one-pin-store · decision · the tester walker keeps its pin in the run's HostGateState, not in HostTesterState (phase 4)
+
+Both walkers already share one `HostGateState` per run (the tester command builds it at
+`gate_state_path(primary, run)`), and every head reader takes the pin from `gate.state`.
+A second copy in `HostTesterState` would be a second store that could disagree with the
+first. So the four pin accessors live on `HostGateState` and the `GateState` protocol
+only; `HostTesterState` gained `untouched()` (no step started, nothing passed or
+finished), which decides whether the tester walk may record the pin itself. The walk
+records it (`fr.tester.gate.record_pin`, before `pick_instance` reads evidence) only on
+its own archive branch; on the ops branch the DevOps stage's stage 1 owns it.
+
+<!-- fr:journal kind=decision scope=plan id=p4-pin-only-when-fresh created=2026-12-01T06:35:48+00:00 phase=4 -->
+### p4-pin-only-when-fresh · decision · stage 1 records a pin only while stage 1 is unrecorded; afterwards every read refuses (phase 4)
+
+`ensure_pin(gate, fresh=...)` records nothing once stage 1 is recorded (or, for the
+tester walk, once its state is touched): a pin taken then would postdate evidence the
+stage may not have written. Such a run gets the R8 refusal naming
+`--artifact-pin <sha>`. `record_pin` refuses a sha after which the plan or spec journal
+gained an entry whose id starts `gate-stage-`, `test-plan-step-` or `op-`
+(`STAGE_WRITTEN_PREFIXES`, held equal to `STAGE_PREFIX` and `OUTCOME_PREFIX` by a test),
+so a pin chosen by hand is at or after the stage's own writes: those are then excluded
+and redone, never a PR-era entry counted. A recorded pin never moves, and
+`--artifact-pin` with `--yes` (or `--reset-step`) is refused.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-exclusions-lazy-head created=2026-12-01T06:35:48+00:00 phase=4 -->
+### p4-exclusions-lazy-head · discovery · Exclusions reads the pin eagerly and the PR head lazily, so repo placement reads what it read before (phase 4)
+
+`fr.ops.placement.exclusions(gate, tree)` checks the pin and reads all of its sets (walks
+in every `features/*/docs/acceptance/features`, the run's spec and plan journals, the
+`[manual]` phase files) at once, so any R8 failure refuses every reader. The PR head's
+sets are `cached_property`s computed as each reader computed them before, so under repo
+no reader gains a read (and a refusal) it did not make. `head_entry_ids` now reads
+`journal_read_rels` (new beside `journal_read_candidates`, identical under repo but
+independent of the cwd's placement), and `head_walks` reads the product's
+`FRAGMENTS_DIR` at the head instead of returning `{}` when the artifact root is outside
+the product. The artifact checkout's git goes through `fr.triage.gitseam`, as the rest
+of the gate's git does: `fr.git` exposes no public runner for these calls.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-quiet-tests-no-checkout created=2026-12-01T06:35:48+00:00 phase=4 -->
+### p4-quiet-tests-no-checkout · discovery · the phase-3 quiet stage-1 and tester-workspace tests now stub artifact_checkout (phase 4)
+
+Those two tests drive stage 1 and the tester workspace under quiet with a fake host
+and no real artifact checkout, which now refuses (exit 2, no feature root). They patch
+`ops_placement.artifact_checkout` to None, keeping them about R13's `isolation up`
+arguments; the pin itself is tested in `tests/unit/test_ops_gate_artifact_pin.py`
+against a real clone of a bare origin.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-01T06:35:48+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+ArtifactCheckout and ensure_pin are new code in fr.ops.placement; stage_1 gained one call and the tester walk one function, so there was nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-01T06:35:48+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+the five head readers now share one Exclusions value instead of three ad-hoc reads, which was the cleanup; head_walks lost its outside-product branch
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-12-01T06:35:48+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+record_pin is one function in placement.py and both commands share one record_artifact_pin wrapper, so nothing was left to clean
