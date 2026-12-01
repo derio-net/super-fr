@@ -301,3 +301,83 @@ silent overwrite.
 ### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
 
 replacement_scope_lock and the new lock now share _lock_root/_key in operation_lock.py; nothing else to clean in a new module
+
+<!-- fr:journal kind=review scope=plan id=p4-review created=2026-12-01T02:46:13+00:00 phase=4 -->
+### p4-review · review · Phase 4 review: lock order, import's nothing-changed timeout and plan mode sound; seven gaps in coverage and failure handling (phase 4)
+
+Independent adversarial reviewer (claude-opus-5-5) over 75187ad35..HEAD; 141 targeted tests passed. Fixes by a fix agent (claude-opus-5-5) in 8976ab9d7..9cf12ef64 with each test red first, then 5146 of 5151 touching tests passed; the 5 failures predated the fixes (phase 2's facts schema 23 left the committed scenario fixtures at 22, and one loose-PR policy test missed phase 1's clone policy read), fixed by the orchestrator in 826fb985f.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · batch merge --yes ran its passes without the state lock R12 names (phase 4)
+
+triage_batch_cmd.py batch merge
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · lease renewals (host and cloud), release, drive record and the start/end ref sync still wrote state unlocked; the explainer's never-at-the-same-time claim was false (phase 4)
+
+triage_drive_loop.py, triage_drive_cmd.py, docs/explainers/fr-triage.md
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · the cloud pass's lock was untested, and nothing pinned that the non-re-entrant lock is never taken twice (phase 4)
+
+triage_drive_cmd.py
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · locked vs unenforced told apart by the exception message (phase 4)
+
+operation_lock.py _take
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · the file_lock probe's TimeoutExpired/OSError escaped unclassified (phase 4)
+
+file_lock.py probe
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · a failed holder-note write leaked the lock; the note was not atomic and could name a dead holder (phase 4)
+
+operation_lock.py
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-01T02:46:13+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · the lock key was not case-folded, so case-differing --dir paths took two locks on macOS (phase 4)
+
+operation_lock.py _key
+
+<!-- fr:journal kind=decision scope=plan id=p4-lease-only-renewals-superseded created=2026-12-01T02:46:13+00:00 phase=4 -->
+### p4-lease-only-renewals-superseded · decision · Supersedes discovery p4-lease-only-renewals-unlocked: every driver write of the state branch under --yes now holds the state-write lock (phase 4)
+
+Fixed in review (p4-r2): the cloud wake's lease-only renewals, the host loop's renewal while waiting, the lease release, drive record, a stopped driver's board and a driver command's start fetch and end push under --yes all hold the state-write lock. Driver takes are re-entrant within one thread, so none nests. driver.yaml and the failure ledger stay unlocked: they are not state-branch files and import never touches them. Other triage commands' start/end ref sync and a plan-mode drive stay unlocked; their pushes are compare-and-swap. Spec R12/R13/§F and the fr-triage explainer state this.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: batch merge --yes ran its passes without the state lock R12 names (phase 4)
+
+7db5ad522, 1a303f86e: batch merge runs each pass through one_pass; under --yes every pass and its start fetch/end push hold the lock; a held or unenforced lock exits 2 with the reason.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: lease renewals (host and cloud), release, drive record and the start/end ref sync still wrote state unlocked; the explainer's never-at-the-same-time claim was false (phase 4)
+
+87006daed, 1a303f86e, 9cf12ef64: driver_state_lock with a per-thread held mark; take_lease, save_pass, release_lease, the cloud renewals and restore fetch, drive record, the stopped board and the command's ref sync under --yes are locked. The spec and explainer list every writer and what stays unlocked.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: the cloud pass's lock was untested, and nothing pinned that the non-re-entrant lock is never taken twice (phase 4)
+
+1a303f86e: tests/unit/test_triage_state_lock_writers.py; reverting the cloud pass's lock fails it, and a fixture fails any nested take.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: locked vs unenforced told apart by the exception message (phase 4)
+
+8976ab9d7, 87006daed: FileLockHeld(FileLockError), caught by type in operation_lock and state_home.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: the file_lock probe's TimeoutExpired/OSError escaped unclassified (phase 4)
+
+8976ab9d7, 87006daed, d8ef01f50: FileLockUnconfirmed becomes StateLockUnconfirmed: a transient state-lock failure for a pass, exit 2 for an import.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: a failed holder-note write leaked the lock; the note was not atomic and could name a dead holder (phase 4)
+
+87006daed: the stack closes if the note write fails; the note is written atomically; a note whose pid is not alive names no holder.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-01T02:46:13+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: the lock key was not case-folded, so case-differing --dir paths took two locks on macOS (phase 4)
+
+87006daed, f76576337: the key is the directory's st_dev:st_ino, the resolved path for a directory that does not exist yet; symlink, case-differing and missing-dir tests.
