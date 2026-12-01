@@ -99,10 +99,12 @@ A person passes a gate, or a record shows that the work the gate guards is done.
 
 - **Tester.** When the gate has acceptance rows and every one of them is walked on the
   default branch and nothing recorded still holds the gate, the triage driver passes the gate
-  itself. It makes the check `fr gate pass` makes: each Test Plan step the gate owns needs its
-  recorded outcome, each op needs its evidence, and each row must be walked. When the rows
-  are walked and a step or op is still open, the driver passes nothing and says `gate-held`,
-  once, naming each open item and the walker (`fr tester gate --run <id>`). A row is walked when its status
+  itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
+  outcome of each Test Plan step it owns, and each of its rows must be walked. A devops
+  instance that the operations do not take over also needs the evidence of each operation.
+  When the rows are walked and something is still open, the driver passes nothing and says
+  `gate-held`, once. The line names each open item and the command that records it:
+  `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for a devops gate. A row is walked when its status
   is `walked` and its latest walk passed: a later failing walk opens it again. A drive of the
   whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo
