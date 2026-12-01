@@ -852,3 +852,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1880.
 ### p2-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1881] · resolves p2-r8: dying between push and set_pushed loses the lease, so the next stage 3 rebases and its push is refused (phase 2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1881.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved-2 created=2026-12-01T12:46:41+00:00 phase=3 state=open resolves=p3-r6 tracked_by=https://github.com/derio-net/super-fr/issues/1882 -->
+### p3-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1882] · resolves p3-r6: stealth.find_run finds only live runs; an archived stealth run is not found, unlike quiet's R11 (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1882.
