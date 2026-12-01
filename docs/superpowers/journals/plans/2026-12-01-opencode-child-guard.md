@@ -70,3 +70,38 @@ test/session.test.ts:76-100 ('the resolver feeds the parents cache (R6)') alread
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: No test that a child's call heals an orphaned ancestor sentinel; a warm directory cache sets no parents entry (phase 1)
 
 Added 'a child's call heals an orphaned ancestor sentinel' (passes: heal runs on the chosen sentinel). The warm-cache half does not occur: sharedSessionDirectories is written only by the resolver, which writes parents in the same answered lookup.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T16:59:57+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · Ancestry-lookup failures fail open with no log or signal, so a subagent silently loses its parent's gating
+
+session.ts boundedLookup/createSessionAncestry and sentinel.ts gatingSession discard the cause; index.ts writer fallback likewise. gh#1221 precedent: an unannounced fail-open reads as a verified allow.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T16:59:57+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test for the nearest-armed-ancestor choice
+
+With ses_c and ses_p armed for different repos and a call from ses_gc, a root-first lookup would pass every test.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T16:59:57+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Incomplete walks that found ancestors are untested through the writer and the gate
+
+The only incomplete-walk test has zero ancestors and would pass without the complete check.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T16:59:57+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy none, errors 1, tests 2 (all fixed)
+
+Three reviewers, one per lens, over 5035286e7..HEAD with the shape file. docs-accuracy: install.md, parity notes and fragment true of the code. errors: l-errors-r1 fixed — the walk reports why it stopped (lookup|cycle|cap) and announceWalkStop prints one stderr line per session and consequence when a failed walk changes a decision (gate) or the writer falls back; fail-open kept (q1). tests: l-tests-r1 and l-tests-r2 fixed with plugin-level tests (nearest ancestor decides; a partial walk gates through the found parent; a partial walk writes under the own id); ancestry tests now pin each stop reason. bun 494 pass, typecheck clean.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T16:59:57+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: Ancestry-lookup failures fail open with no log or signal, so a subagent silently loses its parent's gating
+
+Ancestry.stopped + announceWalkStop (once per session and consequence, shared Symbol.for memory), called from gatingSession when no armed ancestor was found and from execute.after's writer fallback; test 'a failed walk is announced once per session, naming it and the reason'.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T16:59:57+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test for the nearest-armed-ancestor choice
+
+Test 'the NEAREST armed ancestor decides, not the root'.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T16:59:57+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Incomplete walks that found ancestors are untested through the writer and the gate
+
+Tests 'a walk that fails partway still gates through the ancestor it found' and 'a walk that fails partway writes under the session's own id, not the found parent'.
