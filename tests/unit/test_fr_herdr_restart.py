@@ -714,7 +714,11 @@ def _native_pane_locks(native_herdr_cache):
 
 
 def _world(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, panes: dict[str, str], **script: Any
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    panes: dict[str, str],
+    pids: dict[str, Any] | None = None,
+    **script: Any,
 ) -> FakeHerdr:
     """Claude panes `panes` (pane id -> screen fixture), each idle, session `s-<pane>`,
     transcripts present, cwd /home/user/proj; every restart succeeds unless scripted."""
@@ -740,7 +744,10 @@ def _world(
         pane = args[3]
         if pane in state["left"] and pane not in state["back"]:
             return SHELL_ONLY
-        return _procs(["claude", "--resume", f"s-{pane}"])
+        info = _procs(["claude", "--resume", f"s-{pane}"])
+        if pids and pane in pids:  # a per-pane claude pid (R3's age is read per process)
+            info["result"]["process_info"]["foreground_processes"][0]["pid"] = pids[pane]
+        return info
 
     def read(args: list[str]) -> dict[str, Any]:
         return {"raw": _screen(panes[args[2]])}
@@ -1383,6 +1390,40 @@ def test_restart_idle_skips_a_young_pane_and_sends_it_nothing(
         ("b", "skip", "fresh"),
     ]
     assert fake.keys_sent() == []
+
+
+def test_restart_idle_spares_only_the_young_pane_when_pids_differ(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _world(
+        monkeypatch, tmp_path, {"a": "screen-empty.json", "b": "screen-empty.json"},
+        pids={"a": 201, "b": 202},
+    )  # fmt: skip
+    ages = {201: 30.0, 202: 3600.0}  # a: young, b: old
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: ages[pid])
+    report = restart.restart_idle(yes=False, exclude=(), grace=600.0)
+    assert [(ln.pane_id, ln.verdict, ln.detail) for ln in report.lines] == [
+        ("a", "skip", "fresh"),
+        ("b", "ok", "would restart"),
+    ]
+    assert fake.keys_sent() == []
+
+
+def test_a_claude_process_with_a_non_integer_pid_reads_age_unreadable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _world(monkeypatch, tmp_path, {"a": "screen-empty.json"}, pids={"a": "101"})
+    asked: list[Any] = []
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: asked.append(pid) or 3600.0)
+    report = restart.restart_idle(yes=False, exclude=(), grace=600.0)
+    assert [(ln.verdict, ln.detail) for ln in report.lines] == [("skip", "age unreadable")]
+    assert asked == []  # ps is never asked about a pid that is not an integer
+
+
+def test_a_process_exactly_as_old_as_the_grace_is_restarted_not_fresh() -> None:
+    """The comparison is `age < grace`: the grace's own second is already old enough."""
+    assert isinstance(_classify(age=600.0, grace=600.0), restart.Plan)
+    assert _reason(_classify(age=599.0, grace=600.0)) == "fresh"
 
 
 def test_restart_idle_reads_the_claude_process_pid(

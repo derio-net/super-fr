@@ -990,9 +990,7 @@ def test_the_summary_carries_lost_names_and_unreadable_ages(
 
     monkeypatch.setattr(restart_mod, "restart_idle", _engine)
     summary = HerdrRunner.from_env().restart_idle()
-    assert summary == RestartSummary(
-        ok=1, skipped=3, unnamed=(("p1", "name not restored: gone"),), age_unreadable=2
-    )
+    assert summary == RestartSummary(ok=1, skipped=3, unnamed=(("p1", "gone"),), age_unreadable=2)
 
 
 # ------------------------------------------------- session adoption (spec 2026-10-06 §E)

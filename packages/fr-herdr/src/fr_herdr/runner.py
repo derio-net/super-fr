@@ -358,7 +358,9 @@ class HerdrRunner:
                 if ln.verdict == "fail"
             ),
             unnamed=tuple(
-                (ln.pane_id, ln.note) for ln in report.lines if ln.verdict == "ok" and ln.note
+                (ln.pane_id, ln.note.removeprefix("name not restored: "))
+                for ln in report.lines
+                if ln.verdict == "ok" and ln.note
             ),
             age_unreadable=sum(
                 1 for ln in report.lines if ln.verdict == "skip" and ln.detail == "age unreadable"

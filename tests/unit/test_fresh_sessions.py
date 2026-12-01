@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import inspect
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import fr.session_age
@@ -135,3 +136,44 @@ def test_a_recovery_replacement_names_its_target_pane_and_an_in_place_one_its_pa
     recovered = _replacement(AFTER, target_pane="w2:p9", recover=True, session="s-1")
     assert fresh_handles(_judgements([recovered]), CUTOFF) == {"w2:p9"}
     assert fresh_handles(_judgements([_replacement(AFTER)]), CUTOFF) == {"w1:p5"}
+
+
+# ---------------------------------------------------------- restart_exclude (R1)
+
+
+def _exclude(
+    monkeypatch: pytest.MonkeyPatch,
+    event_at: datetime,
+    pass_started: datetime,
+    now: datetime,
+) -> list[str]:
+    import fr.triage.fresh_sessions as mod
+
+    j = _judgements([_dispatch(event_at)])
+    monkeypatch.setattr(mod, "load_judgements", lambda path: j)
+    return mod.restart_exclude(Path("."), pass_started, now)
+
+
+def test_a_short_pass_spares_what_started_within_the_grace_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = CUTOFF
+    now = started + timedelta(minutes=1)
+    # `now - grace` is the earlier cutoff: 5 minutes before the pass is inside the grace
+    assert _exclude(monkeypatch, started - timedelta(minutes=5), started, now) == ["w1:p1"]
+    assert _exclude(monkeypatch, started - timedelta(minutes=15), started, now) == []
+
+
+def test_a_long_pass_spares_what_it_started_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = CUTOFF
+    now = started + timedelta(minutes=20)  # now - grace is 10 minutes after the pass began
+    assert _exclude(monkeypatch, started, started, now) == ["w1:p1"]
+
+
+def test_restart_lines_say_a_lost_name_once() -> None:
+    from fr.triage.fresh_sessions import restart_lines
+
+    assert restart_lines(2, 0, [], [("w1:p2", "name still other")]) == [
+        "restart: 2 ok, 0 skipped, 0 failed, 1 name(s) not restored",
+        "restart: name not restored w1:p2: name still other",
+    ]
