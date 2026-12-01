@@ -18417,6 +18417,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T11:39:29.603048Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20276,6 +20283,12 @@ batches:
     handle: w47:p1
     run: 2026-11-29-feat-batch-tester-gate-walker
     archive: chore/closeout-2026-12-01-1
+  - kind: closeout_handback
+    at: '2026-12-01T11:39:35.778808Z'
+    item: derio-net/super-fr/run/closeout-2026-12-01-1
+    pr: 1873
+    head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
+    reason: merge conflict
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -20324,6 +20337,12 @@ batches:
     handle: w47:p1
     run: 2026-11-29-feat-batch-gitea-ci
     archive: chore/closeout-2026-12-01-1
+  - kind: closeout_handback
+    at: '2026-12-01T11:39:35.779283Z'
+    item: derio-net/super-fr/run/closeout-2026-12-01-1
+    pr: 1873
+    head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
+    reason: merge conflict
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -20384,6 +20403,12 @@ batches:
     handle: w47:p1
     run: 2026-11-29-feat-batch-release-app-hardening-2
     archive: chore/closeout-2026-12-01-1
+  - kind: closeout_handback
+    at: '2026-12-01T11:39:35.779326Z'
+    item: derio-net/super-fr/run/closeout-2026-12-01-1
+    pr: 1873
+    head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
+    reason: merge conflict
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -20664,6 +20689,11 @@ batches:
     at: '2026-11-30T23:10:32.679441Z'
     keys:
     - super-fr#1763
+  - kind: closeout
+    at: '2026-12-01T11:39:32.469185Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: opencode-child-guard
   title: 'OpenCode plugin: child sessions are gated by their parent''s pipeline sentinel'
   ids:
@@ -22603,6 +22633,8 @@ closeouts:
   - "M\tdocs/acceptance/features/2026-11-29-release-app-hardening-2.yaml"
   - "M\tdocs/acceptance/features/2026-11-29-tester-gate-walker.yaml"
   - "M\tdocs/superpowers/implemented/usage/2026-11-28-feat-batch-arch-triage-ports.yaml"
+  handed:
+  - 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
 queues:
 - repo: derio-net/super-fr
   wave: 22
