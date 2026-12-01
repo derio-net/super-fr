@@ -18727,6 +18727,17 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T15:02:58.146543Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T15:03:07.608450Z'
+    keys:
+    - super-fr#1402
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20990,6 +21001,8 @@ batches:
     pr: 1856
     head: 1aea929141b9a86410a7d4945ec9b75be70dad09
     patch_id: 8dcbbfe6d371eb7eb4e47fdb29f7d1063be99df5
+  - kind: post_merge
+    at: '2026-12-01T15:02:49.341615Z'
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
@@ -21126,6 +21139,14 @@ batches:
     head: 3265e0238812962ea8def2812be55f6342f219d9
     voided_at: f47be9bf58cc9e79c666fac23b2ee2938214f3a3
     patch_id: e17edd732277ba259b40a34cc84cb12f86078cdc
+  - kind: conflict
+    at: '2026-12-01T15:03:04.278962Z'
+    head: f47be9bf58cc9e79c666fac23b2ee2938214f3a3
+    paths:
+    - packages/fr/src/fr/commands/closeout_cmd.py
+    - tests/unit/test_closeout_outcome.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-closeout-across-release
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
@@ -23888,6 +23909,18 @@ queues:
     patch_id: 8dcbbfe6d371eb7eb4e47fdb29f7d1063be99df5
     base: 8332f5e15b7572dbe6dc9f11c1df8fb04ce8f90b
     parent: 8332f5e15b7572dbe6dc9f11c1df8fb04ce8f90b
+  - kind: approval
+    at: '2026-12-01T15:00:49.193937Z'
+    entry:
+      pr: 1873
+      kind: closeout
+    head: b142f54083228b545e6eb8b3ec63d1fefdd58ab7
+    patch_id: 2499125898d9b366d391962564420a2ee818fd76
+  - kind: queue_land
+    at: '2026-12-01T15:02:22.532186Z'
+    main: fb95dfe5d85f18ae4cfe2dcfc378268214221c71
+    entries:
+    - batch: gate-blockers-shared
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
