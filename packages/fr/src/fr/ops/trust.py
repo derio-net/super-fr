@@ -230,6 +230,73 @@ def head_tree(repo_root: Path) -> dict[str, str]:
     return dict(sorted(tree.items()))
 
 
+ARTIFACT_PREFIX = "artifact:"
+"""The key prefix of the artifact-branch files a quiet or stealth trust tree adds (spec
+2026-12-01-gate-blockers-shared R16)."""
+
+
+def _blob(data: bytes) -> str:
+    """The git blob id of *data* (SHA-1 object format), as `git hash-object` names it."""
+    header = f"blob {len(data)}\0".encode()
+    return hashlib.sha1(header + data, usedforsecurity=False).hexdigest()
+
+
+def artifact_entries(
+    checkout: Path, plan_rel: str, ops_config: tuple[str, bytes] | None
+) -> dict[str, str]:
+    """`artifact:<path> -> blob id` for every file of the plan directory *plan_rel* below
+    the artifact *checkout*, as on disk (the stage reads its working tree), and for the
+    configuration space's `.fr/ops.yaml` as read (*ops_config*: its tree path and bytes).
+    A changed op definition or ops config then changes the trust tree, so trust is asked
+    for again (R16)."""
+    out: dict[str, str] = {}
+    plan = checkout / plan_rel
+    if plan.is_dir():
+        for path in sorted(plan.rglob("*")):
+            if path.is_file():
+                rel = path.relative_to(checkout).as_posix()
+                out[f"{ARTIFACT_PREFIX}{rel}"] = _blob(path.read_bytes())
+    if ops_config is not None:
+        out[f"{ARTIFACT_PREFIX}{ops_config[0]}"] = _blob(ops_config[1])
+    return dict(sorted(out.items()))
+
+
+def _ops_config(root: Path) -> tuple[str, bytes] | None:
+    """The configuration space's `.fr/ops.yaml` as `load_ops_config` reads it under quiet
+    and stealth (the protected, freshly fetched tip): its tree path and bytes, or None."""
+    from fr.config.space import config_space
+    from fr.ops.load import CONFIG_REL, _tip_text
+
+    space = config_space(root)
+    text = _tip_text(space)
+    return None if text is None else (space.tree_path(CONFIG_REL.as_posix()), text.encode())
+
+
+def _placement(root: Path) -> str | None:
+    """`quiet` or `stealth` for the checkout at *root*, None under repo."""
+    from fr.artifacts import paths
+
+    return paths.outside_repo(root)
+
+
+def artifact_tree(root: Path, plan_dir: Path) -> dict[str, str]:
+    """What the trust tree of the checkout at *root* adds beside its HEAD (R16): nothing
+    under repo placement; under quiet and stealth `artifact_entries` for the plan directory
+    *plan_dir* in its artifact checkout and the configuration space's `.fr/ops.yaml`.
+    Raises `SettingsError`, `OpsLoadError` or `GitUnavailableError` when either cannot be
+    read: never an empty addition."""
+    from fr.git import GitUnavailableError, git_answer
+
+    if _placement(root) is None:
+        return {}
+    done = git_answer(plan_dir, "rev-parse", "--show-toplevel")
+    if done.returncode != 0:
+        raise GitUnavailableError(f"{plan_dir} is not in a git checkout: {done.stderr.strip()}")
+    top = Path(done.stdout.strip())
+    rel = plan_dir.resolve().relative_to(top.resolve()).as_posix()
+    return artifact_entries(top, rel, _ops_config(root))
+
+
 def tree_digest(tree: Mapping[str, str]) -> str:
     """sha256 over the sorted `(path, oid)` pairs."""
     pairs = "\0".join(f"{path} {oid}" for path, oid in sorted(tree.items()))

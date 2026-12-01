@@ -30,6 +30,7 @@ from fr.triage.wave_queue import (
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - the drive tests' fixtures
     _sandbox,
     checkout_fixture,
+    clone_policy_from_forge,
     runner_fixture,
     world_fixture,
 )
@@ -508,9 +509,10 @@ def test_the_driver_posts_one_marker_comment_a_queued_pr_and_edits_it_on_the_nex
 
 
 def test_forge_comments_off_posts_no_queue_comment(
-    tmp_path: Any, world: Any, checkout: Any, runner: Any
+    tmp_path: Any, world: Any, checkout: Any, runner: Any, monkeypatch: Any
 ) -> None:
     world.files[".fr/settings.yaml"] = "forge:\n  comments: 'off'\n"
+    clone_policy_from_forge(monkeypatch, world, REPO)
     _drive_twice(world, tmp_path)
     assert _marker_bodies(world) == [] and "comment_pr 101" not in world.calls
 

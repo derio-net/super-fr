@@ -34,7 +34,9 @@ if TYPE_CHECKING:
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
+    from fr.triage.ci_rerun import RerunMemo
     from fr.triage.claim_sync import ClaimEnv, SyncResult
+    from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
@@ -138,7 +140,7 @@ class DriverState(Protocol):
     max_inflight: int
     workspace_prefix: str
     keep_sessions: bool
-    checkout_paths: dict[str, Path | None]
+    checkout_paths: dict[str, Path]
     single_pass: SinglePass | None
     planned_dispatch: bool
     statuses: Any
@@ -150,6 +152,7 @@ class DriverState(Protocol):
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
     _clients: dict[str, GhClient]
+    _rerun_memo: RerunMemo
     _policies: dict[str, RepoPolicy]
     _checkouts: dict[str, Checkout]
     _runners: dict[str, RunnerLike]
@@ -202,7 +205,8 @@ class DriverState(Protocol):
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
-    restart_to: str | None = None
+    restart_to: RestartCause | None = None
+    start_code: CodeIdentity | None = None
     _claims: ClaimEnv | None
     _held_now: dict[str, str]
     publish_failures: set[str]
@@ -263,6 +267,8 @@ class DriverState(Protocol):
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
     def _fetched_reader(self, repo: str) -> Checkout: ...
+
+    def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
@@ -431,6 +437,15 @@ class DriverState(Protocol):
 
 
 @dataclass(frozen=True)
+class RestartCause:
+    """Why a host driver ends its loop to restart (spec 2026-11-30-batch-driver-resilience
+    R3): *what* is the changed code, as `code_identity.changed` names it."""
+
+    kind: Literal["post_merge", "newer-state"]
+    what: str
+
+
+@dataclass(frozen=True)
 class DriverPorts:
     """The command-layer effects one wave driver run reads, in R1's five groups."""
 
@@ -461,13 +476,15 @@ class DriverPorts:
     load_state: Callable[..., tuple[Path, Facts, Judgements]]
     fetch_now: Callable[..., str | None]
     push_now: Callable[..., str | None]
+    release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
     event_writer: Callable[..., EventWriter]
     save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
-    installed_version: Callable[[], str | None]
+    installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
+    visibility_client: Callable[[], Any]  # the forge client that reads a repo's visibility (R6)
 
     # -- work the driver starts
     drive_pass: Callable[[Snapshot], Pass]

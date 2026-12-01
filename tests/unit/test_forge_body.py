@@ -1,3 +1,4 @@
+import pytest
 from fr.forge_body import not_json_reason
 
 
@@ -73,3 +74,43 @@ def test_read_failure_sanitises_the_url_too() -> None:
     line = read_failure("https://user:tok@host/o/r/pull/7\x1b[31m", RuntimeError("boom"))
     assert "user:tok" not in line and "\x1b" not in line
     assert line.endswith(": boom")
+
+
+def test_not_json_reason_names_the_login_page() -> None:
+    import fr.forge_body
+
+    reason = fr.forge_body.not_json_reason("<html>")
+    assert reason and "login page" in reason
+
+
+# ── one hidden-character predicate (spec 2026-11-30-forge-text-redaction R2) ──
+
+
+@pytest.mark.parametrize(
+    "ch",
+    [
+        "؜", "\u200b", "‌", "‍", "⁠", "﻿", "\u2028", " ",
+        "‮", "⁦", "\x00", "\x7f", "\x9f", "️", "\U000e0041", "ㅤ",
+        "\n", "\t",
+    ],
+)  # fmt: skip
+def test_hidden_is_true_for_invisible_characters(ch: str) -> None:
+    from fr.forge_body import hidden
+
+    assert hidden(ch)
+
+
+def test_hidden_keep_and_visible_characters() -> None:
+    from fr.forge_body import hidden
+
+    keep = frozenset({"\n", "\t"})
+    assert not hidden("\n", keep) and not hidden("\t", keep)
+    assert not any(hidden(c) for c in ("a", "é", " "))
+
+
+def test_replace_hidden_and_no_control_constant() -> None:
+    import fr.forge_body as fb
+
+    assert fb.replace_hidden("a\u200bb\nc", "?") == "a?b?c"
+    assert not hasattr(fb, "CONTROL")
+    assert "\u2028" not in fb.read_failure("u", "x\u2028y")

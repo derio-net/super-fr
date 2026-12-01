@@ -1,7 +1,7 @@
 {
   "queued": [],
   "returned": [
-    "Round(question_texts=('What shall it do?',), answer_texts=(), answer_pairs=None)"
+    "Round(question_texts=('What shall it do?',), answer_texts=(), answer_pairs=None, option_labels=None)"
   ],
   "unobserved": {}
 }

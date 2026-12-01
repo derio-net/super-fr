@@ -94,6 +94,7 @@ WRITES = frozenset(
         "delete_branch",
         "dispatch_workflow",
         "rerun_workflow_run",
+        "rerun_failed_jobs",
     }
 )
 

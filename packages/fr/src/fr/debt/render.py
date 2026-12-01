@@ -31,13 +31,54 @@ _TOKENS = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
 )
 _HOME = re.compile(r"(?:/Users|/home)/[^/\s]+")
+# An Authorization header in any spelling: a shell `-H "..."`, JSON, a dict repr, `key=value`.
+# The name, its separator and an optional opening quote. A KNOWN scheme (`_AUTH_SCHEMES`)
+# followed by spaces or tabs keeps its name and masks one credential word. Anything else -
+# Digest, an unknown first word, or no scheme - is masked to the matching closing quote
+# (`\\"` escapes skipped), else to the end of the line (Digest) or the next quote: a
+# credential is never kept as a "scheme" (p1-r1, l-security-r1), at the cost of masking
+# prose that follows an unknown value.
+_AUTH_SCHEMES = "bearer|basic|token|negotiate|ntlm|privatetoken|gitlab-ci-token"
+"""Schemes whose credential is one word: the scheme is kept and that word masked."""
+_AUTH_PARAM_SCHEMES = "digest|aws4-hmac-sha256|hoba|mutual|vapid|scram-sha-1|scram-sha-256"
+"""Schemes whose credential is a parameter list (`Credential=..., Signature=...`): the
+scheme is kept and everything after it masked, to the closing quote or the end of the line."""
+_AUTH_HEADER = re.compile(
+    r"(?i)(?P<head>\bauthorization[\"']?[ \t]*[:=][ \t]*(?P<q>[\"'])?)"
+    rf"(?:(?P<scheme>{_AUTH_SCHEMES})[ \t]+[^\s,;'\"]+"
+    rf"|(?P<digest>(?:{_AUTH_PARAM_SCHEMES})[ \t]+)(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
+    r"|(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n\"']*))"
+)
+# A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
+# Spaces and tabs around the separator; the value may sit on the next line only when that
+# line is indented (a YAML continuation), so an unrelated next line is left alone (p1-r3).
+# A bare `token` after `/` is a URL path segment, not a parameter; a `*_token` name never is.
+_TOKEN_PARAM = re.compile(
+    r"(?i)((?<![/\w])token|\b\w+_token)"
+    r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)[^\s&'\",;]+"
+)
+# Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
+_TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")
+
+
+def _mask_auth(m: re.Match[str]) -> str:
+    head = m.group("head")
+    if m.group("scheme"):
+        return f"{head}{m.group('scheme')} ***"
+    if m.group("digest"):  # Digest: every parameter after the scheme word is credential material
+        return f"{head}{m.group('digest').strip()} ***"
+    return f"{head}***"
 
 
 def redact(text: str) -> str:
-    """*text* with URL credentials, token-shaped strings and home paths removed.
+    """*text* with URL credentials, token-shaped strings, Authorization header values,
+    `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
-    text = _URL_CREDS.sub("***@", text)
+    text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
+    text = _AUTH_HEADER.sub(_mask_auth, text)
+    text = _TOKEN_PARAM.sub(r"\1\2***", text)
+    text = _TOKEN_WORD.sub("token ***", text)
     text = _TOKENS.sub("***", text)
     return _HOME.sub("~", text)
 

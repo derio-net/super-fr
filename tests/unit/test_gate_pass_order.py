@@ -26,6 +26,7 @@ from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - registers 
     GatedWorld,
     gworld_fixture,
 )
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 REPO = "derio-net/super-fr"
 SPEC = "docs/superpowers/specs/2026-11-29-o-design.md"
@@ -186,8 +187,14 @@ def test_the_driver_gate_pass_obeys_the_order(
     _state(tmp_path, gworld, _batch("b1", 7, events=_dispatch_event("b1")))
     rows = (GatedRow("rs", "tester@staging", True, (ISSUE,)),)
 
-    def _rows(checkout: Any, ref: str, branch: str) -> LedgerRead:
-        return LedgerRead(rows, run_gate="none", run_gate_inherited=False, envs=("staging",))
+    def _rows(checkout: Any, ref: str, branch: str, **_: Any) -> LedgerRead:
+        return LedgerRead(
+            rows,
+            run_gate="none",
+            run_gate_inherited=False,
+            envs=("staging",),
+            blockers=NO_BLOCKERS,
+        )
 
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", _rows)
 
@@ -224,6 +231,7 @@ def test_gate_actions_plan_in_r3_order_with_the_run_and_only_promoted_devops_ski
     ledger = GateLedger(
         pr=5, labels=labels, rows=rows, ops_promoted=True,
         promoted=frozenset({"devops@prod"}), run="r9", envs=("staging", "prod"),
+        blockers=NO_BLOCKERS,
     )  # fmt: skip
     acts = [a for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
     assert [a.gate for a in acts] == ["tester", "devops@staging"]

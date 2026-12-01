@@ -441,3 +441,85 @@ def test_choose_method_source_refuses_when_nothing_chooses() -> None:
         choose_method_source(None, {"default": None, "allowed": ["merge", "squash"]})
     with pytest.raises(ConfigError, match="does not allow"):
         choose_method_source("rebase", {"default": None, "allowed": ["merge"]})
+
+
+# ------------------------------- the state-write lock (queue-followups-2 R12, p4-r1)
+
+
+def test_batch_merge_holds_the_state_lock_through_every_pass_under_yes(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import operation_lock
+    from fr.triage.wave_driver import WaveDriver
+
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
+    seen: list[Any] = []
+    real = WaveDriver.run_pass
+
+    def spy(self: WaveDriver) -> Any:
+        seen.append(operation_lock.state_lock_holder(self.target))
+        return real(self)
+
+    monkeypatch.setattr(WaveDriver, "run_pass", spy)
+    _ready(world, tmp_path, 1)
+    _land_on_the_second_nap(monkeypatch, world, 101)
+    code, out = _merge(tmp_path, "b1", "--yes")
+    assert code == 0, out
+    assert len(seen) >= 2 and all(s is not None and s["what"] == "driver pass" for s in seen)
+    assert operation_lock.state_lock_holder(tmp_path) is None  # released between and after
+
+
+def test_batch_merge_without_yes_takes_no_state_lock(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import operation_lock
+
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
+    _ready(world, tmp_path, 1)
+    with operation_lock.state_write_lock(tmp_path, wait=0, say=print, what="state import"):
+        code, out = _merge(tmp_path)
+    assert code == 0, out
+    assert "state import" not in out
+
+
+def test_batch_merge_whose_state_lock_stays_held_stops_with_exit_2_naming_the_holder(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import operation_lock
+
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setattr(operation_lock, "PASS_WAIT", 1.0)
+    clock = [0.0]
+    monkeypatch.setattr(operation_lock, "_clock", lambda: clock[0])
+    monkeypatch.setattr(operation_lock, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", lambda s: pytest.fail("a pass ran"))
+    _ready(world, tmp_path, 1)
+    with operation_lock.state_write_lock(tmp_path, wait=0, say=print, what="state import"):
+        code, out = _merge(tmp_path, "b1", "--yes")
+    flat = " ".join(out.split())
+    assert code == 2, out
+    assert "locked by pid" in flat and "(state import)" in flat
+    assert world.queue_plans == []
+
+
+def test_batch_merge_on_an_unenforced_lock_stops_with_exit_2(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    from fr.file_lock import FileLockError
+    from fr.triage import operation_lock
+
+    @contextmanager
+    def unenforced(path: Path) -> Any:
+        raise FileLockError("filesystem does not enforce lock")
+        yield  # pragma: no cover
+
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setattr(operation_lock, "exclusive_file_lock", unenforced)
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", lambda s: pytest.fail("a pass ran"))
+    _ready(world, tmp_path, 1)
+    code, out = _merge(tmp_path, "b1", "--yes")
+    assert code == 2, out
+    assert "does not enforce" in " ".join(out.split())
+    assert world.queue_plans == []

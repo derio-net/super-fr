@@ -795,3 +795,102 @@ def test_a_failed_pass_writes_its_outbox_and_exits_with_the_carried_code(
     if refused:  # R10: a refusal's exit output names how to track it, and how to resume
         assert "fr triage drive failures --file --yes" in flat
         assert "resume:" in flat
+
+
+# ------------------------------- the state-write lock (queue-followups-2 R12, R13, §F)
+
+
+class _LockedDriver:
+    """A driver whose every step records whether the state-write lock was held then."""
+
+    def __init__(self, target: Path, *, yes: bool) -> None:
+        from types import SimpleNamespace
+
+        self.target, self.yes = target, yes
+        self.said: list[str] = []
+        self.ports = SimpleNamespace(say=self.said.append)
+        self.held: dict[str, bool] = {}
+
+    def _held(self) -> bool:
+        from fr.triage.operation_lock import StateLockTimeout, state_write_lock
+
+        try:
+            with state_write_lock(self.target, wait=0, say=print, what="probe"):
+                return False
+        except StateLockTimeout:
+            return True
+
+    def take_lease(self) -> None:
+        self.held["lease"] = self._held()
+
+    def run_pass(self) -> tuple[bool, Any, list[str]]:
+        self.held["pass"] = self._held()
+        return True, None, []
+
+    def save_pass(self) -> None:
+        self.held["save"] = self._held()
+
+
+@pytest.fixture
+def lock_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "locks"
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(root))
+    return root
+
+
+def test_one_pass_holds_the_state_lock_across_lease_pass_and_save(
+    tmp_path: Path, lock_dir: Path
+) -> None:
+    driver = _LockedDriver(tmp_path / "state", yes=True)
+    triage_batch_cmd.one_pass(driver)  # type: ignore[arg-type]
+    assert driver.held == {"lease": True, "pass": True, "save": True}
+    assert not driver._held()  # released after the pass
+    assert [p.parent for p in lock_dir.iterdir()] == [lock_dir]  # outside the state dir
+
+
+def test_a_plan_pass_takes_no_lock(tmp_path: Path, lock_dir: Path) -> None:
+    driver = _LockedDriver(tmp_path / "state", yes=False)
+    triage_batch_cmd.one_pass(driver)  # type: ignore[arg-type]
+    assert driver.held == {"pass": False}
+
+
+def test_a_lock_timeout_is_a_transient_state_lock_failure(
+    tmp_path: Path, lock_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import operation_lock
+    from fr.triage.drive_errors import TransientPassFailure
+
+    monkeypatch.setattr(operation_lock, "PASS_WAIT", 1.0)
+    clock = [0.0]
+    monkeypatch.setattr(operation_lock, "_clock", lambda: clock[0])
+    monkeypatch.setattr(operation_lock, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    driver = _LockedDriver(tmp_path / "state", yes=True)
+    with operation_lock.state_write_lock(driver.target, wait=0, say=print, what="state import"):
+        with pytest.raises(TransientPassFailure) as raised:
+            triage_batch_cmd.one_pass(driver)  # type: ignore[arg-type]
+    assert raised.value.cause == "state-lock"
+    assert "state import" in raised.value.message
+    assert driver.held == {}  # nothing ran
+    assert len(driver.said) == 1 and "state import" in driver.said[0]
+
+
+def test_an_unenforced_lock_is_a_driver_refusal(
+    tmp_path: Path, lock_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    from fr.file_lock import FileLockError
+    from fr.triage import operation_lock
+    from fr.triage.drive_errors import DriverRefusal
+
+    @contextmanager
+    def unenforced(path: Path) -> Any:
+        raise FileLockError("filesystem does not enforce lock")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(operation_lock, "exclusive_file_lock", unenforced)
+    monkeypatch.setattr(operation_lock, "_sleep", lambda s: pytest.fail("waited"))
+    driver = _LockedDriver(tmp_path / "state", yes=True)
+    with pytest.raises(DriverRefusal) as raised:
+        triage_batch_cmd.one_pass(driver)  # type: ignore[arg-type]
+    assert raised.value.cause == "state-lock" and driver.held == {}

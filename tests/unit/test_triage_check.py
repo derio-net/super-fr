@@ -837,3 +837,19 @@ def test_check_reads_plans_through_the_clone_it_runs_in(
     data = json.loads(out.output)["plan_overlap"]
     assert [(o["a"], o["b"], o["paths"]) for o in data["overlaps"]] == [("b1", "b2", ["shared.py"])]
     assert [u["batch"] for u in data["unread"]] == ["b3"]
+
+
+def test_check_lists_a_repo_whose_queue_leaves_release_unstated(tmp_path: Path) -> None:
+    facts = _facts([_issue(1)])
+    doc = facts.to_json()
+    doc["config"] = {REPO: {"queue": {"ci": "push"}}}
+    (tmp_path / "facts.json").write_text(json.dumps(doc), encoding="utf-8")
+    (tmp_path / "judgements.yaml").write_text(JUDGED, encoding="utf-8")
+    result = _check(tmp_path)
+    assert result.exit_code == 0, result.output
+    assert "queue release unstated" in result.output
+    assert REPO in result.output and "release:" in result.output
+    stated = _facts([_issue(1)]).to_json()
+    stated["config"] = {REPO: {"queue": {"ci": "push", "release": "none"}}}
+    (tmp_path / "facts.json").write_text(json.dumps(stated), encoding="utf-8")
+    assert json.loads(_check(tmp_path, "--json").output)["release_unstated"] == []

@@ -34,7 +34,14 @@ from rich.markup import escape
 
 from fr import __version__
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
-from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify, unexpected
+from fr.triage.code_identity import IdentityUnread, changed, running
+from fr.triage.drive_errors import (
+    DriverRefusal,
+    TransientPassFailure,
+    classify,
+    newer_schema,
+    unexpected,
+)
 from fr.triage.drive_log import TRACEBACK_FILE, DriveLog, append_traceback
 from fr.triage.driver_record import (
     FAILURES_COMMAND,
@@ -46,8 +53,10 @@ from fr.triage.driver_record import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
+from fr.triage.operation_lock import driver_state_lock
 from fr.triage.quota import Pace
 from fr.triage.scope_config import load_durable
+from fr.triage.wave_driver_ports import RestartCause
 from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
 
 if TYPE_CHECKING:
@@ -243,7 +252,7 @@ class LoopEnd:
     `post_merge` installed when it stopped to restart on it (gh#998)."""
 
     code: int = 0
-    restart_to: str | None = None
+    restart_to: RestartCause | None = None
 
 
 MAX_FAILED_PASSES = 10  # consecutive failed passes before the loop stops as a refusal (R5)
@@ -300,7 +309,9 @@ def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None)
             try:
                 acted, summary, blocked = batch.one_pass(driver)
             except ForgeReadError as exc:
-                if paced is not None and paced.limited(str(exc)):  # loop mode, with --yes
+                # state a newer fr wrote is no rate limit, whatever the budget (p1-r5, R5)
+                limited = paced is not None and newer_schema(exc) is None
+                if limited and paced is not None and paced.limited(str(exc)):  # loop, --yes
                     pace = paced.rate_limited()  # a rate limit keeps its own budget wait (R3)
                     _say(paced.line(pace))
                     if driver.restart_to is not None:
@@ -362,6 +373,19 @@ def _loop(driver: WaveDriver, *, once: bool, interval: int, pacer: Pacer | None)
                 )
                 _stop(driver, stop, ledgered=failure)  # the cause stays transient (p1a-r10)
                 return LoopEnd(stop.code)
+            if failure.cause == "state:newer-schema":  # state a newer fr wrote (R5)
+                now = driver.ports.installed_code()
+                what = changed(driver.start_code, now)
+                if what is not None:  # the newer code is installed: restart on it
+                    return LoopEnd(0, RestartCause("newer-state", what))
+                if isinstance(now, IdentityUnread) and isinstance(failure, DriverRefusal):
+                    failure = DriverRefusal(  # the advice may be wrong: say why (l-errors-r1)
+                        failure.cause,
+                        f"{failure.message}; the installed fr's identity could not be read "
+                        f"({now.reason}), so a newer fr may already be installed",
+                        failure.resume, failure.code, said=failure.said,
+                        original=failure.original,
+                    )  # fmt: skip
             if isinstance(failure, DriverRefusal):
                 _stop(driver, failure)
                 return LoopEnd(failure.code)
@@ -428,7 +452,7 @@ def _ledger(driver: WaveDriver, kind: FailureKind, cause: str, message: str, exc
 
 def _ledger_failure(driver: WaveDriver, failure: DriverRefusal | TransientPassFailure) -> None:
     kind: FailureKind = "refusal" if isinstance(failure, DriverRefusal) else "transient"
-    original = failure.original if isinstance(failure, TransientPassFailure) else None
+    original = failure.original  # a refusal carries one too (p1-r7)
     exc = type(original if original is not None else failure).__name__
     _ledger(driver, kind, failure.cause, failure.message, exc)
 
@@ -463,11 +487,19 @@ def _supervise(
         if scope is None:
             return
         # The child that held drive.lock has stopped: the supervisor renders in its place,
-        # so it is the dwell ledger's one writer (board-session-state R5).
-        out, _ = triage_kanban_cmd.write_board(
-            scope, target, scope_args=scope_args, prefix=workspace_prefix, writer=True
-        )
-        triage_kanban_cmd.publish(scope, target, out, set())
+        # so it is the dwell ledger's one writer (board-session-state R5), under the
+        # state-write lock like every other driver write (R12).
+        try:
+            with driver_state_lock(target, say=_say, what="board render"):
+                out, _ = triage_kanban_cmd.write_board(
+                    scope, target, scope_args=scope_args, prefix=workspace_prefix, writer=True
+                )
+                triage_kanban_cmd.publish(scope, target, out, set())
+        except TriageError as err:
+            err_console.print(
+                f"[yellow]warning:[/yellow] the board was not rendered: {escape(str(err))}",
+                soft_wrap=True,
+            )
 
     code = Supervisor(
         lambda pid: fr_argv(*args, "--supervised-by", str(pid)),
@@ -508,7 +540,11 @@ def _stop(
         _error(refusal.message)
     elif refusal.message:  # printed where it was raised, so only the log is owed it
         _log("refusal", refusal.message)
-    driver._write_board()
+    try:  # the board writes ref files (dwell.json, drive-pages.json): under the lock (R12)
+        with driver_state_lock(driver.target, say=_say, what="board render"):
+            driver._write_board()
+    except TriageError as err:
+        _report_read_failure(driver, f"the board: {err}", "not rewritten")
     err_console.print(
         f"[red]driver stopped[/red] ({refusal.cause}); resume: {escape(refusal.resume)}; "
         f"track it: {FAILURES_COMMAND}",
@@ -557,6 +593,13 @@ def _supervise_drive(
     )
 
 
+def _restart_line(cause: RestartCause) -> str:
+    """R3: the restart line, naming its cause and what changed."""
+    if cause.kind == "post_merge":
+        return f"restart: post_merge installed {cause.what}; restarting on it"
+    return f"restart: the state needs newer code, and {cause.what} is installed; restarting on it"
+
+
 def _run_driver(
     driver: WaveDriver,
     *,
@@ -576,6 +619,15 @@ def _run_driver(
     from fr.commands import triage_batch_cmd as batch
 
     end = LoopEnd(0)
+    try:  # the code this driver runs, for the restart check (R1)
+        driver.start_code = running()
+    except OSError as exc:  # a file vanished mid-reinstall: run on, never restart (p1-r6)
+        driver.start_code = None
+        err_console.print(
+            f"[yellow]warning:[/yellow] the driver's code could not be fingerprinted "
+            f"({escape(str(exc))}); it will not restart on new code",
+            soft_wrap=True,
+        )
     batch._SUPERVISOR = supervised_by
     log = DriveLog(target) if yes and not once else None  # plan mode and --once keep none
     with batch.drive_lock(drive_lock_dir(scope, dir_override)), drive_log_attached(log):
@@ -598,6 +650,8 @@ def _run_driver(
             driver.warn_single_pass()
         if end.code != 2:  # a clean stop; a refusal keeps what it found
             driver.release_lease()
+        elif driver.yes:  # a refusal keeps its lease, but says what stayed local (R9)
+            driver.warn_unpushed_state()
     if end.code:
         raise typer.Exit(code=end.code)
     restart = end.restart_to
@@ -606,15 +660,14 @@ def _run_driver(
         # imported, which reads the state and config the new one writes (gh#998,
         # gh#964). It finished its pass; the lock is released, so the new process,
         # with the same pid and arguments, takes it as a fresh driver would.
-        _say(f"restart: post_merge installed fr {restart} (this driver runs {__version__}); "
-             "restarting on it")  # fmt: skip
+        _say(_restart_line(restart))
         try:
             from fr.safe_spawn import fr_argv
 
             batch._exec(fr_argv(*sys.argv[1:]))
         except OSError as exc:  # the interpreter moved under a reinstall: say so, not a trace
             _fail(
-                f"could not restart on fr {restart} ({exc}); every pass so far is saved, "
+                f"could not restart on {restart.what} ({exc}); every pass so far is saved, "
                 "so start `fr triage batch drive` again with the same arguments",
                 code=1,
             )

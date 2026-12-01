@@ -102,8 +102,12 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_id": 37794967352,
         "run_event": "pull_request",
         "run_path": ".github/workflows/ci.yml",
+        "run_status": "completed",
         "run_conclusion": "success",
         "run_attempt": 1,
+        "run_created_at": "2026-10-08T14:44:42Z",
+        "run_prs": [1088],
+        "run_pr_bases": {1088: "main"},
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -178,8 +182,12 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_id": 0,
         "run_event": "",
         "run_path": "",
+        "run_status": "",
         "run_conclusion": "",
         "run_attempt": 0,
+        "run_created_at": "",
+        "run_prs": [],
+        "run_pr_bases": {},
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -317,6 +325,56 @@ def test_glab_and_tea_refuse_the_ci_evidence_reads(client: Any, op: str, call: A
     assert exc.value.op == op
 
 
+# ---- batch-ci-evidence-truth Design A: the Actions run's own conclusion ----
+
+
+def test_check_record_carries_its_workflow_runs_conclusion() -> None:
+    """A check run in a suite whose Actions run was cancelled carries
+    `run_conclusion == "cancelled"`; a status context and a check run in no listed
+    suite carry ""."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {
+            "name": "ci-ok",
+            "status": "completed",
+            "conclusion": "failure",
+            "check_suite": {"id": 7},
+        },
+        {
+            "name": "other",
+            "status": "completed",
+            "conclusion": "success",
+            "check_suite": {"id": 99},
+        },
+    ]
+    statuses = [{"context": "ci/external", "state": "success", "target_url": ""}]
+    actions = [{"name": "CI", "check_suite_id": 7, "conclusion": "cancelled"}]
+
+    records = {r["name"]: r for r in _commit_check_records(runs, statuses, actions, "abc")}
+
+    assert records["ci-ok"]["run_conclusion"] == "cancelled"
+    assert records["other"]["run_conclusion"] == ""
+    assert records["ci/external"]["run_conclusion"] == ""
+
+
+@pytest.mark.parametrize("live", ["in_progress", "queued"])
+def test_check_record_carries_a_live_workflow_runs_status(live: str) -> None:
+    """Lens l-tests-r2: a check run whose Actions run has not completed carries that
+    run's status and no run conclusion yet, so `verify_ci` waits on it."""
+    from fr.real_ghrestclient import _commit_check_records
+
+    runs = [
+        {"name": "ci-ok", "status": "completed", "conclusion": "failure", "check_suite": {"id": 7}}
+    ]
+    actions = [{"name": "CI", "check_suite_id": 7, "status": live, "conclusion": None}]
+
+    (record,) = _commit_check_records(runs, [], actions, "abc")
+
+    assert record["run_status"] == live
+    assert record["run_conclusion"] == ""
+
+
 def test_each_check_run_names_the_actions_run_that_holds_it(client_for_moments) -> None:
     """Run-state-ci-cost R7: `run_id` is the Actions run of the check run's suite (what a
     re-run re-runs). In the captured green head every check run's URL names its run."""
@@ -346,3 +404,70 @@ def test_a_deferred_head_has_no_gate_and_a_cancelled_ci_run(client_for_moments) 
     )
     assert defer["run_attempt"] == 1  # the captured run's first attempt (l-errors-r4)
     assert records["lint"]["conclusion"] == "skipped"
+
+
+def test_a_check_record_carries_its_actions_run_created_at(client_for_moments) -> None:
+    """Spec 2026-11-30-queue-followups-2 R8d: every check run's record names its Actions
+    run's `created_at` as GitHub reports it (the captured green head's CI run), so the
+    merge-ref witness can tell a run triggered after the queue read `main` at the parent."""
+    client, _ = client_for_moments("green-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("green-head")))
+
+    assert records["ci-ok"]["run_created_at"] == "2026-10-08T14:44:42Z"
+    assert all(r["run_created_at"] for r in records.values() if r["workflow"])
+
+
+def test_a_status_context_has_no_run_created_at(client_for_moments) -> None:
+    """A commit status belongs to no Actions run: its `run_created_at` is ""."""
+    envelope = json.loads((CHECKS / "green" / "status.json").read_text())
+    envelope["statuses"] = [
+        {
+            "context": "legacy/build",
+            "state": "success",
+            "target_url": "https://ci.example.invalid/2",
+            "created_at": "2026-10-08T12:00:00Z",
+        }
+    ]
+    client, _ = client_for_moments("green", status=envelope)
+
+    records = _by_name(client.commit_checks(REPO, _sha("green")))
+
+    assert records["legacy/build"]["run_created_at"] == ""
+
+
+def test_a_check_record_names_the_prs_its_actions_run_lists(client_for_moments) -> None:
+    """Review p3-sec1: the merge-ref witness binds a gate check to THIS PR, so each record
+    carries the PR numbers its Actions run's `pull_requests` lists (the captured green head's
+    runs list PR 1088); a status context lists none."""
+    client, _ = client_for_moments("green-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("green-head")))
+
+    assert records["ci-ok"]["run_prs"] == [1088]
+    assert all(r["run_prs"] == [1088] for r in records.values() if r["workflow"])
+
+
+def test_a_check_record_names_the_base_of_each_pr_its_actions_run_lists(client_for_moments) -> None:
+    """l-security-r1: the witness needs the base each listed PR's run entry names (the
+    captured green head's runs list PR 1088 against `main`); a status context names none."""
+    client, _ = client_for_moments("green-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("green-head")))
+
+    assert records["ci-ok"]["run_pr_bases"] == {1088: "main"}
+    assert all(r["run_pr_bases"] == {1088: "main"} for r in records.values() if r["workflow"])
+
+
+def test_run_pr_bases_skips_an_entry_with_no_number_or_base() -> None:
+    from fr.real_ghrestclient import _pr_bases
+
+    pulls = [
+        {"number": 5, "base": {"ref": "main"}},
+        {"number": 6},
+        {"base": {"ref": "main"}},
+        {"number": 7, "base": {"ref": ""}},
+        "junk",
+    ]
+    assert _pr_bases(pulls) == {5: "main"}
+    assert _pr_bases(None) == {}

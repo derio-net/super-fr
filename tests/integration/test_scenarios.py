@@ -293,6 +293,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "wave-queue-release-hold",
         "config-homes",
         "spec-requirements-table",
+        "ops-gate-quiet",
     }
     assert on_disk == here
 
@@ -579,6 +580,10 @@ def test_fr_ops_seal(installed: Path, tmp_path: Path) -> None:
 
 def test_fr_ops_gate_stage(installed: Path, tmp_path: Path) -> None:
     _scenario("fr-ops-gate-stage", installed, tmp_path)
+
+
+def test_ops_gate_quiet(installed: Path, tmp_path: Path) -> None:
+    _scenario("ops-gate-quiet", installed, tmp_path)
 
 
 def test_tester_gate_walk(installed: Path, tmp_path: Path) -> None:
