@@ -85,9 +85,14 @@ rows:
     - spec:2026-12-01-restart-fresh-sessions#R10
     - spec:2026-12-01-restart-fresh-sessions#R11
     - spec:2026-12-01-restart-fresh-sessions#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_operator_reads.py#test_an_added_pr_that_closes_an_issue_is_admitted_on_its_collected_author
+      - super-fr:tests/unit/test_triage_collected_prs.py#test_collected_prs_lists_every_collected_list_in_order
+      - super-fr:tests/unit/test_tripwire_collected_prs.py#test_a_collected_pr_is_read_only_through_the_accessors
+    status: ci
+    notes: Facts.collected_prs/find_pr, the operator entry admitted, and the tripwire
+      are CI unit tests
     verify: none
   - id: pr-history-warning-wording
     capability: triage collect
