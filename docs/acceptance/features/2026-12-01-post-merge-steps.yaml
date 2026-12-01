@@ -73,7 +73,15 @@ rows:
     - spec:2026-12-01-post-merge-steps#R10
     - spec:2026-12-01-post-merge-steps#R11
     - spec:2026-12-01-post-merge-steps#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_batch_landing_imports_added_and_removed_paths
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_mixed_landing_imports_only_the_batch_entry
+      - super-fr:tests/unit/test_triage_landed_import.py#test_another_scopes_owner_imports_nothing
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_failure_after_the_import_wrote_restores_the_state
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_real_git_checkout_round_trip
+      - super-fr:tests/unit/test_triage_landed_import.py#test_queue_landed_returns_normally_when_the_import_fails
+    status: ci
+    notes: CI unit tests over landed_state_paths and _import_landed with a fake and
+      a real git checkout, the call site and the layering (R8-R12)
     verify: none
