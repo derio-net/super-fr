@@ -490,3 +490,8 @@ test_pr_ask_alone_refuses_before_the_publish. 637d74eb9.
 ### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: RemoteWriteGate's remembered skip and a second approve after a decline were untested
 
 Gate keeps its refusal: a second approve after a decline or a no-terminal refusal raises again without asking (both tests failed before); a second approve after a skip returns the same skip. 0e2fce7e8.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved-2 created=2026-12-01T20:56:25+00:00 state=fixed resolves=p3-r7 answered_by=operator -->
+### p3-r7-resolved-2 · finding [fixed] · resolves p3-r7: fr settings check's driven-triage conflict keys only on git.push, silent for git.pr: ask alone
+
+Operator decided to record it fixed: the lens review's l-docs-accuracy-r4 commits (00bc982bd, 57e8be868, 13de47e8e) make the driven-triage rule fire on either git.push or git.pr ask, with tests.
