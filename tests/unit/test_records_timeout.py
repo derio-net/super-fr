@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.own_artifacts
+
 TESTS_DIR = Path(__file__).resolve().parent.parent
 REPO = TESTS_DIR.parent
 
@@ -105,7 +107,6 @@ def test_without_timeout_a_reader_gets_no_timeout_mark(tmp_path: Path) -> None:
 
 
 # The two slow readers carry timeout=300, inside the job's 10 minutes (R22).
-@pytest.mark.own_artifacts
 @pytest.mark.parametrize(
     "node",
     [
