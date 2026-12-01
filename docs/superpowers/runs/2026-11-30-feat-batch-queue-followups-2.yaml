@@ -74,13 +74,20 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-01T00:00:18+00:00'
           agent: a030bf98fff19ed0e
           harness: claude-code
           model: claude-sonnet-5-5
           session: 3ab7dad9-8644-4bbe-ba9c-d09e6f3a2435
+          returned: '2026-12-01T00:03:04+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: a030bf98fff19ed0e
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4
   journal-check:
     state: pending
   lens-review:
