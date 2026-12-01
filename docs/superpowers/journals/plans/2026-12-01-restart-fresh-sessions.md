@@ -65,3 +65,28 @@ Independent reviewer (feature-dev:code-reviewer) checked R1-R9 against fresh_ses
 ### p1-r1-resolved · finding [fixed] · resolves p1-r1: restart-idle --grace accepts negative values, which silently disable the age check like 0 (phase 1)
 
 cli.py `_grace` refuses a negative or non-finite value; tests/unit/test_fr_herdr_cli.py::test_a_grace_that_is_not_a_finite_non_negative_number_is_refused.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-allowlist-wider-than-spec created=2026-12-01T19:55:50+00:00 phase=2 -->
+### p2-allowlist-wider-than-spec · discovery · the tripwire also allowlists lanes.unlisted_gated_prs and pr_gates.loose_prs, and check.stale_dispatches (phase 2)
+
+Design E's allowlist omitted two readers of facts.gated_prs (lanes.py, pr_gates.py), which mean the gate-labelled merged set and not every collected PR, and check.stale_dispatches' per-issue i.prs read. Each is allowlisted with its reason. Facts.collected_prs itself reads self.<list>, a name the scanner never judges, so it needs no entry.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-truncation-test-location created=2026-12-01T19:55:50+00:00 phase=2 -->
+### p2-truncation-test-location · discovery · the prs Truncation test lives in test_triage_collected_prs.py (phase 2)
+
+No existing test file held Truncation.describe assertions for sources, so the R13 test sits beside the accessor tests.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-01T19:55:50+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+two small methods added; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-01T19:55:50+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the switch itself removed the duplicated list chains (snapshot._all_prs, check, components); nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-01T19:55:50+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+one new describe branch; nothing to clean
