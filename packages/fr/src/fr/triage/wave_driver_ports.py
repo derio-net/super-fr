@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, over
 
 if TYPE_CHECKING:
     from fr.ghclient import BaseRules, GhClient
+    from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
@@ -450,6 +451,7 @@ class DriverPorts:
     pr_branches: Callable[[Facts, str], dict[int, str]]
     patch_id_reader: Callable[[Checkout, Mapping[int, str]], PatchIdOf]
     read_repo: Callable[[Action, Mapping[str, str], ClaimEnv | None], str | None]
+    remote_gate: Callable[[Path], RemoteWriteGate]  # a checkout's git.push/git.pr gate (R5)
 
     # -- the clock
     now: Callable[[], datetime]
