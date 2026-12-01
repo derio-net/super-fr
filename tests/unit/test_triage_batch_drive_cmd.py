@@ -7056,3 +7056,12 @@ def test_a_done_session_takes_the_archive_conflict(
     assert messenger.dispatched == []
     (event,) = _archive_conflicts(tmp_path)
     assert (event.delivered, event.handle) == ("session", CLOSEOUT_B1)
+
+
+def clone_policy_from_forge(monkeypatch: pytest.MonkeyPatch, forge: Any, repo: str) -> None:
+    """A defaulted driver reads its policy from its clone (spec 2026-11-30-queue-followups-2
+    R1), at the clone's default ref, which holds what the forge's default branch holds. A
+    fake clone is no git repo, so its policy read goes to *forge*'s files instead."""
+    from fr.settings import remote
+
+    monkeypatch.setattr(remote, "local_policy", lambda path, **_: remote.remote_policy(forge, repo))

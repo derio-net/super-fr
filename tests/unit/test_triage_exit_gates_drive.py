@@ -41,6 +41,7 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _drive,
     _lines,
     _state,
+    clone_policy_from_forge,
 )
 
 ISSUE = f"{REPO}#7"
@@ -707,6 +708,7 @@ def test_p3_r5_labels_off_on_the_repo_writes_neither_the_awaiting_label_nor_the_
     tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    clone_policy_from_forge(monkeypatch, gworld, REPO)
     gworld.files[SETTINGS] = "forge:\n  labels: 'off'\n"
 
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -727,6 +729,7 @@ def test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracke
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
     gworld.trackers[40] = tracker_body("row:row-a", "t", "tester", 101)
+    clone_policy_from_forge(monkeypatch, gworld, REPO)
     gworld.files[SETTINGS] = "forge:\n  comments: 'off'\n"
 
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -749,6 +752,7 @@ def test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes(
         raise GhError("HTTP 502", stderr="HTTP 502")
 
     gworld.read_file = broken  # type: ignore[method-assign]
+    clone_policy_from_forge(monkeypatch, gworld, REPO)
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
