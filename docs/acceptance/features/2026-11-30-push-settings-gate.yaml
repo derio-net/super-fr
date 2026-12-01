@@ -22,15 +22,18 @@ rows:
     verify: candidate
   - id: push-gate-terminal-writers
     capability: run-less writers honour git.push and git.pr
-    acceptance: Under ask, fr triage batch adopt --yes, fr debt archive-pr --yes and
-      fr ops gate write nothing to the remote until the operator confirms on the terminal,
-      in one question per command; the unattended debt sweep skips with a notice and
-      exits 0; under auto none of them asks.
+    acceptance: Under ask, fr placement migrate-branch, fr triage batch adopt --yes
+      and closeout --yes, fr debt archive-pr --yes, fr ops gate and fr tester gate write
+      nothing to the remote until the operator confirms on the terminal, once per invocation;
+      the unattended debt sweep skips with a notice and exits 0; under auto none of
+      them asks; the git.push and git.pr help text names which commands ask and how.
     origin:
     - spec:2026-11-30-push-settings-gate#R1
     - spec:2026-11-30-push-settings-gate#R4
     - spec:2026-11-30-push-settings-gate#R5
     - spec:2026-11-30-push-settings-gate#R6
+    - spec:2026-11-30-push-settings-gate#R7
+    - spec:2026-11-30-push-settings-gate#R10
     levels: {}
     status: not-implemented
     notes: ''
