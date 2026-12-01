@@ -497,9 +497,9 @@ class Truncation(_Strict):
         """One plain-words sentence (no final stop) for this warning, naming its remedy.
 
         *target* is `self.target` already escaped for wherever it prints; CLI and
-        board share this wording (review r-p3-copy). Only the PR list has a flag;
-        the issue and repo lists have none, and the sentence says so rather than
-        inventing one.
+        board share this wording (review r-p3-copy). Only the PR history and the
+        gate-labelled PR list have a flag; the issue and repo lists have none, and
+        the sentence says so rather than inventing one.
         """
         if self.source == "closed-in-progress":
             return (
@@ -516,7 +516,7 @@ class Truncation(_Strict):
             )
         remedy = (
             "raise it with --pr-limit"
-            if self.source in ("prs", "gated-prs")
+            if self.source == "gated-prs"
             else "no flag raises this limit"
         )
         return (
@@ -526,7 +526,6 @@ class Truncation(_Strict):
 
 
 _LIST_WORDS: dict[str, str] = {
-    "prs": "PR list",
     "issues": "issue list",
     "repos": "repo list",
     "closed-in-progress": "closed fr:in-progress / fr:claimed list",
