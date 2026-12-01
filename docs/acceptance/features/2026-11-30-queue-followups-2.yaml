@@ -65,9 +65,14 @@ rows:
     - spec:2026-11-30-queue-followups-2#R8
     - spec:2026-11-30-queue-followups-2#R9
     - spec:2026-11-30-queue-followups-2#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_queue_trust.py#test_a_lone_entry_matching_its_green_merge_ref_is_proven
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_the_witness_is_off_unless_the_repo_trusts_its_merge_ref
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_planted_queue_trusted_event_lands_nothing_without_a_proof
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode
+    status: ci
+    notes: R8-R10 proven by CI unit tests of the witness, its opt-in and the event
     verify: none
   - id: wave-overlap-case-blind
     capability: wave overlap check
