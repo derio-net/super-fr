@@ -18644,6 +18644,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T14:11:03.147474Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T14:11:06.879550Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20895,6 +20910,13 @@ batches:
     runner: herdr
     handle: w45:p4
     branch: feat/batch-gate-blockers-shared
+  - kind: red_handback
+    at: '2026-12-01T14:11:00.231305Z'
+    pr: 1856
+    head: 32194cfb22157396c7906f8410866fdf42fde8af
+    checks:
+    - ci-ok
+    delivered: session
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
