@@ -23,8 +23,9 @@ that close-out can remove. Branch work still uses fr isolation.
 fresh from durable cursors, records and journals. Never restart the initial goal.
 
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
-The driver does not restart a session that its state records as started in this pass or
-in the last 10 minutes: a dispatch, a close-out, a fresh conflict session or a replacement.
+The driver does not restart a session that it started in this pass or in the last 10
+minutes. Such a session is a dispatch, a close-out, a fresh conflict session or a
+replacement.
 `fr-herdr restart-idle` also skips a Claude pane whose `claude` process is younger than 10
 minutes, and reports `fresh`. When it cannot read the age of the process, it skips the pane
 and reports `age unreadable`. Use `--grace SECONDS` to change the time, or `--grace 0` to
@@ -96,7 +97,7 @@ A hand-back goes to the pane of the one agent in the batch's labelled tab
 agent, or with more than one, is an error that names the item, and nothing is sent. A
 restart gives the resumed agent its name back when herdr lists it under another name or none.
 Sometimes the name cannot come back: herdr lists no agent in that pane, its list cannot be
-read, it does not accept the rename, or the list still shows another name after the rename.
+read, or it does not accept the rename. The list can also show another name after the rename.
 Then the restart still counts as done and says "name not restored" with the reason. The driver
 counts these panes on its `restart:` line and writes `restart: name not restored <pane>:
 <reason>` for each, because a runner finds a session by its name.
