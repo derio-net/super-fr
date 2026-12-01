@@ -541,3 +541,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1862.
 ### l-security-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1863] · resolves l-security-r4: a shared FR_TRIAGE_LOCK_DIR allows symlink planting, lock denial of service and forged holder text (default umask, no owner check, open follows symlinks)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1863.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved-2 created=2026-12-01T04:16:28+00:00 phase=1 state=open resolves=p1-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1864 -->
+### p1-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1864] · resolves p1-r4: triage_batch_cmd resolves _default_toplevel a second time for the loop-command notice (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1864.
