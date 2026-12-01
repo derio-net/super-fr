@@ -166,3 +166,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-11-27-board-session-state-p2 created=2026-11-27T20:07:54+00:00 -->
 ### tier-2026-11-27-board-session-state-p2 · decision · hard: phase 2 changes state_ref.fetch_state's clash rule and adds a single-writer rule, a concurrency path every state-ref caller relies on
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T11:02:49+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: [ ] post-merge — operator-driven: with the wave driver running on a live herdr, start a background shell in a dispatched Claude batch session and leave it at its prompt; the next Batches page shows that card `waits for background`, and after the shell ends, `waits for agent` (row `batch-background-live`).
+
+Evidence: dwell.json on the live driver: dispatched Claude batch queue-followups-2 showed "waits for background" 06:02:57–06:10:01Z and 06:16:30–07:23:43Z on 2026-12-01 (session idle with its own background shells), then "waits for agent" from 07:23:43Z once they ended; the same transition shows for 10 other batches.

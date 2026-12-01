@@ -18,12 +18,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 from fr.triage.components import (
+    BOARD_CSS,
     CHROME_CSS,
+    COLUMN_SCRIPT,
     GUTTER_CSS,
     PAGE_CSS,
     PAGE_SCRIPT,
     SKEW_CSS,
     TOKENS_CSS,
+    board_column,
     page_header,
     stamp_text,
     when,
@@ -74,10 +77,6 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
 .meta, .hint, .notes { color: var(--muted); font-size: .85rem; }
 .notes { margin: 8px 0; padding-left: 18px; }
 .empty { margin: 32px 0; color: var(--muted); }
-.board { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px;
-  align-items: start; margin-top: 16px; }
-.col { background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 8px;
-  padding: 10px; min-width: 0; }
 .held { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
   border-radius: 8px; padding: 10px; }
 .activity { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
@@ -88,7 +87,6 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
   white-space: pre-wrap; overflow-wrap: anywhere; }
 .held ul { margin: 0; padding-left: 18px; }
 .held li { margin: 4px 0; overflow-wrap: anywhere; }
-.count { color: var(--muted); font-weight: 400; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
   margin: 0 0 8px; overflow-wrap: anywhere; }
 .card.needs-you { border-color: var(--sev-1); box-shadow: inset 4px 0 0 var(--sev-1); }
@@ -139,10 +137,6 @@ button.jump { font: inherit; font-size: .78rem; color: var(--accent); background
 code.cmd { display: block; margin: 4px 0; padding: 4px 6px; background: var(--ground);
   border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap;
   overflow-wrap: break-word; user-select: all; }
-/* A column's header carries its toggle (R10). `.collapsed` is the column's own state: an empty
-   column starts with it, a viewer can set or clear it on any column, and the script keeps it
-   per scope. In the wide layout a collapsed column is a strip with its title turned on its side
-   (gh#1417); in the narrow layouts it only hides its cards. */
 .toolbar { display: flex; gap: 8px; margin-top: 16px; }
 button.chip { font: inherit; font-size: .82rem; color: var(--muted); background: transparent;
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; cursor: pointer; }
@@ -150,32 +144,21 @@ button.chip[aria-pressed="true"] { color: var(--surface); background: var(--acce
   border-color: var(--accent); }
 button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card[hidden] { display: none; }
-button.coltoggle { font: inherit; color: inherit; background: transparent; border: 0; padding: 0;
-  cursor: pointer; text-align: left; font-weight: 600; }
-button.coltoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button.coltoggle::before { content: "\\25BE\\00a0"; color: var(--muted); }
-.col.collapsed button.coltoggle::before { content: "\\25B8\\00a0"; }
-.col.collapsed .col-body, .col.collapsed .owners { display: none; }
-@media (min-width: 1101px) {
-  .board { display: flex; }
-  .col { flex: 1 1 0; }
-  .col.collapsed { flex: 0 0 2.4rem; padding: 10px 6px; }
-  .col.collapsed h2 { writing-mode: vertical-rl; transform: rotate(180deg);
-    margin: 0 auto; gap: 8px; white-space: nowrap; justify-content: flex-start; }
-}
-@media (max-width: 1100px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
 """
+    + BOARD_CSS
     + CHROME_CSS
     + PAGE_CSS
     + GUTTER_CSS
     + SKEW_CSS
 )
 
-# One constant script: copy buttons, the reload timer, and the expanded cards and scroll
-# position kept across a reload. Nothing from the facts reaches it; the interval is read
-# from `<body data-refresh>`. Every storage access is guarded (it throws in private modes).
-SCRIPT = """
+# One constant script: the shared column toggles, copy buttons, the reload timer, and the
+# expanded cards and scroll position kept across a reload. Nothing from the facts reaches it;
+# the interval is read from `<body data-refresh>`. Every storage access is guarded (it throws
+# in private modes).
+SCRIPT = (
+    COLUMN_SCRIPT
+    + """
 (function () {
   var KEY = "fr-board:" + location.pathname;
   function read() {
@@ -190,32 +173,6 @@ SCRIPT = """
     write({ open: open, y: window.scrollY });
   }
   var scope = document.body.dataset.scope || "";
-  function colKey(col) { return "fr-triage:" + scope + ":col:" + col.dataset.column; }
-  function remembered(col) {
-    try { return localStorage.getItem(colKey(col)); } catch (e) { return null; }
-  }
-  function remember(col, collapsed) {
-    try {
-      localStorage.setItem(colKey(col), collapsed ? "1" : "0");
-    } catch (e) { /* unavailable */ }
-  }
-  function setCollapsed(col, collapsed) {
-    col.classList.toggle("collapsed", collapsed);
-    var toggle = col.querySelector("button.coltoggle");
-    if (toggle) { toggle.setAttribute("aria-expanded", collapsed ? "false" : "true"); }
-  }
-  Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
-    var was = remembered(col);
-    if (was === "1" || was === "0") { setCollapsed(col, was === "1"); }
-    var toggle = col.querySelector("button.coltoggle");
-    if (toggle) {
-      toggle.addEventListener("click", function () {
-        var collapsed = !col.classList.contains("collapsed");
-        setCollapsed(col, collapsed);
-        remember(col, collapsed);
-      });
-    }
-  });
   // The wave cutoff (R18). The server decides which cards the cutoff hides, from the render
   // time (`kanban.cutoff_hidden_waves`), and marks each with `data-cutoff-hidden`; this
   // script only applies the marker or clears it.
@@ -233,8 +190,11 @@ SCRIPT = """
     Array.prototype.forEach.call(document.querySelectorAll("details.wave-time-block"),
       function (b) { b.hidden = on && b.hasAttribute("data-cutoff-hidden"); });
     Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
-      var count = col.querySelector(".count");
-      if (count) { count.textContent = String(col.querySelectorAll(".card:not([hidden])").length); }
+      var issues = 0;
+      Array.prototype.forEach.call(col.querySelectorAll(".card:not([hidden])"), function (c) {
+        issues += Number(c.dataset.issues || 0);
+      });
+      frColumns.count(col, issues, false);
     });
     if (cutoff) { cutoff.textContent = on ? "last 30 days" : "all waves"; }
   }
@@ -304,6 +264,7 @@ SCRIPT = """
   }
 })();
 """
+)
 
 
 _when = when
@@ -583,6 +544,7 @@ def _card(
     )
     return (
         f'<details class="{classes}" id="card-{esc(bid)}" data-batch="{esc(bid)}" '
+        f'data-issues="{len(card.members)}" '
         f'data-wave="{"" if card.wave is None else card.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
         f"{summary}{_body(card, scope_args, collected_at)}</details>"
@@ -765,16 +727,12 @@ def _column(
         for c in column.cards
     )  # fmt: skip
     cards += "".join(_gated_card(g, column) for g in column.gated)
-    count = len(column.cards) + len(column.gated)
-    collapsed = count == 0
-    key = esc(column.key)
-    return (
-        f'<section class="col{" collapsed" if collapsed else ""}" data-column="{key}">'
-        f'<h2><button type="button" class="coltoggle" '
-        f'aria-expanded="{"false" if collapsed else "true"}" aria-controls="col-{key}">'
-        f'{esc(column.title)}</button> <span class="count">{count}</span></h2>'
-        f"{_owners(column)}"
-        f'<div class="col-body" id="col-{key}">{cards}</div></section>'
+    # The header counts issues (gh#1842); a gated card is a merged PR, so it adds none, but a
+    # column holding one is not empty.
+    issues = sum(len(c.members) for c in column.cards)
+    empty = not column.cards and not column.gated
+    return board_column(
+        column.key, column.title, issues, cards, empty=empty, header_extra=_owners(column)
     )
 
 

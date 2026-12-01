@@ -305,3 +305,52 @@ run_kind: none
 ### s-r19-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1824] · resolves s-r19: config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1824.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T07:33:38+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: pre-merge — CI: the R1 tripwire passes over `.github/workflows/` and fails fixtures with an unscoped `push:`, a `branches: ['**']` and a `branches-ignore` that admits `fr`; a tags-only push fixture passes (row `state-pushes-untriggered`).
+
+Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-01T07:33:48+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: n/a
+
+Step: pre-merge — CI: `ci_lane.py` picks `deferred` for a same-repo draft without the label when `.fr/ci.yaml` declares one, and not for a fork, a labelled draft, a ready PR, a checkout with no request label or a failed forge read; `classify` never picks `deferred` or `bookkeeping` for a push to `main` or `fr-queue/**` or a merge group; `verdict` never passes `deferred`; workflow-shape tests pin the `pull_request` types, every job's permissions (only `defer` writes, and it checks nothing out), `defer`'s `force-cancel` call, its 3-minute wait inside a 5-minute timeout, and `ci-ok`'s `needs` on `defer` (row `ci-deferred-drafts`).
+
+Reason: pre-merge CI step, green in #1807's own CI (corrected: the walk first recorded step 6's live evidence here by mistake)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-01T07:34:04+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: n/a
+
+Step: pre-merge — CI: `request_ci` over a fake GhClient adds the label (creating it) and re-runs the run holding an unreplaced cancelled gate check; it leaves a labelled PR with a live gate check alone; it writes nothing under `forge.labels: off`, stealth, quiet or a GitLab remote, printing the label and re-run; `fr push` at `deliver` adds the label after its refusals and before it pushes, and warns and pushes when the label write fails; `fr pr create` labels at `deliver` and for no run, and not for a run before `deliver`; `fr debt`'s sweep PR is labelled; `verify_ci` and `fr pr settle` return pending only when the request changed something, and otherwise refuse, naming the label and `fr pr request-ci`; `fr pr request-ci` prints its report; `.fr/ci.yaml`'s `request_label` and `ci.yml`'s read agree (row `ci-request-on-demand`).
+
+Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-12-01T07:34:08+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: n/a
+
+Step: pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run of the same PR with an equal recorded tree, and never a `bookkeeping` run, another PR's run, a fork's run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` (its command) and of the annotation written before the verdict (row `ci-bookkeeping-lane`).
+
+Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-01T07:34:13+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: n/a
+
+Step: pre-merge — CI: the skill-sync tripwires pass after the fr-goal and fr-debugging edits, and `fr docs check` passes with `docs/merge-protection.md` covering `ci_lane.py` and `ci.yml` (R18; prose checked by review, not by a row).
+
+Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-12-01T07:34:25+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and `defer` and nothing else, `ci-ok` cancelled or absent, and GitHub refuses the merge; record which conclusion GitHub shows.
+
+Evidence: PR #1844 draft push, run 46520369708: only classify+defer ran, no ci-ok
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-7 created=2026-12-01T07:34:38+00:00 -->
+### test-plan-step-7 · discovery · Test Plan step 7: ran
+
+Step: post-merge — operator-driven: on the same PR, after `deliver`'s open ran a full CI, the `done` push shows the bookkeeping jobs and a green `ci-ok` naming the full run it trusts.
+
+Evidence: PR #1844 run 46529902339: bookkeeping lane, ci-ok green trusting full run 46521789737

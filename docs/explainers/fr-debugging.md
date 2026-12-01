@@ -13,7 +13,7 @@ covers:
   - plugins/super-fr/skills/fr-debugging/SKILL.md
   - packages/fr/src/fr/journal/**
   - packages/fr/src/fr/commands/journal_cmd.py
-reviewed: 2026-11-30 closeout-across-release phase 2, fr archive --branch also archives a debug run's cursor; still true; 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
+reviewed: 2026-11-30 closeout-across-release phase 2, fr archive --branch also archives a debug run's cursor; still true; 2026-12-01 still true; the journal module gained journal_read_rels, the read paths without a checkout, for the artifact pin (gate-blockers-shared R7, R8); 2026-11-30 still true after forge-text-redaction (fr-debugging reads an issue through fr triage issue show); 2026-11-30 fr pr settle exits 2 after 45 minutes pending on one head (batch-ci-evidence-truth R11-R13); 2026-11-29 fr checks the reviewer's returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
 ---
 
 ## Why is "just try something" the expensive path?
@@ -156,7 +156,10 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    debug journal through the `review` step record, and only that way. Its findings are
    numbered `d-r1`, `d-r2` and so on. The run cursor
    enforces it: the `review` step is refused without a reviewer's entry, and while a
-   finding is still open.
+   finding is still open. The reviewer ends what it returns with a short list of its
+   `d-r<k>` findings, each marked in or out of scope. fr reads that list back and refuses
+   the step while a finding on it is missing from the debug journal or carries the other
+   mark there, so a finding cannot be dropped on the way.
 5. **Push on the host**, and confirm that `git rev-list --count @{u}..HEAD` prints `0`.
    Every journal entry is a local commit that nothing pushes. Left unpushed, the PR merges
    without its review record.
@@ -165,8 +168,11 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    agent fixes the PR. A conflict is fixed by merging `origin/<base>` into the branch,
    never by rebase or force-push. A red check is fixed by an ordinary commit. The agent
    pushes with `fr push` and runs the command again. After three fix rounds it stops and
-   reports. To relax a concern for this fix, add a debug-journal decision named
-   `settle-conflicts` or `settle-ci`, with the mode as its title and the reason as its body.
+   reports. The PR can stay pending on one commit: CI has not finished, or GitHub has
+   not said whether it merges cleanly. After 45 minutes of that, counted from the first
+   time the command reported it pending, the command exits 2, and the agent stops and
+   reports the PR as blocked on what it names. To relax a concern for this fix, add a
+   debug-journal decision named `settle-conflicts` or `settle-ci`, with the mode as its title and the reason as its body.
    Then push it with `fr push`, because a journal entry is a local commit.
    Keep one debug journal on the branch: with two, the command cannot tell which one holds
    the override, so it warns and the repo setting applies.

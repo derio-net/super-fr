@@ -75,7 +75,8 @@ def render_template(
     lines.append("outcome: done            # done | failed | blocked")
     if gated:
         lines.append(
-            "# questions: {rounds: 1|2, trigger: design-risk|operator-request, reason: <why>}"
+            "# questions: {rounds: 1|2, trigger: design-risk|operator-request|"
+            "answer-reopened-scope, reason: <why>}"
         )
     if "ticks" in allowed:
         lines.append("ticks: []                # step ids you completed, e.g. [P1.T1.S1]")

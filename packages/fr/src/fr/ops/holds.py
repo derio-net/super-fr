@@ -142,6 +142,7 @@ def gate_items(
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
     exclude_outcomes: Set[str] = frozenset(),
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    exit_: Exit | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
     (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
@@ -152,7 +153,9 @@ def gate_items(
     plan-journal entry in `exclude_op_entries(op_id)` do not count (the DevOps stage passes
     the ones the pinned PR head carries, R12, and for a reopened op those from before the
     refresh, R6); given *exclude_walks*,
-    every row is judged head-free (`row_walked`: its status never counts). Raises
+    every row is judged head-free (`row_walked`: its status never counts). *exit_*: the
+    run's exit when the caller already holds it, instead of a second `run_exit` (spec
+    2026-12-01-gate-blockers-shared R1). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
     from fr.ops.load import load_ops
@@ -177,7 +180,7 @@ def gate_items(
                 continue
             closed = recorded_close(lo, ev) is not None
             out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, recorded_state(lo, ev)))
-    exit_ = run_exit(repo_root, state)
+    exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
     for step, kind in _gated_steps(
         repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
     ):
@@ -218,8 +221,10 @@ def gate_blockers(
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
     exclude_outcomes: Set[str] = frozenset(),
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    exit_: Exit | None = None,
 ) -> list[str]:
-    """One line per item of `gate_items` still owed; `[]` when nothing holds the gate."""
+    """One line per item of `gate_items` still owed; `[]` when nothing holds the gate.
+    *exit_*: the run's exit when the caller holds it (`gate_items`)."""
     items = gate_items(
         repo_root,
         state,
@@ -227,6 +232,7 @@ def gate_blockers(
         exclude_walks=exclude_walks,
         exclude_outcomes=exclude_outcomes,
         exclude_op_entries=exclude_op_entries,
+        exit_=exit_,
     )
     return [i.line for i in items if not i.discharged]
 

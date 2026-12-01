@@ -14,7 +14,6 @@ from typing import Any
 
 from rich.markup import escape
 
-from fr import __version__
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -26,6 +25,7 @@ from fr.triage.batch import (
 from fr.triage.batch_dispatch import conflict_brief, red_brief
 from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
+from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
@@ -48,7 +48,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
-from fr.triage.wave_driver_ports import DriverState
+from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
 
@@ -529,9 +529,19 @@ class RecoveryMixin(DriverState):
             write = self.ports.event_writer(self.target, facts, read_errors=True)
             for other in also:
                 write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
-        installed = self.ports.installed_version()
-        if installed is not None and installed != __version__:
-            self.restart_to = installed  # after this pass: see `batch_drive_command`
+        # a driver with no start identity never restarts: read nothing for it (p1-r2)
+        what = None
+        if self.start_code is not None:
+            now = self.ports.installed_code()
+            what = changed(self.start_code, now)
+            if isinstance(now, IdentityUnread):  # never silent on old code (l-errors-r1)
+                self._report_once(
+                    f"identity\0{now.reason}",
+                    f"could not read the installed fr's identity ({now.reason}); this driver "
+                    "keeps its code and does not restart on what post_merge installed",
+                )
+        if what is not None:
+            self.restart_to = RestartCause("post_merge", what)  # after this pass (gh#998)
         if facts.config_for(repo).post_merge_restart == "idle":
             name = str(self._launch(facts, batch, repo).runner)  # restarted at the pass's end
             self._restart.setdefault(

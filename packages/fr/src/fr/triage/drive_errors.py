@@ -24,7 +24,7 @@ import typer
 
 from fr.forgeapi import ForgeApiError
 from fr.ghclient import UnsupportedForgeOperation
-from fr.triage.errors import ConfigError, TriageError
+from fr.triage.errors import ConfigError, NewerStateSchema, TriageError
 from fr.triage.gitseam import GitError
 from fr.triage.lease import LeaseExpired, LeaseHeld
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable
@@ -75,11 +75,11 @@ class DriverRefusal(Exception):  # noqa: N818 - the name the spec gives it
 
     def __init__(
         self, cause: str, message: str, resume: str = RESUME, code: int = 2, *,
-        said: bool = False,
+        said: bool = False, original: BaseException | None = None,
     ) -> None:  # fmt: skip
         super().__init__(message)
         self.cause, self.message, self.resume, self.code = cause, message, resume, code
-        self.said = said
+        self.said, self.original = said, original
 
 
 class TransientPassFailure(Exception):  # noqa: N818 - the name the spec gives it
@@ -134,7 +134,19 @@ _GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree"})
 
 
 def classify(exc: BaseException) -> DriverRefusal | TransientPassFailure:
-    """*exc* as a refusal or a transient failure (R2-R4); an already classified one as is."""
+    """*exc* as a refusal or a transient failure (R2-R4); an already classified one as is.
+    State a newer fr wrote is a refusal wherever it ended the pass (2026-11-30 R5, R6)."""
+    found = newer_schema(exc)
+    if found is not None:
+        return DriverRefusal(
+            "state:newer-schema",
+            str(found),
+            f"install an fr that reads schema {found.found}, then run "
+            "`fr triage batch drive --yes` again",
+            original=found,
+            # a `fail` that wrapped it already printed its text: never print it twice (p1-r4)
+            said=bool(getattr(exc, FAIL_MESSAGE, "")) or bool(getattr(exc, "said", False)),
+        )
     if isinstance(exc, DriverRefusal | TransientPassFailure):
         return exc
     message = str(exc) or type(exc).__name__  # never an empty message (l-errors-r1)
@@ -161,6 +173,26 @@ def classify(exc: BaseException) -> DriverRefusal | TransientPassFailure:
     if isinstance(exc, TriageError):
         return TransientPassFailure(f"triage:{type(exc).__name__}", message, original=exc)
     return TransientPassFailure(f"unexpected:{type(exc).__name__}", message, original=exc)
+
+
+def newer_schema(exc: BaseException) -> NewerStateSchema | None:
+    """The `NewerStateSchema` *exc* is, wraps or follows: *exc* itself, a classified
+    failure's `original`, and the `__cause__`/`__context__` chain, each once (a cycle ends
+    the walk)."""
+    seen: set[int] = set()
+    todo: list[BaseException | None] = [exc]
+    while todo:
+        cur = todo.pop()
+        if cur is None or id(cur) in seen:
+            continue
+        seen.add(id(cur))
+        if isinstance(cur, NewerStateSchema):
+            return cur
+        original = getattr(cur, "original", None)  # only an exception is walked (p1-r3)
+        if isinstance(original, BaseException):
+            todo.append(original)
+        todo += [cur.__cause__, cur.__context__]
+    return None
 
 
 def unexpected(failure: DriverRefusal | TransientPassFailure) -> BaseException | None:

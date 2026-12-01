@@ -258,6 +258,8 @@ _WIRED_ELSEWHERE = {
     "console": ("console", "print"),
     "err_console": ("err_console", "print"),
     "capture_console": ("console", "capture"),
+    "installed_code": ("installed_identity",),  # binary_identity's, imported by name
+    "visibility_client": ("triage_cmd", "make_visibility_client"),
 }
 # A port built without `_late`/`_page` (tested by behaviour below).
 _NOT_LATE = {"is_refusal"}

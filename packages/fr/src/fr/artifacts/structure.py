@@ -426,14 +426,9 @@ def validate_fragment(path: Path) -> list[str]:
         fragment = parse_fragment(path.read_text(), source=path.name)
     except AcceptanceError as e:
         return [str(e)]
-    for sibling in sorted(path.parent.glob("*.yaml")):
+    for sibling, theirs in _fragment_repos(path.parent):
         if sibling == path:
             continue
-        try:
-            other: Any = yaml.safe_load(sibling.read_text())
-        except OSError, yaml.YAMLError:
-            continue  # the sibling's own validation reports it
-        theirs = other.get("repo") if isinstance(other, dict) else None
         if isinstance(theirs, str) and theirs != fragment.repo:
             problems.append(
                 f"`repo: {fragment.repo}` disagrees with {sibling.name} (`repo: {theirs}`): "
@@ -441,6 +436,32 @@ def validate_fragment(path: Path) -> list[str]:
             )
     problems += _local_stamp_problems(fragment)
     return problems + _matrix_strategy_problems(fragment, path.parents[3])
+
+
+# Each fragment file's `repo:`, keyed on (path, mtime_ns, size): validating every fragment
+# of a folder reads each sibling once instead of once per fragment, which made the
+# folder check quadratic in the fragment count. An edited file has a new key.
+_REPO_OF: dict[tuple[Path, int, int], object] = {}
+
+
+def _fragment_repos(folder: Path) -> list[tuple[Path, object]]:
+    """Every `*.yaml` in *folder* with its `repo:` value (None when unreadable or not a
+    mapping: that sibling's own validation reports it)."""
+    out: list[tuple[Path, object]] = []
+    for sibling in sorted(folder.glob("*.yaml")):
+        try:
+            st = sibling.stat()
+        except OSError:
+            continue
+        key = (sibling, st.st_mtime_ns, st.st_size)
+        if key not in _REPO_OF:
+            try:
+                other: Any = yaml.safe_load(sibling.read_text())
+            except OSError, yaml.YAMLError:
+                other = None
+            _REPO_OF[key] = other.get("repo") if isinstance(other, dict) else None
+        out.append((sibling, _REPO_OF[key]))
+    return out
 
 
 def _local_stamp_problems(fragment: Any) -> list[str]:

@@ -41,14 +41,16 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _drive,
     _lines,
     _state,
+    clone_policy_from_forge,
 )
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 ISSUE = f"{REPO}#7"
 DUE = {"merged_at": {"b1": NOW - timedelta(hours=1)}}  # past the close-out fallback
 
 
 def _ledger(*labels: str, rows: tuple[GatedRow, ...] | None = None) -> dict[str, GateLedger]:
-    return {"b1": GateLedger(pr=101, labels=frozenset(labels), rows=rows)}
+    return {"b1": GateLedger(pr=101, labels=frozenset(labels), rows=rows, blockers=NO_BLOCKERS)}
 
 
 def _landed(**kw: Any) -> Any:
@@ -253,9 +255,9 @@ def _gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     _state(tmp_path, world, _batch("b1", 7, events=_dispatch_event("b1")))
     seen: list[tuple[str, str]] = []
 
-    def _rows(checkout: Any, ref: str, branch: str) -> LedgerRead:
+    def _rows(checkout: Any, ref: str, branch: str, **_: Any) -> LedgerRead:
         seen.append((ref, branch))
-        return LedgerRead(rows, run_gate="none", run_gate_inherited=False)
+        return LedgerRead(rows, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", _rows)
     world.rows_read = seen  # type: ignore[attr-defined]
@@ -589,9 +591,11 @@ def test_p4_r2_the_driver_runs_a_gated_batchs_post_merge_and_holds_its_closeout(
 def test_p4_r3_a_run_gate_no_row_inherits_never_auto_passes() -> None:
     rows = (GatedRow("r-line", "tester", walked=True),)
     alone = {"b1": GateLedger(pr=101, labels=frozenset({"gate:tester"}), rows=rows,
-                              run_gate="tester", run_gate_inherited=False)}  # fmt: skip
+                              run_gate="tester", run_gate_inherited=False,
+                              blockers=NO_BLOCKERS)}  # fmt: skip
     inherited = {"b1": GateLedger(pr=101, labels=frozenset({"gate:tester"}), rows=rows,
-                                  run_gate="tester", run_gate_inherited=True)}  # fmt: skip
+                                  run_gate="tester", run_gate_inherited=True,
+                                  blockers=NO_BLOCKERS)}  # fmt: skip
 
     assert [a for a in drive_pass(_landed(ledgers=alone)).actions if a.kind == "gate-pass"] == []
     assert [a.gate for a in drive_pass(_landed(ledgers=inherited)).actions
@@ -640,7 +644,7 @@ def test_p4_r7_a_pass_fetches_each_repo_once_however_many_batches_are_gated(
     _state(tmp_path, gworld, _batch("b1", 7, events=_dispatch_event("b1")),
            _batch("b2", 8, events=_dispatch_event("b2")))  # fmt: skip
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at",
-                        lambda c, ref, branch: LedgerRead((), "none", False))  # fmt: skip
+                        lambda c, ref, branch, **kw: LedgerRead((), "none", False))  # fmt: skip
     checkout = triage_batch_cmd.make_checkout(None)
     fetches: list[int] = []
     monkeypatch.setattr(checkout, "fetch", lambda: fetches.append(1))
@@ -675,7 +679,7 @@ def test_p3_r2_a_devops_gate_ops_promoted_is_never_passed_by_walked_rows() -> No
 def test_p3_r2_a_devops_gate_with_no_ops_still_passes_by_walked_rows() -> None:
     rows = (GatedRow("row-d", "devops", walked=True),)
     ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
-                               run_gate="developer")}  # fmt: skip
+                               run_gate="developer", blockers=NO_BLOCKERS)}  # fmt: skip
     (passing,) = [a for a in drive_pass(_landed(ledgers=ledger)).actions if a.kind == "gate-pass"]
     assert passing.gate == "devops"
 
@@ -707,6 +711,7 @@ def test_p3_r5_labels_off_on_the_repo_writes_neither_the_awaiting_label_nor_the_
     tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    clone_policy_from_forge(monkeypatch, gworld, REPO)
     gworld.files[SETTINGS] = "forge:\n  labels: 'off'\n"
 
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -727,6 +732,7 @@ def test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracke
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
     gworld.trackers[40] = tracker_body("row:row-a", "t", "tester", 101)
+    clone_policy_from_forge(monkeypatch, gworld, REPO)
     gworld.files[SETTINGS] = "forge:\n  comments: 'off'\n"
 
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -741,16 +747,21 @@ def test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracke
 def test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes(
     tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.gh import GhError
+    """A defaulted driver reads its policy from its clone (spec 2026-11-30-queue-followups-2
+    R1): the clone's policy read itself failing (`SettingsError`) is the unknown policy."""
+    from fr.settings import SettingsError, remote
 
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
 
-    def broken(repo: str, path: str) -> str:
-        raise GhError("HTTP 502", stderr="HTTP 502")
+    def broken(path: Path, **_: object) -> object:
+        raise SettingsError(".fr/settings.yaml: unreadable")
 
-    gworld.read_file = broken  # type: ignore[method-assign]
+    monkeypatch.setattr(remote, "local_policy", broken)
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
-    assert not [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
-    assert "its forge policy is unknown, so nothing was written" in out
+    # the batch's claim reads its own policy through the forge (`claim_writes.quiet_block`),
+    # which still reads: only the claim's label may be written, none of the driver's own
+    writes = [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
+    assert all("fr:claimed" in c for c in writes), writes
+    assert f"not labelled {ISSUE}: its forge policy is unknown, so nothing was written" in out

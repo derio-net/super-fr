@@ -362,6 +362,16 @@ def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> 
     return journal_path(repo_root, scope, slug), archived_journal_path(repo_root, scope, slug)
 
 
+def journal_read_rels(scope: JournalScope, slug: str) -> tuple[Path, Path]:
+    """`journal_read_candidates` relative to the artifact root, read from no checkout: what
+    a reader of a commit (a PR head, the artifact pin) looks up below the root it reads."""
+    name = f"{slug}.md"
+    return (
+        JOURNALS_REL / SCOPE_DIRS[scope] / name,
+        IMPLEMENTED_JOURNALS_REL / SCOPE_DIRS[scope] / name,
+    )
+
+
 def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
     """Path to read a journal from: the active location if present, else the
     archived one.

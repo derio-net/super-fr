@@ -17,6 +17,7 @@ from fr.triage.approval import Approved, First, Void
 from fr.triage.batch_drive import LivePr
 from fr.triage.model import Batch, CursorPosition, QueueRecord
 from fr.triage.wave_queue import (
+    CLEAR_COMMAND,
     Hold,
     QueueAction,
     QueueConfig,
@@ -1064,3 +1065,25 @@ def test_a_wave_waiting_only_on_its_closeout_past_stall_hours_is_a_need() -> Non
 
     fresh = replace(snap, now=datetime(2026, 11, 20, 5, 0, tzinfo=UTC))
     assert "queue-need" not in _kinds(plan_queue(fresh))  # an hour in: still its time
+
+
+def test_a_drained_hold_with_unstated_release_is_a_need_at_once() -> None:
+    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
+    cfg = QueueConfig(release_wait_hours=6, release_stated=False)
+    plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
+                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
+    need = _one(plan, "queue-need")
+    assert "release: none" in need.detail and "fr-hold/**" in need.detail
+    assert CLEAR_COMMAND in need.detail  # a stuck hold keeps its by-hand escape
+    none = plan_queue(_qs([], {}, records=(drained,),
+                          config=QueueConfig(release="none", release_stated=False),
+                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
+    assert _kinds(none) == ["queue-cleared"]
+
+
+def test_a_stated_workflow_still_waits_release_wait_hours() -> None:
+    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
+    cfg = QueueConfig(release_wait_hours=6, release_stated=True)
+    plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
+                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
+    assert plan.actions == ()

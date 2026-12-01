@@ -35,7 +35,7 @@ from pydantic import (
 from fr.config.space import PRODUCT_TRIAGE_STATE
 from fr.gates import Gate
 from fr.isolation.types import _home
-from fr.triage.errors import TriageError
+from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
 
 # The version this fr WRITES for facts.json, on EVERY scope. 4 added the `group` scope kind
@@ -110,9 +110,15 @@ from fr.triage.stage import Stage, derive_stage
 # body (admit markers are version 2), and a PR's title is kept only for a trusted author. A file
 # below 22 loads with every issue's admission unread and its ineligible issues' text, and every
 # untrusted PR's title, withheld, so a `ready-fr` issue in it is ineligible until the next collect.
-FACTS_SCHEMA: Final[int] = 22
+# 23 adds (2026-11-30-queue-followups-2 R5) the unstated `queue.release`: `QueueBlock.release`
+# is `None` when `.fr/triage.yaml` leaves it out, and `to_json` dumps it as `null`, which a
+# closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
+# as stated. The same unreleased 23 adds (R8e) `QueueBlock.trust_merge_ref`, dumped as `false`
+# when left out; a file below 23 reads it as false, the witness off.
+FACTS_SCHEMA: Final[int] = 23
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 15 (the `handback_owed` event,
+# The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
+# 2026-11-30-queue-followups-2 R10; 15 was the `handback_owed` event,
 # 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
 # `queues:` list and its events, a batch's `deferred` and `requeued` events and an
@@ -128,8 +134,8 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[15] = 15
-JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+JUDGEMENTS_SCHEMA: Literal[16] = 16
+JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
 
 ScopeKind = Literal["repo", "org", "group"]
 SCOPE_NAME_LIMIT = 80
@@ -680,10 +686,15 @@ class QueueBlock(_Strict):
     depth: int = Field(default=2, ge=1)
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
-    release: Literal["workflow", "none"] = "workflow"
+    # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
+    release: Literal["workflow", "none"] | None = None
     release_workflow: str | None = None
     release_wait_hours: int = Field(default=6, ge=1)
     stall_hours: int = Field(default=4, ge=1)
+    # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e) is opt-in: true only where
+    # the repo's `pull_request` CI tests the merge commit (`actions/checkout`'s default), never
+    # the PR head. False: no slot is ever proven by its PR's CI.
+    trust_merge_ref: bool = False
 
 
 class TriageConfig(_Strict):
@@ -1444,6 +1455,27 @@ class QueueApprovalEvent(_Strict):
     voided_at: str | None = None
 
 
+class QueueTrustedEvent(_Strict):
+    """Combination *sha* in slot *slot* (tree *tree*, entry *head* over *base*) is proven by
+    its PR's CI: the merge-ref commit *source* holds the same tree, and the gate *checks* ran
+    on `pull_request` runs created at or after *since* (and after the merge-ref commit was
+    written; that bound is enforced, not recorded), when the queue recorded `main` at
+    *base* (spec 2026-11-30-queue-followups-2 R8, R10). The combination reads green while its
+    own checks do not fail. Needs judgements schema 16. Written by the engine only, under
+    --yes."""
+
+    kind: Literal["queue_trusted"]
+    at: AwareDatetime
+    slot: int = Field(ge=1)
+    sha: str = Field(min_length=1)
+    tree: str = Field(min_length=1)
+    source: str = Field(min_length=1)
+    head: str = Field(min_length=1)
+    base: str = Field(min_length=1)
+    since: AwareDatetime
+    checks: list[str] = Field(min_length=1)
+
+
 QueueEvent = Annotated[
     QueueOpenEvent
     | QueueBuiltEvent
@@ -1456,7 +1488,8 @@ QueueEvent = Annotated[
     | QueueRetryEvent
     | QueueReleaseEvent
     | QueuePostmergeDoneEvent
-    | QueueApprovalEvent,
+    | QueueApprovalEvent
+    | QueueTrustedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1541,6 +1574,9 @@ queue's `approval` is in no set: `queues:` itself needs schema 13."""
 SCHEMA_15_EVENTS = frozenset({"handback_owed"})
 """The event kinds only a schema 15 `judgements.yaml` may carry (batch-driver-truth R8)."""
 
+SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
+"""The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -1569,6 +1605,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (11, SCHEMA_11_EVENTS),
     (13, SCHEMA_13_EVENTS),
     (15, SCHEMA_15_EVENTS),
+    (16, SCHEMA_16_EVENTS),
 )
 
 
@@ -1692,7 +1729,9 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] = Field(1, alias="schema")
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] = Field(
+        1, alias="schema"
+    )
     ranked_at: date | None = None
     tiers: list[Tier] = []
     issues: dict[str, Judgement] = {}
@@ -1857,6 +1896,14 @@ def _check_schema(
     if type(value) is not int or value not in accepted:
         suffix = f"; {remedy}" if remedy else ""
         reads = " or ".join(str(v) for v in accepted)
+        if type(value) is int and value > max(accepted):
+            raise NewerStateSchema(
+                path,
+                value,
+                max(accepted),
+                f"{path}: unsupported schema {value}, written by a newer fr (this fr reads up "
+                f"to {max(accepted)}); install an fr that reads schema {value}",
+            )
         raise TriageError(
             f"{path}: unsupported schema {value!r} (this fr reads schema {reads}){suffix}"
         )

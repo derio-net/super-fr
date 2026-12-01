@@ -66,6 +66,14 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
     return None
 
 
+TESTER_HINT = (
+    "record its Test Plan steps and rows: fr tester gate --run <run> when an fr run "
+    "delivered it; or "
+)
+"""What the Tester lane tells the operator before the pass command: a walk of the rows alone
+passes nothing a recorded step or op still holds (spec 2026-12-01-gate-blockers-shared R5)."""
+
+
 def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | None:
     """The lane a MERGED PR's held post-merge gate puts it in: Tester first, else DevOps
     (with an environment-scoped instance held, the first instance in the pass order);
@@ -89,7 +97,7 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     if not gates:
         return None
     owed = "; ".join(
-        f"gate:{g} ({'walk its gated rows, or ' if g.gate == 'tester' else ''}"
+        f"gate:{g} ({TESTER_HINT if g.gate == 'tester' else ''}"
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )

@@ -1,0 +1,3 @@
+{
+ "raw": "\u001b[0m\u001b[38;5;76m❯\u001b[0m \u001b[0m\u001b[38;5;2mclaude\u001b[0m --model haiku\nbackgrounded · \u001b[0m\u001b[38;5;6m3f9c2a71\u001b[0m\n\u001b[0m\u001b[2m  claude agents             list sessions\u001b[0m\n\u001b[0m\u001b[2m  claude attach 3f9c2a71    open in this terminal\u001b[0m\n\u001b[0m\u001b[2m  claude logs 3f9c2a71      show recent output\u001b[0m\n\u001b[0m\u001b[2m  claude stop 3f9c2a71      stop this session\u001b[0m\n1 shell couldn't be moved and was stopped.\n\u001b[0m\u001b[38;5;31m\u001b[48;5;236m \u001b[0m\u001b[1m\u001b[38;5;39m\u001b[48;5;236m/tmp\u001b[0m\n\u001b[0m\u001b[38;5;76m❯\u001b[0m "
+}

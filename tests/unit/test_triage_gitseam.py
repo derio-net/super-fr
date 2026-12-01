@@ -9,6 +9,7 @@ local changes (r3-f6), or let the operator's rerere resolve a conflict for it
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -657,3 +658,40 @@ def test_run_contained_a_bad_placeholder_is_a_git_error_naming_the_command(
     with pytest.raises(GitError, match="cannot fill the placeholders") as raised:
         gitseam.run_contained(command, tmp_path, 30)
     assert command in str(raised.value) and named in str(raised.value)
+
+
+def test_committed_at_reads_the_committer_date_with_its_offset(tmp_path: Path) -> None:
+    """The merge-ref witness reads it (spec 2026-11-30-queue-followups-2 R8d)."""
+    from fr.triage.timestamps import parse_aware
+
+    checkout = _repo(tmp_path)
+    clone = checkout.path
+    env_date = "2026-11-30T10:10:00+02:00"
+    subprocess.run(
+        ["git", "commit", "--quiet", "--allow-empty", "-m", "dated"], cwd=clone, check=True,
+        env={**os.environ, "GIT_COMMITTER_DATE": env_date},
+    )  # fmt: skip
+    sha = _git(clone, "rev-parse", "HEAD").strip()
+    stamp = checkout.committed_at(sha)
+    assert parse_aware(stamp) == parse_aware(env_date)
+
+
+def test_remote_urls_reads_the_fetch_and_every_push_url_from_a_real_clone(tmp_path: Path) -> None:
+    """l-tests-r1: the guard depends on this read; run it against git, not a stub."""
+    checkout = _repo(tmp_path)
+    _git(checkout.path, "remote", "set-url", "origin", "https://github.com/acme/private-repo.git")
+    _git(
+        checkout.path, "config", "remote.origin.pushurl", "https://github.com/acme/public-repo.git"
+    )
+    _git(checkout.path, "config", "--add", "remote.origin.pushurl", "git@github.com:acme/other.git")
+    assert checkout.remote_urls("origin") == [
+        "https://github.com/acme/private-repo.git",
+        "https://github.com/acme/public-repo.git",
+        "git@github.com:acme/other.git",
+    ]
+
+
+def test_remote_urls_of_a_missing_remote_raises(tmp_path: Path) -> None:
+    checkout = _repo(tmp_path)
+    with pytest.raises(GitError):
+        checkout.remote_urls("no-such-remote")
