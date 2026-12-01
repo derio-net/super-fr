@@ -82,9 +82,16 @@ rows:
     origin:
     - spec:2026-12-01-gate-blockers-shared#R7
     - spec:2026-12-01-gate-blockers-shared#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate_artifact_pin.py#test_stage_1_records_the_pin_before_it_reads_any_evidence
+      - super-fr:tests/unit/test_ops_gate_artifact_pin.py#test_the_pins_walks_and_entries_are_excluded
+      - super-fr:tests/unit/test_ops_gate_artifact_pin.py#test_no_pin_refuses_naming_artifact_pin
+      - super-fr:tests/unit/test_ops_gate_artifact_pin.py#test_a_fragment_at_the_pin_that_does_not_parse_refuses
+      - super-fr:tests/unit/test_ops_gate_artifact_pin.py#test_record_pin_accepts_only_the_commit_before_the_first_ledger_entry
+    status: ci
+    notes: 'R7/R8 proven in CI: pin first, one exclusions read, fail-closed refusals,
+      --artifact-pin accepts only the derived sha'
     verify: none
   - id: devops-stage3-no-rewrite
     capability: DevOps stage ops branch history
