@@ -32,6 +32,7 @@ packages/fr/src/fr/commands/
   closeout_cmd.py         ~ outcome --artifact-pin (hidden) excludes the pin's walks
   isolation_cmd.py        + --acts-for
   gate_cmd.py             ~ find_run moved to fr.run.cursors (re-exported)
+  ops_cmd.py              ~ trust fingerprint adds trust.artifact_tree (CLI half of R16)
 packages/fr/src/fr/isolation/   acts_for.py (+), types.py, local.py (marker + state
                           acts_for / artifact_checkout, same-path mount), hostworktree, external
 packages/fr/src/fr/placement/
@@ -40,6 +41,7 @@ packages/fr/src/fr/placement/
   recorded.py             + in a container only: the recorded fr worktree path         R13a
   stealth.py              ~ stealth_space acts for a feature; never a recorded path
 packages/fr/src/fr/run/cursors.py  + find_run, RunLookupError, RunNotFoundError
+packages/fr/src/fr/journal/model.py + journal_read_rels (relative read paths for head and pin readers)
 
 evidence boundary inside a gate stage
   repo           exclude what the pinned PR head carries
