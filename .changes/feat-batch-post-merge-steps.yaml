@@ -1,0 +1,2 @@
+bump: minor
+summary: A post-merge operator step written as spec or PR-body prose is refused (it belongs in ops.yaml), and the wave driver imports landed docs/triage/<scope> paths into its state after a landing.
