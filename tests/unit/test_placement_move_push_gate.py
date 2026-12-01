@@ -267,3 +267,33 @@ def test_a_resume_that_cannot_read_the_settings_keeps_the_saved_modes(
         "push": "auto",
         "pr": "auto",
     }
+
+
+def test_an_unreadable_settings_file_refuses_the_move_with_exit_2_and_pushes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: the loader's SettingsError refuses `fr placement move` (exit 2) before
+    any push, quiet's own branches included."""
+    import os
+
+    import fr.settings as settings_mod
+    from fr.cli import app
+    from fr.settings import SettingsError
+    from typer.testing import CliRunner
+
+    root = repo_with_artifacts(tmp_path)
+
+    def broken(_root: Path) -> Any:
+        raise SettingsError(".fr/settings.yaml: unreadable")
+
+    monkeypatch.setattr(settings_mod, "load_settings", broken)
+    prompt = _prompt(monkeypatch, FakePrompt())
+    pushed = _pushes(monkeypatch)
+    quiet: list[str] = []
+    monkeypatch.setattr(move, "_push_fr_branch", lambda _r, b: quiet.append(b))
+    result = CliRunner().invoke(
+        app, ["placement", "move", "--to", "quiet"], env={**os.environ, "FR_REPO_ROOT": str(root)}
+    )
+    assert result.exit_code == 2, result.output
+    assert "unreadable" in result.output
+    assert pushed == [] and quiet == [] and prompt.asked == []

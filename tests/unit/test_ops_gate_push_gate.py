@@ -121,11 +121,30 @@ class _Eff:
         self.settings = settings
 
 
-def _settings(monkeypatch: pytest.MonkeyPatch, **git: str) -> None:
+def _settings(monkeypatch: pytest.MonkeyPatch, **git: str) -> list[Path]:
+    """Fake the settings; returns every root they were read for (l-tests-r2: the gate
+    reads the product repo whose branch it pushes and whose PR it opens)."""
     import fr.settings as settings_mod
 
     value = Settings.model_validate({"schema": 3, "git": git} if git else {"schema": 3})
-    monkeypatch.setattr(settings_mod, "load_settings", lambda _root: _Eff(value))
+    roots: list[Path] = []
+
+    def load(root: Path) -> _Eff:
+        roots.append(Path(root).resolve())
+        return _Eff(value)
+
+    monkeypatch.setattr(settings_mod, "load_settings", load)
+    return roots
+
+
+def _broken_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    import fr.settings as settings_mod
+    from fr.settings import SettingsError
+
+    def broken(_root: Path) -> Any:
+        raise SettingsError(".fr/settings.yaml: unreadable")
+
+    monkeypatch.setattr(settings_mod, "load_settings", broken)
 
 
 class _BothPrompt(FakePrompt):
@@ -141,13 +160,14 @@ def test_ops_gate_hands_the_gate_its_own_prompt(
     from fr.ops import gate as engine
     from typer.testing import CliRunner
 
-    _settings(monkeypatch, push="ask")
+    roots = _settings(monkeypatch, push="ask")
     prompt = _BothPrompt(terminal=True)
     monkeypatch.setattr(ops_gate_cmd, "_prompt", lambda: prompt)
     seen: list[Any] = []
     monkeypatch.setattr(engine, "run", lambda g: seen.append(g) or GateResult(True))
     result = CliRunner().invoke(app, ["ops", "gate", "--run", "run-1", "--yes"])
     assert result.exit_code == 0, result.output
+    assert roots and set(roots) == {gate_repo.resolve()}
     (g,) = seen
     assert isinstance(g.remote, RemoteWriteGate)
     assert g.remote.prompt is prompt and g.prompt is prompt
@@ -165,14 +185,58 @@ def test_tester_gate_hands_the_gate_its_own_prompt(
     monkeypatch.setenv("FR_TESTER_GATE_DIR", str(tmp_path / "tester-state"))
     monkeypatch.setattr(tester_cmd, "_interactive", lambda: True)
     monkeypatch.setattr(tester_cmd, "_forge", lambda url: FakeForge())
-    _settings(monkeypatch, pr="ask")
+    roots = _settings(monkeypatch, pr="ask")
     prompt = _BothPrompt(terminal=True)
     monkeypatch.setattr(tester_cmd, "_prompt", lambda: prompt)
     seen: list[Any] = []
     monkeypatch.setattr(tester_engine, "run", lambda g: seen.append(g) or GateResult(True))
     result = CliRunner().invoke(app, ["tester", "gate", "--run", "run-1", "--yes"])
     assert result.exit_code == 0, result.output
+    assert roots and set(roots) == {gate_repo.resolve()}
     (g,) = seen
     assert isinstance(g.remote, RemoteWriteGate)
     assert g.remote.prompt is prompt and g.prompt is prompt
     assert g.remote.modes == {"push": "auto", "pr": "ask"}
+
+
+def test_ops_gate_refuses_an_unreadable_settings_file_before_its_walk(
+    gate_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: the loader's SettingsError refuses (exit 2); the walk, which makes every
+    push and the PR, never starts."""
+    from fr.cli import app
+    from fr.ops import gate as engine
+    from typer.testing import CliRunner
+
+    _broken_settings(monkeypatch)
+    prompt = _BothPrompt(terminal=True)
+    monkeypatch.setattr(ops_gate_cmd, "_prompt", lambda: prompt)
+    seen: list[Any] = []
+    monkeypatch.setattr(engine, "run", lambda g: seen.append(g) or GateResult(True))
+    result = CliRunner().invoke(app, ["ops", "gate", "--run", "run-1", "--yes"])
+    assert result.exit_code == 2, result.output
+    assert "unreadable" in result.output
+    assert seen == [] and prompt.asked == []
+
+
+def test_tester_gate_refuses_an_unreadable_settings_file_before_its_walk(
+    gate_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    from tests.unit.test_ops_gate import FakeForge
+
+    monkeypatch.setenv("FR_TESTER_GATE_DIR", str(tmp_path / "tester-state"))
+    monkeypatch.setattr(tester_cmd, "_interactive", lambda: True)
+    forge = FakeForge()
+    monkeypatch.setattr(tester_cmd, "_forge", lambda url: forge)
+    _broken_settings(monkeypatch)
+    prompt = _BothPrompt(terminal=True)
+    monkeypatch.setattr(tester_cmd, "_prompt", lambda: prompt)
+    seen: list[Any] = []
+    monkeypatch.setattr(tester_engine, "run", lambda g: seen.append(g) or GateResult(True))
+    result = CliRunner().invoke(app, ["tester", "gate", "--run", "run-1", "--yes"])
+    assert result.exit_code == 2, result.output
+    assert "unreadable" in result.output
+    assert seen == [] and prompt.asked == []

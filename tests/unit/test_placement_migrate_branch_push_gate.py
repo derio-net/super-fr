@@ -23,11 +23,20 @@ class _Eff:
         self.settings = settings
 
 
-def _settings(monkeypatch: pytest.MonkeyPatch, **git: Any) -> None:
+def _settings(monkeypatch: pytest.MonkeyPatch, **git: Any) -> list[Path]:
+    """Fake the settings; returns every root they were read for (l-tests-r2: the gate
+    reads the workspace whose branch it pushes)."""
     import fr.settings as settings_mod
 
     value = Settings.model_validate({"schema": 3, "git": git} if git else {"schema": 3})
-    monkeypatch.setattr(settings_mod, "load_settings", lambda _root: _Eff(value))
+    roots: list[Path] = []
+
+    def load(root: Path) -> _Eff:
+        roots.append(Path(root).resolve())
+        return _Eff(value)
+
+    monkeypatch.setattr(settings_mod, "load_settings", load)
+    return roots
 
 
 def _pushes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -52,12 +61,14 @@ def test_ask_with_no_terminal_refuses_before_the_push_with_exit_2(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _root, ws = drifted(tmp_path)
-    _settings(monkeypatch, push="ask")
+    roots = _settings(monkeypatch, push="ask")
     prompt = FakePrompt(terminal=False)
     monkeypatch.setattr(drift, "_prompt", lambda: prompt)
     pushed = _pushes(monkeypatch)
     result = _cli(ws)
     assert result.exit_code == 2, result.output
+    # the gate's read comes first, before a commit's message template reads quiet's `fr`
+    assert roots and roots[0] == Path(ws).resolve()
     text = " ".join(result.output.split())
     assert "git.push: ask" in text and "at a terminal" in text
     assert "fr placement migrate-branch" in text
@@ -142,3 +153,25 @@ def test_stealth_pushes_no_product_branch_and_never_asks(
     monkeypatch.setattr(drift, "_into_stealth", lambda _r, branch, _e: seen.append(branch))
     drift.migrate_branch(ws, emit=lambda _l: None)
     assert seen == ["feat/live"]
+
+
+def test_an_unreadable_settings_file_refuses_with_exit_2_before_any_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: the loader's SettingsError refuses (exit 2), nothing pushed."""
+    import fr.settings as settings_mod
+    from fr.settings import SettingsError
+
+    _root, ws = drifted(tmp_path)
+
+    def broken(_root: Path) -> Any:
+        raise SettingsError(".fr/settings.yaml: unreadable")
+
+    monkeypatch.setattr(settings_mod, "load_settings", broken)
+    prompt = FakePrompt()
+    monkeypatch.setattr(drift, "_prompt", lambda: prompt)
+    pushed = _pushes(monkeypatch)
+    result = _cli(ws)
+    assert result.exit_code == 2, result.output
+    assert "unreadable" in result.output
+    assert pushed == [] and prompt.asked == []

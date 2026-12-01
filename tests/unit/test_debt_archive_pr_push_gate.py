@@ -6,6 +6,7 @@ fake forge; the settings loader and the terminal are faked."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,13 +23,22 @@ class _Eff:
         self.settings = settings
 
 
-def _settings(monkeypatch: pytest.MonkeyPatch, prompt: FakePrompt, **git: Any) -> None:
+def _settings(monkeypatch: pytest.MonkeyPatch, prompt: FakePrompt, **git: Any) -> list[Path]:
+    """Fake the settings and the terminal; returns every root the settings were read for
+    (l-tests-r2: the gate reads the checkout the sweep pushes from)."""
     import fr.ops.apply as apply_mod
     import fr.settings as settings_mod
 
     value = Settings.model_validate({"schema": 3, "git": git} if git else {"schema": 3})
-    monkeypatch.setattr(settings_mod, "load_settings", lambda _root: _Eff(value))
+    roots: list[Path] = []
+
+    def load(root: Path) -> _Eff:
+        roots.append(Path(root).resolve())
+        return _Eff(value)
+
+    monkeypatch.setattr(settings_mod, "load_settings", load)
     monkeypatch.setattr(apply_mod, "TtyPrompt", lambda: prompt)
+    return roots
 
 
 def _pushed(world: dict) -> bool:
@@ -55,9 +65,10 @@ def test_ask_with_a_terminal_asks_once_then_pushes_and_opens(
     world: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     prompt = FakePrompt(terminal=True, answer=True)
-    _settings(monkeypatch, prompt, push="ask", pr="ask")
+    roots = _settings(monkeypatch, prompt, push="ask", pr="ask")
     r = runner.invoke(app, ["debt", "archive-pr", "--yes"])
     assert r.exit_code == 0, r.output
+    assert roots and set(roots) == {Path(world["work"]).resolve()}
     (question,) = prompt.asked
     assert (
         f"push branch {sweep.BRANCH}" in question and f"open a PR from {sweep.BRANCH}" in question
@@ -108,3 +119,25 @@ def test_auto_asks_nothing_and_sweeps_as_before(
     r = runner.invoke(app, ["debt", "archive-pr", "--yes"])
     assert r.exit_code == 0, r.output
     assert prompt.asked == [] and _pushed(world) and len(_calls(world["gh"], "create_pr")) == 1
+
+
+def test_an_unreadable_settings_file_refuses_with_exit_2_and_writes_nothing(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: the loader's SettingsError is a refusal (exit 2), never a skip."""
+    import fr.ops.apply as apply_mod
+    import fr.settings as settings_mod
+    from fr.settings import SettingsError
+
+    prompt = FakePrompt()
+
+    def broken(_root: Path) -> Any:
+        raise SettingsError(".fr/settings.yaml: unreadable")
+
+    monkeypatch.setattr(settings_mod, "load_settings", broken)
+    monkeypatch.setattr(apply_mod, "TtyPrompt", lambda: prompt)
+    r = runner.invoke(app, ["debt", "archive-pr", "--yes"])
+    assert r.exit_code == 2, r.output
+    assert "unreadable" in r.output
+    assert not _pushed(world) and _calls(world["gh"], "create_pr") == []
+    assert prompt.asked == []
