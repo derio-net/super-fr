@@ -634,3 +634,34 @@ def test_the_prover_proves_nothing_for_an_entry_with_no_pr() -> None:
 
 def test_the_prover_proves_nothing_when_the_pr_head_moved() -> None:
     assert _prover_proof(forge=_ProverForge(head="9" * 40)) is None
+
+
+# ------------------------- a slot green by trust owes no late-check Need (review p3-r5)
+
+
+@pytest.mark.parametrize("how", ["event", "proof"])
+def test_a_slot_green_by_trust_raises_no_late_check_need(how: str) -> None:
+    """Past the wait, `test` never reported and `docs` was cancelled on the combination: a
+    slot read green by its `queue_trusted` event or a proof does not wait on its own checks,
+    so neither Need is raised for it."""
+    from fr.triage.queue_exec import read_slots
+
+    events = (_OPEN, _BUILT, _TRUSTED) if how == "event" else (_OPEN, _BUILT)
+    forge = _ChecksOf([_check("docs", conclusion="cancelled")])
+    out, needs, _ = read_slots(
+        forge, REPO, _record(*events), ["test", "docs"],
+        now=NOW + timedelta(hours=1), wait_minutes=60,
+        prove=(lambda combo: _proof()) if how == "proof" else None,
+    )  # fmt: skip
+    assert out["c" * 40].verdict == "green"
+    assert needs == []
+
+
+def test_an_untrusted_late_slot_still_raises_its_needs() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("docs", conclusion="cancelled")])
+    out, needs, _ = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test", "docs"],
+                               now=NOW + timedelta(hours=1), wait_minutes=60,
+                               prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and len(needs) == 2

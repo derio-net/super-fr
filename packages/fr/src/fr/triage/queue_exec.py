@@ -1108,7 +1108,9 @@ def read_slots(
     A combination whose own verdict is pending is green when *record* holds a
     `queue_trusted` event for it, else when *prove* proves it (spec 2026-11-30-queue-followups-2
     R9): the proofs come back beside the verdicts, keyed by sha, for the caller to record. Its
-    own checks failing still read failing; *prove* returning None leaves it pending."""
+    own checks failing still read failing; *prove* returning None leaves it pending. A slot
+    read green that way does not wait on its own checks, so it raises no late-check Need
+    (review p3-r5)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     trusted = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
@@ -1121,10 +1123,10 @@ def read_slots(
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
         if verdict.verdict == "pending" and combo.sha in trusted:
-            verdict = SlotCheck("green")
+            verdict, late = SlotCheck("green"), ()
         elif verdict.verdict == "pending" and prove is not None:
             if (proof := prove(combo)) is not None:
-                verdict, proofs[combo.sha] = SlotCheck("green"), proof
+                verdict, proofs[combo.sha], late = SlotCheck("green"), proof, ()
         out[combo.sha] = verdict
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
