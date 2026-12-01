@@ -24,6 +24,7 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _drive,
     _lines,
     _state,
+    clone_policy_from_forge,
 )
 from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - the gworld fixture
     ISSUE,
@@ -432,6 +433,7 @@ def test_r4_labels_off_writes_no_gate_pass_for_a_loose_pr(
     from tests.unit.test_triage_exit_gates_drive import SETTINGS
 
     _loose(lworld, tmp_path, monkeypatch, WALKED)
+    clone_policy_from_forge(monkeypatch, lworld, REPO)
     lworld.files[SETTINGS] = "forge:\n  labels: 'off'\n"
 
     _code, out = _drive(tmp_path, "--once", "--yes")
