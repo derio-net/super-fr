@@ -18,3 +18,12 @@ def make_driver(*args: Any, **kwargs: Any) -> WaveDriver:
     """The driver, built with `ports=command_ports()` unless *kwargs* names `ports`."""
     kwargs.setdefault("ports", triage_batch_cmd.command_ports())
     return WaveDriver(*args, **kwargs)
+
+
+def installed_as(version: str) -> Any:
+    """The identity a `post_merge` that installed *version* would leave: the running code's
+    directory and tree under another version (spec 2026-11-30-batch-driver-resilience R2)."""
+    from fr.triage.code_identity import CodeIdentity, running
+
+    now = running()
+    return CodeIdentity(version, now.package_dir, now.fingerprint)

@@ -23,6 +23,7 @@ from fr.triage.batch_drive import (
     collected_item_id,
     drive_pass,
 )
+from fr.triage.ci_rerun import RerunVerdict
 from fr.triage.model import CollectedCloseout, load_judgements
 from fr.triage.wave_driver import WaveDriver
 
@@ -37,6 +38,7 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _queued,
     _sandbox,  # noqa: F401 - the drive tests' autouse sandbox
     checkout_fixture,  # noqa: F401 - registered as `checkout`
+    clone_policy_from_forge,
     runner_fixture,  # noqa: F401 - registered as `runner`
     world_fixture,  # noqa: F401 - registered as `world`
 )
@@ -345,6 +347,21 @@ def test_a_red_collected_pr_is_handed_back_naming_its_failing_checks() -> None:
     assert back.checks == ("lint", "test")
 
 
+def test_a_failing_closeout_pr_with_a_rerun_verdict_is_rerun_not_handed_back() -> None:
+    pr = _shared(checks="failing", failing=("ci-ok",), rerun=RerunVerdict("rerun", (5,)))
+    plan = drive_pass(_under_way(pr, "a"))
+    (again,) = [a for a in plan.actions if a.kind == "ci-rerun"]
+    assert (again.runs, again.pr, again.head) == ((5,), 900, "h900")
+    assert "closeout-handback" not in _kinds_of(_under_way(pr, "a"))
+
+
+def test_a_conflicting_closeout_pr_is_handed_back_whatever_the_verdict() -> None:
+    pr = _shared(mergeable="CONFLICTING", checks="failing", failing=("ci-ok",),
+                 rerun=RerunVerdict("rerun", (5,)))  # fmt: skip
+    kinds = _kinds_of(_under_way(pr, "a"))
+    assert "closeout-handback" in kinds and "ci-rerun" not in kinds
+
+
 def _handback(head: str, delivered: str = "session") -> dict[str, Any]:
     return {"kind": "closeout_handback", "at": "2026-10-02T11:30:00Z", "item": ITEM, "pr": 900,
             "head": head, "reason": "merge conflict", "delivered": delivered}  # fmt: skip
@@ -423,7 +440,7 @@ def test_the_closeout_hand_back_budget_is_its_own_and_conflict_decisions_is_unch
 def test_the_closeout_events_move_the_judgements_schema() -> None:
     from fr.triage.model import JUDGEMENTS_READS, JUDGEMENTS_SCHEMA, Judgements
 
-    assert JUDGEMENTS_SCHEMA == 15 and 10 in JUDGEMENTS_READS
+    assert JUDGEMENTS_SCHEMA == 16 and 10 in JUDGEMENTS_READS
     judged = {"tiers": [{"n": 1, "title": "Now"}], "issues": {"super-fr#1": {"tier": 1}}}
     batch = {"id": "a", "title": "a", "ids": ["super-fr#1"],
              "events": [*_recorded(), _handback("h900"), _hold()]}  # fmt: skip
@@ -519,12 +536,14 @@ def test_p6_r8_the_collected_pr_is_a_queue_entry_and_once_landed_unlabels_what_i
 
 
 def test_p3_r2_labels_off_leaves_a_landed_collected_prs_closes_labelled(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
     """R9: under `forge.labels: off` on the batch repo the merge stands and
     `fr:awaiting-live` is not removed (no label write of an off kind), said once."""
     _started(world, tmp_path, "b1", "b2", checkout=checkout, draft=True)
     world.files[".fr/settings.yaml"] = "forge:\n  labels: 'off'\n"
+    clone_policy_from_forge(monkeypatch, world, REPO)
 
     code, out = _drive(tmp_path, "--once", "--yes")
     world.prs[900].update(state="MERGED", merged_at=NOW.isoformat())  # the queue landed it

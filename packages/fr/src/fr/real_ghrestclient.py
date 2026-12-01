@@ -351,6 +351,30 @@ def _pr_base_sha(pulls: Iterable[dict[str, Any]] | None, sha: str) -> str:
     return str(((chosen or {}).get("base") or {}).get("sha") or "")
 
 
+def _pr_numbers(pulls: Any) -> list[int]:
+    """The PR numbers an Actions run's `pull_requests` lists, sorted; [] when it lists none
+    or is not a list (a push run, a fork PR's run: GitHub lists no fork PR there)."""
+    if not isinstance(pulls, list):
+        return []
+    return sorted({n for p in pulls if isinstance(p, dict) and (n := _run_id(p.get("number")))})
+
+
+def _pr_bases(pulls: Any) -> dict[int, str]:
+    """The base branch each PR an Actions run's `pull_requests` lists names, by PR number
+    (l-security-r1); an entry with no number or no base is left out, {} when none."""
+    if not isinstance(pulls, list):
+        return {}
+    out: dict[int, str] = {}
+    for p in pulls:
+        if not isinstance(p, dict) or not (n := _run_id(p.get("number"))):
+            continue
+        base = p.get("base")
+        ref = base.get("ref") if isinstance(base, dict) else None
+        if isinstance(ref, str) and ref:
+            out[n] = ref
+    return out
+
+
 def _run_id(value: Any) -> int:
     """An Actions run id as GitHub reports it, else 0 (never a bool or a string)."""
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
@@ -364,7 +388,8 @@ def _commit_check_records(
 ) -> list[dict[str, Any]]:
     """`GhClient.commit_checks` (spec 2026-10-07-cloud-triage §I): one record
     per check on *sha*, `{name, workflow, status, conclusion, url, base_sha, run_id,
-    run_event, run_path, run_status, run_conclusion, run_attempt}`,
+    run_event, run_path, run_status, run_conclusion, run_attempt, run_created_at, run_prs,
+    run_pr_bases}`,
     the latest per (workflow, name) as `collect._latest_runs` picks it (a
     failed attempt re-run green is one green record; a status context keeps
     its newest state). `status` and `conclusion` are GitHub's lower-case REST
@@ -381,7 +406,12 @@ def _commit_check_records(
     its `run_attempt` (0 when none), which says whether a re-run deferred again (l-errors-r4);
     `run_status` that run's lower-case status (`queued`/`in_progress`/`completed`; "" when
     none): a non-green check inside a cancelled or still-running run is superseded or
-    pending, never failed (batch-ci-evidence-truth R2, review p1-r2)."""
+    pending, never failed (batch-ci-evidence-truth R2, review p1-r2); `run_created_at` its
+    `created_at` as GitHub reports it ("" when none), which a re-run keeps, so the merge-ref
+    witness can tell when the run was triggered (spec 2026-11-30-queue-followups-2 R8d);
+    `run_prs` the PR numbers that run's `pull_requests` lists ([] when none), which binds
+    the run to one PR (review p3-sec1); `run_pr_bases` the base branch each of those entries
+    names, by PR number ({} when none; l-security-r1)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -412,6 +442,9 @@ def _commit_check_records(
                     "run_status": "",
                     "run_conclusion": "",
                     "run_attempt": 0,
+                    "run_created_at": "",
+                    "run_prs": [],
+                    "run_pr_bases": {},
                 }
             )
             continue
@@ -431,6 +464,9 @@ def _commit_check_records(
                 "run_status": str((suite_of.get(suite) or {}).get("status") or "").lower(),
                 "run_conclusion": str((suite_of.get(suite) or {}).get("conclusion") or "").lower(),
                 "run_attempt": _run_id((suite_of.get(suite) or {}).get("run_attempt")),
+                "run_created_at": str((suite_of.get(suite) or {}).get("created_at") or ""),
+                "run_prs": _pr_numbers((suite_of.get(suite) or {}).get("pull_requests")),
+                "run_pr_bases": _pr_bases((suite_of.get(suite) or {}).get("pull_requests")),
             }
         )
     return out
@@ -865,6 +901,10 @@ class RealGhRestClient:
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
         """`POST actions/runs/{id}/rerun` (spec 2026-11-29-run-state-ci-cost R7)."""
         self._api(f"repos/{repo}/actions/runs/{int(run_id)}/rerun", method="POST")
+
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun-failed-jobs` (spec batch-driver-resilience R10)."""
+        self._api(f"repos/{repo}/actions/runs/{int(run_id)}/rerun-failed-jobs", method="POST")
 
     def label_exists(self, repo: str, name: str) -> bool:
         """`GET labels/{name}`; a 404 is a missing label (merge-train-safety §A)."""

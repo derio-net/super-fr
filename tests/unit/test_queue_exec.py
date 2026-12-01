@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -40,7 +41,7 @@ def test_the_queue_block_takes_the_specs_defaults() -> None:
     assert ignored == () and config.queue is not None
     assert queue_config(config.queue) == QueueConfig(
         ci="push", depth=2, land="push", check_wait_minutes=60, release="workflow",
-        release_workflow=None, release_wait_hours=6, stall_hours=4,
+        release_workflow=None, release_wait_hours=6, stall_hours=4, release_stated=False,
     )  # fmt: skip
     assert TriageConfig().queue is None  # no block: the repo is not driven by the queue
 
@@ -254,7 +255,7 @@ def test_the_need_for_a_cancelled_check_says_it_was_cancelled() -> None:
         def required_check_names(self, repo: str, base: str) -> list[str]:
             return []
 
-    out, needs = read_slots(Forge(), REPO, record, ["test", "docs"], now=NOW, wait_minutes=60)
+    out, needs, _ = read_slots(Forge(), REPO, record, ["test", "docs"], now=NOW, wait_minutes=60)
     assert out["c" * 40].verdict == "pending"
     assert len(needs) == 2
     cancelled = next(n for n in needs if "test" in n)
@@ -368,3 +369,598 @@ def test_an_owe_that_raises_stops_the_eject_before_anything_is_recorded_or_sent(
     with pytest.raises(OSError, match="read-only"):
         _eject(ports, _eject_action("red"))
     assert calls == ["owe"]
+
+
+# ------------------------------------------ the landing read-back settles (queue-followups-2 R4)
+
+
+class _ViewForge:
+    """A forge whose `pr_view` answers each PR from a script of states, one per read."""
+
+    def __init__(self, script: dict[int, list[str]]) -> None:
+        self.script = {n: list(s) for n, s in script.items()}
+        self.reads: list[int] = []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        self.reads.append(number)
+        states = self.script[number]
+        return {"state": states.pop(0) if len(states) > 1 else states[0]}
+
+
+def test_a_landing_rereads_a_pr_the_forge_marks_merged_late() -> None:
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _ViewForge({7: ["OPEN", "MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7], sleep=slept.append)
+    assert unmerged == () and unread == {}
+    assert slept == [2.0] and forge.reads == [7, 7]
+
+
+def test_a_pr_still_unmerged_after_three_reads_is_not_yet_marked_merged() -> None:
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _ViewForge({7: ["OPEN"], 8: ["MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7, 8], sleep=slept.append)
+    assert unmerged == (7,) and unread == {}
+    assert slept == [2.0, 2.0] and forge.reads == [7, 8, 7, 7]
+
+
+def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark() -> None:
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+
+    forge = _ViewForge({7: ["OPEN"]})
+    slept: list[float] = []
+    landing = SimpleNamespace(pr=7, key="b", ref=SimpleNamespace(batch="b"))
+    ports = QueuePorts(
+        checkout=None, client=forge, repo=REPO, scope="s", default="main", method="squash",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="merge"), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: None, entry_of=lambda key: None, pr_of=lambda key: None,
+        now=lambda: NOW, sleep=slept.append,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    orig = (queue_exec.landings_from, queue_exec.land_merge)
+    queue_exec.landings_from = lambda *a, **k: [landing]  # type: ignore[assignment]
+    queue_exec.land_merge = lambda *a, **k: LandResult("landed", main="m" * 40)  # type: ignore[assignment]
+    try:
+        _, said = ex._land(
+            QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40),
+            QueueRecord(repo=REPO, scope="s", base="b0"),
+        )
+    finally:
+        queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
+    assert "#7 not yet marked merged (read again next pass)" in said
+    assert "the forge did not mark" not in said
+    assert slept == [2.0, 2.0]
+
+
+class _FlakyForge(_ViewForge):
+    """`_ViewForge`, except a script state `ERROR` raises a forge error on that read."""
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        from fr.gh import GhError
+
+        view = super().pr_view(repo, number)
+        if view["state"] == "ERROR":
+            raise GhError("HTTP 502", returncode=1)
+        return view
+
+
+def test_a_pr_unreadable_on_the_first_read_is_unread_and_never_read_again() -> None:
+    """l-tests-r2: an unreadable PR is no unmerged one: it is not re-read, and the others
+    settle as usual."""
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _FlakyForge({7: ["ERROR"], 8: ["OPEN", "MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7, 8], sleep=slept.append)
+    assert unmerged == () and unread == {7: "HTTP 502"}
+    assert forge.reads == [7, 8, 8] and slept == [2.0]
+
+
+def test_a_pr_open_then_unreadable_on_a_later_read_is_unread_not_unmerged() -> None:
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _FlakyForge({7: ["OPEN", "ERROR"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7], sleep=slept.append)
+    assert unmerged == () and unread == {7: "HTTP 502"}
+    assert forge.reads == [7, 7] and slept == [2.0]
+
+
+def test_the_land_line_says_could_not_read_an_unreadable_pr() -> None:
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+
+    forge = _FlakyForge({7: ["OPEN", "ERROR"], 8: ["ERROR"]})
+    landings = [SimpleNamespace(pr=n, key=f"b{n}", ref=SimpleNamespace(batch=f"b{n}"))
+                for n in (7, 8)]  # fmt: skip
+    ports = QueuePorts(
+        checkout=None, client=forge, repo=REPO, scope="s", default="main", method="squash",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="merge"), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: None, entry_of=lambda key: None, pr_of=lambda key: None,
+        now=lambda: NOW, sleep=lambda s: None,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    orig = (queue_exec.landings_from, queue_exec.land_merge)
+    queue_exec.landings_from = lambda *a, **k: landings  # type: ignore[assignment]
+    queue_exec.land_merge = lambda *a, **k: LandResult("landed", main="m" * 40)  # type: ignore[assignment]
+    try:
+        _, said = ex._land(
+            QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40),
+            QueueRecord(repo=REPO, scope="s", base="b0"),
+        )
+    finally:
+        queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
+    assert "; could not read #7, #8 (read again next pass)" in said
+    assert "not yet marked merged" not in said and "did not mark" not in said
+
+
+# ------------------------------------------------------------------ merge-ref witness (R9)
+
+
+_BUILT = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1, "sha": "c" * 40,
+          "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+          "base": "m" * 40}  # fmt: skip
+_OPEN = {"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}
+_TRUSTED = {"kind": "queue_trusted", "at": "2026-11-20T10:30:00Z", "slot": 1, "sha": "c" * 40,
+            "tree": "t" * 40, "source": "s" * 40, "head": "h" * 40, "base": "m" * 40,
+            "since": "2026-11-20T09:00:00Z", "checks": ["test"]}  # fmt: skip
+
+
+class _ChecksOf:
+    def __init__(self, checks: list[dict[str, Any]]) -> None:
+        self.checks = checks
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        return self.checks
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+
+def _proof() -> Any:
+    from fr.triage.queue_trust import Proof
+
+    return Proof(source="s" * 40, tree="t" * 40, since=NOW, checks=("test",))
+
+
+def test_read_slots_reads_a_proven_pending_combination_green_and_returns_the_proof() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT)
+    asked: list[str] = []
+
+    def prove(combo: Any) -> Any:
+        asked.append(combo.sha)
+        return _proof()
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == "green"
+    assert proofs == {"c" * 40: _proof()} and asked == ["c" * 40]
+
+
+def test_read_slots_without_prove_keeps_a_pending_combination_pending() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure"])
+def test_a_combination_whose_own_checks_settled_is_never_proven(conclusion: str) -> None:
+    from fr.triage.queue_exec import read_slots
+
+    def prove(combo: Any) -> Any:
+        raise AssertionError("a settled combination is not proven")
+
+    forge = _ChecksOf([_check("test", conclusion=conclusion)])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60, prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == ("green" if conclusion == "success" else "failing")
+    assert proofs == {}
+
+
+def test_a_planted_queue_trusted_event_whose_proof_fails_leaves_the_slot_pending() -> None:
+    """l-security-r2: the state branch is unprotected and `state import` writes it, so a
+    `queue_trusted` event alone never makes a slot green: the slot is proven again every
+    pass, and a proof that fails leaves it pending."""
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}
+    # with no prove callback at all (plan mode, or the witness off)
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
+    assert out["c" * 40].verdict == "pending"
+
+
+def test_a_recorded_combination_proven_again_is_green_with_no_second_event() -> None:
+    """The event is an audit record, written once: a slot it already records that proves
+    again this pass reads green and returns no new proof to record."""
+    from fr.triage.queue_exec import read_slots
+
+    asked: list[str] = []
+
+    def prove(combo: Any) -> Any:
+        asked.append(combo.sha)
+        return _proof()
+
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=prove)  # fmt: skip
+    assert out["c" * 40].verdict == "green" and proofs == {} and asked == ["c" * 40]
+
+
+def test_a_trusted_combination_whose_own_checks_fail_is_failing() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", conclusion="failure")])
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                prove=lambda combo: _proof())  # fmt: skip
+    assert out["c" * 40].verdict == "failing"
+
+
+def test_a_trusted_event_for_another_combination_proves_nothing() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    record = _record(_OPEN, _BUILT, {**_TRUSTED, "sha": "x" * 40})
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
+    assert out["c" * 40].verdict == "pending"
+
+
+def test_a_failed_proof_read_leaves_the_slot_pending() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test"], now=NOW,
+                                     wait_minutes=60, prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}
+
+
+# ------------------------------------------- merge_ref_prover's reads (review p3-r1, p3-r4)
+
+_PR_HEAD = "h" * 40
+_MAIN = "m" * 40
+
+
+class _ProverForge:
+    def __init__(
+        self, head: str = _PR_HEAD, created: str = "2026-11-20T09:30:00Z",
+        peers: list[dict[str, Any]] | None = None,
+    ) -> None:  # fmt: skip
+        self.head = head
+        self.created = created
+        self.peers = [{"number": 7, "isCrossRepository": False}] if peers is None else peers
+        self.asked: list[str] = []
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        return [{**_check("test"), "run_id": 3, "run_event": "pull_request", "run_prs": [7],
+                 "run_pr_bases": {7: "main"}, "run_created_at": self.created}]  # fmt: skip
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return {"head_oid": self.head, "head_ref": "feat/a"}
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        self.asked.append(branch)
+        return self.peers
+
+
+class _ProverCheckout:
+    def __init__(self, committed: str = "2026-11-20T09:10:00+00:00") -> None:
+        self.committed = committed
+
+    def fetch_remote_ref(self, ref: str) -> str | None:
+        return "s" * 40 if ref == "refs/pull/7/merge" else None
+
+    def parents(self, sha: str) -> tuple[str, ...]:
+        return (_MAIN, _PR_HEAD)
+
+    def tree_of(self, rev: str) -> str:
+        return "t" * 40
+
+    def committed_at(self, sha: str) -> str:
+        return self.committed
+
+
+def _prover_proof(
+    forge: Any = None, checkout: Any = None, pr_of: Any = lambda key: (7, "feat/a"),
+    report: Any = None, default_branch: str = "main",
+) -> Any:  # fmt: skip
+    from fr.triage.queue_exec import merge_ref_prover
+    from fr.triage.wave_queue import replay
+
+    record = _record(_OPEN, _BUILT)
+    prove = merge_ref_prover(forge or _ProverForge(), checkout or _ProverCheckout(), REPO,
+                             record, ["test"], default_now=_MAIN, default_branch=default_branch,
+                             pr_of=pr_of, report=report)  # fmt: skip
+    (combo,) = replay(record).combos.values()
+    return prove(combo)
+
+
+def test_the_prover_reads_every_pr_with_the_entry_s_head_branch() -> None:
+    forge = _ProverForge()
+    assert _prover_proof(forge=forge) is not None
+    assert forge.asked == ["feat/a"]
+
+
+def test_the_prover_refuses_when_another_pr_shares_the_head_branch() -> None:
+    """l-security-r1: PR 8 on the same head (another base, closed since) could have
+    triggered the run GitHub lists as PR 7's."""
+    peers = [{"number": 7, "isCrossRepository": False}, {"number": 8, "isCrossRepository": False}]
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is None
+
+
+def test_a_fork_pr_with_the_same_branch_name_is_no_peer() -> None:
+    """A fork PR's run lists no PR, and GitHub never matches it to this repo's head."""
+    peers = [{"number": 7, "isCrossRepository": False}, {"number": 9, "isCrossRepository": True}]
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is not None
+
+
+@pytest.mark.parametrize(
+    "peers",
+    [[], [{"number": "7"}], [{"isCrossRepository": False}]],
+    ids=["missing-self", "string-number", "no-number"],
+)
+def test_the_prover_refuses_an_unreadable_peer_list(peers: list[dict[str, Any]]) -> None:
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is None
+
+
+def test_the_prover_refuses_a_failing_peer_list_read() -> None:
+    from fr.ghclient import UnsupportedForgeOperation
+
+    class Broken(_ProverForge):
+        def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+            raise UnsupportedForgeOperation("list_prs_by_head", "tea")
+
+    assert _prover_proof(forge=Broken()) is None
+
+
+def test_the_prover_refuses_a_run_whose_pr_base_is_not_the_default_branch() -> None:
+    assert _prover_proof(default_branch="develop") is None
+
+
+def test_a_failed_prover_read_is_reported_with_its_cause_under_one_key() -> None:
+    """l-errors-r4: a read that fails still proves nothing, but its cause is said through
+    *report* under a key of the repo and cause, so the driver says it once."""
+    from fr.triage.gitseam import GitError
+
+    class Broken(_ProverCheckout):
+        def committed_at(self, sha: str) -> str:
+            raise GitError("bad object")
+
+    seen: list[tuple[str, str]] = []
+    report = lambda key, line: seen.append((key, line))  # noqa: E731
+    assert _prover_proof(checkout=Broken(), report=report) is None
+    assert _prover_proof(checkout=Broken(), report=report) is None
+    assert len(seen) == 2 and seen[0] == seen[1]
+    key, line = seen[0]
+    assert REPO in key and "bad object" in key
+    assert line.startswith(f"{REPO}: ") and "bad object" in line and "merge-ref" in line
+
+
+def test_the_prover_proves_a_lone_entry_whose_run_postdates_t_and_the_merge_ref() -> None:
+    proof = _prover_proof()
+    assert proof is not None and proof.source == "s" * 40
+
+
+def test_the_prover_refuses_a_run_created_before_the_merge_ref_was_recomputed() -> None:
+    """The merge ref was rewritten at 09:40 (a base push, a retarget): the 09:30 run, after
+    T (09:00), may have checked out the stale merge."""
+    assert _prover_proof(checkout=_ProverCheckout("2026-11-20T09:40:00+00:00")) is None
+
+
+@pytest.mark.parametrize("stamp", ["", "garbage", "2026-11-20T09:10:00"])
+def test_the_prover_refuses_an_unreadable_merge_ref_commit_date(stamp: str) -> None:
+    assert _prover_proof(checkout=_ProverCheckout(stamp)) is None
+
+
+def test_the_prover_refuses_a_failing_merge_ref_commit_date_read() -> None:
+    from fr.triage.gitseam import GitError
+
+    class Broken(_ProverCheckout):
+        def committed_at(self, sha: str) -> str:
+            raise GitError("bad object")
+
+    assert _prover_proof(checkout=Broken()) is None
+
+
+def test_the_prover_proves_nothing_for_an_entry_with_no_pr() -> None:
+    assert _prover_proof(pr_of=lambda key: None) is None
+
+
+def test_the_prover_proves_nothing_when_the_pr_head_moved() -> None:
+    assert _prover_proof(forge=_ProverForge(head="9" * 40)) is None
+
+
+# ------------------------- a slot green by trust owes no late-check Need (review p3-r5)
+
+
+@pytest.mark.parametrize("how", ["recorded", "proof"])
+def test_a_slot_green_by_trust_raises_no_late_check_need(how: str) -> None:
+    """Past the wait, `test` never reported and `docs` was cancelled on the combination: a
+    slot read green by a proof (recorded before or new) does not wait on its own checks, so
+    neither Need is raised for it."""
+    from fr.triage.queue_exec import read_slots
+
+    events = (_OPEN, _BUILT, _TRUSTED) if how == "recorded" else (_OPEN, _BUILT)
+    forge = _ChecksOf([_check("docs", conclusion="cancelled")])
+    out, needs, _ = read_slots(
+        forge, REPO, _record(*events), ["test", "docs"],
+        now=NOW + timedelta(hours=1), wait_minutes=60,
+        prove=lambda combo: _proof(),
+    )  # fmt: skip
+    assert out["c" * 40].verdict == "green"
+    assert needs == []
+
+
+def test_an_untrusted_late_slot_still_raises_its_needs() -> None:
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksOf([_check("docs", conclusion="cancelled")])
+    out, needs, _ = read_slots(forge, REPO, _record(_OPEN, _BUILT), ["test", "docs"],
+                               now=NOW + timedelta(hours=1), wait_minutes=60,
+                               prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and len(needs) == 2
+
+
+# ------------------------------------- recording the proofs (R10; review p3-r6 moved it here)
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_record_trusted_writes_under_yes_only_and_says_each_line(yes: bool) -> None:
+    from fr.triage.model import QueueTrustedEvent
+    from fr.triage.queue_exec import record_trusted
+
+    event = QueueTrustedEvent.model_validate(_TRUSTED)
+    written: list[tuple[str, Any]] = []
+    said: list[str] = []
+    record_trusted([(REPO, event), ("example-org/other", event)], yes=yes,
+                   writer_of=lambda repo: lambda e: written.append((repo, e)),
+                   say=said.append)  # fmt: skip
+    expected = [(REPO, event), ("example-org/other", event)] if yes else []
+    assert written == expected
+    assert len(said) == 2 and all(("recorded queue_trusted" in s) == yes for s in said)
+    assert said[0].startswith(f"{REPO}: slot 1")
+
+
+# -------------------------- merge_ref_prover over a real git merge commit (l-tests-r3)
+
+
+def _git(cwd: Path, *args: str, date: str = "2026-11-20T09:10:00+00:00") -> str:
+    import os
+    import subprocess
+
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date,
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}  # fmt: skip
+    out = subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True,
+                         text=True)  # fmt: skip
+    return out.stdout.strip()
+
+
+class _RealForge:
+    """Only the forge is faked: PR #7 has head *head* on `feat/a`, alone on that branch,
+    and its gate passed on a `pull_request` run of #7 against main at 09:30."""
+
+    def __init__(self, head: str) -> None:
+        self.head = head
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        run = {"run_id": 3, "run_event": "pull_request", "run_prs": [7],
+               "run_pr_bases": {7: "main"}, "run_created_at": "2026-11-20T09:30:00Z"}  # fmt: skip
+        return [{**_check("test"), **run}]
+
+    def required_check_names(self, repo: str, base: str) -> list[str]:
+        return []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return {"head_oid": self.head, "head_ref": "feat/a"}
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        return [{"number": 7, "isCrossRepository": False}]
+
+
+def _real_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """A bare origin and a clone of it: `main` at M, PR #7's head H on `feat/a` (one more
+    file), and in the clone the queue's combination C, a merge of (M, H) written by
+    commit-tree (its own sha, the merge's tree). Returns (clone, M, H, C)."""
+    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    (clone / "a.txt").write_text("alpha\n")
+    _git(clone, "add", "a.txt")
+    _git(clone, "commit", "-q", "-m", "base")
+    main = _git(clone, "rev-parse", "HEAD")
+    _git(clone, "push", "-q", "origin", "HEAD:refs/heads/main")
+    _git(clone, "checkout", "-q", "-b", "feat/a")
+    (clone / "b.txt").write_text("bravo\n")
+    _git(clone, "add", "b.txt")
+    _git(clone, "commit", "-q", "-m", "feature")
+    head = _git(clone, "rev-parse", "HEAD")
+    _git(clone, "push", "-q", "origin", "feat/a")
+    _git(clone, "checkout", "-q", "main")
+    _git(clone, "merge", "-q", "--no-ff", "--no-edit", "feat/a")  # the tree of merge(M, H)
+    tree = _git(clone, "rev-parse", "HEAD^{tree}")
+    _git(clone, "reset", "-q", "--hard", main)
+    combo = _git(clone, "commit-tree", tree, "-p", main, "-p", head, "-m", "queue combination",
+                 date="2026-11-20T09:20:00+00:00")  # fmt: skip
+    return clone, main, head, combo
+
+
+def _push_merge_ref(clone: Path, tree: str, *parents: str) -> str:
+    """GitHub's `refs/pull/7/merge`: a commit of *tree* on *parents*, written at 09:10."""
+    argv = ["commit-tree", tree]
+    for p in parents:
+        argv += ["-p", p]
+    sha = _git(clone, *argv, "-m", "Merge feat/a into main")
+    _git(clone, "push", "-q", "--force", "origin", f"{sha}:refs/pull/7/merge")
+    return sha
+
+
+def _prove_real(clone: Path, main: str, head: str, combo: str) -> Any:
+    from fr.triage.gitseam import Checkout
+    from fr.triage.queue_exec import merge_ref_prover
+    from fr.triage.wave_queue import replay
+
+    record = QueueRecord.model_validate({
+        "repo": REPO, "wave": 1, "scope": "s", "base": main, "events": [
+            {"kind": "queue_open", "at": "2026-11-20T09:00:00Z"},
+            {"kind": "queue_built", "at": "2026-11-20T09:20:00Z", "slot": 1, "sha": combo,
+             "entry": {"batch": "a"}, "head": head, "patch_id": "p", "base": main},
+        ],
+    })  # fmt: skip
+    prove = merge_ref_prover(_RealForge(head), Checkout(clone), REPO, record, ["test"],
+                             default_now=main, default_branch="main",
+                             pr_of=lambda key: (7, "feat/a"))  # fmt: skip
+    (built,) = replay(record).combos.values()
+    return prove(built)
+
+
+def test_the_real_prover_proves_a_merge_ref_with_the_combination_s_parents_and_tree(
+    tmp_path: Path,
+) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    tree = _git(clone, "rev-parse", f"{combo}^{{tree}}")
+    source = _push_merge_ref(clone, tree, main, head)
+    assert source != combo
+    proof = _prove_real(clone, main, head, combo)
+    assert proof is not None and (proof.source, proof.tree) == (source, tree)
+
+
+def test_the_real_prover_refuses_a_merge_ref_with_swapped_parents(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    tree = _git(clone, "rev-parse", f"{combo}^{{tree}}")
+    _push_merge_ref(clone, tree, head, main)
+    assert _prove_real(clone, main, head, combo) is None
+
+
+def test_the_real_prover_refuses_a_merge_ref_with_another_tree(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    other = _git(clone, "rev-parse", f"{main}^{{tree}}")  # main's tree, not the merge's
+    _push_merge_ref(clone, other, main, head)
+    assert _prove_real(clone, main, head, combo) is None
+
+
+def test_the_real_prover_proves_nothing_without_a_merge_ref(tmp_path: Path) -> None:
+    clone, main, head, combo = _real_repo(tmp_path)
+    assert _prove_real(clone, main, head, combo) is None

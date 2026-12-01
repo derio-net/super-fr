@@ -43,6 +43,7 @@ from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
 from fr.triage.batch_preflight import _with_runner as _with_runner
+from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
@@ -267,6 +268,19 @@ class ReadsMixin(DriverState):
             if pick is not None:
                 return pick
         return None
+
+    def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr:
+        """*pr* with the re-run verdict its failing CI asks for (batch-driver-resilience
+        R12-R14); unchanged when it is not failing or was handed back at this head. A read
+        the forge refuses leaves it None: red, as today."""
+        if pr.checks != "failing":
+            return pr
+        root = self.path_of(repo)
+        verdict = read_verdict(
+            client, repo, pr.head, lambda: gates_for(root, client, repo, pr.base),
+            self._rerun_memo, self.ports.say, handed=handed,
+        )  # fmt: skip
+        return pr if verdict is None else replace(pr, rerun=verdict)
 
     def _fetched_reader(self, repo: str) -> Checkout:
         """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a

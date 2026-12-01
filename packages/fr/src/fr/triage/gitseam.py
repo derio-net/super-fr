@@ -42,6 +42,11 @@ class GitError(TriageError):
     """A git command failed; the message carries git's own words."""
 
 
+class NotAClone(GitError):  # noqa: N818 - reads as the state it names
+    """The directory is in no git clone: git said "not a git repository", the one toplevel
+    failure that is no refusal (a clone git cannot read is a plain `GitError`)."""
+
+
 GIT_TIMEOUT_SECONDS = 300.0
 """The longest one `git` call may take (gh#921): a fetch or push that stalls on a
 degraded forge raises like a failed one, so the wave driver skips that pass and
@@ -406,6 +411,38 @@ def commit_tree_from_paths(
     return out.strip()
 
 
+def commit_tree_without(cwd: Path, *, parent: str, path: str, message: str) -> str:
+    """A commit on *parent* whose tree is *parent*'s tree with the one entry *path* removed
+    and nothing else changed, built in a temporary index (the clone's own index, HEAD and
+    worktree are never touched). `TriageError` when *path* is not a blob of *parent* (nothing
+    is written) or when the new tree is not exactly the parent's minus that path."""
+    import tempfile
+
+    before = {rel: (mode, blob) for mode, blob, rel in tree_files(cwd, parent)}
+    if path not in before:
+        raise TriageError(f"{path} is not in commit {parent}: nothing to remove")
+    with tempfile.TemporaryDirectory(prefix="fr-state-ref-") as tmp:
+        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        _run(["git", "read-tree", parent], cwd, env=env, timeout=GIT_TIMEOUT_SECONDS)
+        _run(
+            ["git", "update-index", "--force-remove", "--", path],
+            cwd,
+            env=env,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+        tree = _run(["git", "write-tree"], cwd, env=env, timeout=GIT_TIMEOUT_SECONDS).strip()
+    after = {rel: (mode, blob) for mode, blob, rel in tree_files(cwd, tree)}
+    if after != {rel: v for rel, v in before.items() if rel != path}:
+        raise TriageError(f"the tree without {path} is not {parent}'s tree minus that path")
+    out: str = _run(
+        ["git", "commit-tree", tree, "-p", parent, "-m", message],
+        cwd,
+        env=_REF_IDENTITY,
+        timeout=GIT_TIMEOUT_SECONDS,
+    )
+    return out.strip()
+
+
 class PushRefusedError(GitError):  # noqa: N818 - beside StateRefConflict, a refusal
     """The remote refused a push for a reason that is not a stale lease: a permission
     (HTTP 403 through a proxy), a hook that declined it, a connection the remote hung up.
@@ -696,7 +733,9 @@ class Checkout:
         try:
             top = git(["rev-parse", "--show-toplevel"], start).strip()
         except GitError as exc:
-            raise GitError(
+            if "not a git repository" not in str(exc).lower():
+                raise GitError(f"git could not read the clone at {start}: {exc}") from exc
+            raise NotAClone(
                 f"{start} is not inside a git clone; give --checkout PATH to a clone "
                 "of the batch's repo"
             ) from exc
@@ -1214,6 +1253,10 @@ class Checkout:
 
     def merge_base(self, one: str, two: str) -> str:
         return git(["merge-base", one, two], self.path).strip()
+
+    def committed_at(self, sha: str) -> str:
+        """*sha*'s committer date, strict ISO 8601 with its offset (`%cI`)."""
+        return git(["show", "-s", "--format=%cI", sha], self.path).strip()
 
     def parents(self, sha: str) -> tuple[str, ...]:
         """*sha*'s parents, first parent first."""

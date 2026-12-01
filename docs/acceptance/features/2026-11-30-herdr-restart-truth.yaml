@@ -88,3 +88,38 @@ amendments:
     why: 'spec 2026-11-30-herdr-restart-truth R4: the background-work exit dialog is
       cancelled with one Esc (operator decision q3); the feedback-draft dialog stays
       unanswered'
+  - row: herdr-restart-truth-live
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: deviation: walked with main''s fr-herdr at 962f407bb
+      (post-merge, pre-rc.13). Scratch Claude pane w38:p22 with one background subagent
+      and no shells (status "← 1 agent · ↓ to manage"): restart-idle skipped it, but
+      as "status working", not "background-work", because herdr itself now reads a pane
+      with a running subagent as working. "skip background-work" was seen live on w45:p8
+      (1 shell + agent) and w3G:p13 (3 shells + 2 agents). After the subagent finished,
+      restart-idle --yes with every other pane excluded: "1 restarted", same session
+      53ffe817-486e-4a8f-81ad-3b35552500ad, name kept, conversation tail unchanged.'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T10:57:57Z'
+      evidence: 'Test Plan step 1: deviation: walked with main''s fr-herdr at 962f407bb
+        (post-merge, pre-rc.13). Scratch Claude pane w38:p22 with one background subagent
+        and no shells (status "← 1 agent · ↓ to manage"): restart-idle skipped it, but
+        as "status working", not "background-work", because herdr itself now reads a
+        pane with a running subagent as working. "skip background-work" was seen live
+        on w45:p8 (1 shell + agent) and w3G:p13 (3 shells + 2 agents). After the subagent
+        finished, restart-idle --yes with every other pane excluded: "1 restarted",
+        same session 53ffe817-486e-4a8f-81ad-3b35552500ad, name kept, conversation tail
+        unchanged.'
+    why: 'walked by Test Plan step 1: deviation: walked with main''s fr-herdr at 962f407bb
+      (post-merge, pre-rc.13). Scratch Claude pane w38:p22 with one background subagent
+      and no shells (status "← 1 agent · ↓ to manage"): restart-idle skipped it, but
+      as "status working", not "background-work", because herdr itself now reads a pane
+      with a running subagent as working. "skip background-work" was seen live on w45:p8
+      (1 shell + agent) and w3G:p13 (3 shells + 2 agents). After the subagent finished,
+      restart-idle --yes with every other pane excluded: "1 restarted", same session
+      53ffe817-486e-4a8f-81ad-3b35552500ad, name kept, conversation tail unchanged.'

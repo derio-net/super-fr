@@ -1183,3 +1183,159 @@ def test_a_stop_file_that_cannot_be_written_keeps_the_refusal(
     assert clear_drift_stop(tmp_path, SCOPE) == (
         "could not clear the export-drift stop: Read-only file system"
     )
+
+
+# -------------------------- the state-write lock (queue-followups-2 R12, R13, §F)
+
+
+@pytest.fixture
+def held_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, list[float]]:
+    """A repo copy, a state already imported from it with one repo edit pending, the lock
+    root under tmp_path, and a fake clock (its `_sleep` advances it, never waits)."""
+    from fr.triage import operation_lock
+
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
+    clock = [0.0]
+    monkeypatch.setattr(operation_lock, "_clock", lambda: clock[0])
+    monkeypatch.setattr(operation_lock, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    out = tmp_path / "docs" / "triage"
+    export_state(_state(tmp_path / "old"), *_at(out / SCOPE_NAME), owner=HOST)
+    state = tmp_path / "state"
+    _invoke("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    (out / SCOPE_NAME / "board" / "manifest.yaml").write_text("repo edit\n", encoding="utf-8")
+    return out, state, clock
+
+
+def test_import_waits_for_a_held_lock_then_imports(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import ExitStack
+
+    from fr.triage import operation_lock
+
+    out, state, clock = held_state
+    holder = ExitStack()
+    holder.enter_context(
+        operation_lock.state_write_lock(state, wait=0, say=print, what="driver pass")
+    )
+
+    def sleep(seconds: float) -> None:
+        clock[0] += seconds
+        if clock[0] >= 2:
+            holder.close()
+
+    monkeypatch.setattr(operation_lock, "_sleep", sleep)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = _invoke(*args, "--only", "board/manifest.yaml")
+
+    text = result.output  # type: ignore[attr-defined]
+    assert result.exit_code == 0, text  # type: ignore[attr-defined]
+    assert text.count("driver pass") == 1 and "copied board/manifest.yaml" in text
+    assert (state / "board" / "manifest.yaml").read_text(encoding="utf-8") == "repo edit\n"
+    assert clock[0] == 2.0
+
+
+def test_import_times_out_with_nothing_written(
+    held_state: tuple[Path, Path, list[float]],
+) -> None:
+    from fr.triage import operation_lock
+
+    out, state, clock = held_state
+    before = _stats(state)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state), "--wait", "3")
+    with operation_lock.state_write_lock(state, wait=0, say=print, what="driver pass"):
+        result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    assert result.exit_code == 2, result.output
+    assert "driver pass" in result.output and f"pid {os.getpid()}" in result.output
+    assert _stats(state) == before
+    assert clock[0] == 3.0
+
+
+def test_import_refuses_an_unenforced_lock_at_once(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    from fr.file_lock import FileLockError
+    from fr.triage import operation_lock
+
+    @contextmanager
+    def unenforced(path: Path) -> object:
+        raise FileLockError("filesystem does not enforce lock")
+        yield  # pragma: no cover
+
+    out, state, clock = held_state
+    before = _stats(state)
+    monkeypatch.setattr(operation_lock, "exclusive_file_lock", unenforced)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    assert result.exit_code == 2 and "does not enforce" in result.output
+    assert _stats(state) == before and clock[0] == 0.0
+
+
+def test_import_syncs_the_ref_only_inside_the_lock(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.commands.triage_cmd as triage_cmd
+    from fr.triage import operation_lock
+
+    out, state, _ = held_state
+    seen: list[object] = []
+
+    def sync(scope: object, target: Path, *, defer_push: bool = True) -> object:
+        note = operation_lock.state_lock_holder(target)
+        seen.append((note or {}).get("what"))
+        return lambda: seen.append(("push", (operation_lock.state_lock_holder(target) or {})))
+
+    monkeypatch.setattr(triage_cmd, "_sync_with_ref", sync)
+    result = _invoke("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+
+    assert result.exit_code == 0, result.output  # type: ignore[attr-defined]
+    assert seen[0] == "state import"
+    assert seen[1][0] == "push" and seen[1][1].get("what") == "state import"  # type: ignore[index]
+    assert operation_lock.state_lock_holder(state) is None
+
+
+def test_import_refuses_a_lock_whose_probe_times_out(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p4-r5: a lock probe that times out cannot confirm the lock: exit 2 with the reason,
+    no traceback and nothing written."""
+    import subprocess
+
+    from fr import file_lock
+
+    def timed_out(*args: object, **kwargs: object) -> object:
+        raise subprocess.TimeoutExpired(["python"], 5)
+
+    out, state, clock = held_state
+    before = _stats(state)
+    monkeypatch.setattr(file_lock.subprocess, "run", timed_out)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    assert result.exit_code == 2, result.output
+    assert "cannot confirm" in result.output and result.exception is not None
+    assert not isinstance(result.exception, subprocess.TimeoutExpired)
+    assert _stats(state) == before and clock[0] == 0.0
+
+
+def test_import_refuses_an_unwritable_lock_dir_with_the_reason(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """l-errors-r2: a FR_TRIAGE_LOCK_DIR that cannot be made exits 2 naming it, no traceback
+    and nothing written."""
+    out, state, clock = held_state
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x", encoding="utf-8")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker / "locks"))
+    before = _stats(state)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 2, result.output
+    assert "FR_TRIAGE_LOCK_DIR" in flat and not isinstance(result.exception, OSError)
+    assert _stats(state) == before

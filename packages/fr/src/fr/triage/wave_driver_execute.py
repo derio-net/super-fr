@@ -20,6 +20,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
+from fr.triage import ci_rerun
 from fr.triage.approval import ensure_approval_label, facts_without_label, settle_approvals
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
 from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
@@ -637,6 +638,10 @@ class ExecuteMixin(DriverState):
         repo = batch_repo(batch, facts)
         if repo is None:
             return action.detail, False, in_flight
+        if action.kind == "ci-rerun":  # batch-driver-resilience R12: the executor is ci_rerun's
+            did = ci_rerun.execute(self.client(facts, repo), repo, action, self.ports.say,
+                                   self._rerun_memo)  # fmt: skip
+            return ("re-ran" if did else "not re-run; handed back next pass"), did, in_flight
         if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
             line, did = self._eject_handback(action, facts, batch, repo)
             return line, did, in_flight

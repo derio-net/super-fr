@@ -72,9 +72,9 @@ def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_is_15_and_reads_1_to_15() -> None:
-    assert JUDGEMENTS_SCHEMA == 15
-    assert 15 in JUDGEMENTS_READS and JUDGEMENTS_READS == tuple(range(1, 16))
+def test_judgements_schema_is_16_and_reads_1_to_16() -> None:
+    assert JUDGEMENTS_SCHEMA == 16
+    assert 15 in JUDGEMENTS_READS and JUDGEMENTS_READS == tuple(range(1, 17))
 
 
 def test_a_handback_owed_event_loads_at_schema_15() -> None:
@@ -263,7 +263,7 @@ def test_the_drivers_owe_appends_one_handback_owed_with_the_ejects_detail(
     assert (event.pr, event.head, event.reason, event.checks) == (101, "sha-101", "red", ["ci-ok"])
     assert (event.base, event.slots, event.decision) == ("m" * 40, [2], "handback")
     assert event.detail == "eject b1: x"
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 15
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
 
 
 def test_the_drivers_owe_appends_nothing_for_a_non_batch_entry(

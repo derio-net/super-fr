@@ -48,7 +48,19 @@ ActionKind = Literal[
     "closeout-pr-closed",
     "closeout-needs-review",
     "closeout-abandoned",
+    "ci-rerun",
 ]
+
+
+@dataclass(frozen=True)
+class RerunVerdict:
+    """What a failing head's CI asks (batch-driver-resilience R11-R13): `rerun` the failed jobs
+    of *runs*, `wait` for a re-run under way, or `red` (hand the PR back). Decided by
+    `fr.triage.ci_rerun.rerun_verdict`; the type lives here so a live PR can carry it."""
+
+    kind: Literal["rerun", "wait", "red"]
+    runs: tuple[int, ...] = ()
+
 
 CONFLICTING = "CONFLICTING"
 """The forge's `mergeable` for a PR that cannot merge cleanly (merge-truth R12)."""
@@ -81,6 +93,9 @@ class LivePr:
     mergeable: str = ""
     merge_state: str = ""
     url: str = ""  # the PR's page; "" when not read (batch-merge-readiness R6's links)
+    # What its failing CI asks (batch-driver-resilience R12): re-run, wait, or hand back red;
+    # None when not read, which is red.
+    rerun: RerunVerdict | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +146,7 @@ class Action:
     # awaiting-live, gate-pass of a merged PR outside every batch (`batch` is ""): its repo
     repo: str = ""
     branch: str = ""  # archive-conflict: the archive PR's head branch (merge-truth R12)
+    runs: tuple[int, ...] = ()  # ci-rerun: the Actions runs whose failed jobs are re-run
 
 
 def _wrong_base(live: LivePr, default: str) -> str:
