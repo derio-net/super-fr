@@ -18688,6 +18688,20 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T14:40:46.032586Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T14:40:49.769322Z'
+    keys:
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -20946,6 +20960,11 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: approval
+    at: '2026-12-01T14:36:55.552646Z'
+    pr: 1856
+    head: 1aea929141b9a86410a7d4945ec9b75be70dad09
+    patch_id: 8dcbbfe6d371eb7eb4e47fdb29f7d1063be99df5
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
