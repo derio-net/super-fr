@@ -347,3 +347,10 @@ Reason: pre-merge CI step, green in #1807's own CI
 Step: post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and `defer` and nothing else, `ci-ok` cancelled or absent, and GitHub refuses the merge; record which conclusion GitHub shows.
 
 Evidence: PR #1844 draft push, run 46520369708: only classify+defer ran, no ci-ok
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-7 created=2026-12-01T07:34:38+00:00 -->
+### test-plan-step-7 · discovery · Test Plan step 7: ran
+
+Step: post-merge — operator-driven: on the same PR, after `deliver`'s open ran a full CI, the `done` push shows the bookkeeping jobs and a green `ci-ok` naming the full run it trusts.
+
+Evidence: PR #1844 run 46529902339: bookkeeping lane, ci-ok green trusting full run 46521789737
