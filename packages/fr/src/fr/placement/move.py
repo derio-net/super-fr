@@ -315,17 +315,53 @@ def _move_gate(ctx: Ctx) -> RemoteWriteGate:
     settings say something else (review p1-r1: a repo-to-quiet move refused at its
     removal push would otherwise read quiet's `auto` and push unasked). A state file an
     older fr wrote holds none, and the settings are read now. Raises `SettingsError` as
-    the loader does."""
+    the loader does, on a move's start.
+
+    The state file is untracked and editable, so a resume never trusts it alone
+    (l-security-r1): it takes the stricter of the kept and the current modes (`ask` wins
+    per key), and asks for both when the kept `from`, the current placement or `--to` is
+    stealth. Current settings it cannot read leave the kept modes as they are."""
     from fr.git_policy.writer import RemoteWriteGate, gate_for
 
     stealthy = paths.STEALTH in (ctx.source, ctx.to)
     kept = ctx.state.get("git")
     if isinstance(kept, dict) and kept.get("push") in _GIT_MODES and kept.get("pr") in _GIT_MODES:
-        push, pr = ("ask", "ask") if stealthy else (kept["push"], kept["pr"])
-        return RemoteWriteGate(push, pr, _prompt())
+        modes = _stricter(kept, _modes_now(ctx.root))
+        if stealthy or _placement_now(ctx.root) == paths.STEALTH:
+            modes = {"push": "ask", "pr": "ask"}
+        ctx.state["git"] = modes
+        return RemoteWriteGate(modes["push"], modes["pr"], _prompt())
     gate = gate_for(ctx.root, force_ask=stealthy, prompt=_prompt())
     ctx.state["git"] = gate.modes
     return gate
+
+
+def _modes_now(root: Path) -> dict[str, str] | None:
+    """The current effective `git.push` / `git.pr`, or None when fr cannot read them."""
+    from fr.settings import SettingsError, load_settings
+
+    try:
+        git = load_settings(root).settings.git
+    except SettingsError:
+        return None
+    return {"push": git.push, "pr": git.pr}
+
+
+def _stricter(kept: dict[str, Any], now: dict[str, str] | None) -> dict[str, str]:
+    """Per key, `ask` when either side says `ask`."""
+    return {
+        key: "ask" if "ask" in (kept[key], (now or {}).get(key)) else "auto"
+        for key in ("push", "pr")
+    }
+
+
+def _placement_now(root: Path) -> str:
+    """The repo's placement now; one fr cannot read counts as stealth (fail closed: the
+    gate then asks, which a terminal answers)."""
+    try:
+        return _current(root)
+    except Exception:  # noqa: BLE001 — unknown placement asks
+        return paths.STEALTH
 
 
 def _product_pushes(ctx: Ctx) -> list[str]:

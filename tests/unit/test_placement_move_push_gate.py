@@ -153,8 +153,9 @@ def test_a_move_reads_the_settings_once_and_resumes_after_a_refusal(
     assert move.state_path(root).is_file()  # resumable
 
     # The refusal came at the removal, after the switch: quiet's settings now say auto.
-    # The re-run keeps the modes the move started with (review p1-r1): with no terminal it
-    # is refused again, and nothing reads the post-switch settings.
+    # The re-run keeps the modes the move started with (review p1-r1), the stricter of them
+    # and the post-switch settings (l-security-r1): with no terminal it is refused again,
+    # and no second gate is built from the post-switch settings alone.
     with pytest.raises(move.MoveError, match="at a terminal"):
         _run(root, "quiet")
     assert built == [1]
@@ -171,13 +172,15 @@ def test_a_move_reads_the_settings_once_and_resumes_after_a_refusal(
 def test_a_state_file_without_kept_modes_reads_the_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A move an older fr started kept no modes: the gate reads the settings now, once."""
+    """A move an older fr started kept no modes: the gate reads the settings now and keeps
+    them; a resume reads them again only to take the stricter (l-security-r1)."""
     calls = _settings(monkeypatch, push="ask")
     _prompt(monkeypatch, FakePrompt())
+    monkeypatch.setattr(move, "_current", lambda _root: "repo")
     ctx = _ctx(tmp_path)
     assert move._move_gate(ctx).modes == {"push": "ask", "pr": "auto"} and calls == [1]
     assert ctx.state["git"] == {"push": "ask", "pr": "auto"}
-    assert move._move_gate(ctx).modes == {"push": "ask", "pr": "auto"} and calls == [1]
+    assert move._move_gate(ctx).modes == {"push": "ask", "pr": "auto"} and calls == [2]
 
 
 def test_the_one_question_names_every_product_push_of_the_move(
@@ -193,3 +196,74 @@ def test_the_one_question_names_every_product_push_of_the_move(
     assert len(prompt.asked) == 1
     assert move.COPY_BRANCH in prompt.asked[0]
     assert "chore/fr-placement-move-to-repo" in prompt.asked[0]
+
+
+# ---------------------------------------------------------------- l-security-r1: the saved
+# modes and `from` live in an untracked state file; a resume never trusts them alone.
+
+
+def _resumed(tmp_path: Path, *, push: str, pr: str, source: str = "repo") -> move.Ctx:
+    state = {"from": source, "git": {"push": push, "pr": pr}}
+    return move.Ctx(tmp_path, "quiet", source, state, lambda _line: None)
+
+
+def _placement_now(monkeypatch: pytest.MonkeyPatch, placement: str) -> None:
+    monkeypatch.setattr(move, "_current", lambda _root: placement)
+
+
+def test_a_resume_with_saved_auto_asks_when_the_settings_now_ask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Saved `auto` (perhaps edited in) and current `ask`: ask wins."""
+    _settings(monkeypatch, push="ask", pr="ask")
+    _placement_now(monkeypatch, "quiet")
+    _prompt(monkeypatch, FakePrompt())
+    gate = move._move_gate(_resumed(tmp_path, push="auto", pr="auto"))
+    assert gate.modes == {"push": "ask", "pr": "ask"}
+
+
+def test_a_resume_with_saved_ask_asks_when_the_settings_now_say_auto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r1: the switch moved the repo to quiet, whose settings say auto."""
+    _settings(monkeypatch)
+    _placement_now(monkeypatch, "quiet")
+    _prompt(monkeypatch, FakePrompt())
+    gate = move._move_gate(_resumed(tmp_path, push="ask", pr="auto"))
+    assert gate.modes == {"push": "ask", "pr": "auto"}
+
+
+def test_a_resume_asks_when_the_placement_is_stealth_whatever_the_saved_from_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A saved `from` rewritten away from stealth: the current placement still forces ask."""
+    _settings(monkeypatch)
+    _placement_now(monkeypatch, "stealth")
+    prompt = _prompt(monkeypatch, FakePrompt())
+    pushed = _pushes(monkeypatch)
+    ctx = _resumed(tmp_path, push="auto", pr="auto", source="repo")
+    assert move._move_gate(ctx).modes == {"push": "ask", "pr": "ask"}
+    move._push_branch(tmp_path, "chore/x", ctx)
+    assert pushed == ["chore/x"] and len(prompt.asked) == 1
+
+
+def test_a_resume_that_cannot_read_the_settings_keeps_the_saved_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.settings as settings_mod
+    from fr.settings import SettingsError
+
+    def broken(_root: Path) -> Any:
+        raise SettingsError("unreadable")
+
+    monkeypatch.setattr(settings_mod, "load_settings", broken)
+    _placement_now(monkeypatch, "quiet")
+    _prompt(monkeypatch, FakePrompt())
+    assert move._move_gate(_resumed(tmp_path, push="ask", pr="auto")).modes == {
+        "push": "ask",
+        "pr": "auto",
+    }
+    assert move._move_gate(_resumed(tmp_path, push="auto", pr="auto")).modes == {
+        "push": "auto",
+        "pr": "auto",
+    }
