@@ -79,8 +79,8 @@ def housekeeping_reads(
     for repo in sorted(set(repos.values()) - set(skip)):
         allowed = allowed_authors(repo, facts)
         mine = [
-            p for p in facts.prs
-            if p.repo == repo and p.state == "OPEN"
+            p for p in facts.collected_prs(repo)
+            if p.state == "OPEN"
             and p.head_ref.startswith(HOUSEKEEPING_PREFIX)
             and distrust(p.author, p.cross_repo, allowed) is None
         ]  # fmt: skip
@@ -204,7 +204,7 @@ def lineage_reads(
         # p1-r4: a non-batch entry (close-out, archive, export, housekeeping) is admitted
         # only in the pure pass, so its carry is read per open head of the repo's other PRs
         batch_prs = {pr.number for bid, pr in live.items() if repos.get(bid) == repo}
-        collected = [p.head_oid for p in facts.prs if p.repo == repo and p.state == "OPEN"
+        collected = [p.head_oid for p in facts.collected_prs(repo) if p.state == "OPEN"
                      and p.head_oid and p.number not in batch_prs]  # fmt: skip
         admitted = [pr.head for key in ("queue_operator", "queue_housekeeping")
                     for pr, _ in (reads or {}).get(key, {}).get(repo, ()) if pr.head]  # fmt: skip
@@ -457,7 +457,7 @@ def operator_reads(
             batch, key = batches.get(n), f"{OPERATOR_KIND}#{n}"
             if view.get("state") != "OPEN" or not head or key in landed:
                 continue
-            known = next((p for p in facts.prs if p.repo == repo and p.number == n), None)
+            known = facts.find_pr(repo, n)
             if batch is None:
                 pending.setdefault(repo, {})[key] = request.at
                 own = reserved_entry(repo, n, str(view.get("head_ref") or ""), judgements)
@@ -523,7 +523,7 @@ def skipped_pending(
     landed = landed_keys([q for q in judgements.queues if q.repo == repo and q.scope == sid])
     batch_prs = {p.number for b in judgements.batches if batch_repo(b, facts) == repo
                  and (p := batch_pr(b, facts)) is not None}  # fmt: skip
-    closed = {p.number for p in facts.prs if p.repo == repo and p.state != "OPEN"}
+    closed = {p.number for p in facts.collected_prs(repo) if p.state != "OPEN"}
     adds = added(judgements.queue_requests, repo, sid)
     return {f"{OPERATOR_KIND}#{n}": r.at for n, r in sorted(adds.items())
             if n not in batch_prs | closed and f"{OPERATOR_KIND}#{n}" not in landed}  # fmt: skip

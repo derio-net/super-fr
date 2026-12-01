@@ -368,12 +368,7 @@ def _missing_reason(key: str, facts: Facts) -> str:
     Not `_unreachable_reason`: its "judged after the last collect" wording would be
     false here, because a target is named, not judged.
     """
-    prs = [
-        *facts.prs,
-        *facts.batch_prs,
-        *facts.judged_prs,
-        *(p for i in facts.issues for p in i.prs),
-    ]
+    prs = facts.collected_prs()
     if any(issue_key(p.repo, p.number) == key for p in prs):
         return "a pull request, not an issue"
     for u in facts.unviewed:
@@ -561,12 +556,7 @@ def classify(
     unreachable: list[Unreachable] = []
     # A judgement may name a PR (open PRs are ranked under the same key); one the
     # facts carry is found, never orphaned or unreachable (gh#902).
-    prs = [
-        *facts.prs,
-        *facts.batch_prs,
-        *facts.judged_prs,
-        *(p for i in facts.issues for p in i.prs),
-    ]
+    prs = facts.collected_prs()
     found_prs = {issue_key(p.repo, p.number) for p in prs}
     settled_prs = sorted(
         (

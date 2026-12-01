@@ -44,6 +44,8 @@ ActionKind = Literal[
     "closeout-stuck",
     "closeout-unrecorded",
     "closeout-reopened",
+    "closeout-adopt",
+    "closeout-duplicate",
     "closeout-merged",
     "closeout-pr-closed",
     "closeout-needs-review",
