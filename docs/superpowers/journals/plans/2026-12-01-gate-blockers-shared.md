@@ -707,3 +707,133 @@ Refuses only inside the container (59e96cce8). test_on_the_host_a_devcontainer_w
 ### p5b-r6-resolved · finding [fixed] · resolves p5b-r6: no test covered refresh_artifact exhausting MAX_MOVES (phase 5)
 
 test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr tester gate --artifact-pin could never succeed for a run with no devops gate, and its refusal pointed at fr ops gate
+
+ops/placement.py required_pin; docs/tester-gate.md:55-56.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · SKILL and ops.md said the missing-pin refusal names the sha; it printed a <sha> placeholder
+
+ops/placement.py missing_pin.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · stage-6 pass notes and tester messages named the ops/evidence branch under quiet and stealth
+
+ops/gate.py:1817; tester/gate.py:511,520.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · the shape file left out journal/model.py and commands/ops_cmd.py
+
+shape file.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · require_clean covered only the run's feature root while the pin reads every feature's fragments
+
+ops/placement_writes.py:57-70.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · rebuild/resume bind-mounted the container-writable state's artifact_checkout on the host
+
+isolation/local.py ~342, ~390.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-01T12:43:13+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · the driver's gate_blockers check reads the default-branch snapshot, not head-free, so PR-carried outcomes still discharge an automated gate-pass
+
+triage/ledger.py _blockers; matches fr gate pass --run, which predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · Gate.finish rewrapped a code-2 StageFailed with code 1
+
+ops/gate.py ~806.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · keep_partial's workspace lookup ran outside its best-effort try
+
+ops/gate.py ~2408; tester/gate.py ~620.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-01T12:43:13+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · two R13 refusals swallowed the read error behind them
+
+placement/recorded.py ~77; placement/quiet.py ~1046.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-01T12:43:13+00:00 state=open review_scope=out -->
+### l-errors-r4 · finding [open] (reviewer: out of scope) · a malformed journal reads as [] so the driver's gate-held says 'no recorded outcome' instead of 'journal unreadable'
+
+ops/holds.py:78, ops/evidence.py:121; the swallow predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-01T12:43:13+00:00 state=open review_scope=out -->
+### l-errors-r5 · finding [open] (reviewer: out of scope) · _refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read
+
+ops/gate.py ~1034; the fail-open policy predates this change.
+
+<!-- fr:journal kind=decision scope=plan id=d-tester-only-pin created=2026-12-01T12:43:13+00:00 -->
+### d-tester-only-pin · decision · A tester-only run takes no --artifact-pin; its walk pins itself
+
+A walk on its own evidence branch records the pin whenever its host state is untouched (tester.record_pin -> ensure_pin(fresh=untouched)); only a walk started before pins existed is stuck, and a new tester ledger entry would not unstick it. So --artifact-pin is refused there and the refusal names removing the walk's host state and re-running fr tester gate (6d1681993).
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T12:43:13+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, errors, security — 12 findings (9 in, 3 out)
+
+Three lens reviewers over 1ce3a17cc..HEAD with the shape file; nine in-scope fixes (6c5cd31f9, 15f43a4bc, 6b8d51305, 92fbf85f5, 3249f5432, 0d43788f0, 4e49327f5, 6d1681993, 675b056c1, 2607ecf0c).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr tester gate --artifact-pin could never succeed for a run with no devops gate, and its refusal pointed at fr ops gate
+
+Tester-only runs take no --artifact-pin and the remedy names the walk's own pin; test_artifact_pin_on_a_tester_only_run_refuses_naming_the_walks_own_pin, test_a_tester_only_run_with_no_pin_names_its_own_remedy.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: SKILL and ops.md said the missing-pin refusal names the sha; it printed a <sha> placeholder
+
+missing_pin prints the accepted sha or names stage 1; test_the_missing_pin_refusal_names_the_one_sha_it_accepts.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: stage-6 pass notes and tester messages named the ops/evidence branch under quiet and stealth
+
+Gate.evidence_where; test_stage_6_pass_notes_name_the_artifact_branch_under_quiet, test_the_tester_walkers_messages_name_the_artifact_branch_under_quiet.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the shape file left out journal/model.py and commands/ops_cmd.py
+
+Shape file names both modules (6c5cd31f9).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: require_clean covered only the run's feature root while the pin reads every feature's fragments
+
+require_clean covers every feature's fragments; test_an_uncommitted_walk_in_another_features_fragment_refuses_the_stage_start.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: rebuild/resume bind-mounted the container-writable state's artifact_checkout on the host
+
+mount_source recomputes on the host; test_a_tampered_state_value_never_reaches_the_mount.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-01T12:43:13+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: the driver's gate_blockers check reads the default-branch snapshot, not head-free, so PR-carried outcomes still discharge an automated gate-pass
+
+Predates this change: fr gate pass --run reads the same non-head-free evidence, which the driver now matches; filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: Gate.finish rewrapped a code-2 StageFailed with code 1
+
+test_finish_keeps_a_refusals_exit_code.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: keep_partial's workspace lookup ran outside its best-effort try
+
+test_a_failed_workspace_lookup_never_replaces_a_stages_own_stop, test_a_failed_workspace_lookup_never_replaces_a_walks_result.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-01T12:43:13+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: two R13 refusals swallowed the read error behind them
+
+test_an_unreadable_isolation_state_is_named_never_read_as_none, test_an_unreadable_cursor_is_named_in_the_acts_for_problem.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-01T12:43:13+00:00 state=open resolves=l-errors-r4 out_of_scope=true -->
+### l-errors-r4-resolved · finding [out-of-scope] · resolves l-errors-r4: a malformed journal reads as [] so the driver's gate-held says 'no recorded outcome' instead of 'journal unreadable'
+
+Predates this change: holds/evidence journal swallow; filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-01T12:43:13+00:00 state=open resolves=l-errors-r5 out_of_scope=true -->
+### l-errors-r5-resolved · finding [out-of-scope] · resolves l-errors-r5: _refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read
+
+Reviewer tag kept: the fail-open policy predates this change. The new pin read is already made to refuse (4e49327f5); the operator confirms it fixed in a later resolution.
