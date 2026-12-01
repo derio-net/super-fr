@@ -4,11 +4,12 @@ captures:
 - host: h-12da8d63
   harness: claude-code
   mode: devcontainer
-  captured_at: '2026-11-30T20:22:57+00:00'
+  captured_at: '2026-12-01T11:00:14+00:00'
   at:
   - resolve:brainstorm
   - deliver
   - closeout
+  - backfill
   sessions:
   - session: 0644ed88-89fa-45ca-97c9-77f46106cd0b
     role: main
@@ -18,70 +19,77 @@ captures:
         cache_write: 1388128
         cache_read: 91850907
         output: 332001
-        usd: null
-        usd_source: none
+        usd: 34.59862560000003
+        usd_source: exact
       claude-sonnet-5-5:
         input: 1138
         cache_write: 3649529
         cache_read: 93228171
         output: 345500
-        usd: null
-        usd_source: none
+        usd: 21.918075599999995
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.06367930000000002
+        usd_source: exact
     activity:
       implementation:
-        usd: null
+        usd: 25.58263250441588
         turns: 555
       other:
-        usd: null
+        usd: 21.338939959738678
         turns: 330
       paperwork:
-        usd: null
+        usd: 9.658808035845412
         turns: 116
     steps:
       (outside run):
-        usd: null
+        usd: 2.0594053607574883
         turns: 7
         input: 16
         cache_write: 524302
         cache_read: 917077
         output: 2762
       brainstorm:
-        usd: null
+        usd: 1.627128051031088
         turns: 23
         input: 48
         cache_write: 58579
         cache_read: 3745786
         output: 25143
       spec-review:
-        usd: null
+        usd: 3.475457913952403
         turns: 52
         input: 106
         cache_write: 230018
         cache_read: 7640619
         output: 49468
       plan:
-        usd: null
+        usd: 1.2110799662119722
         turns: 11
         input: 24
         cache_write: 38799
         cache_read: 2586062
         output: 24676
       implement:
-        usd: null
+        usd: 40.8406173504389
         turns: 806
         input: 1658
         cache_write: 3708515
         cache_read: 148297868
         output: 509972
       lens-review:
-        usd: null
+        usd: 3.8467293934816014
         turns: 58
         input: 118
         cache_write: 436770
         cache_read: 10341401
         output: 45605
       deliver:
-        usd: null
+        usd: 3.5199624641265173
         turns: 40
         input: 86
         cache_write: 40674
@@ -90,49 +98,49 @@ captures:
     steps_by_role:
       main:
         (outside run):
-          usd: null
+          usd: 1.4727210087892555
           turns: 6
           input: 14
           cache_write: 227405
           cache_read: 917077
           output: 2474
         brainstorm:
-          usd: null
+          usd: 1.6271280510310877
           turns: 23
           input: 48
           cache_write: 58579
           cache_read: 3745786
           output: 25143
         spec-review:
-          usd: null
+          usd: 0.836564384736886
           turns: 9
           input: 20
           cache_write: 26554
           cache_read: 1809105
           output: 16688
         plan:
-          usd: null
+          usd: 1.2110799662119722
           turns: 11
           input: 24
           cache_write: 38799
           cache_read: 2586062
           output: 24676
         implement:
-          usd: null
+          usd: 9.838806223162313
           turns: 110
           input: 250
           cache_write: 281505
           cache_read: 27678192
           output: 80555
         lens-review:
-          usd: null
+          usd: 2.6679204584387084
           turns: 31
           input: 64
           cache_write: 58618
           cache_read: 7568882
           output: 27659
         deliver:
-          usd: null
+          usd: 3.5199624641265177
           turns: 40
           input: 86
           cache_write: 40674
@@ -140,28 +148,28 @@ captures:
           output: 19875
       subagent:
         implement:
-          usd: null
+          usd: 31.00181112727659
           turns: 696
           input: 1408
           cache_write: 3427010
           cache_read: 120619676
           output: 429417
         (outside run):
-          usd: null
+          usd: 0.5230050519682897
           turns: 1
           input: 2
           cache_write: 296897
           cache_read: 0
           output: 288
         lens-review:
-          usd: null
+          usd: 1.1788089350428925
           turns: 27
           input: 54
           cache_write: 378152
           cache_read: 2772519
           output: 17946
         spec-review:
-          usd: null
+          usd: 2.638893529215518
           turns: 43
           input: 86
           cache_write: 203464
@@ -170,14 +178,14 @@ captures:
     units:
       step/spec-review:
         orchestrator:
-          usd: null
+          usd: 0.836564384736886
           turns: 9
           input: 20
           cache_write: 26554
           cache_read: 1809105
           output: 16688
         agent:
-          usd: null
+          usd: 2.638893529215518
           turns: 43
           input: 86
           cache_write: 203464
@@ -185,7 +193,7 @@ captures:
           output: 32780
       step/plan:
         orchestrator:
-          usd: null
+          usd: 1.2110799662119722
           turns: 11
           input: 24
           cache_write: 38799
@@ -193,14 +201,14 @@ captures:
           output: 24676
       phase/1/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.4293976580530636
           turns: 5
           input: 12
           cache_write: 7079
           cache_read: 1300376
           output: 3750
         executor:
-          usd: null
+          usd: 9.015459265060805
           turns: 138
           input: 280
           cache_write: 267845
@@ -208,14 +216,14 @@ captures:
           output: 82290
       phase/1/review-phase:
         orchestrator:
-          usd: null
+          usd: 3.084257869210428
           turns: 33
           input: 72
           cache_write: 48537
           cache_read: 9575434
           output: 23159
         reviewer:
-          usd: null
+          usd: 1.7700902492269548
           turns: 23
           input: 46
           cache_write: 184685
@@ -223,14 +231,14 @@ captures:
           output: 19861
       phase/2/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.5062843171903665
           turns: 5
           input: 12
           cache_write: 6800
           cache_read: 1576643
           output: 4172
         executor:
-          usd: null
+          usd: 1.7110335271269994
           turns: 51
           input: 106
           cache_write: 409230
@@ -238,14 +246,14 @@ captures:
           output: 19627
       phase/2/review-phase:
         orchestrator:
-          usd: null
+          usd: 0.6360923293962351
           turns: 6
           input: 14
           cache_write: 10021
           cache_read: 1944728
           output: 5374
         reviewer:
-          usd: null
+          usd: 0.3312663286116397
           turns: 7
           input: 14
           cache_write: 116467
@@ -253,14 +261,14 @@ captures:
           output: 5030
       phase/3/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.5369041201690186
           turns: 5
           input: 14
           cache_write: 8817
           cache_read: 1667436
           output: 3873
         executor:
-          usd: null
+          usd: 3.1757111662819186
           turns: 81
           input: 168
           cache_write: 605480
@@ -268,14 +276,14 @@ captures:
           output: 48472
       phase/3/review-phase:
         orchestrator:
-          usd: null
+          usd: 0.8676627085988996
           turns: 8
           input: 20
           cache_write: 11920
           cache_read: 2749104
           output: 6102
         reviewer:
-          usd: null
+          usd: 0.7977095289925785
           turns: 26
           input: 52
           cache_write: 145998
@@ -283,14 +291,14 @@ captures:
           output: 15163
       phase/4/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.9778247508153584
           turns: 4
           input: 8
           cache_write: 121071
           cache_read: 1084022
           output: 4107
         executor:
-          usd: null
+          usd: 5.243543794742276
           turns: 139
           input: 278
           cache_write: 273519
@@ -298,14 +306,14 @@ captures:
           output: 82534
       phase/4/review-phase:
         orchestrator:
-          usd: null
+          usd: 0.5497712199792695
           turns: 10
           input: 22
           cache_write: 14451
           cache_read: 1498057
           output: 5982
         reviewer:
-          usd: null
+          usd: 0.9412913847415099
           turns: 27
           input: 54
           cache_write: 172720
@@ -313,14 +321,14 @@ captures:
           output: 18288
       phase/5/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.24976049683493146
           turns: 4
           input: 8
           cache_write: 8192
           cache_read: 637728
           output: 2924
         executor:
-          usd: null
+          usd: 4.727711890459777
           turns: 91
           input: 182
           cache_write: 1029798
@@ -328,14 +336,14 @@ captures:
           output: 69113
       phase/5/review-phase:
         orchestrator:
-          usd: null
+          usd: 0.6303150329382524
           turns: 10
           input: 22
           cache_write: 15602
           cache_read: 1718703
           output: 7222
         reviewer:
-          usd: null
+          usd: 0.7826727735855282
           turns: 22
           input: 44
           cache_write: 160087
@@ -343,14 +351,14 @@ captures:
           output: 15381
       phase/6/implement-phase:
         orchestrator:
-          usd: null
+          usd: 0.28203852223593645
           turns: 4
           input: 10
           cache_write: 8067
           cache_read: 730454
           output: 3569
         executor:
-          usd: null
+          usd: 2.219569170284429
           turns: 68
           input: 136
           cache_write: 200317
@@ -358,14 +366,14 @@ captures:
           output: 40725
       phase/6/review-phase:
         orchestrator:
-          usd: null
+          usd: 1.0884971977405569
           turns: 16
           input: 36
           cache_write: 20948
           cache_read: 3195507
           output: 10321
         reviewer:
-          usd: null
+          usd: 0.8087571001304387
           turns: 24
           input: 50
           cache_write: 157761
@@ -373,14 +381,14 @@ captures:
           output: 13221
       step/lens-review:
         orchestrator:
-          usd: null
+          usd: 2.6679204584387084
           turns: 31
           input: 64
           cache_write: 58618
           cache_read: 7568882
           output: 27659
         agent:
-          usd: null
+          usd: 0.3249130013197018
           turns: 6
           input: 12
           cache_write: 119835
@@ -388,7 +396,7 @@ captures:
           output: 5627
       step/deliver:
         orchestrator:
-          usd: null
+          usd: 3.5199624641265177
           turns: 40
           input: 86
           cache_write: 40674
@@ -396,7 +404,7 @@ captures:
           output: 19875
       (unattributed):
         subagent:
-          usd: null
+          usd: 0.8538959337231906
           turns: 21
           input: 42
           cache_write: 258317
