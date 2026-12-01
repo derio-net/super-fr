@@ -125,3 +125,65 @@ The unstated Need now also names the by-hand clear command; the planner test ass
 ### p2-r3-resolved · finding [fixed] · resolves p2-r3: three-read test ended with vacuous asserts (phase 2)
 
 The field-exists and is-not-None asserts are removed (bf922cd14).
+
+<!-- fr:journal kind=decision scope=plan id=p3-prover-in-queue-exec created=2026-12-01T01:41:02+00:00 phase=3 -->
+### p3-prover-in-queue-exec · decision · The merge-ref prover's reads live in queue_exec, the judgement in queue_trust (phase 3)
+
+wave_driver_queue.py was at 977 of its 1,000-line budget, so the I/O side of the
+witness (`merge_ref_prover`: pr_view head, fetch of refs/pull/<n>/merge, parents,
+trees, commit_checks on the head; any GitError, TriageError or forge error is "no
+proof"), `trust_events` and `trust_line` are in queue_exec.py; queue_trust.py stays
+pure (merge_ref_proof, trust_since). queue_exec imports queue_trust lazily (queue_trust
+reads slot_check from queue_exec). The driver adds 12 lines (989).
+
+<!-- fr:journal kind=decision scope=plan id=p3-merge-ref-proof-signature created=2026-12-01T01:41:02+00:00 phase=3 -->
+### p3-merge-ref-proof-signature · decision · merge_ref_proof takes the PR number and the combination's tree explicitly (phase 3)
+
+Spec §D's signature names neither; the combination's tree is read by the caller
+(`tree`) and the PR number binds each gate run to this PR (p3-sec1). A queue's T is
+the latest queue_land onto the parent, else the latest queue_open of a record whose
+base is the parent.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-no-merge-sha-on-actions-runs created=2026-12-01T01:41:02+00:00 phase=3 -->
+### p3-no-merge-sha-on-actions-runs · discovery · An Actions run exposes neither the merge commit it checked out nor the base it merged with (phase 3)
+
+The captured workflow-run payloads (tests/fixtures/github_rest/commit_checks/*/actions-runs.json)
+carry `head_sha` (the PR head) and `pull_requests[].base.sha` (the PR's base NOW, as
+real_ghrestclient._pr_base_sha already notes), never the refs/pull/<n>/merge sha the
+run checked out. So the witness binds a gate run to the merge by the PR number alone
+(`run_prs` must be exactly [n]) plus created_at >= T, main == parent now, the merge
+ref's parents (parent, head) and its tree, never by a sha.
+
+<!-- fr:journal kind=finding scope=plan id=p3-sec1 created=2026-12-01T01:41:02+00:00 phase=3 state=fixed review_scope=in -->
+### p3-sec1 · finding [fixed] (reviewer: in scope) · The witness accepted a green pull_request run on the same head sha from another PR (phase 3)
+
+Gate checks are read by the entry head sha, so a run for a different PR on the same
+tip (opened against another base, or a fork PR) could witness the slot. Fixed:
+commit_checks records `run_prs` (the PR numbers the Actions run's pull_requests lists);
+merge_ref_proof requires each gate check's run_prs == [this PR]. A missing or empty
+field, another PR, two PRs, and a newer non-matching run after T (commit_checks keeps
+the latest per (workflow, name), so it is the one read) all leave the slot unproven.
+
+<!-- fr:journal kind=finding scope=plan id=p3-policy-tests-red-on-branch created=2026-12-01T01:41:02+00:00 phase=3 state=open review_scope=in -->
+### p3-policy-tests-red-on-branch · finding [open] (reviewer: in scope) · Five forge-policy driver tests fail on this branch before phase 3 and pass on origin/main (phase 3)
+
+test_wave_queue_operator_view.py::test_forge_comments_off_posts_no_queue_comment,
+test_triage_exit_gates_drive.py::{test_p3_r5_labels_off_on_the_repo_writes_neither_the_awaiting_label_nor_the_gate,
+test_p3_r5_comments_off_passes_the_gate_with_no_comment_and_closes_no_tracker,
+test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes} and
+test_triage_collected_closeout_drive.py::test_p3_r2_labels_off_leaves_a_landed_collected_prs_closes_labelled
+fail with the packages at a7f6158a1 (phase 2 done, before any phase 3 change) and
+pass with origin/main's packages: the driver no longer honours the repo's forge
+policy (labels/comments off, an unreadable policy) in these tests. Likely phase 1's
+R1 change of where the policy is read (the resolved clone). Not investigated further
+in phase 3.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-01T01:41:02+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+Two record keys added beside run_attempt in the one record builder and one docstring each; nothing duplicated to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-01T01:41:02+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+queue_trust.py is one pure module of small guards over slot_check and parse_aware; no I/O and no duplication to factor out.
