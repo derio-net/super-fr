@@ -65,9 +65,14 @@ rows:
       is open.
     origin:
     - spec:2026-12-01-gate-blockers-shared#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate.py#test_r6_a_pass_label_alone_never_marks_stage_6_done
+      - super-fr:tests/unit/test_ops_gate.py#test_r6_a_label_with_a_step_owed_runs_stage_6_and_names_the_owed_step
+      - super-fr:tests/unit/test_ops_gate_instances.py#test_r6_a_scoped_pass_label_the_host_has_not_recorded_is_rechecked_by_stage_6
+    status: ci
+    notes: 'R6 proven in CI: a pass label alone never marks stage 6 done; scoped instances
+      too'
     verify: none
   - id: devops-quiet-head-free
     capability: DevOps stage evidence boundary
