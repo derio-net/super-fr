@@ -269,3 +269,8 @@ Out of scope: the light lane was equally forgeable before this change; the gate'
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1876] · resolves l-security-r3: ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so any PR whose code runs can print lane=reused or light
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1876.
+
+<!-- fr:journal kind=discovery scope=plan id=audit-cost-ci created=2026-12-01T10:42:57+00:00 -->
+### audit-cost-ci · discovery · The audit's cost in CI: the PR's 7 shards took 2,516 s, against 2,452 s for the newest fr-queue full run (+2.6%) and 2,385 s for the mean of three (+5.5%)
+
+Design E asked for the full lane's shard durations with and without the records audit. CI run 46627858608 (this PR, 168c223a7): 7 shards, 2,516 s total, slowest 405 s. fr-queue full runs on main's side: 46608962838 2,452 s (max 402), 46550965865 2,320 s (max 384), 46540496737 2,382 s (max 411). The baseline is not controlled: those runs test older code (main gained tests over the 469 commits merged in here), and runner speed varies x0.72-1.40 between runs (AGENTS.md, gh#1428). Against the closest code, +2.6%; the per-open microbenchmark after the fast path (l-tests-r5) shows under 1 us added to a non-record open. Not filed as a finding: the difference is inside runner variance.
