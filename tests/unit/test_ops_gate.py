@@ -118,6 +118,9 @@ class FakeTree:
         self.tip_files: dict[str, str] = {}  # what the default branch's tip carries, by path
         self.head_sha = HEAD  # the ops branch's own head
         self.merged_head: str | None = None  # the head a clean merge_commit leaves
+        self.reset_error: str | None = None  # a stage-3 reset under quiet fails
+        self.archive_code = 0  # what `fr archive` exits
+        self.fr_archive_moves = True  # repo placement moves the plan; quiet records only
 
     def snapshot_head(self) -> None:
         """Freeze the tree's current journals as what the PR head carries (p4-r2)."""
@@ -172,6 +175,8 @@ class FakeTree:
             steps = [b for b in devops_blockers(self.path, _state()) if b.startswith("Test Plan")]
             if steps:
                 return 2, "fr gate pass: still held by its recorded evidence"
+        if args[:1] == ["archive"] and (self.archive_code or not self.fr_archive_moves):
+            return self.archive_code, ""
         if args[:1] == ["archive"]:
             dest = self.path / "docs/superpowers/implemented/plans/p"
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -230,6 +235,11 @@ class FakeTree:
         self.calls.append(("rebase", (new_base, upstream)))
         if self.rebase_error:
             raise RuntimeError(self.rebase_error)
+
+    def reset_to(self, ref: str) -> None:
+        self.calls.append(("reset", ref))
+        if self.reset_error:
+            raise RuntimeError(self.reset_error)
 
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
@@ -1746,7 +1756,7 @@ def test_a_closure_from_before_the_refresh_does_not_close_a_reopened_op(ops_root
     host.live["post"] = "DONE"
     host.how["post"] = "attested"  # closed by its journal entry, not by a live check
     old = record_op(ops_root, "p", op="post", result="done", phase="post-merge")
-    ops = gate_mod._ops(tree, PLAN, "post-merge")
+    ops = gate_mod._ops(gate, tree, "post-merge")
     rows = gate_mod._status_rows(gate, "post-merge")
     assert gate_mod._unclosed(gate, tree, ops, rows) == []
 
@@ -2560,7 +2570,7 @@ def test_l_security_r1_an_existing_pass_is_rejudged_head_free(ops_root: Path) ->
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
-    assert "predates the refresh" in failed.value.why
+    assert "has not recorded stage 6" in failed.value.why
     assert "Test Plan step 1 (devops)" in failed.value.why
 
 
@@ -2776,3 +2786,204 @@ def test_l_tests_r4_the_refresh_reads_a_runbook_outside_the_head_paths(ops_root:
     assert _refresh_q(prompt) == [] and not [c for c in tree.calls if c[0] == "merge"]
     (paths,) = [a[2:] for a, _ in host.calls if a[:1] == ["materialise"]][-1:]
     assert "ops/book.yaml" in paths
+
+
+# ----------------------- spec 2026-12-01-gate-blockers-shared R6, R9, R10 (phase 2)
+
+
+def test_r6_a_pass_label_alone_never_marks_stage_6_done(ops_root: Path) -> None:
+    gate, *_ = _gate(ops_root)
+    gate.forge.pr["labels"] = ["gate:devops-passed"]  # type: ignore[attr-defined]
+    assert not gate_mod._passed(gate, {1, 2, 3, 4, 5})
+    assert gate_mod._passed(gate, {1, 2, 3, 4, 5, 6})
+
+
+def test_r6_a_label_with_a_step_owed_runs_stage_6_and_names_the_owed_step(
+    ops_root: Path,
+) -> None:
+    gate, host, tree, forge, _ = _stage_6_ready(ops_root)
+    forge.pr["labels"] = ["gate:devops-passed"]
+    result = run(gate)
+    assert not result.ok and result.failed == 6 and result.code == 1
+    assert "is on the PR but this host has not recorded stage 6" in result.why
+    assert "Test Plan step 1 (devops)" in result.why
+    assert "predates the refresh" not in result.why
+
+
+def test_r6_a_label_with_nothing_owed_records_stage_6(ops_root: Path) -> None:
+    gate, host, tree, forge, said = _stage_6_ready(ops_root)
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+    forge.pr["labels"] = ["gate:devops-passed"]
+    gate_mod.stage_6(gate)
+    assert 6 in _host(ops_root).stages()
+    assert any("the existing pass still holds" in line for line in said)
+
+
+def _stage_3_gate(ops_root: Path) -> tuple[Gate, FakeTree]:
+    _record_stages(ops_root, 1, 2)
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    return gate, tree
+
+
+def test_r9_stage_3_rebases_when_nothing_was_pushed(ops_root: Path) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    gate_mod.stage_3(gate)
+    assert [c for c in tree.calls if c[0] == "rebase"]
+
+
+def test_r9_a_pushed_head_holding_the_merged_pr_head_is_not_rebased_though_main_moved(
+    ops_root: Path,
+) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    _host(ops_root).set_pushed(tree.head())
+    tree.contains = {HEAD}  # holds the verified PR head; origin/main is not consulted
+    gate_mod.stage_3(gate)
+    assert not [c for c in tree.calls if c[0] == "rebase"]
+    assert 3 in _host(ops_root).stages()
+
+
+@pytest.mark.parametrize("at_head,holds", [(False, True), (True, False)])
+def test_r9_any_other_pushed_state_refuses_with_a_runnable_recovery(
+    ops_root: Path, at_head: bool, holds: bool
+) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    pushed = tree.head() if at_head else "d" * 40
+    _host(ops_root).set_pushed(pushed)
+    tree.contains = {HEAD} if holds else set()
+    with pytest.raises(gate_mod.StageFailed) as failed:
+        gate_mod.stage_3(gate)
+    why = failed.value.why
+    assert failed.value.code == 2 and pushed in why
+    assert "never rewrites a pushed branch" in why
+    assert "fr isolation down" in why and "stage 4" not in why
+    assert not [c for c in tree.calls if c[0] == "rebase"]
+
+
+@pytest.mark.parametrize("what", ["head", "is_ancestor"])
+def test_r9_an_unreadable_branch_state_is_exit_2(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    _host(ops_root).set_pushed(tree.head())
+
+    def boom(*a: Any) -> Any:
+        raise RuntimeError("git said no")
+
+    monkeypatch.setattr(tree, what, boom)
+    with pytest.raises(gate_mod.StageFailed) as failed:
+        gate_mod.stage_3(gate)
+    assert failed.value.code == 2 and "cannot read whether" in failed.value.why
+
+
+def _all_stages_gate(ops_root: Path) -> Gate:
+    gate, host, tree, forge, said = _stage_6_ready(ops_root)
+    _record_stages(ops_root, 6, 7, 8)
+    return gate
+
+
+def test_r10_an_unexpected_error_reading_the_dod_is_exit_2(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("fr.run.dod.definition_of_done", boom)
+    result = run(gate)
+    assert not result.ok and result.code == 2
+    assert "the Definition of Done cannot be read: RuntimeError: boom" in result.why
+
+
+def test_r10_an_unexpected_error_reading_what_is_held_is_exit_2(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(gate: Gate) -> list[str]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(gate_mod, "_say_done", lambda g: None)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", boom)
+    result = run(gate)
+    assert not result.ok and result.code == 2
+    assert "RuntimeError: boom" in result.why
+
+
+def test_r10_the_held_read_names_what_it_could_not_read_on_one_line(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(gate: Gate) -> list[str]:
+        raise RuntimeError("line one\nline two")
+
+    monkeypatch.setattr(gate_mod, "_say_done", lambda g: None)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", boom)
+    said: list[str] = []
+    gate.say = said.append
+    result = run(gate)
+    assert result.why.startswith(
+        "every stage ran; whether a tester instance is still held after the last devops "
+        "instance cannot be read: RuntimeError: line one line two"
+    )
+    assert "\n" not in result.why and said[-1] == result.why
+
+
+def test_r10_the_dod_read_is_one_line(ops_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("a\n  b")
+
+    monkeypatch.setattr("fr.run.dod.definition_of_done", boom)
+    result = run(gate)
+    assert "\n" not in result.why and result.why.endswith("RuntimeError: a b")
+
+
+def _real_ops_repo(tmp_path: Path) -> tuple[Path, str, str]:
+    """A throwaway clone with a bare origin; returns it, a commit HEAD holds and one it does not."""
+    import os
+    import subprocess
+
+    def g(cwd: Path, *a: str) -> str:
+        env = {
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+            "PATH": os.environ["PATH"],
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+        }
+        return subprocess.run(["git", *a], cwd=cwd, env=env, check=True, capture_output=True,
+                              text=True).stdout.strip()  # fmt: skip
+
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    g(tmp_path, "init", "-q", "--bare", str(origin))
+    g(tmp_path, "clone", "-q", str(origin), str(work))
+    (work / "a").write_text("a")
+    g(work, "add", "a")
+    g(work, "commit", "-q", "-m", "a")
+    held = g(work, "rev-parse", "HEAD")
+    g(work, "push", "-q", "origin", "HEAD")
+    g(work, "switch", "-q", "-c", "other")
+    (work / "b").write_text("b")
+    g(work, "add", "b")
+    g(work, "commit", "-q", "-m", "b")
+    other = g(work, "rev-parse", "HEAD")
+    g(work, "switch", "-q", "-")
+    return work, held, other
+
+
+def test_r9_the_real_workspace_asks_git_whether_a_commit_is_in_the_branch(tmp_path: Path) -> None:
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+    from fr.triage.gitseam import GitError
+
+    work, held, other = _real_ops_repo(tmp_path)
+    ws = OpsWorkspace(work)
+    assert ws.is_ancestor(held) is True
+    assert ws.is_ancestor(other) is False
+    assert ws.is_ancestor("f" * 40) is False
+    with pytest.raises(GitError):
+        ws.is_ancestor("main")

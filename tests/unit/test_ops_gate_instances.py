@@ -184,7 +184,8 @@ def test_stage_6_done_reads_the_instance_passed_label(ops_root: Path) -> None:
     assert not done(gate, set())
     gate, *_ = _env_gate(ops_root, labels=["gate:devops@prod", "gate:devops@prod-passed"])
     gate.instance = "devops@prod"
-    assert done(gate, set())
+    assert not done(gate, set())  # a label alone never marks stage 6 done (R6)
+    assert done(gate, {6})
 
 
 def test_a_run_without_envs_walks_exactly_as_before(ops_root: Path) -> None:
@@ -423,3 +424,19 @@ def test_the_preview_says_when_the_instances_cannot_be_read(
     monkeypatch.setattr(gate_mod, "walk_instances", broken)
     text = "\n".join(gate_mod.preview(gate))
     assert "gate instances unreadable: step 2 names no instance; --yes refuses" in text
+
+
+def test_r6_a_scoped_pass_label_the_host_has_not_recorded_is_rechecked_by_stage_6(
+    ops_root: Path,
+) -> None:
+    _env_root(ops_root)
+    labels = [*ENV_LABELS, "gate:devops@prod-passed"]
+    gate, host, tree, forge, said = _env_gate(ops_root, labels=labels)
+    gate.state.mark(1, head=HEAD)
+    gate.state.mark(3)
+    gate.state.mark(4, instance="devops@prod")
+    gate.state.mark(5, instance="devops@prod")
+    gate.instance = "devops@prod"
+    assert not gate_mod.STAGE_BY_NUMBER[6].done(gate, gate.state.stages("devops@prod"))
+    result = gate_mod.run(gate)
+    assert 6 in result.ran or result.failed == 6, (result, said)

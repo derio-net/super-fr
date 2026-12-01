@@ -401,6 +401,8 @@ class SnapshotMixin(DriverState):
                     promotion_unknown=read.promotion_unknown,
                     run=read.run,
                     envs=read.envs,
+                    blockers=read.blockers,
+                    blockers_unknown=read.blockers_unknown,
                 )
         return ledgers
 
@@ -411,7 +413,7 @@ class SnapshotMixin(DriverState):
             tip = f"origin/{checkout.default_branch()}"
             key = (repo, checkout.rev_parse(tip), branch)
             if key not in self._ledger_rows:
-                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch)
+                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch, blockers=True)
             return self._ledger_rows[key]
         except TriageError as exc:
             self._report_once(

@@ -27,9 +27,11 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from fr.hostclient import FORGE_ERRORS
+from fr.ops import placement as ops_placement
+from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 from fr.ops.gate import (
     Gate,
@@ -98,6 +100,8 @@ class Stopped(Exception):  # noqa: N818 — the operator's `stop`, not a fault
 class TesterGate(Gate):
     """One `fr tester gate` invocation."""
 
+    COMMAND: ClassVar[str] = "fr tester gate"
+
     root: Path  # the base checkout the run, its spec and its exit are read from
     devops: bool  # the run's exit holds a devops instance: the evidence branch is the ops one
     tester: HostTesterState
@@ -122,6 +126,8 @@ class TesterGate(Gate):
                     code=2,
                 )
             raise StageFailed(f"the evidence workspace {self.branch} is not up", code=2)
+        if (why := ops_placement.reuse_problem(self.target, self.branch)) is not None:
+            raise StageFailed(why, code=2)  # R13: never write a feature it does not act for
         return tree
 
     def pinned_head(self) -> str:
@@ -138,7 +144,7 @@ class TesterGate(Gate):
 
         t = self.target
         try:
-            declared = load_probes(tree.path / t.plan_rel)
+            declared = load_probes(ops_placement.plan_dir(t, tree.path))
         except ValueError as exc:
             self.say(f"  probes do not run: {exc}")
             return False
@@ -260,7 +266,9 @@ def workspace(gate: TesterGate) -> EvidenceTree:
             gate.host.rev_parse(f"origin/{gate.default}") or "", f"origin/{gate.default}'s tip"
         )
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--branch",
-                                gate.branch, "--base", tip])  # fmt: skip
+                                gate.branch, "--base", tip,
+                                *ops_placement.isolation_up_args(t.placement, t.feature_branch,
+                                                   t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(gate.branch) is None:
             raise StageFailed(f"`fr isolation up --branch {gate.branch}` exited {code}", code=2)
         gate.say(f"evidence workspace {gate.branch} up, from {gate.default} at {tip[:12]}")
@@ -309,6 +317,15 @@ def _refresh(gate: TesterGate, tree: OpsTree) -> None:
             code=2,
         ) from exc
     gate.say(f"{gate.branch} brought up to date with {gate.default}")
+
+
+def record_pin(gate: TesterGate) -> None:
+    """The artifact pin, before the walk reads any evidence (spec
+    2026-12-01-gate-blockers-shared R7): on its own evidence branch the walker records it
+    while it has recorded nothing; on the ops branch the DevOps stage's stage 1 owns it."""
+    if gate.devops:
+        return
+    ops_placement.ensure_pin(gate, fresh=gate.tester.untouched())
 
 
 def _ensure_head(gate: TesterGate) -> None:
@@ -436,7 +453,8 @@ def _pass(gate: TesterGate, tree: OpsTree, instance: str) -> bool:
         gate.say(f"gate:{instance}-passed is already on PR #{t.pr}")
         return True
     notes = (
-        f"Tester gate of run {t.run.run}: steps and rows of {instance} recorded on {gate.branch}"
+        f"Tester gate of run {t.run.run}: steps and rows of {instance} recorded on "
+        f"{gate.evidence_where}"
     )
     argv = ["gate", "pass", "--repo", t.repo, "--pr", str(t.pr), "--gate", instance, "--run",
             t.run.run, "--notes", notes]  # fmt: skip
@@ -467,8 +485,13 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
     rerun = f"{walker_command('tester', t.run.run)} --yes"
     remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
     held: list[str] = []
+    message = f"chore(tester): {t.slug} {instance} outcomes"
+    co = ops_placement.artifact_checkout(gate)
     try:
-        tree.commit_paths(["docs"], f"chore(tester): {t.slug} {instance} outcomes")
+        if co is not None:  # spec 2026-12-01-gate-blockers-shared R14: never the product
+            placement_writes.commit_evidence(gate, tree, co, message)
+        else:
+            tree.commit_paths(["docs"], message)
         if remaining:
             push_branch(gate, tree)
         else:
@@ -486,7 +509,7 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
         raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
     if held:
         why = (
-            f"{instance} passed and pushed to {gate.branch}, but the archive is held "
+            f"{instance} passed and pushed to {gate.evidence_where}, but the archive is held "
             f"({'; '.join(held)}); no housekeeping PR was opened. Clear the hold, then re-run "
             f"`{rerun}`: it archives and opens the PR"
         )
@@ -495,10 +518,13 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
     gate.tester.mark_finished(instance)
     if remaining:
         command = walker_command(remaining[0], t.run.run)
-        gate.say(f"{instance} passed and pushed to {gate.branch}; {remaining[0]} is next")
+        gate.say(f"{instance} passed and pushed to {gate.evidence_where}; {remaining[0]} is next")
         gate.say(f"next: {command}")
         return GateResult(True, (7,), handoff=command)
-    gate.say(f"{instance} passed; {gate.branch} is the run's housekeeping PR")
+    if co is not None:
+        gate.say(f"{instance} passed; the artifact branch holds its evidence")
+    else:
+        gate.say(f"{instance} passed; {gate.branch} is the run's housekeeping PR")
     return GateResult(True, (7,))
 
 
@@ -578,6 +604,24 @@ def _preview(gate: TesterGate) -> list[str]:
 
 
 def _run(gate: TesterGate) -> GateResult:
+    """The walk; under quiet and stealth it starts only on a clean feature root and leaves
+    what it recorded committed through the placement however it ends (R14). Under stealth
+    a devcontainer workspace is refused first (R13a)."""
+    if (why := ops_placement.stealth_devcontainer_refusal(gate.target, gate.branch)) is not None:
+        raise StageFailed(why, code=2)
+    co = ops_placement.artifact_checkout(gate)
+    if co is None:
+        return _walk(gate)
+    placement_writes.require_clean(co)
+    try:
+        return _walk(gate)
+    finally:
+        placement_writes.keep_partial(
+            gate, f"chore(tester): {gate.target.slug} outcomes recorded so far"
+        )
+
+
+def _walk(gate: TesterGate) -> GateResult:
     t = gate.target
     code, _ = gate.host.fr(["isolation", "verify-merge", "--repo", str(t.primary), "--branch",
                             t.feature, "--default-branch", gate.default])  # fmt: skip
@@ -587,6 +631,7 @@ def _run(gate: TesterGate) -> GateResult:
             "verified merged",
             code=2,
         )
+    record_pin(gate)
     gate.host.fetch(t.feature)
     _ensure_head(gate)
     instance = pick_instance(gate)
