@@ -612,17 +612,22 @@ def _no_pin_fix(gate: Gate) -> str:
     return _fix(gate)
 
 
+def missing_pin(gate: Gate) -> Exception:
+    """The R8 refusal for a run with no recorded artifact pin (exit 2)."""
+    return _refusal(
+        f"no artifact pin is recorded for run {gate.target.run.run}, so the evidence the "
+        f"artifact branch already carried cannot be told apart from the stage's own; "
+        f"{_no_pin_fix(gate)}"
+    )
+
+
 def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
     """The recorded pin, once it is a commit of *co* and an ancestor of its tip (R8)."""
     from fr.triage.gitseam import GitError
 
     pin = gate.state.artifact_pin()
     if pin is None:
-        raise _refusal(
-            f"no artifact pin is recorded for run {gate.target.run.run}, so the evidence the "
-            f"artifact branch already carried cannot be told apart from the stage's own; "
-            f"{_no_pin_fix(gate)}"
-        )
+        raise missing_pin(gate)
     if not co.is_commit(pin):
         raise _refusal(f"the artifact pin {pin!r} is not a commit of {co.toplevel}; {_fix(gate)}")
     try:
@@ -668,6 +673,29 @@ def _pin_journal(co: ArtifactCheckout, ref: str, scope: str, slug: str) -> list[
 def _pin_entries(co: ArtifactCheckout, pin: str, scope: str, slug: str) -> set[str]:
     """The ids of the run's *scope* journal entries at *pin*, live and archived."""
     return {e.id for e in _pin_journal(co, pin, scope, slug)}
+
+
+def journal_entry_ids(co: ArtifactCheckout, ref: str, scope: str, slug: str) -> set[str]:
+    """The ids of the run's *scope* journal entries at commit *ref* of the artifact branch,
+    live and archived (the refresh's pending update, review p4-r7); one that does not parse
+    refuses (exit 2)."""
+    return _pin_entries(co, ref, scope, slug)
+
+
+def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
+    """The ids of the run's *scope* journal entries in the artifact checkout's working tree,
+    live and archived: what the stage reads now. One that does not parse refuses (exit 2)."""
+    from fr.journal.model import JournalParseError, parse_journal
+
+    ids: set[str] = set()
+    for rel in _journal_rels(co, scope, slug):
+        path = co.toplevel / rel
+        try:
+            if path.is_file():
+                ids |= {e.id for e in parse_journal(path.read_text())}
+        except (OSError, JournalParseError) as exc:
+            raise _refusal(f"the journal {path} cannot be read: {exc}") from exc
+    return ids
 
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:

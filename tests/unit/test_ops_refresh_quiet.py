@@ -1,0 +1,213 @@
+"""The stages' refresh under quiet and stealth (spec 2026-12-01-gate-blockers-shared R15).
+
+The artifact checkout is a REAL clone of a local bare origin on branch `fr`; a second clone
+(`seed`) pushes what lands on the artifact branch meanwhile. The gate's other ports are
+`test_ops_gate`'s fakes, whose `show` refuses any ref but the PR head: a refresh that read the
+product tree for an artifact commit fails loudly.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+
+import pytest
+from fr.journal.model import JournalEntry, append_journal_entry
+from fr.ops import gate as gate_mod
+from fr.ops import placement as ops_placement
+from fr.ops.gate import HostGateState, Restart, StageFailed
+from fr.ops.refresh import refresh
+
+from tests.unit.settings_repo import git
+from tests.unit.test_ops_gate import OPS, PLAN, SPEC, FakePrompt, _gate
+from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
+from tests.unit.test_ops_gate_quiet import _home as _home  # noqa: F401 — HOME per test
+
+FEATURE = "features/feat__x"
+SPEC_TEXT = "# S\n\n## Test Plan\n\n- [devops] walk the stage\n"
+
+
+def _commit(repo: Path, files: dict[str, str], message: str = "c") -> str:
+    for rel, text in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", message)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _push(repo: Path) -> None:
+    git(repo, "push", "-q", "origin", "fr")
+
+
+@pytest.fixture
+def quiet(
+    tmp_path: Path,
+    ops_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[gate_mod.Gate, object, Path, Path, str]:
+    """(the gate at stage 5, its fake ops workspace, the seed clone, the artifact
+    checkout, the pin): the run's plan and spec on the artifact branch, pinned."""
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "fr", str(origin))
+    seed = tmp_path / "seed"
+    git(tmp_path, "clone", "-q", str(origin), str(seed))
+    git(seed, "checkout", "-q", "-b", "fr")
+    _commit(
+        seed,
+        {
+            f"{FEATURE}/OWNER": "feat/x\n",
+            f"{FEATURE}/{PLAN}/ops.yaml": OPS,
+            f"{FEATURE}/{SPEC}": SPEC_TEXT,
+        },
+    )
+    _push(seed)
+    checkout = tmp_path / "fr-wt"
+    git(tmp_path, "clone", "-q", "-b", "fr", str(origin), str(checkout))
+    pin = git(checkout, "rev-parse", "HEAD").strip()
+    gate, host, tree, *_ = _gate(ops_root, up=True, prompt=FakePrompt(confirms=[True]))
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=checkout / FEATURE
+    )
+    gate.state.set_artifact_pin(pin)
+    gate.state.set_artifact_seen(pin)
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)
+    return gate, tree, seed, checkout, pin
+
+
+def _changed_op(seed: Path) -> str:
+    sha = _commit(
+        seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS.replace("summary: after merge", "summary: v2")}
+    )
+    _push(seed)
+    return sha
+
+
+def _product_writes(tree: object) -> list[object]:
+    return [c for c in tree.calls if c[0] in ("commit", "push", "merge", "rebase", "reset")]  # type: ignore[attr-defined]
+
+
+def test_no_change_on_the_artifact_branch_continues_silently(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})  # another feature's commit
+    _push(seed)
+    refresh(gate, tree, 5)
+    assert gate.prompt.asked == []  # type: ignore[attr-defined]
+    assert gate.state.artifact_seen() == pin
+    assert _product_writes(tree) == []
+
+
+def test_a_changed_op_asks_fast_forwards_and_reopens_it(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    tip = _changed_op(seed)
+    with pytest.raises(Restart, match="back to stage 4"):
+        refresh(gate, tree, 5)
+    (asked,) = gate.prompt.asked  # type: ignore[attr-defined]
+    assert "changed: post" in asked and "artifact branch" in asked
+    assert git(checkout, "rev-parse", "HEAD").strip() == tip  # fast-forwarded
+    assert gate.state.artifact_seen() == tip
+    assert gate.state.artifact_pin() == pin  # the pin never moves
+    assert gate.state.reopened()[0] == frozenset({"post"})
+    assert 4 in gate.state.forgotten()
+    assert _product_writes(tree) == []  # nothing merged into the product ops branch
+    assert [c for c in tree.calls if c[0] == "fr" and c[1][0][:2] == ["ops", "trust"]]
+
+
+def test_a_changed_test_plan_at_stage_6_goes_back_to_stage_5(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    tip = _commit(seed, {f"{FEATURE}/{SPEC}": SPEC_TEXT + "- [devops] and this\n"})
+    _push(seed)
+    with pytest.raises(Restart, match="Test Plan"):
+        refresh(gate, tree, 6)
+    assert gate.state.artifact_seen() == tip
+    assert gate.state.reopened()[0] == frozenset()
+
+
+def test_the_next_refresh_compares_from_the_confirmed_commit(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+    with pytest.raises(Restart):
+        refresh(gate, tree, 5)
+    gate.prompt = FakePrompt()  # nothing more is confirmed
+    refresh(gate, tree, 5)  # the changed op is now what the stage saw: nothing asked
+    assert gate.prompt.asked == []  # type: ignore[attr-defined]
+
+
+def test_a_declined_update_moves_nothing(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+    gate.prompt = FakePrompt(confirms=[False])
+    with pytest.raises(StageFailed, match="declined"):
+        refresh(gate, tree, 5)
+    assert git(checkout, "rev-parse", "HEAD").strip() == pin
+    assert gate.state.artifact_seen() == pin
+    assert gate.state.reopened()[0] == frozenset()
+
+
+def test_an_update_that_cannot_fast_forward_leaves_it_pending(quiet: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    tip = _changed_op(seed)
+    _commit(checkout, {"features/feat__z/OWNER": "feat/z\n"})  # a local commit origin lacks
+    with pytest.raises(StageFailed) as caught:
+        refresh(gate, tree, 5)
+    assert caught.value.code == 2
+    assert gate.state.artifact_seen() == pin
+    assert gate.state.pending_merge() == tip
+    assert gate.state.reopened()[0] == frozenset({"post"})  # reopened before the update
+
+
+def test_a_pending_update_is_settled_through_the_artifact_checkout(quiet: tuple) -> None:  # type: ignore[type-arg]
+    """Review p4-r7: the pending commit's plan journal is read from the artifact branch,
+    never from the product tree (whose fake `show` refuses any ref but the PR head)."""
+    gate, tree, seed, checkout, pin = quiet
+    journal = seed / FEATURE / "docs/superpowers/journals/plans/p.md"
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    append_journal_entry(
+        journal,
+        "p",
+        JournalEntry(
+            kind="op",
+            scope="plan",
+            id="op-post-1",
+            created="2026-12-01T00:00:00+00:00",
+            title="op post: done",
+            body="x",
+        ),  # fmt: skip
+    )
+    pending = _commit(seed, {})
+    _push(seed)
+    gate.state.set_reopened({"post"}, set())
+    gate.state.set_pending_merge(pending)
+    refresh(gate, tree, 5)
+    assert gate.state.pending_merge() is None
+    assert "op-post-1" in gate.state.reopened()[1]
+
+
+def test_the_runbook_config_is_read_for_the_workspace_not_a_snapshot(
+    quiet: tuple,  # type: ignore[type-arg]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.ops import load
+
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+    real = load.load_ops
+    roots: list[Path] = []
+
+    def load_ops(plan_dir: Path, repo_root: Path, **kw: object) -> object:
+        roots.append(repo_root)
+        return real(plan_dir, repo_root, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(load, "load_ops", load_ops)
+    with pytest.raises(Restart):
+        refresh(gate, tree, 5)
+    assert roots and set(roots) == {tree.path}  # type: ignore[attr-defined]
+
+
+def test_no_pin_refuses_naming_artifact_pin(quiet: tuple, tmp_path: Path) -> None:  # type: ignore[type-arg]
+    gate, tree, seed, checkout, pin = quiet
+    gate.state = HostGateState(tmp_path / "fresh.json")  # nothing recorded
+    with pytest.raises(StageFailed) as caught:
+        refresh(gate, tree, 5)
+    assert caught.value.code == 2 and "--artifact-pin" in caught.value.why
