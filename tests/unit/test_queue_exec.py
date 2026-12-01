@@ -506,20 +506,38 @@ def test_a_combination_whose_own_checks_settled_is_never_proven(conclusion: str)
     assert proofs == {}
 
 
-def test_a_combination_with_a_queue_trusted_event_is_green_without_proving_again() -> None:
+def test_a_planted_queue_trusted_event_whose_proof_fails_leaves_the_slot_pending() -> None:
+    """l-security-r2: the state branch is unprotected and `state import` writes it, so a
+    `queue_trusted` event alone never makes a slot green: the slot is proven again every
+    pass, and a proof that fails leaves it pending."""
     from fr.triage.queue_exec import read_slots
 
+    record = _record(_OPEN, _BUILT, _TRUSTED)
+    forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
+    out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
+                                     prove=lambda combo: None)  # fmt: skip
+    assert out["c" * 40].verdict == "pending" and proofs == {}
+    # with no prove callback at all (plan mode, or the witness off)
+    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
+    assert out["c" * 40].verdict == "pending"
+
+
+def test_a_recorded_combination_proven_again_is_green_with_no_second_event() -> None:
+    """The event is an audit record, written once: a slot it already records that proves
+    again this pass reads green and returns no new proof to record."""
+    from fr.triage.queue_exec import read_slots
+
+    asked: list[str] = []
+
     def prove(combo: Any) -> Any:
-        raise AssertionError("a trusted combination is not proven again")
+        asked.append(combo.sha)
+        return _proof()
 
     record = _record(_OPEN, _BUILT, _TRUSTED)
     forge = _ChecksOf([_check("test", status="in_progress", conclusion="")])
     out, _needs, proofs = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60,
                                      prove=prove)  # fmt: skip
-    assert out["c" * 40].verdict == "green" and proofs == {}
-    # with no prove callback at all (plan mode reads the record too)
-    out, _needs, _ = read_slots(forge, REPO, record, ["test"], now=NOW, wait_minutes=60)
-    assert out["c" * 40].verdict == "green"
+    assert out["c" * 40].verdict == "green" and proofs == {} and asked == ["c" * 40]
 
 
 def test_a_trusted_combination_whose_own_checks_fail_is_failing() -> None:
@@ -557,19 +575,28 @@ _MAIN = "m" * 40
 
 
 class _ProverForge:
-    def __init__(self, head: str = _PR_HEAD, created: str = "2026-11-20T09:30:00Z") -> None:
+    def __init__(
+        self, head: str = _PR_HEAD, created: str = "2026-11-20T09:30:00Z",
+        peers: list[dict[str, Any]] | None = None,
+    ) -> None:  # fmt: skip
         self.head = head
         self.created = created
+        self.peers = [{"number": 7, "isCrossRepository": False}] if peers is None else peers
+        self.asked: list[str] = []
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         return [{**_check("test"), "run_id": 3, "run_event": "pull_request", "run_prs": [7],
-                 "run_created_at": self.created}]  # fmt: skip
+                 "run_pr_bases": {7: "main"}, "run_created_at": self.created}]  # fmt: skip
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         return []
 
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
-        return {"head_oid": self.head}
+        return {"head_oid": self.head, "head_ref": "feat/a"}
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        self.asked.append(branch)
+        return self.peers
 
 
 class _ProverCheckout:
@@ -590,16 +617,79 @@ class _ProverCheckout:
 
 
 def _prover_proof(
-    forge: Any = None, checkout: Any = None, pr_of: Any = lambda key: (7, "feat/a")
-) -> Any:
+    forge: Any = None, checkout: Any = None, pr_of: Any = lambda key: (7, "feat/a"),
+    report: Any = None, default_branch: str = "main",
+) -> Any:  # fmt: skip
     from fr.triage.queue_exec import merge_ref_prover
     from fr.triage.wave_queue import replay
 
     record = _record(_OPEN, _BUILT)
     prove = merge_ref_prover(forge or _ProverForge(), checkout or _ProverCheckout(), REPO,
-                             record, ["test"], default_now=_MAIN, pr_of=pr_of)  # fmt: skip
+                             record, ["test"], default_now=_MAIN, default_branch=default_branch,
+                             pr_of=pr_of, report=report)  # fmt: skip
     (combo,) = replay(record).combos.values()
     return prove(combo)
+
+
+def test_the_prover_reads_every_pr_with_the_entry_s_head_branch() -> None:
+    forge = _ProverForge()
+    assert _prover_proof(forge=forge) is not None
+    assert forge.asked == ["feat/a"]
+
+
+def test_the_prover_refuses_when_another_pr_shares_the_head_branch() -> None:
+    """l-security-r1: PR 8 on the same head (another base, closed since) could have
+    triggered the run GitHub lists as PR 7's."""
+    peers = [{"number": 7, "isCrossRepository": False}, {"number": 8, "isCrossRepository": False}]
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is None
+
+
+def test_a_fork_pr_with_the_same_branch_name_is_no_peer() -> None:
+    """A fork PR's run lists no PR, and GitHub never matches it to this repo's head."""
+    peers = [{"number": 7, "isCrossRepository": False}, {"number": 9, "isCrossRepository": True}]
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is not None
+
+
+@pytest.mark.parametrize(
+    "peers",
+    [[], [{"number": "7"}], [{"isCrossRepository": False}]],
+    ids=["missing-self", "string-number", "no-number"],
+)
+def test_the_prover_refuses_an_unreadable_peer_list(peers: list[dict[str, Any]]) -> None:
+    assert _prover_proof(forge=_ProverForge(peers=peers)) is None
+
+
+def test_the_prover_refuses_a_failing_peer_list_read() -> None:
+    from fr.ghclient import UnsupportedForgeOperation
+
+    class Broken(_ProverForge):
+        def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+            raise UnsupportedForgeOperation("list_prs_by_head", "tea")
+
+    assert _prover_proof(forge=Broken()) is None
+
+
+def test_the_prover_refuses_a_run_whose_pr_base_is_not_the_default_branch() -> None:
+    assert _prover_proof(default_branch="develop") is None
+
+
+def test_a_failed_prover_read_is_reported_with_its_cause_under_one_key() -> None:
+    """l-errors-r4: a read that fails still proves nothing, but its cause is said through
+    *report* under a key of the repo and cause, so the driver says it once."""
+    from fr.triage.gitseam import GitError
+
+    class Broken(_ProverCheckout):
+        def committed_at(self, sha: str) -> str:
+            raise GitError("bad object")
+
+    seen: list[tuple[str, str]] = []
+    report = lambda key, line: seen.append((key, line))  # noqa: E731
+    assert _prover_proof(checkout=Broken(), report=report) is None
+    assert _prover_proof(checkout=Broken(), report=report) is None
+    assert len(seen) == 2 and seen[0] == seen[1]
+    key, line = seen[0]
+    assert REPO in key and "bad object" in key
+    assert line.startswith(f"{REPO}: ") and "bad object" in line and "merge-ref" in line
 
 
 def test_the_prover_proves_a_lone_entry_whose_run_postdates_t_and_the_merge_ref() -> None:
@@ -639,19 +729,19 @@ def test_the_prover_proves_nothing_when_the_pr_head_moved() -> None:
 # ------------------------- a slot green by trust owes no late-check Need (review p3-r5)
 
 
-@pytest.mark.parametrize("how", ["event", "proof"])
+@pytest.mark.parametrize("how", ["recorded", "proof"])
 def test_a_slot_green_by_trust_raises_no_late_check_need(how: str) -> None:
     """Past the wait, `test` never reported and `docs` was cancelled on the combination: a
-    slot read green by its `queue_trusted` event or a proof does not wait on its own checks,
-    so neither Need is raised for it."""
+    slot read green by a proof (recorded before or new) does not wait on its own checks, so
+    neither Need is raised for it."""
     from fr.triage.queue_exec import read_slots
 
-    events = (_OPEN, _BUILT, _TRUSTED) if how == "event" else (_OPEN, _BUILT)
+    events = (_OPEN, _BUILT, _TRUSTED) if how == "recorded" else (_OPEN, _BUILT)
     forge = _ChecksOf([_check("docs", conclusion="cancelled")])
     out, needs, _ = read_slots(
         forge, REPO, _record(*events), ["test", "docs"],
         now=NOW + timedelta(hours=1), wait_minutes=60,
-        prove=(lambda combo: _proof()) if how == "proof" else None,
+        prove=lambda combo: _proof(),
     )  # fmt: skip
     assert out["c" * 40].verdict == "green"
     assert needs == []

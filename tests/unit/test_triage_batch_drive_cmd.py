@@ -6618,17 +6618,22 @@ MERGE_REF = "7" * 40
 
 
 def _provable_b1(
-    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
-) -> None:
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    *, trust: bool = True,
+) -> None:  # fmt: skip
     """b1 alone in its queue, built on `main` (which has not moved since the queue opened),
     its combination SLOT_SHA still pending, and PR #101's merge ref the same tree over
-    (main, sha-101), its gate green on a `pull_request` run created after the open (spec
-    2026-11-30-queue-followups-2 R8)."""
+    (main, sha-101), its gate green on a `pull_request` run of PR #101 against `main`
+    created after the open (spec 2026-11-30-queue-followups-2 R8). *trust*: the repo's
+    `queue.trust_merge_ref` (R8e)."""
     from fr.triage.model import QueueBuiltEvent, QueueEntryRef
 
     _queued_b1(tmp_path, world, QueueBuiltEvent(
         kind="queue_built", at=NOW, slot=1, sha=SLOT_SHA, entry=QueueEntryRef(batch="b1"),
         head="sha-101", patch_id="p", base=FETCHED_MAIN, parent=FETCHED_MAIN))  # fmt: skip
+    if trust:
+        world.config = {"queue": {**world.config["queue"], "trust_merge_ref": True}}
+        _at_14(tmp_path)  # re-collect: the repo's config is read from facts
     real_fetch = checkout.fetch_remote_ref
     monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: MERGE_REF
                         if ref == "refs/pull/101/merge" else real_fetch(ref))  # fmt: skip
@@ -6638,9 +6643,10 @@ def _provable_b1(
     monkeypatch.setattr(checkout, "committed_at", lambda sha: NOW.isoformat(), raising=False)
     gate = {"name": "test", "workflow": "CI", "status": "completed", "conclusion": "success",
             "run_id": 9, "run_event": "pull_request", "run_prs": [101],
+            "run_pr_bases": {101: "main"},
             "run_created_at": (NOW + timedelta(minutes=1)).isoformat()}  # fmt: skip
     monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [gate]
-                        if sha == "sha-101" else [], raising=False)  # fmt: skip
+                        if sha == "sha-101" else [])  # fmt: skip
 
 
 def _trusted_events(tmp_path: Path) -> list[Any]:
@@ -6670,12 +6676,55 @@ def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
     assert f"merge ref {MERGE_REF[:12]}" in out
     assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
 
-    # a later pass reads the event and proves nothing again
-    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: None)
+    # a later pass proves the slot again: still green, and the event is not written twice
     code, out = _drive(tmp_path, "--once", "--yes")
     assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
     assert len(_trusted_events(tmp_path)) == 1
     assert f"merge ref {MERGE_REF[:12]}" not in out
+
+    # the recorded event alone never makes the slot green (l-security-r2): a pass whose
+    # proof fails reads it pending
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: None)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert len(_trusted_events(tmp_path)) == 1
+
+
+def test_the_witness_is_off_unless_the_repo_trusts_its_merge_ref(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """R8e (l-security-r3): without `queue.trust_merge_ref: true` the driver never reads a
+    merge ref and never trusts: the slot waits for its own checks."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, trust=False)
+    snaps = _snapshots(monkeypatch)
+    asked: list[str] = []
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: asked.append(ref))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
+
+
+def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-security-r2: an event written into the unprotected state branch for a slot whose
+    proof fails leaves the slot pending."""
+    from fr.triage.model import QueueTrustedEvent, Scope
+    from fr.triage.scope_config import scope_id
+
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    write = triage_batch_cmd.queue_writer(tmp_path, REPO, scope_id(Scope(kind="repo",
+                                                                        target=REPO)))  # fmt: skip
+    write(QueueTrustedEvent(kind="queue_trusted", at=NOW, slot=1, sha=SLOT_SHA, tree="t" * 40,
+                            source=MERGE_REF, head="sha-101", base=FETCHED_MAIN, since=NOW,
+                            checks=["test"]))  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [])  # no green PR run
+    snaps = _snapshots(monkeypatch)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert len(_trusted_events(tmp_path)) == 1
 
 
 def test_the_driver_proves_nothing_when_main_moved_since_the_queue_opened(
@@ -6703,6 +6752,30 @@ def test_a_failed_merge_ref_read_proves_nothing_and_the_pass_goes_on(
         raise GitError("bad object")
 
     monkeypatch.setattr(checkout, "tree_of", broken, raising=False)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
+    flat = " ".join(out.split())
+    assert flat.count("merge-ref witness could not read what it needs (bad object)") == 1, out
+
+
+def test_the_driver_proves_nothing_when_another_pr_shares_the_head_branch(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-security-r1: a closed PR on b1's head branch against another base could have
+    triggered the run GitHub lists as #101's."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    real = world.list_prs_by_head
+    monkeypatch.setattr(
+        world,
+        "list_prs_by_head",
+        lambda repo, branch: [
+            *real(repo, branch),
+            {"number": 555, "state": "CLOSED", "isCrossRepository": False},
+        ],
+    )
+    snaps = _snapshots(monkeypatch)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
     assert _trusted_events(tmp_path) == []

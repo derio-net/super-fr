@@ -111,6 +111,8 @@ class QueueConfig:
     release_wait_hours: int = 6
     release_stated: bool = True  # False: `queue.release` was left out (R5), read as `workflow`
     stall_hours: int = 4
+    # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
+    trust_merge_ref: bool = False
 
 
 HOLD_REF = "refs/heads/fr-hold/queue"

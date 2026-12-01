@@ -884,7 +884,7 @@ def queue_config(block: QueueBlock) -> QueueConfig:
         release="workflow" if block.release is None else block.release,
         release_stated=block.release is not None,
         release_workflow=block.release_workflow, release_wait_hours=block.release_wait_hours,
-        stall_hours=block.stall_hours,
+        stall_hours=block.stall_hours, trust_merge_ref=block.trust_merge_ref,
     )  # fmt: skip
 
 
@@ -1105,14 +1105,16 @@ def read_slots(
     check that never reported on one of them in time, naming it (R7), and one per check
     cancelled there that no newer run replaced in time (spec 2026-11-24-ci-economy R4).
 
-    A combination whose own verdict is pending is green when *record* holds a
-    `queue_trusted` event for it, else when *prove* proves it (spec 2026-11-30-queue-followups-2
-    R9): the proofs come back beside the verdicts, keyed by sha, for the caller to record. Its
-    own checks failing still read failing; *prove* returning None leaves it pending. A slot
-    read green that way does not wait on its own checks, so it raises no late-check Need
+    A combination whose own verdict is pending is green when *prove* proves it, this pass
+    (spec 2026-11-30-queue-followups-2 R9): a `queue_trusted` event in *record* never makes a
+    slot green by itself (the state branch is unprotected, so an event may be planted;
+    l-security-r2), it only marks a proof already recorded. The proofs not yet recorded come
+    back beside the verdicts, keyed by sha, for the caller to record once. Its own checks
+    failing still read failing; *prove* returning None, or no *prove*, leaves it pending. A
+    slot read green that way does not wait on its own checks, so it raises no late-check Need
     (review p3-r5)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
-    trusted = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
+    recorded = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
     proofs: dict[str, Proof] = {}
@@ -1122,11 +1124,11 @@ def read_slots(
             checks, required,
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
-        if verdict.verdict == "pending" and combo.sha in trusted:
-            verdict, late = SlotCheck("green"), ()
-        elif verdict.verdict == "pending" and prove is not None:
+        if verdict.verdict == "pending" and prove is not None:
             if (proof := prove(combo)) is not None:
-                verdict, proofs[combo.sha], late = SlotCheck("green"), proof, ()
+                verdict, late = SlotCheck("green"), ()
+                if combo.sha not in recorded:  # the audit event is written once (R10)
+                    proofs[combo.sha] = proof
         out[combo.sha] = verdict
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
@@ -1152,6 +1154,29 @@ def read_slots(
 class ProvingForge(ChecksForge, Protocol):
     def pr_view(self, repo: str, number: int) -> dict[str, Any]: ...
 
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]: ...
+
+
+_PEER_CAP = 100
+"""`gh pr list --limit`: a peer list this long may be cut short, so it proves nothing."""
+
+
+def head_peers(records: object, *, cap: int = _PEER_CAP) -> list[int] | None:
+    """The numbers of the PRs in *records* (`list_prs_by_head`) whose head is in this
+    repository (a fork's PR is no peer: GitHub never matches its run to this repo's head),
+    sorted; None when the list cannot be trusted whole (not a list, a record without an int
+    number, or as long as the read's cap)."""
+    if not isinstance(records, list) or len(records) >= cap:
+        return None
+    out: set[int] = set()
+    for r in records:
+        number = r.get("number") if isinstance(r, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool):
+            return None
+        if not r.get("isCrossRepository"):
+            out.add(number)
+    return sorted(out)
+
 
 def merge_ref_prover(
     client: ProvingForge,
@@ -1161,16 +1186,20 @@ def merge_ref_prover(
     required: Sequence[str],
     *,
     default_now: str,
+    default_branch: str,
     pr_of: PrOf,
+    report: Callable[[str, str], Any] | None = None,
 ) -> Callable[[Combo], Proof | None]:
     """`read_slots`' *prove* for *repo* (spec 2026-11-30-queue-followups-2 R8): reads what
     `queue_trust.merge_ref_proof` judges, for a combination that is its queue's lone entry
     on *default_now* (`origin/<default>` fetched now) with a T in *record*, and nothing
     otherwise. The PR's head (`pr_view`), its merge ref (`refs/pull/<n>/merge`, fetched now:
     parents, tree and committer date: a run created before GitHub wrote that commit may have
-    checked out a stale merge), the combination's tree and the checks on the entry head. A
-    read that
-    fails proves nothing (fail closed): the slot waits for its own checks."""
+    checked out a stale merge), the combination's tree, the checks on the entry head and
+    every PR with the entry PR's head branch (`list_prs_by_head`, any state; l-security-r1).
+    A read that fails proves nothing (fail closed): the slot waits for its own checks, and
+    the cause goes to *report(key, line)* under a key of the repo and cause, so a driver that
+    says each key once says a failure that repeats every pass once (l-errors-r4)."""
     from fr.triage.errors import TriageError
     from fr.triage.queue_trust import merge_ref_proof, trust_since
 
@@ -1188,7 +1217,10 @@ def merge_ref_prover(
             known = pr_of(combo.chain[0])
             if known is None:
                 return None
-            head = str(client.pr_view(repo, known[0]).get("head_oid") or "")
+            view = client.pr_view(repo, known[0])
+            head = str(view.get("head_oid") or "")
+            branch = str(view.get("head_ref") or "")
+            peers = head_peers(client.list_prs_by_head(repo, branch)) if branch else None
             source = checkout.fetch_remote_ref(f"refs/pull/{known[0]}/merge")
             ref = None if source is None else (
                 source, checkout.parents(source), checkout.tree_of(source),
@@ -1196,10 +1228,17 @@ def merge_ref_prover(
             )  # fmt: skip
             tree = checkout.tree_of(combo.sha)
             checks = client.commit_checks(repo, combo.heads[0])
-        except failures:
+        except failures as exc:
+            if report is not None:
+                cause = " ".join(str(exc).split()) or type(exc).__name__
+                report(
+                    f"merge-ref\0{repo}\0{cause}",
+                    f"{repo}: the merge-ref witness could not read what it needs ({cause}); "
+                    "its slot waits for its own checks",
+                )
             return None
         return merge_ref_proof(combo, known[0], head, default_now, since, ref, tree, checks,
-                               required)  # fmt: skip
+                               required, default_branch, peers)  # fmt: skip
 
     return prove
 
@@ -1245,14 +1284,19 @@ def read_proven_slots(
     required: Sequence[str],
     *,
     default_now: str,
+    default_branch: str,
     pr_of: PrOf,
     now: datetime,
     wait_minutes: int,
+    trust_merge_ref: bool,
+    report: Callable[[str, str], Any] | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
-    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9): the
-    verdicts, the Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9) when the
+    repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the verdicts, the
+    Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
     prove = merge_ref_prover(client, checkout, repo, record, required,
-                             default_now=default_now, pr_of=pr_of)  # fmt: skip
+                             default_now=default_now, default_branch=default_branch,
+                             pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
     read, needs, proofs = read_slots(client, repo, record, required, now=now,
                                      wait_minutes=wait_minutes, prove=prove)  # fmt: skip
     return read, needs, trust_events(record, proofs, now)

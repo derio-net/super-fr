@@ -113,7 +113,8 @@ from fr.triage.stage import Stage, derive_stage
 # 23 adds (2026-11-30-queue-followups-2 R5) the unstated `queue.release`: `QueueBlock.release`
 # is `None` when `.fr/triage.yaml` leaves it out, and `to_json` dumps it as `null`, which a
 # closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
-# as stated.
+# as stated. The same unreleased 23 adds (R8e) `QueueBlock.trust_merge_ref`, dumped as `false`
+# when left out; a file below 23 reads it as false, the witness off.
 FACTS_SCHEMA: Final[int] = 23
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
@@ -690,6 +691,10 @@ class QueueBlock(_Strict):
     release_workflow: str | None = None
     release_wait_hours: int = Field(default=6, ge=1)
     stall_hours: int = Field(default=4, ge=1)
+    # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e) is opt-in: true only where
+    # the repo's `pull_request` CI tests the merge commit (`actions/checkout`'s default), never
+    # the PR head. False: no slot is ever proven by its PR's CI.
+    trust_merge_ref: bool = False
 
 
 class TriageConfig(_Strict):

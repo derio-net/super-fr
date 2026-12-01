@@ -62,13 +62,14 @@ only.
 | R5 | `queue.release` in `.fr/triage.yaml` has no default: a block that leaves it out is "unstated", which behaves as `workflow`. The facts file carries an unstated release as `null`, so the facts schema moves to 23 and the reader accepts 3–23. |
 | R6 | While a repo's queue is releasing and its `queue.release` is unstated, the driver shows a Need at once, not after `release_wait_hours`. The Need says the queue waits for a release workflow and names both fixes: `release: none` for a repo that cuts no releases, or `release: workflow` with a workflow that runs on pushes to `fr-hold/**`. A stated `workflow` keeps today's Need after `release_wait_hours`. |
 | R7 | `fr triage check` lists each collected repo whose `queue:` block leaves `release:` out, naming the line to add. It still exits 0. |
-| R8 | The merge-ref witness: a standing combination is proven by its PR's CI when every condition below holds. |
+| R8 | The merge-ref witness: a standing combination is proven by its PR's CI when R8e turns the witness on and every condition below holds. |
 | R8a | It is its queue's first entry: its parent is the queue's base, and `origin/<default>`, fetched now, is that parent. |
 | R8b | The queue's own events show `main` read the parent at a time T: the latest `queue_land` whose `main` is the parent, else the `queue_open` of a queue whose base is the parent. With neither, there is no witness. |
 | R8c | `refs/pull/<n>/merge`, fetched now, has exactly the parents (parent, entry head), and its tree equals the combination's tree. The PR head is still the entry's head. |
-| R8d | On the entry head, the gate checks pass the same rule the slot uses (`slot_check` over the same required names) and read green. Every gate check is a check run of an Actions run whose event is `pull_request` and whose `created_at` is at or after both T and the committer date of the merge-ref commit read in R8c. A status context, any other event, an earlier run, or a merge-ref commit date that cannot be read means there is no witness. |
-| R9 | A combination proven by R8 is green for the queue's plan, so it lands without waiting for its own CI, unless its own checks already read failing. A failed forge or git read, a missing merge ref, or any unmet condition leaves the slot to its own checks, as today. The combination is still pushed to its slot and still lands as today. |
-| R10 | The first time a pass with `--yes` proves a combination, the driver records a `queue_trusted` event on the queue record and says one line naming the slot, the tree, the merge-ref commit and T. The event holds `at`, `slot`, `sha` (the combination), `tree`, `source` (the merge-ref commit), `head`, `base`, `since` (T) and the gate check names. A pass without `--yes` reports the proof and writes nothing. A later pass reads the event and does not prove the combination again. The judgements schema moves to 16: every engine write stamps 16, as for every earlier bump, and the reader accepts 1–16. |
+| R8d | On the entry head, the gate checks pass the same rule the slot uses (`slot_check` over the same required names) and read green. Every gate check is a check run of an Actions run whose event is `pull_request` and whose `created_at` is at or after both T and the committer date of the merge-ref commit read in R8c. Each such run's `pull_requests` lists this PR alone, and its entry for the PR names the repo's default branch as the base (an entry with no base is not). No other PR of the repository, open or closed, has the entry PR's head branch: GitHub fills a run's `pull_requests` by matching the head branch, so a run another PR on the same head triggered (against another base, closed since) would list this PR alone. A status context, any other event, an earlier run, a merge-ref commit date that cannot be read, another PR on the head branch, or a list of those PRs that cannot be read means there is no witness. |
+| R8e | The witness is opt-in per repo: `queue.trust_merge_ref: true` in the repo's `.fr/triage.yaml`, default `false`. A repo turns it on only when every workflow that reports a gate check tests the merge commit on a `pull_request` run (`actions/checkout`'s default ref, `GITHUB_SHA`), never the PR head. While it is off the driver reads no merge ref and proves nothing: every slot waits for its own checks. The key rides in the facts file's `queue:` block (schema 23, still unreleased). |
+| R9 | A combination proven by R8 is green for the queue's plan, so it lands without waiting for its own CI, unless its own checks already read failing. The proof is made again on every pass: a `queue_trusted` event never makes a slot green by itself, because the state branch is unprotected and `fr triage state import` writes it. A failed forge or git read, a missing merge ref, or any unmet condition leaves the slot to its own checks, as today; a failed read is said once per repo and cause. The combination is still pushed to its slot and still lands as today. |
+| R10 | The first time a pass with `--yes` proves a combination, the driver records a `queue_trusted` event on the queue record and says one line naming the slot, the tree, the merge-ref commit and T. The event holds `at`, `slot`, `sha` (the combination), `tree`, `source` (the merge-ref commit), `head`, `base`, `since` (T) and the gate check names. A pass without `--yes` reports the proof and writes nothing. The event is an audit record only: a later pass proves the combination again (R9), and a proof of a combination the record already holds an event for writes no second event and says no line. The judgements schema moves to 16: every engine write stamps 16, as for every earlier bump, and the reader accepts 1–16. |
 | R11 | `wave_overlaps` compares two batches' repo names without regard to case, so batches of one repo whose ids spell it differently are checked for overlap. |
 | R12 | One state-write lock per scope state directory serialises the driver and `fr triage state import`. It is keyed on the state directory's resolved path, and its file lives outside the state directory. `one_pass` holds it under `--yes` for the whole pass: lease and state fetch, `run_pass`, and the pass record and state push. That covers the host loop, the cloud `drive pass` and each pass of `batch merge --yes`. Every other driver write of a state-ref file holds it for itself: a lease renewal outside a pass (the host loop's wait, the cloud wake's lease-only renewals), the lease release, `drive record` (its fetch, record and push), a stopped driver's board, and the state-ref fetch and push a driver command under `--yes` runs when it starts and ends. The driver's takes are re-entrant within one thread, so a write inside a pass takes nothing more. `driver.yaml` and the failure ledger are no state-ref files and no import touches them: they take no lock. `fr triage state import`, targeted or not, takes it before it reads or writes any state file. Its state-ref fetch, the import and its push all run while it holds the lock. |
 | R13 | A taker that finds the lock held prints once who holds it, then waits. An import waits up to `--wait` seconds (default 600). A driver pass waits up to 600 seconds; on timeout it is a transient pass failure (`state-lock`), handled as each caller handles one today (`batch merge` stops with exit 2). A lock whose exclusion probe times out or fails cannot be confirmed: a transient `state-lock` failure for a pass, a refusal (exit 2) for an import. An import that times out refuses (exit 2), naming the holder, with no state file changed. A lock the filesystem does not enforce refuses at once (exit 2), never waits. With no other holder, the lock is taken at once. The export-drift remedy text stays the same. |
@@ -136,17 +137,26 @@ the merge ref is only later rewritten to (parent, head) with the tree the witnes
 So each qualifying run must also be created at or after the committer date of the merge-ref
 commit fetched now: GitHub writes that commit, so a run created after it checked out it or
 a later identical one. The same bound closes a retarget: `run_prs` names the PR, not its
-base, and a retarget after the run rewrites the merge ref after the run was created. The
+base, and a retarget after the run rewrites the merge ref after the run was created.
+GitHub fills a run's `pull_requests` by matching its head branch, not from the event that
+triggered it: a writer could open PR m on PR n's head against another base, trigger a
+`pull_request` run on m (it tests merge(X, head)), close m, and the run then lists n alone.
+So the prover reads every PR of the repository with n's head branch, open or closed
+(`list_prs_by_head`; a fork's PR is no peer, since GitHub never matches its run to this
+repo's head), and proves nothing unless n is the only one; an unreadable list, or one as
+long as the read's cap, proves nothing. Each record also carries `run_pr_bases`, the base
+each `pull_requests` entry names, and n's must be the default branch. The
 date is read through the driver's checkout (`committed_at`, git's `%cI`) and parsed with
 `timestamps.parse_aware`; a read that fails, or a date that does not parse to an aware
 time, proves nothing. The bound is enforced only: the `queue_trusted` event keeps `since`
 as T and gains no field.
 
 `commit_checks` records gain `run_created_at` (the Actions run's `created_at`, "" when
-none) in both GitHub clients. A pure function in a new module `fr/triage/queue_trust.py`:
+none) and `run_pr_bases` (each listed PR's base branch, by number) in both GitHub clients. A pure function in a new module `fr/triage/queue_trust.py`:
 
 ```python
-def merge_ref_proof(combo, entry_head, default_now, since, merge_ref, head_checks, required) -> Proof | None
+def merge_ref_proof(combo, number, entry_head, default_now, since, merge_ref, tree, head_checks,
+                    required, default_branch, peers) -> Proof | None
 ```
 
 `merge_ref` is `(sha, parents, tree, committed) | None`, read through the driver's checkout
@@ -157,12 +167,14 @@ unmet R8 condition, and otherwise the proof (source sha, tree, since, check name
 `slot_check` stays the one green rule.
 
 `read_slots` (`queue_exec.py`) gains an optional `prove` callback. For a combination whose
-own verdict is pending and that has no `queue_trusted` event, it calls `prove`. On a proof
-it returns the slot as `green`, along with the proofs. `wave_driver_queue.py` supplies the
-callback. Under `yes` it records each new proof as a `QueueTrustedEvent` through the queue
+own verdict is pending, it calls `prove`, every pass. On a proof it returns the slot as
+`green`, along with the proofs not yet recorded. `wave_driver_queue.py` supplies the
+callback only for a repo whose `queue.trust_merge_ref` is true (R8e), and passes its
+say-once report so a failed read is said once per repo and cause. Under `yes` it records each new proof as a `QueueTrustedEvent` through the queue
 writer after the snapshot read, then says the line. Without `yes` it only says the line.
-The snapshot's `queue_records` are the ones loaded before the write. A combination with a
-`queue_trusted` event reads green from the event while its own checks are not failing.
+The snapshot's `queue_records` are the ones loaded before the write. A `queue_trusted`
+event is an audit record: it never makes a slot green, because the state branch it lives on
+is unprotected and an import writes it, so a planted event would land code no CI tested.
 
 `QueueTrustedEvent(kind="queue_trusted", at, slot, sha, tree, source, head, base, since,
 checks)` joins the `QueueEvent` union. `JUDGEMENTS_SCHEMA` becomes `Literal[16]`,
@@ -224,6 +236,7 @@ packages/fr/src/fr/
     wave_driver_reach.py   ~ policy/cursor read the resolved clone               (R1)
     wave_driver_queue.py   ~ supplies `prove`; records queue_trusted under --yes (R8-R10)
     queue_trust.py         + merge_ref_proof (pure)                              (R8)
+                           ~ peers on the head branch; run_pr_bases names default (R8d)
     queue_exec.py          ~ settled_read_back + sleep port; read_slots(prove=);
                              queue_config.release_stated                         (R4, R9, R5)
     wave_queue.py          ~ _plan_releasing: immediate Need when unstated        (R6)
@@ -236,18 +249,21 @@ packages/fr/src/fr/
     triage_batch_cmd.py    ~ build_driver resolves the default clone or refuses;
                              one_pass holds state_write_lock under --yes         (R1, R2, R12)
     triage_state_cmd.py    ~ import: resolve unsynced, lock, sync+import+push     (R12, R13)
-  real_ghrestclient.py     ~ commit_checks records run_created_at                (R8d)
+  real_ghrestclient.py     ~ commit_checks records run_created_at, run_pr_bases  (R8d)
+.fr/triage.yaml            ~ queue.trust_merge_ref: true (this repo's CI tests the merge) (R8e)
 ```
 
 ```text
 slot verdict, per pass
   own checks failing ............................ failing   (as today)
   own checks green .............................. green     (as today)
-  queue_trusted event for this sha .............. green
+  queue.trust_merge_ref false ................... pending   (as today)
   first entry, main == parent now, queue event T,
     merge ref (parent, head) with the same tree,
-    head gates green, pull_request runs created
-    >= max(T, merge-ref commit date)               green + queue_trusted (--yes)
+    head gates green, pull_request runs of this PR
+    alone, against the default branch, created
+    >= max(T, merge-ref commit date), no other PR
+    on the head branch                             green (+ queue_trusted once, --yes)
   anything else, or a read failed ............... pending   (as today)
 ```
 

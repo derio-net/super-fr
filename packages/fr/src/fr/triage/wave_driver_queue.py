@@ -531,8 +531,9 @@ class QueueMixin(DriverState):
                 continue
             read, needs, events = read_proven_slots(
                 client, checkout, repo, record, required, default_now=bases[repo],
-                pr_of=partial(self._queue_pr, facts, repo=repo), now=self.ports.now(),
-                wait_minutes=block.check_wait_minutes)  # fmt: skip
+                default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
+                now=self.ports.now(), wait_minutes=block.check_wait_minutes,
+                trust_merge_ref=block.trust_merge_ref, report=self._report_once)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
