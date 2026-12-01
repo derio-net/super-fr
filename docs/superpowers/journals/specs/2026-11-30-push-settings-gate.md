@@ -182,3 +182,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-push-settings-gate-p2 created=2026-12-01T16:38:24+00:00 -->
+### phase-split-2026-11-30-push-settings-gate-p2 · decision · ask: #1769's other run-less writers, help text and docs (R5-R7, R10) are reviewable apart from the gate and #1770's placement writers
