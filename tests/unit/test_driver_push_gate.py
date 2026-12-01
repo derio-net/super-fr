@@ -294,3 +294,106 @@ def test_a_failed_fetch_in_the_hold_read_is_the_passs_failed_fetch(
     with pytest.raises(GitError, match="origin unreachable"):
         driver._fetch_once(REPO, clone)
     assert tries == [1]  # one fetch per repo per pass, failed or not
+
+
+# ------------------------------------------------------------------ the per-batch close-out
+
+
+def _per_batch_close_out(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch, asks: _Asks,
+    checkout: DriveCheckout, *, recorded: bool,
+) -> tuple[str, bool, list[str], Any]:  # fmt: skip
+    """`_close_out` for one batch (the per-batch close-out, not a collected one), with the
+    runner that would start its session recording what it was asked."""
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.model import load_judgements as load
+
+    from tests.unit.test_triage_batch_drive_cmd import _batch, _dispatch_event, _state
+
+    _merged(world, tmp_path)
+    state = _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    judgements = load(state / "judgements.yaml")
+    (batch,) = judgements.batches
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
+        yes=True,
+    )  # fmt: skip
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", asks)
+    monkeypatch.setattr(driver, "checkout", lambda repo: checkout)
+    asked: list[str] = []
+
+    class _Refuses:  # a runner that takes no run-unit work: the close-out stops at it
+        def can_dispatch(self, item: Any) -> bool:
+            return False
+
+    monkeypatch.setattr(driver, "runner", lambda name: asked.append(name) or _Refuses())
+    action = Action("closeout", "b1", "close out b1", recorded=recorded)
+    line, did = driver._close_out(action, world.facts(), judgements, batch, REPO)
+    return line, did, asked, load(state / "judgements.yaml")
+
+
+def test_a_per_batch_close_out_under_ask_is_held_and_starts_no_session(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p3-r6: the `not action.recorded` hold of `_close_out` (R8). Nothing is
+    recorded and no runner is asked: the close-out stays owed for a later pass."""
+    line, did, asked, after = _per_batch_close_out(
+        tmp_path, world, monkeypatch, _Asks(checkout.path), checkout, recorded=False
+    )
+    assert line.startswith("close-out held: ") and REASON in line
+    assert did is False and asked == []
+    assert not [e for b in after.batches for e in b.events if e.kind == "closeout"]
+
+
+def test_a_per_batch_close_out_on_auto_goes_on_to_its_runner(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control: the same close-out on auto passes the hold and asks for its runner."""
+    from fr.triage.drive_errors import DriverRefusal
+
+    with pytest.raises(DriverRefusal, match="run-unit"):
+        _per_batch_close_out(tmp_path, world, monkeypatch, _Asks(), checkout, recorded=False)
+
+
+def test_a_live_close_out_tab_is_recorded_under_ask_it_writes_nothing_to_the_repo(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tab the runner already holds (`recorded`) is only recorded in the scope's state:
+    the hold is for a session the driver would start, so it does not apply."""
+    line, did, asked, after = _per_batch_close_out(
+        tmp_path, world, monkeypatch, _Asks(checkout.path), checkout, recorded=True
+    )
+    assert did is True and line.startswith("recorded the live ") and asked == []
+    assert [e.kind for b in after.batches for e in b.events if e.kind == "closeout"]
+
+
+# ------------------------------------------------------------------ fr triage batch merge
+
+
+def test_batch_merge_holds_a_repo_under_ask_end_to_end(
+    tmp_path: Path, world: World, runner: FakeRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p3-r6: the foreground queue (`WaveDriver.queue_only`), through its command:
+    a repo under ask is held with the setting, and nothing is built, pushed or merged."""
+    from tests.unit.test_triage_batch_drive_cmd import _recording_queue
+    from tests.unit.test_triage_batch_merge import _merge, _ready
+
+    clone = DriveCheckout(tmp_path / "clone", world)
+    clone.path.mkdir()
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: clone)
+    _recording_queue(monkeypatch, world)
+    asks = _Asks(clone.path)
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", asks)
+    _ready(world, tmp_path, 1)
+
+    def _nap(seconds: float) -> None:  # a held repo stops at once; it never waits
+        raise AssertionError("batch merge waited on a repo under ask")
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", _nap)
+    code, out = _merge(tmp_path, "b1", "--yes")
+    assert code == 1, out
+    assert REASON in out
+    assert world.queue_plans == [] and world.merged == []
+    assert not [c for c in world.calls if c.startswith("pr_merge")]
+    assert load_judgements(tmp_path / "judgements.yaml").queues == []
+    assert clone.path in asks.read  # read from the clone the queue would push from
