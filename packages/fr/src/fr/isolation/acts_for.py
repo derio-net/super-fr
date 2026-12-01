@@ -56,25 +56,14 @@ def check(repo: Path, branch: str, acts_for: str, stealth: Any) -> None:
         )
 
 
-def artifact_checkout_path(repo: Path, placement: str | None, stealth: Any) -> Path:
-    """The artifact checkout a devcontainer acting for a feature mounts at its host path
-    (spec 2026-12-01-gate-blockers-shared R13a): the quiet `fr` worktree (created on the host
-    when absent), or the stealth tracking clone, which must already be there. Absolute."""
-    from fr.artifacts import paths
+def artifact_checkout_path(repo: Path) -> Path:
+    """The quiet `fr` worktree a devcontainer acting for a feature mounts at its host path
+    (spec 2026-12-01-gate-blockers-shared R13a; under stealth `up` refuses first), created on
+    the host when absent. Absolute."""
     from fr.placement import quiet
     from fr.settings import SettingsError
 
     try:
-        if placement == paths.STEALTH and stealth is not None:
-            from fr.placement import stealth as st
-
-            path = st.worktree_path(repo, stealth)
-            if not (path / ".git").exists():
-                raise IsolationError(
-                    f"the stealth tracking clone {path} is not there, so it cannot be mounted; "
-                    "nothing was created"
-                )
-            return path.resolve()
         return quiet.ensure_worktree(repo).resolve()
     except SettingsError as e:
         raise IsolationError(str(e)) from e

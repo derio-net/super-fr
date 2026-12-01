@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from fr.artifacts.paths import ArtifactSpace, space_for
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
-from fr.isolation.types import load_state
+from fr.isolation.types import IsolationError, load_state
 from fr.placement import quiet, stealth
 from fr.settings import SettingsError
 
@@ -55,8 +55,16 @@ def _rewrite(worktree: Path, *, state: bool = True, **keys: Any) -> None:
         )
 
 
+@pytest.fixture(autouse=True)
+def _on_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No container evidence unless a test says so (review p5b-r1)."""
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: False)
+
+
 def _in_container(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """HOME as a container sees it: the $HOME-derived fr worktree path is not there."""
+    """A container: its evidence present, and HOME as it sees it (the $HOME-derived fr
+    worktree path is not there)."""
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
     home = tmp_path / "container-home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
@@ -200,13 +208,23 @@ def test_a_recorded_path_with_acts_for_failing_r13_refuses(
         space_for(ws)
 
 
-def test_a_devcontainer_acting_for_a_feature_with_no_recorded_path_refuses(
-    tmp_path: Path,
+def test_a_devcontainer_acting_for_a_feature_with_no_recorded_path_refuses_in_the_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     _rewrite(ws, target="devcontainer", artifact_checkout=None)
+    _in_container(monkeypatch, tmp_path)
     with pytest.raises(SettingsError, match="fr isolation down --branch chore/ops-x"):
         space_for(ws)
+
+
+def test_on_the_host_a_devcontainer_with_no_recorded_path_resolves_as_before(
+    tmp_path: Path,
+) -> None:
+    """Review p5b-r5: the refusal is the container's; the host (and its hooks) derive."""
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=None)
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
 
 
 def test_a_missing_recorded_path_is_never_created(
@@ -230,9 +248,11 @@ def test_a_host_worktree_acting_for_a_feature_is_unchanged(tmp_path: Path) -> No
 # ------------------------------------------ 3: in-container resolution, stealth
 
 
-def test_in_a_container_stealth_resolves_under_the_recorded_clone(
+def test_stealth_never_reads_a_recorded_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Review p5b-r2: a stealth gate workspace is never a devcontainer, so stealth_space
+    never reads `artifact_checkout`, even with container evidence."""
     repo = make_repo(tmp_path)
     track = make_tracking(tmp_path)
     ref = stealth.parse_ref(f"{track}@main")
@@ -246,14 +266,28 @@ def test_in_a_container_stealth_resolves_under_the_recorded_clone(
     state = load_state(repo, "chore/ops-s")
     assert state is not None
     ws = state.worktree
-    _rewrite(ws, target="devcontainer", artifact_checkout=str(wt))
-    _in_container(monkeypatch, tmp_path)
-    assert not stealth.worktree_path(ws, ref).exists()
+    second = tmp_path / "second-clone"
+    git(tmp_path, "clone", "-q", "-b", "main", str(track), str(second))
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(second))
     assert space_for(ws) == ArtifactSpace("stealth", wt / "local--origin", "feat__s")
-    _rewrite(ws, artifact_checkout=str(tmp_path))  # not the tracking clone
-    stealth.reset_caches()
-    with pytest.raises(SettingsError, match="artifact checkout"):
-        space_for(ws)
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="tracking worktree"):
+        space_for(ws)  # the derived clone, which is not there: never the recorded one
+
+
+def test_up_acting_for_a_feature_under_stealth_refuses_in_devcontainer_mode(
+    tmp_path: Path,
+) -> None:
+    repo = make_repo(tmp_path)
+    track = make_tracking(tmp_path)
+    ref = stealth.parse_ref(f"{track}@main")
+    runner = _Runner()
+    with pytest.raises(IsolationError, match="FR_ISOLATION_TARGET=worktree"):
+        LocalWorktreeDevcontainerTarget(repo, runner=runner).up(
+            profile="ops", branch="chore/ops-s", stealth=ref, acts_for="feat/s"
+        )
+    assert load_state(repo, "chore/ops-s") is None and runner.calls == []
+    assert not stealth.worktree_path(repo, ref).exists()
 
 
 def test_repo_placement_never_reads_a_recorded_path(tmp_path: Path) -> None:
@@ -265,42 +299,35 @@ def test_repo_placement_never_reads_a_recorded_path(tmp_path: Path) -> None:
 # --------------------- the host never takes the container-writable marker's word (review)
 
 
-def test_on_the_host_a_marker_naming_another_directory_refuses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_on_the_host_a_marker_naming_another_directory_is_ignored(
+    tmp_path: Path,
 ) -> None:
-    """The marker sits in the workspace, which the container can write: where the
-    $HOME-derived checkout exists (the host), a different recorded path is never used."""
+    """The marker sits in the workspace, which the container can write: with no container
+    evidence (the host) the recorded path is never used, whatever it names."""
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     _rewrite(ws, target="devcontainer", artifact_checkout=str(elsewhere))
-    assert quiet.worktree_path(ws).exists()  # the host
-    with pytest.raises(SettingsError, match="on this host"):
-        space_for(ws)
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
 
 
-def test_on_the_host_a_marker_naming_a_valid_second_clone_refuses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_on_the_host_a_missing_fr_worktree_is_derived_again_never_the_recorded_path(
+    tmp_path: Path,
 ) -> None:
-    """Even a checkout that passes the identity checks (a second clone of the tracking
-    ref) is never used where the derived one exists."""
-    repo = make_repo(tmp_path)
-    track = make_tracking(tmp_path)
-    ref = stealth.parse_ref(f"{track}@main")
-    wt = stealth.ensure_worktree(repo, ref)
-    _owner(wt / "local--origin", "feat__s", "feat/s", slug="s")
-    git(wt, "add", "-A")
-    git(wt, "commit", "-qm", "owner")
-    git(wt, "push", "-q", "origin", "main")
-    res = _up(repo, "chore/ops-s", "--stealth", ref.text, "--acts-for", "feat/s")
-    assert res.exit_code == 0, res.output  # type: ignore[attr-defined]
-    state = load_state(repo, "chore/ops-s")
-    assert state is not None
-    second = tmp_path / "second-clone"
-    git(tmp_path, "clone", "-q", "-b", "main", str(track), str(second))
-    _rewrite(state.worktree, target="devcontainer", artifact_checkout=str(second))
-    with pytest.raises(SettingsError, match="on this host"):
-        space_for(state.worktree)
+    """Review p5b-r1: a derived checkout that is missing is no sign of a container; the
+    host derives and re-creates it, and the recorded path stays unread."""
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    git(fr_wt, "add", "-A")
+    git(fr_wt, "commit", "-qm", "owner")
+    git(fr_wt, "push", "-q", "origin", "fr")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(elsewhere))
+    git(repo, "worktree", "remove", "--force", str(fr_wt))
+    assert not fr_wt.exists()
+    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), "feat__x")
+    assert quiet.worktree_path(ws).is_dir()  # ensure_worktree, as before R13a
+    assert list(elsewhere.iterdir()) == []
 
 
 def test_on_the_host_a_marker_naming_the_derived_checkout_resolves_there(

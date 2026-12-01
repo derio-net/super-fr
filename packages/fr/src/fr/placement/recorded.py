@@ -1,19 +1,20 @@
-"""The artifact checkout a gate workspace recorded (spec 2026-12-01-gate-blockers-shared R13a).
+"""The quiet `fr` worktree a gate devcontainer recorded (spec 2026-12-01-gate-blockers-shared
+R13a).
 
-A devcontainer acting for a feature mounts the quiet `fr` worktree, or the stealth tracking
-clone, at its host path, and its marker records that path as `artifact_checkout`. Inside
-the container `$HOME` is not the host's, so the path `fr` would derive from it names nothing;
-`quiet_space` and `stealth_space` read the recorded path instead, only once it is that
-placement's checkout for this repo, and never create anything there. A devcontainer acting
-for a feature with no recorded path (one brought up before R13a) refuses.
+Under quiet, a devcontainer acting for a feature mounts the `fr` worktree at its host path,
+and its marker records that path as `artifact_checkout`. Inside the container `$HOME` is not
+the host's, so the path `fr` would derive from it names nothing; `quiet_space` reads the
+recorded path instead, only with container evidence, only once it is this repo's `fr`
+worktree, and never creates anything there. A devcontainer acting for a feature with no
+recorded path (one brought up before R13a) refuses inside the container. Under stealth a gate
+workspace is never a devcontainer, so `stealth_space` never reads the key.
 
 The marker sits in the workspace, which the container can write, so the recorded path is
-never taken on its word (security review of R13a): where the `$HOME`-derived checkout
-exists (the host) it is always the one used, and a marker naming any other path refuses;
-only where it does not exist (inside the container) is the recorded path used, and then
-only when the isolation state records the same path. The state sits under the git common
-dir, which the container mounts read-write, so that check catches a marker edited alone,
-not a container that rewrites both; the identity checks bound what either can name.
+never read on the host (no container evidence): there the derived path is always used, as
+before R13a. Inside the container it is used only when the isolation state records the same
+path. The state sits under the git common dir, which the container mounts read-write, so that
+check catches a marker edited alone, not a container that rewrites both; the identity checks
+bound what either can name.
 """
 
 from __future__ import annotations
@@ -33,14 +34,19 @@ def _down(root: Path, marker: Mapping[str, Any]) -> str:
 
 
 def recorded_checkout(root: Path, marker: Mapping[str, Any] | None, derived: Path) -> Path | None:
-    """The artifact checkout to use instead of *derived* (the `$HOME`-derived path) for the
-    workspace at *root*: None to use *derived*. Where *derived* exists it is always used,
-    and a marker naming another path refuses. Where it does not (inside the container), the
-    recorded path when the marker and the isolation state both name it. Raises
-    `SettingsError` for a devcontainer acting for a feature with no recorded path, a marker
-    and a state that disagree, and a recorded path that is not an existing directory: never
-    a fallback to either path."""
-    if not marker or marker.get("acts_for") is None:
+    """The quiet `fr` worktree to use instead of *derived* (the `$HOME`-derived path) for the
+    workspace at *root*: None to use *derived*.
+
+    Only with container evidence (`fr.isolation.where.container_evidence`, the check the
+    external mode and the edit gate use) is the recorded path read: on the host it is always
+    ignored, whatever it names and whether or not *derived* exists (review p5b-r1: a missing
+    derived checkout is no sign of a container). Inside the container it is used when the
+    marker and the isolation state both name it and it is an existing directory; a
+    devcontainer acting for a feature with no recorded path refuses there (review p5b-r5:
+    never on the host, hooks included). Never a fallback to either path."""
+    from fr.isolation import where
+
+    if not marker or marker.get("acts_for") is None or not where.container_evidence():
         return None
     raw = marker.get(KEY)
     if raw is None:
@@ -52,14 +58,6 @@ def recorded_checkout(root: Path, marker: Mapping[str, Any] | None, derived: Pat
             )
         return None
     path = Path(str(raw))
-    if derived.exists():
-        if path.resolve() != derived.resolve():
-            raise SettingsError(
-                f"{Path(root) / '.fr-isolation'}: the marker records the artifact checkout "
-                f"{raw}, but on this host it is {derived}; fr uses neither. "
-                f"{_down(root, marker)}"
-            )
-        return None
     _same_as_state(root, marker, path)
     if not path.is_absolute() or not path.is_dir():
         raise SettingsError(
@@ -117,19 +115,4 @@ def check_quiet(root: Path, path: Path) -> None:
             f"placement quiet: the recorded artifact checkout {path} is not this repo's `fr` "
             f"worktree (another repo's checkout, a plain directory, or not on `{QUIET_BRANCH}`); "
             "fr will not read or write a feature there"
-        )
-
-
-def check_stealth(path: Path, ref: Any) -> None:
-    """Refuse a recorded *path* that is not the tracking clone of *ref*: a clone whose
-    origin is the tracking repo, on the tracking branch."""
-    from fr.placement.stealth import _same_repo, origin_url
-
-    url = origin_url(path) if (path / ".git").exists() else None
-    head = _git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
-    if url is None or not _same_repo(url, ref.repo) or head != ref.branch:
-        raise SettingsError(
-            f"placement stealth: the recorded artifact checkout {path} is not the tracking "
-            f"clone of {ref.text} (its origin is {url or 'unset'}, its branch "
-            f"{head or 'detached'}); fr will not read or write a feature there"
         )

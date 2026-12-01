@@ -157,10 +157,17 @@ class LocalWorktreeDevcontainerTarget:
         stealth: Any = None,
         acts_for: str | None = None,
     ) -> IsolationState:
+        if acts_for is not None and stealth is not None:  # R13a: quiet devcontainers only
+            raise IsolationError(
+                f"--acts-for {acts_for} --stealth {stealth.text}: a stealth gate workspace is "
+                "never a devcontainer (each stealth commit pushes to the tracking repo at once, "
+                "which would need its credentials in the container); bring it up with "
+                "FR_ISOLATION_TARGET=worktree. Nothing was created"
+            )
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
         # R13a: the artifact checkout the container mounts at its host path
-        mounted = artifact_checkout_path(self.repo_root, placement, stealth) if acts_for else None
+        mounted = artifact_checkout_path(self.repo_root) if acts_for else None
         worktree = self._worktree_up_core(branch, path)
         name = resolve_profile(self.repo_root, profile)
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)

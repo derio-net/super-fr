@@ -387,12 +387,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     found = marker_tracking(root)
     assert found is not None
     ref, target = found
-    from fr.placement.recorded import check_stealth, recorded_checkout
-
     wt = worktree_path(root, ref)
-    if (recorded := recorded_checkout(root, marker_at(root), wt)) is not None:
-        check_stealth(recorded, ref)  # R13a: a devcontainer reads the clone it mounts
-        wt = recorded
     if create and not (wt / ".git").exists():
         raise SettingsError(
             f"placement stealth: the tracking worktree {wt} is gone; re-create it with "
