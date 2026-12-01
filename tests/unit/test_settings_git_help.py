@@ -31,10 +31,20 @@ def test_the_help_names_every_command_that_asks(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", ["push", "pr"])
-def test_the_help_says_how_each_asks_and_that_the_driver_writes_nothing(name: str) -> None:
+def test_the_help_says_how_each_asks_and_what_the_driver_holds(name: str) -> None:
+    """Review p3-r5: the driver still pushes its own lease and state ref, so the help says
+    it pushes no branch and opens no PR there, never that it pushes nothing."""
     text = _text(name)
     assert "journal" in text and "terminal" in text
-    assert "triage driver writes nothing" in text
+    assert "triage driver pushes no branch and opens no PR" in text
+    assert "pushes nothing" not in text and "writes nothing" not in text
+
+
+def test_the_push_help_does_not_say_configuration_changes_ask_under_it() -> None:
+    """Review p3-r5: `fr.config.change` asks under git.pr only (`_approve`); its head
+    branch is fr's own, so git.push never asks for it."""
+    assert "configuration change" not in _text("push")
+    assert "configuration changes" in _text("pr")
 
 
 @pytest.mark.parametrize("name", ["push", "pr"])

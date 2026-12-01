@@ -261,12 +261,13 @@ class Git(_Closed):
         "auto",
         AUTO_ASK,
         description="Default: fr pushes without asking.\n"
-        "Ask: fr asks before every push it makes on this repo. fr push, fr pr create and\n"
-        "configuration changes ask through the run's journal; fr placement move and\n"
-        "migrate-branch, fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate\n"
-        "and fr tester gate ask on the terminal (with no terminal they refuse, and the debt\n"
-        "sweep skips). The unattended triage driver pushes nothing and opens no PR on such\n"
-        "a repo: its merge queue, close-outs and export wait (so does fr triage batch merge).",
+        "Ask: fr asks before every push of a branch it makes on this repo. fr push and\n"
+        "fr pr create ask through the run's journal; fr placement move and migrate-branch,\n"
+        "fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate and fr tester\n"
+        "gate ask on the terminal (with no terminal they refuse, and the debt sweep skips).\n"
+        "The unattended triage driver pushes no branch and opens no PR in such a repo (it\n"
+        "still pushes its own lease and state): its merge queue, close-outs and export wait\n"
+        "(so does fr triage batch merge).",
     )
     pr: AskType = _choice(
         "auto",
@@ -276,7 +277,7 @@ class Git(_Closed):
         "fr push, fr pr create and configuration changes through the run's journal;\n"
         "fr placement move and migrate-branch, fr triage batch adopt and closeout,\n"
         "fr debt archive-pr, fr ops gate and fr tester gate on the terminal. The unattended\n"
-        "triage driver pushes nothing and opens no PR on such a repo. Ready and merge are\n"
+        "triage driver pushes no branch and opens no PR in such a repo. Ready and merge are\n"
         "never fr's.",
     )
     history: HistoryType = _choice(

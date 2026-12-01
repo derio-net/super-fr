@@ -173,14 +173,14 @@ def refuse_unattended_under_ask(root: Path) -> str | None:
     except SettingsError as exc:
         return (
             f"fr cannot read this repo's settings ({exc}), so it cannot tell whether git.push "
-            "or git.pr asks: the unattended driver pushes nothing and opens no PR there"
+            "or git.pr asks: the unattended driver pushes no branch and opens no PR there"
         )
     asking = [f"{_SETTING[k]}: ask" for k, mode in (("push", git.push), ("pr", git.pr))
               if mode == "ask"]  # fmt: skip
     if not asking:
         return None
     return (
-        f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes nothing and "
+        f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes no branch and "
         "opens no PR in this repo (no queue push or landing, close-out or export); land its "
         "PRs and run `fr triage batch closeout` at a terminal, or set both settings to auto"
     )
