@@ -293,7 +293,7 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         identity=_repo_identity(repo_root) if gate_answer is not None else None,
         feature=_feature_of_spec(run_spec_rel),
         review_grammars=owned_id_grammars(review_target(step, phase)),
-        review_who=f"a {record.step} record",
+        review_who=f"the {record.step} record",
     )
     return context, state
 

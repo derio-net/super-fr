@@ -65,18 +65,15 @@ def _as_github(root: Path) -> None:
 def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
     # `p1-r2` is a phase reviewer's id tagged `out`: truly out of scope, so filed. A
     # run-authored id (or a reviewer's `in`) moved out of scope would be a leftover (spec
-    # 2026-12-01-run-leftovers-phase R1), which deliver refuses outright.
+    # 2026-12-01-run-leftovers-phase R1), which deliver refuses outright. Only the
+    # review-phase record may journal a reviewer's id (review p1-r2).
     root = started_run(tmp_path)
     _as_github(root)
     impl = implement_record(
         journal=[
             {"kind": "finding", "id": "p1-f1", "title": "edge case", "review_scope": "in"},
-            {"kind": "finding", "id": "p1-r2", "title": "old debt", "review_scope": "out"},
         ],
-        resolves=[
-            {"id": "p1-f1", "state": "fixed", "body": "covered"},
-            {"id": "p1-r2", "state": "out-of-scope", "body": "predates this change"},
-        ],
+        resolves=[{"id": "p1-f1", "state": "fixed", "body": "covered"}],
     )
     step = ["run", "resolve", RUN, "--step"]
     rec = write_record(root, impl)
@@ -84,7 +81,11 @@ def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
     assert out.exit_code == 0, out.output
     review = {
         "run": RUN, "step": "review-phase", "item": "phase/1", "outcome": "done",
-        "journal": [{"kind": "review", "id": "r-p1", "title": "review", "body": "clean"}],
+        "journal": [
+            {"kind": "review", "id": "r-p1", "title": "review", "body": "one out"},
+            {"kind": "finding", "id": "p1-r2", "title": "old debt", "review_scope": "out"},
+        ],
+        "resolves": [{"id": "p1-r2", "state": "out-of-scope", "body": "predates this change"}],
         "evidence": {"review": "r-p1", "reviewer": "reviewer-1"},
     }  # fmt: skip
     rec = write_record(root, review)
