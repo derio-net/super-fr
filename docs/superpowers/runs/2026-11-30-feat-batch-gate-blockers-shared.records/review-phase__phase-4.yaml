@@ -1,0 +1,23 @@
+schema_version: 13
+run: 2026-11-30-feat-batch-gate-blockers-shared
+step: review-phase
+item: phase/4
+outcome: done
+journal:
+  - {kind: finding, id: p4-r1, phase: 4, review_scope: in, title: "fetch_and_fast_forward moved the shared fr worktree / stealth clone without fr_worktree_lock or an in-progress-merge check", body: "ops/placement.py ArtifactCheckout."}
+  - {kind: finding, id: p4-r2, phase: 4, review_scope: in, title: "record_pin judged against the local unfetched tip, missing stage entries pushed elsewhere", body: "ops/placement.py record_pin."}
+  - {kind: finding, id: p4-r3, phase: 4, review_scope: in, title: "record_pin accepted an arbitrarily early ancestor, so PR-era walks and entries counted inside the stage (R8 gap)", body: "Spec R8 amended twice (6876ab580, 20bc5500b): the one valid pin is the parent of the first gate-stage ledger entry."}
+  - {kind: finding, id: p4-r4, phase: 4, review_scope: in, title: "fr closeout outcome --pr-head judged walked status with no pin exclusion", body: "gate.py ~1436 → closeout_cmd._row_walks/_head_walks."}
+  - {kind: finding, id: p4-r5, phase: 4, review_scope: in, title: "the tester walk on the ops branch before stage 1 named --artifact-pin instead of fr ops gate stage 1", body: "tester/gate.py."}
+  - {kind: finding, id: p4-r6, phase: 4, review_scope: in, title: "missing tests: archived journal at the pin, stealth target-dir prefix, record_pin on an archived journal", body: "tests/unit/test_ops_gate_artifact_pin.py."}
+  - {kind: finding, id: p4-r7, phase: 5, review_scope: out, title: "refresh._settle_pending_merge reads head_entry_ids from the product tree, which holds no journals under quiet/stealth", body: "ops/refresh.py; belongs to phase 5's R15 refresh work, filed against phase 5."}
+  - {kind: decision, id: d-p4-ledger-only-pin, phase: 4, title: "The pin is derived from gate-stage ledger entries only; the quiet/stealth no-author-separation limit is stated, not closed", body: "Executor found that test-plan-step-/op- entries a feature run writes could move the derived pin earlier. Narrowed to gate-stage-<n> ledger entries (b53f41624); R8 states that a writer of the artifact branch who forges a ledger entry is not stopped, since quiet/stealth has no author separation."}
+  - {kind: review, id: review-p4, phase: 4, title: "phase 4 review: 7 findings (6 in, 1 out → phase 5)", body: "Independent reviewer confirmed every head reader goes through exclusions(), fail-closed paths, pin paths, ordering, the guard exception for --artifact-pin and repo-placement identity; six in-scope fixes (273088aa3, d2897952b, e78a74d63, b53f41624)."}
+resolves:
+  - {id: p4-r1, state: fixed, body: "Lock held and in-progress merge refused; test_fast_forward_refuses_while_another_fr_command_holds_the_lock, test_fast_forward_refuses_a_merge_left_in_progress."}
+  - {id: p4-r2, state: fixed, body: "record_pin fetches into origin/<branch> and judges the fetched tip; test_record_pin_refuses_when_the_fetch_fails and the pushed-entry cases."}
+  - {id: p4-r3, state: fixed, body: "Only the parent of the first gate-stage ledger entry is accepted; test_record_pin_accepts_only_the_commit_before_the_first_ledger_entry, test_only_the_stage_ledger_marks_the_stages_first_write."}
+  - {id: p4-r4, state: fixed, body: "closeout outcome --artifact-pin unions the pin's walks; test_p4_r4_a_walk_the_artifact_pin_carries_does_not_discharge_a_harness and two more."}
+  - {id: p4-r5, state: fixed, body: "Names fr ops gate --run <id> --yes; test_the_tester_walk_on_the_ops_branch_without_a_pin_names_devops_stage_1."}
+  - {id: p4-r6, state: fixed, body: "test_an_archived_journal_entry_at_the_pin_is_excluded, test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix, archived record_pin cases."}
+evidence: {review: review-p4, reviewer: a38009673e89f1752, model: claude-opus-5-5}
