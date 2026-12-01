@@ -175,3 +175,48 @@ The _facts stub filters by repo case-blind; test_another_repos_pr_head_is_not_re
 ### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: Raw PR-list reads remain in fr/commands outside the R12 scan (phase 2)
 
 The two command-module PR pools predate this change; R11/R12 are scoped to fr/triage by the spec. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T20:24:57+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · closeout-adopt with a missing marker does nothing yet reports reopened
+
+wave_driver_execute.py _act returned action.detail (success wording) when the marker lookup missed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-01T20:24:57+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · Several open trusted PRs on a revived close-out branch: only the newest kept, the rest dropped silently
+
+wave_driver_snapshot.py revived read kept late[0] only.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T20:24:57+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · restart_exclude's min(pass_started, now - grace) cutoff untested for short passes
+
+The long-pass test passes with a pass_started-only cutoff.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T20:24:57+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Young-pane restart test shares one pid, so mixed young/old panes are never exercised
+
+tests/unit/test_fr_herdr_restart.py::test_restart_idle_skips_a_young_pane_and_sends_it_nothing.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T20:24:57+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy none, errors 2, tests 2 — all fixed
+
+One reviewer per lens over the whole diff from b82ac97cc and the shape file. docs-accuracy: every added or edited page claim matches the code, none. errors: l-errors-r1, l-errors-r2. tests: l-tests-r1, l-tests-r2. Fixed in b6c113357 and 328be80c1 with tests; also removed the repeated 'name not restored' prefix. 339 targeted tests passed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T20:24:57+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: closeout-adopt with a missing marker does nothing yet reports reopened
+
+_act now returns 'close-out marker <key> not found; nothing reopened'; test_a_missed_marker_on_closeout_adopt_says_so_and_reopens_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-01T20:24:57+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: Several open trusted PRs on a revived close-out branch: only the newest kept, the rest dropped silently
+
+Snapshot carries collected_revived_extra; the adopt text names 'also open on <branch>: #a, #b; close the extras'; test_the_snapshot_keeps_the_newest_revived_pr_and_carries_the_others, test_a_revived_marker_with_several_open_prs_names_the_extras_in_the_adopt_text.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T20:24:57+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: restart_exclude's min(pass_started, now - grace) cutoff untested for short passes
+
+test_a_short_pass_spares_what_started_within_the_grace_before_it and test_a_long_pass_spares_what_it_started_itself; the short-pass test fails under a pass_started-only cutoff (mutation checked and restored).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T20:24:57+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Young-pane restart test shares one pid, so mixed young/old panes are never exercised
+
+test_restart_idle_spares_only_the_young_pane_when_pids_differ, test_a_claude_process_with_a_non_integer_pid_reads_age_unreadable, test_a_process_exactly_as_old_as_the_grace_is_restarted_not_fresh.
