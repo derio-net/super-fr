@@ -19,9 +19,12 @@ rows:
     - spec:2026-12-01-opencode-child-guard#R4
     - spec:2026-12-01-opencode-child-guard#R5
     - spec:2026-12-01-opencode-child-guard#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/ancestry.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+    status: walk-owed
+    notes: unit-proven in CI; live OpenCode 2.x walk owed post-merge (spec Test Plan)
     verify: live
   - id: opencode-child-sentinel-root
     capability: OpenCode adaptation
