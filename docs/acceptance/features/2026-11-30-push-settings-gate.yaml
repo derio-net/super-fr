@@ -57,9 +57,11 @@ rows:
       with a stated reason; a new site without a declaration fails CI.
     origin:
     - spec:2026-11-30-push-settings-gate#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_product_push.py
+    status: unwired
+    notes: the posture tripwire lands; CI runs it once merged
     verify: none
   - id: push-gate-driver-held
     capability: the unattended triage driver honours git.push and git.pr
