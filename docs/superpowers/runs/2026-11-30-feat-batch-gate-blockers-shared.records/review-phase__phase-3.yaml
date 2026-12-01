@@ -17,6 +17,6 @@ resolves:
   - {id: p3-r2, state: fixed, body: "Every refusal precedes creation; record() removed; the existing marker writer writes the key; test_the_target_refuses_acts_for_under_repo_before_creating_anything."}
   - {id: p3-r3, state: fixed, body: "find_run, RunLookupError, RunNotFoundError in fr.run.cursors; test_the_placement_module_imports_no_command_module."}
   - {id: p3-r4, state: fixed, body: "Stamps bumped on cli.md, ops.md, fr-devops-gate.md, workflow-shapes.md (362260ab7)."}
-  - {id: p3-r5, state: fixed, answered_by: operator, body: "acts_for_problem requires the slug among the feature's run plan slugs; test_up_refuses_a_slug_no_run_of_the_feature_plans, test_a_run_of_another_branch_does_not_lend_its_slug, test_a_space_read_rechecks_the_slug."}
+  - {id: p3-r5, state: out-of-scope, body: "Reviewer tag kept: spec-level hardening of acts_for. The hardening is already built on this branch (4fca9ebe7, R13 amended); the operator confirms it fixed in a later resolution."}
   - {id: p3-r6, state: out-of-scope, body: "Predates this change: stealth.find_run's live-only glob; this phase only calls it. Filed at deliver."}
 evidence: {review: review-p3, reviewer: ad238aa2ca38f9692, model: claude-opus-5-5}
