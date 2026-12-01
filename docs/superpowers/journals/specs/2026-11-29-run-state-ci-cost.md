@@ -305,3 +305,10 @@ run_kind: none
 ### s-r19-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1824] · resolves s-r19: config-change PRs into fr-config, acceptance-report and pinned-clis still run CI on drafts
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1824.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T07:33:38+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: pre-merge — CI: the R1 tripwire passes over `.github/workflows/` and fails fixtures with an unscoped `push:`, a `branches: ['**']` and a `branches-ignore` that admits `fr`; a tags-only push fixture passes (row `state-pushes-untriggered`).
+
+Reason: pre-merge CI step, green in #1807's own CI
