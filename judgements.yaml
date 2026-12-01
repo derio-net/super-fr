@@ -18336,6 +18336,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-01T08:54:41.863321Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-01T08:54:52.413873Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -23424,6 +23439,11 @@ queues:
     patch_id: f44841459314b4f401fa10f0378e586c050e0281
     base: e3ae2852b2034f9e4753592e579125195471162e
     parent: e3ae2852b2034f9e4753592e579125195471162e
+  - kind: queue_land
+    at: '2026-12-01T08:54:27.773381Z'
+    main: 8eec3d16136e9440145c1be6e703d153b6d6da4d
+    entries:
+    - batch: queue-followups-2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
