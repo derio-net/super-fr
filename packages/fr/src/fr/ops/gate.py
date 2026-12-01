@@ -998,9 +998,23 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     if spec_rel is None:
         return
     where = f"{gate.default} at {ref[:12]} (PR #{t.pr} merged)" if merged else f"PR #{t.pr}'s head"
+    co = ops_placement.artifact_checkout(gate)
     scratch: Path | None = None
     try:
-        scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
+        if co is not None:  # review p5-r2: the run's spec and plan are on the artifact branch
+            pin = gate.state.artifact_pin()
+            if pin is None:
+                raise ops_placement.missing_pin(gate)
+            where = f"the artifact branch at {pin[:12]} (the artifact pin)"
+            scratch = co.materialise(pin, _head_paths(t, spec_rel))
+            if not (scratch / spec_rel).is_file():
+                raise StageFailed(
+                    f"the run's spec {spec_rel} is not on {where}, so its ops gap cannot be "
+                    "checked; nothing was brought up",
+                    code=2,
+                )
+        else:
+            scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
         gates = exit_for_spec(scratch, spec_rel, repo=t.repo.rsplit("/", 1)[-1]).gates
         gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
     except TestPlanHeadingError as e:
@@ -1014,7 +1028,11 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
             shutil.rmtree(scratch, ignore_errors=True)
     if gap:
         fix = (
-            f"The PR has merged, so land the fix on {gate.default} (a follow-up PR)"
+            "Fix the run's plan or spec on the artifact branch; the pin never moves, so then "
+            f"remove this run's stage record ({getattr(gate.state, 'path', 'the host state')}: "
+            "stage 1 has recorded nothing) and the next run pins the fixed tip"
+            if co is not None
+            else f"The PR has merged, so land the fix on {gate.default} (a follow-up PR)"
             if merged
             else "Fix it on the PR branch"
         )

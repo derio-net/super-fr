@@ -214,3 +214,71 @@ def test_no_pin_refuses_naming_artifact_pin(quiet: tuple, tmp_path: Path) -> Non
     with pytest.raises(StageFailed) as caught:
         refresh(gate, tree, 5)
     assert caught.value.code == 2 and "--artifact-pin" in caught.value.why
+
+
+# ----------------------------- stage 1's ops-gap check reads the artifact pin (p5-r2)
+
+GAPPED_SPEC = (
+    "# S\n\n## Verification\n\nstrategy: none\ngate: devops\n\n## Test Plan\n\n"
+    "- run `pulumi up` on the stack\n"
+)
+
+
+def _pin_at(gate: gate_mod.Gate, checkout: Path, seed: Path, sha: str) -> None:
+    git(checkout, "fetch", "-q", "origin")
+    git(checkout, "merge", "-q", "--ff-only", sha)
+    gate.state.set_artifact_pin(sha)
+    gate.state.set_artifact_seen(sha)
+
+
+@pytest.fixture
+def worktree_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    monkeypatch.setattr(ops_placement, "ensure_pin", lambda g, fresh: None)
+
+
+def test_stage_1_refuses_an_ops_gap_the_artifact_branch_carries(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
+    sha = _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    _push(seed)
+    _pin_at(gate, checkout, seed, sha)
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_1(gate)
+    assert caught.value.code == 2
+    assert "ops gap" in caught.value.why and "pulumi up" in caught.value.why
+    assert sha[:12] in caught.value.why  # read at the pin, not the PR head
+    assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]
+
+
+def test_stage_1_refuses_a_spec_missing_at_the_pin(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    git(seed, "rm", "-q", f"{FEATURE}/{SPEC}")
+    sha = _commit(seed, {})
+    _push(seed)
+    _pin_at(gate, checkout, seed, sha)
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_1(gate)
+    assert caught.value.code == 2 and SPEC in caught.value.why
+    assert "not checked" not in caught.value.why
+    assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]
+
+
+def test_stage_1_with_no_gap_at_the_pin_goes_on(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    said: list[str] = []
+    gate.say = said.append
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
+    monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
+    gate_mod.stage_1(gate)
+    assert not any("not checked" in line for line in said), said
