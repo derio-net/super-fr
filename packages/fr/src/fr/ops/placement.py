@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from fr.acceptance.model import Walk
+    from fr.journal.model import JournalEntry
     from fr.ops.gate import Gate, GateTarget, OpsTree
     from fr.placement.stealth import StealthRef
     from fr.run.model import RunState
@@ -273,6 +274,32 @@ class ArtifactCheckout:
             return False
         return git_ok(["merge-base", "--is-ancestor", sha, of], self.toplevel)
 
+    def tips(self) -> list[str]:
+        """The checkout's head, then the fetched `origin/<branch>` when it differs: a pin
+        `--artifact-pin` judged on the fetched tip is an ancestor of the latter."""
+        from fr.triage.gitseam import GitError
+
+        out = [self.head()]
+        try:
+            _, upstream = self._upstream()
+            fetched = self._git(["rev-parse", "--verify", "--quiet", f"{upstream}^{{commit}}"])
+        except GitError:
+            return out
+        if fetched.strip() and fetched.strip() not in out:
+            out.append(fetched.strip())
+        return out
+
+    def log(self, tip: str, rels: list[str]) -> list[str]:
+        """The commits of *tip*'s history that touch *rels*, oldest first."""
+        out = self._git(["log", "--reverse", "--topo-order", "--format=%H",
+                         "--end-of-options", tip, "--", *rels])  # fmt: skip
+        return [line for line in out.splitlines() if line]
+
+    def parent(self, commit: str) -> str | None:
+        """*commit*'s first parent, None for a root commit."""
+        words = self._git(["rev-list", "--parents", "-n", "1", commit]).split()
+        return words[1] if len(words) > 1 else None
+
     def show(self, ref: str, rel: str) -> str | None:
         """*rel* (relative to *toplevel*) at commit *ref*, or None when absent there."""
         from fr.triage.gitseam import show_bytes
@@ -515,8 +542,20 @@ def _at_pin(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> _AtPin:
 def _fix(gate: Gate) -> str:
     return (
         f"record one with `{gate.COMMAND} --run {gate.target.run.run} --artifact-pin <sha>`: "
-        "a commit of the artifact branch from before the stage wrote anything"
+        "the commit of the artifact branch before the stage's first write"
     )
+
+
+def _no_pin_fix(gate: Gate) -> str:
+    """What records a missing pin. On the ops branch the tester walk reads the DevOps
+    stage's evidence, so DevOps stage 1 records it (review p4-r5)."""
+    run = gate.target.run.run
+    if getattr(gate, "devops", False):
+        return (
+            f"DevOps stage 1 records it: run `fr ops gate --run {run} --yes` first (when stage "
+            f"1 already ran, `fr ops gate --run {run} --artifact-pin <sha>`)"
+        )
+    return _fix(gate)
 
 
 def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
@@ -528,40 +567,53 @@ def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
         raise _refusal(
             f"no artifact pin is recorded for run {gate.target.run.run}, so the evidence the "
             f"artifact branch already carried cannot be told apart from the stage's own; "
-            f"{_fix(gate)}"
+            f"{_no_pin_fix(gate)}"
         )
     if not co.is_commit(pin):
         raise _refusal(f"the artifact pin {pin!r} is not a commit of {co.toplevel}; {_fix(gate)}")
     try:
-        tip = co.head()
+        tips = co.tips()
     except GitError as exc:
         raise _refusal(f"the artifact checkout {co.toplevel} has no readable tip: {exc}") from exc
-    if not co.is_ancestor(pin, tip):
+    if not any(co.is_ancestor(pin, tip) for tip in tips):
         raise _refusal(
             f"the artifact pin {pin[:12]} is not an ancestor of the artifact checkout's tip "
-            f"{tip[:12]}; {_fix(gate)}"
+            f"{tips[0][:12]}; {_fix(gate)}"
         )
     return pin
 
 
-def _pin_entries(co: ArtifactCheckout, pin: str, scope: str, slug: str) -> set[str]:
-    """The ids of the run's *scope* journal entries at *pin*, live and archived."""
-    from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
+def _journal_rels(co: ArtifactCheckout, scope: str, slug: str) -> list[str]:
+    """The run's *scope* journal, live and archived, relative to *co*'s toplevel."""
+    from fr.journal.model import journal_read_rels
 
-    ids: set[str] = set()
-    for rel in journal_read_rels(scope, slug):  # type: ignore[arg-type]
-        path = f"{co.feature_rel}/{rel.as_posix()}"
-        text = co.show(pin, path)
+    rels = journal_read_rels(scope, slug)  # type: ignore[arg-type]
+    return [f"{co.feature_rel}/{rel.as_posix()}" for rel in rels]
+
+
+def _pin_journal(co: ArtifactCheckout, ref: str, scope: str, slug: str) -> list[JournalEntry]:
+    """The run's *scope* journal entries at *ref*, live and archived; one that does not
+    parse refuses (exit 2)."""
+    from fr.journal.model import JournalParseError, parse_journal
+
+    entries: list[JournalEntry] = []
+    for path in _journal_rels(co, scope, slug):
+        text = co.show(ref, path)
         if not text:
             continue
         try:
-            ids |= {e.id for e in parse_journal(text)}
+            entries += parse_journal(text)
         except JournalParseError as exc:
             raise _refusal(
-                f"the journal {path} at the artifact pin {pin[:12]} cannot be read ({exc}); "
-                "nothing it carries can be told apart from the stage's own evidence"
+                f"the journal {path} at {ref[:12]} of the artifact branch cannot be read "
+                f"({exc}); nothing it carries can be told apart from the stage's own evidence"
             ) from exc
-    return ids
+    return entries
+
+
+def _pin_entries(co: ArtifactCheckout, pin: str, scope: str, slug: str) -> set[str]:
+    """The ids of the run's *scope* journal entries at *pin*, live and archived."""
+    return {e.id for e in _pin_journal(co, pin, scope, slug)}
 
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
@@ -586,19 +638,61 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
 
 
 STAGE_WRITTEN_PREFIXES = ("gate-stage-", "test-plan-step-", "op-")
-"""The journal entry ids a stage writes: its audit lines (`fr.ops.gate.STAGE_PREFIX`), the
-Test Plan outcomes `fr closeout outcome` records and the op evidence `fr ops` records."""
+"""The journal entry ids the stages write (R8), in the run's plan and spec journals:
+- `gate-stage-<n>[-<k>]`, the DevOps stage's audit lines (`fr.ops.gate.STAGE_PREFIX`);
+- `test-plan-step-<n>[-<k>]`, the Test Plan outcomes `fr closeout outcome` records for the
+  DevOps stage and the tester walk (`fr.archive.OUTCOME_PREFIX`);
+- `op-<op>-<n>` (`fr ops apply`/`attest`, kind `op`) and `op-trust-<n>` (`fr ops trust`, which
+  stage 1 runs), the op evidence and the trust grant.
+An entry of kind `op`, and a resolution record of any of these, counts too."""
+
+
+def stage_written(entry: JournalEntry) -> bool:
+    """Whether a stage writes entries like *entry* (`STAGE_WRITTEN_PREFIXES`)."""
+    resolved = entry.resolves or ""
+    return (
+        entry.kind == "op"
+        or entry.id.startswith(STAGE_WRITTEN_PREFIXES)
+        or resolved.startswith(STAGE_WRITTEN_PREFIXES)
+    )
+
+
+def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
+    """The one pin `--artifact-pin` accepts (R8, review p4-r3): the parent of the commit,
+    on *tip*'s history, that introduced the run's earliest stage-written entry in its spec
+    or plan journal (live or archived); None while no stage has written there."""
+    from fr.ops.gate import _spec_slug
+
+    t = gate.target
+    slug = _spec_slug(t.run)
+    scopes = [("plan", t.slug), *([("spec", slug)] if slug else [])]
+    rels = [r for scope, name in scopes for r in _journal_rels(co, scope, name)]
+    commits = co.log(tip, rels)
+    for commit in commits:
+        if any(
+            stage_written(e)
+            for scope, name in scopes
+            for e in _pin_journal(co, commit, scope, name)
+        ):
+            parent = co.parent(commit)
+            if parent is None:
+                raise _refusal(
+                    f"the stage's first write {commit[:12]} is the artifact branch's first "
+                    "commit, so no commit before it can be the pin"
+                )
+            return parent
+    return None
 
 
 def record_pin(gate: Gate, sha: str) -> None:
     """`--artifact-pin <sha>` (R8): record the pin for a run whose stage 1 already ran,
-    after the merge too. Writes the host state only: it fetches nothing and moves no
-    checkout. Refuses (exit 2) under repo placement, a pin already recorded as another
-    commit, a *sha* that is not a commit of the artifact checkout or not an ancestor of
-    its tip, and a *sha* after which the run's plan or spec journal already holds an entry
-    the stage wrote: that evidence would then count, though the stage never saw it begin."""
-    from fr.ops.gate import _spec_slug, valid_sha
-    from fr.triage.gitseam import GitError
+    after the merge too. Fetches the artifact branch into its remote-tracking ref (the
+    checkout does not move) and writes the host state only. It accepts exactly one sha,
+    `required_pin` at the fetched tip, and refuses (exit 2), naming the right sha or the
+    remedy: under repo placement, a pin already recorded as another commit, a failed
+    fetch, any other sha, and a run no stage has written for yet (stage 1 records the pin
+    itself)."""
+    from fr.ops.gate import valid_sha
 
     t = gate.target
     if t.placement == paths.REPO:
@@ -618,24 +712,24 @@ def record_pin(gate: Gate, sha: str) -> None:
         )
     co = artifact_checkout(gate)
     assert co is not None  # not repo placement
+    from fr.triage.gitseam import GitError
+
+    tip = co.fetch()
     try:
-        tip = co.head()
+        wanted = required_pin(gate, co, tip)
     except GitError as exc:
-        raise _refusal(f"the artifact checkout {co.toplevel} has no readable tip: {exc}") from exc
-    if not co.is_commit(sha):
-        raise _refusal(f"{sha} is not a commit of the artifact checkout {co.toplevel}")
-    if not co.is_ancestor(sha, tip):
-        raise _refusal(f"{sha[:12]} is not an ancestor of the artifact checkout's tip {tip[:12]}")
-    slug = _spec_slug(t.run)
-    scopes = [("plan", t.slug), *([("spec", slug)] if slug else [])]
-    for scope, name in scopes:
-        since = _pin_entries(co, tip, scope, name) - _pin_entries(co, sha, scope, name)
-        written = sorted(i for i in since if i.startswith(STAGE_WRITTEN_PREFIXES))
-        if written:
-            raise _refusal(
-                f"the run's {scope} journal gained {', '.join(written)} after {sha[:12]}: the "
-                "stage already wrote there, so the pin must be a commit at or after them"
-            )
+        raise _refusal(f"cannot read the artifact branch's history at {tip[:12]}: {exc}") from exc
+    if wanted is None:
+        raise _refusal(
+            f"no stage has written to run {t.run.run}'s journals on the artifact branch yet, so "
+            f"there is no pin to record by hand: stage 1 records it itself (`fr ops gate --run "
+            f"{t.run.run} --yes`)"
+        )
+    if sha != wanted:
+        raise _refusal(
+            f"{sha[:12]} is not the artifact pin of run {t.run.run}: the only one is {wanted}, "
+            "the commit before the stage's first write"
+        )
     gate.state.set_artifact_pin(sha)
     if gate.state.artifact_seen() is None:
         gate.state.set_artifact_seen(sha)
