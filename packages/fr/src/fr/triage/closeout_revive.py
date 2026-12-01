@@ -39,11 +39,18 @@ def revived_actions(snap: Snapshot) -> tuple[list[Action], frozenset[str]]:
         if rival is None:
             covering.append(marker)
             adopting.add(marker.repo)
+            extra = snap.collected_revived_extra.get(marker.item, ())
+            also = (
+                f"; also open on {marker.branch}: {', '.join(f'#{n}' for n in extra)}; "
+                "close the extras"
+                if extra
+                else ""
+            )
             actions.append(Action(
                 "closeout-adopt", first,
                 f"close-out {marker.item} was ended with no PR, but PR #{late.number} opened "
                 f"on {marker.branch} later: reopened; record it with `fr triage batch "
-                f"closeout --branch {marker.branch} --yes`",
+                f"closeout --branch {marker.branch} --yes`{also}",
                 pr=late.number, key=marker.item,
             ))  # fmt: skip
             continue

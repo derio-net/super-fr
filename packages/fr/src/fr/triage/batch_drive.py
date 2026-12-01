@@ -377,6 +377,8 @@ class Snapshot:
     collected_reopened: Mapping[str, LivePr] = field(default_factory=dict)
     # a closed marker with no recorded PR: an open trusted PR on its branch (R7, #1843)
     collected_revived: Mapping[str, LivePr] = field(default_factory=dict)
+    # the other open trusted PR numbers on a revived marker's branch (newest first)
+    collected_revived_extra: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     # The wave merge queue (spec 2026-11-19-wave-merge-queue §A): repo -> its `queue:`
     # config for every repo the queue drives (all of them: the one merge path, R22), the
     # queue records,

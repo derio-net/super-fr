@@ -448,6 +448,7 @@ class SnapshotMixin(DriverState):
         pushed: set[str] = set()
         reopened: dict[str, LivePr] = {}
         revived: dict[str, LivePr] = {}
+        revived_extra: dict[str, tuple[int, ...]] = {}
         approvals: dict[str, ApprovalVerdict] = {}
         asked: set[str] = set()
         probes: dict[str, list[Any]] = {}
@@ -505,6 +506,8 @@ class SnapshotMixin(DriverState):
                                   key=lambda p: -p.number)  # fmt: skip
                     if m.pr is None and late:  # R7: ended with no PR, its session pushed later
                         revived[m.item] = late[0]
+                        if len(late) > 1:
+                            revived_extra[m.item] = tuple(p.number for p in late[1:])
                     continue
                 mine = [p for p in found if p.trusted]
                 pick = next(
@@ -569,7 +572,7 @@ class SnapshotMixin(DriverState):
             "collected_migration": migration,
             "collected_body_closes": body_closes, "collected_narrowed": narrowed,
             "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
-            "collected_revived": revived,
+            "collected_revived": revived, "collected_revived_extra": revived_extra,
             "collected_approvals": approvals,
             "live": frozenset(live), "asked": frozenset(asked),
         }  # fmt: skip

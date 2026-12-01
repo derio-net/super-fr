@@ -912,3 +912,50 @@ def test_the_snapshot_reads_a_revived_marker_only_for_an_open_trusted_pr(
     # an untrusted PR on the branch is never adopted
     world.prs[900]["author"] = "stranger"
     assert driver.snapshot(world.facts(), judgements, NOW).collected_revived == {}
+
+
+def test_a_revived_marker_with_several_open_prs_names_the_extras_in_the_adopt_text() -> None:
+    revived = _marker(planned=["a"], closed=True)
+    snap = _landed(
+        "a", closeouts=(revived,),
+        collected_revived={ITEM: replace(_shared(), number=905)},
+        collected_revived_extra={ITEM: (903, 901)},
+    )  # fmt: skip
+    (adopt,) = [a for a in drive_pass(snap).actions if a.kind == "closeout-adopt"]
+    assert f"also open on {revived.branch}: #903, #901; close the extras" in adopt.detail
+
+
+def test_the_snapshot_keeps_the_newest_revived_pr_and_carries_the_others(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    from fr.commands import triage_batch_cmd
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    state = _revived_on_disk(world, tmp_path, checkout)
+    older = dict(world.prs[900])
+    world.prs[899] = {**older, "number": 899}
+    driver = make_driver(triage_batch_cmd._scope(REPO, None), state, named=None,
+                         checkouts={REPO.lower(): None}, max_inflight=4, yes=False)  # fmt: skip
+    snap = driver.snapshot(world.facts(), load_judgements(state / "judgements.yaml"), NOW)
+    assert snap.collected_revived[CMD_ITEM].number == 900
+    assert snap.collected_revived_extra[CMD_ITEM] == (899,)
+
+
+def test_a_missed_marker_on_closeout_adopt_says_so_and_reopens_nothing(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    from fr.triage.batch_drive_types import Action
+
+    state = _revived_on_disk(world, tmp_path, checkout)
+    from fr.commands import triage_batch_cmd
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    driver = make_driver(triage_batch_cmd._scope(REPO, None), state, named=None,
+                         checkouts={REPO.lower(): None}, max_inflight=4, yes=True)  # fmt: skip
+    action = Action("closeout-adopt", "b1", "reopened: record it", pr=900, key="no/such/item")
+    line, did, _ = driver._act(action, world.facts(), 0)
+    assert did is False and "reopened:" not in line
+    assert "not found" in line and "nothing reopened" in line
+    assert load_judgements(state / "judgements.yaml").closeouts[0].closed is True

@@ -679,7 +679,10 @@ class ExecuteMixin(DriverState):
             marker = next((c for c in judgements.closeouts if c.item == action.key), None)
             if marker is not None:
                 self.ports.save_marker(self.target, marker.branch, closed=False)
-            return action.detail, marker is not None, in_flight
+            if marker is None:
+                return (f"close-out marker {action.key} not found; nothing reopened",
+                        False, in_flight)  # fmt: skip
+            return action.detail, True, in_flight
         if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
             return self._collected_record(action, facts, judgements, repo), True, in_flight
         if action.kind == "closeout-handback":
