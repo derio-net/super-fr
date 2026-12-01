@@ -19,7 +19,13 @@ from typing import Any, ClassVar
 
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
 from fr.isolation.reap import GcAction
-from fr.isolation.types import IsolationError, IsolationState, carried_state, save_state
+from fr.isolation.types import (
+    IsolationError,
+    IsolationState,
+    carried_state,
+    require_acts_for_placement,
+    save_state,
+)
 
 _EXTERNAL = "environment is externally managed — restart/inspect the host, not fr"
 
@@ -35,8 +41,10 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         base: str | None = None,
         no_fetch: bool = False,
         stealth: Any = None,
+        acts_for: str | None = None,
     ) -> IsolationState:
         placement = self._fetch_placement(branch, no_fetch, stealth)
+        require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)
 
@@ -49,6 +57,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
             base_sha=base_sha,
             placement=placement,
             tracking=stealth.text if stealth is not None else None,
+            acts_for=acts_for,
         )
         save_state(state)
         self._write_isolation_marker(
@@ -58,6 +67,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
             target="worktree",
             placement=state.placement,
             tracking=self._tracking_entry(state),
+            acts_for=state.acts_for,
         )
         self._spawn_gc()
         return state

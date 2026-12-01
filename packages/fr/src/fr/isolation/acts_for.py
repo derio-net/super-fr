@@ -1,19 +1,17 @@
 """`fr isolation up --acts-for <branch>` (spec 2026-12-01-gate-blockers-shared R13): a gate
 stage's workspace whose artifact reads and writes resolve to another branch's feature.
 
-`check` runs before `up` creates anything; `record` writes the key to the state and the
-marker after it. The conditions themselves are `fr.placement.quiet.acts_for_problem`, which
+`check` runs before `up` creates anything; each target's `up` then writes the key with the
+state and the marker (`carried_state`), so no marker ever exists without it. The conditions themselves are `fr.placement.quiet.acts_for_problem`, which
 `quiet_space` and `stealth_space` apply again at every later command.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from fr.isolation.marker import MARKER
-from fr.isolation.types import IsolationError, IsolationState, load_state, save_state
+from fr.isolation.types import IsolationError, load_state
 
 
 def _space_root(repo: Path, stealth: Any) -> tuple[str | None, Path]:
@@ -56,23 +54,3 @@ def check(repo: Path, branch: str, acts_for: str, stealth: Any) -> None:
             "branch the feature's OWNER names (R13); nothing was created"
         )
 
-
-def record(state: IsolationState, acts_for: str | None) -> IsolationState:
-    """Write `acts_for` (given, else the one the state carried) to the state and the marker.
-    A workspace that came up under repo placement records nothing and refuses."""
-    acted = acts_for or state.acts_for
-    if acted is None:
-        return state
-    if state.placement not in ("quiet", "stealth"):
-        raise IsolationError(
-            f"--acts-for {acted}: the workspace {state.branch} came up under placement "
-            f"{state.placement or 'repo'}, not quiet or stealth; it acts for nothing"
-        )
-    if state.acts_for != acted:
-        state = state.model_copy(update={"acts_for": acted})
-        save_state(state)
-    path = Path(state.worktree) / MARKER
-    data = json.loads(path.read_text())
-    if data.get("acts_for") != acted:
-        path.write_text(json.dumps({**data, "acts_for": acted}, indent=2) + "\n")
-    return state

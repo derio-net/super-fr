@@ -412,13 +412,10 @@ def up(
             from fr.isolation import acts_for as _acts_for
 
             _acts_for.check(repo, branch, acts_for, extra.get("stealth"))
+            extra["acts_for"] = acts_for  # written with the state and the marker (p3-r1)
         state = _up_target(repo, branch).up(
             profile=profile, branch=branch, path=path, base=base, no_fetch=no_fetch, **extra
         )
-        if acts_for is not None or state.acts_for is not None:
-            from fr.isolation import acts_for as _acts_for
-
-            state = _acts_for.record(state, acts_for)
         if resumed is not None and resume is not None:
             _finish_resume(state, resumed, resume)
         if session:

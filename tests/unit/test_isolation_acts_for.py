@@ -216,3 +216,56 @@ def test_a_space_read_rechecks_the_slug(tmp_path: Path) -> None:
     with pytest.raises(SettingsError, match="plan slug"):
         space_for(_wt_dir("chore__ops-x"))
 
+
+# ------------------------------------- `up` writes the key with the marker (p3-r1, p3-r2)
+
+
+def test_the_target_writes_acts_for_with_the_marker(tmp_path: Path) -> None:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    repo, fr_wt = _quiet(tmp_path)
+    state = HostWorktreeTarget(repo).up(profile=None, branch="chore/ops-x", acts_for="feat/x")
+    assert state.acts_for == "feat/x"
+    assert _marker(state.worktree)["acts_for"] == "feat/x"
+
+
+def test_the_target_refuses_acts_for_under_repo_before_creating_anything(tmp_path: Path) -> None:
+    from fr.isolation.hostworktree import HostWorktreeTarget
+    from fr.isolation.types import IsolationError
+
+    repo = make_repo(tmp_path)
+    with pytest.raises(IsolationError, match="quiet or stealth"):
+        HostWorktreeTarget(repo).up(profile=None, branch="chore/ops-x", acts_for="feat/x")
+    assert not _wt_dir("chore__ops-x").exists()
+    assert load_state(repo, "chore/ops-x") is None
+
+
+def test_a_failed_devcontainer_leaves_a_marker_that_already_acts_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record and the marker are written before the devcontainer starts (gh#578): a
+    failure there must not leave a key-less marker a stage would reuse as its own feature."""
+    from fr.isolation.local import LocalWorktreeDevcontainerTarget
+    from fr.isolation.types import IsolationError
+
+    repo, fr_wt = _quiet(tmp_path)
+    dc = repo / ".devcontainer" / "ops"
+    dc.mkdir(parents=True)
+    (dc / "devcontainer.json").write_text("{}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "profile")
+    git(repo, "push", "-q", "origin", "main")
+
+    def boom(self: object, worktree: Path, name: str) -> None:
+        raise IsolationError("devcontainer up failed")
+
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_devcontainer_up", boom)
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
+    with pytest.raises(IsolationError, match="devcontainer up failed"):
+        LocalWorktreeDevcontainerTarget(repo).up(
+            profile="ops", branch="chore/ops-x", acts_for="feat/x"
+        )
+    state = load_state(repo, "chore/ops-x")
+    assert state is not None and state.acts_for == "feat/x"
+    assert _marker(state.worktree)["acts_for"] == "feat/x"
+    assert space_for(state.worktree).feature == "feat__x"

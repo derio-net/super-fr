@@ -55,6 +55,7 @@ from fr.isolation.types import (
     IsolationState,
     _git_common_dir,
     carried_state,
+    require_acts_for_placement,
     check_slug_free,
     default_worktree_path,
     delete_state,
@@ -153,8 +154,10 @@ class LocalWorktreeDevcontainerTarget:
         base: str | None = None,
         no_fetch: bool = False,
         stealth: Any = None,
+        acts_for: str | None = None,
     ) -> IsolationState:
         placement = self._fetch_placement(branch, no_fetch, stealth)
+        require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)
         name = resolve_profile(self.repo_root, profile)
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)
@@ -192,6 +195,7 @@ class LocalWorktreeDevcontainerTarget:
             base_sha=base_sha,
             placement=placement,
             tracking=stealth.text if stealth is not None else None,
+            acts_for=acts_for,
         )
         save_state(state)
         self._write_isolation_marker(
@@ -200,6 +204,7 @@ class LocalWorktreeDevcontainerTarget:
             created_at=state.created_at,
             placement=state.placement,
             tracking=self._tracking_entry(state),
+            acts_for=state.acts_for,
         )
         try:
             self._devcontainer_up(worktree, name)
@@ -1403,6 +1408,7 @@ class LocalWorktreeDevcontainerTarget:
         target: str = "devcontainer",
         placement: str | None = None,
         tracking: dict[str, str] | None = None,
+        acts_for: str | None = None,
     ) -> None:
         """Write the `.fr-isolation` identity marker and git-exclude it.
 
@@ -1438,6 +1444,8 @@ class LocalWorktreeDevcontainerTarget:
                     # R24 "the local record": under stealth, the tracking ref and the
                     # target's directory in the tracking worktree.
                     **({"tracking": tracking} if tracking is not None else {}),
+                    # R13 (gate-blockers-shared): the feature a gate workspace acts for.
+                    **({"acts_for": acts_for} if acts_for is not None else {}),
                 },
                 indent=2,
             )

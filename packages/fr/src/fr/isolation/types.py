@@ -222,6 +222,7 @@ def carried_state(
     base_sha: str | None = None,
     placement: str | None = None,
     tracking: str | None = None,
+    acts_for: str | None = None,
 ) -> IsolationState:
     """The record `up` saves, for every target (spec 2026-09-23 §3.C).
 
@@ -272,8 +273,19 @@ def carried_state(
         base_sha=base_sha or (prior.base_sha if prior else None),
         placement=placement or (prior.placement if prior else None),
         tracking=tracking or (prior.tracking if prior else None),
-        acts_for=prior.acts_for if prior else None,
+        acts_for=acts_for or (prior.acts_for if prior else None),
     )
+
+
+def require_acts_for_placement(placement: str | None, acts_for: str | None) -> None:
+    """Every target's check, right after it reads the placement and before it creates
+    anything (spec 2026-12-01-gate-blockers-shared R13): a workspace acts for a feature only
+    under quiet or stealth."""
+    if acts_for is not None and placement not in ("quiet", "stealth"):
+        raise IsolationError(
+            f"--acts-for {acts_for}: the placement is {placement or 'repo'}, not quiet or "
+            "stealth; nothing was created"
+        )
 
 
 def list_states(repo_root: Path) -> list[IsolationState]:
@@ -671,6 +683,7 @@ class Target(Protocol):
         base: str | None = None,
         no_fetch: bool = False,
         stealth: Any = None,
+        acts_for: str | None = None,
     ) -> IsolationState: ...
 
     def exec(self, state: IsolationState, argv: list[str]) -> int: ...
