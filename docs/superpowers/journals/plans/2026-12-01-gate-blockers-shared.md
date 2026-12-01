@@ -872,3 +872,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1884.
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1885] · resolves l-security-r3: the driver's gate_blockers check reads the default-branch snapshot, not head-free, so PR-carried outcomes still discharge an automated gate-pass
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1885.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved-2 created=2026-12-01T12:47:17+00:00 state=open resolves=l-errors-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1886 -->
+### l-errors-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1886] · resolves l-errors-r4: a malformed journal reads as [] so the driver's gate-held says 'no recorded outcome' instead of 'journal unreadable'
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1886.
