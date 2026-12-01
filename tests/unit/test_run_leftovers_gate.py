@@ -458,3 +458,218 @@ class TestReverseLensReturn:
     ) -> None:
         entries = [_f("l-tests-r1", _SINCE), _f("l-tests-r2", _BEFORE)]
         assert self._check(monkeypatch, entries) == []
+
+
+# --- R3: journal-check --require-reviews -------------------------------------
+
+_SPEC_SLUG = "2026-12-01-x"
+
+
+def _leftover_pair(scope: str, fid: str, *, phase: int | None = None) -> list[JournalEntry]:
+    finding = JournalEntry(
+        kind="finding",
+        scope=scope,  # type: ignore[arg-type]
+        id=fid,
+        created=_T,
+        phase=phase,
+        title=f"the run's own note {fid}",
+        state="open",
+    )
+    return [
+        finding,
+        resolution_entry(
+            target=finding,
+            scope=scope,  # type: ignore[arg-type]
+            taken={fid},
+            created=_T,
+            state="out-of-scope",
+            body="not this change's",
+        ),
+    ]
+
+
+def _plan_with_leftovers(root: Path, slug: str = "P") -> Path:
+    from fr.journal.model import append_journal_entry, journal_path
+    from fr.plan_ops import PhaseSpec, create
+    from fr.version_floor import CEILING_VERSION
+
+    (root / "docs/superpowers/specs").mkdir(parents=True, exist_ok=True)
+    (root / f"docs/superpowers/specs/{_SPEC_SLUG}-design.md").write_text("# x\n")
+    plan_dir = create(
+        repo_root=root,
+        slug=slug,
+        spec=None,
+        target_repo="derio-net/test",
+        fr_version=f">=3.0.0,<{CEILING_VERSION}",
+        phases=[PhaseSpec(number=1, title="One", tasks=())],
+        prose="# x\n",
+    )
+    del plan_dir
+    meta = root / "docs/superpowers/plans" / slug / "_meta.yaml"
+    meta.write_text(meta.read_text().replace("spec: null", f"spec: {_SPEC_SLUG}-design.md"))
+    if f"spec: {_SPEC_SLUG}-design.md" not in meta.read_text():
+        meta.write_text(meta.read_text() + f"spec: {_SPEC_SLUG}-design.md\n")
+    for e in _leftover_pair("plan", "note-plan", phase=1):
+        append_journal_entry(journal_path(root, "plan", slug), slug, e)
+    for e in _leftover_pair("spec", "note-spec"):
+        append_journal_entry(journal_path(root, "spec", _SPEC_SLUG), _SPEC_SLUG, e)
+    return root
+
+
+def _journal_check(*extra: str):  # type: ignore[no-untyped-def]
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    return CliRunner().invoke(app, ["journal", "check", "--scope", "plan", "--slug", "P", *extra])
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+class TestJournalCheckLeftovers:
+    def _repo(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        root = tmp_path / "repo"
+        root.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        monkeypatch.chdir(root)
+        return _plan_with_leftovers(root)
+
+    def test_a_leftover_in_the_plan_or_spec_journal_fails_require_reviews(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._repo(tmp_path, monkeypatch)
+        res = _journal_check("--require-reviews")
+        assert res.exit_code != 0, res.output
+        flat = " ".join(res.output.split())
+        assert "plan/P/note-plan" in flat
+        assert f"spec/{_SPEC_SLUG}/note-spec" in flat
+        assert "--resolves note-plan --state open" in flat  # fix it: reopen first
+        assert "--state out-of-scope --answered-by operator" in flat  # or the operator
+
+    def test_without_require_reviews_the_leftover_rule_does_not_fire(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._repo(tmp_path, monkeypatch)
+        res = _journal_check()
+        assert res.exit_code == 0, res.output
+        assert "plan/P/note-plan" not in res.output
+
+    def test_fixed_or_carrying_the_operator_it_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fr.journal.model import append_journal_entry, journal_path, parse_journal
+
+        root = self._repo(tmp_path, monkeypatch)
+        plan_path = journal_path(root, "plan", "P")
+        plan = parse_journal(plan_path.read_text())
+        target = plan[0]
+        for state in ("open", "fixed"):
+            plan.append(
+                resolution_entry(
+                    target=target,
+                    scope="plan",
+                    taken={e.id for e in plan},
+                    created=_T,
+                    state=state,
+                    body="reopened, then fixed",
+                    phase=1,
+                )
+            )
+            append_journal_entry(plan_path, "P", plan[-1])
+        spec_path = journal_path(root, "spec", _SPEC_SLUG)
+        spec = parse_journal(spec_path.read_text())
+        append_journal_entry(
+            spec_path,
+            _SPEC_SLUG,
+            resolution_entry(
+                target=spec[0],
+                scope="spec",
+                taken={e.id for e in spec},
+                created=_T,
+                state="out-of-scope",
+                body="the operator lets it stand",
+                answered_by="operator",
+            ),
+        )
+        res = _journal_check("--require-reviews")
+        assert res.exit_code == 0, res.output
+
+
+# --- R4: deliver, the unaccounted gate and the PR body ------------------------
+
+
+def _run_state(emitted: dict[str, str]):  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+
+    return SimpleNamespace(run="r1", steps={"s": SimpleNamespace(emitted=emitted)})
+
+
+def _three_journals(root: Path) -> dict[str, str]:
+    from fr.journal.model import append_journal_entry, journal_path
+
+    for e in _leftover_pair("spec", "note-spec"):
+        append_journal_entry(journal_path(root, "spec", _SPEC_SLUG), _SPEC_SLUG, e)
+    for e in _leftover_pair("plan", "note-plan", phase=1):
+        append_journal_entry(journal_path(root, "plan", "P"), "P", e)
+    for e in _leftover_pair("debug", "note-debug"):
+        append_journal_entry(journal_path(root, "debug", "D"), "D", e)
+    # a true out-of-scope reviewer finding beside them: filed as today
+    reviewer = JournalEntry(
+        kind="finding", scope="plan", id="p1-r1", created=_T, phase=1, title="old bug",
+        state="open", review_scope="out",
+    )  # fmt: skip
+    append_journal_entry(journal_path(root, "plan", "P"), "P", reviewer)
+    append_journal_entry(
+        journal_path(root, "plan", "P"),
+        "P",
+        resolution_entry(
+            target=reviewer, scope="plan", taken={"p1-r1", "note-plan", "note-plan-resolved"},
+            created=_T, state="out-of-scope", body="pre-existing",
+        ),
+    )  # fmt: skip
+    return {
+        "spec": f"docs/superpowers/specs/{_SPEC_SLUG}-design.md",
+        "plan": "docs/superpowers/plans/P",
+        "debug": "docs/superpowers/journals/debug/D.md",
+    }
+
+
+def test_the_deliver_leftover_gate_refuses_naming_every_journal(tmp_path: Path) -> None:
+    from fr.run.deliver import deliver_run_leftovers_gate
+    from fr.run.verdict import RunRefusal
+
+    state = _run_state(_three_journals(tmp_path))
+    with pytest.raises(RunRefusal) as exc:
+        deliver_run_leftovers_gate(tmp_path, state)  # type: ignore[arg-type]
+    flat = " ".join(str(exc.value).split())
+    assert exc.value.exit_code == 2
+    for q in (f"spec/{_SPEC_SLUG}/note-spec", "plan/P/note-plan", "debug/D/note-debug"):
+        assert q in flat
+    assert "p1-r1" not in flat
+    assert "--answered-by operator" in flat
+
+
+def test_the_deliver_leftover_gate_passes_with_no_leftover(tmp_path: Path) -> None:
+    from fr.run.deliver import deliver_run_leftovers_gate
+
+    deliver_run_leftovers_gate(tmp_path, _run_state({}))  # type: ignore[arg-type]
+
+
+def test_unaccounted_asks_no_filing_for_a_leftover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.record import pr_body
+
+    monkeypatch.setattr(pr_body, "_has_tracker", lambda _root: True)
+    monkeypatch.setattr(pr_body, "_forge_lists_issues", lambda _root: True)
+    state = _run_state(_three_journals(tmp_path))
+    left = pr_body.unaccounted(tmp_path, state, None)  # type: ignore[arg-type]
+    assert [(x.kind, x.id) for x in left] == [("finding", "p1-r1")]
+
+
+def test_the_pr_bodys_out_of_scope_section_holds_no_leftover(tmp_path: Path) -> None:
+    from fr.record.pr_body import _findings
+
+    inside, outside = _findings(tmp_path, _run_state(_three_journals(tmp_path)))  # type: ignore[arg-type]
+    assert any("`p1-r1`" in line for line in outside)
+    for fid in ("note-spec", "note-plan", "note-debug"):
+        assert not any(f"`{fid}`" in line for line in outside)
+        assert any(f"`{fid}`" in line and "leftover" in line for line in inside)
