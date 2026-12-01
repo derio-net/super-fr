@@ -77,31 +77,38 @@ export type SessionAncestryOptions = {
 
 const MAX_HOPS = 16;
 
+/** Why a walk stopped short of a root: a lookup that failed, timed out or
+ * answered wrongly; a parent link seen twice; or the hop cap. */
+export type WalkStop = "lookup" | "cycle" | "cap";
+
+/** A walk's result. `stopped` is set exactly when `complete` is false. */
+export type Ancestry = { ancestors: string[]; complete: boolean; stopped?: WalkStop };
+
 /** A session's ancestors, parent first, and whether the walk reached a root.
  * Failures end the walk with what was found (`complete: false`); only answered
  * lookups are cached. Never rejects (R4, R5). */
 export function createSessionAncestry(
   options: SessionAncestryOptions
-): (sessionID: unknown) => Promise<{ ancestors: string[]; complete: boolean }> {
+): (sessionID: unknown) => Promise<Ancestry> {
   const { session } = options;
   const timeoutMs = options.timeoutMs ?? DEFAULT_LOOKUP_TIMEOUT_MS;
   const cache = options.cache ?? sharedSessionParents();
   return async (sessionID) => {
     const ancestors: string[] = [];
     try {
-      if (typeof sessionID !== "string" || sessionID === "") return { ancestors, complete: false };
+      if (typeof sessionID !== "string" || sessionID === "") return { ancestors, complete: false, stopped: "lookup" };
       const seen = new Set<string>([sessionID]);
       let current = sessionID;
       for (let hop = 0; hop < MAX_HOPS; hop += 1) {
         let parent = cache.get(current);
         if (parent === undefined) {
           const info = await boundedLookup(session, current, timeoutMs);
-          if (!info) return { ancestors, complete: false };
+          if (!info) return { ancestors, complete: false, stopped: "lookup" };
           parent = parentOf(info);
           cache.set(current, parent);
         }
         if (parent === "") return { ancestors, complete: true };
-        if (seen.has(parent)) return { ancestors, complete: false };
+        if (seen.has(parent)) return { ancestors, complete: false, stopped: "cycle" };
         seen.add(parent);
         ancestors.push(parent);
         current = parent;
@@ -111,13 +118,13 @@ export function createSessionAncestry(
       let last = cache.get(current);
       if (last === undefined) {
         const info = await boundedLookup(session, current, timeoutMs);
-        if (!info) return { ancestors, complete: false };
+        if (!info) return { ancestors, complete: false, stopped: "lookup" };
         last = parentOf(info);
         cache.set(current, last);
       }
-      return { ancestors, complete: last === "" };
+      return last === "" ? { ancestors, complete: true } : { ancestors, complete: false, stopped: "cap" };
     } catch {
-      return { ancestors, complete: false };
+      return { ancestors, complete: false, stopped: "lookup" };
     }
   };
 }

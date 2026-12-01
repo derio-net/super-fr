@@ -47,28 +47,29 @@ describe("createSessionAncestry", () => {
     const out = await walk("s0");
     expect(out.ancestors.length).toBe(16);
     expect(out.complete).toBe(false);
+    expect(out.stopped).toBe("cap");
   });
 
   test("stops on a cycle, incomplete", async () => {
     const walk = createSessionAncestry({ session: fakeSession({ c: "p", p: "c" }) });
-    expect(await walk("c")).toEqual({ ancestors: ["p"], complete: false });
+    expect(await walk("c")).toEqual({ ancestors: ["p"], complete: false, stopped: "cycle" });
   });
 
   test("a rejected lookup ends the walk with what was found", async () => {
     const walk = createSessionAncestry({ session: fakeSession({ c: "p" }) });
-    expect(await walk("c")).toEqual({ ancestors: ["p"], complete: false });
+    expect(await walk("c")).toEqual({ ancestors: ["p"], complete: false, stopped: "lookup" });
   });
 
   test("a timed-out lookup ends the walk and never rejects", async () => {
     const session = { get: () => new Promise(() => undefined) };
     const walk = createSessionAncestry({ session, timeoutMs: 20 });
-    expect(await walk("c")).toEqual({ ancestors: [], complete: false });
+    expect(await walk("c")).toEqual({ ancestors: [], complete: false, stopped: "lookup" });
   });
 
   test("a late rejection is swallowed", async () => {
     const session = { get: () => new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 40)) };
     const walk = createSessionAncestry({ session, timeoutMs: 10 });
-    expect(await walk("c")).toEqual({ ancestors: [], complete: false });
+    expect(await walk("c")).toEqual({ ancestors: [], complete: false, stopped: "lookup" });
     await new Promise((r) => setTimeout(r, 60));
   });
 
@@ -76,13 +77,13 @@ describe("createSessionAncestry", () => {
     for (const answer of [null, "x", 3, { id: "other", parentID: "z" }]) {
       sharedSessionParents().clear();
       const walk = createSessionAncestry({ session: { get: async () => answer } });
-      expect(await walk("c")).toEqual({ ancestors: [], complete: false });
+      expect(await walk("c")).toEqual({ ancestors: [], complete: false, stopped: "lookup" });
     }
   });
 
   test("a missing get is incomplete, not a throw", async () => {
     const walk = createSessionAncestry({ session: {} });
-    expect(await walk("c")).toEqual({ ancestors: [], complete: false });
+    expect(await walk("c")).toEqual({ ancestors: [], complete: false, stopped: "lookup" });
   });
 
   test("answered links are cached and shared across instances", async () => {

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { sharedAnnounced } from "../src/sentinel";
 import { sharedSessionDirectories, sharedSessionParents } from "../src/session";
 import { load } from "./fake";
 
@@ -49,6 +50,7 @@ beforeEach(() => {
   delete process.env.FR_BASE_OK;
   sharedSessionDirectories().clear();
   sharedSessionParents().clear();
+  sharedAnnounced().clear();
 });
 
 afterEach(() => {
@@ -184,6 +186,38 @@ describe("a child's shell and push calls", () => {
     expect(session.calls).not.toContain("ses_p");
     expect(existsSync(join(root, "sentinels"))).toBe(false);
   });
+  test("the NEAREST armed ancestor decides, not the root (l-tests-r1)", async () => {
+    arm("ses_c", repoB);
+    arm("ses_p", repoA);
+    const { executeBefore } = await load({ directory: repoA, session: family(repoA) });
+    // ses_c (repo B) is nearer to ses_gc than ses_p (repo A): a call in A's base clone is allowed.
+    await expect(executeBefore(shell("ses_gc", "git status"))).resolves.toBeUndefined();
+  });
+
+  test("a walk that fails partway still gates through the ancestor it found (l-tests-r2)", async () => {
+    arm("ses_p", repoA);
+    // ses_c's parent link answers; looking up ses_p itself fails.
+    const { executeBefore } = await load({ directory: repoA, session: family(repoA, { ses_c: "ses_p" }) });
+    await expect(executeBefore(shell("ses_c", "git status"))).rejects.toThrow(/^fr pipeline active/);
+  });
+
+  test("a failed walk is announced once per session, naming it and the reason (l-errors-r1)", async () => {
+    arm("ses_x", repoA);
+    const seen: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void seen.push(args.join(" "));
+    try {
+      const { executeBefore } = await load({ directory: repoA, session: family(repoA, { ses_c: "ses_p" }) });
+      await executeBefore(shell("ses_c", "git status"));
+      await executeBefore(shell("ses_c", "git status"));
+    } finally {
+      console.error = original;
+    }
+    const about = seen.filter((line) => line.includes("ses_c"));
+    expect(about.length).toBe(1);
+    expect(about[0]).toMatch(/lookup/);
+    expect(about[0]).toMatch(/fail open|FAIL OPEN/i);
+  });
 });
 
 describe("a child's pipeline skill arms the root (R7)", () => {
@@ -213,6 +247,13 @@ describe("a child's pipeline skill arms the root (R7)", () => {
     });
     await executeAfter(skill("ses_c"));
     expect(existsSync(sentinelFile("ses_c"))).toBe(true);
+  });
+
+  test("a walk that fails partway writes under the session's own id, not the found parent (l-tests-r2)", async () => {
+    const { executeAfter } = await load({ directory: repoA, session: family(repoA, { ses_c: "ses_p" }) });
+    await executeAfter(skill("ses_c"));
+    expect(existsSync(sentinelFile("ses_c"))).toBe(true);
+    expect(existsSync(sentinelFile("ses_p"))).toBe(false);
   });
 
   test("a top-level session still arms itself", async () => {

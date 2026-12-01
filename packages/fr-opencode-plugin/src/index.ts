@@ -90,7 +90,7 @@ import { createNagHandler, sharedServed } from "./nag";
 import { createPinHandler, type ShellCreateEvent } from "./pin";
 import { decidePush } from "./push";
 import { createRulesHandler } from "./rules";
-import { gatingSession, isPipelineSkillCall, writePipelineSentinel } from "./sentinel";
+import { announceWalkStop, gatingSession, isPipelineSkillCall, writePipelineSentinel } from "./sentinel";
 import {
   createSessionAncestry,
   createSessionDirectoryResolver,
@@ -344,6 +344,9 @@ const plugin: Plugin.Plugin = {
         // Only a pipeline skill can arm, so only it pays the walk (p1-r1).
         const walked = isPipelineSkillCall(event) ? await ancestry(event.sessionID) : { ancestors: [], complete: false };
         const key = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
+        if (isPipelineSkillCall(event) && !walked.complete && typeof event.sessionID === "string") {
+          announceWalkStop(event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
+        }
         writePipelineSentinel(event, cwd, key);
       }
       await bind(event);

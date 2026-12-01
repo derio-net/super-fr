@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git";
+import type { Ancestry, WalkStop } from "./session";
 
 const PIPELINE_SKILLS = new Set(["fr-goal", "fr-brainstorming", "fr-execute"]);
 const GC_AGE_MS = 48 * 3600 * 1000;
@@ -84,13 +85,52 @@ export function anySentinel(): boolean {
  * (walked lazily through `ancestry`); else its own (they then allow). Never throws. */
 export async function gatingSession(
   id: string,
-  ancestry: (id: string) => Promise<{ ancestors: string[]; complete: boolean }>
+  ancestry: (id: string) => Promise<Ancestry>
 ): Promise<string> {
   try {
     if (isFile(sentinelPath(id)) || !anySentinel()) return id;
-    return armedSession(id, (await ancestry(id)).ancestors) ?? id;
+    const walked = await ancestry(id);
+    const armed = armedSession(id, walked.ancestors);
+    if (armed) return armed;
+    // Only here does a failed walk change a decision: say so (l-errors-r1).
+    if (!walked.complete) {
+      announceWalkStop(id, walked.stopped ?? "lookup", "its shell and push calls are judged without an ancestor's pipeline sentinel");
+    }
+    return id;
   } catch {
     return id;
+  }
+}
+
+/** `globalThis` key for the once-per-session memory of announced walk stops. */
+export const SHARED_ANNOUNCED = Symbol.for("super-fr.fr-opencode-plugin.sentinel.announced");
+
+export function sharedAnnounced(): Set<string> {
+  const slot = globalThis as Record<symbol, Set<string> | undefined>;
+  return (slot[SHARED_ANNOUNCED] ??= new Set<string>());
+}
+
+const STOP_TEXT: Record<WalkStop, string> = {
+  lookup: "a session lookup failed, timed out or answered about another session",
+  cycle: "its parent links form a cycle",
+  cap: "its parent chain is longer than 16 sessions",
+};
+
+/** One line on stderr per session and consequence: the walk fell short, so the
+ * guards FAIL OPEN for it. An unannounced fail-open reads as a verified allow
+ * (gh#1221's rule, warnIfGitUnresolved in index.ts). Never throws. */
+export function announceWalkStop(id: string, stopped: WalkStop, consequence: string): void {
+  try {
+    const key = `${id}\u0000${consequence}`;
+    const announced = sharedAnnounced();
+    if (announced.has(key)) return;
+    announced.add(key);
+    console.error(
+      `super-fr: could not read the parent chain of OpenCode session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` +
+        `${consequence} — the guards FAIL OPEN for it. See spec 2026-12-01-opencode-child-guard.`
+    );
+  } catch {
+    // never throws
   }
 }
 
