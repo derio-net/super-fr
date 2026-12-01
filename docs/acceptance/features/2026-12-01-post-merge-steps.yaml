@@ -35,9 +35,15 @@ rows:
     origin:
     - spec:2026-12-01-post-merge-steps#R4
     - spec:2026-12-01-post-merge-steps#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_body_after_merge.py#test_a_hand_written_after_merge_line_is_returned
+      - super-fr:tests/unit/test_pr_body_after_merge.py#test_deliver_refuses_a_live_body_with_an_after_merge_section
+      - super-fr:tests/unit/test_forge_quiet_pr_body.py#test_minimal_refuses_a_hand_written_after_merge_section
+      - super-fr:tests/unit/test_forge_quiet_pr_body.py#test_frs_own_render_holds_no_after_merge_section_it_would_refuse
+    status: ci
+    notes: CI unit tests over handwritten_after_merge and deliver's refusal under full
+      and minimal, and fr's own render passing it (R4, R5)
     verify: none
   - id: post-merge-step-guidance
     capability: fr-goal guidance
