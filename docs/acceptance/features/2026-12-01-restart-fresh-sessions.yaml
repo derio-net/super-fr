@@ -51,9 +51,14 @@ rows:
     - spec:2026-12-01-restart-fresh-sessions#R7
     - spec:2026-12-01-restart-fresh-sessions#R8
     - spec:2026-12-01-restart-fresh-sessions#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_revive.py#test_a_revived_closeout_alone_is_adopted_and_its_repo_starts_nothing
+      - super-fr:tests/unit/test_closeout_revive.py#test_a_revived_closeout_sharing_a_batch_with_an_open_one_is_a_duplicate_need
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_the_driver_reopens_a_revived_marker_and_names_the_verb
+    status: ci
+    notes: revived_actions (adopt, duplicate once), the pass suppressing the repo's
+      start, the snapshot read and the executor reopening the marker are CI unit tests
     verify: none
   - id: herdr-restart-skips-young-process
     capability: herdr runner
