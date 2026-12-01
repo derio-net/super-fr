@@ -266,6 +266,7 @@ class Need:
     # | closeout-held (a landed batch the close-out verb held, exit-gates R15)
     # | closeout-pr-closed | closeout-needs-review | closeout-unrecorded | closeout-reopened
     #   (a collected close-out PR the driver will not merge unasked, R15)
+    # | closeout-duplicate (two close-outs of the same batches, one revived late: #1843)
     # | closeout-stuck (a collected close-out PR whose one hand-back is spent, R27)
     # | unplaced | merge-conflict | session-blocked | red-pr
     # | archive-conflict | driver-stopped (a looping driver stopped on a refusal, R8)
@@ -307,6 +308,7 @@ NEED_LABELS = {
     "closeout-needs-review": "Close-out PR needs review",
     "closeout-unrecorded": "Close-out pushed with nothing recorded",
     "closeout-reopened": "Close-out PR reopened",
+    "closeout-duplicate": "Duplicate close-out PRs",
     "needs-developer": "Needs you · Developer",
     "needs-reviewer": "Needs you · Reviewer",
     "needs-tester": "Needs you · Tester",
@@ -446,7 +448,8 @@ def needs_you(
             out.append(Need("closeout-held", action.batch, f"batch {action.batch}: "
                             f"{action.detail}", f"#batch-{action.batch}"))  # fmt: skip
         elif action.kind in ("closeout-pr-closed", "closeout-needs-review",
-                             "closeout-unrecorded", "closeout-reopened"):  # fmt: skip
+                             "closeout-unrecorded", "closeout-reopened",
+                             "closeout-duplicate"):  # fmt: skip
             out.append(Need(action.kind, action.batch, action.detail, f"#batch-{action.batch}"))
         elif action.kind == "closeout-stuck" and action.key not in stuck:
             stuck.add(action.key)

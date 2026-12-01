@@ -165,6 +165,8 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "closeout-stuck": "close-out PR stuck",
     "closeout-unrecorded": "close-out pushed, nothing recorded",
     "closeout-reopened": "close-out PR reopened: needs approval",
+    "closeout-adopt": "close-out PR opened late: adopted",
+    "closeout-duplicate": "duplicate close-out PRs: close one",
     "closeout-merged": "close-out PR merged",
     "closeout-pr-closed": "close-out PR closed unmerged",
     "closeout-needs-review": "close-out PR needs review",

@@ -70,7 +70,9 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again next pass, never fatal to the pass."""
 
-_LIVE_READ_ACTIONS = frozenset({"closeout", "archive-conflict", "adopt", "settle", "post-merge"})
+_LIVE_READ_ACTIONS = frozenset(
+    {"closeout", "archive-conflict", "adopt", "settle", "post-merge", "closeout-adopt"}
+)
 
 
 class ExecuteMixin(DriverState):
@@ -670,9 +672,14 @@ class ExecuteMixin(DriverState):
         if action.kind == "post-merge":
             outcome, did = self._post_merge(facts, judgements, batch, repo)
             return outcome, did, in_flight
-        if action.kind == "closeout-reopened":
+        if action.kind in ("closeout-reopened", "closeout-duplicate"):  # a Need: writes nothing
             self.warned.add(action.head)
             return action.detail, False, in_flight
+        if action.kind == "closeout-adopt":  # R8: reopened, an ordinary open close-out again
+            marker = next((c for c in judgements.closeouts if c.item == action.key), None)
+            if marker is not None:
+                self.ports.save_marker(self.target, marker.branch, closed=False)
+            return action.detail, marker is not None, in_flight
         if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
             return self._collected_record(action, facts, judgements, repo), True, in_flight
         if action.kind == "closeout-handback":
