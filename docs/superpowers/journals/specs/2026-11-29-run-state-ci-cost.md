@@ -333,3 +333,10 @@ Reason: pre-merge CI step, green in #1807's own CI
 Step: pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run of the same PR with an equal recorded tree, and never a `bookkeeping` run, another PR's run, a fork's run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` (its command) and of the annotation written before the verdict (row `ci-bookkeeping-lane`).
 
 Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-01T07:34:13+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: n/a
+
+Step: pre-merge — CI: the skill-sync tripwires pass after the fr-goal and fr-debugging edits, and `fr docs check` passes with `docs/merge-protection.md` covering `ci_lane.py` and `ci.yml` (R18; prose checked by review, not by a row).
+
+Reason: pre-merge CI step, green in #1807's own CI
