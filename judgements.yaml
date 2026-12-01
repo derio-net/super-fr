@@ -1,5 +1,5 @@
 schema: 15
-ranked_at: 2026-11-30
+ranked_at: 2026-12-01
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,17 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  super-fr#1857:
+    tier: 1
+    theme: wave-driver
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: '`operator_entries.py` looks an operator entry up only in top-level `facts.prs`; a PR that closes
+      an issue is filed under `facts.issues[].prs`, so it is refused as never read and holds the wave drain
+      (#1846, #1859). Also: collect''s `prs ... limit 200` warning is about all-state history, not open
+      PRs.'
   super-fr#1848:
     tier: 1
     theme: process
@@ -20690,9 +20701,10 @@ batches:
     - super-fr#1835
     - super-fr#1837
 - id: restart-fresh-sessions
-  title: Post-merge restart spares sessions the pass just started
+  title: 'Driver: restart spares fresh sessions; operator entries that close an issue are admitted'
   ids:
   - super-fr#1843
+  - super-fr#1857
   wave: 28
   after:
   - driver-resilience
