@@ -71,7 +71,7 @@ tasks:
       RED: in tests/unit/test_fr_herdr_restart.py add: `_process_age` parses `05:07`, `01:02:03`, `2-01:02:03` from a faked `ps` and returns None for a failing or empty `ps`; `classify(..., age=60, grace=600)` is `Skip("fresh")`, `age=None, grace=600` is `Skip("age unreadable")`, `age=None, grace=0` is a Plan; `restart_idle(yes=True, grace=600)` over the existing faked herdr fixtures with a young pid restarts nothing and reports `skip fresh`. In tests/unit/test_fr_herdr_cli.py: `restart-idle --grace 0` passes `grace=0` to the engine. Run both files: fail.
   - id: P1.T3.S2
     text: |-
-      GREEN: implement Design B in packages/fr-herdr/src/fr_herdr/restart.py (`_process_age`, `age` in `_inputs` from the claude process's pid, `classify(age, grace)` checked right after `no-process`, `restart_idle(..., grace=FRESH_SESSION_GRACE.total_seconds())`, reading the constant from `fr.session_age`) and `--grace SECONDS` in cli.py. Update existing classify call sites and tests that build inputs by hand to pass `age`/`grace`. Re-run: green.
+      GREEN: implement Design B in packages/fr-herdr/src/fr_herdr/restart.py (`_process_age`, `age` in `_inputs` from the claude process's pid, `classify(age, grace)` checked right after `no-process`, `restart_idle(..., grace=FRESH_SESSION_GRACE.total_seconds())`, reading the constant from `fr.session_age`) and `--grace SECONDS` in cli.py. Update existing classify call sites and tests that build classify inputs directly to pass `age`/`grace`. Re-run: green.
 - number: 4
   title: Lost names and unreadable ages are reported (R4–R6)
   steps:
