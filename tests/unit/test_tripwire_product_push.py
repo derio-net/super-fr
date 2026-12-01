@@ -21,7 +21,7 @@ literal starting `["push", ...]` or `["git", "push", ...]` (an argv).
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import cache
 from pathlib import Path
 
@@ -330,9 +330,10 @@ PRIMITIVES: Mapping[str, frozenset[str]] = {
     "run-ask": frozenset({"require_approval"}),  # fr.git_policy.ask
     "unattended-refused": frozenset({"unattended_hold", "refuse_unattended_under_ask"}),
 }
-"""What a body of each kind must name: the approval primitive it calls, or a helper defined
-in its own module whose body names one (`_approve_push`, `_approve_sweep`, `_approve`,
-`_queue_refusal`)."""
+"""What a body of each kind must CALL before its first write: the approval primitive, or a
+helper defined in its own module whose body calls one (`_approve_push`, `_approve_sweep`,
+`_approve`, `_queue_refusal`). A load is no call, and an approval made only when its gate
+is not None counts only for a site in `CONDITIONAL_APPROVAL` (l-tests-r1)."""
 
 GUARDED_BY: Mapping[Site, tuple[Site, str]] = {
     # a write whose own body cannot name the primitive: the function that reaches it (by
@@ -350,6 +351,19 @@ GUARDED_BY: Mapping[Site, tuple[Site, str]] = {
     # so its reachability is the registry's word; the guard's body is checked
     ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"): (("fr.ops.gate", "Gate.publish"), "push"),
 }  # fmt: skip
+
+CONDITIONAL_APPROVAL: Mapping[Site, str] = {
+    ("fr.triage.batch_closeout", "execute"): (
+        "`gate` defaults to None for its tests; its one production caller, `fr triage batch "
+        "closeout --yes` (`triage_batch_cmd`), always passes the verb's gate and has already "
+        "approved both writes before it builds the worktree. The unattended driver never "
+        "calls it: it starts a session that runs the verb, and holds a repo whose settings "
+        "ask (`unattended_hold`) before it does. "
+        "`test_a_conditional_approval_is_always_given_its_gate` checks the caller"
+    ),
+}
+"""Sites whose approval runs only when their gate is not None, each with why that is safe.
+Any other site approving only under a None check fails the posture check."""
 
 QUEUE_WRITERS = frozenset(WRITE_SITES[("fr.triage.gitseam", "Checkout.push_leased")].callers)
 """The queue executor's writes: no body of theirs can name the driver's hold, so the hold is
@@ -411,18 +425,131 @@ def _names(node: ast.AST) -> frozenset[str]:
     return _NAMES[node]
 
 
-def _true_in_body(funcs: Mapping[Site, ast.AST], site: Site, kind: str) -> bool:
-    """*site*'s body names *kind*'s primitive, or a helper of its own module that does."""
+def _call_name(node: ast.Call) -> str | None:
+    func = node.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+
+
+def _body_nodes(node: ast.AST, *, lambdas: bool) -> list[tuple[ast.AST, tuple[ast.AST, ...]]]:
+    """*node*'s subtree, each with its ancestors (outermost first), without the bodies of
+    the functions nested in it; a lambda's body only when *lambdas*."""
+    out: list[tuple[ast.AST, tuple[ast.AST, ...]]] = []
+    todo: list[tuple[ast.AST, tuple[ast.AST, ...]]] = [
+        (child, ()) for child in ast.iter_child_nodes(node)
+    ]
+    while todo:
+        sub, above = todo.pop()
+        out.append((sub, above))
+        if isinstance(sub, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if isinstance(sub, ast.Lambda) and not lambdas:
+            continue
+        todo += [(child, (*above, sub)) for child in ast.iter_child_nodes(sub)]
+    return out
+
+
+def _where(node: ast.AST) -> tuple[int, int]:
+    return (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
+
+
+def _keyed_on_none(call: ast.Call, above: tuple[ast.AST, ...]) -> bool:
+    """*call* runs only when the object it approves through is not None: inside an `if`'s
+    (or a conditional expression's) branches whose test checks that object against None or
+    for truth, or a later operand of `and` / `or` after such a check. The object is the
+    call's receiver (`g.approve(...)`) or a bare name it is passed (`_approve(g, ...)`)."""
+    keyed = [call.func.value] if isinstance(call.func, ast.Attribute) else []
+    keyed += [a for a in call.args if isinstance(a, ast.Name | ast.Attribute)]
+    dumps = {ast.dump(k) for k in keyed}
+    if not dumps:
+        return False
+
+    def checks(test: ast.AST) -> bool:
+        if ast.dump(test) in dumps:
+            return True
+        if isinstance(test, ast.UnaryOp | ast.BoolOp):
+            parts = [test.operand] if isinstance(test, ast.UnaryOp) else test.values
+            return any(checks(part) for part in parts)
+        if isinstance(test, ast.Compare):
+            sides = [test.left, *test.comparators]
+            none = any(isinstance(x, ast.Constant) and x.value is None for x in sides)
+            return none and any(ast.dump(x) in dumps for x in sides)
+        return False
+
+    path = (*above, call)
+    for parent, child in zip(path, path[1:], strict=False):
+        if isinstance(parent, ast.If | ast.IfExp) and child is not parent.test:
+            if checks(parent.test):
+                return True
+        if isinstance(parent, ast.BoolOp) and child in parent.values:
+            if any(checks(v) for v in parent.values[: parent.values.index(child)]):
+                return True
+    return False
+
+
+def _is_write(node: ast.AST) -> bool:
+    """A git push, a push argv or a forge PR creation (what `_Sites` finds)."""
+    if isinstance(node, ast.List):
+        words = [e.value for e in node.elts[:2] if isinstance(e, ast.Constant)]
+        return words[:1] == ["push"] or words == ["git", "push"]
+    if not isinstance(node, ast.Call):
+        return False
+    name = _call_name(node)
+    if name in PR_CALLS:
+        return True
+    runner = isinstance(name, str) and "git" in name.lower()
+    return runner and any(isinstance(a, ast.Constant) and a.value == "push" for a in node.args)
+
+
+def _references(name: str) -> Callable[[ast.AST], bool]:
+    """A write reached as *name*: a call of it, or a bare name or attribute load of it."""
+
+    def match(node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id == name
+        return isinstance(node, ast.Attribute) and node.attr == name
+
+    return match
+
+
+def _helpers(funcs: Mapping[Site, ast.AST], module: str, base: frozenset[str]) -> set[str]:
+    """Functions of *module* whose own body CALLS one of *base* (a load is not a call)."""
+    return {
+        where.rsplit(".", 1)[-1]
+        for (mod, where), fn in funcs.items()
+        if mod == module
+        and any(
+            isinstance(sub, ast.Call) and _call_name(sub) in base
+            for sub, _ in _body_nodes(fn, lambdas=False)
+        )
+    }
+
+
+def _true_in_body(
+    funcs: Mapping[Site, ast.AST],
+    site: Site,
+    kind: str,
+    is_write: Callable[[ast.AST], bool] = _is_write,
+    *,
+    conditional_ok: bool = False,
+) -> bool:
+    """*site*'s body CALLS *kind*'s primitive, or a helper of its own module whose body
+    calls one, before its first write (*is_write*); never only when the gate it approves
+    through is not None, unless *conditional_ok* (`CONDITIONAL_APPROVAL`)."""
     node = funcs.get(site)
     if node is None:
         return False
     base = PRIMITIVES[kind]
-    helpers = {
-        where.rsplit(".", 1)[-1]
-        for (module, where), fn in funcs.items()
-        if module == site[0] and _names(fn) & base
-    }
-    return bool(_names(node) & (base | helpers))
+    asking = base | (_helpers(funcs, site[0], base) - {site[1].rsplit(".", 1)[-1]})
+    writes = [_where(sub) for sub, _ in _body_nodes(node, lambdas=True) if is_write(sub)]
+    first = min(writes, default=None)
+    for sub, above in _body_nodes(node, lambdas=False):
+        if not (isinstance(sub, ast.Call) and _call_name(sub) in asking):
+            continue
+        if _keyed_on_none(sub, above) and not conditional_ok:
+            continue
+        if first is None or _where(sub) < first:
+            return True
+    return False
 
 
 def _posture_violations(
@@ -430,29 +557,38 @@ def _posture_violations(
     registry: Mapping[Site, Posture],
     guarded_by: Mapping[Site, tuple[Site, str]],
     asserted_in_caller: frozenset[Site] = frozenset(),
+    conditional: frozenset[Site] = frozenset(),
 ) -> list[str]:
     """Every declared run-ask, terminal-ask or unattended-refused site or caller whose body
-    does not honour its kind (see `PRIMITIVES`, `GUARDED_BY`)."""
+    does not honour its kind (see `PRIMITIVES`, `GUARDED_BY`, `CONDITIONAL_APPROVAL`)."""
     out: list[str] = []
 
     def check(site: Site, kind: str, shared: Site | None = None) -> None:
         if kind not in PRIMITIVES or site in asserted_in_caller:
             return
-        if _true_in_body(funcs, site, kind):
+        ok = site in conditional
+        if shared is not None:
+            name = shared[1].rsplit(".", 1)[-1]
+            if _true_in_body(funcs, site, kind, _references(name), conditional_ok=ok):
+                return
+            if _true_in_body(funcs, shared, kind, conditional_ok=shared in conditional):
+                return  # the gate sits inside the shared primitive itself
+        elif _true_in_body(funcs, site, kind, conditional_ok=ok):
             return
-        if shared is not None and _true_in_body(funcs, shared, kind):
-            return  # the gate sits inside the shared primitive itself
         if site in guarded_by:
             guard, via = guarded_by[site]
             if via in _names(funcs.get(guard, ast.Module(body=[], type_ignores=[]))) and (
-                _true_in_body(funcs, guard, kind)
+                _true_in_body(
+                    funcs, guard, kind, _references(via), conditional_ok=guard in conditional
+                )  # fmt: skip
             ):
                 return
             out.append(f"{site} ({kind}): its guard {guard} does not reach it as `{via}` "
-                       f"behind {sorted(PRIMITIVES[kind])}")  # fmt: skip
+                       f"behind a call of {sorted(PRIMITIVES[kind])} first")  # fmt: skip
             return
-        out.append(f"{site} is declared {kind} but names none of {sorted(PRIMITIVES[kind])} "
-                   "(nor a helper of its module that does)")  # fmt: skip
+        out.append(f"{site} is declared {kind} but calls none of {sorted(PRIMITIVES[kind])} "
+                   "(nor a helper of its module that calls one) before its first write, "
+                   "other than only when its gate is not None")  # fmt: skip
 
     for site, posture in registry.items():
         check(site, posture.kind)
@@ -477,7 +613,9 @@ def test_every_asking_posture_is_true_in_its_body() -> None:
     one function that reaches it does (`GUARDED_BY`), or, for a shared site's caller, the
     shared site itself does."""
     funcs = _functions(_sources())
-    violations = _posture_violations(funcs, WRITE_SITES, GUARDED_BY, QUEUE_WRITERS)
+    violations = _posture_violations(
+        funcs, WRITE_SITES, GUARDED_BY, QUEUE_WRITERS, frozenset(CONDITIONAL_APPROVAL)
+    )
     assert not violations, "a declared posture its code does not honour:\n" + "\n".join(violations)
     for site, (guard, via) in GUARDED_BY.items():
         if "." in site[1]:
@@ -489,6 +627,43 @@ def test_every_asking_posture_is_true_in_its_body() -> None:
             f"{site} is reached as `{via}` from {sorted(reached - {guard[1]})} too, not only "
             f"behind its guard {guard}"
         )
+
+
+def test_a_conditional_approval_is_always_given_its_gate() -> None:
+    """`CONDITIONAL_APPROVAL`'s word, checked: every call of an allowlisted function from
+    another module (through a `from <package> import <module> [as alias]`) passes a `gate=`
+    that is not the literal None, and nothing imports the function by name."""
+    assert CONDITIONAL_APPROVAL, "the allowlist is empty: drop this check with it"
+    for (module, func), reason in CONDITIONAL_APPROVAL.items():
+        assert reason.strip(), (module, func)
+        package, _, leaf = module.rpartition(".")
+        calls: list[tuple[str, ast.Call]] = []
+        for where, tree in _sources():
+            aliases = {
+                alias.asname or alias.name
+                for node in ast.walk(tree)
+                if isinstance(node, ast.ImportFrom) and node.module == package
+                for alias in node.names
+                if alias.name == leaf
+            }
+            named = any(
+                isinstance(node, ast.ImportFrom) and node.module == module
+                and any(a.name == func for a in node.names)
+                for node in ast.walk(tree)
+            )  # fmt: skip
+            assert not named, f"{where} imports {module}.{func} by name: check its gate"
+            calls += [
+                (where, node) for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == func and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in aliases
+            ]  # fmt: skip
+        assert calls, f"nothing calls {module}.{func}: the check is blind"
+        for where, call in calls:
+            gate = next((k.value for k in call.keywords if k.arg == "gate"), None)
+            assert gate is not None and not (
+                isinstance(gate, ast.Constant) and gate.value is None
+            ), f"{where} calls {module}.{func} without its gate"
 
 
 def test_a_shared_callers_kind_matches_its_own_entry() -> None:
@@ -572,6 +747,65 @@ def test_the_posture_check_reads_a_helper_of_the_same_module() -> None:
         "def _ok(g):\n    g.approve([])\ndef f(g):\n    _ok(g)\n    _git(root, 'push')\n"
     )
     assert _posture_violations(funcs, {("m", "f"): Posture("terminal-ask")}, {}) == []
+
+
+def test_the_posture_check_fails_a_write_before_the_approval() -> None:
+    """l-tests-r1: the approval must come before the first write."""
+    funcs = _synthetic("def f(g):\n    _git(root, 'push')\n    g.approve([])\n")
+    assert _posture_violations(funcs, {("m", "f"): Posture("terminal-ask")}, {})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    if g is not None:\n        g.approve([])\n",
+        "    if g:\n        g.approve([])\n",
+        "    g is not None and g.approve([])\n",
+        "    if g is not None:\n        _ok(g)\n",
+    ],
+)
+def test_the_posture_check_fails_an_approval_only_when_the_gate_is_set(body: str) -> None:
+    """l-tests-r1: approving only under a None check passes only an allowlisted site."""
+    src = f"def _ok(g):\n    g.approve([])\ndef f(g):\n{body}    _git(root, 'push')\n"
+    funcs = _synthetic(src)
+    registry = {("m", "f"): Posture("terminal-ask")}
+    assert _posture_violations(funcs, registry, {})
+    assert _posture_violations(funcs, registry, {}, conditional=frozenset({("m", "f")})) == []
+
+
+def test_the_posture_check_passes_an_approval_keyed_on_something_else() -> None:
+    """`if settings.git.push == "ask": require_approval(...)` is how `fr push` asks."""
+    funcs = _synthetic(
+        "def f(s):\n    if s.push == 'ask':\n        require_approval(r)\n    _git(root, 'push')\n"
+    )
+    assert _posture_violations(funcs, {("m", "f"): Posture("run-ask")}, {}) == []
+
+
+def test_the_posture_check_fails_an_attribute_that_is_never_called() -> None:
+    """l-tests-r1: reading `g.approve` is not approving."""
+    funcs = _synthetic("def f(g):\n    hook = g.approve\n    _git(root, 'push')\n")
+    assert _posture_violations(funcs, {("m", "f"): Posture("terminal-ask")}, {})
+
+
+def test_the_posture_check_fails_a_helper_that_is_loaded_but_not_called() -> None:
+    """l-tests-r1: a same-module helper counts only when the body calls it, and only when
+    the helper itself calls the primitive (not when it merely names it)."""
+    loaded = _synthetic(
+        "def _ok(g):\n    g.approve([])\ndef f(g):\n    x = _ok\n    _git(root, 'push')\n"
+    )
+    assert _posture_violations(loaded, {("m", "f"): Posture("terminal-ask")}, {})
+    naming = _synthetic(
+        "def _ok(g):\n    return g.approve\ndef f(g):\n    _ok(g)\n    _git(root, 'push')\n"
+    )
+    assert _posture_violations(naming, {("m", "f"): Posture("terminal-ask")}, {})
+
+
+def test_the_posture_check_fails_a_shared_caller_that_writes_before_it_asks() -> None:
+    registry = {("m", "p"): Posture("shared", "x", {("m", "c"): "terminal-ask"})}
+    late = _synthetic("def p():\n    _git(root, 'push')\ndef c(g):\n    p()\n    g.approve([])\n")
+    assert _posture_violations(late, registry, {})
+    early = _synthetic("def p():\n    _git(root, 'push')\ndef c(g):\n    g.approve([])\n    p()\n")
+    assert _posture_violations(early, registry, {}) == []
 
 
 def test_the_posture_check_fails_a_shared_caller_that_does_not_ask() -> None:
