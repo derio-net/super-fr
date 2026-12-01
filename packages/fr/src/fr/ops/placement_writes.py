@@ -54,12 +54,39 @@ def _named(files: list[str]) -> str:
     return ", ".join(files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
 
 
-def require_clean(co: ArtifactCheckout) -> None:
-    """Refuse (exit 2), naming them, while the feature root holds uncommitted files: the
-    stage commits what it writes, so whatever is uncommitted before it acts is not its own."""
-    from fr.ops.gate import StageFailed
+def _fragment_dirs(co: ArtifactCheckout) -> list[str]:
+    """Every feature's acceptance fragments directory in *co* (relative to its toplevel):
+    the pin's walks are read from all of them (`fr.ops.placement._pin_walks`)."""
+    from fr.acceptance.fragment import FRAGMENTS_DIR
 
-    if files := _uncommitted(co):
+    features = co.toplevel / co.features_rel
+    if not features.is_dir():
+        return []
+    return [
+        f"{co.features_rel}/{d.name}/{FRAGMENTS_DIR.as_posix()}"
+        for d in sorted(features.iterdir())
+        if d.is_dir()
+    ]
+
+
+def require_clean(co: ArtifactCheckout) -> None:
+    """Refuse (exit 2), naming them, while the run's feature root or any feature's
+    acceptance fragments hold uncommitted files (lens l-security-r1: the scope the pin's
+    exclusions read): the stage commits what it writes, so whatever is uncommitted before
+    it acts is not its own."""
+    from fr.ops.gate import StageFailed
+    from fr.placement.quiet import fr_worktree_lock
+    from fr.settings import SettingsError
+
+    try:
+        with fr_worktree_lock(co.toplevel):
+            files = sorted(
+                {*co.uncommitted(co.feature_rel)}
+                | {f for d in _fragment_dirs(co) for f in co.uncommitted(d)}
+            )
+    except SettingsError as exc:
+        raise StageFailed(f"{exc}; nothing was done", code=2) from exc
+    if files:
         raise StageFailed(
             f"the feature root in {co.toplevel} has uncommitted files the stage did not "
             f"write ({_named(files)}); commit or remove them there, then re-run. Nothing "

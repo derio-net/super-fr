@@ -529,3 +529,25 @@ def test_the_preview_says_where_a_quiet_runs_writes_go(
     assert any("under placement quiet" in ln and "no housekeeping PR" in ln for ln in lines)
     gate, *_ = _gate(ops_root)
     assert not any("under placement" in ln for ln in gate_mod.preview(gate))
+
+
+def test_an_uncommitted_walk_in_another_features_fragment_refuses_the_stage_start(
+    tmp_path: Path,
+) -> None:
+    """l-security-r1: the pin's walks are read from every feature's fragments, so the
+    clean-start check covers them all, not only the run's feature root."""
+    repo = _artifact_repo(tmp_path)
+    other = "features/feat__y/docs/acceptance/features/2026-10-22-s.yaml"
+    _write(repo, other, "rows: []\n")
+    co = ops_placement.ArtifactCheckout(repo, FEATURE)
+    with pytest.raises(StageFailed) as caught:
+        placement_writes.require_clean(co)
+    assert caught.value.code == 2 and other in caught.value.why
+
+
+def test_another_features_uncommitted_non_fragment_file_is_not_the_stages_concern(
+    tmp_path: Path,
+) -> None:
+    repo = _artifact_repo(tmp_path)
+    _write(repo, "features/feat__y/OWNER", "feat/y\nedited\n")
+    placement_writes.require_clean(ops_placement.ArtifactCheckout(repo, FEATURE))
