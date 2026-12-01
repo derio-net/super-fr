@@ -500,3 +500,8 @@ Operator decided to record it fixed: the lens review's l-docs-accuracy-r4 commit
 ### p3-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1899] · resolves p3-r8: batch_closeout.execute(gate=None) and Gate.remote=None default to no ask (phase 3)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1899.
+
+<!-- fr:journal kind=finding scope=plan id=p3-board-does-not-show-ask-hold-resolved-2 created=2026-12-01T20:57:07+00:00 phase=3 state=open resolves=p3-board-does-not-show-ask-hold tracked_by=https://github.com/derio-net/super-fr/issues/1900 -->
+### p3-board-does-not-show-ask-hold-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1900] · resolves p3-board-does-not-show-ask-hold: the board's readiness verdict does not know a repo is held under ask (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1900.
