@@ -113,9 +113,14 @@ rows:
       and the slowest tests.
     origin:
     - spec:2026-11-29-run-state-ci-cost#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_records_budget.py#test_the_bookkeeping_lane_fits_its_budget
+      - super-fr:tests/unit/test_records_budget.py#test_a_lane_over_budget_fails_naming_the_sum_the_budget_and_the_slowest
+    status: ci
+    notes: 'R21: test_records_budget.py reads artifact-tests'' timeout-minutes from
+      ci.yml, sums the reads_records lane from .test_durations (53 tests, about 136
+      worker-seconds against 1,200) and fails naming the sum, budget and five slowest'
     verify: none
   - id: bookkeeping-test-timeout
     capability: CI cost of run state
