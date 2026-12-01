@@ -21,8 +21,9 @@ rows:
       - super-fr:tests/unit/test_placement_move_push_gate.py
       int:
       - super-fr:tests/integration/test_scenarios.py#test_push_settings_gate
-    status: unwired
-    notes: scenario and unit tests land; CI runs them once merged
+    status: ci
+    notes: its unit tests (and, for the move, the scenario) run in this repo's CI suite
+      on every PR
     verify: candidate
     scenario: tests/scenarios/push-settings-gate.sh
   - id: push-gate-terminal-writers
