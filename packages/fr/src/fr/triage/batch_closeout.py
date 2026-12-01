@@ -431,8 +431,9 @@ def execute(
     """Run every batch's steps in *tree* (on *branch*, cut from *default*), then one
     commit, one push and one PR. *hold*(batch id, why) each batch held (the *unreadable*
     ones first); *record*(batch id, branch) each batch the PR carries, only once it is
-    open. A *gate* (the operator-typed verb's; the driver passes none) approves the push
-    and the PR first (push-settings-gate R5); its refusal raises before either."""
+    open. A *gate* (from the operator-typed verb, the one caller; the driver never calls
+    this) approves the push and the PR first (push-settings-gate R5); its refusal raises
+    before either."""
     base = _migrate_first(
         members, tree, say, default
     )  # R16: its own commit; the archive builds on it
