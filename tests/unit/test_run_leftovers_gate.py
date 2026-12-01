@@ -242,3 +242,219 @@ class TestOutOfScopeOperatorClaim:
         assert res.exit_code == 0, res.output
         assert "could not verify" in res.output
         assert "answered_by=operator" in path.read_text()
+
+
+# --- R1a: the reverse reviewer-return check ---------------------------------
+#
+# A reviewer-grammar id the step's reviewers did not return, journaled since the
+# step opened, is the orchestrator's own note wearing a reviewer's id: refused.
+
+_OPENED = "2026-06-01T00:00:00+00:00"
+_BEFORE = "2026-05-01T00:00:00+00:00"
+_SINCE = "2026-06-02T00:00:00+00:00"
+
+
+class _View:
+    def __init__(self, found: list[object]) -> None:
+        self.found = found
+        self.session = "s-1"
+
+    def dispatches(self, _start: object) -> list[object]:
+        return self.found
+
+
+def _child(agent: str, returned: str | None) -> object:
+    import datetime as dt
+
+    from fr.run.observed import ChildDispatch
+
+    return ChildDispatch(agent, "reviewer", dt.datetime(2026, 6, 1, 1, tzinfo=dt.UTC), returned)
+
+
+def _block(*rows: str) -> str:
+    return "done.\n```review-findings\n" + "\n".join(rows) + "\n```\n"
+
+
+def _observe(monkeypatch: pytest.MonkeyPatch, view: _View | None) -> None:
+    import fr.run.observed as observed
+
+    monkeypatch.setattr(observed, "observed_session", lambda _env: view)
+    monkeypatch.setattr(observed, "why_unobservable", lambda _h, _env, what: f"no {what} here")
+
+
+def _f(fid: str, created: str, *, scope: str = "plan", phase: int | None = None) -> JournalEntry:
+    return JournalEntry(
+        kind="finding",
+        scope=scope,  # type: ignore[arg-type]
+        id=fid,
+        created=created,
+        phase=phase,
+        title=f"finding {fid}",
+        state="open",
+        review_scope="out",
+    )
+
+
+def _check(entries: list[JournalEntry], target: object, reviewer: str = "rev-1") -> list[str]:
+    """Run the forward + reverse check; the refusal's lines, or [] when it passes."""
+    from fr.run.evidence.review import check_returned_findings
+    from fr.run.verdict import RunRefusal
+
+    warned: list[str] = []
+    try:
+        check_returned_findings(
+            "k",
+            entries,
+            target,  # type: ignore[arg-type]
+            _OPENED,
+            reviewer,
+            warn=lambda s: warned.append(str(s.text)),
+        )
+    except RunRefusal as r:
+        return [line.text for line in r.lines]
+    return []
+
+
+def _flat(lines: list[str]) -> str:
+    return " ".join(" ".join(lines).split())
+
+
+def _target(scope: str, phase: int | None, feature: bool = False) -> object:
+    from fr.run.evidence.target import EvidenceTarget
+
+    return EvidenceTarget(scope=scope, phase=phase, feature=feature)  # type: ignore[arg-type]
+
+
+class TestReverseReviewerReturn:
+    def test_a_phase_id_no_block_named_journaled_since_open_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
+        entries = [_f("p2-r1", _SINCE, phase=2), _f("p2-r2", _SINCE, phase=2)]
+        flat = _flat(_check(entries, _target("plan", 2)))
+        assert "p2-r2" in flat
+        assert "outside the reviewer grammars" in flat
+
+    def test_a_phase_id_from_before_the_unit_opened_is_not_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
+        entries = [_f("p2-r2", _BEFORE, phase=2), _f("p2-r1", _SINCE, phase=2)]
+        assert _check(entries, _target("plan", 2)) == []
+
+    def test_a_run_authored_id_is_not_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
+        entries = [_f("p2-r1", _SINCE, phase=2), _f("note-cache", _SINCE, phase=2)]
+        assert _check(entries, _target("plan", 2)) == []
+
+    def test_a_debug_id_no_block_named_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("d-r1 | in | real"))]))
+        entries = [_f("d-r1", _SINCE, scope="debug"), _f("d-r2", _SINCE, scope="debug")]
+        flat = _flat(_check(entries, _target("debug", None)))
+        assert "d-r2" in flat and "outside the reviewer grammars" in flat
+        before = [_f("d-r1", _SINCE, scope="debug"), _f("d-r2", _BEFORE, scope="debug")]
+        assert _check(before, _target("debug", None)) == []
+
+    def test_a_spec_id_no_block_named_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("s1 | in | real"))]))
+        entries = [_f("s1", _SINCE, scope="spec"), _f("s2", _SINCE, scope="spec")]
+        flat = _flat(_check(entries, _target("spec", None)))
+        assert "s2" in flat and "outside the reviewer grammars" in flat
+        before = [_f("s1", _SINCE, scope="spec"), _f("s2", _BEFORE, scope="spec")]
+        assert _check(before, _target("spec", None)) == []
+
+    def test_an_unreadable_return_is_noted_and_passes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fr.run import unobserved
+
+        noted: list[str] = []
+        monkeypatch.setattr(unobserved, "note_unobserved", noted.append)
+        import fr.run.evidence.review as review
+
+        monkeypatch.setattr(review, "note_unobserved", noted.append)
+        _observe(monkeypatch, _View([_child("rev-1", None)]))
+        entries = [_f("p2-r2", _SINCE, phase=2)]
+        assert _check(entries, _target("plan", 2)) == []
+        assert "reviewer-return" in noted
+
+    def test_a_refuted_minted_id_no_longer_refuses(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
+        minted = _f("p2-r2", _SINCE, phase=2)
+        entries = [_f("p2-r1", _SINCE, phase=2), minted]
+        entries.append(
+            resolution_entry(
+                target=minted,
+                scope="plan",
+                taken={e.id for e in entries},
+                created=_SINCE,
+                state="refuted",
+                body="no reviewer returned it; journaled again as note-x",
+            )
+        )
+        assert _check(entries, _target("plan", 2)) == []
+
+
+class TestReverseLensReturn:
+    def _check(self, monkeypatch: pytest.MonkeyPatch, entries: list[JournalEntry]) -> list[str]:
+        from fr.lenses.accumulate import LensEntry, LensSet
+        from fr.lenses.model import Lens
+        from fr.run.evidence.lenses import check_lens_returns
+        from fr.run.verdict import RunRefusal
+
+        lenses = LensSet(
+            lenses=tuple(
+                LensEntry(i, rule=("src/**",), file="src/a.py") for i in ("tests", "security")
+            ),
+            changed=("src/a.py",),
+            definitions={
+                i: Lens(id=i, title=f"{i} title", brief=f"look at {i}")
+                for i in ("tests", "security")
+            },
+        )
+        lens_block = "```review-lens\nlens: {lens}\nexamined: src/a.py\n```\n"
+        _observe(
+            monkeypatch,
+            _View(
+                [
+                    _child(
+                        "a1", lens_block.format(lens="tests") + _block("l-tests-r1 | out | real")
+                    ),
+                    _child("a2", lens_block.format(lens="security") + _block("none")),
+                ]
+            ),
+        )
+        try:
+            check_lens_returns(
+                "k",
+                Path("."),
+                lenses,
+                entries,
+                {"tests": "a1", "security": "a2"},
+                _OPENED,
+                warn=lambda _s: None,
+            )
+        except RunRefusal as r:
+            return [line.text for line in r.lines]
+        return []
+
+    def test_a_lens_id_its_reviewer_did_not_return_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entries = [_f("l-tests-r1", _SINCE), _f("l-tests-r2", _SINCE)]
+        flat = _flat(self._check(monkeypatch, entries))
+        assert "l-tests-r2" in flat and "outside the reviewer grammars" in flat
+
+    def test_another_lens_grammar_is_judged_by_its_own_lens(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entries = [_f("l-tests-r1", _SINCE), _f("l-security-r1", _SINCE)]
+        flat = _flat(self._check(monkeypatch, entries))
+        assert "l-security-r1" in flat
+        assert "l-tests-r1" not in flat
+
+    def test_a_lens_id_from_before_the_step_opened_is_not_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entries = [_f("l-tests-r1", _SINCE), _f("l-tests-r2", _BEFORE)]
+        assert self._check(monkeypatch, entries) == []
