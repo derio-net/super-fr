@@ -673,3 +673,66 @@ def test_the_pr_bodys_out_of_scope_section_holds_no_leftover(tmp_path: Path) -> 
     for fid in ("note-spec", "note-plan", "note-debug"):
         assert not any(f"`{fid}`" in line for line in outside)
         assert any(f"`{fid}`" in line and "leftover" in line for line in inside)
+
+
+# --- R5: filing ----------------------------------------------------------------
+
+
+def _filing_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gh: object) -> Path:
+    from fr.journal.model import append_journal_entry, journal_path
+
+    from tests.unit.test_journal_file import SLUG
+    from tests.unit.test_journal_file import _repo as file_repo
+
+    root = file_repo(tmp_path, monkeypatch, gh)  # type: ignore[arg-type]
+    for e in _leftover_pair("spec", "note-x"):
+        append_journal_entry(journal_path(root, "spec", SLUG), SLUG, e)
+    subprocess.run(["git", "-C", str(root), "commit", "-qam", "leftover"], check=True)
+    return root
+
+
+def test_journal_file_refuses_a_leftover_and_files_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_journal_file import ListingGh, _created, _file
+
+    gh = ListingGh()
+    _filing_repo(tmp_path, monkeypatch, gh)
+    res = _file("note-x")
+    assert res.exit_code == 2, res.output
+    flat = " ".join(res.output.split())
+    assert "note-x" in flat
+    assert "--resolves note-x --state open" in flat
+    assert "--state out-of-scope --answered-by operator" in flat
+    assert _created(gh) == []
+
+
+def test_journal_file_still_files_a_reviewer_out_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_journal_file import ListingGh, _created, _file
+
+    gh = ListingGh()
+    _filing_repo(tmp_path, monkeypatch, gh)
+    res = _file("s1")
+    assert res.exit_code == 0, res.output
+    assert len(_created(gh)) == 1
+
+
+def test_archive_files_a_leftover_saying_it_is_an_unauthorized_leftover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.archive_followups import file_open_ends, open_ends
+
+    from tests.unit.test_journal_file import OWN, SLUG, ListingGh, _created
+
+    gh = ListingGh()
+    root = _filing_repo(tmp_path, monkeypatch, gh)
+    ends = {e.id: e for e in open_ends(root, [("spec", SLUG)])}
+    assert ends["note-x"].leftover is True
+    assert ends["s1"].leftover is False
+    file_open_ends(root, [ends["note-x"], ends["s1"]], gh, OWN)  # type: ignore[arg-type]
+    bodies = {kw["title"]: kw["body"] for kw in _created(gh)}
+    first = bodies[ends["note-x"].title].splitlines()[0]
+    assert "unauthorized leftover" in first.lower()
+    assert bodies[ends["s1"].title].splitlines()[0] == ends["s1"].body.strip()
