@@ -26,12 +26,11 @@ def _devcontainer_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FR_ISOLATION_TARGET", "devcontainer")
 
 
-@pytest.mark.parametrize("placement", ["quiet", "stealth"])
-def test_stage_1_in_devcontainer_mode_goes_on_to_the_pin(
+def test_stage_1_in_devcontainer_mode_goes_on_to_the_pin_under_quiet(
     ops_root: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
-    placement: str,
 ) -> None:
+    placement = "quiet"
     reached: list[str] = []
 
     def pin(g: object, fresh: bool) -> None:
@@ -48,8 +47,62 @@ def test_stage_1_in_devcontainer_mode_goes_on_to_the_pin(
     assert reached == ["pin"]
 
 
-def test_the_devcontainer_refusal_is_gone() -> None:
-    assert not hasattr(ops_placement, "devcontainer_refusal")
+def _stealth(gate: gate_mod.Gate) -> None:
+    gate.target = dataclasses.replace(
+        gate.target, placement="stealth", owner_branch="feat/x", feature_root=Path("/nowhere")
+    )
+
+
+@pytest.mark.parametrize("env", [None, "", "devcontainer"])
+def test_stage_1_under_stealth_refuses_a_devcontainer_before_anything(
+    ops_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    env: str | None,
+) -> None:
+    """Review p5b-r2 (operator decision): every stealth commit pushes to the tracking repo
+    at once, which inside a container would need its credentials there."""
+    if env is None:
+        monkeypatch.delenv("FR_ISOLATION_TARGET")
+    else:
+        monkeypatch.setenv("FR_ISOLATION_TARGET", env)
+    reached: list[str] = []
+    monkeypatch.setattr(ops_placement, "ensure_pin", lambda g, fresh: reached.append("pin"))
+    gate, host, tree, forge, *_ = _gate(ops_root)
+    _stealth(gate)
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_1(gate)
+    assert caught.value.code == 2 and "FR_ISOLATION_TARGET=worktree" in caught.value.why
+    assert reached == [] and host.calls == [] and forge.calls == []
+
+
+def test_stage_1_under_stealth_in_a_host_worktree_goes_on(
+    ops_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+
+    def pin(g: object, fresh: bool) -> None:
+        raise StageFailed("stop here", code=9)
+
+    monkeypatch.setattr(ops_placement, "ensure_pin", pin)
+    gate, *_ = _gate(ops_root)
+    _stealth(gate)
+    with pytest.raises(StageFailed, match="stop here"):
+        gate_mod.stage_1(gate)
+
+
+def test_the_tester_walk_under_stealth_refuses_a_devcontainer(
+    ops_root: Path,  # noqa: F811
+) -> None:
+    from fr.tester import gate as tg
+
+    from tests.unit.test_tester_gate import _setup
+
+    gate, host, *_ = _setup(ops_root, devops=False)
+    _stealth(gate)
+    result = tg.run(gate)
+    assert result.code == 2 and "FR_ISOLATION_TARGET=worktree" in result.why
+    assert not [c for c in host.calls if c[0][:2] == ["isolation", "up"]]
 
 
 def test_the_tester_walk_in_devcontainer_mode_is_not_refused_for_the_mode(

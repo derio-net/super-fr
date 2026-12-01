@@ -175,6 +175,57 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     return Path(target.feature_root) / target.plan_rel
 
 
+def _creation_mode(primary: Path) -> str:
+    """The isolation mode `fr isolation up` would create a new workspace in, read as it
+    reads it: an adopted external marker, else `FR_ISOLATION_TARGET` (unset in a cloud
+    session is `worktree`), else devcontainer."""
+    import os
+
+    from fr import cloud
+    from fr.isolation.external import ExternalTarget
+
+    try:
+        external = ExternalTarget.detect(Path(primary))
+    except OSError:  # a base checkout that is not there adopts no marker
+        external = None
+    if external is not None:
+        return "external"
+    mode = os.environ.get("FR_ISOLATION_TARGET")
+    if mode in (None, "") and cloud.detect():
+        return "worktree"
+    return "devcontainer" if mode in (None, "") else str(mode)
+
+
+def stealth_devcontainer_refusal(target: GateTarget, branch: str) -> str | None:
+    """Why the stage may not run its workspace *branch* as a devcontainer under stealth, or
+    None (spec R13a, review p5b-r2): every stealth commit pushes to the tracking repo at
+    once, which inside a container would need that repo's credentials there. A reused
+    workspace is judged by the mode it was created in, a new one by the mode `fr isolation
+    up` would choose. None under repo and quiet (a quiet devcontainer mounts the `fr`
+    worktree)."""
+    from fr.isolation import types
+
+    if target.placement != paths.STEALTH:
+        return None
+    try:
+        state = types.load_state(target.primary, branch)
+    except ValueError, OSError:
+        state = None
+    mode = types.recorded_mode(state) if state is not None else _creation_mode(target.primary)
+    if mode != "devcontainer":
+        return None
+    fix = (
+        f"remove it with `fr isolation down --repo {target.primary} --branch {branch}`, then "
+        if state is not None
+        else ""
+    )
+    return (
+        "under placement stealth a gate workspace is never a devcontainer (each stealth commit "
+        f"pushes to the tracking repo at once); {fix}re-run with FR_ISOLATION_TARGET=worktree "
+        "(the host worktree) or from an external workspace. Nothing was done"
+    )
+
+
 def isolation_up_args(
     placement: str, owner_branch: str, stealth_ref: StealthRef | None
 ) -> list[str]:
