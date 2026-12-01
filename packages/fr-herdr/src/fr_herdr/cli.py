@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from fr.session_age import FRESH_SESSION_GRACE
+
 from fr_herdr import restart
 from fr_herdr._herdr import HerdrError
 from fr_herdr.runner import HerdrRunner
@@ -29,6 +31,13 @@ def _parser() -> argparse.ArgumentParser:
     idle.add_argument(
         "--exclude", action="append", default=[], metavar="PANE", help="skip this pane (repeatable)"
     )
+    idle.add_argument(
+        "--grace",
+        type=float,
+        default=FRESH_SESSION_GRACE.total_seconds(),
+        metavar="SECONDS",
+        help="skip a claude process younger than this (default 600; 0 turns the check off)",
+    )
     return parser
 
 
@@ -40,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fr-herdr: {refusal}", file=sys.stderr)
         return 2
     try:
-        report = restart.restart_idle(yes=args.yes, exclude=tuple(args.exclude))
+        report = restart.restart_idle(yes=args.yes, exclude=tuple(args.exclude), grace=args.grace)
     except HerdrError as exc:
         print(f"fr-herdr: {exc}", file=sys.stderr)
         return 2

@@ -446,3 +446,45 @@ def test_an_unreadable_state_at_restart_time_restarts_nothing_and_says_so(
     assert rrunner.restarts == []
     assert out.count("no session restarted") == 1
     assert "judgements.yaml: truncated" in out
+
+
+# ------------------------------------------- spec 2026-12-01-restart-fresh-sessions R4, R5
+
+
+def test_a_lost_name_is_named_and_counted_on_the_summary_line(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
+) -> None:
+    from fr_dispatch.protocols import RestartSummary
+
+    rrunner.summary = RestartSummary(
+        ok=3, skipped=0, unnamed=(("w1:p2", "name still other"), ("w1:p3", "pane w1:p3 not listed"))
+    )
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert "restart: 3 ok, 0 skipped, 0 failed, 2 name(s) not restored" in out
+    assert "restart: name not restored w1:p2: name still other" in out
+    assert "restart: name not restored w1:p3: pane w1:p3 not listed" in out
+
+
+def test_unreadable_ages_are_said_once_per_process(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from fr_dispatch.protocols import RestartSummary
+
+    rrunner.summary = RestartSummary(ok=0, skipped=2, age_unreadable=2)
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    driver = _driver(tmp_path, named=["b1"])
+    driver.run_pass()
+    driver.named = ["b2"]  # a second pass whose post_merge is owed again
+    driver.run_pass()
+    seen = capsys.readouterr()
+    said = seen.out + seen.err
+    assert len(rrunner.restarts) == 2
+    assert said.count("age could not be read") == 1
+    assert "2 pane(s)" in said

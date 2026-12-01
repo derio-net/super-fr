@@ -9,7 +9,7 @@ and a handle another runner minted never matches a herdr pane.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -52,3 +52,24 @@ def restart_exclude(target: Path, pass_started: datetime, now: datetime) -> list
     whatever loading the state raises; the caller restarts nothing then."""
     cutoff = min(pass_started, now - FRESH_SESSION_GRACE)
     return sorted(fresh_handles(load_judgements(target / "judgements.yaml"), cutoff))
+
+
+def restart_lines(
+    ok: int, skipped: int, failed: Sequence[tuple[str, str]], unnamed: Sequence[tuple[str, str]]
+) -> list[str]:
+    """What the driver says after one runner's restart (R5): the summary line, counting the
+    lost names, then one line per failed pane and per pane whose name was not restored."""
+    tail = f", {len(unnamed)} name(s) not restored" if unnamed else ""
+    return [
+        f"restart: {ok} ok, {skipped} skipped, {len(failed)} failed{tail}",
+        *(f"restart failed {pane}: {reason}" for pane, reason in failed),
+        *(f"restart: name not restored {pane}: {reason}" for pane, reason in unnamed),
+    ]
+
+
+def age_unreadable_line(count: int) -> str:
+    """The once-per-process line for panes skipped because their age could not be read."""
+    return (
+        f"restart: {count} pane(s) skipped because their age could not be read; "
+        "they are never restarted while it cannot be"
+    )

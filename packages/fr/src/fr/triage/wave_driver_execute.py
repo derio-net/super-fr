@@ -41,7 +41,7 @@ from fr.triage.claims import held_line
 from fr.triage.components import page
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
-from fr.triage.fresh_sessions import restart_exclude
+from fr.triage.fresh_sessions import age_unreadable_line, restart_exclude, restart_lines
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.merge_stops import MergeStop, record_stop
 from fr.triage.model import (
@@ -400,11 +400,12 @@ class ExecuteMixin(DriverState):
                     soft_wrap=True,
                 )
                 continue
-            self.ports.say(
-                f"restart: {result.ok} ok, {result.skipped} skipped, {len(result.failed)} failed"
-            )
-            for pane, reason in result.failed:
-                self.ports.say(f"restart failed {pane}: {reason}")
+            for line in restart_lines(result.ok, result.skipped, result.failed, result.unnamed):
+                self.ports.say(line)  # lost names named and counted (R5)
+            if result.age_unreadable:
+                self._report_once(
+                    f"restart-age\0{name}", age_unreadable_line(result.age_unreadable)
+                )
 
     def _write_board(self) -> None:
         """Render the Batches page from what this pass left on disk (R11). A board that cannot
