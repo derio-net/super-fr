@@ -33,3 +33,23 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: opencode-child-guard-ci
+    capability: OpenCode adaptation
+    acceptance: The OpenCode plugin gates a child session through the nearest armed
+      ancestor's sentinel, fails open on any failed session lookup, costs no extra lookup
+      for an armed or pipeline-free host, and arms the root session when a child runs
+      a pipeline skill
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R1
+    - spec:2026-12-01-opencode-child-guard#R2
+    - spec:2026-12-01-opencode-child-guard#R3
+    - spec:2026-12-01-opencode-child-guard#R4
+    - spec:2026-12-01-opencode-child-guard#R5
+    - spec:2026-12-01-opencode-child-guard#R6
+    - spec:2026-12-01-opencode-child-guard#R7
+    - spec:2026-12-01-opencode-child-guard#R7a
+    - spec:2026-12-01-opencode-child-guard#R7b
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

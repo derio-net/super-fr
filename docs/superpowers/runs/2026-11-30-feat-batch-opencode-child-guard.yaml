@@ -3,7 +3,7 @@ run: 2026-11-30-feat-batch-opencode-child-guard
 workflow: fr-goal@1
 branch: feat/batch-opencode-child-guard
 started: '2026-11-30T20:10:53+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -12,17 +12,25 @@ steps:
     emitted:
       spec: docs/superpowers/specs/2026-12-01-opencode-child-guard-design.md
   spec-review:
-    state: running
-    at: '2026-12-01T16:15:27+00:00'
+    state: done
+    at: '2026-12-01T16:19:31+00:00'
     units:
       step/spec-review:
         attempts:
         - dispatched: '2026-12-01T16:15:27+00:00'
+          agent: a0626455abc016aa9
           agent_type: super-fr:fr-spec-reviewer
           harness: claude-code
+          model: claude-opus-5-5
           tier: hard
           bound: claude-opus-5-5
           session: 080ff3c4-4ce2-4ddc-a414-1310b3334cc7
+          returned: '2026-12-01T16:19:30+00:00'
+          outcome: done
+        evidence:
+          review: spec-review-1
+          reviewer: a0626455abc016aa9
+          findings: s-r1,s-r2,s-r3,s-r4,s-r5
   plan:
     state: pending
   plan-review:

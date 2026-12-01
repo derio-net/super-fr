@@ -36,3 +36,82 @@ Operator chose CI + post-merge live walk (recommended). Strategy none pre-merge 
 ### q-round2 · decision · No second question round
 
 Round 1 was not forecast to need a second; the answers were checked against session.ts, claim.ts, sentinel.ts and the local OpenCode store and opened no new operator-owned decision.
+
+<!-- fr:journal kind=finding scope=spec id=s-r1 created=2026-12-01T16:19:29+00:00 state=open review_scope=in -->
+### s-r1 · finding [open] (reviewer: in scope) · Design misstates how `fr isolation down` clears a sentinel; root keying's real interaction with bind/stamp/heal goes unstated
+
+Spec said down and the heal clear by content and workspace; clear_workspace_sentinels matches by file stem against bound session ids (types.py:528) and stamp_sentinel_workspace finds the sentinel by session id (types.py:424); only top-level sessions are bound (bind.ts:109). Root keying is what lets stamp/down/heal work; the child-keyed fallback is never stamped and only gc or down --all removes it.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2 created=2026-12-01T16:19:29+00:00 state=open review_scope=in -->
+### s-r2 · finding [open] (reviewer: in scope) · R6's cost claim ignores the lookups the hook already makes; a failing lookup now costs 4 s per shell call, up from 2 s
+
+index.ts:304-308 already looks the session up (directory resolver, session.ts:53-79, caching only the directory). The walk's first hop re-fetches it. Make one answer feed both caches; skip the walk when the sentinel dir holds no *.json.
+
+<!-- fr:journal kind=finding scope=spec id=s-r3 created=2026-12-01T16:19:29+00:00 state=open review_scope=in -->
+### s-r3 · finding [open] (reviewer: in scope) · R2-R6 have no Test Plan line and no acceptance row; only the two live rows exist
+
+CI-provable requirements (push rule, own-first, walk bounds, fail-open, cost) are untracked; the live walk does not run git push.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4 created=2026-12-01T16:19:29+00:00 state=open review_scope=in -->
+### s-r4 · finding [open] (reviewer: in scope) · Writing under the root lets a child re-point or reset the root's own sentinel; the Design says carry is unchanged
+
+sentinel.ts:236-245 carries only on equal repo_root; a child in another repo's base clone replaces the root's sentinel and drops its workspaces. Claude Code parity (q2-writer-root), but the spec must state it.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5 created=2026-12-01T16:19:29+00:00 state=open review_scope=in -->
+### s-r5 · finding [open] (reviewer: in scope) · A covered docs page is not named: docs/reference/install.md covers the plugin source
+
+docs/reference/install.md:9 covers packages/fr-opencode-plugin/src/**; fr docs check will require it.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-12-01T16:19:29+00:00 -->
+### spec-review-1 · review · independent spec review: 5 findings (5 in scope, all fixed)
+
+fr-spec-reviewer (separate context) verified q1-q3 honoured and checked every cited file:line; only guard.ts and push.ts read sentinelPath(sessionID) (idle, nag, bind do not). s-r1..s-r5 fixed in the spec: R6 rewritten (one lookup feeds both caches, empty-dir pre-check), R7a/R7b added, writer paragraph rewritten, CI Test Plan lines and row opencode-child-guard-ci added, push step added to the live walk, install.md in the design shape, two line cites corrected.
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-01T16:19:29+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · The fakes must exercise a timeout, a cycle and a late rejection; R2-R7b are CI-provable and owed tests
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-01T16:19:29+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · Every walk failure must fail open without throwing out of execute.before, across a 2 s race and a swallowed late rejection
+
+<!-- fr:journal kind=finding scope=spec id=s-r1-resolved created=2026-12-01T16:19:29+00:00 state=fixed resolves=s-r1 -->
+### s-r1-resolved · finding [fixed] · resolves s-r1: Design misstates how `fr isolation down` clears a sentinel; root keying's real interaction with bind/stamp/heal goes unstated
+
+Writer paragraph rewritten with the stamp/clear/heal mechanism (types.py:400-448, :485-536, isolation_cmd.py:768-777, bind.ts:101-109); R7a states it and the fallback's consequence.
+
+<!-- fr:journal kind=finding scope=spec id=s-r2-resolved created=2026-12-01T16:19:29+00:00 state=fixed resolves=s-r2 -->
+### s-r2-resolved · finding [fixed] · resolves s-r2: R6's cost claim ignores the lookups the hook already makes; a failing lookup now costs 4 s per shell call, up from 2 s
+
+R6 rewritten: the directory resolver records parentID into the parents cache so the event's session is fetched once; no walk when armed or when the sentinel dir holds no *.json; worst case stated.
+
+<!-- fr:journal kind=finding scope=spec id=s-r3-resolved created=2026-12-01T16:19:29+00:00 state=fixed resolves=s-r3 -->
+### s-r3-resolved · finding [fixed] · resolves s-r3: R2-R6 have no Test Plan line and no acceptance row; only the two live rows exist
+
+Four pre-merge CI Test Plan lines (R1-R7b) and row opencode-child-guard-ci added; the live walk now includes a git push from a merged-PR branch.
+
+<!-- fr:journal kind=finding scope=spec id=s-r4-resolved created=2026-12-01T16:19:29+00:00 state=fixed resolves=s-r4 -->
+### s-r4-resolved · finding [fixed] · resolves s-r4: Writing under the root lets a child re-point or reset the root's own sentinel; the Design says carry is unchanged
+
+R7b added and the Design states the cross-repo re-point and same-repo carry as the chosen Claude Code parity; CI line covers both.
+
+<!-- fr:journal kind=finding scope=spec id=s-r5-resolved created=2026-12-01T16:19:29+00:00 state=fixed resolves=s-r5 -->
+### s-r5-resolved · finding [fixed] · resolves s-r5: A covered docs page is not named: docs/reference/install.md covers the plugin source
+
+docs/reference/install.md added to the Design shape.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-01T16:19:31+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  opencode-child-guard-ci: none
+  opencode-child-sentinel-root: tester
+  opencode-child-shell-guard: tester
+row_kinds:
+  opencode-child-guard-ci: none
+  opencode-child-sentinel-root: live
+  opencode-child-shell-guard: live
+run_gate: tester
+run_kind: none
+```
