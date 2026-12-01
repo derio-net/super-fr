@@ -290,7 +290,10 @@ def test_p1_r2_unknown_reasons_name_no_temp_root(tmp_path: Path) -> None:
 
 def test_p1_r6_a_runbook_outside_dot_fr_is_snapshotted(tmp_path: Path) -> None:
     section = TESTER + "gate: r-other=devops\n"
-    ops = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n    needs: [rb]\n"
+    ops = (
+        "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+        "    needs: [rb]\n"
+    )
     checkout = _plan_repo(tmp_path, section=section, other=True, ops=ops)
     clone = checkout.path
     (clone / ".fr").mkdir(exist_ok=True)
