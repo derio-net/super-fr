@@ -505,3 +505,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1899.
 ### p3-board-does-not-show-ask-hold-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1900] · resolves p3-board-does-not-show-ask-hold: the board's readiness verdict does not know a repo is held under ask (phase 3)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1900.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved-2 created=2026-12-01T20:57:15+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1901 -->
+### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1901] · resolves l-security-r2: Any process that supplies a pty can answer the terminal question
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1901.
