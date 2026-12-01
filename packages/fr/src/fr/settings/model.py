@@ -261,13 +261,21 @@ class Git(_Closed):
         "auto",
         AUTO_ASK,
         description="Default: fr pushes without asking.\n"
-        "Ask: fr asks before every push; refused for unattended triage drivers.",
+        "Ask: fr asks before every push it makes on this repo. fr push, fr pr create and\n"
+        "configuration changes ask through the run's journal; fr placement move and\n"
+        "migrate-branch, fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate\n"
+        "and fr tester gate ask on the terminal (with no terminal they refuse, and the debt\n"
+        "sweep skips). The unattended triage driver writes nothing to such a repo.",
     )
     pr: AskType = _choice(
         "auto",
         AUTO_ASK,
         description="Default: fr opens the PR without asking (always a draft).\n"
-        "Ask: fr asks first; ready and merge are never fr's either way.",
+        "Ask: fr asks before every PR it opens on this repo, the same way as git.push:\n"
+        "fr push, fr pr create and configuration changes through the run's journal;\n"
+        "fr placement move and migrate-branch, fr triage batch adopt and closeout,\n"
+        "fr debt archive-pr, fr ops gate and fr tester gate on the terminal. The unattended\n"
+        "triage driver writes nothing to such a repo. Ready and merge are never fr's.",
     )
     history: HistoryType = _choice(
         "keep",

@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -72,6 +72,10 @@ it holds the plan, for example over an unticked manual phase. Then the walker pu
 evidence but opens no housekeeping PR. It lists each `held:` reason and exits with 1. The
 instance stays passed but not published. Clear the hold, then run the walker again. The
 rerun archives and opens the PR.
+
+When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once, before its
+first push of the evidence branch, and names the push and the housekeeping PR. A declined
+question stops the walk before the push.
 
 The walker records each answer with `fr closeout outcome`, and each row walk with
 `fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head

@@ -13,7 +13,7 @@ covers:
   - plugins/super-fr/skills/fr-debugging/SKILL.md
   - packages/fr/src/fr/journal/**
   - packages/fr/src/fr/commands/journal_cmd.py
-reviewed: 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
+reviewed: 2026-12-01 under ask the commands that write outside a session ask on the terminal and the triage driver holds the repo (push-settings-gate R10); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
 ---
 
 ## Why is "just try something" the expensive path?
@@ -98,6 +98,12 @@ again. This has two costs. Until that first push the fix exists only on the host
 wrote it, so resuming on another host before `deliver` does not bring it along. And fr
 can only check your approval where it can read the session's transcript. On a harness
 where it cannot, a stealth session stops at `deliver` and tells you.
+
+The same settings also stop commands that write outside a session. `fr placement move`
+and `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt archive-pr`,
+`fr ops gate` and `fr tester gate` ask you on the terminal, once, before their first
+push, and refuse when there is no terminal. The unattended triage driver does not ask:
+it holds the repo and writes nothing to it.
 
 ## When does it stop and ask you?
 
