@@ -2732,6 +2732,7 @@ def command_ports() -> DriverPorts:
         installed_code=_late("installed_identity"),
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
+        visibility_client=_late("triage_cmd", "make_visibility_client"),
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),

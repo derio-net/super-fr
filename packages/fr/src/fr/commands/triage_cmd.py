@@ -1408,6 +1408,7 @@ import fr.commands.triage_batch_cmd  # noqa: E402, F401
 import fr.commands.triage_claim_cmd  # noqa: E402, F401
 import fr.commands.triage_drive_cmd  # noqa: E402, F401
 import fr.commands.triage_history_cmd  # noqa: E402, F401
+import fr.commands.triage_issue_cmd  # noqa: E402, F401
 import fr.commands.triage_kanban_cmd  # noqa: E402, F401
 import fr.commands.triage_origins_cmd  # noqa: E402, F401
 import fr.commands.triage_queue_cmd  # noqa: E402, F401

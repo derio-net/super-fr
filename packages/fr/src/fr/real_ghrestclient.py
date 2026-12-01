@@ -294,6 +294,16 @@ def _issue_record(issue: dict[str, Any]) -> dict[str, Any]:
 _COMMENT_ID = re.compile(r"#issuecomment-(\d+)$")
 
 
+def _is_bot(account_type: object) -> bool | None:
+    """`Bot` is a bot, `User` and `Organization` are not; any other type, or none, is
+    unknown, as the GraphQL client reads `__typename` (l-tests-r2)."""
+    if account_type == "Bot":
+        return True
+    if account_type in ("User", "Organization"):
+        return False
+    return None
+
+
 def _comment_record(c: dict[str, Any]) -> dict[str, Any]:
     """`list_issue_comments`' record; the id from `html_url` (§A row 8), the same
     `#issuecomment-<id>` shape the GraphQL client parses."""
@@ -304,6 +314,8 @@ def _comment_record(c: dict[str, Any]) -> dict[str, Any]:
         "body": c.get("body") or "",
         "created_at": c.get("created_at") or "",
         "id": int(m.group(1)) if m else None,
+        # spec 2026-11-30-forge-text-redaction R4: the account type, beside the login
+        "is_bot": _is_bot((c.get("user") or {}).get("type")),
     }
 
 
@@ -646,6 +658,10 @@ class RealGhRestClient:
             "assignees": [a["login"] for a in raw.get("assignees") or [] if "login" in a],
             "body": raw.get("body") or "",
         }
+
+    def issue_association(self, repo: str, number: int) -> str:
+        """The issue author's association with the repo, as `RealGhClient.issue_association`."""
+        return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
         return _project(

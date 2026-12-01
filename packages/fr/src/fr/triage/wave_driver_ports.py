@@ -484,6 +484,7 @@ class DriverPorts:
     installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
+    visibility_client: Callable[[], Any]  # the forge client that reads a repo's visibility (R6)
 
     # -- work the driver starts
     drive_pass: Callable[[Snapshot], Pass]
