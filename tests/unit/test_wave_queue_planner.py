@@ -17,6 +17,7 @@ from fr.triage.approval import Approved, First, Void
 from fr.triage.batch_drive import LivePr
 from fr.triage.model import Batch, CursorPosition, QueueRecord
 from fr.triage.wave_queue import (
+    CLEAR_COMMAND,
     Hold,
     QueueAction,
     QueueConfig,
@@ -1073,6 +1074,7 @@ def test_a_drained_hold_with_unstated_release_is_a_need_at_once() -> None:
                           hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
     need = _one(plan, "queue-need")
     assert "release: none" in need.detail and "fr-hold/**" in need.detail
+    assert CLEAR_COMMAND in need.detail  # a stuck hold keeps its by-hand escape
     none = plan_queue(_qs([], {}, records=(drained,),
                           config=QueueConfig(release="none", release_stated=False),
                           hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip

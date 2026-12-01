@@ -22,7 +22,7 @@ import fnmatch
 import tempfile
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -820,6 +820,12 @@ def read_back_split(
     return tuple(unmerged), unread
 
 
+def read_back_pause(seconds: float) -> None:
+    """The real pause between a landing's read-backs (R4); a module name so a test can
+    replace it before a driver builds its ports."""
+    time.sleep(seconds)
+
+
 def settled_read_back(
     client: ViewingForge,
     repo: str,
@@ -1219,8 +1225,9 @@ class QueuePorts:
     # combination's generated-file conflicts are regenerated rather than handed back.
     mirrors: tuple[tuple[str, ...], ...] = ()
     generated: tuple[str, ...] = ()
-    # Pauses between a landing's read-backs (R4); tests pass a recorder.
-    sleep: Callable[[float], None] = time.sleep
+    # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
+    # `read_back_pause` for a driver they cannot reach.
+    sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
 
 
 class QueueExecutor:

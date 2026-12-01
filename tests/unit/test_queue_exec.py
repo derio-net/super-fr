@@ -397,15 +397,13 @@ def test_a_landing_rereads_a_pr_the_forge_marks_merged_late() -> None:
 
 
 def test_a_pr_still_unmerged_after_three_reads_is_not_yet_marked_merged() -> None:
-    from fr.triage.queue_exec import QueueExecutor, QueuePorts, settled_read_back
+    from fr.triage.queue_exec import settled_read_back
 
     forge = _ViewForge({7: ["OPEN"], 8: ["MERGED"]})
     slept: list[float] = []
     unmerged, unread = settled_read_back(forge, REPO, [7, 8], sleep=slept.append)
     assert unmerged == (7,) and unread == {}
     assert slept == [2.0, 2.0] and forge.reads == [7, 8, 7, 7]
-    assert "sleep" in QueuePorts.__dataclass_fields__
-    assert QueueExecutor is not None
 
 
 def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark() -> None:

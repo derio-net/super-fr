@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.commands import triage_batch_cmd
+from fr.triage import queue_exec
 from fr.triage.gitseam import Checkout
 from fr.triage.model import QueueBuiltEvent, QueueLandEvent, load_judgements
 from fr.triage.queue_exec import slot_ref
@@ -35,6 +36,12 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     runner_fixture,
     world_fixture,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_read_back_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the real driver's landing read-back (R4) pauses 2 s between reads
+    monkeypatch.setattr(queue_exec, "read_back_pause", lambda seconds: None)
 
 
 def _git(cwd: Path, *args: str) -> str:

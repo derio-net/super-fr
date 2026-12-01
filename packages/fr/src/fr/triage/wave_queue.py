@@ -1359,7 +1359,8 @@ def _plan_releasing(mine: Sequence[QueueRecord], qs: QueueSnapshot) -> QueuePlan
             f"{qs.repo}'s hold reads drained and its queue leaves `release:` out of "
             "`.fr/triage.yaml`, so it waits for a release workflow: add `release: none` "
             "for a repo that cuts no releases, or `release: workflow` with a release "
-            "workflow that runs on pushes to `fr-hold/**`"
+            "workflow that runs on pushes to `fr-hold/**`; to release it now, clear it by "
+            f"hand with `{CLEAR_COMMAND}` in the clone"
         ), wave=wave))  # fmt: skip
     elif hold is not None and hold.refreshed is not None:
         waited = qs.now - hold.refreshed
