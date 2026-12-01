@@ -258,3 +258,8 @@ test_minimal_refuses_a_hand_written_after_merge_section drives deliver end to en
 ### l-tests-r6-resolved · finding [out-of-scope] · resolves l-tests-r6: OSError branch and _restore/_back_up edge cases (symlinks, partial restore failure) have no test
 
 Low-severity edge cases of OS failures inside the backup/restore helpers beyond the restore failure now tested; left as a follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved-2 created=2026-12-01T20:36:05+00:00 state=open resolves=l-errors-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1895 -->
+### l-errors-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1895] · resolves l-errors-r3: spec_prose_refusal treats an unreadable spec as no refusal, so deliver_prose_gate passes silently (mirrors the existing shape gate)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1895.
