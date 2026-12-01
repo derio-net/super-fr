@@ -4,9 +4,11 @@
 #
 # A repo-placement repo whose default branch's `.fr/settings.yaml` sets `git.push: ask`.
 # `fr placement move --to quiet` with no terminal refuses with exit 2, naming the setting
-# and that the operator re-runs it at a terminal, and pushes no removal branch. Set back to
-# `auto`, the same move completes and the removal branch reaches origin. Nothing reaches a
-# forge.
+# and that the operator re-runs it at a terminal, pushes no removal branch and leaves the
+# move resumable. The re-run, after the switch made the repo quiet (whose settings say
+# `auto`), resumes and is refused the same way: the removal branch never reaches origin.
+# The yes at a terminal and the `auto` completion are unit-tested
+# (tests/unit/test_placement_move_push_gate.py). Nothing reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
