@@ -228,3 +228,4 @@ gate: developer
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-11-30-push-settings-gate | `derio-net/super-fr` | `2026-11-30-push-settings-gate` | — |
