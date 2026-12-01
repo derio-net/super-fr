@@ -235,3 +235,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-run-leftovers-phase-p1 created=2026-12-01T20:50:08+00:00 -->
 ### tier-2026-12-01-run-leftovers-phase-p1 · decision · hard: changes the journal-check, deliver and reviewer-return gates every run relies on
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-run-leftovers-phase-p2 created=2026-12-01T20:50:10+00:00 -->
+### tier-2026-12-01-run-leftovers-phase-p2 · decision · hard: changes the group-completion path of every run and adds an operator ask that must restore bytes on refusal
