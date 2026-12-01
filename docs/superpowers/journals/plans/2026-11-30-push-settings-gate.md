@@ -165,3 +165,38 @@ approve_remote is the one approval helper the three publish sites share; the Sta
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 help text, docs and a status move: no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-01T19:19:23+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · ops gate refusal says nothing was pushed or opened even when a git.pr-only decline follows the ops-branch pushes (phase 2)
+
+ops/gate.py approve_remote appended a fixed suffix; under push auto and pr ask the first asking write is the housekeeping PR, after the pushes.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-01T19:19:23+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · closeout asks before it knows a push will happen (phase 2)
+
+triage_batch_cmd.py approves before the worktree steps; when every member is held or squash_all returns None, the operator is asked about a push that does not happen.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-01T19:19:23+00:00 phase=3 state=open review_scope=out -->
+### p2-r3 · finding [open] (reviewer: out of scope) · help text and explainers say the driver holds a repo under ask before the driver code does (phase 3)
+
+settings/model.py, 01-fr-goal.md, fr-debugging.md state R8 behaviour; wave_driver_export.py and the queue are ungated until phase 3.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-01T19:19:23+00:00 phase=2 -->
+### p2-review · review · phase 2 review: 3 findings (2 in, 1 out); 1 fixed, 2 refuted (phase 2)
+
+Independent reviewer traced every push and PR creation of batch adopt, batch closeout, debt archive-pr, the ops gate (incl. refresh.py) and the tester gate: all pass the gate before the write; auto unchanged; the driver path (no gate) unchanged; fr/triage imports no command module or typer.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-01T19:19:23+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: ops gate refusal says nothing was pushed or opened even when a git.pr-only decline follows the ops-branch pushes (phase 2)
+
+The refusal names what was done by the write kind: a PR refusal says the ops-branch pushes stand and no PR was opened; a push refusal says the branch was not pushed and no PR opened. Tests test_a_declined_pr_says_the_pushes_stand, test_a_declined_push_says_nothing_was_pushed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-01T19:19:23+00:00 phase=2 state=refuted resolves=p2-r2 -->
+### p2-r2-resolved · finding [refuted] · resolves p2-r2: closeout asks before it knows a push will happen (phase 2)
+
+Deliberate: the closeout verb asks before its first side effect (the marker, the worktree), so a refusal or a missing terminal leaves nothing half-done; gating only inside execute would refuse after the marker is saved. The cost is one question in the rare case every member is held or nothing is committed. execute's own approve is a backstop for a caller that passes a gate without the early ask, and a no-op once approved.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-01T19:19:23+00:00 phase=2 state=refuted resolves=p2-r3 -->
+### p2-r3-resolved · finding [refuted] · resolves p2-r3: help text and explainers say the driver holds a repo under ask before the driver code does (phase 2)
+
+R8 (the driver holding a repo under ask) is phase 3 of this same plan and PR; the words ship only with the code. Phase 3's review re-reads them against the driver it builds.
