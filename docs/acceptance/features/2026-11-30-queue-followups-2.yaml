@@ -93,7 +93,11 @@ rows:
     origin:
     - spec:2026-11-30-queue-followups-2#R12
     - spec:2026-11-30-queue-followups-2#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_state_write_lock.py#test_a_waiter_names_the_holder_once_and_proceeds_when_released
+      - super-fr:tests/unit/test_triage_state_sync.py#test_import_waits_for_a_held_lock_then_imports
+      - super-fr:tests/unit/test_triage_state_sync.py#test_import_syncs_the_ref_only_inside_the_lock
+    status: ci
+    notes: R12-R13 proven by CI unit tests of the lock, the import's wait and refusals
     verify: none
