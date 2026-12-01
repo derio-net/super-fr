@@ -508,6 +508,12 @@ class Truncation(_Strict):
                 f"({self.limit}), so the closed-but-in-progress set may be incomplete; "
                 "no flag raises this limit"
             )
+        if self.source == "prs":
+            return (
+                f"the PR history (open and closed PRs) for {target} returned exactly its "
+                f"limit ({self.limit}), so older PRs' issue links may be missing; open PRs are "
+                "listed separately; raise it with --pr-limit"
+            )
         remedy = (
             "raise it with --pr-limit"
             if self.source in ("prs", "gated-prs")
@@ -864,6 +870,34 @@ class Facts(_Strict):
     # `triage.state_repo` (spec 2026-11-19 R20, schema 19): read for a one-repo scope by an
     # explicit collect, carried by the loops; `fr triage check` compares it with the record.
     state_repo_declared: dict[str, str] = {}
+
+    def collected_prs(self, repo: str | None = None) -> list[PullRequest]:
+        """Every PR collect filed, of every state: top-level `prs`, each issue's `prs`,
+        `batch_prs`, `judged_prs` and `gated_prs`, in that order, each (repo, number) once
+        with the first copy winning. *repo* filters case-blind. Callers filter by state
+        (spec 2026-12-01-restart-fresh-sessions R10)."""
+        want = repo.lower() if repo is not None else None
+        seen: set[tuple[str, int]] = set()
+        out: list[PullRequest] = []
+        pools = (
+            self.prs,
+            (p for issue in self.issues for p in issue.prs),
+            self.batch_prs,
+            self.judged_prs,
+            self.gated_prs,
+        )
+        for pool in pools:
+            for pr in pool:
+                key = (pr.repo.lower(), pr.number)
+                if key in seen or (want is not None and key[0] != want):
+                    continue
+                seen.add(key)
+                out.append(pr)
+        return out
+
+    def find_pr(self, repo: str, number: int) -> PullRequest | None:
+        """The collected PR *number* of *repo* (case-blind), whichever list holds it."""
+        return next((p for p in self.collected_prs(repo) if p.number == number), None)
 
     @field_validator("schema_")
     @classmethod
