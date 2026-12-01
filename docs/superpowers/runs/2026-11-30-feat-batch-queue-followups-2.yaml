@@ -59,16 +59,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-11-30T22:45:14+00:00'
           agent: af4f4917b034b4d2a
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
-          model: claude-sonnet-5
+          model: claude-sonnet-5-5
           tier: standard
           bound: claude-sonnet-5
           session: 3ab7dad9-8644-4bbe-ba9c-d09e6f3a2435
+          returned: '2026-12-01T00:00:17+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
