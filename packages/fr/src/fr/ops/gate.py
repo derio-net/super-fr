@@ -180,11 +180,6 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
-    def contains_ref(self, ref: str) -> bool:
-        """Whether *ref* (such as `origin/<default>`) is an ancestor of the ops branch's HEAD
-        after a fetch (`git merge-base --is-ancestor`): a missing ref is a raised error."""
-        ...
-
     def merge_commit(self, sha: str, message: str) -> str:
         """Merge exactly the commit *sha* (a full object id, the one the refresh diffed and
         the operator confirmed; never a ref a later fetch could move, review p1-sec-r1) into
@@ -1259,27 +1254,33 @@ def stage_2(gate: Gate) -> None:
     )
 
 
-def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str) -> bool:
+def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str, merged: str) -> bool:
     """R9: the stage-3 rebase is the one rewrite of the ops branch, made before its first
-    push. A recorded push at the tree's head, with the default branch already in it, needs
-    none (True when it rebased); any other recorded push is refused, never rewritten."""
+    push. A recorded push that is the tree's head and already holds the verified merged PR
+    head *merged* (the window between stage 3's push and its mark; the default branch may
+    have moved since) needs none: False. No push: rebase, True. Any other recorded push is
+    refused, never rewritten."""
     t = gate.target
     pushed = gate.state.pushed()
-    ref = f"origin/{gate.default}"
     if pushed is None:
         try:
-            tree.rebase_onto(ref, upstream)
+            tree.rebase_onto(f"origin/{gate.default}", upstream)
         except Exception as exc:  # noqa: BLE001 — git's own words
             raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
         return True
     try:
-        settled = pushed == tree.head() and tree.contains_ref(ref)
+        settled = pushed == tree.head() and tree.is_ancestor(merged)
     except Exception as exc:  # noqa: BLE001 — git's own words
-        raise StageFailed(f"cannot read whether {t.ops_branch} holds {ref}: {exc}", code=2) from exc
+        raise StageFailed(
+            f"cannot read whether {t.ops_branch} holds the merged PR head {merged}: {exc}", code=2
+        ) from exc
     if not settled:
         raise StageFailed(
-            f"{t.ops_branch} was pushed at {pushed} and stage 3 never rewrites a pushed "
-            f"branch; nothing rebased (update it with a merge: `fr ops gate` stage 4-7 refresh)",
+            f"{t.ops_branch} was pushed at {pushed}, which is not its head holding the merged "
+            f"PR head {merged}, and stage 3 never rewrites a pushed branch; nothing rebased. "
+            f"Inspect the pushed branch, and if it holds nothing to keep, remove the workspace "
+            f"(`fr isolation down --repo {t.primary} --branch {t.ops_branch}`) and re-run "
+            f"`fr ops gate --run {t.run.run}`",
             code=2,
         )
     return False
@@ -1304,7 +1305,7 @@ def stage_3(gate: Gate) -> None:
     # Replay only the ops branch's own commits: they sit on the cut, which is the PR
     # head, or the default branch's tip when stage 1 ran after the merge (gh#1266).
     upstream = gate.pinned_head()
-    rebased = _rebase_unless_pushed(gate, tree, upstream)
+    rebased = _rebase_unless_pushed(gate, tree, upstream, head)
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
         gate.exec_args("ops", "status", "--plan", t.plan_rel, "--phase", "post-merge", "--ready")
@@ -1814,7 +1815,7 @@ def _say_done(gate: Gate) -> str | None:
             why = str(exc)
         else:
             why = f"{type(exc).__name__}: {exc}"
-        why = f"every stage ran; the Definition of Done cannot be read: {why}"
+        why = " ".join(f"every stage ran; the Definition of Done cannot be read: {why}".split())
         gate.say(why)
         return why
     if dod.discharged:
@@ -2344,7 +2345,11 @@ def run(gate: Gate) -> GateResult:
     try:
         waiting = held_after_last_devops(gate)
     except Exception as exc:  # noqa: BLE001 — R10: never a traceback after the last stage
-        why = exc.why if isinstance(exc, StageFailed) else f"{type(exc).__name__}: {exc}"
+        what = exc.why if isinstance(exc, StageFailed) else f"{type(exc).__name__}: {exc}"
+        why = " ".join(
+            "every stage ran; whether a tester instance is still held after the last devops "
+            f"instance cannot be read: {what}".split()
+        )
         gate.say(why)
         return GateResult(False, tuple(ran), None, why, 2)
     return _handed_off(gate, ran) if waiting else GateResult(True, tuple(ran))
