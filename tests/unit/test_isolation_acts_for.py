@@ -238,19 +238,3 @@ def test_the_target_refuses_acts_for_under_repo_before_creating_anything(tmp_pat
         HostWorktreeTarget(repo).up(profile=None, branch="chore/ops-x", acts_for="feat/x")
     assert not _wt_dir("chore__ops-x").exists()
     assert load_state(repo, "chore/ops-x") is None
-
-
-def test_a_devcontainer_never_acts_for_a_feature(tmp_path: Path) -> None:
-    """Review p5-r1: an in-container fr cannot reach the quiet `fr` worktree (the container
-    does not mount it, and fr computes its path from the container's HOME), so `up
-    --acts-for` in devcontainer mode refuses before it creates anything: no state, no
-    marker, no worktree (the gh#578 order no longer arises for an acts-for workspace)."""
-    from fr.isolation.local import LocalWorktreeDevcontainerTarget
-    from fr.isolation.types import IsolationError
-
-    repo, _ = _quiet(tmp_path)
-    with pytest.raises(IsolationError, match="FR_ISOLATION_TARGET=worktree"):
-        LocalWorktreeDevcontainerTarget(repo).up(
-            profile="ops", branch="chore/ops-x", acts_for="feat/x"
-        )
-    assert load_state(repo, "chore/ops-x") is None

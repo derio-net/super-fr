@@ -604,10 +604,7 @@ def _preview(gate: TesterGate) -> list[str]:
 
 def _run(gate: TesterGate) -> GateResult:
     """The walk; under quiet and stealth it starts only on a clean feature root and leaves
-    what it recorded committed through the placement however it ends (R14). A devcontainer
-    workspace is refused first: it cannot reach the artifact checkout (review p5-r1)."""
-    if (why := ops_placement.devcontainer_refusal(gate.target, gate.branch)) is not None:
-        raise StageFailed(why, code=2)
+    what it recorded committed through the placement however it ends (R14)."""
     co = ops_placement.artifact_checkout(gate)
     if co is None:
         return _walk(gate)
