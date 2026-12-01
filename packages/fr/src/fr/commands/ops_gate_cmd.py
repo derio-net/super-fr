@@ -95,6 +95,14 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)
         self._tree.rebase_onto(new_base, upstream)
 
+    def reset_to(self, ref: str) -> None:
+        """Stage 3 under quiet and stealth (spec 2026-12-01-gate-blockers-shared R14): the
+        ops branch to *ref*, `--keep` so an uncommitted change is refused, never lost."""
+        from fr.triage.gitseam import git
+
+        git(["fetch", "--quiet", "origin"], self.path)
+        git(["reset", "--quiet", "--keep", ref], self.path)
+
     def is_ancestor(self, sha: str) -> bool:
         from fr.ops.gate import SHA_RE
         from fr.triage.gitseam import GitError, git, git_ok

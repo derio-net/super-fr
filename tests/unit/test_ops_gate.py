@@ -118,6 +118,9 @@ class FakeTree:
         self.tip_files: dict[str, str] = {}  # what the default branch's tip carries, by path
         self.head_sha = HEAD  # the ops branch's own head
         self.merged_head: str | None = None  # the head a clean merge_commit leaves
+        self.reset_error: str | None = None  # a stage-3 reset under quiet fails
+        self.archive_code = 0  # what `fr archive` exits
+        self.fr_archive_moves = True  # repo placement moves the plan; quiet records only
 
     def snapshot_head(self) -> None:
         """Freeze the tree's current journals as what the PR head carries (p4-r2)."""
@@ -172,6 +175,8 @@ class FakeTree:
             steps = [b for b in devops_blockers(self.path, _state()) if b.startswith("Test Plan")]
             if steps:
                 return 2, "fr gate pass: still held by its recorded evidence"
+        if args[:1] == ["archive"] and (self.archive_code or not self.fr_archive_moves):
+            return self.archive_code, ""
         if args[:1] == ["archive"]:
             dest = self.path / "docs/superpowers/implemented/plans/p"
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -230,6 +235,11 @@ class FakeTree:
         self.calls.append(("rebase", (new_base, upstream)))
         if self.rebase_error:
             raise RuntimeError(self.rebase_error)
+
+    def reset_to(self, ref: str) -> None:
+        self.calls.append(("reset", ref))
+        if self.reset_error:
+            raise RuntimeError(self.reset_error)
 
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
@@ -1746,7 +1756,7 @@ def test_a_closure_from_before_the_refresh_does_not_close_a_reopened_op(ops_root
     host.live["post"] = "DONE"
     host.how["post"] = "attested"  # closed by its journal entry, not by a live check
     old = record_op(ops_root, "p", op="post", result="done", phase="post-merge")
-    ops = gate_mod._ops(tree, PLAN, "post-merge")
+    ops = gate_mod._ops(gate, tree, "post-merge")
     rows = gate_mod._status_rows(gate, "post-merge")
     assert gate_mod._unclosed(gate, tree, ops, rows) == []
 

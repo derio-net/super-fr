@@ -47,6 +47,7 @@ from fr.journal.model import (
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
 from fr.ops import placement as ops_placement
+from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
@@ -175,6 +176,11 @@ class OpsTree(Protocol):
     def commit_paths(self, paths: list[str], message: str) -> str | None: ...
 
     def rebase_onto(self, new_base: str, upstream: str) -> None: ...
+
+    def reset_to(self, ref: str) -> None:
+        """Move the checked-out branch to *ref* (stage 3 under quiet and stealth, R14: the
+        ops branch holds no evidence there, so nothing is replayed)."""
+        ...
 
     def is_ancestor(self, sha: str) -> bool:
         """Whether the commit *sha* is already in the ops branch (`git merge-base
@@ -664,7 +670,12 @@ class Gate:
         """Push `branch` (the ops branch only once stage 3 rebased it onto the default
         branch, so it never carries unmerged PR code), leased on the sha fr last pushed by
         either walker; the sha pushed becomes the next push's lease (spec
-        2026-11-29-tester-gate-walker R8a)."""
+        2026-11-29-tester-gate-walker R8a). Under quiet and stealth the artifact branch is
+        pushed instead, and the product branch never (spec 2026-12-01-gate-blockers-shared
+        R14): that push is never forced, so it takes no lease."""
+        if (co := ops_placement.artifact_checkout(self)) is not None:
+            placement_writes.push_placement(self, tree, co)
+            return
         tree.push(self.branch, lease=self.state.pushed())
         self.state.set_pushed(tree.head())
 
@@ -750,19 +761,29 @@ class Gate:
         branch; from stage 3 on, push it too (p4-r11 correction: before the stage-3 rebase
         the branch holds the UNMERGED PR head, which must never reach a base-repo branch).
         Only then mark the stage done, so a failed commit or push leaves it to retry. With
-        *done* False the stage is published but left unrecorded: a rerun acts again."""
+        *done* False the stage is published but left unrecorded: a rerun acts again. Under
+        quiet and stealth the record goes through the placement's commit and push at every
+        stage, and the ops branch is never committed or pushed (R14)."""
         name = STAGE_BY_NUMBER[n].name
         what = "done" if done else "pushed, not done"
         self.audit_factory(tree.path, self.target.slug).record(
             n, f"DevOps stage {n} {what}: {name}", body
         )
+        message = f"chore(ops): {self.target.slug} DevOps stage {n} — {name}"
+        co = ops_placement.artifact_checkout(self)
+        where = self.target.ops_branch if co is None else "the artifact branch"
         try:
-            tree.commit_paths(["docs"], f"chore(ops): {self.target.slug} DevOps stage {n} — {name}")
-            if n >= FIRST_PUSHED_STAGE:
-                self.publish(tree)
+            if co is not None:
+                placement_writes.commit_evidence(self, tree, co, message)
+                placement_writes.push_placement(self, tree, co)
+            else:
+                tree.commit_paths(["docs"], message)
+                if n >= FIRST_PUSHED_STAGE:
+                    self.publish(tree)
         except Exception as exc:  # noqa: BLE001 — git's own words
+            why = exc.why if isinstance(exc, StageFailed) else exc
             raise StageFailed(
-                f"cannot commit and push stage {n}'s record to {self.target.ops_branch}: {exc}"
+                f"cannot commit and push stage {n}'s record to {where}: {why}"
             ) from exc
         if not done:
             self.say(f"stage {n} ({name}): pushed; not done yet")
@@ -774,7 +795,7 @@ class Gate:
 # --------------------------------------------------------------------- op stages
 
 
-def _ops(tree: OpsTree, plan_rel: str, phase: str, instance: str | None = None) -> list[LoadedOp]:
+def _ops(gate: Gate, tree: OpsTree, phase: str, instance: str | None = None) -> list[LoadedOp]:
     """The plan's *phase* ops in order; for a devops *instance*, only the ops whose `env`
     is its environment (none for the unscoped instance; spec 2026-11-29-tester-gate-walker
     R7)."""
@@ -784,7 +805,7 @@ def _ops(tree: OpsTree, plan_rel: str, phase: str, instance: str | None = None) 
 
     env = GateInstance.parse(instance).env if instance is not None else None
     try:
-        every = load_ops(tree.path / plan_rel, tree.path).ops
+        every = load_ops(ops_placement.plan_dir(gate.target, tree.path), tree.path).ops
         chosen = [
             lo for lo in every if lo.op.phase == phase and (instance is None or lo.op.env == env)
         ]
@@ -899,7 +920,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     t = gate.target
     tree = gate.tree()
     gate.trust(tree)
-    ops = _ops(tree, t.plan_rel, phase, instance)
+    ops = _ops(gate, tree, phase, instance)
     of = f" for {instance}" if _scoped(instance) else ""
     gate.say(f"{phase} ops of {t.slug}{of}: {len(ops)}")
     rows = _status_rows(gate, phase)
@@ -1263,7 +1284,7 @@ def stage_2(gate: Gate) -> None:
             f"nothing released: {gate.redo_stage_1()}",
             code=2,
         )
-    pre = _ops(tree, t.plan_rel, "pre-merge")
+    pre = _ops(gate, tree, "pre-merge")
     gate.trust(tree)
     rows = _status_rows(gate, "pre-merge")  # live, never the PR-controlled journal (p4-r2)
     left = _unclosed(gate, tree, pre, rows)
@@ -1335,6 +1356,17 @@ def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str, merged: str)
     return False
 
 
+def _reset_to_default(gate: Gate, tree: OpsTree) -> str:
+    """Stage 3 under quiet and stealth (R14): the ops branch holds no evidence and is never
+    pushed, so it is reset to the default branch, never rebased."""
+    t = gate.target
+    try:
+        tree.reset_to(f"origin/{gate.default}")
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(f"cannot reset {t.ops_branch} to {gate.default}: {exc}") from exc
+    return f"reset to {gate.default}"
+
+
 def stage_3(gate: Gate) -> None:
     """verify-merge, rebase the ops workspace onto the default branch, every `ready:`."""
     t = gate.target
@@ -1353,8 +1385,12 @@ def stage_3(gate: Gate) -> None:
         )
     # Replay only the ops branch's own commits: they sit on the cut, which is the PR
     # head, or the default branch's tip when stage 1 ran after the merge (gh#1266).
-    upstream = gate.pinned_head()
-    rebased = _rebase_unless_pushed(gate, tree, upstream, head)
+    if ops_placement.artifact_checkout(gate) is not None:
+        how = _reset_to_default(gate, tree)  # R14: no evidence on it, never pushed
+    else:
+        upstream = gate.pinned_head()
+        rebased = _rebase_unless_pushed(gate, tree, upstream, head)
+        how = f"rebased onto {gate.default}" if rebased else f"already on {gate.default}"
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
         gate.exec_args("ops", "status", "--plan", t.plan_rel, "--phase", "post-merge", "--ready")
@@ -1369,7 +1405,6 @@ def stage_3(gate: Gate) -> None:
         )
     if code != 0:
         raise StageFailed("a post-merge op's `ready:` does not pass yet; re-run once it does")
-    how = f"rebased onto {gate.default}" if rebased else f"already on {gate.default}"
     gate.finish(tree, 3, f"merge verified; {t.ops_branch} {how}; ready")
 
 
@@ -1511,7 +1546,8 @@ def _instance_op_ids(gate: Gate, instance: str) -> set[str]:
     reopened = set(gate.state.reopened()[0])
     env = GateInstance.parse(instance).env
     try:
-        ops = load_ops(gate.tree().path / gate.target.plan_rel, gate.tree().path).ops
+        path = gate.tree().path
+        ops = load_ops(ops_placement.plan_dir(gate.target, path), path).ops
     except OpsLoadError as exc:
         raise StageFailed(f"the plan's ops cannot be read: {exc}") from exc
     if env is None:
@@ -2046,6 +2082,8 @@ def archive_and_publish(
     from fr.run.closeout import archive_issue_args
 
     t = gate.target
+    if (co := ops_placement.artifact_checkout(gate)) is not None:
+        return placement_writes.archive_record(gate, tree, co, hk.scope)  # R14: no PR
     held: list[str] = []
     if (tree.path / t.plan_rel).is_dir():
         argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
@@ -2113,6 +2151,9 @@ def stage_8(gate: Gate) -> None:
     )
     # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
+    if ops_placement.artifact_checkout(gate) is not None:
+        gate.finish(tree, 8, "merge recorded by `fr archive --branch`; no housekeeping PR")
+        return
     if held:
         archived = "archive held (" + "; ".join(held) + ")"
     else:

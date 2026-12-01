@@ -1,0 +1,85 @@
+"""The gate stages' writes under quiet and stealth (spec 2026-12-01-gate-blockers-shared R14).
+
+Under repo placement both walkers commit their evidence on the product ops branch, push it
+leased and open a housekeeping PR from it. Under quiet and stealth fr's artifacts never sit
+on a product branch, so every write goes through the placement instead:
+
+- `commit_evidence` commits what the stage wrote in the run's feature root (the audit
+  ledger, the evidence an `fr` command left uncommitted) through fr's one commit seam
+  (`fr.artifacts.commit.commit_paths`, called for the ops workspace, which acts for the
+  feature): the `fr` worktree under quiet, the tracking clone under stealth, whose push
+  failure is fatal (R24);
+- `push_placement` pushes it: under quiet `fr` alone (`atomic_push`, never forced: a push
+  another feature raced is replayed, so no lease is needed); under stealth nothing, the
+  tracking clone's commit already pushed with compare-and-swap;
+- `archive_record` is stage 8's archive: `fr archive --branch <feature>` (the `merged.yaml`
+  record, committed and pushed by that command), and no housekeeping PR.
+
+Kept apart from `fr.ops.gate` and `fr.tester.gate`, which only call in here.
+"""
+
+from __future__ import annotations
+
+import shlex
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fr.artifacts import paths
+
+if TYPE_CHECKING:
+    from fr.ops.gate import Gate, OpsTree
+    from fr.ops.placement import ArtifactCheckout
+
+
+def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: str) -> None:
+    """Commit every uncommitted file of the run's feature root in *co* under *message*,
+    through the placement's own commit (R14); nothing when there is none. A commit the seam
+    refuses (a refusal, or a stealth push the tracking repo did not take) refuses (exit 2)."""
+    from fr.artifacts import commit
+    from fr.ops.gate import StageFailed
+
+    files = co.uncommitted(co.feature_rel)
+    if not files:
+        return
+    outcome = commit.commit_paths(Path(tree.path), [co.toplevel / f for f in files], message)
+    if not (outcome.committed or outcome.unchanged):
+        raise StageFailed(
+            f"the stage's evidence was not committed on the artifact branch: {outcome.reason}",
+            code=2,
+        )
+
+
+def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:
+    """Push the artifact branch (R14): under quiet the local `fr` alone, in the `fr`
+    worktree, never forced; under stealth nothing is left to push. A refused push raises
+    (`PushRefusedError`): the caller names it and records nothing."""
+    from fr.git_policy import push
+    from fr.placement.quiet import QUIET_BRANCH
+
+    if gate.target.placement == paths.STEALTH:
+        return
+    push.atomic_push(co.toplevel, co.toplevel, "origin", QUIET_BRANCH, code=False)
+
+
+def archive_record(gate: Gate, tree: OpsTree, co: ArtifactCheckout, scope: str) -> list[str]:
+    """Stage 8's archive under quiet and stealth (R14): the evidence committed first (the
+    record's commit refuses a dirty `fr` worktree), then `fr archive --branch <feature>` in
+    the ops workspace, which appends the feature's `merged.yaml` record and pushes it, then
+    the placement's push. No housekeeping PR, and no plan-directory check: under quiet and
+    stealth nothing moves. Never held: `[]`."""
+    from fr.ops.gate import StageFailed, push_branch
+
+    t = gate.target
+    commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the archive")
+    argv = ["archive", "--branch", t.feature_branch]
+    code, out = tree.fr(argv)
+    if out.strip():
+        gate.say(out.rstrip())
+    if code != 0:
+        raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
+    push_branch(gate, tree)
+    gate.say(
+        f"no housekeeping PR under placement {t.placement}: the evidence and the merge record "
+        "are on the artifact branch"
+    )
+    return []

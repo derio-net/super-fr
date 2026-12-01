@@ -174,6 +174,15 @@ def refuse_publishing(located: Located, command: str, refuse: Callable[[str], No
         refuse(why)
 
 
+def plan_dir(target: GateTarget, workspace: Path) -> Path:
+    """The run's plan directory as the stages read it: in the ops *workspace* under repo,
+    in the run's feature root under quiet and stealth, where the product checkout holds no
+    plan (a plan read from the product there would be no ops at all, R16)."""
+    if target.placement == paths.REPO or target.feature_root is None:
+        return Path(workspace) / target.plan_rel
+    return Path(target.feature_root) / target.plan_rel
+
+
 def isolation_up_args(
     placement: str, owner_branch: str, stealth_ref: StealthRef | None
 ) -> list[str]:
@@ -315,6 +324,51 @@ class ArtifactCheckout:
         out = git_bytes(["ls-tree", "-z", "--name-only", "--end-of-options", ref, "--",
                          f"{folder.rstrip('/')}/"], self.toplevel)  # fmt: skip
         return sorted(p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p)
+
+    def uncommitted(self, folder: str) -> list[str]:
+        """The files below *folder* (relative to *toplevel*) with uncommitted changes:
+        modified, staged, deleted or untracked (not ignored), sorted."""
+        from fr.triage.gitseam import git_bytes
+
+        out = git_bytes(["status", "--porcelain=v1", "-z", "--no-renames",
+                         "--untracked-files=all", "--", f"{folder.rstrip('/')}/"],
+                        self.toplevel)  # fmt: skip
+        entries = (e.decode("utf-8", "surrogateescape") for e in out.split(b"\0"))
+        return sorted({e[3:] for e in entries if len(e) > 3})
+
+    def materialise(self, ref: str, rels: list[str]) -> Path:
+        """*rels* (relative to the feature root) as commit *ref* carries them, in a fresh
+        temporary directory laid out from the feature root: what the refresh compares (R15).
+        A path absent at *ref* is skipped; every file is checked to land inside the
+        directory. Any failure removes it and re-raises."""
+        import shutil
+        import tempfile
+
+        from fr.triage.gitseam import GitError, git_bytes, show_bytes
+
+        out = Path(tempfile.mkdtemp(prefix="fr-ops-artifact-"))
+        prefix = f"{self.feature_rel}/"
+        try:
+            root = out.resolve()
+            for rel in rels:
+                listed = git_bytes(["ls-tree", "-r", "-z", "--name-only", "--end-of-options",
+                                    ref, "--", f"{prefix}{rel}"], self.toplevel)  # fmt: skip
+                for raw in listed.split(b"\0"):
+                    path = raw.decode("utf-8", "surrogateescape")
+                    if not path.startswith(prefix):
+                        continue
+                    dest = (root / path[len(prefix) :]).resolve()
+                    if not dest.is_relative_to(root):
+                        raise GitError(f"{ref}: {path!r} would land outside the tree")
+                    data = show_bytes(self.toplevel, ref, path)
+                    if data is None:
+                        raise GitError(f"{ref}:{path} could not be read")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+        except BaseException:
+            shutil.rmtree(out, ignore_errors=True)
+            raise
+        return out
 
     def fetch(self) -> str:
         """Fetch the checked-out artifact branch into `refs/remotes/origin/<branch>` and

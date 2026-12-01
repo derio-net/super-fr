@@ -31,6 +31,7 @@ from typing import Any, ClassVar, Protocol
 
 from fr.hostclient import FORGE_ERRORS
 from fr.ops import placement as ops_placement
+from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 from fr.ops.gate import (
     Gate,
@@ -143,7 +144,7 @@ class TesterGate(Gate):
 
         t = self.target
         try:
-            declared = load_probes(tree.path / t.plan_rel)
+            declared = load_probes(ops_placement.plan_dir(t, tree.path))
         except ValueError as exc:
             self.say(f"  probes do not run: {exc}")
             return False
@@ -483,8 +484,13 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
     rerun = f"{walker_command('tester', t.run.run)} --yes"
     remaining = [i for i in held_instances(gate, fresh=True) if i != instance]
     held: list[str] = []
+    message = f"chore(tester): {t.slug} {instance} outcomes"
+    co = ops_placement.artifact_checkout(gate)
     try:
-        tree.commit_paths(["docs"], f"chore(tester): {t.slug} {instance} outcomes")
+        if co is not None:  # spec 2026-12-01-gate-blockers-shared R14: never the product
+            placement_writes.commit_evidence(gate, tree, co, message)
+        else:
+            tree.commit_paths(["docs"], message)
         if remaining:
             push_branch(gate, tree)
         else:
@@ -514,7 +520,10 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
         gate.say(f"{instance} passed and pushed to {gate.branch}; {remaining[0]} is next")
         gate.say(f"next: {command}")
         return GateResult(True, (7,), handoff=command)
-    gate.say(f"{instance} passed; {gate.branch} is the run's housekeeping PR")
+    if co is not None:
+        gate.say(f"{instance} passed; the artifact branch holds its evidence")
+    else:
+        gate.say(f"{instance} passed; {gate.branch} is the run's housekeeping PR")
     return GateResult(True, (7,))
 
 

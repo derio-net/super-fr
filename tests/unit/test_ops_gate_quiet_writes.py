@@ -1,0 +1,367 @@
+"""The gate stages' writes under quiet and stealth (spec 2026-12-01-gate-blockers-shared R14).
+
+Every write path of both walkers is driven under a quiet target with `test_ops_gate`'s fakes:
+the product ops branch is never committed or pushed and no housekeeping PR is opened; the
+evidence goes through the placement's own commit and push (`fr.ops.placement_writes`,
+recorded here). The placement's commit itself is exercised against a real git checkout.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.ops import gate as gate_mod
+from fr.ops import placement as ops_placement
+from fr.ops import placement_writes
+from fr.ops.gate import Gate, StageFailed
+
+from tests.unit.settings_repo import git
+from tests.unit.test_ops_gate import (
+    FakeForge,
+    FakeTree,
+    _gate,
+    _host,
+    _record_stages,
+)
+from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
+
+FEATURE = "features/feat__x"
+
+
+@dataclasses.dataclass
+class Placed:
+    """What the placement's own writes were asked to do."""
+
+    commits: list[str] = dataclasses.field(default_factory=list)
+    pushes: int = 0
+    co: Any = None
+
+
+@pytest.fixture
+def placed(ops_root: Path, monkeypatch: pytest.MonkeyPatch) -> Placed:  # noqa: F811
+    """A quiet target's artifact checkout (a stand-in: its git is never asked), and the
+    placement's commit and push recorded instead of run."""
+    out = Placed(co=ops_placement.ArtifactCheckout(ops_root, FEATURE))
+    monkeypatch.setattr(ops_placement, "artifact_checkout", lambda g: out.co)
+    monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)
+
+    def commit(gate: Gate, tree: Any, co: Any, message: str) -> None:
+        out.commits.append(message)
+
+    def push(gate: Gate, tree: Any, co: Any) -> None:
+        out.pushes += 1
+
+    monkeypatch.setattr(placement_writes, "commit_evidence", commit)
+    monkeypatch.setattr(placement_writes, "push_placement", push)
+    return out
+
+
+def _quiet(gate: Gate, ops_root: Path) -> Gate:  # noqa: F811
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=ops_root
+    )
+    return gate
+
+
+def _product_writes(tree: FakeTree) -> list[tuple[str, Any]]:
+    return [c for c in tree.calls if c[0] in ("commit", "push", "rebase")]
+
+
+# --------------------------------------------------------------- Gate.finish / publish
+
+
+@pytest.mark.parametrize("n", [1, 3, 8])
+def test_finish_commits_through_the_placement_and_never_the_ops_branch(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    n: int,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root)
+    gate.finish(tree, n, "body")
+    assert _product_writes(tree) == []  # no product commit, no push of the ops branch
+    assert len(placed.commits) == 1 and f"DevOps stage {n}" in placed.commits[0]
+    assert placed.pushes == 1  # the artifact branch carries the stage's ledger entry
+    assert n in _host(ops_root).stages()
+    journal = (ops_root / "docs/superpowers/journals/plans/p.md").read_text()
+    assert f"gate-stage-{n}" in journal  # the audit entry is still written
+
+
+def test_finish_under_repo_still_commits_and_pushes_the_ops_branch(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    placed.co = None  # repo placement: no artifact checkout
+    gate.finish(tree, 3, "body")
+    assert [c[0] for c in _product_writes(tree)] == ["commit", "push"]
+    assert placed.commits == [] and placed.pushes == 0
+
+
+def test_a_failed_placement_push_leaves_the_stage_unrecorded(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root)
+
+    def refused(*_a: object) -> None:
+        raise RuntimeError("fr: rejected")
+
+    monkeypatch.setattr(placement_writes, "push_placement", refused)
+    with pytest.raises(StageFailed) as caught:
+        gate.finish(tree, 4, "body")
+    assert "rejected" in caught.value.why and "artifact branch" in caught.value.why
+    assert 4 not in _host(ops_root).stages()
+
+
+def test_publish_pushes_the_placement_and_no_lease(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root)
+    gate.publish(tree)
+    assert placed.pushes == 1
+    assert tree.leases == [] and gate.state.pushed() is None
+
+
+# ------------------------------------------------------------------------- stage 3
+
+
+def test_stage_3_resets_the_ops_branch_and_never_rebases(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    _record_stages(ops_root, 1, 2)
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    gate_mod.stage_3(gate)
+    assert ("reset", "origin/main") in tree.calls
+    assert _product_writes(tree) == []
+    assert 3 in _host(ops_root).stages()
+
+
+def test_stage_3_names_a_failed_reset(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    _record_stages(ops_root, 1, 2)
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    tree.reset_error = "local changes would be overwritten"
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_3(gate)
+    assert "local changes" in caught.value.why and "chore/ops-p" in caught.value.why
+    assert 3 not in _host(ops_root).stages()
+
+
+# ------------------------------------------------------------------------- stage 8
+
+
+def _hk() -> gate_mod.Housekeeping:
+    return gate_mod.Housekeeping("ops", "t", "The DevOps stage", "e", "fr ops gate --yes")
+
+
+def test_the_archive_records_the_merge_and_opens_no_pr(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    tree.fr_archive_moves = False  # under quiet `fr archive --branch` moves nothing
+    held = gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
+    assert held == []  # the plan directory is not checked: it stays in place
+    archives = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
+    assert archives == [["archive", "--branch", "feat/x"]]
+    assert not [c for c in forge.calls if c[0] == "pr_create"]
+    assert _product_writes(tree) == []
+    assert placed.commits and placed.pushes == 1  # evidence first, then the placement's push
+    assert any("no housekeeping PR" in line for line in said)
+
+
+def test_a_failed_archive_is_the_stages_failure(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    tree.archive_code = 2
+    with pytest.raises(StageFailed, match="fr archive --branch feat/x"):
+        gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
+    assert placed.pushes == 0
+
+
+def test_stage_8_under_quiet_records_the_stage_with_no_housekeeping_pr(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    tree.fr_archive_moves = False
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: [])
+    gate_mod.stage_8(gate)
+    assert 8 in _host(ops_root).stages()
+    assert not [c for c in forge.calls if c[0] == "pr_create"]
+    assert _product_writes(tree) == []
+    assert any("no housekeeping PR" in line for line in said)
+
+
+# ---------------------------------------------------------------- the tester walker
+
+
+def _tester_quiet(ops_root: Path, labels: list[str]) -> tuple[Any, Any, Any]:  # noqa: F811
+    from tests.unit.test_tester_gate import _setup
+
+    gate, host, tree, forge, _, _ = _setup(ops_root, labels=labels)
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=ops_root
+    )
+    gate.passed_here.add("tester")
+    tree.fr_archive_moves = False
+    return gate, tree, forge
+
+
+def test_the_tester_walkers_last_publish_archives_through_the_placement(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    from fr.tester import gate as tg
+
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed"])
+    result = tg._publish(gate, tree, "tester")
+    assert result.ok, result.why
+    assert _product_writes(tree) == []
+    archives = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
+    assert archives == [["archive", "--branch", "feat/x"]]
+    assert not forge.open_prs
+    assert placed.commits and placed.pushes == 1
+
+
+def test_the_tester_walkers_publish_before_the_last_pushes_only_the_placement(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    from fr.tester import gate as tg
+
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    tg._publish(gate, tree, "tester")
+    assert _product_writes(tree) == []
+    assert not [c for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
+    assert placed.commits and placed.pushes == 1
+
+
+# ------------------------------------------------------- the guard is gone (R14, R17)
+
+
+def test_the_ops_engine_no_longer_refuses_a_stage_outside_repo(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, host, tree, forge, _, said = _gate(ops_root)
+    _quiet(gate, ops_root)
+    monkeypatch.setattr(ops_placement, "ensure_pin", lambda g, fresh: None)
+    result = gate_mod.run(gate)
+    assert "does not yet publish" not in (result.why or "")
+    assert host.calls  # the stage ran
+
+
+# --------------------------------------------- the placement's commit (real git)
+
+
+def _artifact_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "fr-wt"
+    git(tmp_path, "init", "-q", "-b", "fr", str(repo))
+    (repo / FEATURE).mkdir(parents=True)
+    (repo / FEATURE / "OWNER").write_text("feat/x\n")
+    (repo / "features/feat__y").mkdir(parents=True)
+    (repo / "features/feat__y/OWNER").write_text("feat/y\n")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed")
+    return repo
+
+
+def test_commit_evidence_commits_only_the_features_uncommitted_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.commit import CommitOutcome
+
+    repo = _artifact_repo(tmp_path)
+    journal = repo / FEATURE / "docs/superpowers/journals/plans/p.md"
+    journal.parent.mkdir(parents=True)
+    journal.write_text("entry\n")
+    (repo / FEATURE / "OWNER").write_text("feat/x\nchanged\n")
+    (repo / "features/feat__y/OWNER").write_text("another feature's edit\n")
+    asked: list[tuple[Path, list[Path], str]] = []
+
+    def commit_paths(root: Path, paths: list[Path], message: str) -> CommitOutcome:
+        asked.append((root, list(paths), message))
+        return CommitOutcome(committed=True, reason="")
+
+    monkeypatch.setattr("fr.artifacts.commit.commit_paths", commit_paths)
+    co = ops_placement.ArtifactCheckout(repo, FEATURE)
+    placement_writes.commit_evidence(None, FakeTree(tmp_path / "ws"), co, "chore(ops): x")  # type: ignore[arg-type]
+    ((root, paths, message),) = asked
+    assert root == tmp_path / "ws"  # the workspace: its commit seam routes to the placement
+    assert sorted(p.relative_to(repo).as_posix() for p in paths) == [
+        f"{FEATURE}/OWNER",
+        f"{FEATURE}/docs/superpowers/journals/plans/p.md",
+    ]
+    assert message == "chore(ops): x"
+
+
+def test_commit_evidence_with_nothing_written_commits_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _artifact_repo(tmp_path)
+
+    def never(*_a: object, **_k: object) -> None:
+        raise AssertionError("committed with nothing to commit")
+
+    monkeypatch.setattr("fr.artifacts.commit.commit_paths", never)
+    co = ops_placement.ArtifactCheckout(repo, FEATURE)
+    placement_writes.commit_evidence(None, FakeTree(tmp_path), co, "m")  # type: ignore[arg-type]
+
+
+def test_a_refused_placement_commit_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.commit import CommitOutcome
+
+    repo = _artifact_repo(tmp_path)
+    (repo / FEATURE / "x.md").write_text("x\n")
+    monkeypatch.setattr(
+        "fr.artifacts.commit.commit_paths",
+        lambda *a, **k: CommitOutcome(committed=False, reason="refusing to commit: dirty"),
+    )
+    co = ops_placement.ArtifactCheckout(repo, FEATURE)
+    with pytest.raises(StageFailed, match="refusing to commit: dirty"):
+        placement_writes.commit_evidence(None, FakeTree(tmp_path), co, "m")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("placement", "pushed"), [("quiet", True), ("stealth", False)])
+def test_push_placement_pushes_fr_alone_under_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, placement: str, pushed: bool
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def atomic_push(
+        root: Path, fr_root: Path, remote: str, branch: str, *, code: bool
+    ) -> list[str]:
+        calls.append((fr_root, remote, code))
+        return ["fr"]
+
+    monkeypatch.setattr("fr.git_policy.push.atomic_push", atomic_push)
+    co = ops_placement.ArtifactCheckout(tmp_path, FEATURE)
+    target = dataclasses.make_dataclass("T", [("placement", str)])(placement)
+    gate = dataclasses.make_dataclass("G", [("target", Any)])(target)
+    placement_writes.push_placement(gate, FakeTree(tmp_path), co)  # type: ignore[arg-type]
+    # stealth: the tracking clone's own commit pushed already, fatal on failure (R24)
+    assert calls == ([(tmp_path, "origin", False)] if pushed else [])
