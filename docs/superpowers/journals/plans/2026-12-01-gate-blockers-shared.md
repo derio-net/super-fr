@@ -592,3 +592,118 @@ Security review of 498209df6 (fr/placement/recorded.py). The marker lives in the
 ### p5-sec-recorded-checkout-resolved · finding [fixed] · resolves p5-sec-recorded-checkout: a host-side fr honoured the marker's artifact_checkout, which the container can write, so the container could redirect host reads and writes (phase 5)
 
 228495eae: where the $HOME-derived checkout exists (the host) it is always used and a marker naming another path refuses; inside the container the recorded path is used only when the isolation state records the same path and the identity checks pass. Tests: test_on_the_host_a_marker_naming_another_directory_refuses, test_on_the_host_a_marker_naming_a_valid_second_clone_refuses, test_in_a_container_a_marker_the_state_disagrees_with_refuses, test_in_a_container_quiet_resolves_under_the_recorded_checkout.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · under quiet/stealth in devcontainer mode the in-container fr ops calls got an unmounted host path, so the stage failed at stage 1 (phase 5)
+
+ops_gate_cmd.py tree.fr / exec_args; isolation/local.py _devcontainer_up. Operator chose to build support (R13a), later narrowed to quiet.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · stage 1's ops-gap check read the product PR head, so under quiet/stealth it always said 'not checked' (phase 5)
+
+ops/gate.py _refuse_an_ops_gap.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · refresh recorded the diffed tip while the checkout fast-forwarded past it (phase 5)
+
+ops/refresh.py refresh_artifact; placement.py _fast_forward.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · docs over-claimed that the artifact branch is pushed only from stage 3 on (phase 5)
+
+docs/explainers/fr-devops-gate.md, docs/ops.md.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=out -->
+### p5-r5 · finding [open] (reviewer: out of scope) · stage 8 under quiet/stealth runs bare fr archive --branch, which files none of the run's out-of-scope findings (phase 5)
+
+placement_writes.archive_record; archive_cmd _record_merged has no issue filing (R25).
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r1 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5b-r1 · finding [open] (reviewer: in scope) · recorded.py treated a missing derived checkout as 'in the container', so the host trusted a container-writable marker (phase 5)
+
+placement/recorded.py:56-67.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r2 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5b-r2 · finding [open] (reviewer: in scope) · stealth in a devcontainer could not work (in-container sync and push, unmounted config clone) yet was documented as supported (phase 5)
+
+placement/stealth.py stealth_space; config_space. Operator decided stealth + devcontainer refuses (R13a amended).
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r3 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5b-r3 · finding [open] (reviewer: in scope) · stage 1 pinned before the ops-gap check, so a refused gap stayed stuck on the old pin (phase 5)
+
+ops/gate.py stage_1 ensure_pin vs _refuse_an_ops_gap.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r4 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=out -->
+### p5b-r4 · finding [open] (reviewer: out of scope) · the read-write git common-dir mount already lets a container run code on the host and rewrite the fr ref; marker checks are defence in depth (phase 5)
+
+Predates this change: every devcontainer workspace mounts the common dir read-write (hooksPath, fsmonitor).
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r5 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5b-r5 · finding [open] (reviewer: in scope) · a devcontainer acting for a feature with no recorded path refused on the host too (phase 5)
+
+placement/recorded.py:47-54.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r6 created=2026-12-01T12:01:50+00:00 phase=5 state=open review_scope=in -->
+### p5b-r6 · finding [open] (reviewer: in scope) · no test covered refresh_artifact exhausting MAX_MOVES (phase 5)
+
+ops/refresh.py.
+
+<!-- fr:journal kind=review scope=plan id=review-p5 created=2026-12-01T12:01:50+00:00 phase=5 -->
+### review-p5 · review · phase 5 review: two reviewers, 11 findings (9 in, 2 out) (phase 5)
+
+Reviewer a checked every write path once the guard was removed (no product writes, own-path commits, trust/load, refresh, repo identity); reviewer b checked R13a's container-to-host trust and the p5-r1..r4 fixes. Fixes: ffefc7329..cc9e3883e, 498209df6..228495eae, 59e96cce8, 1bebadab6, 11a52dafb, 62347ae81; spec R13a added and amended (505f297ab, eca7a5562).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: under quiet/stealth in devcontainer mode the in-container fr ops calls got an unmounted host path, so the stage failed at stage 1 (phase 5)
+
+Quiet: devcontainer mounts the fr worktree at its host path and resolves it in-container (R13a, 498209df6, 59e96cce8); stealth: refused up front (1bebadab6). test_up_acting_for_a_feature_in_devcontainer_mode_records_and_mounts_the_checkout, test_stage_1_under_stealth_refuses_a_devcontainer_before_anything.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: stage 1's ops-gap check read the product PR head, so under quiet/stealth it always said 'not checked' (phase 5)
+
+Gap read at the artifact pin; a missing spec refuses (83f6fee16). test_stage_1_refuses_an_ops_gap_the_artifact_branch_carries, test_stage_1_refuses_a_spec_missing_at_the_pin.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: refresh recorded the diffed tip while the checkout fast-forwarded past it (phase 5)
+
+fast_forward_to(tip); a moved checkout is re-diffed (ff6d7e0a9). test_the_update_fast_forwards_to_the_diffed_tip_not_a_newer_one, test_a_checkout_moved_past_the_tip_is_diffed_again.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: docs over-claimed that the artifact branch is pushed only from stage 3 on (phase 5)
+
+Docs state when stage 1-2 evidence reaches the remote (f9b3c468e).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=open resolves=p5-r5 out_of_scope=true -->
+### p5-r5-resolved · finding [out-of-scope] · resolves p5-r5: stage 8 under quiet/stealth runs bare fr archive --branch, which files none of the run's out-of-scope findings (phase 5)
+
+Predates this change: fr archive under a placement (R25) has no issue filing; filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r1-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5b-r1 -->
+### p5b-r1-resolved · finding [fixed] · resolves p5b-r1: recorded.py treated a missing derived checkout as 'in the container', so the host trusted a container-writable marker (phase 5)
+
+Recorded path read only with container evidence (59e96cce8). test_on_the_host_a_missing_fr_worktree_is_derived_again_never_the_recorded_path.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r2-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5b-r2 -->
+### p5b-r2-resolved · finding [fixed] · resolves p5b-r2: stealth in a devcontainer could not work (in-container sync and push, unmounted config clone) yet was documented as supported (phase 5)
+
+Stealth + devcontainer refuses at up and at stage 1/tester walk; docs updated (59e96cce8, 1bebadab6, 62347ae81). test_up_acting_for_a_feature_under_stealth_refuses_in_devcontainer_mode, test_the_tester_walk_under_stealth_refuses_a_devcontainer.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r3-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5b-r3 -->
+### p5b-r3-resolved · finding [fixed] · resolves p5b-r3: stage 1 pinned before the ops-gap check, so a refused gap stayed stuck on the old pin (phase 5)
+
+A refused gap drops the pin this run took (11a52dafb). test_a_gap_refused_then_fixed_pins_the_fixed_tip, test_a_gap_refusal_keeps_a_pin_an_earlier_run_recorded.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r4-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=open resolves=p5b-r4 out_of_scope=true -->
+### p5b-r4-resolved · finding [out-of-scope] · resolves p5b-r4: the read-write git common-dir mount already lets a container run code on the host and rewrite the fr ref; marker checks are defence in depth (phase 5)
+
+Predates this change: the common-dir mount; filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r5-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5b-r5 -->
+### p5b-r5-resolved · finding [fixed] · resolves p5b-r5: a devcontainer acting for a feature with no recorded path refused on the host too (phase 5)
+
+Refuses only inside the container (59e96cce8). test_on_the_host_a_devcontainer_with_no_recorded_path_resolves_as_before.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r6-resolved created=2026-12-01T12:01:50+00:00 phase=5 state=fixed resolves=p5b-r6 -->
+### p5b-r6-resolved · finding [fixed] · resolves p5b-r6: no test covered refresh_artifact exhausting MAX_MOVES (phase 5)
+
+test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending.
