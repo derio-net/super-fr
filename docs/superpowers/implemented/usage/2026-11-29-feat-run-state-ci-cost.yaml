@@ -4,19 +4,20 @@ captures:
 - host: h-0ba03c0d
   harness: claude-code
   mode: devcontainer
-  captured_at: '2026-11-30T09:20:18+00:00'
+  captured_at: '2026-12-01T07:35:30+00:00'
   at:
   - resolve:brainstorm
   - deliver
+  - closeout
   sessions:
   - session: eb47e911-b6dd-4b7a-a942-7e8b3d07b2d2
     role: main
     models:
       claude-opus-5-5:
-        input: 1770
-        cache_write: 4885522
-        cache_read: 164540924
-        output: 712962
+        input: 2336
+        cache_write: 7247325
+        cache_read: 216833156
+        output: 926947
         usd: null
         usd_source: none
       claude-sonnet-5-5:
@@ -29,21 +30,21 @@ captures:
     activity:
       implementation:
         usd: null
-        turns: 452
+        turns: 558
       other:
         usd: null
-        turns: 281
+        turns: 406
       paperwork:
         usd: null
-        turns: 138
+        turns: 172
     steps:
       (outside run):
         usd: null
-        turns: 3
-        input: 8
-        cache_write: 91323
-        cache_read: 256278
-        output: 570
+        turns: 265
+        input: 574
+        cache_write: 2453126
+        cache_read: 52548510
+        output: 214555
       brainstorm:
         usd: null
         turns: 27
@@ -90,11 +91,11 @@ captures:
       main:
         (outside run):
           usd: null
-          turns: 3
-          input: 8
-          cache_write: 91323
-          cache_read: 256278
-          output: 570
+          turns: 119
+          input: 272
+          cache_write: 794899
+          cache_read: 25956066
+          output: 93091
         brainstorm:
           usd: null
           turns: 27
@@ -138,6 +139,13 @@ captures:
           cache_read: 9120846
           output: 12797
       subagent:
+        (outside run):
+          usd: null
+          turns: 146
+          input: 302
+          cache_write: 1658227
+          cache_read: 26592444
+          output: 121464
         implement:
           usd: null
           turns: 474
@@ -292,11 +300,11 @@ captures:
       (unattributed):
         subagent:
           usd: null
-          turns: 305
-          input: 618
-          cache_write: 1527296
-          cache_read: 60084982
-          output: 248766
+          turns: 451
+          input: 920
+          cache_write: 3185523
+          cache_read: 86677426
+          output: 370230
     briefs:
       step/spec-review: 1980
       phase/1/implement-phase: 3138
@@ -311,3 +319,5 @@ captures:
       ab9c481b0020004bf: 1874
       a591934f1bc41623c: 1938
       a99fc0e304c125774: 7057
+      ae3e167f78532db6b: 2890
+      a196f93ddf1ff8f12: 4018
