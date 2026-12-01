@@ -470,24 +470,6 @@
       ],
       "truncated": false
     },
-    "board-session-state": {
-      "column": "closing-out",
-      "column_since": "2026-12-01T11:11:16.468197Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-01T11:11:16.468197Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "needs-tester",
-          "wait": "you",
-          "start": "2026-11-28T13:42:47.572419Z",
-          "end": "2026-12-01T11:11:16.468197Z",
-          "first_seen": true
-        }
-      ],
-      "truncated": false
-    },
     "gitea-ci": {
       "column": "closing-out",
       "column_since": "2026-12-01T08:06:55.451145Z",
@@ -2131,6 +2113,31 @@
           "start": "2026-11-28T13:42:47.572419Z",
           "end": "2026-11-29T03:04:11.850702Z",
           "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "board-session-state": {
+      "column": "done",
+      "column_since": "2026-12-01T12:04:08.716870Z",
+      "column_first_seen": false,
+      "wait": null,
+      "wait_since": "2026-12-01T12:04:08.716870Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "needs-tester",
+          "wait": "you",
+          "start": "2026-11-28T13:42:47.572419Z",
+          "end": "2026-12-01T11:11:16.468197Z",
+          "first_seen": true
+        },
+        {
+          "column": "closing-out",
+          "wait": "queue",
+          "start": "2026-12-01T11:11:16.468197Z",
+          "end": "2026-12-01T12:04:08.716870Z",
+          "first_seen": false
         }
       ],
       "truncated": false
