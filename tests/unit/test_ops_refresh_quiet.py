@@ -66,6 +66,9 @@ def quiet(
     checkout = tmp_path / "fr-wt"
     git(tmp_path, "clone", "-q", "-b", "fr", str(origin), str(checkout))
     pin = git(checkout, "rev-parse", "HEAD").strip()
+    import shutil
+
+    shutil.rmtree(ops_root / PLAN)  # under quiet the product workspace holds no plan
     gate, host, tree, *_ = _gate(ops_root, up=True, prompt=FakePrompt(confirms=[True]))
     gate.target = dataclasses.replace(
         gate.target, placement="quiet", owner_branch="feat/x", feature_root=checkout / FEATURE

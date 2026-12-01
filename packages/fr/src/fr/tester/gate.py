@@ -603,6 +603,23 @@ def _preview(gate: TesterGate) -> list[str]:
 
 
 def _run(gate: TesterGate) -> GateResult:
+    """The walk; under quiet and stealth it starts only on a clean feature root and leaves
+    what it recorded committed through the placement however it ends (R14)."""
+    co = ops_placement.artifact_checkout(gate)
+    if co is None:
+        return _walk(gate)
+    placement_writes.require_clean(co)
+    try:
+        return _walk(gate)
+    finally:
+        placement_writes.keep_partial(
+            gate,
+            gate.host.workspace(gate.branch),
+            f"chore(tester): {gate.target.slug} outcomes recorded so far",
+        )
+
+
+def _walk(gate: TesterGate) -> GateResult:
     t = gate.target
     code, _ = gate.host.fr(["isolation", "verify-merge", "--repo", str(t.primary), "--branch",
                             t.feature, "--default-branch", gate.default])  # fmt: skip

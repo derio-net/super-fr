@@ -177,9 +177,21 @@ def refuse_publishing(located: Located, command: str, refuse: Callable[[str], No
 def plan_dir(target: GateTarget, workspace: Path) -> Path:
     """The run's plan directory as the stages read it: in the ops *workspace* under repo,
     in the run's feature root under quiet and stealth, where the product checkout holds no
-    plan (a plan read from the product there would be no ops at all, R16)."""
-    if target.placement == paths.REPO or target.feature_root is None:
+    plan (a plan read from the product there would be no ops at all, R16). Under quiet and
+    stealth a product workspace that holds the plan path too refuses (exit 2): the ops the
+    stage trusts and the ops an `fr ops` call loads must be one directory."""
+    if target.placement == paths.REPO:
         return Path(workspace) / target.plan_rel
+    if target.feature_root is None:
+        raise _refusal(f"run {target.run.run}'s feature root under placement "
+                       f"{target.placement} is unknown")  # fmt: skip
+    if (Path(workspace) / target.plan_rel).exists():
+        raise _refusal(
+            f"the ops workspace {workspace} holds {target.plan_rel} too, but under placement "
+            f"{target.placement} the run's plan is the artifact branch's "
+            f"({Path(target.feature_root) / target.plan_rel}); remove it from the product "
+            "branch so one plan directory is read and trusted. Nothing was done"
+        )
     return Path(target.feature_root) / target.plan_rel
 
 
@@ -642,7 +654,7 @@ def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
     return pin
 
 
-def _journal_rels(co: ArtifactCheckout, scope: str, slug: str) -> list[str]:
+def journal_rels(co: ArtifactCheckout, scope: str, slug: str) -> list[str]:
     """The run's *scope* journal, live and archived, relative to *co*'s toplevel."""
     from fr.journal.model import journal_read_rels
 
@@ -656,7 +668,7 @@ def _pin_journal(co: ArtifactCheckout, ref: str, scope: str, slug: str) -> list[
     from fr.journal.model import JournalParseError, parse_journal
 
     entries: list[JournalEntry] = []
-    for path in _journal_rels(co, scope, slug):
+    for path in journal_rels(co, scope, slug):
         text = co.show(ref, path)
         if not text:
             continue
@@ -688,7 +700,7 @@ def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
     from fr.journal.model import JournalParseError, parse_journal
 
     ids: set[str] = set()
-    for rel in _journal_rels(co, scope, slug):
+    for rel in journal_rels(co, scope, slug):
         path = co.toplevel / rel
         try:
             if path.is_file():
@@ -748,7 +760,7 @@ def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
     t = gate.target
     slug = _spec_slug(t.run)
     scopes = [("plan", t.slug), *([("spec", slug)] if slug else [])]
-    rels = [r for scope, name in scopes for r in _journal_rels(co, scope, name)]
+    rels = [r for scope, name in scopes for r in journal_rels(co, scope, name)]
     commits = co.log(tip, rels)
     for commit in commits:
         if any(

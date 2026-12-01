@@ -714,6 +714,16 @@ class Gate:
 
     # -- helpers the stages share ---------------------------------------------
 
+    def plan_arg(self, tree: OpsTree | None = None) -> str:
+        """The `--plan` every `fr ops` call of the stage names: the run's plan directory as
+        the stage itself reads it (`ops_placement.plan_dir`), absolute under quiet and
+        stealth, so trust, status and apply load one directory; `plan_rel` under repo."""
+        t = self.target
+        if t.placement == "repo":
+            return t.plan_rel
+        workspace = (tree if tree is not None else self.tree()).path
+        return str(ops_placement.plan_dir(t, workspace))
+
     def exec_args(self, *argv: str) -> list[str]:
         t = self.target
         return ["isolation", "exec", "--repo", str(t.primary), "--branch", t.ops_branch,
@@ -723,10 +733,11 @@ class Gate:
         """R19: the grant is made on the HOST, at the operator's terminal (`fr ops trust`
         says "already trusted" and writes nothing when it holds), never in the container,
         which sees the store read-only."""
-        code, _ = tree.fr(["ops", "trust", "--plan", self.target.plan_rel], terminal=True)
+        plan = self.plan_arg(tree)
+        code, _ = tree.fr(["ops", "trust", "--plan", plan], terminal=True)
         if code != 0:
             raise StageFailed(
-                f"the op set is not trusted (`fr ops trust --plan {self.target.plan_rel}` "
+                f"the op set is not trusted (`fr ops trust --plan {plan}` "
                 f"exited {code}); no probe ran"
             )
 
@@ -762,8 +773,8 @@ class Gate:
         the branch holds the UNMERGED PR head, which must never reach a base-repo branch).
         Only then mark the stage done, so a failed commit or push leaves it to retry. With
         *done* False the stage is published but left unrecorded: a rerun acts again. Under
-        quiet and stealth the record goes through the placement's commit and push at every
-        stage, and the ops branch is never committed or pushed (R14)."""
+        quiet and stealth the record goes through the placement's commit, pushed from stage
+        3 on as the ops branch was, and the ops branch is never committed or pushed (R14)."""
         name = STAGE_BY_NUMBER[n].name
         what = "done" if done else "pushed, not done"
         self.audit_factory(tree.path, self.target.slug).record(
@@ -775,7 +786,8 @@ class Gate:
         try:
             if co is not None:
                 placement_writes.commit_evidence(self, tree, co, message)
-                placement_writes.push_placement(self, tree, co)
+                if n >= FIRST_PUSHED_STAGE:
+                    placement_writes.push_placement(self, tree, co)
             else:
                 tree.commit_paths(["docs"], message)
                 if n >= FIRST_PUSHED_STAGE:
@@ -897,7 +909,7 @@ def _unclosed(
 
 def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
     code, out = gate.host.fr(
-        gate.exec_args("ops", "status", "--plan", gate.target.plan_rel, "--phase", phase, "--json")
+        gate.exec_args("ops", "status", "--plan", gate.plan_arg(), "--phase", phase, "--json")
     )
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status --phase {phase}` in the ops workspace exited {code}")
@@ -937,7 +949,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
             if not gate.prompt.confirm(confirmation_text(lo)):
                 raise StageFailed(f"op {op.id} declined; nothing applied")
             flags += ["--yes-mutating"] if op.mutating else []
-        argv = gate.exec_args("ops", "apply", op.id, "--plan", t.plan_rel, *flags)
+        argv = gate.exec_args("ops", "apply", op.id, "--plan", gate.plan_arg(tree), *flags)
         code, out = gate.host.fr(argv, terminal=op.interactive)
         if out.strip():
             gate.say(out.rstrip())
@@ -946,7 +958,8 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     left = _unclosed(gate, tree, ops, _status_rows(gate, phase))
     if left:
         attest = " ".join(shlex.quote(a) for a in gate.exec_args(
-            "ops", "attest", "<op>", "--plan", t.plan_rel, "--note", "<what you did>"))  # fmt: skip
+            "ops", "attest", "<op>", "--plan", gate.plan_arg(tree), "--note",
+            "<what you did>"))  # fmt: skip
         raise StageFailed(
             f"{phase} ops not closed: {'; '.join(left)} — an op with no "
             f"check closes by attestation (`fr {attest}`), any other by a passing check"
@@ -1393,7 +1406,9 @@ def stage_3(gate: Gate) -> None:
         how = f"rebased onto {gate.default}" if rebased else f"already on {gate.default}"
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
-        gate.exec_args("ops", "status", "--plan", t.plan_rel, "--phase", "post-merge", "--ready")
+        gate.exec_args(
+            "ops", "status", "--plan", gate.plan_arg(tree), "--phase", "post-merge", "--ready"
+        )  # fmt: skip
     )
     if out.strip():
         gate.say(out.rstrip())
@@ -1490,7 +1505,7 @@ def _ask_step(
 
 
 def _step_row(gate: Gate, op_id: str) -> Mapping[str, Any]:
-    plan = gate.target.plan_rel
+    plan = gate.plan_arg()
     code, out = gate.host.fr(gate.exec_args("ops", "status", op_id, "--plan", plan, "--json"))
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status {op_id}` in the ops workspace exited {code}: {out}")
@@ -2340,7 +2355,18 @@ def _act(gate: Gate, s: Stage) -> None:
     from fr.triage.gitseam import GitError
 
     try:
-        s.act(gate)
+        if (co := ops_placement.artifact_checkout(gate)) is not None:
+            placement_writes.require_clean(co)  # R14: commit nothing the stage did not write
+        try:
+            s.act(gate)
+        except BaseException:
+            if co is not None:  # what the stage wrote before it stopped stays committed
+                placement_writes.keep_partial(
+                    gate,
+                    gate.host.workspace(gate.branch),
+                    f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped",
+                )
+            raise
     except TestPlanHeadingError as exc:
         raise StageFailed(str(exc), code=2) from exc
     except GitError as exc:

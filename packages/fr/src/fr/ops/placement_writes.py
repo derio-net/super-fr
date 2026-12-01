@@ -4,8 +4,13 @@ Under repo placement both walkers commit their evidence on the product ops branc
 leased and open a housekeeping PR from it. Under quiet and stealth fr's artifacts never sit
 on a product branch, so every write goes through the placement instead:
 
+- `require_clean` refuses a stage that starts on a feature root with anything uncommitted:
+  a file nobody committed was not written by this stage (another session's, or one written
+  while the workspace held unmerged PR code), and must never be committed as its evidence;
 - `commit_evidence` commits what the stage wrote in the run's feature root (the audit
-  ledger, the evidence an `fr` command left uncommitted) through fr's one commit seam
+  ledger, the evidence its `fr` commands left uncommitted), only on the stage's own paths
+  (the run's spec and plan journals, the feature's acceptance fragments): any other
+  uncommitted file refuses, named. It goes through fr's one commit seam
   (`fr.artifacts.commit.commit_paths`, called for the ops workspace, which acts for the
   feature): the `fr` worktree under quiet, the tracking clone under stealth, whose push
   failure is fatal (R24);
@@ -31,14 +36,73 @@ if TYPE_CHECKING:
     from fr.ops.placement import ArtifactCheckout
 
 
+def _uncommitted(co: ArtifactCheckout) -> list[str]:
+    """The feature root's uncommitted files, read under the shared checkout's lock so no
+    other fr command of the repo is half-way through a commit there."""
+    from fr.ops.gate import StageFailed
+    from fr.placement.quiet import fr_worktree_lock
+    from fr.settings import SettingsError
+
+    try:
+        with fr_worktree_lock(co.toplevel):
+            return co.uncommitted(co.feature_rel)
+    except SettingsError as exc:
+        raise StageFailed(f"{exc}; nothing was committed", code=2) from exc
+
+
+def _named(files: list[str]) -> str:
+    return ", ".join(files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
+
+
+def require_clean(co: ArtifactCheckout) -> None:
+    """Refuse (exit 2), naming them, while the feature root holds uncommitted files: the
+    stage commits what it writes, so whatever is uncommitted before it acts is not its own."""
+    from fr.ops.gate import StageFailed
+
+    if files := _uncommitted(co):
+        raise StageFailed(
+            f"the feature root in {co.toplevel} has uncommitted files the stage did not "
+            f"write ({_named(files)}); commit or remove them there, then re-run. Nothing "
+            "was done",
+            code=2,
+        )
+
+
+def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
+    """Whether *path* (relative to *co*'s toplevel) is one the stage writes: the run's plan
+    or spec journal (live or archived), or an acceptance fragment of the feature."""
+    from fr.acceptance.fragment import FRAGMENTS_DIR
+    from fr.ops.gate import _spec_slug
+    from fr.ops.placement import journal_rels
+
+    t = gate.target
+    slug = _spec_slug(t.run)
+    journals = {
+        *journal_rels(co, "plan", t.slug),
+        *(journal_rels(co, "spec", slug) if slug else ()),
+    }
+    fragments = f"{co.feature_rel}/{FRAGMENTS_DIR.as_posix()}/"
+    rest = path.removeprefix(fragments)
+    return path in journals or (rest != path and "/" not in rest and rest.endswith(".yaml"))
+
+
 def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: str) -> None:
-    """Commit every uncommitted file of the run's feature root in *co* under *message*,
-    through the placement's own commit (R14); nothing when there is none. A commit the seam
-    refuses (a refusal, or a stealth push the tracking repo did not take) refuses (exit 2)."""
+    """Commit the stage's own uncommitted files in the run's feature root (`stage_owned`)
+    under *message*, through the placement's own commit (R14); nothing when there is none.
+    Any other uncommitted file there refuses (exit 2), named, and nothing is committed. A
+    commit the seam refuses (a refusal, or a stealth push the tracking repo did not take)
+    refuses (exit 2)."""
     from fr.artifacts import commit
     from fr.ops.gate import StageFailed
 
-    files = co.uncommitted(co.feature_rel)
+    files = _uncommitted(co)
+    if stray := [f for f in files if not stage_owned(gate, co, f)]:
+        raise StageFailed(
+            f"the feature root in {co.toplevel} has uncommitted files the stage does not "
+            f"write ({_named(stray)}); nothing was committed. Commit or remove them there, "
+            "then re-run",
+            code=2,
+        )
     if not files:
         return
     outcome = commit.commit_paths(Path(tree.path), [co.toplevel / f for f in files], message)
@@ -47,6 +111,23 @@ def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: st
             f"the stage's evidence was not committed on the artifact branch: {outcome.reason}",
             code=2,
         )
+
+
+def keep_partial(gate: Gate, tree: OpsTree | None, message: str) -> None:
+    """A stage that stopped part-way leaves its own evidence committed under quiet and
+    stealth, as the next run's clean-start check needs; best effort: a commit that fails is
+    said, and the stop it follows stands."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import artifact_checkout
+
+    try:
+        co = artifact_checkout(gate)
+        if co is None or tree is None:
+            return
+        commit_evidence(gate, tree, co, message)
+    except Exception as exc:  # noqa: BLE001 — the stop it follows is the failure reported
+        why = exc.why if isinstance(exc, StageFailed) else exc
+        gate.say(f"the stage's evidence so far was not committed: {why}")
 
 
 def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:
