@@ -637,30 +637,30 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
         ) from exc
 
 
-STAGE_WRITTEN_PREFIXES = ("gate-stage-", "test-plan-step-", "op-")
-"""The journal entry ids the stages write (R8), in the run's plan and spec journals:
-- `gate-stage-<n>[-<k>]`, the DevOps stage's audit lines (`fr.ops.gate.STAGE_PREFIX`);
-- `test-plan-step-<n>[-<k>]`, the Test Plan outcomes `fr closeout outcome` records for the
-  DevOps stage and the tester walk (`fr.archive.OUTCOME_PREFIX`);
-- `op-<op>-<n>` (`fr ops apply`/`attest`, kind `op`) and `op-trust-<n>` (`fr ops trust`, which
-  stage 1 runs), the op evidence and the trust grant.
-An entry of kind `op`, and a resolution record of any of these, counts too."""
+STAGE_WRITTEN_PREFIXES = ("gate-stage-",)
+"""The journal entry ids that mark a stage's first write (R8): the DevOps stage's audit
+ledger, `gate-stage-<n>[-<k>]` (`fr.ops.gate.STAGE_PREFIX`), which only a stage's finish
+writes. Test Plan outcomes (`test-plan-step-<n>`), op evidence (`op-<op>-<n>`, kind `op`) and
+trust grants (`op-trust-<n>`) are NOT counted: a feature run writes entries of the same shape
+before the stage begins, and counting one would move the pin earlier, so evidence the feature
+wrote after it would count inside the stage. The limit, stated: under quiet and stealth the
+artifact branch has no author separation, so a writer who forges a ledger entry is not
+stopped here."""
 
 
 def stage_written(entry: JournalEntry) -> bool:
-    """Whether a stage writes entries like *entry* (`STAGE_WRITTEN_PREFIXES`)."""
+    """Whether *entry* is a stage's ledger entry, or a resolution record of one."""
     resolved = entry.resolves or ""
-    return (
-        entry.kind == "op"
-        or entry.id.startswith(STAGE_WRITTEN_PREFIXES)
-        or resolved.startswith(STAGE_WRITTEN_PREFIXES)
+    return entry.id.startswith(STAGE_WRITTEN_PREFIXES) or resolved.startswith(
+        STAGE_WRITTEN_PREFIXES
     )
 
 
 def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
     """The one pin `--artifact-pin` accepts (R8, review p4-r3): the parent of the commit,
-    on *tip*'s history, that introduced the run's earliest stage-written entry in its spec
-    or plan journal (live or archived); None while no stage has written there."""
+    on *tip*'s history, that introduced the run's earliest `gate-stage-<n>` ledger entry in
+    its spec or plan journal (live or archived; `stage_written`); None while no stage has
+    finished there."""
     from fr.ops.gate import _spec_slug
 
     t = gate.target
@@ -721,7 +721,8 @@ def record_pin(gate: Gate, sha: str) -> None:
         raise _refusal(f"cannot read the artifact branch's history at {tip[:12]}: {exc}") from exc
     if wanted is None:
         raise _refusal(
-            f"no stage has written to run {t.run.run}'s journals on the artifact branch yet, so "
+            f"no stage has recorded a gate-stage entry for run {t.run.run} on the artifact branch "
+            "yet, so "
             f"there is no pin to record by hand: stage 1 records it itself (`fr ops gate --run "
             f"{t.run.run} --yes`)"
         )

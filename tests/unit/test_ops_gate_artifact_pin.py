@@ -524,31 +524,42 @@ def _record_refused(gate: gate_mod.Gate, sha: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("rel", "scope", "slug", "eid"),
+    ("rel", "scope", "slug", "eid", "ledger"),
     [
-        (PLAN_JOURNAL, "plan", "p", "gate-stage-1"),
-        (PLAN_JOURNAL, "plan", "p", "op-trust-1"),
-        (PLAN_JOURNAL, "plan", "p", "op-pre-1"),
-        (SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-1"),
-        (ARCHIVED_PLAN_JOURNAL, "plan", "p", "gate-stage-1"),
-        (ARCHIVED_SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-2-2"),
+        (PLAN_JOURNAL, "plan", "p", "gate-stage-1", True),
+        (ARCHIVED_PLAN_JOURNAL, "plan", "p", "gate-stage-1", True),
+        (ARCHIVED_SPEC_JOURNAL, "spec", "2026-10-22-s", "gate-stage-1", True),
+        (PLAN_JOURNAL, "plan", "p", "op-trust-1", False),
+        (PLAN_JOURNAL, "plan", "p", "op-pre-1", False),
+        (SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-1", False),
+        (ARCHIVED_SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-2-2", False),
     ],
-    ids=["ledger", "trust", "op", "outcome", "archived-plan", "archived-spec"],
+    ids=["ledger", "archived-plan", "archived-spec", "trust", "op", "outcome", "archived-outcome"],
 )
-def test_record_pin_accepts_only_the_commit_before_the_stages_first_write(
-    ops_root: Path, artifact: tuple[Path, Path], rel: str, scope: str, slug: str, eid: str
+def test_record_pin_accepts_only_the_commit_before_the_first_ledger_entry(
+    ops_root: Path,
+    artifact: tuple[Path, Path],
+    rel: str,
+    scope: str,
+    slug: str,
+    eid: str,
+    ledger: bool,
 ) -> None:
+    """The pin is the parent of the commit adding the earliest `gate-stage-<n>` entry
+    (R8): an outcome, op or trust entry before it is one a feature run writes too, so it
+    does not move the pin earlier."""
     gate, checkout, before, first = _staged(ops_root, artifact, rel, scope, slug, eid)
+    wanted, other = (before, first) if ledger else (first, before)
     local = (_head(checkout), git(checkout, "status", "--porcelain"))
     owner = git(checkout, "rev-list", "--max-parents=0", "HEAD").strip()
-    for wrong in (owner, first, git(checkout, "rev-parse", "origin/fr").strip()):
+    for wrong in (owner, other, git(checkout, "rev-parse", "origin/fr").strip()):
         why = _record_refused(gate, wrong)
-        assert before in why, why
+        assert wanted in why, why
     assert gate.state.artifact_pin() is None
-    ops_placement.record_pin(gate, before)
-    assert (gate.state.artifact_pin(), gate.state.artifact_seen()) == (before, before)
+    ops_placement.record_pin(gate, wanted)
+    assert (gate.state.artifact_pin(), gate.state.artifact_seen()) == (wanted, wanted)
     assert (_head(checkout), git(checkout, "status", "--porcelain")) == local  # never moved
-    ops_placement.record_pin(gate, before)  # the same pin again: nothing to change
+    ops_placement.record_pin(gate, wanted)  # the same pin again: nothing to change
 
 
 def test_record_pin_with_no_stage_write_names_stage_1(
@@ -590,11 +601,23 @@ def test_record_pin_refuses_to_move_a_recorded_pin(
     assert gate.state.artifact_pin() == "e" * 40
 
 
-def test_the_stage_written_prefixes_are_the_stages_own() -> None:
+def test_only_the_stage_ledger_marks_the_stages_first_write() -> None:
     from fr.archive import OUTCOME_PREFIX
+    from fr.journal.model import JournalEntry
 
-    assert gate_mod.STAGE_PREFIX in ops_placement.STAGE_WRITTEN_PREFIXES
-    assert OUTCOME_PREFIX in ops_placement.STAGE_WRITTEN_PREFIXES
+    assert ops_placement.STAGE_WRITTEN_PREFIXES == (gate_mod.STAGE_PREFIX,)
+
+    def entry(eid: str, kind: str = "decision", resolves: str | None = None) -> JournalEntry:
+        state = "fixed" if kind == "finding" else None
+        return JournalEntry(kind=kind, scope="plan", id=eid, title="t", body="b",  # type: ignore[arg-type]
+                            created="2026-12-01T00:00:00+00:00", resolves=resolves,
+                            state=state)  # fmt: skip
+
+    assert ops_placement.stage_written(entry("gate-stage-3-2"))
+    assert ops_placement.stage_written(entry("x-resolved", "finding", resolves="gate-stage-1"))
+    assert not ops_placement.stage_written(entry(f"{OUTCOME_PREFIX}1", "discovery"))
+    assert not ops_placement.stage_written(entry("op-pre-1"))
+    assert not ops_placement.stage_written(entry("op-trust-1"))
 
 
 # ------------------------------------------------------- the commands' --artifact-pin
