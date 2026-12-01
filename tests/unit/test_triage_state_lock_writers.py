@@ -455,3 +455,43 @@ def test_the_command_level_fetch_and_push_hold_the_lock_when_asked(
     with triage_cmd._state_hold(target, False, "state push"):
         triage_cmd.push_now(SCOPE, target)
     assert seen == [("push", "state push"), ("push", None)]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        operation_lock.StateLockTimeout("the state of s is locked by pid 1; waited 600s"),
+        operation_lock.StateLockUnconfirmed("state-write lock l: cannot confirm the lock"),
+        operation_lock.StateLockUnenforced("state-write lock l: does not enforce"),
+    ],
+    ids=["timeout", "unconfirmed", "unenforced"],
+)
+def test_a_state_lock_failure_on_the_end_push_says_the_work_is_done_and_how_to_send_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:  # fmt: skip
+    """l-errors-r6: a lock failure on the command's end push is no bare error: the command's
+    own work is done, the state stayed local, and `fr triage state push` sends it."""
+    import typer
+    from fr.triage import state_ref
+
+    target = tmp_path / "state"
+    target.mkdir()
+    monkeypatch.setattr(
+        triage_cmd, "load_durable", lambda t: SimpleNamespace(state_repo=REPO)
+    )
+    monkeypatch.setattr(state_ref, "local_tree", lambda t, repo: "new")
+    monkeypatch.setattr(state_ref, "read_base", lambda t, remote, ref: None)
+
+    def refused(target: Path, locked: bool, what: str) -> Any:
+        raise error
+
+    monkeypatch.setattr(triage_cmd, "_state_hold", refused)
+    with pytest.raises(typer.Exit) as raised:
+        triage_cmd._push_if_changed(SCOPE, target, tmp_path, "old", locked=True)
+
+    flat = " ".join(capsys.readouterr().err.split())
+    assert raised.value.exit_code == 2
+    assert str(error) in flat
+    assert "own work is done" in flat and "stays local" in flat
+    assert "fr triage state push" in flat

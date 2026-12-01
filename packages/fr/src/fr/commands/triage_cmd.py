@@ -310,7 +310,14 @@ def _push_if_changed(
     not what they were when the command started. Exit 2 on a conflict (the
     fetch-and-retry line included) or the privacy guard; a push the remote refuses
     (`StateRefPushRefused`) is a warning naming the ref, and the command still exits 0
-    (debug 2026-10-08-cloud-state-ref-proxy)."""
+    (debug 2026-10-08-cloud-state-ref-proxy). A state-write lock that cannot be taken is
+    exit 2 that says the command's own work is done and the state stays local until
+    `fr triage state push` sends it."""
+    from fr.triage.operation_lock import (
+        StateLockTimeout,
+        StateLockUnconfirmed,
+        StateLockUnenforced,
+    )
     from fr.triage.state_ref import (
         StateRefPushRefused,
         local_tree,
@@ -340,6 +347,14 @@ def _push_if_changed(
             soft_wrap=True,
         )
         return
+    except (StateLockTimeout, StateLockUnconfirmed, StateLockUnenforced) as exc:
+        err_console.print(
+            f"[red]error:[/red] {escape(str(exc))}; the command's own work is done, but "
+            f"{escape(ref_name(scope_id(scope)))} was not pushed: the state stays local "
+            f"until `fr triage state push` sends it",
+            soft_wrap=True,
+        )
+        raise typer.Exit(code=2) from exc
     except TriageError as exc:
         err_console.print(f"[red]error:[/red] {escape(str(exc))}", soft_wrap=True)
         raise typer.Exit(code=2) from exc
