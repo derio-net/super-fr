@@ -68,7 +68,9 @@ def _gate_checks(
     return [c for c in checks if str(c.get("name")) in names]
 
 
-def _ran_on_the_parent(check: Mapping[str, Any], since: datetime, number: int) -> bool:
+def _ran_on_the_parent(
+    check: Mapping[str, Any], since: datetime, number: int, default_branch: str
+) -> bool:
     """R8d: *check* is a check run of an Actions run whose event is `pull_request`, that
     GitHub associates with PR *number* alone (`run_prs`, review p3-sec1: a run on the same
     head sha for another PR, against another base, tested another merge), and whose
@@ -77,10 +79,14 @@ def _ran_on_the_parent(check: Mapping[str, Any], since: datetime, number: int) -
     unreadable or naive time, or an earlier run is not. The Actions run exposes neither the
     merge commit it checked out nor the base it merged with (its `pull_requests` base is the
     PR's base NOW), so the run is bound to the merge by this PR number and the time bound,
-    never by a sha."""
+    never by a sha. The run's `pull_requests` entry for PR *number* must also name
+    *default_branch* as its base (`run_pr_bases`; missing is not, l-security-r1)."""
     if not check.get("workflow") or not check.get("run_id"):
         return False
     if check.get("run_event") != PULL_REQUEST or check.get("run_prs") != [number]:
+        return False
+    bases = check.get("run_pr_bases")
+    if not isinstance(bases, Mapping) or not default_branch or bases.get(number) != default_branch:
         return False
     created = parse_aware(str(check.get("run_created_at") or ""))
     return created is not None and created >= since
@@ -96,14 +102,18 @@ def merge_ref_proof(
     tree: str,
     head_checks: Sequence[Mapping[str, Any]],
     required: Sequence[str],
+    default_branch: str,
+    peers: Sequence[int] | None,
 ) -> Proof | None:
     """The proof that *combo* (its own *tree*) is the tree its PR's CI tested, else None
     (R8). *number* is the entry's PR, *entry_head* the PR's head now, *default_now*
     `origin/<default>` fetched now, *since* T from `trust_since`, *merge_ref*
     `(sha, parents, tree, committed)` of `refs/pull/<n>/merge` fetched now (*committed* its
     committer date, None when unreadable), *head_checks*
-    `commit_checks` on the entry head and *required* the gate check names the slot uses.
-    Every condition must hold:
+    `commit_checks` on the entry head and *required* the gate check names the slot uses,
+    *default_branch* the repo's default branch's name and *peers* the numbers of every PR,
+    open or closed, from this repository whose head branch is the entry PR's (None when
+    that list could not be read). Every condition must hold:
 
     - R8a: *combo* is its queue's first entry (one entry, built on the queue's base) and
       `main` is that parent now;
@@ -115,9 +125,16 @@ def merge_ref_proof(
       merge-ref commit's committer date (a run created earlier may have checked out a stale
       merge, before GitHub recomputed it for a base push or a retarget). `commit_checks`
       keeps the latest run per (workflow, name), so a newer run of another PR or event is
-      the one read, and it breaks the witness.
+      the one read, and it breaks the witness. The run's `pull_requests` entry for PR
+      *number* names *default_branch* as its base;
+    - no other PR, open or closed, has the entry PR's head branch (*peers* is exactly
+      *number*): GitHub fills a run's `pull_requests` by matching the head branch, so a run
+      triggered by another PR on the same head (against another base, closed since) would
+      list this PR alone (l-security-r1).
     """
     if len(combo.chain) != 1 or len(combo.heads) != 1:
+        return None
+    if peers is None or list(peers) != [number]:
         return None
     parent, head = combo.parent, combo.heads[0]
     if parent != combo.base or default_now != parent:
@@ -136,7 +153,7 @@ def merge_ref_proof(
     if verdict.verdict != "green":
         return None
     gates = _gate_checks(head_checks, required)
-    if not gates or not all(_ran_on_the_parent(c, bound, number) for c in gates):
+    if not gates or not all(_ran_on_the_parent(c, bound, number, default_branch) for c in gates):
         return None
     names = tuple(sorted({str(c.get("name")) for c in gates}))
     return Proof(source=source, tree=tree, since=since, checks=names)

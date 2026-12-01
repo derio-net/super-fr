@@ -48,6 +48,7 @@ def _gate(name: str, **over: Any) -> dict[str, Any]:
         "run_event": "pull_request",
         "run_created_at": "2026-11-30T10:05:00Z",
         "run_prs": [NUMBER],
+        "run_pr_bases": {NUMBER: "main"},
     }
     check.update(over)
     return check
@@ -64,6 +65,8 @@ def _prove(**over: Any) -> Proof | None:
         "tree": TREE,
         "head_checks": [_gate("ci-ok"), _gate("lint")],
         "required": ["ci-ok"],
+        "default_branch": "main",
+        "peers": (NUMBER,),
     }
     args.update(over)
     return merge_ref_proof(**args)
@@ -246,6 +249,28 @@ def test_not_proven_when_a_newer_run_after_since_is_not_this_prs() -> None:
     failing = _gate("ci-ok", workflow="Other", conclusion="failure", run_prs=[202],
                     run_created_at="2026-11-30T10:30:00Z")  # fmt: skip
     assert _prove(head_checks=[_gate("ci-ok"), failing]) is None
+
+
+# ------------------------------- no other PR shares the head branch (l-security-r1)
+
+
+@pytest.mark.parametrize("peers", [(NUMBER, 202), (202,), (), None])
+def test_not_proven_unless_this_pr_alone_has_the_head_branch(peers: Any) -> None:
+    """GitHub fills a run's `pull_requests` by matching the head branch, so a run triggered
+    by PR 202 (same head, another base, closed since) can list only this PR. Any other PR,
+    open or closed, with this head branch, or an unreadable list (None), proves nothing."""
+    assert _prove(peers=peers) is None
+
+
+@pytest.mark.parametrize(
+    "bases",
+    [{}, {NUMBER: "develop"}, {202: "main"}, None, {NUMBER: ""}],
+    ids=["empty", "another-base", "another-pr", "missing", "blank"],
+)
+def test_not_proven_unless_the_run_names_the_default_branch_as_the_pr_base(bases: Any) -> None:
+    assert _prove(head_checks=[_gate("ci-ok", run_pr_bases=bases)]) is None
+    record = {k: v for k, v in _gate("ci-ok").items() if k != "run_pr_bases"}
+    assert _prove(head_checks=[record]) is None
 
 
 # ------------------------------------------------------------------ trust_since (R8b)

@@ -106,6 +106,7 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_attempt": 1,
         "run_created_at": "2026-10-08T14:44:42Z",
         "run_prs": [1088],
+        "run_pr_bases": {1088: "main"},
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -184,6 +185,7 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_attempt": 0,
         "run_created_at": "",
         "run_prs": [],
+        "run_pr_bases": {},
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""
@@ -392,3 +394,28 @@ def test_a_check_record_names_the_prs_its_actions_run_lists(client_for_moments) 
 
     assert records["ci-ok"]["run_prs"] == [1088]
     assert all(r["run_prs"] == [1088] for r in records.values() if r["workflow"])
+
+
+def test_a_check_record_names_the_base_of_each_pr_its_actions_run_lists(client_for_moments) -> None:
+    """l-security-r1: the witness needs the base each listed PR's run entry names (the
+    captured green head's runs list PR 1088 against `main`); a status context names none."""
+    client, _ = client_for_moments("green-head")
+
+    records = _by_name(client.commit_checks(REPO, _sha("green-head")))
+
+    assert records["ci-ok"]["run_pr_bases"] == {1088: "main"}
+    assert all(r["run_pr_bases"] == {1088: "main"} for r in records.values() if r["workflow"])
+
+
+def test_run_pr_bases_skips_an_entry_with_no_number_or_base() -> None:
+    from fr.real_ghrestclient import _pr_bases
+
+    pulls = [
+        {"number": 5, "base": {"ref": "main"}},
+        {"number": 6},
+        {"base": {"ref": "main"}},
+        {"number": 7, "base": {"ref": ""}},
+        "junk",
+    ]
+    assert _pr_bases(pulls) == {5: "main"}
+    assert _pr_bases(None) == {}
