@@ -437,6 +437,70 @@ def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark()
     assert slept == [2.0, 2.0]
 
 
+class _FlakyForge(_ViewForge):
+    """`_ViewForge`, except a script state `ERROR` raises a forge error on that read."""
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        from fr.gh import GhError
+
+        view = super().pr_view(repo, number)
+        if view["state"] == "ERROR":
+            raise GhError("HTTP 502", returncode=1)
+        return view
+
+
+def test_a_pr_unreadable_on_the_first_read_is_unread_and_never_read_again() -> None:
+    """l-tests-r2: an unreadable PR is no unmerged one: it is not re-read, and the others
+    settle as usual."""
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _FlakyForge({7: ["ERROR"], 8: ["OPEN", "MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7, 8], sleep=slept.append)
+    assert unmerged == () and unread == {7: "HTTP 502"}
+    assert forge.reads == [7, 8, 8] and slept == [2.0]
+
+
+def test_a_pr_open_then_unreadable_on_a_later_read_is_unread_not_unmerged() -> None:
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _FlakyForge({7: ["OPEN", "ERROR"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7], sleep=slept.append)
+    assert unmerged == () and unread == {7: "HTTP 502"}
+    assert forge.reads == [7, 7] and slept == [2.0]
+
+
+def test_the_land_line_says_could_not_read_an_unreadable_pr() -> None:
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+
+    forge = _FlakyForge({7: ["OPEN", "ERROR"], 8: ["ERROR"]})
+    landings = [SimpleNamespace(pr=n, key=f"b{n}", ref=SimpleNamespace(batch=f"b{n}"))
+                for n in (7, 8)]  # fmt: skip
+    ports = QueuePorts(
+        checkout=None, client=forge, repo=REPO, scope="s", default="main", method="squash",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="merge"), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: None, entry_of=lambda key: None, pr_of=lambda key: None,
+        now=lambda: NOW, sleep=lambda s: None,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    orig = (queue_exec.landings_from, queue_exec.land_merge)
+    queue_exec.landings_from = lambda *a, **k: landings  # type: ignore[assignment]
+    queue_exec.land_merge = lambda *a, **k: LandResult("landed", main="m" * 40)  # type: ignore[assignment]
+    try:
+        _, said = ex._land(
+            QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40),
+            QueueRecord(repo=REPO, scope="s", base="b0"),
+        )
+    finally:
+        queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
+    assert "; could not read #7, #8 (read again next pass)" in said
+    assert "not yet marked merged" not in said and "did not mark" not in said
+
+
 # ------------------------------------------------------------------ merge-ref witness (R9)
 
 
