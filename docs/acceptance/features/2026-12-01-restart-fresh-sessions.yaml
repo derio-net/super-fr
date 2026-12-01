@@ -33,9 +33,14 @@ rows:
     - spec:2026-12-01-restart-fresh-sessions#R4
     - spec:2026-12-01-restart-fresh-sessions#R5
     - spec:2026-12-01-restart-fresh-sessions#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_restart.py#test_a_rename_the_listing_does_not_show_is_a_lost_name
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_the_summary_carries_lost_names_and_unreadable_ages
+      - super-fr:tests/unit/test_triage_batch_drive_restart.py#test_a_lost_name_is_named_and_counted_on_the_summary_line
+    status: ci
+    notes: _restore_name's read-back, the runner's unnamed and age_unreadable summary,
+      and the driver's lost-name lines are CI unit tests
     verify: none
   - id: closeout-adopts-late-pr
     capability: triage wave driver
