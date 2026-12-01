@@ -307,8 +307,119 @@ def test_a_real_git_checkout_round_trip(tmp_path: Path) -> None:
     (drv.target / "history").mkdir()
     (drv.target / "history" / "a.md").write_text("old")
     (drv.target / "history" / "b.md").write_text("b")
+    (drv.target / "history" / "untouched.md").write_text("mine")
     drv._import_landed(drv.facts, "o/r", [landing("batch", commit, parent)])  # type: ignore[arg-type]
     assert (drv.target / "history" / "a.md").read_text() == "a"
     assert not (drv.target / "history" / "b.md").exists()
     assert not (drv.target / "README.md").exists()
+    assert (drv.target / "keep.md").exists() is False  # nothing outside the landed paths
+    assert (drv.target / "history" / "untouched.md").read_text() == "mine"
     assert len(drv.said) == 1 and drv.said[0].startswith("export"), drv.said
+
+
+# -- lens review (l-tests-r1..r3, l-errors-r1, r2) -------------------------------------------
+
+
+def test_two_batch_entries_import_the_union_read_at_the_last_commit(tmp_path: Path) -> None:
+    t = trees(
+        c2={
+            f"{ROOT}/history/a.md": "a2",
+            f"{ROOT}/history/c.md": "c",
+            f"{ROOT}/exported-by": owner() + "\n",
+        }
+    )
+    co = FakeCheckout(t)
+    drv = Driver(tmp_path, co)
+    lands = [landing("batch", "c", "p", pr=1), landing("batch", "c2", "c", pr=2)]
+    drv._import_landed(drv.facts, "o/r", lands)  # type: ignore[arg-type]
+    assert co.diffs == [("p", "c"), ("c", "c2")]
+    assert (drv.target / "history" / "a.md").read_text() == "a2"  # the last commit's text
+    assert (drv.target / "history" / "c.md").read_text() == "c"
+
+
+def test_an_export_entry_last_is_not_diffed_and_main_is_read(tmp_path: Path) -> None:
+    """The landed commit is the last entry's, whatever its kind: the state matches `main`."""
+    t = trees(
+        e={
+            f"{ROOT}/history/a.md": "a-from-export",
+            f"{ROOT}/exported-by": owner() + "\n",
+        }
+    )
+    co = FakeCheckout(t)
+    drv = Driver(tmp_path, co)
+    lands = [landing("batch", "c", "p", pr=1), landing("export", "e", "c", pr=2)]
+    drv._import_landed(drv.facts, "o/r", lands)  # type: ignore[arg-type]
+    assert co.diffs == [("p", "c")]
+    assert (drv.target / "history" / "a.md").read_text() == "a-from-export"
+
+
+def test_state_files_outside_the_landed_paths_are_untouched(tmp_path: Path) -> None:
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    (drv.target / "history").mkdir()
+    (drv.target / "history" / "other.md").write_text("mine")
+    (drv.target / "judgements.yaml").write_text("schema: 16\n")
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert (drv.target / "history" / "other.md").read_text() == "mine"
+    assert (drv.target / "judgements.yaml").read_text() == "schema: 16\n"
+    assert (drv.target / "history" / "a.md").read_text() == "a"
+
+
+def test_a_failed_restore_says_the_state_may_be_partial(tmp_path: Path, monkeypatch: Any) -> None:
+    import fr.triage.wave_driver_landed as mod
+
+    real = mod.import_state
+
+    def stuck(*a: Any, **k: Any) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    def half(*a: Any, **k: Any) -> Any:
+        real(*a, **k)
+        monkeypatch.setattr(mod.shutil, "copy2", stuck)  # from here the restore cannot copy back
+        raise TriageError("disk full")
+
+    monkeypatch.setattr(mod, "import_state", half)
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    (drv.target / "history").mkdir()
+    (drv.target / "history" / "b.md").write_text("b")
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert len(drv.said) == 1
+    line = drv.said[0]
+    assert "disk full" in line and "may be partial" in line and "history/b.md" in line
+    assert "unchanged" not in line
+
+
+def test_a_skipped_path_is_named_not_a_plain_success(tmp_path: Path, monkeypatch: Any) -> None:
+    import fr.triage.wave_driver_landed as mod
+    from fr.triage.state_sync import Skipped, SyncReport
+
+    def report(*a: Any, **k: Any) -> SyncReport:
+        return SyncReport(
+            copied=("history/a.md",),
+            skipped=(Skipped("history/b.md", "symlink, not followed"),),
+            removed=(),
+        )
+
+    monkeypatch.setattr(mod, "import_state", report)
+    drv = Driver(tmp_path, FakeCheckout(trees()))
+    (drv.target / "history").mkdir()
+    (drv.target / "history" / "b.md").write_text("b")
+    drv._import_landed(drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert drv.said[0].startswith("warn")
+    assert "history/b.md (symlink, not followed)" in drv.said[0]
+
+
+def test_queue_landed_returns_normally_when_the_import_fails(tmp_path: Path) -> None:
+    """At the call site: a failed import is a warning, so the executor goes on to post_merge."""
+    from fr.triage.wave_driver_queue import QueueMixin
+
+    class Broken(FakeCheckout):
+        def diff_paths(self, one: str, two: str) -> tuple[str, ...]:
+            raise TriageError("git diff failed")
+
+    drv = Driver(tmp_path, Broken(trees()))
+    (drv.target / "judgements.yaml").write_text("schema: 16\nbatches: []\n")
+    stub = SimpleNamespace(
+        target=drv.target, _queue_admitted={}, ports=drv.ports, _import_landed=drv._import_landed
+    )
+    QueueMixin._queue_landed(stub, drv.facts, "o/r", [landing("batch", "c", "p")])  # type: ignore[arg-type]
+    assert len(drv.said) == 1 and "git diff failed" in drv.said[0]

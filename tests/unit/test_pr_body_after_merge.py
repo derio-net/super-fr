@@ -109,3 +109,9 @@ def test_deliver_passes_the_same_body_without_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _deliver(monkeypatch, tmp_path, "Summary.\n\n" + MARKER + "\n\n" + _sections())
+
+
+@pytest.mark.parametrize("line", ["## Post-mortem", "## Merge notes", "**Deploy target:** x"])
+def test_near_misses_in_a_summary_are_not_returned(line: str) -> None:
+    """l-tests-r5: a heading that only resembles a step word is not refused."""
+    assert handwritten_after_merge(_body(line), minimal=True) == []

@@ -24,6 +24,7 @@ from fr.triage.scope_config import scope_id
 from fr.triage.state_sync import (
     DURABLE_DIRS,
     DURABLE_FILES,
+    IDENTICAL,
     OWNER_FILE,
     check_scope_name,
     import_state,
@@ -42,16 +43,27 @@ def _back_up(state: Path, paths: Sequence[str], backup: Path) -> None:
             shutil.copy2(source, backup / rel)
 
 
-def _restore(state: Path, paths: Sequence[str], backup: Path) -> None:
+def _restore(state: Path, paths: Sequence[str], backup: Path) -> list[str]:
     """Put each of *paths* back as *backup* holds it: copied back, or removed when the
-    state did not hold it before the import (p2-r1: a failed import changes nothing)."""
+    state did not hold it before the import (p2-r1: a failed import changes nothing).
+    Every path is tried; the ones that could not be restored come back as
+    `<path> (<why>)`, so a partial state is never reported as unchanged (l-errors-r1)."""
+    failed: list[str] = []
     for rel in paths:
         target, saved = state / rel, backup / rel
-        if saved.is_file():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(saved, target)
-        elif target.is_file() or target.is_symlink():
-            target.unlink()
+        try:
+            if saved.is_file():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(saved, target)
+            elif target.is_file() or target.is_symlink():
+                target.unlink()
+        except OSError as exc:
+            failed.append(f"{rel} ({exc.strerror or type(exc).__name__})")
+    return failed
+
+
+class _PartialStateError(TriageError):
+    """The import failed and the restore after it failed too: the state is partial."""
 
 
 def landed_state_paths(
@@ -121,14 +133,23 @@ class LandedImportMixin(DriverState):
             _back_up(self.target, paths, backup)
             try:
                 report = import_state(snapshot, rel, self.target, force=False, only=paths)
-            except TriageError, OSError:
-                _restore(self.target, paths, backup)  # all or nothing (p2-r1)
+            except (TriageError, OSError) as exc:
+                lost = _restore(self.target, paths, backup)  # all or nothing (p2-r1)
+                if lost:
+                    raise _PartialStateError(
+                        f"{exc}; the state may be partial: could not restore {', '.join(lost)}"
+                    ) from exc
                 raise
             done = sorted({*report.copied, *report.removed})
-            say(
-                "export",
-                f"imported {', '.join(done) or 'nothing'} from the landing at {commit[:12]}",
-            )
+            line = f"imported {', '.join(done) or 'nothing'} from the landing at {commit[:12]}"
+            left = [s for s in report.skipped if s.reason != IDENTICAL]
+            if left:  # never a plain success over a path left behind (l-errors-r2)
+                kept = ", ".join(f"{s.path} ({s.reason})" for s in left)
+                say("warn", f"{line}; not imported: {kept}")
+            else:
+                say("export", line)
+        except _PartialStateError as exc:
+            say("warn", f"landed import failed: {exc}")
         except (TriageError, OSError) as exc:
             say("warn", f"landed import failed, the state is unchanged: {exc}")
         finally:
