@@ -60,6 +60,15 @@ the reviewed head and its checks stay valid. Stage 2 is done only when the forge
 PR merged, which the queue brings about (or you, by hand, in a repo with no queue); fr never records it. A push to the PR after the
 release changes its diff, and the driver then removes the label: run the command again.
 
+Under the quiet and stealth placements the run lives on the artifact branch (`fr`, or a
+stealth tracking repo: pass `--stealth <repo>@<branch>`). The stage records an artifact pin
+first, so evidence already on that branch counts for nothing (a run whose stage 1 predates
+the pin: `--artifact-pin <sha>`, the sha the refusal names); the pin does not stop a writer
+of that branch who forges a ledger entry. Evidence is committed on the artifact branch (only
+the run's journals and the feature's fragments, on a clean start), never on the ops branch,
+which stage 3 resets; stage 8 records the merge and opens no housekeeping PR; refresh and
+trust read the plan on the artifact branch.
+
 ## Reading an OPEN reason
 
 An op is OPEN when its `check:` exited non-zero; the reason is the check's last line
