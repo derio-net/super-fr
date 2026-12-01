@@ -641,7 +641,14 @@ class Gate:
                 [write], may=[RemoteWrite("push", self.branch), RemoteWrite("pr", self.branch)]
             )
         except RemoteWriteRefused as exc:
-            raise StageFailed(f"{exc}; nothing was pushed or opened", code=2) from exc
+            # The PR is the last write: under `git.push: auto` the ops branch may already
+            # be pushed when a `git.pr: ask` refusal comes (review p2-r1).
+            done = (
+                "the ops branch pushes stand; no PR was opened"
+                if write.kind == "pr"
+                else "the ops branch was not pushed and no PR was opened"
+            )
+            raise StageFailed(f"{exc}; {done}", code=2) from exc
 
     def tree(self) -> OpsTree:
         tree = self.host.workspace(self.branch)

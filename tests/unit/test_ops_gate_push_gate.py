@@ -79,6 +79,28 @@ def test_pr_ask_alone_asks_at_the_housekeeping_pr(ops_root: Path) -> None:
     assert len(_created(forge)) == 1
 
 
+def test_a_declined_pr_says_the_pushes_stand(ops_root: Path) -> None:
+    """Review p2-r1: under push auto and pr ask the decline comes after the ops-branch
+    pushes, so the refusal must not claim nothing was pushed."""
+    gate, _host, tree, forge, *_ = _gate(ops_root, up=True)
+    gate.remote = RemoteWriteGate("auto", "ask", FakePrompt(terminal=True, answer=False))
+    with pytest.raises(StageFailed) as caught:
+        _walk(gate, tree)
+    assert caught.value.code == 2
+    assert "pushes stand; no PR was opened" in caught.value.why
+    assert "nothing was pushed" not in caught.value.why
+    assert _pushes(tree) and _created(forge) == []
+
+
+def test_a_declined_push_says_nothing_was_pushed(ops_root: Path) -> None:
+    gate, _host, tree, forge, *_ = _gate(ops_root, up=True)
+    gate.remote = RemoteWriteGate("ask", "ask", FakePrompt(terminal=True, answer=False))
+    with pytest.raises(StageFailed) as caught:
+        _walk(gate, tree)
+    assert "was not pushed and no PR was opened" in caught.value.why
+    assert _pushes(tree) == [] and _created(forge) == []
+
+
 @pytest.mark.parametrize("remote", ["auto", None], ids=["auto", "no gate"])
 def test_auto_or_no_gate_asks_nothing_and_publishes_as_before(
     ops_root: Path, remote: str | None
