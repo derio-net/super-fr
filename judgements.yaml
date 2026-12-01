@@ -19288,6 +19288,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T22:21:52.586379Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21669,6 +21676,11 @@ batches:
     - packages/fr/src/fr/ops/gate.py
     delivered: session
     handle: derio-net/super-fr/run/batch-push-settings-gate
+  - kind: approval
+    at: '2026-12-01T22:17:33.366186Z'
+    pr: 1891
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+    patch_id: 0d9e946c6166f3988b79d7dac24b04128c3930bf
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
