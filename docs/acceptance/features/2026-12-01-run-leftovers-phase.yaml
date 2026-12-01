@@ -45,6 +45,7 @@ rows:
       phase; lens leftovers after that refuse deliver.
     origin:
     - spec:2026-12-01-run-leftovers-phase#R10
+    - spec:2026-12-01-run-leftovers-phase#R10a
     levels: {}
     status: not-implemented
     notes: ''
