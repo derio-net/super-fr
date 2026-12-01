@@ -1,5 +1,1939 @@
 schema: 2
 issues:
+  super-fr#1887:
+    category: gap
+    source: pipeline
+    pr: derio-net/super-fr#1856
+    severity: low
+    reason: 'stealth plus devcontainer gate workspaces are refused by operator decision in #1856; supporting them needs mounts and credentials nobody built'
+    evidence: issue body (decision d-stealth-devcontainer-refuse, spec R13a)
+  super-fr#1886:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1755
+    reason: ops/holds._journal_entries returns [] on a parse error, so a malformed journal reads as no recorded outcome
+    evidence: ops/holds.py:70-80 read; git log -S "def _journal_entries" -> 15684e939 on feat/batch-ops-gate-truth (#1755)
+  super-fr#1885:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1755
+    reason: 'gate_blockers reads the default-branch snapshot rather than a head-free one, so PR-carried outcomes discharge a pass; #1856''s driver check reuses fr gate pass --run''s reading from ops-gate-truth'
+    evidence: 'gate_blockers from d08d17762 on feat/batch-ops-gate-truth (#1755); triage/ledger._blockers added by #1856 (75c805870)'
+  super-fr#1884:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#257
+    reason: every devcontainer workspace bind-mounts the git common dir read-write, so a container can run code on the host via hooksPath/fsmonitor and rewrite the fr ref
+    evidence: isolation/local.py:270 --mount=type=bind,source={git_dir}; git log -S -> 2f0a3a075 (#257)
+  super-fr#1883:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1856
+    severity: med
+    reason: '#1856''s new placement archive record makes stage 8 under quiet/stealth run bare fr archive --branch, which files none of the run''s out-of-scope findings'
+    evidence: 'git log -S "def archive_record" -> 26d0a88ce (2026-12-01, on #1856)'
+  super-fr#1882:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1431
+    reason: stealth.find_run globs only live runs, so an archived stealth run is not found (unlike quiet); unchanged since placements
+    evidence: placement/stealth.py:1329; git log -S "def find_run" -> 915c050ea (#1431)
+  super-fr#1881:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1228
+    reason: 'the ops gate''s publish loses its lease if it dies between push and set_pushed; true before #1856'
+    evidence: ops/gate.py:697 set_pushed after push; git log -S set_pushed -> 775df0f0c (#1228)
+  super-fr#1880:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1809
+    reason: _refuse_on_blockers catches the Test Plan heading and section errors but not TestPlanInstanceError, which the walker's instance-aware gate_blockers can raise, so fr gate pass can traceback
+    evidence: 'gate_cmd.py:134-152 read; TestPlanInstanceError added bfb82d17a on the #1310 walker branch (#1809)'
+  super-fr#1879:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1809
+    severity: med
+    reason: the tester gate walker opens chore/archive PRs that no driver path attributes or lands and that collide with collected close-outs
+    evidence: 'issue body (#1867, #1870, #1877, #1878 seen 2026-12-01); operator_entries.reserved_entry and batch_drive.attributed per body, not re-read'
+  super-fr#1876:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1669
+    reason: ci-ok's lane comes from the PR's own ci_lane.py and ci.yml, so a PR's code can print any lane; the lane verdict came with ci-economy
+    evidence: ci.yml:542-577 runs scripts/ci_lane.py verdict from the checkout; lanes introduced by feat/ci-economy (#1669) per AGENTS.md (spec 2026-11-24-ci-economy)
+  super-fr#1875:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1807
+    severity: low
+    reason: AGENTS.md's CI lanes paragraph lagged the lanes the run-state-ci-cost change added (spec-review s2-r9)
+    evidence: issue body; origin/main AGENTS.md now names five lanes (light, landed, deferred, bookkeeping, full), so it appears fixed but the issue is open
+  super-fr#1872:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1809
+    severity: low
+    reason: 'owed tracker for the tester gate walker''s live walk with probes and environments, left owed by #1809'
+    evidence: issue body
+  super-fr#1871:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1797
+    severity: low
+    reason: 'fr-filed owed tracker for the Gitea CI scaffold live walk #1797 left owed when its tester gate was passed for the 9.1.0 final'
+    evidence: issue body
+  super-fr#1869:
+    category: latent
+    source: hand
+    severity: high
+    introduced_in: derio-net/super-fr#1295
+    reason: gate_cmd._run_for parses every cursor from all_cursors with the live model; all_cursors includes frozen archived cursors, so one pre-v5 archive refuses every run-less fr gate pass
+    evidence: gate_cmd.py:75-100 read; all_cursors added a517618d9 on feat/gate-backfill (#1295)
+  super-fr#1868:
+    category: latent
+    source: hand
+    severity: med
+    reason: plan self-review reloads settings, the remote default ref and the whole acceptance fold per plan (~77 git calls each), so the own-artifacts corpus test holds CI's artifact-tests at its limit; accumulated cost, no single PR named
+    evidence: issue body cProfile; not traced to an introducing PR
+  super-fr#1866:
+    category: gap
+    source: hand
+    severity: med
+    reason: an fr-debugging run emits no plan, so fr ops gate refuses it and a bug fix cannot carry ops
+    evidence: issue body (ops_gate_cmd refuses a run with no plan); not checked against the code
+  super-fr#1865:
+    category: gap
+    source: hand
+    severity: high
+    reason: fr has no way to notice a credential surfacing in an agent session or to drive its revocation and purge; proposal for a security exit gate after a live leak in another repo
+    evidence: issue body
+  super-fr#1864:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1850
+    severity: low
+    reason: 'triage_batch_cmd resolves _default_toplevel twice for the loop notice; redundant code from #1850''s default-clone change'
+    evidence: triage_batch_cmd.py ~2925-2940 read (quiet_toplevel(_default_toplevel)); not traced to the exact commit
+  super-fr#1863:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1115
+    reason: 'file_lock.exclusive_file_lock in a shared FR_TRIAGE_LOCK_DIR follows symlinks with default umask and no owner check; predates #1850'
+    evidence: git log -S "def exclusive_file_lock" -> ce7974a27 (#1115)
+  super-fr#1862:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1377
+    reason: 'claim_writes.quiet_block reads forge policy remotely while the driver reads the clone''s; the two readers disagreed before #1850'
+    evidence: git log -S "def quiet_block" -> d2c0aaa84 (#1377)
+  super-fr#1861:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1602
+    reason: 'the queue witness and the queue''s leases assume main only moves forward; a default branch allowing force-push can rewind it; the assumption predates #1850'
+    evidence: issue body (spec-level assumption shared by the queue leases); leases from the wave merge queue, not traced line by line
+  super-fr#1860:
+    category: duplicate
+    source: hand
+    severity: med
+    duplicate_of: super-fr#1753
+    reason: 'same defect as #1753, fr archive --branch cannot move a debug run''s cursor and usage file and suggests --all; adds a re-pricing side effect also reported in #1879'
+    evidence: 'both bodies read; #1753 still open'
+  super-fr#1857:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1688
+    reason: operator_entries looks a PR up only in facts.prs, but collect files an issue-closing PR under that issue, so such an operator entry is never admitted and holds the wave's drain
+    evidence: 'operator_entries.py:460 read; git log -S "known = next((p for p in facts.prs" -> aacb37df6 on feat/wave-queue-gaps (#1688); seen live on #1846'
+  super-fr#1855:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1630
+    reason: 'forge error text is printed after a secrets-only redact, the convention admit already used; not a defect #1838 introduced'
+    evidence: 'issue body; admit''s printing from #1630 inferred, not traced line by line'
+  super-fr#1854:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1630
+    reason: 'triage admit''s _URL_RE accepts any host and a repo segment like ../..; #1838''s issue show reuses it; the regex came with triage-hardening'
+    evidence: triage_admit_cmd.py:49-52 read; git log -S "_URL_RE = re.compile" -> f3a179dea, merged via feat/batch-triage-hardening (#1630)
+  super-fr#1853:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1139
+    reason: 'BOT_LOGINS keeps a bare github-actions entry, so the account-type check #1838 adds never constrains the debt bot; the list dates from the debt engine'
+    evidence: git log -S BOT_LOGINS debt/render.py -> da308981e (#1139)
+  super-fr#1852:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1139
+    reason: 'debt/render.redact''s token pattern matches token and *_token only, so camelCase parameters (refreshToken=) pass unmasked; #1838 kept that scope by spec'
+    evidence: debt/render.py:52-57 regex read; redact added by da308981e (#1139)
+  super-fr#1851:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1139
+    reason: debt issue and gate-backfill trust fixed bot logins exactly and never read pr_authors; predates forge-text-redaction as the spec review said
+    evidence: 'debt_cmd.py:250-272 _trusted read (BOT_LOGINS + viewer); BOT_LOGINS from da308981e (#1139); gatebackfill/apply.py:168 from #1295, not re-read'
+  super-fr#1849:
+    category: gap
+    source: hand
+    severity: med
+    reason: the driver never imports landed docs/triage/<scope> paths into its state, so a post-merge import (#1831's) is left to the operator and missed
+    evidence: 'issue body; companion to #1848'
+  super-fr#1848:
+    category: gap
+    source: hand
+    severity: med
+    reason: 'nothing makes an author put a post-merge operator step in ops.yaml; prose steps in Rollout/PR bodies (#1831, #1784, #1696) are missed after merge'
+    evidence: issue body; pr_body.py renders no after-merge section (per body, not re-read)
+  super-fr#1847:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1840
+    severity: low
+    reason: '#1840 teaches the driver to re-run a cancelled-only ci-ok, but the facts-only board still shows that PR as a failing-CI Need; the run''s own half-finished surface'
+    evidence: 'issue body; #1840 is batch-driver-resilience (closes #1837)'
+  super-fr#1845:
+    category: latent
+    source: hand
+    severity: low
+    introduced_in: derio-net/super-fr#1602
+    reason: the merge-queue wave report table on the Batches page has no scroll wrapper, so the page scrolls sideways at phone width; the table came with the wave merge queue
+    evidence: 'git log -S "<th>CI cycles</th>" -> cb4f928db (#1602); moved, not changed, by #1831 (4b735d938)'
+  super-fr#1843:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1050
+    reason: 'post_merge restart_idle runs with no exclude, so sessions the same pass just started read idle and are restarted (losing names, duplicating a close-out); restart-after-post_merge dates from #1050'
+    evidence: wave_driver_execute.py:385 runner.restart_idle() with no exclude; git log -S restart_idle -> 64a1bc1db (#1050); live 2026-11-30 drive
+  super-fr#1842:
+    category: new-feature
+    source: hand
+    pr: derio-net/super-fr#1831
+    severity: low
+    fixed_by: derio-net/super-fr#1846
+    reason: 'the History board replay added by #1831 overflows the page and lacks the Batches columns'' collapse and counts'
+    evidence: 'issue body; #1831 merged 2026-11-30 15:43, issue filed 20:30; fixed by #1846'
+  super-fr#1837:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1840
+    reason: 'ci-ok concludes failure when a needed job was only cancelled, and the driver hands that back as red CI with no single re-run; missing capability, seen on #1807''s bookkeeping lane'
+    evidence: 'issue body; fr.checkstate reads cancelled as pending but ci-ok does not; closed by #1840'
+  super-fr#1836:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1476 (same workflow, no PR to blame); counted once'
+    evidence: 'issue body (runs, slowest job test shards); previous episodes #1476, #1745, #1803'
+    duplicate_of: super-fr#1476
+  super-fr#1835:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1050
+    fixed_by: derio-net/super-fr#1840
+    reason: 'the host driver never re-executes after post_merge installs new code, so state a newer fr writes (judgements schema 15 from #1825) loops every pass and the queue stops; #1825 only exposed the long-standing gap'
+    evidence: 'issue body (live driver, 2026-11-30); post_merge restart path from 64a1bc1db (#1050); closed by #1840'
+  super-fr#1834:
+    category: gap
+    source: pipeline
+    pr: derio-net/super-fr#1831
+    severity: low
+    reason: 'no browser-loaded test of the History replay page; the spec scoped headless-browser tests out, and #1842 later showed the layout broke unseen'
+    evidence: 'issue body (spec puts browser test out of scope); #1842 body'
+  super-fr#1833:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1809
+    severity: low
+    reason: 'environment-scoped gate labels (gate:<x>@<env>) are new in the walker PR, and a malformed one is silently not a gate label; lens errors review of #1809, deferred'
+    evidence: 'gates.py ENV_RE/GateInstance.parse; git log -S is_env -> 995133093 on the #1310 walker branch'
+  super-fr#1832:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1228
+    reason: fr ops trust's describe prints op commands and probe text unsanitised; describe has existed since fr ops, the walker only adds probes to what it prints
+    evidence: git log -S "def describe" ops/trust.py -> 775df0f0c (#1228); not re-read for control-char stripping
+  super-fr#1830:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1771
+    reason: 'the driver''s rows-walked tester auto-pass (tester-gate-auto-pass) counts walks at the default tip, including ones the PR head carried, and the walker''s per-instance Test Plan steps never enter it; overlaps #1794 (steps ignored) and #1885 (default-branch snapshot)'
+    evidence: 'triage/ledger.py header read (rows-walked pass); #1794 body names pr_gates.gate_actions from #1771; not traced line by line'
+  super-fr#1829:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1809
+    severity: med
+    reason: 'the tester gate walker reads probes.yaml from the plan dir the run cursor names without confining it to the workspace; raised by #1809''s own phase-5 review and deferred'
+    evidence: 'tester/gate.py:147 load_probes(ops_placement.plan_dir(...)); probes kind added by #1310/#1809 commits 3556e9b31, 884e948c6; did not trace whether the ops gate read had the same gap before'
+  super-fr#1828:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1228
+    reason: ops/trust.referenced_files resolves each token and keeps it only when the target stays inside the repo, silently dropping a symlink that leaves it; unchanged since fr ops landed, now also fed probe files by the walker (#1809)
+    evidence: origin/main ops/trust.py:105-120 read; same body in 775df0f0c (#1228)
+  super-fr#1827:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1088
+    reason: 'drift.py re-homes a session only when its status reads idle, so a done session is never re-homed; the idle-only rule dates from cloud triage, and #1825''s done-is-idle change left drift alone (spec-review s9)'
+    evidence: git show origin/main:packages/fr/src/fr/triage/drift.py:210; git log -S 'if rv.status != "idle"' -> 29cdcd9ef (#1088)
+  super-fr#1826:
+    category: latent
+    source: recording
+    severity: low
+    introduced_in: derio-net/super-fr#1012
+    reason: 'the pass''s close step names only batch and close-out items; conflict and archive-conflict sessions (conflict hand-back, #1012) outlive their batch'
+    evidence: git log -S "conflict-{" -> 37724adaf (#1012); handback_rules.py:172/:221 per body; close-step list not re-read
+  super-fr#1824:
+    category: gap
+    source: pipeline
+    severity: low
+    reason: the draft deferral covers ci.yml only; fr-config change PRs, acceptance-report and pinned-clis still run CI on drafts; spec review of run-state-ci-cost filed it as out of scope
+    evidence: issue body; workflows not opened, not checked against the code
+  super-fr#1823:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1138
+    fixed_by: derio-net/super-fr#1825
+    reason: red_decision maps herdr's done (turn finished, live agent) to needs_you, dropping red and conflict hand-backs; since merge-train-safety
+    evidence: 'git log -S "def red_decision" -> 480638de1 (#1138); handback_rules.py:137 per body; closed by #1825'
+  super-fr#1822:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1050
+    fixed_by: derio-net/super-fr#1825
+    reason: hand-backs prompt by herdr agent name (#1028) while restarts fall back to an unnamed agent (#1050), so post-restart hand-backs fail and were never retried
+    evidence: 'git log -S "agent prompt" -> f8c87f94e (#1028); -S agent_name_taken -> 64a1bc1db (#1050); closed by #1825'
+  super-fr#1821:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1602
+    severity: high
+    fixed_by: derio-net/super-fr#1825
+    reason: wave-merge-queue added R36's occupant exemption to the planner only; the executor counts every live stage, so planned dispatches were refused every pass for hours
+    evidence: 'git log -S R36 batch_drive.py -> cb4f928db (#1602); wave_driver_execute.py:253 per body; closed by #1825'
+  super-fr#1819:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1139
+    reason: superseding an owed entry never closed earlier owed entries of the same step, so they stay in open_owed_ids; closeout-across-release fixed only the effective one
+    evidence: git log -S "def open_owed_ids" -> da308981e (#1139); journal/model.py:776 read
+  super-fr#1818:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#897
+    reason: _landing_fork misses a revert when a fast-forward landing preceded a later --no-ff landing of the same branch; rare shape, pre-existing
+    evidence: git log -S "def _landing_fork" -> d26dd4c45 (#897); shape in body, not reproduced
+  super-fr#1816:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1669
+    reason: queue_exec's own _superseded reads a ci-ok failure in a cancelled run as failed; ci-evidence-truth fixed the other readers and filed this one
+    evidence: 'git log -S "_superseded" queue_exec.py -> 8c911d0a3 landed in #1669'
+  super-fr#1815:
+    category: latent
+    source: pipeline
+    severity: high
+    introduced_in: derio-net/super-fr#1138
+    reason: settle_approvals records a first approved-fr at the live head, so a push between label and pass gets an unreviewed head approved; since merge-train-safety
+    evidence: git log -S "def settle_approvals" -> 480638de1 (#1138)
+  super-fr#1814:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1138
+    reason: the facts-only board has shown an unrecorded First approval as approved since merge-train-safety; display only
+    evidence: git log -S "def fact_approvals" -> 480638de1 (#1138)
+  super-fr#1813:
+    category: duplicate
+    source: pipeline
+    severity: med
+    duplicate_of: super-fr#1673
+    reason: 'same defect as #1673 (ci-economy p4-r5) - the mirror shares the driver''s uv cache/python installs that PR code can poison; re-raised by release-app-hardening-2''s spec review'
+    evidence: both bodies; UV_CACHE_DIR in gitseam.py from 039f44e46 (#1647/#1669)
+  super-fr#1812:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#1628
+    reason: close-out classes any stale-artifact archive refusal as release-pending (#1628), which only super-fr's own release resolves; a consumer repo retries forever
+    evidence: 'git log -S "def release_pending" -> 7636c514b landed in #1628; _migrate_first from #1602; seen on a consumer close-out (rc11)'
+  super-fr#1808:
+    category: latent
+    source: hand
+    severity: med
+    introduced_in: derio-net/super-fr#994
+    reason: isolation records store an absolute repo_root, and _status_pr catches only IsolationError, so a moved main clone crashes status/verify-merge with a traceback
+    evidence: git log -S "def _status_pr" -> e4e7e8b05 (#994); repo_root storage not dated
+  super-fr#1803:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1476 (same workflow, no PR to blame); counted once'
+    evidence: issue body and closing comment; no slowing PR traced
+    duplicate_of: super-fr#1476
+  super-fr#1802:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1688
+    reason: the drive-pass boundary tripwire never covered operator_entries.py, created by wave-queue-gaps; arch-triage-ports' review found it
+    evidence: 'git log of operator_entries -> f2f34de1a landed in #1688; tripwire source list not re-read'
+  super-fr#1801:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1602
+    reason: the post_merge event stamp reads datetime.now(UTC) directly since the wave queue landed; arch-triage-ports preserved it
+    evidence: git log -S PostMergeEvent(... datetime.now(UTC)) -> cb4f928db (#1602); now wave_driver_recovery.py:531
+  super-fr#1800:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#442
+    reason: 'trigger.py has duplicated the CI falsy set as _SKIP_FALSY beside _FALSY since #442; gitea-ci (#1797) moved _FALSY to ci_env.CI_FALSY and its simplicity lens filed the duplicate'
+    evidence: 'git log -S "_SKIP_FALSY" and "_FALSY: Final" -> 23600970e (#442); 62a2b9e1f (#1797) removed _FALSY from trigger.py'
+  super-fr#1799:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#592
+    reason: 'commit._default_branch docstring still lists four sources although the body delegates steps 1-2 to remote_default_ref since #592; gitea-ci''s review filed it'
+    evidence: origin/main packages/fr/src/fr/artifacts/commit.py:172-200; git log -L shows body change a5b835670 (#592)
+  super-fr#1798:
+    category: leftover
+    source: hand
+    pr: derio-net/super-fr#1138
+    severity: high
+    reason: 'carries #1194''s unfinished items 2-4: merge-train-safety (#1138) closed its issues while any session can still approve a merge, and the promised merge-gate follow-up was never filed'
+    evidence: issue body; settle_approvals/fact_approvals added by 480638de1 (#1138)
+  super-fr#1796:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1759
+    severity: low
+    reason: fr-filed owed tracker for removing the dormant S1 transition code after a 9.2 final, left owed by s1-followups by design
+    evidence: 'issue body (owed entry s1-remove-transition-code, marker names #1698)'
+  super-fr#1795:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1759
+    severity: low
+    reason: s1-followups spec R1 wording reads as global while R7/R8 add more version comparisons; spec review filed a wording fix
+    evidence: issue body; spec-only, not checked against the code
+  super-fr#1794:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1771
+    severity: high
+    fixed_by: derio-net/super-fr#1856
+    reason: 'the driver''s gate_actions (new in tester-gate-auto-pass) passes a tester gate on walked rows without the Test Plan outcome check fr gate pass gained in #1755 the same day; seen live auto-passing #1050'
+    evidence: 'git log -S "def gate_actions" -> 11baab817 in #1771; fr gate pass refusal from #1755; live transcript in body; closed by #1856'
+  super-fr#1791:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/superpowers-for-vk#100
+    reason: test_tick_idempotent compares second-resolution stamps so it cannot see a re-stamp; true since the test was written in the predecessor repo; retire-plan-ops-tick only re-pointed it
+    evidence: 'git log -S "def test_tick_idempotent" -> e435183c3 (superpowers-for-vk #100); _now_iso from #262'
+  super-fr#1790:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1115
+    reason: fr-herdr recognises a focused OpenCode input only by an exact RGB colour; OpenCode 2.4.2 changed it, so every OpenCode dispatch/restart/recover fails; brittle since OpenCode support landed
+    evidence: git log -S "_FOCUSED = re.compile" packages/fr-herdr -> ce7974a27 (#1115); raw capture in body; seen on a post-merge Tester walk
+  super-fr#1788:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1782
+    severity: low
+    fixed_by: derio-net/super-fr#1838
+    reason: triage-privacy's own fix for a pr_author bot listing left x[bot] pinned under GraphQL but not REST (adapters carry no account type); the run filed the remainder
+    evidence: 'issue body; run slug 2026-11-28-triage-privacy -> #1782; closed by #1838'
+  super-fr#1787:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1088
+    fixed_by: derio-net/super-fr#1838
+    reason: the privacy guard (cloud triage) checks the state repo's visibility, not the repo the export writes into; triage-privacy's spec review found it
+    evidence: git log -S "def leak_risk" -> 29cdcd9ef (#1088); export call site not read
+  super-fr#1786:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#876
+    fixed_by: derio-net/super-fr#1838
+    reason: origins collect has stored every PR title (outsiders' too) in facts that ride the state ref since origins collect shipped; triage-privacy's spec review found it
+    evidence: 'origins collect introduced with #876 (wave driver, origins page); fix commit 30d209f0d "origins withholds outsiders titles" in #1838; title storage not traced line by line'
+  super-fr#1785:
+    category: gap
+    source: recording
+    severity: low
+    fixed_by: derio-net/super-fr#1850
+    reason: proposal to trust a queue combination whose tree equals a green PR merge ref; the queue keys checks on commits by design, so no defect, a missing optimisation seen during a live drive
+    evidence: 'issue body with commit/tree table; closed by #1850 (queue_trusted event)'
+  super-fr#1781:
+    category: latent
+    source: recording
+    severity: low
+    reason: batch adopt --list reports BRANCH main and no PR for sessions whose fr workspace is on the batch branch, apparently reading the pane cwd; seen on a live herdr host
+    evidence: issue body with live listing; likely cause unverified by the reporter and not checked against the code; introducing PR not found
+  super-fr#1780:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1755
+    severity: low
+    fixed_by: derio-net/super-fr#1856
+    reason: ops-gate-truth's own new doc rationale ("merge, never rebase") contradicts stage 3, which still rebases the pushed ops branch; docs-accuracy lens deferred it
+    evidence: issue body names fr-devops-gate.md:109-111, ops.md:325-326 added by the run; not checked against the code
+  super-fr#1779:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1228
+    fixed_by: derio-net/super-fr#1856
+    reason: ops gate _passed has treated a bare gate:devops-passed label as stage 6 done since fr ops landed; ops-gate-truth's security lens found it
+    evidence: 'git log -S "def _passed" packages/fr/src/fr/ops -> 775df0f0c (#1228); closed by #1856'
+  super-fr#1778:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1755
+    severity: med
+    fixed_by: derio-net/super-fr#1856
+    reason: head_walks, new in ops-gate-truth, skips every fragment under quiet/stealth so the PR-controlled boundary holds only under repo placement; security lens deferred it
+    evidence: 'git log -S "def head_walks" -> 15684e939, landed in #1755; closed by #1856'
+  super-fr#1777:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1755
+    severity: low
+    fixed_by: derio-net/super-fr#1856
+    reason: _say_done, new in ops-gate-truth, catches only DodError/StageFailed; its own phase-3 review deferred the narrow catch
+    evidence: 'git log -S "def _say_done" -> bf6b10371, landed in #1755; closed by #1856'
+  super-fr#1776:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1755
+    severity: high
+    reason: 'ops-gate-truth added gate_blockers to fr gate pass but left the driver''s rows-walked tester pass (exit gates, #1195) bypassing it; filed out of scope by its own phase review'
+    evidence: 'git log -S "def gate_blockers" -> d08d17762 in #1755; "reads walked" route from 168df7d14 (#1195); see also #1794 which hit it live'
+  super-fr#1775:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1195
+    fixed_by: derio-net/super-fr#1856
+    reason: 'the yaml.YAMLError swallow came from exit-gates'' _run_text; #1771 moved it into read_cursors and made a two-run check depend on it'
+    evidence: 'git log -S "def _run_text" -> 168df7d14 (#1195); read_cursors added by 70fd9f51b in #1771'
+  super-fr#1774:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1771
+    severity: low
+    fixed_by: derio-net/super-fr#1856
+    reason: tester-gate-auto-pass left lanes.py's board hint wrong for gated PRs with no run cursor; spec review filed it instead of fixing
+    evidence: 'issue body (lanes.py:82-84); run slug 2026-11-28-tester-gate-auto-pass -> #1771; closed by #1856; not checked against the code'
+  super-fr#1773:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#1408
+    fixed_by: derio-net/super-fr#1811
+    reason: 'acceptance check folds rows from the default ref but resolves their refs against the branch tree, so a branch behind main fails on rows another feature landed; inherent in the fragment fold since #1408'
+    evidence: git log -S "def load_effective" -> 6981145dc (#1408); seen on push CI of a batch branch; resolver not traced line by line
+  super-fr#1772:
+    category: regression
+    source: recording
+    pr: derio-net/super-fr#1679
+    severity: high
+    fixed_by: derio-net/super-fr#1850
+    reason: 'merge-readiness (#1679) added a cursor read that treats checkout_map''s None (default clone, since #876) as no clone, so every single-repo driver without --checkout held every approved batch PR'
+    evidence: 'git log -S "setdefault(scope.target.lower(), None)" -> c11d0145d (#876); no-clone answer added by 517d76b66/73204d6b8 which landed in #1679; seen live on rc10; fixed by #1850'
+  super-fr#1770:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1431
+    reason: 'fr placement move (placements, #1431) pushes product-side branches without reading git.push, which #1377 had already introduced; raised by alacarte''s spec review'
+    evidence: placement move added by 915c050ea (#1431), after git.push (#1377); push call site not read
+  super-fr#1769:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1377
+    reason: 'git.push/git.pr policy (settings core, #1377) was never wired into the other product-repo writers (batch publish/create_pr, debt create_pr, ops gate push); alacarte''s security lens found it'
+    evidence: git log -G "git\.push" packages/fr/src -> d2c0aaa84 (#1377); writers themselves not opened
+  super-fr#1768:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1760
+    severity: med
+    reason: alacarte-settings made the transcript approval the only stealth confirmation gate, and that approval can be forged by any process setting FR_TRANSCRIPT_ROOT; the weakness of the new gate is the run's own design
+    evidence: 'FR_TRANSCRIPT_ROOT in run/telemetry.py since #514 (git log -S); gate role added by #1760; approval code path not read line by line'
+  super-fr#1767:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1696
+    reason: 01-fr-goal.md still describes the quiet switch as settings.yaml on origin/fr; S1 (#1696) moved it to .fr/settings.yaml on fr-config without updating these passages; found by alacarte-settings' docs-accuracy lens
+    evidence: 'origin/main docs/explainers/01-fr-goal.md:1456-1470 still says "settings.yaml ... on origin/fr" while :1391/:1511 say fr-config; S1 PR #1696 merged 2026-11-27'
+  super-fr#1766:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1139
+    fixed_by: derio-net/super-fr#1838
+    reason: 'debt/render.py redact never knew Gitea token shapes or Authorization values; #1762 routed more forge text through it and its security lens filed the gap'
+    evidence: 'git log -S "def redact" -> da308981e (#1139); closed by #1838'
+  super-fr#1765:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1139
+    fixed_by: derio-net/super-fr#1838
+    reason: CONTROL character class missed bidi/zero-width/line-separator code points since the debt engine added it; batch-silent-failures (#1762) only moved it into forge_body.py, its security lens filed it
+    evidence: 'git log -S "CONTROL = " packages/fr/src/fr -> da308981e (#1139); body says moved unchanged; closed by #1838'
+  super-fr#1764:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#1295
+    fixed_by: derio-net/super-fr#1771
+    reason: gated_pr_lane reads only a non-batch PR's labels, so a fully walked gate stays in Needs you · Tester with a hint whose remedy cannot work
+    evidence: 'issue body; git log -S gated_pr_lane -> 0f99f1461 (gate-backfill R13, merged via feat/gate-backfill #1295)'
+  super-fr#1763:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#1050
+    fixed_by: derio-net/super-fr#1844
+    reason: restart-idle's has_background_work ignores a single background agent, so after Claude Code's background-sessions change a busy pane came back on another session and was reported ok
+    evidence: 'issue body (live restart after #1747); git log -S has_background_work -> 64a1bc1db (#1050); trigger is the external harness behaviour'
+  super-fr#1761:
+    category: latent
+    source: hand
+    severity: med
+    introduced_in: derio-net/super-fr#1195
+    reason: the printed close-out sequence disagrees with itself (outcome writes in the base clone then refuses to commit; owed discharge targets a discovery entry; row not moved); hit closing out a run in another repo
+    evidence: issue body; git log -S "closeout outcome" -> 168df7d14 (#1195); the four sub-defects not each traced
+  super-fr#1758:
+    category: new-feature
+    source: hand
+    pr: derio-net/super-fr#1529
+    severity: med
+    fixed_by: derio-net/super-fr#1838
+    reason: the intake UNTRUSTED_RULE added by triage-intake (#1529) tells the session not to act on the block that is its task, and session-side gh issue reads bypass it
+    evidence: issue body; git log -S UNTRUSTED_RULE -> cb6021281 (#1529)
+  super-fr#1757:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1564
+    reason: Supervisor swallows on_refusal render failures with a bare pass since the supervisor was added; raised by board-session-state's errors lens
+    evidence: marker l-errors-r6; supervise.py:168-172 on origin/main; git log -S "self.on_refusal()" -> 0bca17ec3 (#1564)
+  super-fr#1756:
+    category: latent
+    source: pipeline
+    severity: low
+    reason: docs/triage/README.md's export sentence was inaccurate before board-session-state, which only added dwell.json to it
+    evidence: marker plan/2026-11-27-board-session-state/p2-r6 and its resolution note; introducing PR not traced
+  super-fr#1753:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1679
+    severity: med
+    reason: debug runs got cursors via the shipped fr-debugging shape (#1679) but fr archive only archives a cursor as a plan follower, so --branch never moves a debug run's files
+    evidence: 'issue body; _archive_follower from #790; fr-debugging.yaml added by 04186ba68, merged via feat/batch-merge-readiness (#1679)'
+  super-fr#1752:
+    category: regression
+    source: recording
+    pr: derio-net/super-fr#1669
+    severity: med
+    fixed_by: derio-net/super-fr#1811
+    reason: 'ci-economy''s cancel-in-progress plus ci-ok failing on cancelled jobs (#1669) made deliver''s _ci_sha walk land on a superseded run and read it as failing; seen live on #1749'
+    evidence: 'issue body (mechanism, conclusion unverified); _ci_sha from #1088; ci_lane.py verdict and cancellation from spec 2026-11-24-ci-economy (#1669)'
+  super-fr#1748:
+    category: gap
+    source: hand
+    severity: med
+    reason: per-step run-state pushes on PR branches would each run full CI; proposes state off the PR branch or a bookkeeping lane
+    evidence: issue body (cost analysis against ci_lane.py); enhancement, no defect
+  super-fr#1745:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1476 (same workflow, no PR to blame); counted once'
+    evidence: issue body and closing comment; not traced to a PR
+    duplicate_of: super-fr#1476
+  super-fr#1742:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#976
+    fixed_by: derio-net/super-fr#1850
+    reason: state import has taken no drive.lock since export/import arrived; export-drift's new targeted import inherits it; raised by its spec review
+    evidence: marker spec/2026-11-27-export-drift/s1-r9 ("import was lock-free before this change"); git log triage_state_cmd.py -> b7940d4ce (#976)
+  super-fr#1741:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1688
+    severity: high
+    fixed_by: derio-net/super-fr#1750
+    reason: 'fr triage queue add (new in #1688) reads a PR''s author only from facts.prs, so every batch PR linked to its members is refused; seen live on #1734/#1735'
+    evidence: issue body; git log triage_queue_cmd.py -> aacb37df6, merged via feat/wave-queue-gaps (#1688)
+  super-fr#1740:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1735
+    severity: low
+    fixed_by: derio-net/super-fr#1735
+    reason: queue-followups' own change classified conflicts before abort_merge, so a GitError skipped the abort; its errors lens caught it and it was fixed in the same PR
+    evidence: 'marker plan/2026-11-27-queue-followups/l-errors-r3; git log -L trial_conflicts: 942cfe1cd then a8569adbc "errors-lens fixes", both in #1735'
+  super-fr#1739:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1688
+    severity: low
+    fixed_by: derio-net/super-fr#1850
+    reason: 'wave_overlap.py, added by wave-queue-gaps a day earlier, compares repo_name case-sensitively (the #1695 bug in a sibling); raised by the queue-followups phase review'
+    evidence: marker plan/2026-11-27-queue-followups/p1-r6; git log wave_overlap.py -> c84a64985, merged via feat/wave-queue-gaps (#1688)
+  super-fr#1733:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1723
+    severity: low
+    reason: the plan_ops split created plan_review/ without adding it to the write_text guard list (it writes nothing today)
+    evidence: 'marker plan/2026-11-27-plan-ops-split/l-tests-r5; plan_review created by 4c5672746 in #1723'
+  super-fr#1732:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1723
+    severity: low
+    reason: the plan_ops split left spec_table's underscore-private names imported across the new modules
+    evidence: marker plan/2026-11-27-plan-ops-split/l-simplicity-r4; not checked against the code
+  super-fr#1731:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1747
+    reason: the Batches page could not say who a session waits for or how long a card sat in a column; seen live on waves 24-25
+    evidence: 'issue body and comments; closed by #1747 (board-session-state)'
+  super-fr#1730:
+    category: gap
+    source: recording
+    severity: med
+    reason: 'epic S5 proposal: an independent Orchestrator station and repo-level station memory, motivated by stalls observed driving waves 20-25'
+    evidence: issue body (requirements and wave experience); feature request, no code defect
+  super-fr#1729:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: issue body and closing comment; no slowing PR identified
+    duplicate_of: super-fr#1558
+  super-fr#1727:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1723
+    severity: low
+    reason: the plan_ops split (#1723) put the generic journal_entries reader in plan_review, leaving four hand-rolled journal reads; found by its simplicity lens
+    evidence: 'issue body; git log -S "def journal_entries" -> 4c5672746 (plan_ops split #1723)'
+  super-fr#1725:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1722
+    severity: low
+    reason: arch-shared-helpers' parse_as_utc guard matches only the exact body, so a re-added copy of the removed readers passes; three other naive-to-UTC readers left undecided
+    evidence: 'marker plan/2026-11-27-arch-shared-helpers/p1-r3 body names tests/unit/test_triage_timestamps.py:114 and spec R8; run PR #1722'
+  super-fr#1724:
+    category: gap
+    source: pipeline
+    pr: derio-net/super-fr#1721
+    severity: low
+    reason: the AST layering guard added by the run-write-ledger change cannot judge dynamic or transitive imports; an accepted limit of syntactic guards (as test_import_direction.py)
+    evidence: 'marker plan/2026-11-27-run-write-ledger/p1-r3; run PR feat/batch-arch-run-ledger #1721; not checked against the code'
+  super-fr#1719:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1431
+    reason: test_placement_move_and_drift races an uncommitted acceptance fragment against R27's refusal, failing a release shard and blocking the RC until re-run
+    evidence: issue body (release run, attempt 2 passed); git log -S placement_move_and_drift tests -> 915c050ea (#1431); race not reproduced
+  super-fr#1717:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: issue body and closing comment (3 green runs); no slowing PR identified
+    duplicate_of: super-fr#1558
+  super-fr#1714:
+    category: duplicate
+    source: pipeline
+    pr: derio-net/super-fr#1679
+    severity: low
+    duplicate_of: super-fr#1693
+    reason: 'fr-filed owed tracker for batch-merge-readiness Test Plan step 1, the same live-drive walk #1693 already tracks'
+    evidence: both bodies describe the same Approved-not-delivered walk for spec 2026-11-24-batch-merge-readiness step 1
+  super-fr#1712:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1688
+    severity: low
+    reason: 'fr-filed owed tracker for wave-queue-gaps Test Plan step 1 (live slot hand-back walk) left owed by #1688'
+    evidence: 'issue body (fr-owed spec:2026-11-24-wave-queue-gaps#step1); run PR feat/wave-queue-gaps #1688'
+  super-fr#1711:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#897
+    reason: verify-merge/down on a live workspace pass the recorded base_sha as fork, so main commits merged in (a release version bump) read as the branch's own missing changes; seen closing out ci-economy across v9.0.0
+    evidence: issue body (unverified cause); git log -S recorded_start / _fork_point -> d26dd4c45 (#897, reverted fast-forward evidence) and f1f59f221 (#753); cause not re-verified against the code
+  super-fr#1705:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1602
+    severity: high
+    fixed_by: derio-net/super-fr#1708
+    reason: 'the queue''s land:push under squash (new in #1602) force-moves the head ref, so GitHub closes the PR instead of merging it and release gating goes unknown; first exercised live on #1704'
+    evidence: 'issue body (live timeline); spec wave-merge-queue R10; #1702 precedence bug made squash reachable'
+  super-fr#1702:
+    category: latent
+    source: recording
+    severity: low
+    introduced_in: derio-net/super-fr#1088
+    fixed_by: derio-net/super-fr#1708
+    reason: choose_method ranks the GraphQL viewerDefaultMergeMethod (a per-user value) above the configured merge_method, so the queue landed merge commits despite squash; noticed watching queue landings
+    evidence: issue body; git show 9a78f3e5f^:batch_merge.py choose_method (default before configured); git log -S configured batch_merge.py -> 29cdcd9ef (#1088)
+  super-fr#1701:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#315
+    fixed_by: derio-net/super-fr#1759
+    reason: fr.repos.DEFAULT_MANIFEST captures Path.home() at import time since fr repos was added; raised by the S1 tests lens
+    evidence: marker plan/2026-11-24-s1-configuration-homes/l-tests-r6; git log -S DEFAULT_MANIFEST -> 64cd71bd5 (#315, 2026-06-16), fix dcde1c67f
+  super-fr#1700:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1696
+    severity: low
+    fixed_by: derio-net/super-fr#1759
+    reason: S1 replaced the per-kind FR_SHIPPED_*_DIR variables but left ~20 test sites setting them; deferred by its phase-5 review
+    evidence: marker plan/2026-11-24-s1-configuration-homes/p5-r4; AGENTS.md tripwire test_tripwire_shipped_env.py added by the fix
+  super-fr#1699:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1696
+    severity: med
+    fixed_by: derio-net/super-fr#1759
+    reason: 'S1 moving workflows/verifications into .fr/ makes kind:cli run: and verification argv configuration-branch executables; its phase-3 review deferred guarding them'
+    evidence: 'marker plan/2026-11-24-s1-configuration-homes/p3-r6; run PR #1696; not checked against the code beyond the journal'
+  super-fr#1698:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1696
+    severity: low
+    fixed_by: derio-net/super-fr#1759
+    reason: owed tracker for S1's deferred refuse-old-paths step (journal entry s1-refuse-old-paths), left by the S1 configuration-homes PR
+    evidence: 'issue body (fr-owed marker, journal entry); run PR feat/event-driven-a-la-carte #1696'
+  super-fr#1697:
+    category: gap
+    source: pipeline
+    severity: med
+    reason: under repo placement the default branch's executable configuration has no enforcement check on free-plan private repos; S1 added the check only for quiet/stealth config branches
+    evidence: marker spec/2026-11-19-event-driven-a-la-carte/sr-oos-1 (operator sr-13 answer); not checked against the code
+  super-fr#1695:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1694
+    severity: low
+    fixed_by: derio-net/super-fr#1735
+    reason: 'overlaps(), new in #1694, compares repo names case-sensitively; its own phase review deferred it as relying on batch_repo''s spelling'
+    evidence: marker plan/2026-11-25-wave-plan-file-overlap/p1-r5; git log -S "def overlaps" -> f753a8413 (#1694)
+  super-fr#1693:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1679
+    severity: low
+    reason: 'post-merge live walk of row batch-merge-live-drive left owed by #1679'
+    evidence: 'issue body names spec 2026-11-24-batch-merge-readiness Test Plan 1 and PR #1679'
+  super-fr#1692:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1679
+    severity: low
+    fixed_by: derio-net/super-fr#1811
+    reason: batch-merge-readiness (#1679) added the debug target and its d-r<k> review block but validation of the fenced review-findings block stayed phase-only; deferred by its phase-4 review
+    evidence: marker plan/2026-11-24-batch-merge-readiness/p4-r8; journal entry p4-r8 (review_scope=out) beside the debug-target findings p4-r1..r4
+  super-fr#1691:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1548
+    severity: high
+    fixed_by: derio-net/super-fr#1703
+    reason: 'the GitLab technical-debt job scaffolded with FR_DEBT_TOKEN in #1548 never logs glab in, so fr''s host-trust gate refuses every scheduled run; found on #1548''s own post-merge walk'
+    evidence: issue body (live walk, host redacted); git log -S FR_DEBT_TOKEN -> 66e02916d (#1548); fix ae0363c58 (#1703)
+  super-fr#1690:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#372
+    fixed_by: derio-net/super-fr#1797
+    reason: 'the Gitea acceptance-report scaffold uses upload-artifact v4, which refuses any non-github.com server, so the matrix job always fails on Gitea; found on a post-merge walk, predates #1548''s pinning'
+    evidence: issue body; git log -G "upload-artifact@v4" packages -> 86602bbd3 (#372, multi-backend adapters)
+  super-fr#1689:
+    category: latent
+    source: recording
+    severity: low
+    introduced_in: derio-net/super-fr#1139
+    fixed_by: derio-net/super-fr#1762
+    reason: fr.debt.render.source_category maps every unavailable forge source to "forge error" and fr debt issue never prints the detail, so Gitea's UnsupportedForgeOperation is mislabelled; found on the debt-credentials post-merge walk
+    evidence: issue body; git log -S "def source_category" -> da308981e (#1139)
+  super-fr#1682:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#504
+    fixed_by: derio-net/super-fr#1762
+    reason: 'install.sh''s `fr models apply --harness opencode || true` hides every fr refusal, leaving tier agents without model lines; surfaced by a CI failure on #1583'
+    evidence: 'issue body (CI run on #1583, repro); git log -S "fr models apply --harness opencode" scripts/install.sh -> eb85d9103 (#504, 2026-09-20)'
+  super-fr#1680:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1602
+    severity: med
+    fixed_by: derio-net/super-fr#1735
+    reason: 'the queue''s approval ledger (_live_index, new in #1602) never ends an approval whose label was removed, so a fresh approved-fr on a new head is voided at once; seen live on #1630'
+    evidence: issue body timeline; git log -S "def _live_index" -> cb4f928db (#1602, 2026-11-23)
+  super-fr#1677:
+    category: gap
+    source: recording
+    pr: derio-net/super-fr#1602
+    severity: med
+    reason: three missing queue capabilities (slot-ahead hand-backs, file-overlap wave composition, operator queue entries) seen live on wave 23 (#1628/#1630) after the wave merge queue (#1602) shipped
+    evidence: 'issue body; PR #1688 (wave-queue-gaps) "Refs #1677" implements the three asks; issue still open under batch queue-overlap-authority'
+  super-fr#1676:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1669
+    severity: low
+    fixed_by: derio-net/super-fr#1735
+    reason: ci-economy (#1669) scoped its generated/stamp conflict rules to the combination builder only, leaving batch_merge.trial_conflicts' early probe on version and lock files; deferred by its own docs-accuracy lens review
+    evidence: 'issue body; marker plan/2026-11-24-ci-economy/l-out-probe-rules; git log -L trial_conflicts shows 942cfe1cd (queue-followups, #1735) adding the classify call'
+  super-fr#1675:
+    category: duplicate
+    source: pipeline
+    severity: med
+    duplicate_of: super-fr#1605
+    fixed_by: derio-net/super-fr#1749
+    reason: 'same defect as #1605 (ci.yml has no workflow-level permissions block), raised again by the ci-economy security lens; both fixed together in batch ci-hygiene'
+    evidence: journal ci-economy l-out-workflow-permissions resolution; both dispatched in batch ci-hygiene (#1749)
+  super-fr#1674:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1669
+    severity: low
+    reason: the new mirror (#1669) times out per command, keeps output uncapped and has a pid-reuse window on killpg after reap
+    evidence: journal ci-economy p4-r6 resolution; not checked against queue_exec.py
+  super-fr#1673:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1669
+    severity: med
+    reason: the new mirror (#1669) shares the operator's uv cache and python installs, which queued code could poison
+    evidence: journal ci-economy p4-r5 resolution; not checked against queue_exec.py
+  super-fr#1672:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1669
+    severity: med
+    reason: the queue's new mirror commands (#1669) run as the driver's user on its host with no container or VM; sandboxing scoped out by the operator
+    evidence: journal ci-economy p4-s6 resolution; mirror code first in c77b5b418 (#1669)
+  super-fr#1671:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1669
+    severity: low
+    reason: 'the per-ref concurrency group #1669 added lets a manual re-run of an older run cancel the newer in-progress run (GitHub semantics)'
+    evidence: journal ci-economy p2-r4 resolution; cancel-in-progress first in 19530fd2b (#1669)
+  super-fr#1670:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#372
+    reason: real_glabclient._CI_FAIL counts canceled as failing since the GitLab adapter landed; matters now that superseded runs are cancelled
+    evidence: git show 86602bbd3 (#372) real_glabclient.py:232 _CI_FAIL = {"failed", "canceled"}; same on origin/main:532
+  super-fr#1668:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1195
+    fixed_by: derio-net/super-fr#1762
+    reason: bootstrap.sh installable_tags dropped a tag whose git show failed through a silent || continue; surfaced as a flaky install-channels test in CI
+    evidence: 'git log -S installable_tags scripts/bootstrap.sh: 168df7d14 (#1195), fix b0091bd60 (silent-failures #1762)'
+  super-fr#1667:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#976
+    fixed_by: derio-net/super-fr#1736
+    reason: 'the driver''s per-wave export copies live state over docs/triage and silently reverts direct repo edits; surfaced when #1525''s architecture fragment was dropped on wave 22'
+    evidence: 'issue body; git log -S export batch_drive.py: b7940d4ce (#976, driver exports the state); fixed by #1736'
+  super-fr#1663:
+    category: new-feature
+    source: recording
+    pr: derio-net/super-fr#1602
+    severity: low
+    fixed_by: derio-net/super-fr#1735
+    reason: under the new queue's hold no release follows a landing, so closeout_due always waits the 10-minute fallback; quiet passes delay it further; seen on wave 22
+    evidence: 'issue body (batch_drive.py:700, CLOSEOUT_FALLBACK from c11d0145d #876); hold from cb4f928db (#1602); fixed by #1735 (f1a46dd3c wakes a quiet pass)'
+  super-fr#1660:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1548
+    severity: low
+    fixed_by: derio-net/super-fr#1704
+    reason: 'fr-filed owed tracker for consumer-delivery Test Plan step 2 (Gitea/GitLab debt job walk) left owed by #1548; discharged by a collected close-out'
+    evidence: 'issue body and discharge comment (closeout ff14a97ae, #1704); prs.json feat/batch-consumer-delivery = #1548'
+  super-fr#1659:
+    category: gap
+    source: hand
+    severity: low
+    reason: proposal to wrap further skill sets (mattpocock/skills, design) as workflow steps
+    evidence: issue body
+  super-fr#1658:
+    category: gap
+    source: hand
+    severity: low
+    reason: fr has no epic artifact and no Architect skill to write one
+    evidence: issue body and comments
+  super-fr#1657:
+    category: gap
+    source: hand
+    severity: low
+    reason: issues filed by a split are not created as sub-issues of their parent nor grouped in triage
+    evidence: issue body and inventory comment
+  super-fr#1656:
+    category: gap
+    source: hand
+    severity: low
+    reason: S4 sub-project of the epic (stations and the Router); a planned capability
+    evidence: issue body
+  super-fr#1655:
+    category: gap
+    source: hand
+    severity: low
+    reason: S3 sub-project of the epic (every flow is a workflow); a planned capability
+    evidence: issue body
+  super-fr#1654:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1760
+    reason: S2 sub-project of the epic (à la carte settings); a planned capability
+    evidence: 'issue body; fixed by #1760'
+  super-fr#1653:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1696
+    reason: S1 sub-project of the epic (configuration homes); a planned capability
+    evidence: 'issue body; fixed by #1696'
+  super-fr#1652:
+    category: gap
+    source: hand
+    severity: low
+    reason: epic for event-driven, à la carte super-fr; an architecture record, no defect
+    evidence: issue body
+  super-fr#1651:
+    category: gap
+    source: hand
+    severity: low
+    reason: decision issue on deprecating the cncd runner, which lags the other runners
+    evidence: issue body; not checked against the code
+  super-fr#1647:
+    category: gap
+    source: hand
+    severity: med
+    fixed_by: derio-net/super-fr#1669
+    reason: CI spent most runs on bookkeeping and superseded pushes; no concurrency group, no landed-combination skip; an operator analysis, not a defect regression (comment confirms PR CI never had a filter)
+    evidence: 'issue body and comments; delivered by #1669 (cancel-in-progress first in 19530fd2b)'
+  super-fr#1646:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: watcher body; no slowing PR identified
+    duplicate_of: super-fr#1558
+  super-fr#1642:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1602
+    severity: low
+    reason: 'fr-filed owed tracker for wave-merge-queue Test Plan step 26 (live wave drain metrics) left owed by #1602'
+    evidence: issue body (fr-owed:spec:2026-11-19-wave-merge-queue#step26)
+  super-fr#1641:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1665
+    reason: no shared visual vocabulary for specs and PR bodies; a feature request, delivered as show-me
+    evidence: 'issue body; fixed by #1665'
+  super-fr#1638:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1635
+    severity: low
+    reason: 'fr-filed owed tracker for pr-readiness-wait Test Plan step 10 (live pr settle walk) left owed by #1635'
+    evidence: issue body (fr-owed:spec:2026-11-23-pr-readiness-wait#step10)
+  super-fr#1637:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1635
+    severity: low
+    fixed_by: derio-net/super-fr#1811
+    reason: pr-readiness-wait (#1635) re-runs on exit 75 with no cap, a spec-level choice; later bounded (exit 2 after 45 minutes pending)
+    evidence: 'journal p3-r8 resolution; git log -S 75 pr_cmd.py: ce66b5343 (2026-11-29, ci-evidence-truth #1811)'
+  super-fr#1636:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1478
+    reason: test_isolation_decision_core runs bare bash with PATH set to git's directory, so it depends on where bash lives on the host
+    evidence: 'blame of tests/unit/test_isolation_decision_core.py:655-668 at c3c5063d9: all lines from c3c5063d9 (#1478, guard-trust); the body''s "747e403d1" is a later touch (#1533)'
+  super-fr#1634:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1088
+    fixed_by: derio-net/super-fr#1782
+    reason: the triage privacy guard checks only some state-ref entries (not merge-stops.json, history/, issues/, requests/sessions) since it landed with cloud triage
+    evidence: 'git log -S "def leak_risk": 29cdcd9ef (#1088); journal l-security-r7 resolution ("unchecked before this change")'
+  super-fr#1633:
+    category: gap
+    source: pipeline
+    severity: med
+    fixed_by: derio-net/super-fr#1782
+    reason: the admit digest pins issue title and body by spec decision; outsider comments added later reach a worker reading the thread
+    evidence: journal l-security-r6 resolution; not checked against the code
+  super-fr#1632:
+    category: gap
+    source: pipeline
+    severity: med
+    fixed_by: derio-net/super-fr#1782
+    reason: outside-author PR titles were never withheld in facts; the intake trust boundary covered only issues, so no one had claimed PR titles
+    evidence: journal l-security-r5 resolution ("never withheld before this change ... needs its own design"); not checked against collect.py
+  super-fr#1631:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1630
+    severity: low
+    fixed_by: derio-net/super-fr#1782
+    reason: R11 of triage-hardening (#1630) added the carry of closed judged PRs; a later reopen keeps it carried as closed (issues already behaved so by design)
+    evidence: spec 2026-11-22-triage-hardening R11 read; journal p3-r5 resolution
+  super-fr#1626:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#641
+    fixed_by: derio-net/super-fr#1726
+    reason: a batch whose repo left the scope shows as Running and every batch verb refuses because it requires the repo in the facts; seen after a live repo transfer
+    evidence: 'issue body; git log -S "is not in this scope''s facts": 2590d93ce (#641); board side from #980'
+  super-fr#1624:
+    category: duplicate
+    source: pipeline
+    severity: low
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: watcher body; green runs at 22s are no-op releases; no slowing PR identified
+    duplicate_of: super-fr#1558
+  super-fr#1621:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1755
+    reason: only the tester gate walked acceptance rows, so a devops-gated run passed every stage with rows left not-implemented; no Definition of Done; found on a live frank gate
+    evidence: 'issue body; fixed by #1755; not checked against the code beyond the issue''s description'
+  super-fr#1619:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1559
+    severity: low
+    reason: fr-filed owed tracker for the local-suite-cost plan's manual phase 4 (require ci-ok on main), left unticked by its PR
+    evidence: 'issue body (fr-owed:plan:2026-11-19-local-suite-cost#p4); prs.json perf/test-suite-cost = #1559'
+  super-fr#1617:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1228
+    fixed_by: derio-net/super-fr#1755
+    reason: the ops gate's ops workspace stays frozen at its stage-3 commit, so a stage-4 rerun applies a stale op set while the stale trust grant still matches; seen live on frank
+    evidence: 'issue body; git log -S chore/ops- packages/fr/src/fr/ops: 775df0f0c (#1228); fixed by #1755 (ops-gate-truth)'
+  super-fr#1614:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1228
+    fixed_by: derio-net/super-fr#1615
+    reason: fr ops self-review accepted a mutating op whose apply only echoes, so the DevOps stage could record DONE for an action never performed; seen on a live frank devops run
+    evidence: 'issue body (frank run 2026-11-16 gpu speech); fr ops model and self-review from 775df0f0c (#1228), a month old when found; fixed by #1615 (fix/ops-echo-only-apply)'
+  super-fr#1613:
+    category: gap
+    source: hand
+    severity: low
+    reason: nothing installs or syncs fr skill links for Codex (no fr codex install); dangling and missing links seen on a host
+    evidence: issue body; not checked against the code
+  super-fr#1612:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1608
+    severity: low
+    fixed_by: derio-net/super-fr#1810
+    reason: prove_key in the new setup script (#1608) mints an installation token before any confirmation; deferred as a read-equivalent proof
+    evidence: 'git log -S prove_key scripts: b540c6633 (#1608); journal l-security-r3 resolution'
+  super-fr#1611:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1608
+    severity: med
+    fixed_by: derio-net/super-fr#1810
+    reason: '`environment: release` added by #1608 fails generically on another ref or lets GitHub auto-create an unprotected environment; deferred as GitHub behaviour, later closed by a guard job'
+    evidence: 'git log -S "environment: release" release.yml: b540c6633 (#1608); guard job f3ae4f954 (#1611 work in #1810); journal l-errors-r6 resolution'
+  super-fr#1610:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1138
+    fixed_by: derio-net/super-fr#1810
+    reason: the release.yml header tests only assert substrings, a style the earlier header tests set; raised by the release-app-hardening tests lens out of scope
+    evidence: 'tests/unit/test_release_workflow.py test_header_states_both_token_modes_and_the_bypass_actor read at b540c6633^; git log -S: 480638de1 (#1138)'
+  super-fr#1609:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1608
+    severity: low
+    reason: '#1608 retired configure-main-protection but earlier features'' acceptance notes still name it; left as fold history'
+    evidence: journal plan/2026-11-21-release-app-hardening p1-r7 and resolution; notes not re-read in the fragments
+  super-fr#1607:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#641
+    fixed_by: derio-net/super-fr#1810
+    reason: the merge train already ran version and relock commands in a checkout holding PR code; the queue (#1602) kept that behaviour and its security lens deferred it
+    evidence: 'journal resolution l-security-r6 ("old train ran the same"); git log -S relock packages/fr/src/fr/triage: first 2590d93ce (#641); exact first PR-code checkout not traced line by line'
+  super-fr#1606:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1602
+    severity: high
+    fixed_by: derio-net/super-fr#1602
+    reason: the fr-hold/** push trigger on release.yml was added by the wave-merge-queue run itself, so a hold push could reach the app key; fixed inside the same PR before merge (hold-relay job only)
+    evidence: 'git log -S fr-hold release.yml: first in cb4f928db (#1602); issue comment "Fixed by cb4f928db (#1602)"; journal resolution called it a pre-existing class, the code says otherwise'
+  super-fr#1605:
+    category: latent
+    source: pipeline
+    severity: med
+    fixed_by: derio-net/super-fr#1749
+    reason: ci.yml had no token permissions block since it was scaffolded; the wave-merge-queue security lens raised it out of scope because the queue only added a trigger
+    evidence: 'journal plan/2026-11-19-wave-merge-queue l-security-r4 and its resolution ("Pre-existing"); git log --diff-filter=A ci.yml: ef21fa3eb 2026-04-12 direct scaffold commit (no PR); permissions block on origin/main line 29 now'
+  super-fr#1604:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1602
+    severity: med
+    fixed_by: derio-net/super-fr#1810
+    reason: the fr-queue labels added by the wave merge queue can be set by anyone with triage permission; raised by the run's phase-6 review and deferred
+    evidence: 'marker plan/2026-11-19-wave-merge-queue/p6-r10; `git log -S fr-queue` packages -> #1602'
+  super-fr#1603:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1335
+    fixed_by: derio-net/super-fr#1708
+    reason: 'release.py''s first-parent PR cross-check (#1335, fixing #1333) misreads a rebase landing, yet triage''s merge_method still allowed rebase (#641); raised by the wave-merge-queue spec review'
+    evidence: 'marker spec/2026-11-19-wave-merge-queue/sr-r21; `git log -S --first-parent` release.py -> #1333; rebase in triage since #641'
+  super-fr#1601:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1195
+    fixed_by: derio-net/super-fr#1726
+    reason: 'when a close-out dispatch fails and its take-back write also raises, the dispatch error is lost and the close-out stays started for good; raised by #1564''s errors lens'
+    evidence: 'issue body; `git log -S save_closeouts` triage_batch_cmd.py -> #1195'
+  super-fr#1600:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1593
+    severity: low
+    reason: 'fr-filed owed tracker for the ci-single-leg-main-push walk that #1593 left owed'
+    evidence: issue body (fr-owed:row marker)
+  super-fr#1599:
+    category: gap
+    source: pipeline
+    severity: med
+    fixed_by: derio-net/super-fr#1811
+    reason: fr-goal's brainstorm gate has no honest round-2 trigger for a round-1 answer that reopens scope; the run had to record operator-request after the fact
+    evidence: marker spec/2026-11-20-ci-single-python/gate-round2-trigger-gap; not checked against the code
+  super-fr#1598:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1593
+    severity: low
+    fixed_by: derio-net/super-fr#1749
+    reason: after ci-single-python moved the base to 3.14, the other workflows set no UV_PYTHON, so uv downloads 3.14 each run; correct, only slower
+    evidence: 'marker plan/2026-11-20-ci-single-python/p1-r6; UV_PYTHON pinned only in ci.yml (#945); #1749 pins the rest; cause inferred, not run'
+  super-fr#1597:
+    category: duplicate
+    source: pipeline
+    severity: low
+    duplicate_of: super-fr#1595
+    reason: 'the dead 3.11 tokenizer fallback in scripts/floors.py is the same finding as #1595 (spec review s-r8), raised again by phase review; closed as duplicate'
+    evidence: both bodies cite scripts/floors.py:31-38; issue closed with reason duplicate
+  super-fr#1596:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1470
+    fixed_by: derio-net/super-fr#1749
+    reason: 'test_ci_shards.py''s docstring still said 6-way after #1470 (fixing #1428) moved CI to 7 shards'
+    evidence: marker plan/2026-11-20-ci-single-python/p1-r4 ("stale since gh#1428"); '6-way' added in 3c12cf8b5, removed by 4285875d4 (#1749)
+  super-fr#1595:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1593
+    severity: low
+    fixed_by: derio-net/super-fr#1749
+    reason: moving the base to 3.14 left 3.11 prose and a dead tokenizer fallback in scripts/floors.py
+    evidence: 'marker spec/2026-11-20-ci-single-python/s-r8; the fallback dates to #666/#856 and became dead with this run''s floor move'
+  super-fr#1594:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#262
+    fixed_by: derio-net/super-fr#1749
+    reason: fr-spec-status.yml pinned setup-python 3.12 and pip-installed fr v3.0.0 since v3.0.0; unaffected by ci-single-python
+    evidence: 'marker spec/2026-11-20-ci-single-python/s-r7; `git log -S setup-python` on the workflow -> #262'
+  super-fr#1592:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1583
+    severity: low
+    fixed_by: derio-net/super-fr#1762
+    reason: 'consumer-followups'' R6 login-page signal is dropped without a log at the fail-open sites in adopt.py and push_cmd.py; the swallows predate (push_cmd''s since #1377) but the new signal was not carried there'
+    evidence: 'marker plan/2026-11-19-consumer-followups/l-errors-r3; `git log -S ''except FORGE_ERRORS''` push_cmd.py -> #1377'
+  super-fr#1591:
+    category: latent
+    source: pipeline
+    severity: high
+    introduced_in: derio-net/super-fr#1226
+    fixed_by: derio-net/super-fr#1890
+    reason: OpenCode child sessions have no sentinel of their own, so the shell and push guards never fire for them; predates consumer-followups
+    evidence: 'marker spec/2026-11-19-consumer-followups/s-r6 (guard.ts, push.ts, sentinel.ts); sentinel in guard.ts since #1226'
+  super-fr#1590:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1408
+    fixed_by: derio-net/super-fr#1797
+    reason: amend.py resolves the default ref in CI from a fixed main/master/trunk/develop list, so a Gitea checkout with another default branch refuses; predates consumer-followups
+    evidence: 'marker spec/2026-11-19-consumer-followups/s-r5 (amend.py:322-336); `git log -S trunk` amend.py -> #1408'
+  super-fr#1589:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1593
+    reason: request to run PR CI on one Python instead of two 7-shard legs; a cost change, no defect
+    evidence: issue body
+  super-fr#1587:
+    category: duplicate
+    source: pipeline
+    severity: low
+    duplicate_of: super-fr#1558
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: 'issue body (run 44683248617 is the one #1586 names)'
+  super-fr#1586:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1531
+    fixed_by: derio-net/super-fr#1627
+    reason: 'the run_twice test harness drained two traced hooks one at a time and deadlocked on a full stderr pipe; #1573 only grew the trace past 64 KiB, the hook was unchanged, so the issue''s regression hypothesis is refuted'
+    evidence: '#1627 body (root cause, 3/3 hangs before, 3/3 green after); `git log -S run_twice` -> #1531'
+  super-fr#1581:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1679
+    reason: the Batches page gave no per-PR readiness verdict, so the operator assembled it by hand and labelled PRs mid-deliver or red (#1578)
+    evidence: issue body
+  super-fr#1580:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1559
+    severity: med
+    reason: 'tracker for the back-loaded manual phase 4 of local-suite-cost (require ci-ok on main), owed by #1559'
+    evidence: issue body (row ci-ok-required-on-main)
+  super-fr#1579:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1559
+    severity: low
+    reason: the _Advance test stand-in added by local-suite-cost exposes only exit_code, output and stdout; the run's tests lens deferred it
+    evidence: 'marker plan/2026-11-19-local-suite-cost/l-tests-r5; `git log -S _Advance` tests -> #1559'
+  super-fr#1578:
+    category: latent
+    source: recording
+    severity: high
+    introduced_in: derio-net/super-fr#1196
+    fixed_by: derio-net/super-fr#1679
+    reason: 'the driver reads an approved green draft as ready (merge-truth R11) without checking the run resolved deliver, so #1560 merged mid-deliver and gc reaped its workspace'
+    evidence: 'issue body (docs-wording, PR #1560); dated to #1196 by the merge-truth R11 rule it cites, not blamed line by line'
+  super-fr#1577:
+    category: gap
+    source: recording
+    severity: low
+    fixed_by: derio-net/super-fr#1694
+    reason: 'wave planning had no check that batches touch the same files, so conflicts surfaced only at merge (#1550, #1551 twice each)'
+    evidence: issue body
+  super-fr#1576:
+    category: gap
+    source: recording
+    severity: high
+    reason: proposal for a wave-exclusive, forge-independent merge queue after the merge train churned for hours on waves 21-23 (updates, voided approvals, stale cursors)
+    evidence: issue body (observed 2026-11-19); a design proposal, not checked against the code
+  super-fr#1575:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1559
+    severity: low
+    reason: '--fr-scope (new in #1559) takes an optional value, so a following test path is swallowed as the base ref; deferred by the run'
+    evidence: 'issue body (p3-f-fr-scope-optional-value); `git log -S fr-scope` tests/fr_scope.py -> #1559'
+  super-fr#1574:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#820
+    reason: '_read_suite_log accepts any non-empty log without an advisory line, so a collect-only, failing or killed run counts as tests evidence; raised by #1559''s phase-3 review'
+    evidence: 'issue body (p3-r3); `git log -S ''def _read_suite_log''` -> #820'
+  super-fr#1572:
+    category: latent
+    source: recording
+    severity: low
+    introduced_in: derio-net/super-fr#906
+    fixed_by: derio-net/super-fr#1630
+    reason: a judged PR past collect's 200-PR list is recorded Unviewed (PR_PAST_LIMIT) and re-viewed on every pass; seen in the driver log's repeated 20 views
+    evidence: 'issue body; `git log -S PR_PAST_LIMIT` -> #906'
+  super-fr#1571:
+    category: duplicate
+    source: pipeline
+    severity: low
+    duplicate_of: super-fr#1558
+    reason: 'repeat of the same CI budget overrun the watcher reported in #1558 (same workflow, no PR to blame); counted once'
+    evidence: 'issue body ("previously #1558")'
+  super-fr#1569:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#1195
+    fixed_by: derio-net/super-fr#1628
+    reason: the collected close-out turns a release-pending migration refusal into a durable hold, and a retry on the held branch read as a reopened PR; observed with batch triage-pages
+    evidence: 'issue body; collected close-out introduced by #1195 (save_closeouts); the reopened misread not traced to a line'
+  super-fr#1561:
+    category: latent
+    source: recording
+    severity: med
+    introduced_in: derio-net/super-fr#641
+    fixed_by: derio-net/super-fr#1630
+    reason: derive_batch_stage returns proposed for any batch with no lifecycle event, so a never-dispatched batch whose members all closed stays Proposed and a bare drive would dispatch it; seen on the Batches page
+    evidence: 'issue body; `git log -S ''return \"proposed\"''` -> #641'
+  super-fr#1558:
+    category: latent
+    source: pipeline
+    severity: low
+    reason: release.yml ran over its 600s budget; no PR can be named for the slowdown (shards vary run to run), so latent with no introduced_in
+    evidence: issue body (watcher table); not traced to a PR
+  super-fr#1557:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#976
+    fixed_by: derio-net/super-fr#1630
+    reason: 'the Issues page filter script attaches listeners to #q/#sort with no null check, throwing when the backlog-by-tier section is absent; carried over from the old triage.html'
+    evidence: 'issue body (tests lens review of the triage-pages batch); addEventListener in triage render since #542, fragment manifests since #976; exact line not blamed'
+  super-fr#1556:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1088
+    fixed_by: derio-net/super-fr#1630
+    reason: 'the privacy guard''s state_keys reads judgements and origins but not the snapshots the state ref carries, so a private repo''s issue keys could publish; raised by #1544''s security lens review'
+    evidence: 'issue body; `git log -S ''def state_keys''` and snapshots in state_ref.py both -> #1088'
+  super-fr#1555:
+    category: gap
+    source: hand
+    severity: med
+    fixed_by: derio-net/super-fr#1559
+    reason: the full local suite (~5 worker-hours) had become the slowest step of every run; an investigation request with measurements, no defect
+    evidence: issue body (.test_durations figures)
+  super-fr#1554:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1548
+    severity: low
+    fixed_by: derio-net/super-fr#1583
+    reason: consumer-delivery named the tea login-page error, but the older tea fail-soft sites still swallow it; the new signal was not carried to every site
+    evidence: 'marker plan/2026-11-18-consumer-delivery/l-errors-r5; TeaError dates to #372, fail-soft sites predate; not checked site by site'
+  super-fr#1553:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#372
+    fixed_by: derio-net/super-fr#1583
+    reason: the Gitea acceptance matrix job's checkout persisted the token into PR code since the Gitea scaffold landed; consumer-delivery's R12 fixed only the debt job
+    evidence: 'marker plan/2026-11-18-consumer-delivery/p2-r8; `git log -S gitea` scaffold.py -> #372; persist-credentials false now on every checkout'
+  super-fr#1552:
+    category: latent
+    source: pipeline
+    severity: med
+    introduced_in: derio-net/super-fr#1226
+    fixed_by: derio-net/super-fr#1583
+    reason: the OpenCode plugin's isolation gate and pipeline sentinel judge against the plugin's load directory (ctx.location.directory), predating consumer-delivery
+    evidence: marker spec/2026-11-18-consumer-delivery/s-r13; index.ts setup reads ctx.location.directory; dated to the OpenCode 2.x plugin (#1226) by history, not blamed line by line
+  super-fr#1545:
+    category: latent
+    source: recording
+    severity: low
+    introduced_in: derio-net/super-fr#995
+    fixed_by: derio-net/super-fr#1630
+    reason: dedupe.candidates builds its universe from every open issue, not excluding never-judged owed trackers, so template-titled trackers pair as duplicates; seen in the driver's dedupe line after wave 18
+    evidence: 'issue body; `git log -S ''def candidates''` dedupe.py -> #995'
+  super-fr#1544:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1550
+    reason: UX request for the five triage pages (names, collapsible sections, links, filters, a History page kept current); no defect
+    evidence: issue body
+  super-fr#1543:
+    category: gap
+    source: pipeline
+    pr: derio-net/super-fr#1529
+    severity: low
+    fixed_by: derio-net/super-fr#1564
+    reason: cancelling a never-dispatched batch still needs --checkout (the gh#803 tracking gate); the operator scoped it out of triage-intake as a separate change
+    evidence: marker spec/2026-11-17-triage-intake/followup-cancel-no-checkout (operator decision d3); not checked against the code
+  super-fr#1542:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1529
+    severity: med
+    fixed_by: derio-net/super-fr#1630
+    reason: 'ready-fr admission, new in #1529, was not pinned to the issue content, so an author could edit after the label; the run''s security lens raised and deferred it'
+    evidence: 'marker plan/2026-11-17-triage-intake/l-security-r2; ''ready-fr'' first in collect.py at #1529; #1630 pins it to an admit marker (7ca41870a)'
+  super-fr#1541:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1529
+    severity: low
+    fixed_by: derio-net/super-fr#1564
+    reason: the label retry added by triage-intake carried a docstring claim (gh resolves all labels before mutating) nobody verified; the retry is idempotent, only the claim was too strong
+    evidence: 'marker plan/2026-11-17-triage-intake/p3-r2; #1529''s journal shows the phase-3 reviewer judging the retry the run added'
+  super-fr#1540:
+    category: latent
+    source: pipeline
+    severity: low
+    introduced_in: derio-net/super-fr#1195
+    fixed_by: derio-net/super-fr#1564
+    reason: _fetched_reader lets GitError escape and records no failed fetch; the reader predates triage-intake, which only bounded the merge-context fetch
+    evidence: 'marker plan/2026-11-17-triage-intake/p2-r3; `git log -S ''def _fetched_reader''` -> #1195'
+  super-fr#1539:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1529
+    severity: med
+    fixed_by: derio-net/super-fr#1630
+    reason: the intake trust gate (#1529) withheld ineligible issue bodies only (spec R3), leaving titles as a residual injection vector; the run's review deferred it
+    evidence: 'marker plan/2026-11-17-triage-intake/p1-r6; ''ineligible'' first appears in #1529, title withholding added later by 7ca41870a (#1630)'
+  super-fr#1534:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1533
+    severity: low
+    reason: 'the batch-acceptance-edits run restored 12 of the 17 rows #1394 stripped; 5 walked rows kept their walk notes by operator decision d8, filed as the remainder'
+    evidence: 'issue body + journal marker spec/2026-11-17-batch-acceptance-edits/d8-restore-scope; run PR #1533 from prs.json; not checked against the fragments'
+  super-fr#1527:
+    category: latent
+    source: hand
+    severity: med
+    introduced_in: derio-net/super-fr#487
+    fixed_by: derio-net/super-fr#1570
+    reason: backend_for_url falls back to GitHub for a self-hosted GitLab clone URL without a GitLab path shape, so stealth's privacy check cannot read the tracking repo's visibility and refuses
+    evidence: 'issue body (reproduction on 8.1.0); `git log -S ''def backend_for_url''` dates the URL-shape resolver to #487'
+  super-fr#1524:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#262
+    severity: med
+    fixed_by: derio-net/super-fr#1568
+    reason: 'plan_ops writes plan, spec and rework files with plain write_text, so a failed write truncates them; same class as #1500, different scope'
+    evidence: '`git log -S write_text plan_ops.py` -> #262 (the split; the code predates it)'
+  super-fr#1523:
+    category: latent
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1722
+    reason: 'four small duplicate readers (gate help list, _pr_time, _created_since, naive-as-UTC parsers) from the #1318 review; refactor'
+    evidence: issue body read; origins not traced per item
+  super-fr#1522:
+    category: leftover
+    source: hand
+    pr: derio-net/super-fr#628
+    severity: low
+    fixed_by: derio-net/super-fr#1789
+    reason: 'plan_ops.tick and complete_phase have had no production caller since #628 moved plan edit --tick onto the record engine; the old path was never retired'
+    evidence: '`git log -S apply_record commands/plan_cmd.py` -> #628; body confirms no caller under packages/'
+  super-fr#1521:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1734
+    reason: 'design from the #1318 review moving isolation gc to a collaborator; no defect'
+    evidence: issue body read
+  super-fr#1520:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1792
+    reason: 'design from the #1318 review for a driver ports object and mixins in fr/triage; no defect'
+    evidence: issue body read
+  super-fr#1519:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1737
+    reason: 'design from the #1318 review for a typed verdict so run_cmd clusters can move to fr/run; no defect'
+    evidence: issue body read
+  super-fr#1518:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1723
+    reason: 'decomposition plan from the #1318 review (plan_ops self-review, spec table, refactor-gate read); no defect'
+    evidence: issue body read
+  super-fr#1517:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1720
+    reason: 'decomposition plan from the #1318 review (isolation/local.py free functions); no defect'
+    evidence: issue body read
+  super-fr#1516:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1746
+    reason: 'decomposition plan from the #1318 review (batch_drive export and hand-back leaves); no defect'
+    evidence: issue body read
+  super-fr#1515:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1721
+    reason: 'decomposition plan from the #1318 review (run_cmd write ledger to fr/run/writes.py); no defect'
+    evidence: issue body read
+  super-fr#1514:
+    category: latent
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1722
+    reason: the same hermetic-git autouse fixture copied into six test modules; test-only refactor
+    evidence: issue body; not traced to one PR
+  super-fr#1513:
+    category: latent
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1722
+    reason: _record_file copied into eleven record-migration test modules, one per record bump; test-only refactor
+    evidence: issue body; grew over many record-kind PRs, no single origin
+  super-fr#1512:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#481
+    severity: low
+    fixed_by: derio-net/super-fr#1722
+    reason: 'two copies of the duplicate-key YAML loader (the harness one since #481) and private-name imports; refactor, no behaviour change'
+    evidence: '`git log -S "class _StrictLoader" harness/model.py` -> #481'
+  super-fr#1511:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#442
+    severity: med
+    fixed_by: derio-net/super-fr#1568
+    reason: fr run commands load-modify-save the cursor with no lock or compare, so concurrent commands can lose an update (audit, by reading)
+    evidence: '`git log -S "def save_run_state"` -> #442; not reproduced (body says so)'
+  super-fr#1510:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#1226
+    severity: low
+    fixed_by: derio-net/super-fr#1573
+    reason: the OpenCode plugin dev lock pins glob/minimatch versions named by two moderate advisories, via @opencode/plugin (audit F09)
+    evidence: '`git log -S @opencode/plugin package.json` -> #1226; advisories not re-fetched'
+  super-fr#1509:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#330
+    severity: high
+    fixed_by: derio-net/super-fr#1573
+    reason: the edit gate calls bare jq under set -eu, so with no jq on PATH it exits with no deny (fail-open; audit F07)
+    evidence: '`git log -S jq fr-isolation-required.sh` -> #330, the hook''s first version'
+  super-fr#1508:
+    category: gap
+    source: hand
+    severity: med
+    fixed_by: derio-net/super-fr#1573
+    reason: install.sh never installed fr against the release's tested lock; reproducible installs were never designed (audit F06)
+    evidence: 'issue body; `uv tool install --force` dates to #262'
+  super-fr#1507:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#442
+    severity: med
+    fixed_by: derio-net/super-fr#1568
+    reason: a kind:cli run step runs with no timeout and its whole stdout lands in the cursor (audit F05)
+    evidence: '`git log -S "shell=True, cwd=repo_root, capture_output=True"` -> #442'
+  super-fr#1501:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#335
+    severity: med
+    fixed_by: derio-net/super-fr#1549
+    reason: cncd payload builder follows plan-folder symlinks and ships outside-file content (audit F04)
+    evidence: '`git log -S is_file() fr_cncd/runner.py` -> #335'
+  super-fr#1500:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#442
+    severity: med
+    fixed_by: derio-net/super-fr#1568
+    reason: save_run_state writes the cursor in place, so a failed write destroys the last valid state (audit F02)
+    evidence: '`git log -S "path.write_text(dump_run_state"` -> #442'
+  super-fr#1499:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#262
+    severity: med
+    fixed_by: derio-net/super-fr#1549
+    reason: generic tick turns a failed dedup lookup into an empty set and dispatches anyway (audit F01)
+    evidence: '`git log -S "existing = set()"` -> #262 (the split; the code may predate it); audit reproduction in body'
+  super-fr#1497:
+    category: latent
+    source: recording
+    introduced_in: derio-net/super-fr#1195
+    severity: med
+    fixed_by: derio-net/super-fr#1628
+    reason: 'review_reasons never consults approved-fr for a close-out PR, so closeout-needs-review is a terminal hold; since #1195'
+    evidence: '`git log -S "def review_reasons"` -> #1195; issue body root cause read'
+  super-fr#1496:
+    category: latent
+    source: recording
+    introduced_in: derio-net/super-fr#1195
+    severity: med
+    fixed_by: derio-net/super-fr#1628
+    reason: the close-out resume computes closeout_owed before narrowing to its own marker, so a hand-back can never re-record its head; since collected close-out landed
+    evidence: 'issue body root cause; `git log -S named=wanted` -> #1195; fixed by #1628'
+  super-fr#1494:
+    category: gap
+    source: recording
+    severity: low
+    fixed_by: derio-net/super-fr#1628
+    reason: no rule ever closed collected close-out sessions, so finished wave workspaces lingered
+    evidence: issue body read (waves 15-16); not checked against the code
+  super-fr#1493:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1564
+    reason: conflicts were checked only for the train head after approval; no early conflict check existed
+    evidence: 'issue body read (wave 17, #1477); not checked against the code'
+  super-fr#1492:
+    category: gap
+    source: recording
+    severity: med
+    fixed_by: derio-net/super-fr#1564
+    reason: the driver read CI only for merge-train members, so red CI on an unapproved draft batch PR was never handed back
+    evidence: issue body read (batch_drive.py train-member filter quoted); not checked against the code beyond the quoted filter
+  super-fr#1491:
+    category: latent
+    source: recording
+    introduced_in: derio-net/super-fr#1088
+    severity: high
+    fixed_by: derio-net/super-fr#1564
+    reason: the drive loop's per-pass save treats a transient StateRefPushRefused as fatal while the command wrapper warns; nothing restarts the driver
+    evidence: 'issue body (observed wave 17); `git log -S "def save_pass"` -> #1088 (state on a ref); fixed by #1564'
+  super-fr#1489:
+    category: gap
+    source: recording
+    severity: med
+    reason: brainstorm input for a self-operating DevOps gate, from three gates that took days of operator help; a missing capability, not one defect
+    evidence: issue body read; open
+  super-fr#1488:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#1012
+    severity: med
+    fixed_by: derio-net/super-fr#1551
+    reason: 'normalize_issue_ref''s _URL_REF accepts any host, so a foreign-host URL satisfies the owed closing check; present since #1012'
+    evidence: '`git log -S _URL_REF` -> #1012; fixed (host-pinned issue refs) by #1551'
+  super-fr#1487:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1480
+    severity: low
+    fixed_by: derio-net/super-fr#1480
+    reason: _forge_lists_issues, new in the owed-archive run, keyed on detect_backend()=='github' instead of the adapter capability; fixed before that PR merged
+    evidence: '`git log -S _forge_lists_issues` -> #1480; facts close it by #1480'
+  super-fr#1486:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1480
+    severity: med
+    fixed_by: derio-net/super-fr#1551
+    reason: head_on_default_branch, added by the owed-archive run itself, reads an unreadable default ref as off-default and its GitUnavailableError escapes
+    evidence: '`git log -S "def head_on_default_branch"` -> #1480 (the run''s own PR); fixed by #1551'
+  super-fr#1485:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#1040
+    severity: low
+    fixed_by: derio-net/super-fr#1551
+    reason: open-ends dedupe keeps a 200-issue cap and best-effort fallback since archive follow-ups landed; spec review confirmed pre-existing
+    evidence: '`git log -S _existing_markers` -> #1040'
+  super-fr#1484:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#437
+    severity: high
+    fixed_by: derio-net/super-fr#1573
+    reason: the edit-gate's JSON parser fallback runs python3 -c without -P, so a committed json.py runs on every gated edit; present since the parser fallback landed
+    evidence: '`git log -S _fr_try_parser` dates it to #437; security lens finding of guard-trust; fixed by #1573'
+  super-fr#1483:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1478
+    severity: med
+    fixed_by: derio-net/super-fr#1551
+    reason: guard-trust added O_NOFOLLOW to the archive path but only on the final component, leaving a symlinked live plans root undefended (the hazard itself predates)
+    evidence: '`git log -S O_NOFOLLOW` in archive code first at #1478 (c3c5063d9); fixed by owed-followups #1551 (symlinked live root)'
+  super-fr#1482:
+    category: latent
+    source: pipeline
+    severity: low
+    fixed_by: derio-net/super-fr#1478
+    reason: the legacy archived-plans dir was not counted as an fr-enabled signal; raised by the guard-trust spec review and fixed in that run's own PR
+    evidence: 'issue body; paths.py plan-legacy-archived dates to #1431; the gap in the fr-enabled list not traced to one PR'
+  super-fr#1481:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#1226
+    severity: med
+    fixed_by: derio-net/super-fr#1573
+    reason: 'bare-name spawns (bash/gh in the OpenCode plugin since #1226, command -v jq in hooks since #321) are the same PATH-trust class guard-trust fixed elsewhere'
+    evidence: '`git log -S spawn tui/segment.ts` -> #1226; `command -v jq` in hooks -> #321; closed by batch hook-hardening #1573'
+  super-fr#1476:
+    category: latent
+    source: pipeline
+    severity: low
+    reason: 'ci.yml wall clock over its 360s budget again (previously #1428) with test shards the slowest; no single PR named, cleared by three runs under budget without a fix'
+    evidence: watcher issue body and auto-close comment read; not traced to a PR
+  super-fr#1468:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#1012
+    severity: med
+    fixed_by: derio-net/super-fr#1531
+    reason: 'a scenario script''s fixture commits (author from tests/scenarios/_common.sh) leaked into the live run worktree; the scenario harness came with #1012'
+    evidence: 'issue body; `git log -S scenario@example.invalid` dates _common.sh to #1012; #1531 fixed scenario git isolation'
+  super-fr#1467:
+    category: leftover
+    source: pipeline
+    pr: derio-net/super-fr#1465
+    severity: low
+    reason: 'the VK retirement left a test module named test_vk_bridge_discover.py (a #114-era name) because renaming it needed row amendments'
+    evidence: 'issue body; `git log -S discover_plans` dates the file to #114; retire-vk lens finding l-simplicity-r7, run PR #1465'
+  super-fr#1466:
+    category: latent
+    source: pipeline
+    introduced_in: derio-net/super-fr#335
+    severity: low
+    reason: 'simplicity note: per-adapter fr_dispatch-never-imports tests duplicated since the cncd adapter''s test (#335); retire-vk lens review flagged it as pre-existing'
+    evidence: 'issue body; `git log -S fr_cncd tests/unit/test_import_direction.py` dates the first per-adapter test to #335'
+  super-fr#1463:
+    category: latent
+    source: hand
+    introduced_in: derio-net/super-fr#599
+    severity: med
+    fixed_by: derio-net/super-fr#1588
+    reason: 'worktree hooks'' mkdir lock had a real race that the two concurrency tests (since #599) hit intermittently; a red release shard blocked v7.0.0'
+    evidence: 'issue body and comments read; `git log -S` dates both tests to #599; fix #1588 replaced the mkdir lock with an O_EXCL create'
+  super-fr#1462:
+    category: new-feature
+    source: pipeline
+    pr: derio-net/super-fr#1455
+    severity: high
+    fixed_by: derio-net/super-fr#1479
+    reason: 'deliver''s local stamp (new in #1455) edits a merged row in place, so the fold ignores it and acceptance check fails; found by the independent review of #1460'
+    evidence: 'issue body read (reproduced with test helpers); `git log -S ''def stamp_local''` and `_feature_local_ids` both date to #1455 (2628945f5)'
+  super-fr#1461:
+    category: leftover
+    source: recording
+    pr: derio-net/super-fr#1451
+    severity: low
+    fixed_by: derio-net/super-fr#1533
+    reason: '#1451 gave a spec slug one spelling but shipped no repair renaming existing <slug>-design fragments; found on the stealth walk'
+    evidence: 'issue body read; `git log` dates the one-spelling change to #1451 (616aa8cb3); closed by #1533'
+  super-fr#1459:
+    category: gap
+    source: hand
+    severity: low
+    fixed_by: derio-net/super-fr#1465
+    reason: operator decision to drop VibeKanban support after its only deployment retired; a removal request, not a defect
+    evidence: 'issue body read; closed by #1465 (feat(dispatch) retire VibeKanban support)'
   super-fr#1456:
     category: new-feature
     source: recording
@@ -60,8 +1994,7 @@ issues:
     category: latent
     source: pipeline
     severity: low
-    reason: the rework help text '(Complete + archived)' has disagreed with rework_create, which takes a live, unchecked parent, since the CLI was written in the pre-split superpowers-for-vk repo; found
-      by the writing-standards docs review
+    reason: the rework help text '(Complete + archived)' has disagreed with rework_create, which takes a live, unchecked parent, since the CLI was written in the pre-split superpowers-for-vk repo; found by the writing-standards docs review
     evidence: '`git log -S ''Complete + archived''` on plan_cmd.py dates it to 2026-05-10 (superpowers-for-vk #100); triage detail: plan_ops.py:872-884 has no completeness check'
   super-fr#1444:
     category: latent
@@ -181,8 +2114,7 @@ issues:
     category: gap
     source: pipeline
     severity: med
-    reason: 'no frozen legacy StepRecord or tripwire guards the record kind against its first field removal; the hops validate with the live model, safe only while additive. Found in #1408''s pre-merge
-      review and deferred'
+    reason: 'no frozen legacy StepRecord or tripwire guards the record kind against its first field removal; the hops validate with the live model, safe only while additive. Found in #1408''s pre-merge review and deferred'
     evidence: 'triage detail: record_amendments.py:30 -> record_exit_gates.py:38-54 import live StepRecord; fr/record/legacy.py freezes only to RecordV8'
   super-fr#1410:
     category: leftover
@@ -606,8 +2538,7 @@ issues:
     pr: derio-net/super-fr#1195
     severity: high
     fixed_by: derio-net/super-fr#1335
-    reason: the merged-PR cross-check added by exit gates (#1195) matched issue refs in merge-committed branch subjects as PRs, so the gate state was always unknown and no final could be cut; seen on the
-      v6.1.0 attempt
+    reason: the merged-PR cross-check added by exit gates (#1195) matched issue refs in merge-committed branch subjects as PRs, so the gate state was always unknown and no final could be cut; seen on the v6.1.0 attempt
     evidence: '`git log -S _PR_SUBJECT_RE` on scripts/release.py names #1195; release.py:533 now reads --first-parent (#1335)'
   super-fr#1328:
     category: new-feature
@@ -982,16 +2913,14 @@ issues:
     category: gap
     source: recording
     severity: med
-    reason: 'the staged release suite had no timeout and found a main-moved race only after a full run; never bounded since release gating existed. Mostly addressed by the ci-speed job graph; the merge-queue
-      question remains in #1287'
+    reason: 'the staged release suite had no timeout and found a main-moved race only after a full run; never bounded since release gating existed. Mostly addressed by the ci-speed job graph; the merge-queue question remains in #1287'
     evidence: 'issue body read; triage detail: release.yml jobs now carry timeout-minutes and supersede on race'
   super-fr#1237:
     category: latent
     source: hand
     severity: med
     fixed_by: derio-net/super-fr#1241
-    reason: 'the own-repo test compared ref prefix to matrix repo: case-sensitively and silently since multi-repo refs existed; a consumer repo (name redacted) got sibling refs, report drift and unverified
-      refs'
+    reason: 'the own-repo test compared ref prefix to matrix repo: case-sensitively and silently since multi-repo refs existed; a consumer repo (name redacted) got sibling refs, report drift and unverified refs'
     evidence: 'issue body read (report.py:100 `_base`, check.py:232); #1241 changed the comparison; origin of the comparison not dated'
   super-fr#1233:
     category: leftover
@@ -1225,8 +3154,7 @@ issues:
     source: recording
     pr: derio-net/super-fr#1139
     severity: low
-    reason: 'debt-engine (#1139) added matrix_status_split._report_paths with the raw REPORT_SET, undoing #1090''s tracked_reports fix; found by the 2026-10-13 audit of merged batches (items 2-4 are roll-out
-      aftermath)'
+    reason: 'debt-engine (#1139) added matrix_status_split._report_paths with the raw REPORT_SET, undoing #1090''s tracked_reports fix; found by the 2026-10-13 audit of merged batches (items 2-4 are roll-out aftermath)'
     evidence: 'issue body; `git log -S _report_paths` on matrix_status_split.py shows #1139 adding it and #1408 removing it; not reproduced'
   super-fr#1190:
     category: leftover
@@ -1477,8 +3405,7 @@ issues:
     pr: derio-net/super-fr#599
     severity: high
     fixed_by: derio-net/super-fr#1148
-    reason: '#599 deliberately added a second WorktreeCreate registration in settings.json beside hooks.json; once a Claude Code release fired both, the unlocked agent-* path raced and every worktree Agent
-      dispatch failed'
+    reason: '#599 deliberately added a second WorktreeCreate registration in settings.json beside hooks.json; once a Claude Code release fired both, the unlocked agent-* path raced and every worktree Agent dispatch failed'
     evidence: 'git log -S WorktreeCreate on install.sh (#599, 2026-09-24) and hooks.json (#449); PR #1148 body: agent-* branch ran before the lock, fix moved the lock first'
   super-fr#1123:
     category: gap
@@ -1538,8 +3465,7 @@ issues:
     severity: med
     fixed_by: derio-net/super-fr#1151
     reason: the recent batch stage/claim fold ignored a terminal cancel followed by claims_released; seen live in the 2026-10-09 host-sweep cleanup of 14 cancelled batches
-    evidence: 'issue body; `git log -S claims_released` dates the event to #1048; #1151 body says the fix was already on main and pins dispatch->cancel->claims_released with tests; exact breaking line not
-      traced'
+    evidence: 'issue body; `git log -S claims_released` dates the event to #1048; #1151 body says the fix was already on main and pins dispatch->cancel->claims_released with tests; exact breaking line not traced'
   super-fr#1110:
     category: latent
     source: recording
@@ -1554,8 +3480,7 @@ issues:
     severity: med
     introduced_in: derio-net/super-fr#641
     fixed_by: derio-net/super-fr#1151
-    reason: 'the strict TriageConfig parser has never handled a newer config: when #1088 added merge_method, an older collector rejected it and showed an active batch as unreachable instead of an error;
-      seen on the 2026-10-09 host sweep'
+    reason: 'the strict TriageConfig parser has never handled a newer config: when #1088 added merge_method, an older collector rejected it and showed an active batch as unreachable instead of an error; seen on the 2026-10-09 host sweep'
     evidence: 'issue body read; `git log -S merge_method` on fr/triage puts the key in #1088, batch config since #641; batch_merge.py:163 reads it'
   super-fr#1108:
     category: gap
@@ -1600,8 +3525,7 @@ issues:
     pr: derio-net/super-fr#1088
     severity: high
     fixed_by: derio-net/super-fr#1125
-    reason: cloud triage (#1088) keyed the export directory by scope name, shared by every host's scope of a repo, so a second scope overwrites the first's durable docs/triage copy; found preparing that
-      spec's Test Plan 17 walk
+    reason: cloud triage (#1088) keyed the export directory by scope name, shared by every host's scope of a repo, so a second scope overwrites the first's durable docs/triage copy; found preparing that spec's Test Plan 17 walk
     evidence: 'issue body read; `git log -S export` on triage/state_ref.py dates it to #1088; batch_drive.py:307-322 now names the scope id'
   super-fr#1100:
     category: new-feature
@@ -1632,8 +3556,7 @@ issues:
     source: recording
     severity: low
     fixed_by: derio-net/super-fr#1096
-    reason: 'not a defect; a throwaway fixture issue for cloud-triage Test Plan 17''s live driver walk (marker B, sibling of #1093, deliberately conflicting). No category fits, filed as gap so it is counted
-      once'
+    reason: 'not a defect; a throwaway fixture issue for cloud-triage Test Plan 17''s live driver walk (marker B, sibling of #1093, deliberately conflicting). No category fits, filed as gap so it is counted once'
     evidence: 'issue body read; closing PR #1096 is the docs-only marker'
   super-fr#1093:
     category: gap
@@ -1648,8 +3571,7 @@ issues:
     pr: derio-net/super-fr#1012
     severity: med
     fixed_by: derio-net/super-fr#1143
-    reason: the run-level strategy fallback to `candidate` added with verification strategies (#1012, 2026-10-06) owes a walk in a repo with no .fr/candidate-install, and nothing flags it before deliver;
-      hit two days later on 5.17.1
+    reason: the run-level strategy fallback to `candidate` added with verification strategies (#1012, 2026-10-06) owes a walk in a repo with no .fr/candidate-install, and nothing flags it before deliver; hit two days later on 5.17.1
     evidence: 'issue body read; `git log -S candidate-install` on fr/verification dates the strategy machinery to #1012, fixed in #1143'
   super-fr#1090:
     category: latent
@@ -2294,23 +4216,20 @@ issues:
     category: latent
     source: pipeline
     severity: med
-    reason: live plans carry the previous major's fr_version ceiling at any major bump; the migration gate then refuses install.sh's `fr models apply`, which `|| true` hides. Present since the gate, exposed
-      by the
+    reason: live plans carry the previous major's fr_version ceiling at any major bump; the migration gate then refuses install.sh's `fr models apply`, which `|| true` hides. Present since the gate, exposed by the
     evidence: issue body read (simulated 6.0.0 release, 2 failing tests); not checked against the code
   super-fr#855:
     category: latent
     source: pipeline
     severity: med
     reason: two gaps that predate the window, same class as the 5.0.0 ceiling bug
-    evidence: '10-02 classification (imported); filed from: review of the ceiling fix (#856); severity: an explicit --fr-version is never checked against the installed fr; dev installs fall outside every
-      spec'
+    evidence: '10-02 classification (imported); filed from: review of the ceiling fix (#856); severity: an explicit --fr-version is never checked against the installed fr; dev installs fall outside every spec'
   super-fr#854:
     category: gap
     source: recording
     severity: high
     reason: the release commit gets no CI (pushed with GITHUB_TOKEN) and release.py checks which lines changed, not how the code behaves at the new number
-    evidence: '10-02 classification (imported); filed from: take 12 on 5.0.0 (the run hit the ceiling live); severity: 5.0.0 shipped refusing its own plans; nothing tests the code at the version about to
-      be released'
+    evidence: '10-02 classification (imported); filed from: take 12 on 5.0.0 (the run hit the ceiling live); severity: 5.0.0 shipped refusing its own plans; nothing tests the code at the version about to be released'
   super-fr#848:
     category: latent
     source: recording
@@ -2439,8 +4358,7 @@ issues:
     pr: derio-net/super-fr#628
     severity: med
     reason: 'every *.records/*.yaml is treated as a record since #628'
-    evidence: '10-02 classification (imported); filed from: take 10 live walk (#817), OpenCode + GitLab; severity: misleading ''must be migrated''; introduced in: operator-run fr-goal (lean pipeline 4.22.0);
-      fixed by #834'
+    evidence: '10-02 classification (imported); filed from: take 10 live walk (#817), OpenCode + GitLab; severity: misleading ''must be migrated''; introduced in: operator-run fr-goal (lean pipeline 4.22.0); fixed by #834'
   super-fr#811:
     category: latent
     source: recording
@@ -2540,8 +4458,7 @@ issues:
     pr: derio-net/super-fr#767
     severity: high
     reason: 'the split-round dialogs added by #767 (fix of #766) were sent as parallel calls'
-    evidence: '10-02 classification (imported); filed from: operator, first question of a wave-6 batch; severity: every waiting batch showed its last question first; introduced in: fr-goal run (fix #766);
-      fixed by #784'
+    evidence: '10-02 classification (imported); filed from: operator, first question of a wave-6 batch; severity: every waiting batch showed its last question first; introduced in: fr-goal run (fix #766); fixed by #784'
   super-fr#781:
     category: gap
     source: hand
@@ -2566,24 +4483,21 @@ issues:
     pr: derio-net/super-fr#762
     severity: med
     reason: 'enhancement follow-up of #759'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording analysis; severity: executors never see raw brief; introduced in: fr-goal run (#759 requirements traceability); fixed
-      by #791'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording analysis; severity: executors never see raw brief; introduced in: fr-goal run (#759 requirements traceability); fixed by #791'
   super-fr#777:
     category: new-feature
     source: recording
     pr: derio-net/super-fr#762
     severity: med
     reason: 'coverage-partition check shipped by #762'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording; severity: reviewer evidence rewritten by author; confidence: confirmed; introduced in: fr-goal run (#759 requirements
-      traceability); fixed by #788'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording; severity: reviewer evidence rewritten by author; confidence: confirmed; introduced in: fr-goal run (#759 requirements traceability); fixed by #788'
   super-fr#776:
     category: new-feature
     source: recording
     pr: derio-net/super-fr#762
     severity: med
     reason: 'requirements gate (fr/requirements.py) shipped by #762'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording; severity: gate grammar undocumented, truncates quotes; confidence: confirmed; introduced in: fr-goal run (#759 requirements
-      traceability); fixed by #786'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording; severity: gate grammar undocumented, truncates quotes; confidence: confirmed; introduced in: fr-goal run (#759 requirements traceability); fixed by #786'
   super-fr#775:
     category: latent
     source: recording
@@ -2603,32 +4517,28 @@ issues:
     pr: derio-net/super-fr#762
     severity: high
     reason: '#762 checks coverage by design, not fidelity'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording analysis; severity: invented UI passes spec review; introduced in: fr-goal run (#759 requirements traceability); fixed
-      by #819'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 9 recording analysis; severity: invented UI passes spec review; introduced in: fr-goal run (#759 requirements traceability); fixed by #819'
   super-fr#769:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#628
     severity: low
     reason: '''acceptance — X → Y'' commit text added by #628 (git log -S)'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: misleading commit messages; confidence: probable; introduced in: operator-run fr-goal (lean
-      pipeline 4.22.0)'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: misleading commit messages; confidence: probable; introduced in: operator-run fr-goal (lean pipeline 4.22.0)'
   super-fr#768:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#604
     severity: med
     reason: '_proportionality_witness added by #604 (git log -S) takes no --base'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: no-remote repo cannot deliver; confidence: probable; introduced in: operator-run fr-goal (4.20.0,
-      #597/#593)'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: no-remote repo cannot deliver; confidence: probable; introduced in: operator-run fr-goal (4.20.0, #597/#593)'
   super-fr#766:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#689
     severity: low
     reason: '''Round X of N'' labelling added by #689 (git log -S)'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: confusing round labels; confidence: confirmed; introduced in: fr-goal run (dynamic questions);
-      fixed by #767'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #762 Test Plan item 17; severity: confusing round labels; confidence: confirmed; introduced in: fr-goal run (dynamic questions); fixed by #767'
   super-fr#765:
     category: gap
     source: pipeline
@@ -2655,16 +4565,14 @@ issues:
     pr: derio-net/super-fr#536
     severity: med
     reason: gate-opens-on-advance mechanism predates window; skill never said to advance first
-    evidence: '10-02 classification (imported); filed from: #759 brainstorm run (standalone fr-brainstorming); severity: operator answers invisible to gate; confidence: probable; introduced in: pre-window
-      (09-22)'
+    evidence: '10-02 classification (imported); filed from: #759 brainstorm run (standalone fr-brainstorming); severity: operator answers invisible to gate; confidence: probable; introduced in: pre-window (09-22)'
   super-fr#760:
     category: new-feature
     source: hand
     pr: derio-net/super-fr#674
     severity: low
     reason: '''Prefer 4-6 phases'' (#465, 09-09) left in when #674 made one phase first-class'
-    evidence: '10-02 classification (imported); filed from: filing #759 (operator analysis); severity: contradictory planner guidance; confidence: probable; introduced in: wave 1 (triage batches 09-26,
-      all claude-sonnet-5); fixed by #792'
+    evidence: '10-02 classification (imported); filed from: filing #759 (operator analysis); severity: contradictory planner guidance; confidence: probable; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5); fixed by #792'
   super-fr#759:
     category: gap
     source: recording
@@ -2697,8 +4605,7 @@ issues:
     pr: derio-net/super-fr#737
     severity: low
     reason: '#737 chose lexical escape test; extension deferred'
-    evidence: '10-02 classification (imported); filed from: independent review of PR #737 (cr-3); severity: no writer passes such value; introduced in: waves 2-4 (09-27 debug/feature batches, Opus orchestrator
-      + tiers); fixed by #752'
+    evidence: '10-02 classification (imported); filed from: independent review of PR #737 (cr-3); severity: no writer passes such value; introduced in: waves 2-4 (09-27 debug/feature batches, Opus orchestrator + tiers); fixed by #752'
   super-fr#749:
     category: latent
     source: pipeline
@@ -2723,8 +4630,7 @@ issues:
     pr: derio-net/super-fr#628
     severity: high
     reason: 'view_pr_body + _deliver_pr_gate via gh added by #628 (git log -S); takes 1-3 on GitLab reached deliver'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 4 recording (fr arm, GitLab); severity: deliver never resolves on GitLab; confidence: confirmed; introduced in: operator-run fr-goal
-      (lean pipeline 4.22.0)'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 4 recording (fr arm, GitLab); severity: deliver never resolves on GitLab; confidence: confirmed; introduced in: operator-run fr-goal (lean pipeline 4.22.0)'
   super-fr#741:
     category: latent
     source: pipeline
@@ -2737,16 +4643,14 @@ issues:
     pr: derio-net/super-fr#604
     severity: high
     reason: 'OpenCodeReader/FR_OPENCODE_DB added by #604 (git log -S) never honoured XDG_DATA_HOME'
-    evidence: '10-02 classification (imported); filed from: super-fr-3 take 4 recording (fr arm); severity: deliver refused, gates unobserved; confidence: probable; introduced in: operator-run fr-goal (4.20.0,
-      #597/#593); fixed by #755'
+    evidence: '10-02 classification (imported); filed from: super-fr-3 take 4 recording (fr arm); severity: deliver refused, gates unobserved; confidence: probable; introduced in: operator-run fr-goal (4.20.0, #597/#593); fixed by #755'
   super-fr#739:
     category: leftover
     source: pipeline
     pr: derio-net/super-fr#735
     severity: med
     reason: 'pinned as strict xfail in #735'
-    evidence: '10-02 classification (imported); filed from: independent review of PR #735 (finding 2); severity: reverted branch may read landed; introduced in: waves 2-4 (09-27 debug/feature batches, Opus
-      orchestrator + tiers); fixed by #753'
+    evidence: '10-02 classification (imported); filed from: independent review of PR #735 (finding 2); severity: reverted branch may read landed; introduced in: waves 2-4 (09-27 debug/feature batches, Opus orchestrator + tiers); fixed by #753'
   super-fr#733:
     category: gap
     source: hand
@@ -2772,16 +4676,14 @@ issues:
     pr: derio-net/super-fr#693
     severity: low
     reason: '_ASSIGNMENT added by #693 (git log -S); deferred'
-    evidence: '10-02 classification (imported); filed from: closeout of PR #693 (r5); severity: forgery class already documented; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5); fixed
-      by #734'
+    evidence: '10-02 classification (imported); filed from: closeout of PR #693 (r5); severity: forgery class already documented; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5); fixed by #734'
   super-fr#719:
     category: leftover
     source: pipeline
     pr: derio-net/super-fr#693
     severity: med
     reason: '#693 fixed Claude Code only; spec non-goal records OpenCode follow-up'
-    evidence: '10-02 classification (imported); filed from: closeout of PR #693 (s2, r6, o8); severity: OpenCode detached suite refused; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5);
-      fixed by #731'
+    evidence: '10-02 classification (imported); filed from: closeout of PR #693 (s2, r6, o8); severity: OpenCode detached suite refused; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5); fixed by #731'
   super-fr#717:
     category: latent
     source: pipeline
@@ -2794,8 +4696,7 @@ issues:
     pr: derio-net/super-fr#696
     severity: high
     reason: '#696''s new blob-history fallback introduced the unsafe direction; knowingly deferred'
-    evidence: '10-02 classification (imported); filed from: phase-1 review of PR #696 (r3), deferred at closeout; severity: gc can reap reverted workspace; introduced in: wave 1 (triage batches 09-26, all
-      claude-sonnet-5); fixed by #735'
+    evidence: '10-02 classification (imported); filed from: phase-1 review of PR #696 (r3), deferred at closeout; severity: gc can reap reverted workspace; introduced in: wave 1 (triage batches 09-26, all claude-sonnet-5); fixed by #735'
   super-fr#715:
     category: leftover
     source: pipeline
@@ -2845,8 +4746,7 @@ issues:
     pr: derio-net/super-fr#641
     severity: med
     reason: 'render_brief ''Use <model> for every subagent'' shipped by #641'
-    evidence: '10-02 classification (imported); filed from: operator by hand (batches'' reviewers ran on Sonnet); severity: reviewers forced onto cheap model; confidence: confirmed; introduced in: operator-run
-      fr-goal (triage batches); fixed by #723'
+    evidence: '10-02 classification (imported); filed from: operator by hand (batches'' reviewers ran on Sonnet); severity: reviewers forced onto cheap model; confidence: confirmed; introduced in: operator-run fr-goal (triage batches); fixed by #723'
   super-fr#700:
     category: leftover
     source: pipeline
@@ -2860,8 +4760,7 @@ issues:
     pr: derio-net/super-fr#604
     severity: low
     reason: 'fr-spec-reviewer dispatch introduced by #604; ordering vs brainstorm record unspecified'
-    evidence: '10-02 classification (imported); filed from: spec review of PR #694 (s5), deferred at closeout; severity: reviewer finds no record yet; confidence: probable; introduced in: operator-run fr-goal
-      (4.20.0, #597/#593)'
+    evidence: '10-02 classification (imported); filed from: spec review of PR #694 (s5), deferred at closeout; severity: reviewer finds no record yet; confidence: probable; introduced in: operator-run fr-goal (4.20.0, #597/#593)'
   super-fr#698:
     category: duplicate
     source: pipeline
@@ -2899,8 +4798,7 @@ issues:
     pr: derio-net/super-fr#635
     severity: high
     reason: 'UV_TOOL_DIR block added by #635 (git log -S); issue: ''block added in #635 (4.22.2)'''
-    evidence: '10-02 classification (imported); filed from: operator by hand (fr broke on host); severity: every host suite run breaks fr; confidence: confirmed; introduced in: fr-goal run (fix #624); fixed
-      by #688'
+    evidence: '10-02 classification (imported); filed from: operator by hand (fr broke on host); severity: every host suite run breaks fr; confidence: confirmed; introduced in: fr-goal run (fix #624); fixed by #688'
   super-fr#681:
     category: leftover
     source: pipeline
@@ -2914,8 +4812,7 @@ issues:
     pr: derio-net/super-fr#628
     severity: med
     reason: 'pr_body._cost added by #628 (git log -S); rendered before deliver capture'
-    evidence: '10-02 classification (imported); filed from: observation of batch run PR #678 (release-scripts); severity: PR cost table always empty; confidence: confirmed; introduced in: operator-run fr-goal
-      (lean pipeline 4.22.0); fixed by #754'
+    evidence: '10-02 classification (imported); filed from: observation of batch run PR #678 (release-scripts); severity: PR cost table always empty; confidence: confirmed; introduced in: operator-run fr-goal (lean pipeline 4.22.0); fixed by #754'
   super-fr#676:
     category: leftover
     source: pipeline
@@ -3022,16 +4919,14 @@ issues:
     pr: derio-net/super-fr#628
     severity: med
     reason: 'step-record template/brief from #628 contradict gates; .records dir never created'
-    evidence: '10-02 classification (imported); filed from: live fr-goal run (isolation-timeouts batch, PR #652); severity: first record fails every run; confidence: probable; introduced in: operator-run
-      fr-goal (lean pipeline 4.22.0)'
+    evidence: '10-02 classification (imported); filed from: live fr-goal run (isolation-timeouts batch, PR #652); severity: first record fails every run; confidence: probable; introduced in: operator-run fr-goal (lean pipeline 4.22.0)'
   super-fr#650:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#641
     severity: high
     reason: 'install.sh never adds fr-herdr, the package #641 introduced'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #641 phase 4; severity: headline command fails when installed; confidence: confirmed; introduced in: operator-run fr-goal (triage
-      batches); fixed by #729'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #641 phase 4; severity: headline command fails when installed; confidence: confirmed; introduced in: operator-run fr-goal (triage batches); fixed by #729'
   super-fr#648:
     category: latent
     source: pipeline
@@ -3096,24 +4991,21 @@ issues:
     pr: derio-net/super-fr#628
     severity: med
     reason: 'Claude Code usage reader from #628 reads main transcript only'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #628 phase 4 (Claude Code run, PR #635); severity: subagent cost missing from usage; confidence: confirmed; introduced in: operator-run
-      fr-goal (lean pipeline 4.22.0)'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #628 phase 4 (Claude Code run, PR #635); severity: subagent cost missing from usage; confidence: confirmed; introduced in: operator-run fr-goal (lean pipeline 4.22.0)'
   super-fr#636:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#628
     severity: med
     reason: 'usage capture shipped by #628; candidates() finds no OpenCode session'
-    evidence: '10-02 classification (imported); filed from: live walk of PR #628 phase 4 (OpenCode run, PR #633); severity: OpenCode cost silently empty; confidence: confirmed; introduced in: operator-run
-      fr-goal (lean pipeline 4.22.0); fixed by #695'
+    evidence: '10-02 classification (imported); filed from: live walk of PR #628 phase 4 (OpenCode run, PR #633); severity: OpenCode cost silently empty; confidence: confirmed; introduced in: operator-run fr-goal (lean pipeline 4.22.0); fixed by #695'
   super-fr#632:
     category: leftover
     source: pipeline
     pr: derio-net/super-fr#628
     severity: low
     reason: '#628 made kind:agent gates persist it, knowingly left kind:cli (''not caused by that change'')'
-    evidence: '10-02 classification (imported); filed from: lean pipeline run (PR #628, d-oos-cli-gate-unobserved); severity: unobserved marker not persisted; introduced in: operator-run fr-goal (lean pipeline
-      4.22.0); fixed by #738'
+    evidence: '10-02 classification (imported); filed from: lean pipeline run (PR #628, d-oos-cli-gate-unobserved); severity: unobserved marker not persisted; introduced in: operator-run fr-goal (lean pipeline 4.22.0); fixed by #738'
   super-fr#631:
     category: duplicate
     source: pipeline
@@ -3126,8 +5018,7 @@ issues:
     pr: derio-net/super-fr#615
     severity: low
     reason: '''Surfaced by #615''s xdist + coverage'''
-    evidence: '10-02 classification (imported); filed from: lean pipeline run (PR #628, d-oos-cov-rsync); severity: local-only flake, CI green; confidence: confirmed; introduced in: hand/agent chore PR
-      (xdist)'
+    evidence: '10-02 classification (imported); filed from: lean pipeline run (PR #628, d-oos-cov-rsync); severity: local-only flake, CI green; confidence: confirmed; introduced in: hand/agent chore PR (xdist)'
   super-fr#629:
     category: regression
     source: pipeline
@@ -3147,16 +5038,14 @@ issues:
     pr: derio-net/super-fr#616
     severity: med
     reason: 'records_commit shipped by #616 (''gh#610''s fr commits its own records'')'
-    evidence: '10-02 classification (imported); filed from: triage-batches brainstorm (devcontainer); severity: records never committed in container; confidence: confirmed; introduced in: fr-goal run (fix
-      #610); fixed by #694'
+    evidence: '10-02 classification (imported); filed from: triage-batches brainstorm (devcontainer); severity: records never committed in container; confidence: confirmed; introduced in: fr-goal run (fix #610); fixed by #694'
   super-fr#625:
     category: new-feature
     source: pipeline
     pr: derio-net/super-fr#604
     severity: high
     reason: 'naive created= is old, but the ''is not a review of it'' refusal was added by #604 (git log -S)'
-    evidence: '10-02 classification (imported); filed from: triage-batches brainstorm (live, CEST host + UTC container); severity: valid reviews refused east of UTC; confidence: confirmed; introduced in:
-      operator-run fr-goal (4.20.0, #597/#593); fixed by #728'
+    evidence: '10-02 classification (imported); filed from: triage-batches brainstorm (live, CEST host + UTC container); severity: valid reviews refused east of UTC; confidence: confirmed; introduced in: operator-run fr-goal (4.20.0, #597/#593); fixed by #728'
   super-fr#624:
     category: gap
     source: pipeline
@@ -3176,8 +5065,7 @@ issues:
     pr: derio-net/super-fr#616
     severity: med
     reason: 'closeout_brief added by #616; first live use printed resolve lines missing --note, in wrong order'
-    evidence: '10-02 classification (imported); filed from: closeout of PR #616 (first live use of closeout brief); severity: closeout brief commands fail; introduced in: fr-goal run (fix #610); fixed by
-      #622'
+    evidence: '10-02 classification (imported); filed from: closeout of PR #616 (first live use of closeout brief); severity: closeout brief commands fail; introduced in: fr-goal run (fix #610); fixed by #622'
   super-fr#619:
     category: gap
     source: pipeline
@@ -3252,8 +5140,7 @@ issues:
     pr: derio-net/super-fr#536
     severity: high
     reason: 'tests= window gate from #536 (merged 09-22) conflicts with brief''s run_in_background rule'
-    evidence: '10-02 classification (imported); filed from: live fr-goal run delivering PR #592 (live verification of #536); severity: deliver unresolvable for long suites; introduced in: pre-window (09-22);
-      fixed by #693'
+    evidence: '10-02 classification (imported); filed from: live fr-goal run delivering PR #592 (live verification of #536); severity: deliver unresolvable for long suites; introduced in: pre-window (09-22); fixed by #693'
   super-fr#593:
     category: gap
     source: hand
