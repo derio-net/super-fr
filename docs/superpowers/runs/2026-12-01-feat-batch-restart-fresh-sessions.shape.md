@@ -6,7 +6,8 @@ packages/fr/src/fr/
     closeout_revive.py      + revived_actions(snap) → closeout-adopt | closeout-duplicate      (R8, R9)
     wave_driver_execute.py  ~ _pass_started; _restart_sessions(exclude=fresh handles);
                               _act: closeout-adopt reopens the marker, duplicate marks warned  (R1, R5, R8)
-    wave_driver_snapshot.py ~ collected_revived (closed, PR-less marker + open trusted PR);
+    wave_driver_snapshot.py ~ collected_revived (closed, PR-less marker + newest open trusted PR),
+                              collected_revived_extra (the other open ones);
                               close-out check lookup via find_pr                              (R7, R11)
     batch_drive.py          ~ Snapshot.collected_revived; calls revived_actions;
                               no close-out start for an adopting repo                         (R7-R9)
@@ -38,7 +39,7 @@ pass start ─ _pass_started ─► actions write events/markers ─► finally:
       "restart: … N name(s) not restored" · "name not restored <pane>: …" · age line once
 
 closed marker, pr None ── open trusted PR on its branch ─► collected_revived
-   no open/merged marker shares a planned batch ─► closeout-adopt (reopen; repo's start skipped)
+   no open/merged marker shares a planned batch ─► closeout-adopt (reopen; repo's start skipped; names extra open PRs)
    one does                                     ─► closeout-duplicate (Need, once via warned)
 
 operator entry #N ─► facts.find_pr(repo, N) over prs · issues[].prs · batch_prs · judged · gated
