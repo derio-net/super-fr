@@ -1035,15 +1035,24 @@ workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
 def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
     """The plan slugs of the runs of *branch* that the feature root holds, live or archived
     (R13). A cursor that cannot be read lends no slug: the check fails closed."""
+    return read_run_plan_slugs(feature_root, branch)[0]
+
+
+def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list[str]]:
+    """`run_plan_slugs`, and each cursor that could not be read, with why (lens
+    l-errors-r3: named in the refusal, never read as "no slug")."""
     from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunStateError, parse_run_state
 
     slugs: set[str] = set()
+    unreadable: list[str] = []
     for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL):
         directory = feature_root / rel
         for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
             try:
                 state = parse_run_state(path.read_text())
-            except RunStateError, OSError, ValueError:
+            except (RunStateError, OSError, ValueError) as exc:
+                first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+                unreadable.append(f"{path} ({first})")
                 continue
             if state.branch != branch:
                 continue
@@ -1051,7 +1060,7 @@ def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
                 plan = (record.emitted or {}).get("plan")
                 if isinstance(plan, str) and plan.strip("/"):
                     slugs.add(Path(plan).name)
-    return slugs
+    return slugs, unreadable
 
 
 def acts_for_problem(
@@ -1077,12 +1086,13 @@ def acts_for_problem(
     if owner != acted:
         where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
         return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
-    slugs = run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
+    slugs, unreadable = read_run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
     if match.group(1) not in slugs:
         held = ", ".join(sorted(slugs)) or "none"
+        bad = f"; these cursors cannot be read: {'; '.join(unreadable)}" if unreadable else ""
         return (
             f"{match.group(1)!r} is not the plan slug of a run of {acted!r} in "
-            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held})"
+            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held}{bad})"
         )
     return None
 

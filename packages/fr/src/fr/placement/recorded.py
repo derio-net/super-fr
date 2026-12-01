@@ -74,8 +74,12 @@ def _same_as_state(root: Path, marker: Mapping[str, Any], path: Path) -> None:
     branch = marker.get("branch")
     try:
         state = load_state(Path(root), str(branch)) if branch else None
-    except ValueError, OSError:
-        state = None
+    except (ValueError, OSError) as exc:  # l-errors-r3: said, never read as "records none"
+        raise SettingsError(
+            f"{Path(root) / '.fr-isolation'}: the isolation state of {branch} cannot be read "
+            f"({exc}), so the recorded artifact checkout {path} cannot be checked against it; "
+            f"fr uses neither. {_down(root, marker)}"
+        ) from exc
     held = state.artifact_checkout if state is not None else None
     if held is None or Path(held).resolve() != path.resolve():
         raise SettingsError(

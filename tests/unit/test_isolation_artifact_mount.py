@@ -412,3 +412,30 @@ def test_a_state_without_acts_for_mounts_nothing_whatever_it_records(
     target.rebuild(state)
     (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
     assert not [m for m in _mounts(up) if str(tmp_path) in m and ".git" not in m]
+
+
+def test_an_unreadable_isolation_state_is_named_never_read_as_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r3: a state that cannot be read is said, not taken as recording nothing."""
+    from fr.isolation.types import state_path
+
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    state_path(repo, "chore/ops-x").write_text("{not json")
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="cannot be read"):
+        space_for(ws)
+
+
+def test_an_unreadable_cursor_is_named_in_the_acts_for_problem(tmp_path: Path) -> None:
+    """l-errors-r3: a cursor that cannot be read is named, not read as "plan slugs: none"."""
+    from fr.artifacts.paths import FEATURES_DIR
+    from fr.run.model import RUNS_REL
+
+    space = tmp_path / "space"
+    _owner(space, "feat__x", "feat/x", slug="other")
+    bad = space / FEATURES_DIR / "feat__x" / RUNS_REL / "run-2.yaml"
+    bad.write_text("run: [unclosed\n")
+    why = quiet.acts_for_problem("quiet", "chore/ops-x", "feat/x", space)
+    assert why is not None and "run-2.yaml" in why and "cannot be read" in why
