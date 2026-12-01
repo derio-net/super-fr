@@ -1,0 +1,49 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-post-merge-steps
+step: brainstorm
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: brief
+    title: "Batch post-merge-steps: super-fr#1848 and super-fr#1849"
+    body: |
+      Batch `post-merge-steps` (title: Post-merge steps are ops or done by the driver, never prose), delivered as one PR on feat/batch-post-merge-steps, closing derio-net/super-fr#1848 and #1849.
+
+      #1848 — fr-goal: a post-merge operator step may live only in ops.yaml, never in Rollout or PR-body prose. #1831's spec put `fr triage state import --from docs/triage --repo derio-net/super-fr --only history --only architecture --only authored-src` under `## Rollout` and its PR body repeated it under a hand-written `## After merge (operator)` heading; the PR merged without it. It recurs (#1831, #1784, #1696). fr already has the carrier: a plan's ops.yaml op with phase post-merge adds a devops gate. Nothing makes an author use it: the spec template's Rollout is free text and the reviewer does not flag commands; pr_body.py renders no after-merge section and deliver refuses only missing sections. Wanted: (1) a post-merge operator step lives only in ops.yaml or a manual-operation step block; (2) deliver refuses a live PR body carrying an after-merge/operator-action section fr did not render, and a spec whose Rollout (or any section) gives the operator a command after merge, naming ops.yaml and fr ops; (3) the PR body's after-merge section is rendered from the plan's post-merge ops; (4) the spec reviewer checks the same at spec-review; (5) fr-goal/fr-debugging prose says where such a step goes.
+
+      #1849 — triage: the driver imports landed docs/triage/<scope> paths into its state after a landing. A landing that changes `<export path>/<scope>/` needs `fr triage state import --only ...` on the driver's host (#1831). Wanted: after a landing (beside post_merge), when the landed diff touches `<export path>/<scope>/…` for a scope this driver drives, the driver imports exactly those paths (--only semantics: copied over a newer state file, removed when the repo lacks it) before its next export can refuse them, and reports what it imported. A path another scope exported (exported-by) is left alone. A step that needs a human stays an ops.yaml op.
+  - kind: decision
+    id: q1-spec-scope
+    title: "Spec check: commands in heading-named post-merge sections"
+    body: "Operator chose: a command (fenced line or command-like span, fr.ops.gap heuristic) inside any section whose heading names rollout / after merge / post-merge / deploy / operator steps is refused; ## Test Plan and ## Verification are exempt. Alternatives declined: phrase-triggered any-section search; banning ## Rollout outright."
+  - kind: decision
+    id: q2-no-escape
+    title: "No escape line for the spec check"
+    body: "Operator chose: no escape — the step moves into ops.yaml or the command leaves that section; the refusal names ops.yaml and fr ops. Declined: a `rollout: none — <reason>` Verification line."
+  - kind: decision
+    id: q3-pr-body
+    title: "PR body: headings and bold lead-ins naming an after-merge step are refused"
+    body: "Operator chose: any Markdown heading or a line starting with a bold label whose text names after merge / post-merge / operator action / rollout, other than fr's rendered headings, is refused at deliver. Declined: headings only."
+  - kind: decision
+    id: q4-landings
+    title: "Driver imports after every landing but its own export PR"
+    body: "Operator chose: batch PRs, close-outs, archive, housekeeping and operator entries all trigger the import; the driver's own per-wave export PR is skipped because importing it back could overwrite state changed since the export. Declined: batch PRs only."
+  - kind: decision
+    id: q5-crash-backstop
+    title: "A missed import is caught by the existing drift stop"
+    body: "Operator chose: import runs right after the landing inside the pass and is reported; if missed, the next export's drift stop refuses with a Need naming fr triage state import. No judgements schema change. Declined: a recorded owed-import event (schema 17)."
+  - kind: decision
+    id: q6-verification
+    title: "Verified by CI tests; gate developer (holds nothing)"
+    body: "Operator chose: CI unit/integration tests prove both halves; the run's gate is developer, which holds nothing after merge. Declined: a candidate walk with per-row scenarios; a tester-gated post-merge row. (The run keeps the shape's default candidate strategy for its smoke walk; every row is `none`, verified by CI.)"
+resolves: []
+acceptance:
+  - {id: spec-post-merge-prose-refused, capability: "fr-goal spec gates", acceptance: "A spec that gives the operator a command to run after merge in a rollout/after-merge/post-merge/deploy section (Test Plan and Verification aside) is refused at brainstorm, spec-review and deliver, naming ops.yaml and fr ops.", origin: ["spec:2026-12-01-post-merge-steps#R1", "spec:2026-12-01-post-merge-steps#R2", "spec:2026-12-01-post-merge-steps#R3"], status: not-implemented, verify: none}
+  - {id: pr-body-after-merge-refused, capability: "fr-goal deliver PR body", acceptance: "deliver refuses a live PR body with a hand-written heading or bold lead-in naming an after-merge or operator-action step; the only after-merge section is fr's rendered Manual operations.", origin: ["spec:2026-12-01-post-merge-steps#R4", "spec:2026-12-01-post-merge-steps#R5"], status: not-implemented, verify: none}
+  - {id: post-merge-step-guidance, capability: "fr-goal guidance", acceptance: "The spec reviewer flags post-merge operator prose as an in-scope finding, and the fr-goal, fr-debugging and fr-brainstorming skills and docs/ops.md say a post-merge step is an ops.yaml op or the driver's, never prose.", origin: ["spec:2026-12-01-post-merge-steps#R6", "spec:2026-12-01-post-merge-steps#R7"], status: not-implemented, verify: none}
+  - {id: driver-imports-landed-state, capability: "triage wave driver", acceptance: "After a queue landing (other than its own export PR) that changes <export path>/<scope>/ of a scope it drives and owns, the driver imports exactly those paths into its state, removing ones the repo dropped, and says what it imported; a failure is a warning and the drift stop remains the backstop.", origin: ["spec:2026-12-01-post-merge-steps#R8", "spec:2026-12-01-post-merge-steps#R9", "spec:2026-12-01-post-merge-steps#R10", "spec:2026-12-01-post-merge-steps#R11", "spec:2026-12-01-post-merge-steps#R12"], status: not-implemented, verify: none}
+emitted:
+  spec: docs/superpowers/specs/2026-12-01-post-merge-steps-design.md
+evidence: {}
