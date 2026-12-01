@@ -229,3 +229,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-run-leftovers-phase-p2 created=2026-12-01T20:50:04+00:00 -->
 ### phase-split-2026-12-01-run-leftovers-phase-p2 · decision · ask: the generated leftovers phase, its budget and ask (R6-R9, R11-R13) is an independently reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-run-leftovers-phase-p3 created=2026-12-01T20:50:06+00:00 -->
+### phase-split-2026-12-01-run-leftovers-phase-p3 · decision · ask: the lens return and its prose (R10, R10a, R15) is its own ask, and risk-first after the generated phase exists
