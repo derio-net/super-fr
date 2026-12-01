@@ -18958,6 +18958,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T17:48:20.746086Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21268,6 +21275,11 @@ batches:
     runner: herdr
     handle: w45:p6
     branch: feat/batch-opencode-child-guard
+  - kind: approval
+    at: '2026-12-01T17:44:25.529568Z'
+    pr: 1890
+    head: 6bd2e1eaa70cca3b8497ca357858d2d9f156ace6
+    patch_id: 2438080bce38f896eb702930fe065161abb4c6a3
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
