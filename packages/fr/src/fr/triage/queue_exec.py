@@ -1237,6 +1237,42 @@ def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
     )
 
 
+def read_proven_slots(
+    client: ProvingForge,
+    checkout: Checkout,
+    repo: str,
+    record: QueueRecord,
+    required: Sequence[str],
+    *,
+    default_now: str,
+    pr_of: PrOf,
+    now: datetime,
+    wait_minutes: int,
+) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
+    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9): the
+    verdicts, the Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    prove = merge_ref_prover(client, checkout, repo, record, required,
+                             default_now=default_now, pr_of=pr_of)  # fmt: skip
+    read, needs, proofs = read_slots(client, repo, record, required, now=now,
+                                     wait_minutes=wait_minutes, prove=prove)  # fmt: skip
+    return read, needs, trust_events(record, proofs, now)
+
+
+def record_trusted(
+    trusted: Iterable[tuple[str, QueueTrustedEvent]],
+    *,
+    yes: bool,
+    writer_of: Callable[[str], Callable[[QueueTrustedEvent], Any]],
+    say: Callable[[str], Any],
+) -> None:
+    """Record each `(repo, queue_trusted event)` through *writer_of(repo)* under *yes* only,
+    then say its line either way (R10): the driver's step after the snapshot read."""
+    for repo, event in trusted:
+        if yes:
+            writer_of(repo)(event)
+        say(trust_line(repo, event, recorded=yes))
+
+
 # ------------------------------------------------------------------ post_merge (R33)
 
 

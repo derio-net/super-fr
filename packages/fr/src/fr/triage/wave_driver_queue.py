@@ -78,14 +78,12 @@ from fr.triage.queue_exec import (
     held_plan,
     landing_refusal,
     merge_read_hold,
-    merge_ref_prover,
     queue_config,
     queue_refusal,
     read_hold,
-    read_slots,
+    read_proven_slots,
+    record_trusted,
     required_names,
-    trust_events,
-    trust_line,
 )
 from fr.triage.queue_handback import handback_onto
 from fr.triage.scope_config import scope_id
@@ -492,7 +490,7 @@ class QueueMixin(DriverState):
         slots: dict[str, Any] = {}
         holds: dict[str, Hold | None] = {}
         releases: dict[str, tuple[str, ...]] = {}
-        trusted: list[tuple[str, Any]] = []  # R10: recorded after the read, under --yes only
+        trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
             queues[repo] = queue_config(block)
@@ -531,20 +529,16 @@ class QueueMixin(DriverState):
                 self._report_once(f"checks-unread\0{repo}\0{exc}",
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
                 continue
-            prove = merge_ref_prover(client, checkout, repo, record, required,
-                                     default_now=bases[repo],
-                                     pr_of=partial(self._queue_pr, facts, repo=repo))  # fmt: skip
-            read, needs, proofs = read_slots(
-                client, repo, record, required,
-                now=self.ports.now(), wait_minutes=block.check_wait_minutes, prove=prove,
-            )  # fmt: skip
+            read, needs, events = read_proven_slots(
+                client, checkout, repo, record, required, default_now=bases[repo],
+                pr_of=partial(self._queue_pr, facts, repo=repo), now=self.ports.now(),
+                wait_minutes=block.check_wait_minutes)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
-            trusted += [(repo, e) for e in trust_events(record, proofs, self.ports.now())]
-        for repo, event in trusted:
-            if self.yes:
-                self.ports.queue_writer(self.target, repo, scope_id(self.scope))(event)
-            self.ports.say(trust_line(repo, event, recorded=self.yes))
+            trusted += [(repo, e) for e in events]
+        sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
+        record_trusted(trusted, yes=self.yes, say=self.ports.say,
+                       writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
         conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
         return {
             "wave_queues": queues,

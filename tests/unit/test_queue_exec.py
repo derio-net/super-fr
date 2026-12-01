@@ -665,3 +665,23 @@ def test_an_untrusted_late_slot_still_raises_its_needs() -> None:
                                now=NOW + timedelta(hours=1), wait_minutes=60,
                                prove=lambda combo: None)  # fmt: skip
     assert out["c" * 40].verdict == "pending" and len(needs) == 2
+
+
+# ------------------------------------- recording the proofs (R10; review p3-r6 moved it here)
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_record_trusted_writes_under_yes_only_and_says_each_line(yes: bool) -> None:
+    from fr.triage.model import QueueTrustedEvent
+    from fr.triage.queue_exec import record_trusted
+
+    event = QueueTrustedEvent.model_validate(_TRUSTED)
+    written: list[tuple[str, Any]] = []
+    said: list[str] = []
+    record_trusted([(REPO, event), ("example-org/other", event)], yes=yes,
+                   writer_of=lambda repo: lambda e: written.append((repo, e)),
+                   say=said.append)  # fmt: skip
+    expected = [(REPO, event), ("example-org/other", event)] if yes else []
+    assert written == expected
+    assert len(said) == 2 and all(("recorded queue_trusted" in s) == yes for s in said)
+    assert said[0].startswith(f"{REPO}: slot 1")
