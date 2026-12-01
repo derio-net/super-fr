@@ -43,13 +43,14 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _state,
     clone_policy_from_forge,
 )
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 ISSUE = f"{REPO}#7"
 DUE = {"merged_at": {"b1": NOW - timedelta(hours=1)}}  # past the close-out fallback
 
 
 def _ledger(*labels: str, rows: tuple[GatedRow, ...] | None = None) -> dict[str, GateLedger]:
-    return {"b1": GateLedger(pr=101, labels=frozenset(labels), rows=rows)}
+    return {"b1": GateLedger(pr=101, labels=frozenset(labels), rows=rows, blockers=NO_BLOCKERS)}
 
 
 def _landed(**kw: Any) -> Any:
@@ -254,9 +255,9 @@ def _gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     _state(tmp_path, world, _batch("b1", 7, events=_dispatch_event("b1")))
     seen: list[tuple[str, str]] = []
 
-    def _rows(checkout: Any, ref: str, branch: str) -> LedgerRead:
+    def _rows(checkout: Any, ref: str, branch: str, **_: Any) -> LedgerRead:
         seen.append((ref, branch))
-        return LedgerRead(rows, run_gate="none", run_gate_inherited=False)
+        return LedgerRead(rows, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", _rows)
     world.rows_read = seen  # type: ignore[attr-defined]
@@ -590,9 +591,11 @@ def test_p4_r2_the_driver_runs_a_gated_batchs_post_merge_and_holds_its_closeout(
 def test_p4_r3_a_run_gate_no_row_inherits_never_auto_passes() -> None:
     rows = (GatedRow("r-line", "tester", walked=True),)
     alone = {"b1": GateLedger(pr=101, labels=frozenset({"gate:tester"}), rows=rows,
-                              run_gate="tester", run_gate_inherited=False)}  # fmt: skip
+                              run_gate="tester", run_gate_inherited=False,
+                              blockers=NO_BLOCKERS)}  # fmt: skip
     inherited = {"b1": GateLedger(pr=101, labels=frozenset({"gate:tester"}), rows=rows,
-                                  run_gate="tester", run_gate_inherited=True)}  # fmt: skip
+                                  run_gate="tester", run_gate_inherited=True,
+                                  blockers=NO_BLOCKERS)}  # fmt: skip
 
     assert [a for a in drive_pass(_landed(ledgers=alone)).actions if a.kind == "gate-pass"] == []
     assert [a.gate for a in drive_pass(_landed(ledgers=inherited)).actions
@@ -641,7 +644,7 @@ def test_p4_r7_a_pass_fetches_each_repo_once_however_many_batches_are_gated(
     _state(tmp_path, gworld, _batch("b1", 7, events=_dispatch_event("b1")),
            _batch("b2", 8, events=_dispatch_event("b2")))  # fmt: skip
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at",
-                        lambda c, ref, branch: LedgerRead((), "none", False))  # fmt: skip
+                        lambda c, ref, branch, **kw: LedgerRead((), "none", False))  # fmt: skip
     checkout = triage_batch_cmd.make_checkout(None)
     fetches: list[int] = []
     monkeypatch.setattr(checkout, "fetch", lambda: fetches.append(1))
@@ -676,7 +679,7 @@ def test_p3_r2_a_devops_gate_ops_promoted_is_never_passed_by_walked_rows() -> No
 def test_p3_r2_a_devops_gate_with_no_ops_still_passes_by_walked_rows() -> None:
     rows = (GatedRow("row-d", "devops", walked=True),)
     ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
-                               run_gate="developer")}  # fmt: skip
+                               run_gate="developer", blockers=NO_BLOCKERS)}  # fmt: skip
     (passing,) = [a for a in drive_pass(_landed(ledgers=ledger)).actions if a.kind == "gate-pass"]
     assert passing.gate == "devops"
 

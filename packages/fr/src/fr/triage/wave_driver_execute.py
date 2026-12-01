@@ -615,6 +615,13 @@ class ExecuteMixin(DriverState):
         if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",
                            "closeout-needs-review", "closeout-unrecorded"):  # fmt: skip
             return action.detail, False, in_flight
+        if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
+            where = action.repo or action.batch
+            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{action.detail}"
+            if key in self.warned:
+                return "", False, in_flight
+            self.warned.add(key)
+            return action.detail, False, in_flight
         if action.kind in ("claim", "refresh", "release", "settle"):
             if action.kind == "claim" and action.batch in self._held_now:
                 return "", False, in_flight  # one claim was lost: the batch's rest wait (R6)
