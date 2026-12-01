@@ -348,7 +348,7 @@ class TestReverseReviewerReturn:
         assert _check(entries, _target("plan", 2)) == []
 
     def test_a_debug_id_no_block_named_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _observe(monkeypatch, _View([_child("rev-1", _block("d-r1 | in | real"))]))
+        _observe(monkeypatch, _View([_child("rev-1", _block("d-r1 | out | real"))]))
         entries = [_f("d-r1", _SINCE, scope="debug"), _f("d-r2", _SINCE, scope="debug")]
         flat = _flat(_check(entries, _target("debug", None)))
         assert "d-r2" in flat and "outside the reviewer grammars" in flat
@@ -356,7 +356,7 @@ class TestReverseReviewerReturn:
         assert _check(before, _target("debug", None)) == []
 
     def test_a_spec_id_no_block_named_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _observe(monkeypatch, _View([_child("rev-1", _block("s1 | in | real"))]))
+        _observe(monkeypatch, _View([_child("rev-1", _block("s1 | out | real"))]))
         entries = [_f("s1", _SINCE, scope="spec"), _f("s2", _SINCE, scope="spec")]
         flat = _flat(_check(entries, _target("spec", None)))
         assert "s2" in flat and "outside the reviewer grammars" in flat

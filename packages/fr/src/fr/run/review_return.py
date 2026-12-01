@@ -35,6 +35,9 @@ SPEC_FINDING_ID_RE = re.compile(r"^s[1-9][0-9]*$")
 """A spec review's id: `s<k>`, filed in the spec journal — the ids
 `fr-spec-reviewer` already gives its findings (spec 2026-11-29 R8, R10)."""
 
+REVIEWER_GRAMMARS = "p<N>-r<k>, d-r<k>, s<k>, l-<lens>-r<k>"
+"""The reviewer grammars, as a reader is told them (spec 2026-12-01-run-leftovers-phase R1a)."""
+
 _DEBUG_ID_HINT = "the brief's d-r<k>"
 _SPEC_ID_HINT = "the brief's s<k>"
 
@@ -52,6 +55,19 @@ def last_block(text: str, fence: str) -> str | None:
     """The body of the LAST ```<fence> block in `text`, or None when there is none."""
     blocks = list(fence_re(fence).finditer(text))
     return blocks[-1].group(1) if blocks else None
+
+
+def unreturned_problem(ids: list[str], who: str) -> str:
+    """THE reverse reviewer-return problem (spec 2026-12-01-run-leftovers-phase R1a):
+    findings journaled since the step opened, in its reviewers' grammar, that no
+    observed review-findings block names. One builder, for every review step."""
+    return (
+        f"journaled finding(s) in the id grammar of {who} that no review-findings block "
+        f"returned: {', '.join(ids)} — a reviewer-grammar id is a reviewer's; the "
+        "orchestrator's own notes take ids outside the reviewer grammars "
+        f"({REVIEWER_GRAMMARS}). Resolve each `refuted` (no reviewer returned it) and "
+        "journal your note again under an id of your own"
+    )
 
 
 class ReviewFindingsBlockError(ValueError):
