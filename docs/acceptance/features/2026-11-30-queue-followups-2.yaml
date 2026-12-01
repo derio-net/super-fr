@@ -80,9 +80,11 @@ rows:
       spell the repo name.
     origin:
     - spec:2026-11-30-queue-followups-2#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_wave_overlap.py#test_repo_names_differing_only_in_case_still_overlap
+    status: ci
+    notes: R11 proven by a CI unit test that fails without the case-blind compare
     verify: none
   - id: state-import-pass-lock
     capability: triage state import
