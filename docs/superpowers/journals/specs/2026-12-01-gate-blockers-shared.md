@@ -288,3 +288,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=d-devcontainer-build created=2026-12-01T10:53:13+00:00 decided_by=operator -->
 ### d-devcontainer-build · decision · Quiet/stealth gate stages also run in devcontainer mode, built in this batch (R13a)
+
+<!-- fr:journal kind=decision scope=spec id=d-stealth-devcontainer-refuse created=2026-12-01T11:34:58+00:00 decided_by=operator -->
+### d-stealth-devcontainer-refuse · decision · Stealth gate workspaces are never devcontainers in this batch; a follow-up covers stealth in a devcontainer
