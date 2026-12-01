@@ -1,0 +1,33 @@
+schema_version: 13
+run: 2026-11-30-feat-batch-gate-blockers-shared
+step: lens-review
+outcome: done
+journal:
+  - {kind: finding, id: l-docs-accuracy-r1, global: true, review_scope: in, title: "fr tester gate --artifact-pin could never succeed for a run with no devops gate, and its refusal pointed at fr ops gate", body: "ops/placement.py required_pin; docs/tester-gate.md:55-56."}
+  - {kind: finding, id: l-docs-accuracy-r2, global: true, review_scope: in, title: "SKILL and ops.md said the missing-pin refusal names the sha; it printed a <sha> placeholder", body: "ops/placement.py missing_pin."}
+  - {kind: finding, id: l-docs-accuracy-r3, global: true, review_scope: in, title: "stage-6 pass notes and tester messages named the ops/evidence branch under quiet and stealth", body: "ops/gate.py:1817; tester/gate.py:511,520."}
+  - {kind: finding, id: l-docs-accuracy-r4, global: true, review_scope: in, title: "the shape file left out journal/model.py and commands/ops_cmd.py", body: "shape file."}
+  - {kind: finding, id: l-security-r1, global: true, review_scope: in, title: "require_clean covered only the run's feature root while the pin reads every feature's fragments", body: "ops/placement_writes.py:57-70."}
+  - {kind: finding, id: l-security-r2, global: true, review_scope: in, title: "rebuild/resume bind-mounted the container-writable state's artifact_checkout on the host", body: "isolation/local.py ~342, ~390."}
+  - {kind: finding, id: l-security-r3, global: true, review_scope: out, title: "the driver's gate_blockers check reads the default-branch snapshot, not head-free, so PR-carried outcomes still discharge an automated gate-pass", body: "triage/ledger.py _blockers; matches fr gate pass --run, which predates this change."}
+  - {kind: finding, id: l-errors-r1, global: true, review_scope: in, title: "Gate.finish rewrapped a code-2 StageFailed with code 1", body: "ops/gate.py ~806."}
+  - {kind: finding, id: l-errors-r2, global: true, review_scope: in, title: "keep_partial's workspace lookup ran outside its best-effort try", body: "ops/gate.py ~2408; tester/gate.py ~620."}
+  - {kind: finding, id: l-errors-r3, global: true, review_scope: in, title: "two R13 refusals swallowed the read error behind them", body: "placement/recorded.py ~77; placement/quiet.py ~1046."}
+  - {kind: finding, id: l-errors-r4, global: true, review_scope: out, title: "a malformed journal reads as [] so the driver's gate-held says 'no recorded outcome' instead of 'journal unreadable'", body: "ops/holds.py:78, ops/evidence.py:121; the swallow predates this change."}
+  - {kind: finding, id: l-errors-r5, global: true, review_scope: out, title: "_refuse_an_ops_gap's fail-open 'not checked' also swallowed the new artifact-pin read", body: "ops/gate.py ~1034; the fail-open policy predates this change."}
+  - {kind: decision, id: d-tester-only-pin, global: true, title: "A tester-only run takes no --artifact-pin; its walk pins itself", body: "A walk on its own evidence branch records the pin whenever its host state is untouched (tester.record_pin -> ensure_pin(fresh=untouched)); only a walk started before pins existed is stuck, and a new tester ledger entry would not unstick it. So --artifact-pin is refused there and the refusal names removing the walk's host state and re-running fr tester gate (6d1681993)."}
+  - {kind: review, id: lens-review-1, global: true, title: "lens review: docs-accuracy, errors, security — 12 findings (9 in, 3 out)", body: "Three lens reviewers over 1ce3a17cc..HEAD with the shape file; nine in-scope fixes (6c5cd31f9, 15f43a4bc, 6b8d51305, 92fbf85f5, 3249f5432, 0d43788f0, 4e49327f5, 6d1681993, 675b056c1, 2607ecf0c)."}
+resolves:
+  - {id: l-docs-accuracy-r1, state: fixed, body: "Tester-only runs take no --artifact-pin and the remedy names the walk's own pin; test_artifact_pin_on_a_tester_only_run_refuses_naming_the_walks_own_pin, test_a_tester_only_run_with_no_pin_names_its_own_remedy."}
+  - {id: l-docs-accuracy-r2, state: fixed, body: "missing_pin prints the accepted sha or names stage 1; test_the_missing_pin_refusal_names_the_one_sha_it_accepts."}
+  - {id: l-docs-accuracy-r3, state: fixed, body: "Gate.evidence_where; test_stage_6_pass_notes_name_the_artifact_branch_under_quiet, test_the_tester_walkers_messages_name_the_artifact_branch_under_quiet."}
+  - {id: l-docs-accuracy-r4, state: fixed, body: "Shape file names both modules (6c5cd31f9)."}
+  - {id: l-security-r1, state: fixed, body: "require_clean covers every feature's fragments; test_an_uncommitted_walk_in_another_features_fragment_refuses_the_stage_start."}
+  - {id: l-security-r2, state: fixed, body: "mount_source recomputes on the host; test_a_tampered_state_value_never_reaches_the_mount."}
+  - {id: l-security-r3, state: out-of-scope, body: "Predates this change: fr gate pass --run reads the same non-head-free evidence, which the driver now matches; filed at deliver."}
+  - {id: l-errors-r1, state: fixed, body: "test_finish_keeps_a_refusals_exit_code."}
+  - {id: l-errors-r2, state: fixed, body: "test_a_failed_workspace_lookup_never_replaces_a_stages_own_stop, test_a_failed_workspace_lookup_never_replaces_a_walks_result."}
+  - {id: l-errors-r3, state: fixed, body: "test_an_unreadable_isolation_state_is_named_never_read_as_none, test_an_unreadable_cursor_is_named_in_the_acts_for_problem."}
+  - {id: l-errors-r4, state: out-of-scope, body: "Predates this change: holds/evidence journal swallow; filed at deliver."}
+  - {id: l-errors-r5, state: out-of-scope, body: "Reviewer tag kept: the fail-open policy predates this change. The new pin read is already made to refuse (4e49327f5); the operator confirms it fixed in a later resolution."}
+evidence: {review: lens-review-1, reviewer: "docs-accuracy=ad3bf83308de7eeae,errors=ad87e78c4c801df32,security=afea6d5d0e5f81d22"}
