@@ -15,6 +15,7 @@ Verbs:
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -383,12 +384,55 @@ def add(
         slug=slug,
         path=path,
         message=_add_message(root, path, scope, slug, entry),
+        review_grammars=_running_review_grammars(root)
+        if kind == "finding" and resolves is None
+        else None,
     )
     if kind == "lens" and not outcome.entries:
         typer.echo(f"already recorded: lens {lens} with that reason in {scope}/{slug}")
         return
     added = outcome.entries[0].id if outcome.entries else entry.id
     typer.echo(f"added {entry.kind} {added} to {scope}/{slug}")
+
+
+def _running_review_grammars(root: Path) -> tuple[re.Pattern[str], ...] | None:
+    """The reviewer grammars `fr journal add` may journal a finding under (review
+    p1-r2): those of every review unit running in a run on this branch, `()` when
+    none runs. `None` when the branch has no run: a standalone journal has nothing
+    to judge. A run whose shape fr cannot resolve contributes nothing."""
+    from fr.commands.run_cmd import _runs_on_this_branch
+    from fr.run.adopt import AdoptError
+    from fr.run.evidence.target import review_target
+    from fr.run.model import RunStateError
+    from fr.run.review_return import owned_id_grammars
+    from fr.run.steps import item_phase, resolve_manifest_for_state
+    from fr.run.units import unit_states
+    from fr.workflow.model import WorkflowError
+
+    runs = _runs_on_this_branch(root)
+    if not runs:
+        return None
+    owned: list[re.Pattern[str]] = []
+    for state in runs:
+        try:
+            manifest = resolve_manifest_for_state(root, state)
+        except RunStateError, WorkflowError, AdoptError:
+            continue  # an unresolvable shape owns no grammar
+        for step in manifest.steps:
+            record = state.steps.get(step.id)
+            if record is None:
+                continue
+            if not step.steps:
+                if record.state == "running":
+                    owned += owned_id_grammars(review_target(step, None))
+                continue
+            members = {m.id: m for m in step.steps}
+            for key, unit in unit_states(record).items():
+                item, _, member_id = key.rpartition("/")
+                member = members.get(member_id)
+                if unit == "running" and member is not None:
+                    owned += owned_id_grammars(review_target(member, item_phase(item)))
+    return tuple(dict.fromkeys(owned))
 
 
 def _add_message(root: Path, path: Path, scope: str, slug: str, entry: JournalEntry) -> str:
@@ -413,6 +457,7 @@ def _apply(
     path: Path,
     message: str,
     discharges_owed: bool = False,
+    review_grammars: tuple[re.Pattern[str], ...] | None = None,
 ) -> Any:
     """Hand a one-entry record to the engine; a refusal is exit 2, as before.
     Returns the engine's `ApplyOutcome`."""
@@ -429,6 +474,7 @@ def _apply(
                 journal_file=path,
                 message=message,
                 discharges_owed=discharges_owed,
+                review_grammars=review_grammars,
             ),
         )
     except engine.RecordRefusedError as e:

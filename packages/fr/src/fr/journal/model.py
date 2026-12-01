@@ -26,9 +26,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root
 from fr.gates import GATES
-from fr.lenses.review import LENS_FINDING_ID_RE
 from fr.run.model import AnsweredBy
-from fr.run.review_return import DEBUG_FINDING_ID_RE, FINDING_ID_RE, SPEC_FINDING_ID_RE
+from fr.run.review_return import reviewer_id_grammars
 
 JournalKind = Literal[
     "decision",
@@ -779,12 +778,10 @@ def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
 
 
 def _reviewer_returned(fid: str) -> bool:
-    """Is `fid` in a reviewer's grammar (phase, debug, spec or lens)? The four
-    patterns are imported from where they are defined, never re-spelled."""
-    return any(
-        rx.match(fid) is not None
-        for rx in (FINDING_ID_RE, DEBUG_FINDING_ID_RE, SPEC_FINDING_ID_RE, LENS_FINDING_ID_RE)
-    )
+    """Is `fid` in a reviewer's grammar (phase, debug, spec — its frozen legacy
+    spelling too — or lens)? The patterns are read from the one list,
+    `fr.run.review_return.reviewer_id_grammars`, never re-spelled."""
+    return any(rx.match(fid) is not None for rx in reviewer_id_grammars())
 
 
 def leftover_ids(entries: list[JournalEntry]) -> list[str]:

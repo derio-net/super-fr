@@ -251,6 +251,7 @@ def check_returned_findings(
     from fr.run.review_return import (
         ReviewFindingsBlockError,
         id_grammar_for,
+        owned_id_grammars,
         parse_review_findings,
         unreturned_problem,
     )
@@ -314,7 +315,10 @@ def check_returned_findings(
                 )
                 continue
             returned[fid] = (scope, d.agent_id)
-    minted = unreturned_since(entries, id_re.match, since, returned)
+    owned = owned_id_grammars(target)
+    minted = unreturned_since(
+        entries, lambda fid: any(rx.match(fid) for rx in owned), since, returned
+    )
     if minted and not unreadable and not malformed:
         problems.append(unreturned_problem(minted, "this review's reviewers"))
     elif minted and unreadable and not noted:

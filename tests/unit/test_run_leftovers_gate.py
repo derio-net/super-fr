@@ -85,6 +85,14 @@ def test_every_reviewer_grammar_tagged_out_is_not_a_leftover(fid: str) -> None:
     assert leftover_ids(_journal((fid, "out", [("out-of-scope", False)]))) == []
 
 
+@pytest.mark.parametrize("fid", ["s-r1-13", "s-r4"])
+def test_the_spec_reviewers_legacy_spelling_tagged_out_is_not_a_leftover(fid: str) -> None:
+    # review p1-r3: `s-r<k>` / `s-r<k>-<n>`, what fr-spec-reviewer returned before `s<k>`
+    # (e.g. alacarte-settings' s-r1-13, out of scope), is a reviewer's id, not a note.
+    assert leftover_ids(_journal((fid, "out", [("out-of-scope", False)]))) == []
+    assert leftover_ids(_journal((fid, "in", [("out-of-scope", False)]))) == [fid]
+
+
 @pytest.mark.parametrize("later", ["fixed", "refuted", "deferred"])
 def test_a_leftover_later_closed_another_way_is_not_one(later: str) -> None:
     operator = later == "fixed"  # a fix out of out-of-scope needs the operator anyway
@@ -387,6 +395,16 @@ class TestReverseReviewerReturn:
         before = [_f("s1", _SINCE, scope="spec"), _f("s2", _BEFORE, scope="spec")]
         assert _check(before, _target("spec", None)) == []
 
+    def test_a_legacy_spec_id_no_block_named_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # review p1-r3: the frozen `s-r<k>-<n>` spelling is the spec review's own, so
+        # minting one in its window is no route around R1a.
+        _observe(monkeypatch, _View([_child("rev-1", _block("s1 | out | real"))]))
+        entries = [_f("s1", _SINCE, scope="spec"), _f("s-r1-13", _SINCE, scope="spec")]
+        flat = _flat(_check(entries, _target("spec", None)))
+        assert "s-r1-13" in flat and "outside the reviewer grammars" in flat
+
     def test_an_unreadable_return_is_noted_and_passes(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -615,7 +633,6 @@ class TestJournalCheckLeftovers:
         )
         res = _journal_check("--require-reviews")
         assert res.exit_code == 0, res.output
-
 
 # --- R4: deliver, the unaccounted gate and the PR body ------------------------
 
