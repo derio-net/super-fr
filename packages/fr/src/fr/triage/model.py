@@ -110,7 +110,11 @@ from fr.triage.stage import Stage, derive_stage
 # body (admit markers are version 2), and a PR's title is kept only for a trusted author. A file
 # below 22 loads with every issue's admission unread and its ineligible issues' text, and every
 # untrusted PR's title, withheld, so a `ready-fr` issue in it is ineligible until the next collect.
-FACTS_SCHEMA: Final[int] = 22
+# 23 adds (2026-11-30-queue-followups-2 R5) the unstated `queue.release`: `QueueBlock.release`
+# is `None` when `.fr/triage.yaml` leaves it out, and `to_json` dumps it as `null`, which a
+# closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
+# as stated.
+FACTS_SCHEMA: Final[int] = 23
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 15 (the `handback_owed` event,
 # 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
@@ -680,7 +684,8 @@ class QueueBlock(_Strict):
     depth: int = Field(default=2, ge=1)
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
-    release: Literal["workflow", "none"] = "workflow"
+    # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
+    release: Literal["workflow", "none"] | None = None
     release_workflow: str | None = None
     release_wait_hours: int = Field(default=6, ge=1)
     stall_hours: int = Field(default=4, ge=1)

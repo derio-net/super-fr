@@ -109,6 +109,7 @@ class QueueConfig:
     release: Literal["workflow", "none"] = "workflow"
     release_workflow: str | None = None
     release_wait_hours: int = 6
+    release_stated: bool = True  # False: `queue.release` was left out (R5), read as `workflow`
     stall_hours: int = 4
 
 
@@ -1353,6 +1354,13 @@ def _plan_releasing(mine: Sequence[QueueRecord], qs: QueueSnapshot) -> QueuePlan
     if hold is not None and qs.config.release == "none":
         actions.append(QueueAction("queue-cleared", qs.repo, f"{qs.repo}'s release is none: "
                                    "clear the drained hold", wave=wave))  # fmt: skip
+    elif hold is not None and not qs.config.release_stated:
+        actions.append(QueueAction("queue-need", qs.repo, (
+            f"{qs.repo}'s hold reads drained and its queue leaves `release:` out of "
+            "`.fr/triage.yaml`, so it waits for a release workflow: add `release: none` "
+            "for a repo that cuts no releases, or `release: workflow` with a release "
+            "workflow that runs on pushes to `fr-hold/**`"
+        ), wave=wave))  # fmt: skip
     elif hold is not None and hold.refreshed is not None:
         waited = qs.now - hold.refreshed
         if waited >= timedelta(hours=qs.config.release_wait_hours):

@@ -248,3 +248,42 @@ def test_approval_and_update_patch_ids_load_at_13_and_are_optional() -> None:
     assert getattr(bare, "patch_id") is None
     # the same events with no id still load at 12
     Judgements.model_validate(_doc(12, batch_events=[_APPROVAL, _UPDATE]))
+
+
+# ----------------------------------- queue.release unstated; facts schema 23 (queue-followups-2 R5)
+
+
+def test_a_queue_block_without_release_is_unstated() -> None:
+    from fr.triage.model import QueueBlock
+    from fr.triage.queue_exec import queue_config
+
+    block = QueueBlock(ci="push")
+    assert block.release is None
+    cfg = queue_config(block)
+    assert cfg.release == "workflow" and cfg.release_stated is False
+    stated = queue_config(QueueBlock(ci="push", release="workflow"))
+    assert stated.release == "workflow" and stated.release_stated is True
+
+
+def test_facts_schema_23_round_trips_an_unstated_release() -> None:
+    from fr.triage.model import FACTS_SCHEMA, Facts
+
+    def doc(schema: int, release: str | None) -> dict[str, Any]:
+        return {
+            "schema": schema,
+            "scope": "o--r",
+            "kind": "repo",
+            "collected_at": "2026-11-30T00:00:00+00:00",
+            "repos": ["o/r"],
+            "issues": [],
+            "config": {"o/r": {"queue": {"ci": "push", "release": release}}},
+        }
+
+    assert FACTS_SCHEMA == 23
+    facts = Facts.model_validate(doc(23, None))
+    dumped = facts.to_json()
+    assert dumped["schema"] == 23
+    assert dumped["config"]["o/r"]["queue"]["release"] is None
+    assert Facts.model_validate(dumped).config["o/r"].queue.release is None  # type: ignore[union-attr]
+    old = Facts.model_validate(doc(22, "workflow"))
+    assert old.config["o/r"].queue.release == "workflow"  # type: ignore[union-attr]

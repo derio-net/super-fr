@@ -368,3 +368,72 @@ def test_an_owe_that_raises_stops_the_eject_before_anything_is_recorded_or_sent(
     with pytest.raises(OSError, match="read-only"):
         _eject(ports, _eject_action("red"))
     assert calls == ["owe"]
+
+
+# ------------------------------------------ the landing read-back settles (queue-followups-2 R4)
+
+
+class _ViewForge:
+    """A forge whose `pr_view` answers each PR from a script of states, one per read."""
+
+    def __init__(self, script: dict[int, list[str]]) -> None:
+        self.script = {n: list(s) for n, s in script.items()}
+        self.reads: list[int] = []
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        self.reads.append(number)
+        states = self.script[number]
+        return {"state": states.pop(0) if len(states) > 1 else states[0]}
+
+
+def test_a_landing_rereads_a_pr_the_forge_marks_merged_late() -> None:
+    from fr.triage.queue_exec import settled_read_back
+
+    forge = _ViewForge({7: ["OPEN", "MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7], sleep=slept.append)
+    assert unmerged == () and unread == {}
+    assert slept == [2.0] and forge.reads == [7, 7]
+
+
+def test_a_pr_still_unmerged_after_three_reads_is_not_yet_marked_merged() -> None:
+    from fr.triage.queue_exec import QueueExecutor, QueuePorts, settled_read_back
+
+    forge = _ViewForge({7: ["OPEN"], 8: ["MERGED"]})
+    slept: list[float] = []
+    unmerged, unread = settled_read_back(forge, REPO, [7, 8], sleep=slept.append)
+    assert unmerged == (7,) and unread == {}
+    assert slept == [2.0, 2.0] and forge.reads == [7, 8, 7, 7]
+    assert "sleep" in QueuePorts.__dataclass_fields__
+    assert QueueExecutor is not None
+
+
+def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark() -> None:
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+
+    forge = _ViewForge({7: ["OPEN"]})
+    slept: list[float] = []
+    landing = SimpleNamespace(pr=7, key="b", ref=SimpleNamespace(batch="b"))
+    ports = QueuePorts(
+        checkout=None, client=forge, repo=REPO, scope="s", default="main", method="squash",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="merge"), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: None, entry_of=lambda key: None, pr_of=lambda key: None,
+        now=lambda: NOW, sleep=slept.append,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    orig = (queue_exec.landings_from, queue_exec.land_merge)
+    queue_exec.landings_from = lambda *a, **k: [landing]  # type: ignore[assignment]
+    queue_exec.land_merge = lambda *a, **k: LandResult("landed", main="m" * 40)  # type: ignore[assignment]
+    try:
+        _, said = ex._land(
+            QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40),
+            QueueRecord(repo=REPO, scope="s", base="b0"),
+        )
+    finally:
+        queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
+    assert "#7 not yet marked merged (read again next pass)" in said
+    assert "the forge did not mark" not in said
+    assert slept == [2.0, 2.0]

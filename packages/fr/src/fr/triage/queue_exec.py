@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import fnmatch
 import tempfile
+import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -819,6 +820,28 @@ def read_back_split(
     return tuple(unmerged), unread
 
 
+def settled_read_back(
+    client: ViewingForge,
+    repo: str,
+    prs: Iterable[int],
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    reads: int = 3,
+    gap: float = 2.0,
+) -> tuple[tuple[int, ...], dict[int, str]]:
+    """`read_back_split`, read again for a forge that marks a merge a moment late (spec
+    2026-11-30-queue-followups-2 R4): up to *reads* reads in all, *gap* seconds apart, each
+    after the first for the PRs still unmerged only. A PR unread on any read stays unread."""
+    unmerged, unread = read_back_split(client, repo, prs)
+    for _ in range(reads - 1):
+        if not unmerged:
+            break
+        sleep(gap)
+        unmerged, more = read_back_split(client, repo, unmerged)
+        unread = {**unread, **more}
+    return unmerged, unread
+
+
 def read_back(client: ViewingForge, repo: str, prs: Iterable[int]) -> tuple[int, ...]:
     """R35: the landed PRs the forge does not read `MERGED` yet (an unreadable one
     included: unknown is not merged)."""
@@ -845,7 +868,9 @@ def queue_config(block: QueueBlock) -> QueueConfig:
     """`.fr/triage.yaml`'s `queue:` block as the planner reads it."""
     return QueueConfig(
         ci=block.ci, depth=block.depth, land=block.land,
-        check_wait_minutes=block.check_wait_minutes, release=block.release,
+        check_wait_minutes=block.check_wait_minutes,
+        release="workflow" if block.release is None else block.release,
+        release_stated=block.release is not None,
         release_workflow=block.release_workflow, release_wait_hours=block.release_wait_hours,
         stall_hours=block.stall_hours,
     )  # fmt: skip
@@ -1194,6 +1219,8 @@ class QueuePorts:
     # combination's generated-file conflicts are regenerated rather than handed back.
     mirrors: tuple[tuple[str, ...], ...] = ()
     generated: tuple[str, ...] = ()
+    # Pauses between a landing's read-backs (R4); tests pass a recorder.
+    sleep: Callable[[float], None] = time.sleep
 
 
 class QueueExecutor:
@@ -1657,9 +1684,14 @@ class QueueExecutor:
         if p.post_merge is not None and keys:  # R33: once per landing, right after it
             failed = p.post_merge(keys)
             said += "; post_merge ran" if failed is None else f"; post_merge failed: {failed}"
-        unmerged, unread = read_back_split(p.client, p.repo, [x.pr for x in landings])
+        unmerged, unread = settled_read_back(
+            p.client, p.repo, [x.pr for x in landings], sleep=p.sleep
+        )
         if unmerged:
-            said += "; the forge did not mark " + ", ".join(f"#{n}" for n in unmerged) + " merged"
+            said += (
+                "; " + ", ".join(f"#{n}" for n in unmerged)
+                + " not yet marked merged (read again next pass)"
+            )  # fmt: skip
         if unread:
             said += (
                 "; could not read " + ", ".join(f"#{n}" for n in sorted(unread)) + " (read "
