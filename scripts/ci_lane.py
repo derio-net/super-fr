@@ -370,6 +370,14 @@ def _trusted_notice(
 
 # R23. A completed run's conclusion that says nothing about its inputs: passed over.
 _NO_VERDICT = frozenset({"cancelled", "skipped"})
+# R23 (review p1-r1). A green run on identical inputs that itself rested on an older
+# trusted run: it proves nothing new, so the walk goes on to the run it trusted.
+_RESTED = frozenset({BOOKKEEPING, REUSED})
+
+
+class RecordUnreadable(Exception):
+    """A candidate run's ci-ok record could not be read (R23, review p1-r2): neither
+    `reused` nor `bookkeeping` may be chosen, since the unread run might be a red one."""
 
 
 def reused_run(
@@ -391,9 +399,11 @@ def reused_run(
     notice records *merge_tree* decides: it is reused when it succeeded and is trusted as
     `bookkeeping_run` trusts (a `full` or `light` lane, *tree*, a successful ci-ok), and
     otherwise nothing is reused, so a newer red run on identical inputs is never masked by
-    an older green one. A green run whose notice names another merge tree, or none (a
-    two-token notice), is passed over; a red run only when its notice names another merge
-    tree. A run whose record cannot be read reuses nothing.
+    an older green one. A green `bookkeeping` or `reused` run on identical inputs is passed
+    over: it rested on an older trusted run, which the walk then reaches. A green run whose
+    notice names another merge tree, or none (a two-token notice), is passed over; a red run
+    only when its notice names another merge tree. A run whose record cannot be read raises
+    `RecordUnreadable`: the caller then chooses neither `reused` nor `bookkeeping`.
 
     The head sha is GitHub's and equal to this run's, so the head-code-tree check of
     `bookkeeping_run` holds by identity and is not repeated."""
@@ -405,12 +415,14 @@ def reused_run(
             continue
         parsed, _ = _notice_of(notices, run_id)
         if parsed is None:
-            return None
+            raise RecordUnreadable(f"run {run_id}: no readable ci-lane notice")
         if conclusion != "success":
             if parsed[2] is None or parsed[2] == merge_tree:
                 return None
             continue
         if parsed[2] == merge_tree:
+            if parsed[0] in _RESTED and parsed[1] == tree:
+                continue
             return run_id if _trusted_notice(notices, run_id, tree) else None
     return None
 
@@ -591,7 +603,13 @@ def bookkeeping_lane(
         )
         return {}
     if reuse:
-        found = _reused_lane(runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd)
+        try:
+            found = _reused_lane(runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd)
+        except RecordUnreadable as exc:
+            print(
+                f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr
+            )
+            return {}
         if found:
             return found
     trusted = bookkeeping_run(
@@ -622,7 +640,8 @@ def _reused_lane(
     runner: Runner,
     cwd: Path | None,
 ) -> dict[str, str]:
-    """`lane=reused` and the run it reuses, or `{}` (R23); any failed read is `{}`."""
+    """`lane=reused` and the run it reuses, or `{}` (R23). A failed git read is `{}`; an
+    unreadable candidate record raises `RecordUnreadable` (the caller then picks neither)."""
     try:
         merge_tree = _git_tree(merge_sha, cwd)
         head_sha = _git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], cwd, None)

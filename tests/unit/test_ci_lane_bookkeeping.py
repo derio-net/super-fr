@@ -494,11 +494,16 @@ def _runs_headed(head: str, **edits: dict[str, Any]) -> dict[str, Any]:
 
 def _hit_replies(tree: str, head: str, **override: Any) -> dict[str, Any]:
     """The forge for a hit: every candidate's head is *head*, a commit of the test's repo."""
+    runs = _runs_headed(head)
     replies: dict[str, Any] = {
-        RUNS_PATH: _runs_headed(head),
+        RUNS_PATH: runs,
         _jobs_path(NEWEST_CI): JOBS_PAYLOAD,
         _annotations_path(_ci_ok_check_run()): [*ANNOTATIONS, _notice_annotation(f"full {tree}")],
     }
+    # Every candidate's ci-ok record is readable, as on a real forge: the reused walk reads
+    # older runs on this head too, and an unreadable one blocks both lanes (review p1-r2).
+    for run in runs["workflow_runs"]:
+        replies.setdefault(_jobs_path(run["id"]), JOBS_PAYLOAD)
     replies.update(override)
     return replies
 
@@ -1071,7 +1076,8 @@ def test_a_newer_red_run_on_identical_inputs_blocks_reuse() -> None:
 def test_a_newer_red_run_whose_inputs_cannot_be_read_blocks_reuse(conclusion: str) -> None:
     runs = _older_on_this_head(conclusion=conclusion)
     records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
-    assert _reuse(runs, records) is None
+    with pytest.raises(ci_lane.RecordUnreadable):
+        _reuse(runs, records)
 
 
 def test_a_newer_red_run_on_another_merge_tree_does_not_block() -> None:
@@ -1140,7 +1146,35 @@ def test_a_runs_payload_of_another_shape_reuses_nothing(payload: object) -> None
 def test_an_unreadable_green_record_on_this_head_reuses_nothing() -> None:
     runs = _older_on_this_head()
     records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
-    assert _reuse(runs, records) is None
+    with pytest.raises(ci_lane.RecordUnreadable):
+        _reuse(runs, records)
+
+
+@pytest.mark.parametrize("lane", ["bookkeeping", "reused"])
+def test_a_newer_green_run_that_rested_on_another_is_passed_over(lane: str) -> None:
+    # Review p1-r1: marked ready (reused), then reopened: the reopened run still reuses
+    # the full run the reused one rested on.
+    runs = _older_on_this_head()
+    records = _notices(
+        **{f"r{NEWEST_CI}": (f"{lane} {TREE} {MERGE_TREE}", "success"), f"r{OLDER_CI}": GREEN}
+    )
+    assert _reuse(runs, records) == OLDER_CI
+
+
+def test_an_unreadable_candidate_gives_neither_reused_nor_bookkeeping(
+    pr_clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review p1-r2: R23, "on any failed read neither is chosen", even when an older green
+    # run would qualify for bookkeeping.
+    merge, forge = _clone_reuse(pr_clone)
+
+    def unreadable(*_: Any, **__: Any) -> dict[str, str]:
+        raise ci_lane.RecordUnreadable("run 1: no readable ci-lane notice")
+
+    monkeypatch.setattr(ci_lane, "_reused_lane", unreadable)
+    monkeypatch.setattr(ci_lane, "bookkeeping_run", lambda *a, **k: NEWEST_CI)
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane["lane"] not in ("reused", "bookkeeping")
 
 
 # ── classify: reused before bookkeeping (R23) ─────────────────────────────

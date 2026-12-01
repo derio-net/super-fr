@@ -363,8 +363,9 @@ these are true:
 - That run recorded the same full merge tree as this run. The full tree includes the
   records, so a base that moved gives no `reused` lane.
 - The newest completed run on that head sha and merge tree is that green run. A newer
-  red run is never hidden by an older green run. A cancelled or skipped run does not
-  count.
+  red run is never hidden by an older green run. A cancelled, skipped or unfinished run
+  does not count. A green `bookkeeping` or `reused` run on the same inputs does not count
+  either: it relied on an older trusted run, and `classify` looks at that run.
 
 If a read fails, `classify` chooses neither `reused` nor `bookkeeping`. It tries
 `reused` first. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.

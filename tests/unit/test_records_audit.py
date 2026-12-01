@@ -246,3 +246,81 @@ def test_install_adds_one_hook_and_re_points_the_root(tmp_path: Path) -> None:
     out = result.stdout + result.stderr
     assert "2 passed, 1 error" in out, out
     assert "ERROR test_inner.py::test_reads_second" in out, out
+
+
+# Review p1-r3: a relative path after a chdir, a class-level mark over a module-level read,
+# and an xdist session (the lane runs `-n 4`).
+
+
+def test_a_relative_read_after_a_chdir_is_resolved_against_the_new_cwd(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        import os
+        from pathlib import Path
+
+        def test_reads_relative(monkeypatch):
+            monkeypatch.chdir(Path(__file__).parent / "docs")
+            Path("superpowers/x.md").read_text()
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "docs/superpowers/x.md" in out
+    assert "test_reads_relative" in out
+
+
+def test_a_class_mark_covers_a_module_level_read(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        import pytest
+
+        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+
+        @pytest.mark.reads_records
+        class TestMarked:
+            def test_one(self):
+                assert RECORD
+
+        def test_unmarked():
+            assert RECORD
+        """,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "test_unmarked" in out
+    assert "TestMarked" not in out.split("short test summary")[-1].replace("PASSED", "")
+
+
+def test_the_audit_holds_under_xdist_workers(tmp_path: Path) -> None:
+    root = _checkout(tmp_path / "checkout")
+    result = _session(
+        root,
+        """
+        from pathlib import Path
+
+        import pytest
+
+        @pytest.mark.reads_records
+        def test_marked():
+            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+
+        def test_unmarked():
+            (Path(__file__).parent / "docs" / "acceptance" / "features" / "a.yaml").read_text()
+
+        def test_reads_nothing():
+            pass
+        """,
+        "-n",
+        "2",
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode != 0, out
+    assert "docs/acceptance/features/a.yaml" in out
+    assert "test_unmarked" in out
+    assert "3 passed, 1 error" in out
