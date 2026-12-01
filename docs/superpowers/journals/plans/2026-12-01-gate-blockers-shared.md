@@ -257,3 +257,73 @@ locate_run is new code in its own module, split by placement into three short he
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 the R13 conditions live in one function (quiet.acts_for_problem) that up's pre-check and both *_space readers share; up's before/after halves sit in their own module (isolation/acts_for.py), so local.py was not touched
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · a reused ops/archive workspace was never checked for acts_for, and a failed first up left a key-less marker (phase 3)
+
+ops/gate.py stage_1 reuse branch; tester/gate.py workspace(); isolation/local.py up.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · acts_for.record() refused only after the workspace existed and wrote the marker non-atomically (phase 3)
+
+isolation/acts_for.py record().
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · fr.ops.placement imported fr.commands.gate_cmd and matched 'no run' in messages (phase 3)
+
+ops/placement.py.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · fr docs check stale for cli.md, ops.md and fr-devops-gate.md (phase 3)
+
+docs currency.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=out -->
+### p3-r5 · finding [open] (reviewer: out of scope) · R13 did not tie the gate workspace's slug to the acted-for feature, so any grammar-matching branch could act for any feature (phase 3)
+
+Reviewer tagged out (spec-level hardening). acts_for is introduced by this change; the operator decided to record it fixed. Spec R13 amended (839050e68).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-01T05:53:53+00:00 phase=3 state=open review_scope=out -->
+### p3-r6 · finding [open] (reviewer: out of scope) · stealth.find_run finds only live runs; an archived stealth run is not found, unlike quiet's R11 (phase 3)
+
+placement/stealth.py find_run globs runs/*.stealth.json only; the spec names stealth.find_run as is.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-01T05:53:53+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: 6 findings (5 in, 1 out) (phase 3)
+
+Independent reviewer verified the preview-only guard is fail-closed on every entry point, the acts_for grammar/owner checks, R11/R12/R17 and hook indifference; five in-scope defects fixed (4fca9ebe7, 5ba3d5ed0, c9add0edb, 8b4dd67f7, 362260ab7, e0139c662).
+
+<!-- fr:journal kind=finding scope=plan id=p3-tester-branch-grammar-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=fixed resolves=p3-tester-branch-grammar -->
+### p3-tester-branch-grammar-resolved · finding [fixed] · resolves p3-tester-branch-grammar: R13 names chore/tester-<slug>, but the tester walker brings up chore/archive-<slug> (phase 3)
+
+Spec R13 amended to the tester walker's chore/archive-<slug> workspace (commit after phase 3's report); the code already used it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: a reused ops/archive workspace was never checked for acts_for, and a failed first up left a key-less marker (phase 3)
+
+up writes acts_for with state and marker before the devcontainer; reuse_problem checked in Gate.tree()/TesterGate.tree(); test_a_reused_workspace_that_acts_for_nothing_is_a_problem, test_a_failed_devcontainer_leaves_a_marker_that_already_acts_for and four more.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: acts_for.record() refused only after the workspace existed and wrote the marker non-atomically (phase 3)
+
+Every refusal precedes creation; record() removed; the existing marker writer writes the key; test_the_target_refuses_acts_for_under_repo_before_creating_anything.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: fr.ops.placement imported fr.commands.gate_cmd and matched 'no run' in messages (phase 3)
+
+find_run, RunLookupError, RunNotFoundError in fr.run.cursors; test_the_placement_module_imports_no_command_module.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: fr docs check stale for cli.md, ops.md and fr-devops-gate.md (phase 3)
+
+Stamps bumped on cli.md, ops.md, fr-devops-gate.md, workflow-shapes.md (362260ab7).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=open resolves=p3-r5 out_of_scope=true -->
+### p3-r5-resolved · finding [out-of-scope] · resolves p3-r5: R13 did not tie the gate workspace's slug to the acted-for feature, so any grammar-matching branch could act for any feature (phase 3)
+
+Reviewer tag kept: spec-level hardening of acts_for. The hardening is already built on this branch (4fca9ebe7, R13 amended); the operator confirms it fixed in a later resolution.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-01T05:53:53+00:00 phase=3 state=open resolves=p3-r6 out_of_scope=true -->
+### p3-r6-resolved · finding [out-of-scope] · resolves p3-r6: stealth.find_run finds only live runs; an archived stealth run is not found, unlike quiet's R11 (phase 3)
+
+Predates this change: stealth.find_run's live-only glob; this phase only calls it. Filed at deliver.

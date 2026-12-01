@@ -134,13 +134,20 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-01T01:34:53+00:00'
           agent: ad238aa2ca38f9692
           harness: claude-code
           model: claude-opus-5-5
           session: 75807d66-f7ad-4d8f-9c6e-328c0331b471
+          returned: '2026-12-01T05:53:55+00:00'
+          outcome: done
+        evidence:
+          review: review-p3
+          reviewer: ad238aa2ca38f9692
+          visual: none
+          findings: p3-tester-branch-grammar,p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6
   journal-check:
     state: pending
   lens-review:
