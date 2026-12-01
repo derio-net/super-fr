@@ -18782,6 +18782,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T15:40:25.745555Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21384,6 +21391,11 @@ batches:
     - super-fr#1821
     - super-fr#1822
     - super-fr#1823
+  - kind: closeout
+    at: '2026-12-01T15:40:28.752902Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: closeout-stale-migrate
   title: Close-out migrates every stale artifact before the archive, so a consumer repo never waits on
     a release
