@@ -587,3 +587,8 @@ The operator chose to build devcontainer support instead of refusing it. fr isol
 ### p5-sec-recorded-checkout · finding [open] (reviewer: in scope) · a host-side fr honoured the marker's artifact_checkout, which the container can write, so the container could redirect host reads and writes (phase 5)
 
 Security review of 498209df6 (fr/placement/recorded.py). The marker lives in the workspace the devcontainer mounts read-write. The isolation state is stored under the git common dir (<common>/fr/isolation/), which the container also mounts read-write, so the marker==state check catches a marker edited alone but not a container that rewrites both; the host rule (the derived path wins where it exists) and the identity checks are what bound it.
+
+<!-- fr:journal kind=finding scope=plan id=p5-sec-recorded-checkout-resolved created=2026-12-01T11:12:29+00:00 phase=5 state=fixed resolves=p5-sec-recorded-checkout -->
+### p5-sec-recorded-checkout-resolved · finding [fixed] · resolves p5-sec-recorded-checkout: a host-side fr honoured the marker's artifact_checkout, which the container can write, so the container could redirect host reads and writes (phase 5)
+
+228495eae: where the $HOME-derived checkout exists (the host) it is always used and a marker naming another path refuses; inside the container the recorded path is used only when the isolation state records the same path and the identity checks pass. Tests: test_on_the_host_a_marker_naming_another_directory_refuses, test_on_the_host_a_marker_naming_a_valid_second_clone_refuses, test_in_a_container_a_marker_the_state_disagrees_with_refuses, test_in_a_container_quiet_resolves_under_the_recorded_checkout.
