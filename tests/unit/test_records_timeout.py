@@ -17,7 +17,6 @@ import pytest
 pytestmark = pytest.mark.own_artifacts
 
 TESTS_DIR = Path(__file__).resolve().parent.parent
-REPO = TESTS_DIR.parent
 
 CONFTEST = """\
 from pathlib import Path
@@ -106,33 +105,5 @@ def test_without_timeout_a_reader_gets_no_timeout_mark(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-# The two slow readers carry timeout=300, inside the job's 10 minutes (R22).
-@pytest.mark.parametrize(
-    "node",
-    [
-        "tests/unit/test_validate_artifacts.py::test_this_repos_own_artifacts_are_structurally_valid",
-        "tests/unit/test_dispatch_lint_corpus.py::test_the_dispatch_gate_scores_zero_on_this_repos_own_plans",
-    ],
-)
-def test_the_two_slow_readers_ask_for_three_hundred_seconds(node: str) -> None:
-    probe = (
-        "import sys, pytest\n"
-        "class P:\n"
-        "    def pytest_collection_finish(self, session):\n"
-        "        for item in session.items:\n"
-        "            m = item.get_closest_marker('reads_records')\n"
-        "            print('MARK', item.nodeid, m.kwargs if m else None)\n"
-        f"sys.exit(pytest.main(['--collect-only', '-q', '-o', 'addopts=--strict-markers',"
-        f" '-p', 'no:cacheprovider', {node!r}], plugins=[P()]))\n"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", probe],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
-    out = result.stdout + result.stderr
-    assert result.returncode == 0, out
-    assert f"MARK {node} {{'timeout': 300}}" in out, out
+# The two slow readers' `timeout=300` is now a rule over every reader, not a pin of two node
+# ids: `test_records_budget.py::test_every_slow_reader_asks_for_a_timeout_that_covers_it`.
