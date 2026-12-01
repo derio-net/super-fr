@@ -1983,11 +1983,11 @@ def batch_merge_command(
     with drive_lock(drive_lock_dir(scope, dir_override)) if yes else nullcontext():
         waited = 0.0
         while True:
-            try:
-                acted, _, _ = driver.run_pass()
+            try:  # one_pass: under --yes each pass holds the state-write lock (R12, p4-r1)
+                acted, _, _ = one_pass(driver)
             except ForgeReadError as exc:
                 _fail(str(exc), code=exc.code)
-            except (DriverRefusal, TransientPassFailure) as exc:  # the pass's own boundary
+            except (DriverRefusal, TransientPassFailure) as exc:  # a held lock too: exit 2
                 _fail(exc.message, code=exc.code)
             plan = driver.last_pass
             if batch_ids and plan is not None and (refused := merge_refusal(names, plan)):
