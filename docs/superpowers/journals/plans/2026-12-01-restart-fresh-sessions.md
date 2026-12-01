@@ -220,3 +220,8 @@ test_a_short_pass_spares_what_started_within_the_grace_before_it and test_a_long
 ### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Young-pane restart test shares one pid, so mixed young/old panes are never exercised
 
 test_restart_idle_spares_only_the_young_pane_when_pids_differ, test_a_claude_process_with_a_non_integer_pid_reads_age_unreadable, test_a_process_exactly_as_old_as_the_grace_is_restarted_not_fresh.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved-2 created=2026-12-01T20:25:14+00:00 phase=2 state=open resolves=p2-r8 tracked_by=https://github.com/derio-net/super-fr/issues/1894 -->
+### p2-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1894] · resolves p2-r8: Raw PR-list reads remain in fr/commands outside the R12 scan (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1894.
