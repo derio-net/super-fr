@@ -204,3 +204,56 @@ test_r9_an_unreadable_branch_state_is_exit_2, test_r6_a_scoped_pass_label_the_ho
 ### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: dying between push and set_pushed loses the lease, so the next stage 3 rebases and its push is refused (phase 2)
 
 Predates this change: the lease bookkeeping in Gate.publish; R9 covers only the push-then-mark window. Filed at deliver.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-fail-closed-guard created=2026-12-01T01:34:51+00:00 phase=3 -->
+### p3-fail-closed-guard · discovery · gate commands fail closed under quiet and stealth until phase 5 (R14) (phase 3)
+
+Removing `refuse_under_quiet` from `fr ops gate` and `fr tester gate` (R17) would let a
+`--yes` run reach stages whose writes are still the repo-placement paths (finish commits
+docs/ on the product ops branch and pushes it, stage 8 archives and opens a housekeeping
+PR, the tester walker publishes). Per the coordinator's security review, one guard holds
+them: `fr.ops.placement.publishing_refusal` / `refuse_publishing`, called by both
+commands when `--yes` is given ("`fr ops gate` does not yet publish under placement
+<p>: preview only", exit 2, before any host port is built), and again at the top of
+`fr.ops.gate.run` and `fr.tester.gate.run` as an engine backstop. Lookup and the preview
+work under quiet and stealth. Phase 5 (spec R14) removes the guard and the backstop.
+
+<!-- fr:journal kind=finding scope=plan id=p3-tester-branch-grammar created=2026-12-01T01:34:51+00:00 phase=3 state=open review_scope=in -->
+### p3-tester-branch-grammar · finding [open] (reviewer: in scope) · R13 names chore/tester-<slug>, but the tester walker brings up chore/archive-<slug> (phase 3)
+
+`fr.tester.gate.TesterGate.branch` is the ops branch for a run with a devops instance,
+else `chore/archive-<plan-slug>`; no code brings up `chore/tester-<slug>`. As briefed,
+`--acts-for` accepts the grammar the stages actually use
+(`fr.placement.quiet.ACTS_FOR_BRANCH`: `chore/ops-<slug>` or `chore/archive-<slug>`) and
+nothing else. Spec R13's wording should be amended to `chore/archive-<slug>`.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-acts-for-checks created=2026-12-01T01:34:51+00:00 phase=3 -->
+### p3-acts-for-checks · discovery · acts_for is checked before up creates anything, and again at every space read (phase 3)
+
+`fr isolation up --acts-for` runs `fr.isolation.acts_for.check` before the target's `up`
+(placement from the stealth flag or the local switch, the branch grammar, the feature's
+OWNER, and a prior state acting for another branch), then `record` writes the key to the
+state and the marker; a resume without the flag keeps it (`carried_state` carries
+`acts_for`). `quiet_space` and `stealth_space` re-check through `acts_for_holds` and raise
+`SettingsError` on a failing marker: there is no fallback to the workspace's own feature.
+An OWNER that is absent fails the check (stricter than `check_owner`, which lets an
+unrecorded owner pass). The shell hooks and the OpenCode plugin read named marker keys
+only, so they ignore `acts_for`; nothing changed there.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-ops-imports-commands created=2026-12-01T01:34:51+00:00 phase=3 -->
+### p3-ops-imports-commands · discovery · fr.ops.placement lazily imports gate_cmd.find_run and RunLookupError (phase 3)
+
+The plan has repo placement delegate to `fr.commands.gate_cmd.find_run`, and both commands
+already catch its `RunLookupError`, so `fr.ops.placement` imports them inside functions:
+the one place `fr.ops` reaches into `fr.commands`. Moving `find_run` and the error into a
+non-command module would remove it.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-01T01:34:51+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+locate_run is new code in its own module, split by placement into three short helpers; the two commands share one `locate` wrapper, so nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-01T01:34:51+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+the R13 conditions live in one function (quiet.acts_for_problem) that up's pre-check and both *_space readers share; up's before/after halves sit in their own module (isolation/acts_for.py), so local.py was not touched
