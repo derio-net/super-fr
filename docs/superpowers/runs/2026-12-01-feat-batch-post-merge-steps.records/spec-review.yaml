@@ -1,0 +1,33 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-post-merge-steps
+step: spec-review
+outcome: done
+journal:
+  - {kind: finding, id: s1, review_scope: in, title: "The spec fails its own R1 check: the H1 title and the ### A heading name post-merge, and their fences count as commands", body: "Fix: only ## and deeper headings are sections, and only untagged or shell-tagged fences hold commands; heading A reworded."}
+  - {kind: finding, id: s2, review_scope: in, title: "In a mixed landing, the base..main diff imports the export entry's paths, which R9 forbids", body: "Fix: diff each remaining entry (entry.parent..entry.commit); export entries are told by Landing.ref.kind == export, stable across passes."}
+  - {kind: finding, id: s3, review_scope: in, title: "_import_landed needs main, but QueuePorts.landed and _queue_landed do not carry it", body: "Fix: the landed commit is the last landing's commit; no port change."}
+  - {kind: finding, id: s4, review_scope: in, title: "A non-durable or absent path makes import_state(only=...) raise and the whole import is lost", body: "Fix: landed_state_paths keeps only DURABLE_FILES / DURABLE_DIRS paths; a path absent from both the snapshot and the state is dropped before the call."}
+  - {kind: finding, id: s5, review_scope: in, title: "run_cmd.py has 2 lines left under its module budget", body: "Fix: spec_prose_refusal lives in fr/ops/prose.py; _refuse_spec_shape's one condition also asks it (plus one import line)."}
+  - {kind: finding, id: s6, review_scope: in, title: "Adding a mixin breaks the test pinning WaveDriver's seven bases, and AGENTS.md", body: "Fix: QueueMixin inherits LandedImportMixin so WaveDriver's bases stay seven; the layering test's mixin list gains the new module."}
+  - {kind: finding, id: s7, review_scope: in, title: "R4's PR-body word list adds deploy/deployment beyond the operator's q3 list", body: "Fix: R4 has its own list (after merge, post-merge, operator action, rollout and spellings), PR_BODY_STEP_WORDS."}
+  - {kind: finding, id: s8, review_scope: in, title: "Docs-currency pages for wave_driver*.py and the skills are missing from scope", body: "Fix: §D names fr-wave-driver.md for the landed import and every other covering page fr docs check names (edit or reviewed stamp)."}
+  - {kind: finding, id: s9, review_scope: in, title: "The Design shape leaves out generated agent copies, mirrors, registry and the layering test", body: "Fix: the shape now draws them."}
+  - kind: review
+    id: spec-review-1
+    title: "independent spec review (fr-spec-reviewer): 9 findings, all in scope"
+    body: "Reviewer verified the named code (gap.py:70,106; pr_body.py:88-98,140,169,535,1201,1594; deliver.py:248-393; run_cmd.py:1157-1192; queue_exec.py:581-591,1887-1893; state_sync.py:68-85,723-748; gitseam.py:813,1133,1278; test_triage_driver_layering.py) and raised s1-s9, each fixed in the spec."
+  - {kind: lens, lens: errors, title: "the driver import catches every failure as a warning; each must be visible and leave no partial state"}
+  - {kind: lens, lens: tests, title: "R8-R11 rest on a fake checkout; check its diff/snapshot behaviour against gitseam and state_sync._select"}
+  - {kind: lens, lens: simplicity, title: "one rule stated in the spec check, PR-body check and reviewer prose; word lists and allowed headings defined once"}
+resolves:
+  - {id: s1, state: fixed, body: "R1 and §A: title excluded, fence rule limited to untagged/shell fences, heading A reworded."}
+  - {id: s2, state: fixed, body: "R8, R9, §E step 2-3: per-entry diff; export told by ref.kind."}
+  - {id: s3, state: fixed, body: "§E: landed commit = last landing's commit; no port change."}
+  - {id: s4, state: fixed, body: "R8, §E steps 4 and 6: durable-only paths; absent-on-both dropped."}
+  - {id: s5, state: fixed, body: "§B: no new function in run_cmd.py; condition widened."}
+  - {id: s6, state: fixed, body: "§E: QueueMixin(LandedImportMixin); layering test list updated."}
+  - {id: s7, state: fixed, body: "R4 and §C: PR_BODY_STEP_WORDS per q3."}
+  - {id: s8, state: fixed, body: "§D: docs pages named."}
+  - {id: s9, state: fixed, body: "Design shape redrawn."}
+acceptance: []
+evidence: {review: spec-review-1, reviewer: ac3f6caa824d435b1}
