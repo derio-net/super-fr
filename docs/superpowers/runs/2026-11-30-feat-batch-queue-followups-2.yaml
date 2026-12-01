@@ -53,7 +53,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-01T01:41:04+00:00'
+    at: '2026-12-01T02:00:55+00:00'
     members:
     - implement-phase
     - review-phase
@@ -148,6 +148,15 @@ steps:
           reviewer: a0b6cb2fa1099aec5
           visual: none
           findings: p3-sec1,p3-policy-tests-red-on-branch,p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7
+      phase/4/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-01T02:00:55+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: 3ab7dad9-8644-4bbe-ba9c-d09e6f3a2435
   journal-check:
     state: pending
   lens-review:
