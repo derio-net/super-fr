@@ -1126,14 +1126,19 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
             "its branch; a quiet feature is named by its branch"
         )
     from fr.isolation.marker import marker_at
+    from fr.placement.recorded import check_quiet, recorded_checkout
 
     marker = marker_at(root)
+    recorded = recorded_checkout(root, marker)  # R13a: a devcontainer reads its mount
+    if recorded is not None:
+        check_quiet(root, recorded)
+        path = recorded
     if marker and marker.get("acts_for") is not None:  # R13: the gate stage's workspace
-        if create:
+        if create and recorded is None:
             ensure_worktree(root)
         branch = acts_for_holds(root, marker, paths.QUIET, path) or branch
     fid = check_feature_id(root, branch)
-    if create:
+    if create and recorded is None:  # never a worktree created at a recorded path
         ensure_worktree(root)
     check_owner(path, fid, branch)
     return paths.ArtifactSpace(paths.QUIET, path, fid)

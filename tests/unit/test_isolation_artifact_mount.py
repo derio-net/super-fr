@@ -1,0 +1,248 @@
+"""A gate workspace acting for a feature may be a devcontainer (spec
+2026-12-01-gate-blockers-shared R13a).
+
+`fr isolation up --acts-for` in devcontainer mode records the artifact checkout's absolute
+path in the marker and the state and bind-mounts it at that path; inside the container
+(simulated: HOME elsewhere) the quiet and stealth spaces resolve under the recorded path,
+only while R13 holds and only when it is that placement's checkout for this repo.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.artifacts.paths import ArtifactSpace, space_for
+from fr.isolation.local import LocalWorktreeDevcontainerTarget
+from fr.isolation.types import load_state
+from fr.placement import quiet, stealth
+from fr.settings import SettingsError
+
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.stealth_repo import make_tracking, stealth_home
+from tests.unit.test_isolation_acts_for import _owner, _quiet, _up
+from tests.unit.test_isolation_acts_for import _worktree_target as _worktree_target  # noqa: F401
+
+__all__ = ["stealth_home"]
+
+
+def _marker(worktree: Path) -> dict[str, Any]:
+    return json.loads((worktree / ".fr-isolation").read_text())
+
+
+def _rewrite(worktree: Path, **keys: Any) -> None:
+    data = _marker(worktree)
+    data.update(keys)
+    for k, v in list(data.items()):
+        if v is None:
+            data.pop(k)
+    (worktree / ".fr-isolation").write_text(json.dumps(data))
+
+
+def _in_container(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """HOME as a container sees it: the $HOME-derived fr worktree path is not there."""
+    home = tmp_path / "container-home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    stealth.reset_caches()
+
+
+# ------------------------------------------------------------ 1, 2: record and mount
+
+
+class _Runner:
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], **k: Any) -> Any:
+        """`devcontainer` is recorded and succeeds; git runs for real."""
+        from types import SimpleNamespace
+
+        from fr.isolation.runner import subprocess_runner
+
+        if argv[:1] != ["devcontainer"]:
+            return subprocess_runner(argv, **k)
+        self.calls.append(list(argv))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+def _profile(repo: Path) -> None:
+    dc = repo / ".devcontainer" / "ops"
+    dc.mkdir(parents=True)
+    (dc / "devcontainer.json").write_text("{}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "profile")
+    git(repo, "push", "-q", "origin", "main")
+
+
+def _mounts(argv: list[str]) -> list[str]:
+    return [a.removeprefix("--mount=") for a in argv if a.startswith("--mount=")]
+
+
+def test_up_acting_for_a_feature_in_devcontainer_mode_records_and_mounts_the_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    _profile(repo)
+    runner = _Runner()
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
+    state = LocalWorktreeDevcontainerTarget(repo, runner=runner).up(
+        profile="ops", branch="chore/ops-x", acts_for="feat/x"
+    )
+    want = fr_wt.resolve()
+    assert state.artifact_checkout is not None and state.artifact_checkout.resolve() == want
+    saved = load_state(repo, "chore/ops-x")
+    assert saved is not None and saved.artifact_checkout == state.artifact_checkout
+    assert Path(_marker(state.worktree)["artifact_checkout"]).resolve() == want
+    (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+    mount = f"type=bind,source={state.artifact_checkout},target={state.artifact_checkout}"
+    assert mount in _mounts(up)
+    # the fr worktree's .git names a dir inside the git common dir, which is mounted at the
+    # same path too: the worktree resolves in the container as on the host
+    gitdir = Path((fr_wt / ".git").read_text().split(":", 1)[1].strip())
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    assert gitdir.resolve().is_relative_to(common.resolve())
+    assert any(
+        m == f"type=bind,source={c},target={c}" for c in (common, common.resolve())
+        for m in _mounts(up)
+    )  # fmt: skip
+
+
+def test_no_mount_without_acts_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    _profile(repo)
+    runner = _Runner()
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
+    state = LocalWorktreeDevcontainerTarget(repo, runner=runner).up(profile="ops", branch="feat/y")
+    assert state.artifact_checkout is None
+    assert "artifact_checkout" not in _marker(state.worktree)
+    (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+    assert not [m for m in _mounts(up) if str(fr_wt) in m or str(fr_wt.resolve()) in m]
+
+
+# ------------------------------------------- 3: in-container resolution, quiet
+
+
+def _quiet_gate_ws(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """(repo, fr worktree, a host-worktree ops workspace acting for feat/x)."""
+    repo, fr_wt = _quiet(tmp_path)
+    res = _up(repo, "chore/ops-x", "--acts-for", "feat/x")
+    assert res.exit_code == 0, res.output  # type: ignore[attr-defined]
+    state = load_state(repo, "chore/ops-x")
+    assert state is not None
+    return repo, fr_wt, state.worktree
+
+
+def test_in_a_container_quiet_resolves_under_the_recorded_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
+    assert not quiet.worktree_path(ws).exists()  # $HOME-derived: not there in the container
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert not quiet.worktree_path(ws).exists()  # and nothing was created there
+
+
+def test_a_recorded_path_that_is_not_this_repos_fr_worktree_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    (tmp_path / "other").mkdir()
+    home = os.environ["HOME"]
+    monkeypatch.setenv("HOME", str(tmp_path / "other-home"))  # its own fr worktree path
+    other_repo, other_fr = _quiet(tmp_path / "other")
+    monkeypatch.setenv("HOME", home)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    _in_container(monkeypatch, tmp_path)
+    for bad in (other_fr, plain):
+        _rewrite(ws, target="devcontainer", artifact_checkout=str(bad))
+        with pytest.raises(SettingsError, match="artifact checkout"):
+            space_for(ws)
+
+
+def test_a_recorded_checkout_on_another_branch_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    git(fr_wt, "checkout", "-q", "-b", "not-fr")
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    with pytest.raises(SettingsError, match="artifact checkout"):
+        space_for(ws)
+
+
+def test_a_recorded_path_with_acts_for_failing_r13_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _owner(fr_wt, "feat__x", "feat/other")  # the feature's OWNER no longer names feat/x
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="R13"):
+        space_for(ws)
+
+
+def test_a_devcontainer_acting_for_a_feature_with_no_recorded_path_refuses(
+    tmp_path: Path,
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=None)
+    with pytest.raises(SettingsError, match="fr isolation down --branch chore/ops-x"):
+        space_for(ws)
+
+
+def test_a_missing_recorded_path_is_never_created(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    gone = tmp_path / "gone" / "fr"
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(gone))
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="artifact checkout"):
+        space_for(ws)
+    assert not gone.exists() and not quiet.worktree_path(ws).exists()
+
+
+def test_a_host_worktree_acting_for_a_feature_is_unchanged(tmp_path: Path) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    assert "artifact_checkout" not in _marker(ws)
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+
+
+# ------------------------------------------ 3: in-container resolution, stealth
+
+
+def test_in_a_container_stealth_resolves_under_the_recorded_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(tmp_path)
+    track = make_tracking(tmp_path)
+    ref = stealth.parse_ref(f"{track}@main")
+    wt = stealth.ensure_worktree(repo, ref)
+    _owner(wt / "local--origin", "feat__s", "feat/s", slug="s")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "owner")
+    git(wt, "push", "-q", "origin", "main")
+    res = _up(repo, "chore/ops-s", "--stealth", ref.text, "--acts-for", "feat/s")
+    assert res.exit_code == 0, res.output  # type: ignore[attr-defined]
+    state = load_state(repo, "chore/ops-s")
+    assert state is not None
+    ws = state.worktree
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(wt))
+    _in_container(monkeypatch, tmp_path)
+    assert not stealth.worktree_path(ws, ref).exists()
+    assert space_for(ws) == ArtifactSpace("stealth", wt / "local--origin", "feat__s")
+    _rewrite(ws, artifact_checkout=str(tmp_path))  # not the tracking clone
+    stealth.reset_caches()
+    with pytest.raises(SettingsError, match="artifact checkout"):
+        space_for(ws)
+
+
+def test_repo_placement_never_reads_a_recorded_path(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    assert os.environ["FR_ISOLATION_TARGET"] == "worktree"
+    assert space_for(repo).placement == "repo"

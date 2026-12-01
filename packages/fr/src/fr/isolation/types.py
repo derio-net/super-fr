@@ -75,6 +75,10 @@ class IsolationState(BaseModel):
     # The feature branch a gate stage's workspace acts for (spec 2026-12-01-gate-blockers-
     # shared R13, `fr isolation up --acts-for`), also written to the marker; None otherwise.
     acts_for: str | None = None
+    # A devcontainer acting for a feature (R13a): the artifact checkout's absolute path on
+    # the host (the quiet `fr` worktree, or the stealth tracking clone), mounted into the
+    # container at that path and also written to the marker; None otherwise.
+    artifact_checkout: Path | None = None
 
     model_config = {"frozen": True}
 
@@ -223,6 +227,7 @@ def carried_state(
     placement: str | None = None,
     tracking: str | None = None,
     acts_for: str | None = None,
+    artifact_checkout: Path | None = None,
 ) -> IsolationState:
     """The record `up` saves, for every target (spec 2026-09-23 §3.C).
 
@@ -274,6 +279,7 @@ def carried_state(
         placement=placement or (prior.placement if prior else None),
         tracking=tracking or (prior.tracking if prior else None),
         acts_for=acts_for or (prior.acts_for if prior else None),
+        artifact_checkout=artifact_checkout or (prior.artifact_checkout if prior else None),
     )
 
 

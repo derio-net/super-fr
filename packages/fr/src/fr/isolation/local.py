@@ -19,6 +19,7 @@ from fr._hosts import detect_backend
 from fr.artifacts.paths import KIND_DIRS, below
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.isolation import preserve as _preserve
+from fr.isolation.acts_for import artifact_checkout_path
 from fr.isolation.branchrefs import (
     RemoteView,
     _forge_runner,
@@ -156,14 +157,10 @@ class LocalWorktreeDevcontainerTarget:
         stealth: Any = None,
         acts_for: str | None = None,
     ) -> IsolationState:
-        if acts_for is not None:  # review p5-r1: the container cannot reach the artifact space
-            raise IsolationError(
-                f"--acts-for {acts_for}: a devcontainer cannot reach the quiet `fr` worktree or "
-                "the stealth tracking clone the gate stage writes; bring it up with "
-                "FR_ISOLATION_TARGET=worktree. Nothing was created"
-            )
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
+        # R13a: the artifact checkout the container mounts at its host path
+        mounted = artifact_checkout_path(self.repo_root, placement, stealth) if acts_for else None
         worktree = self._worktree_up_core(branch, path)
         name = resolve_profile(self.repo_root, profile)
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)
@@ -202,6 +199,7 @@ class LocalWorktreeDevcontainerTarget:
             placement=placement,
             tracking=stealth.text if stealth is not None else None,
             acts_for=acts_for,
+            artifact_checkout=mounted,
         )
         save_state(state)
         self._write_isolation_marker(
@@ -211,9 +209,10 @@ class LocalWorktreeDevcontainerTarget:
             placement=state.placement,
             tracking=self._tracking_entry(state),
             acts_for=state.acts_for,
+            artifact_checkout=state.artifact_checkout,
         )
         try:
-            self._devcontainer_up(worktree, name)
+            self._devcontainer_up(worktree, name, artifact_checkout=state.artifact_checkout)
         except IsolationError as err:
             raise IsolationError(
                 f"{err}\nThe workspace for {branch} is recorded: fix the cause and re-run "
@@ -246,9 +245,12 @@ class LocalWorktreeDevcontainerTarget:
         *,
         remove_existing: bool = False,
         no_cache: bool = False,
+        artifact_checkout: Path | None = None,
     ) -> None:
         """The one `devcontainer up` — shared by `up`, `rebuild` and exec's
-        resume, so the mount and config rules cannot drift between them."""
+        resume, so the mount and config rules cannot drift between them. A
+        workspace acting for a feature also mounts its artifact checkout, read-write,
+        at its host path (R13a)."""
         _refuse_vk_profile(self._config_path(worktree, profile))
         self._ensure_mounted_env_file(self._config_path(worktree, profile))
         # Resolve the shared common dir, not <repo_root>/.git: correct even if
@@ -258,6 +260,8 @@ class LocalWorktreeDevcontainerTarget:
             *self._devcontainer_argv(worktree, profile, "up"),
             f"--mount=type=bind,source={git_dir},target={git_dir}",
         ]
+        if artifact_checkout is not None:
+            argv.append(f"--mount=type=bind,source={artifact_checkout},target={artifact_checkout}")
         if remove_existing:
             argv.append("--remove-existing-container")
         if no_cache:
@@ -328,7 +332,9 @@ class LocalWorktreeDevcontainerTarget:
                 file=sys.stderr,
             )
             try:
-                self._devcontainer_up(state.worktree, state.profile)
+                self._devcontainer_up(
+                    state.worktree, state.profile, artifact_checkout=state.artifact_checkout
+                )
             except StaleProfileError:
                 raise
             except IsolationError as err:
@@ -374,7 +380,11 @@ class LocalWorktreeDevcontainerTarget:
         old_image = self._image_for(old) if old else None
         try:
             self._devcontainer_up(
-                state.worktree, state.profile, remove_existing=True, no_cache=no_cache
+                state.worktree,
+                state.profile,
+                remove_existing=True,
+                no_cache=no_cache,
+                artifact_checkout=state.artifact_checkout,
             )
         except StaleProfileError:
             raise
@@ -1415,6 +1425,7 @@ class LocalWorktreeDevcontainerTarget:
         placement: str | None = None,
         tracking: dict[str, str] | None = None,
         acts_for: str | None = None,
+        artifact_checkout: Path | None = None,
     ) -> None:
         """Write the `.fr-isolation` identity marker and git-exclude it.
 
@@ -1452,6 +1463,12 @@ class LocalWorktreeDevcontainerTarget:
                     **({"tracking": tracking} if tracking is not None else {}),
                     # R13 (gate-blockers-shared): the feature a gate workspace acts for.
                     **({"acts_for": acts_for} if acts_for is not None else {}),
+                    # R13a: the artifact checkout a devcontainer mounts at this path.
+                    **(
+                        {"artifact_checkout": str(artifact_checkout)}
+                        if artifact_checkout is not None
+                        else {}
+                    ),
                 },
                 indent=2,
             )
