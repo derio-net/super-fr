@@ -44,30 +44,9 @@ and land it by its own pull request, not on the feature branch.
 | 7 | Per tester instance: keeps `gate:<instance>` and lists the steps and rows the Tester gate owns there, naming `fr tester gate --run <id>`, or passes it with `--run`. Stages 4-6 run per devops instance, 7 per tester instance (a spec's `environments:`; none: the unscoped two); a held tester instance before the next devops one stops the command with exit 0, a hand-off: re-run once it passed |
 | 8 | `fr archive --branch <feature>` (or says `archive held`), then opens the ops branch as the housekeeping PR; only pushes the ops branch while a tester instance is still held, since the walker that passes the last instance archives |
 
-Each stage's completion is recorded in your own state outside every checkout
-(`~/.local/state/fr/ops-gate/` by default); before the merge the ops branch is only
-committed locally (it still holds the unmerged PR), and from stage 3 on a stage counts
-only once its record is pushed. The `gate-stage-<n>` journal decisions are an audit
-trail. The default branch is the forge's, checked against `origin/HEAD`; a PR based
-elsewhere, or touching the archived journals, is refused. The PR controls
-the ops workspace, so inside the stage an op closes only by its live check, and an
-attestation or Test Plan outcome only when added on the ops branch, never one the PR
-already carries. A PR whose own diff changes the ops profile is refused before anything
-comes up (it merges in its own PR first), and so is a cut whose profile is not the
-default branch's (rebase an open PR onto it). So stopping is always safe: re-run
-the same command. Pre-merge evidence never lands on the PR head, so
-the reviewed head and its checks stay valid. Stage 2 is done only when the forge reads the
-PR merged, which the queue brings about (or you, by hand, in a repo with no queue); fr never records it. A push to the PR after the
-release changes its diff, and the driver then removes the label: run the command again.
+Each stage's completion is recorded in your own state outside every checkout (`~/.local/state/fr/ops-gate/` by default); before the merge the ops branch is only committed locally (it still holds the unmerged PR), and from stage 3 on a stage counts only once its record is pushed. The `gate-stage-<n>` journal decisions are an audit trail. The default branch is the forge's, checked against `origin/HEAD`; a PR based elsewhere, or touching the archived journals, is refused. The PR controls the ops workspace, so inside the stage an op closes only by its live check, and an attestation or Test Plan outcome only when added on the ops branch, never one the PR already carries. A PR whose own diff changes the ops profile is refused before anything comes up (it merges in its own PR first), and so is a cut whose profile is not the default branch's (rebase an open PR onto it). So stopping is always safe: re-run the same command. Pre-merge evidence never lands on the PR head, so the reviewed head and its checks stay valid. Stage 2 is done only when the forge reads the PR merged, which the queue brings about (or you, by hand, in a repo with no queue); fr never records it. A push to the PR after the release changes its diff, and the driver then removes the label: run the command again.
 
-Under the quiet and stealth placements the run lives on the artifact branch (`fr`, or a
-stealth tracking repo: pass `--stealth <repo>@<branch>`). The stage records an artifact pin
-first, so evidence already on that branch counts for nothing (a run whose stage 1 predates
-the pin: `--artifact-pin <sha>`, the sha the refusal names); the pin does not stop a writer
-of that branch who forges a ledger entry. Evidence is committed on the artifact branch (only
-the run's journals and the feature's fragments, on a clean start), never on the ops branch,
-which stage 3 resets; stage 8 records the merge and opens no housekeeping PR; refresh and
-trust read the plan on the artifact branch.
+Under the quiet and stealth placements the run lives on the artifact branch (`fr`, or a stealth tracking repo: pass `--stealth <repo>@<branch>`). The stage records an artifact pin first, so evidence already on that branch counts for nothing (a run whose stage 1 predates the pin: `--artifact-pin <sha>`, the sha the refusal names); the pin does not stop a writer of that branch who forges a ledger entry. Evidence is committed on the artifact branch (only the run's journals and the feature's fragments, on a clean start), never on the ops branch, which stage 3 resets; stage 8 records the merge and opens no housekeeping PR; refresh and trust read the plan on the artifact branch.
 
 ## Reading an OPEN reason
 

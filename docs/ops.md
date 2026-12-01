@@ -257,9 +257,9 @@ The skill `fr-devops-gate` holds the judgement it needs from you.
 
 ### Under quiet and stealth
 
-Under the quiet and stealth placements, fr keeps its artifacts on an artifact branch: the
-`fr` branch (quiet), or the branch of the tracking repo (stealth). No product branch holds
-them. The stage then works as follows:
+Under the quiet and stealth placements, fr keeps its artifacts on an artifact branch. Under
+quiet, this is the `fr` branch. Under stealth, it is the branch of the tracking repo. No
+product branch holds them. The stage then works as follows:
 
 - **Find the run.** `fr ops gate --run <id>` reads the run cursors of every feature on the
   `fr` branch, live and archived. Exactly one feature must hold the run. For a stealth run,
@@ -270,9 +270,9 @@ them. The stage then works as follows:
   workspace then read and write the artifacts of that feature. A reused workspace that does
   not act for the feature stops the stage. Under quiet, the workspace can be a devcontainer
   or a host worktree. In both, it reads the `fr` worktree at its host path. A devcontainer
-  records that path and mounts the `fr` worktree there. A devcontainer that acts for a
-  feature and records no path stops the stage in the container: remove it with
-  `fr isolation down --branch <branch>`, then run the stage again. Under stealth, the
+  records that path and mounts the `fr` worktree there. Sometimes a devcontainer acts for a
+  feature but records no path. Then the stage stops in the container. Remove the workspace
+  with `fr isolation down --branch <branch>`, then run the stage again. Under stealth, the
   workspace must be a host worktree (`FR_ISOLATION_TARGET=worktree`) or an external
   workspace, because each stealth commit pushes to the tracking repo at once. The stage stops
   a stealth devcontainer before it does anything. The fr worktree lock does not stop a host
@@ -281,8 +281,8 @@ them. The stage then works as follows:
 - **The artifact pin.** Before stage 1 reads evidence, it fetches the artifact branch,
   fast-forwards the artifact checkout and records its tip as the artifact pin. Evidence that
   the pin holds counts for nothing in the stage, as evidence on the PR head does. A rerun
-  never moves the pin. If stage 1 ran before the pin existed, record it with
-  `fr ops gate --run <id> --artifact-pin <sha>`. fr accepts one sha only: the commit before
+  never moves the pin. Stage 1 can have run before the pin existed. Then
+  record the pin with `fr ops gate --run <id> --artifact-pin <sha>`. fr accepts one sha only: the commit before
   the first ledger entry of the stage. The refusal gives that sha.
 - **The limit of the pin.** The artifact branch has no author separation. The pin keeps the
   evidence of the feature run from counting in the stage. It does not stop a writer of the
@@ -292,18 +292,19 @@ them. The stage then works as follows:
   have no uncommitted changes. It commits only the journals of the run and the acceptance
   fragments of the feature, and stops on any other uncommitted file. From stage 3, it also
   pushes the artifact branch. Under stealth, the commit pushes to the tracking repo, and a
-  push failure stops the stage. So earlier evidence can reach the remote sooner: under quiet,
-  any other push of the shared `fr` branch carries the commits of stages 1 and 2, and under
-  stealth each commit pushes at once. These commits hold only fr evidence, never PR code. The ops branch holds no evidence, and fr never pushes it.
+  push failure stops the stage. Earlier evidence can thus reach the remote sooner. Under
+  quiet, any other push of the shared `fr` branch carries the commits of stages 1 and 2.
+  Under stealth, each commit pushes at once. These commits hold only fr evidence, never PR
+  code. The ops branch holds no evidence, and fr never pushes it.
   Stage 3 resets the ops branch to the default branch. It does not rebase it.
 - **No housekeeping PR.** Stage 8 runs `fr archive --branch <feature>`. That command records
   the merge in the `merged.yaml` of the feature. The stage opens no PR.
-- **Refresh.** Stages 4 to 7 compare the ops and the Test Plan of the run, as the stage saw
-  them last, with the fetched tip of the artifact branch. The stage saw the pin first, then
+- **Refresh.** Stages 4 to 7 compare the ops and the Test Plan of the run with the fetched
+  tip of the artifact branch. They compare the version that the stage saw last. The stage saw the pin first, then
   each update that you confirmed. When you confirm a change, fr fast-forwards the artifact
-  checkout to the commit that it compared, and records that commit. If another fr command
-  already moved the checkout past that commit, fr compares the newer commit, asks again when
-  more changed, and records the newer commit. It merges nothing into the ops branch. The pin
+  checkout to the commit that it compared, and records that commit. Another fr command can
+  have moved the checkout past that commit already. Then fr compares the newer commit. It
+  asks again when more changed, and records the newer commit. It merges nothing into the ops branch. The pin
   does not move. Other fr commands can move the shared checkout between two refreshes. The
   trust check below asks again when a moved plan or ops config changed what runs.
 - **Trust.** Each `fr ops` call of the stage gives the full path of the plan directory on the
@@ -412,8 +413,10 @@ If you confirm, the stage does these steps in order:
 4. It pushes the ops branch, leased on the sha that fr last pushed.
 5. It asks for trust again, on the merged content, before a probe or an apply runs.
 
-The stage-3 rebase is the one rewrite of the ops branch, made before its first push; stage 3
-refuses once a push is recorded, unless the recorded push is the branch's head and already holds the merged PR head, which stage 3 then finishes without a rebase, and every later update merges. The stage uses a merge, not a
+The stage-3 rebase is the one rewrite of the ops branch. It occurs before the first push of
+the branch. When the host state records a push, stage 3 does not accept a rebase. There is
+one exception. The recorded push can be the head of the branch and already hold the merged
+PR head. Then stage 3 finishes without a rebase. Every later update merges. The stage uses a merge, not a
 rebase, because the ops branch is already pushed. A merge
 only adds a commit, so the pushed branch moves forward only and the lease stays correct.
 
@@ -436,9 +439,9 @@ again. If only the Test Plan changed, the update reopens no op. At stage 6 or 7 
 forgets stage 5 and the stages after it. The run goes back to stage 5, which records the
 Test Plan steps again.
 
-A `gate:devops-passed` label that is on the PR but that stage 6 has not recorded (after a
-restart or not) counts only when
-the devops blockers on the updated workspace are empty. Stage 6 reads them itself. If one
+A `gate:devops-passed` label can be on the PR when stage 6 has not recorded it. This can
+occur after a restart, or without one. Such a label counts only when the devops blockers on
+the updated workspace are empty. Stage 6 reads them itself. If one
 remains, stage 6 stops and names it. fr never removes the label.
 
 If the ops branch already holds the pinned commit and the comparison still differs, a merge
