@@ -140,8 +140,10 @@ steps:
           findings: l-errors-r1,l-errors-r2,l-tests-r1,l-tests-r2
           lenses: docs-accuracy=17:none;errors=11:l-errors-r1,l-errors-r2;tests=15:l-tests-r1,l-tests-r2
   deliver:
-    state: running
-    at: '2026-12-01T20:24:58+00:00'
+    state: done
+    at: '2026-12-01T20:37:00+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/1892
     units:
       step/deliver:
         attempts:
@@ -149,5 +151,14 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 28e0b5c4-7a62-4c49-a3c6-ae9c940bbbd4
+          returned: '2026-12-01T20:36:30+00:00'
+          outcome: done
+        evidence:
+          tests: ci:f602b0475a457be23d4f4da03e39da99c38778c3+b82ac97cc7018c0ac24890506bb0139c469d60fb;tree=b3e0b6ac89254c5c2d6b6f5c26088b9105f2730264b0099c9fb1d34be66042ce
+          walk: none
+          proportionality: b82ac97cc7018c0ac24890506bb0139c469d60fb:e4b8eae92024033fcc088210d98d420b34cfa4db3c2a504fd27d3d1e40cd0d3f
+          docs: b82ac97cc7018c0ac24890506bb0139c469d60fb:894149f634b52ed1def1bcc227b44f872a981618c06a271a3845659ae9af7ae1
+          visual: none
+          settle: managed
 fr_version: 9.1.0rc12
 pr: https://github.com/derio-net/super-fr/pull/1892
