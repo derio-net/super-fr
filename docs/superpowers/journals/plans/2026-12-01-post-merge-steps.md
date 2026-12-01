@@ -133,3 +133,128 @@ Not a defect: an observation about headroom. The layering test enforces the 1000
 ### p2-r5-resolved · finding [refuted] · resolves p2-r5: in-memory judgements loaded earlier in the pass may be written back over an imported judgements.yaml (unverified) (phase 2)
 
 Guarded: every judgements write is a section-level compare-and-swap (fr/triage/batch.py save_batches/save_exports -> _rewrite(unchanged=...)), which refuses when the file's section differs from what the pass read. An imported judgements.yaml can make a later write in that pass refuse (retried next pass); it is never silently overwritten.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-spec-reviewer.md says a command in any section but Test Plan/Verification is refused by the gates; the gates refuse only under rollout/after-merge/deploy headings
+
+plugins/super-fr/agents/fr-spec-reviewer.md check 3 overstated the gates' coverage (prose.py post_merge_prose uses names_step(title, SPEC_STEP_WORDS)).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A failing _restore raises into the outer handler, which prints 'the state is unchanged' though the state may be partial, hiding the original error
+
+wave_driver_landed.py restore path.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · import_state's report.skipped is ignored, so a partial import prints a plain success line
+
+state_sync._sync records SYMLINK, SYMLINK_DEST and refused skips.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-01T20:34:13+00:00 state=open review_scope=out -->
+### l-errors-r3 · finding [open] (reviewer: out of scope) · spec_prose_refusal treats an unreadable spec as no refusal, so deliver_prose_gate passes silently (mirrors the existing shape gate)
+
+prose.py spec_prose_refusal; follows fr.shape's existing convention that other validators own an unreadable spec.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · unused back-compat aliases _span_is_command/_fenced_commands in ops/gap.py (only a test references them)
+
+No source caller uses either.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-01T20:34:13+00:00 state=open review_scope=out -->
+### l-simplicity-r2 · finding [open] (reviewer: out of scope) · _import_landed packs many early returns and nested try/except into one function; consider splitting compute vs apply-with-rollback
+
+Reviewer judged it followable but dense; R8-R11 drive the branching.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test for multiple batch entries or an export entry last; the owner check and snapshot read landings[-1].commit unverified
+
+test_triage_landed_import.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No test that a state file outside the landed paths survives the import
+
+The only=paths scoping was unasserted in the fake and real-git tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · _queue_landed test uses a stub lambda; order vs post_merge and warn-not-raise at the call site untested
+
+test_queue_landed_calls_the_import_once_with_the_landings.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The rendered-headings allowlist test restates the code's constants; no real render_pr_body output is run through handwritten_after_merge
+
+test_pr_body_after_merge.py::test_fr_rendered_headings_are_allowed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-01T20:34:13+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · deliver_pr_gate is never driven with a minimal pr_body setting; thin false-positive cases
+
+deliver.py minimal=minimal call site.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-01T20:34:13+00:00 state=open review_scope=out -->
+### l-tests-r6 · finding [open] (reviewer: out of scope) · OSError branch and _restore/_back_up edge cases (symlinks, partial restore failure) have no test
+
+Reviewer rated low.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-01T20:34:13+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, errors, simplicity, tests — 12 findings, 9 in scope fixed, 3 out of scope
+
+One reviewer per lens over fb95dfe5d..HEAD with the shape file. Fixes: reviewer prose names the heading-scoped gates and the agent sha re-pinned at the unreleased kind 9; the landed import restores every path, reports an unrestorable one as a possibly partial state with both causes, and names skipped paths; gap.py aliases dropped; tests added for two batch entries, an export entry last, untouched state files (fake and real git), a failing import at the _queue_landed call site, a failing restore, a skipped path, a real minimal render run through handwritten_after_merge, deliver refusing an after-merge section under minimal, and near-miss headings. fr-triage.md now names the driver's import; fr-wave-driver.md the restore and skip warnings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-spec-reviewer.md says a command in any section but Test Plan/Verification is refused by the gates; the gates refuse only under rollout/after-merge/deploy headings
+
+fr-spec-reviewer.md check 3: the gates refuse such prose only under a heading naming a rollout, after-merge, post-merge, deploy or operator step; under any other heading only the reviewer catches it. Wheel copy, .claude and .opencode mirrors regenerated; CANONICAL_SHA256 updated at the branch's unreleased version 9.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A failing _restore raises into the outer handler, which prints 'the state is unchanged' though the state may be partial, hiding the original error
+
+_restore tries every path and returns the ones it could not restore; the import raises _PartialStateError naming the original error, 'the state may be partial' and those paths, never 'unchanged'. Test: test_a_failed_restore_says_the_state_may_be_partial.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: import_state's report.skipped is ignored, so a partial import prints a plain success line
+
+Non-identical skipped paths turn the line into a warning naming each path and reason. Test: test_a_skipped_path_is_named_not_a_plain_success.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-01T20:34:13+00:00 state=open resolves=l-errors-r3 out_of_scope=true -->
+### l-errors-r3-resolved · finding [out-of-scope] · resolves l-errors-r3: spec_prose_refusal treats an unreadable spec as no refusal, so deliver_prose_gate passes silently (mirrors the existing shape gate)
+
+Not caused by this change's design choice: an unreadable spec is the other validators' refusal, as fr.shape already treats it (spec_shape_problem); the prose gate follows that convention.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: unused back-compat aliases _span_is_command/_fenced_commands in ops/gap.py (only a test references them)
+
+Aliases removed from ops/gap.py; the smoke test calls span_is_command.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-01T20:34:13+00:00 state=open resolves=l-simplicity-r2 out_of_scope=true -->
+### l-simplicity-r2-resolved · finding [out-of-scope] · resolves l-simplicity-r2: _import_landed packs many early returns and nested try/except into one function; consider splitting compute vs apply-with-rollback
+
+A structural preference, not a defect: the reviewer judged the function followable, and R8-R11's cases are its branches.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test for multiple batch entries or an export entry last; the owner check and snapshot read landings[-1].commit unverified
+
+test_two_batch_entries_import_the_union_read_at_the_last_commit and test_an_export_entry_last_is_not_diffed_and_main_is_read pin both orders (the landed commit is main's, so the state matches main).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No test that a state file outside the landed paths survives the import
+
+test_state_files_outside_the_landed_paths_are_untouched (fake) and an untouched history file in test_a_real_git_checkout_round_trip.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: _queue_landed test uses a stub lambda; order vs post_merge and warn-not-raise at the call site untested
+
+test_queue_landed_returns_normally_when_the_import_fails drives _queue_landed with the real _import_landed over a failing checkout: a warning, no exception, so the executor reaches post_merge. The landed-then-post_merge order itself is unchanged executor code (queue_exec.py land path), not part of this diff.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The rendered-headings allowlist test restates the code's constants; no real render_pr_body output is run through handwritten_after_merge
+
+test_frs_own_render_holds_no_after_merge_section_it_would_refuse runs the real durable render of a minimal deliver through handwritten_after_merge(minimal=True).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-01T20:34:13+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: deliver_pr_gate is never driven with a minimal pr_body setting; thin false-positive cases
+
+test_minimal_refuses_a_hand_written_after_merge_section drives deliver end to end under forge.pr_body: minimal; test_near_misses_in_a_summary_are_not_returned adds Post-mortem, Merge notes and a Deploy label.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-01T20:34:13+00:00 state=open resolves=l-tests-r6 out_of_scope=true -->
+### l-tests-r6-resolved · finding [out-of-scope] · resolves l-tests-r6: OSError branch and _restore/_back_up edge cases (symlinks, partial restore failure) have no test
+
+Low-severity edge cases of OS failures inside the backup/restore helpers beyond the restore failure now tested; left as a follow-up.
