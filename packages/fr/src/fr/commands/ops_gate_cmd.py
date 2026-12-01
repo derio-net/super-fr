@@ -10,11 +10,14 @@ previews by default and acts with `--yes`. Registered on `fr ops` by `ops_cmd`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
+
+if TYPE_CHECKING:
+    from fr.ops.placement import Located
 
 
 def _refuse(message: str) -> NoReturn:
@@ -313,6 +316,22 @@ def _profile(root: Path, named: str | None) -> str:
     return names[0]
 
 
+def locate(
+    root: Path, run: str, stealth: str | None, refuse: Callable[[str], NoReturn]
+) -> Located:
+    """The run for `fr ops gate` / `fr tester gate` under any placement (spec
+    2026-12-01-gate-blockers-shared R11, R12), or *refuse* naming why it was not found."""
+    from fr.commands.gate_cmd import RunLookupError
+    from fr.ops.placement import locate_run
+    from fr.placement.stealth import parse_ref
+    from fr.settings import SettingsError
+
+    try:
+        return locate_run(root, run, parse_ref(stealth) if stealth else None)
+    except (RunLookupError, SettingsError) as exc:
+        refuse(f"{exc}; run it from a checkout that holds the run")
+
+
 def gate(
     run: Annotated[
         str, typer.Option("--run", help="The delivered run whose DevOps stage this is.")
@@ -320,6 +339,14 @@ def gate(
     yes: Annotated[bool, typer.Option("--yes", help="Act; without it, preview.")] = False,
     profile: Annotated[
         str | None, typer.Option("--profile", help="The ops profile (default: the only one).")
+    ] = None,
+    stealth: Annotated[
+        str | None,
+        typer.Option(
+            "--stealth",
+            help="Find the run in this stealth tracking repo, as <repo>@<branch> "
+            "(default: this workspace's own stealth tracking ref).",
+        ),
     ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
@@ -333,7 +360,7 @@ def gate(
     Runs on the harness host at a terminal; previews without --yes. The release asks its
     own confirmation even with --yes, and the merge queue lands the PR: re-run once it has.
     A rerun resumes at the first unrecorded stage."""
-    from fr.commands.gate_cmd import RunLookupError, find_run, resolve_target
+    from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as engine
     from fr.run.closeout import primary_checkout
@@ -347,18 +374,8 @@ def gate(
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
-    from fr.placement.quiet import refuse_under_quiet
-
-    refuse_under_quiet(
-        root,
-        "fr ops gate",
-        "the DevOps stage commits its evidence and archive under docs/ on an ops branch of "
-        "the product repo",
-    )
-    try:
-        state = find_run(root, run)
-    except RunLookupError as exc:
-        _refuse(f"{exc}; run it from a checkout that holds the run")
+    located = locate(root, run, stealth, _refuse)
+    state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = engine.pr_number(emitted.get("pr"))
     if pr is None:
@@ -374,6 +391,9 @@ def gate(
         plan_rel=plan_rel,
         profile=_profile(root, profile),
         primary=primary_checkout(root),
+        placement=located.placement,
+        owner_branch=located.feature_branch,
+        stealth_ref=located.stealth_ref,
     )
     g = engine.Gate(
         target,

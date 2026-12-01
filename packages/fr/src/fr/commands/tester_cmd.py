@@ -15,7 +15,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from fr.commands.ops_gate_cmd import HostCheckout, _forge, _prompt
+from fr.commands.ops_gate_cmd import HostCheckout, _forge, _prompt, locate
 
 tester_app = typer.Typer(
     help="The tester gate: walk a delivered run's post-merge tester steps.",
@@ -47,6 +47,14 @@ def gate(
             "--reset-step", help="Forget this step's saved start time and probe snapshots."
         ),
     ] = None,
+    stealth: Annotated[
+        str | None,
+        typer.Option(
+            "--stealth",
+            help="Find the run in this stealth tracking repo, as <repo>@<branch> "
+            "(default: this workspace's own stealth tracking ref).",
+        ),
+    ] = None,
 ) -> None:
     """Walk the next held tester gate instance of a delivered run.
 
@@ -56,7 +64,7 @@ def gate(
     Each step asks one answer: `ran <evidence>`, `dev <deviation>`, `fail <what>`,
     `owed <why>`, `na <reason>`, `retry` or `stop`. Exit 0 when the walk is done or hands
     off to the next walker, 1 when it stopped or something is owed, 2 on a refusal."""
-    from fr.commands.gate_cmd import RunLookupError, find_run, resolve_target
+    from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as ops_engine
     from fr.run.closeout import devops_gated, primary_checkout
@@ -72,18 +80,8 @@ def gate(
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
-    from fr.placement.quiet import refuse_under_quiet
-
-    refuse_under_quiet(
-        root,
-        "fr tester gate",
-        "the tester gate commits its evidence and archive under docs/ on a branch of the "
-        "product repo",
-    )
-    try:
-        state = find_run(root, run)
-    except RunLookupError as exc:
-        _refuse(f"{exc}; run it from a checkout that holds the run")
+    located = locate(root, run, stealth, _refuse)
+    state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = ops_engine.pr_number(emitted.get("pr"))
     if pr is None:
@@ -93,7 +91,15 @@ def gate(
         _refuse(f"run {run} recorded no plan")
     repo, host = resolve_target(None, None, root)
     target = ops_engine.GateTarget(
-        run=state, repo=repo, pr=pr, plan_rel=plan_rel, profile="", primary=primary_checkout(root)
+        run=state,
+        repo=repo,
+        pr=pr,
+        plan_rel=plan_rel,
+        profile="",
+        primary=primary_checkout(root),
+        placement=located.placement,
+        owner_branch=located.feature_branch,
+        stealth_ref=located.stealth_ref,
     )
     if reset_step is not None and not yes:
         _refuse("--reset-step changes the walker's state, so it needs --yes; nothing done")
