@@ -101,3 +101,14 @@ rows:
     status: ci
     notes: R12-R13 proven by CI unit tests of the lock, the import's wait and refusals
     verify: none
+amendments:
+  - row: queue-merge-ref-trust
+    op: reword
+    base: 0
+    acceptance: 'In a repo that opts in (queue.trust_merge_ref: true), a lone queue
+      entry whose combination has the same parents and tree as its PR''s green merge
+      ref, proven again on every pass, lands without a second CI run and is recorded
+      once as a queue_trusted event; any doubt, or a repo that does not opt in, falls
+      back to the combination''s own CI.'
+    why: The security lens made the witness opt-in per repo (spec R8e) and a stored
+      event never makes a slot green by itself (R9, R10)
