@@ -1,0 +1,56 @@
+schema_version: 12
+run: 2026-11-30-feat-batch-opencode-child-guard
+step: spec-review
+outcome: done
+journal:
+  - kind: finding
+    id: s-r1
+    review_scope: in
+    title: Design misstates how `fr isolation down` clears a sentinel; root keying's real interaction with bind/stamp/heal goes unstated
+    body: "Spec said down and the heal clear by content and workspace; clear_workspace_sentinels matches by file stem against bound session ids (types.py:528) and stamp_sentinel_workspace finds the sentinel by session id (types.py:424); only top-level sessions are bound (bind.ts:109). Root keying is what lets stamp/down/heal work; the child-keyed fallback is never stamped and only gc or down --all removes it."
+  - kind: finding
+    id: s-r2
+    review_scope: in
+    title: R6's cost claim ignores the lookups the hook already makes; a failing lookup now costs 4 s per shell call, up from 2 s
+    body: "index.ts:304-308 already looks the session up (directory resolver, session.ts:53-79, caching only the directory). The walk's first hop re-fetches it. Make one answer feed both caches; skip the walk when the sentinel dir holds no *.json."
+  - kind: finding
+    id: s-r3
+    review_scope: in
+    title: R2-R6 have no Test Plan line and no acceptance row; only the two live rows exist
+    body: "CI-provable requirements (push rule, own-first, walk bounds, fail-open, cost) are untracked; the live walk does not run git push."
+  - kind: finding
+    id: s-r4
+    review_scope: in
+    title: Writing under the root lets a child re-point or reset the root's own sentinel; the Design says carry is unchanged
+    body: "sentinel.ts:236-245 carries only on equal repo_root; a child in another repo's base clone replaces the root's sentinel and drops its workspaces. Claude Code parity (q2-writer-root), but the spec must state it."
+  - kind: finding
+    id: s-r5
+    review_scope: in
+    title: "A covered docs page is not named: docs/reference/install.md covers the plugin source"
+    body: "docs/reference/install.md:9 covers packages/fr-opencode-plugin/src/**; fr docs check will require it."
+  - kind: review
+    id: spec-review-1
+    title: "independent spec review: 5 findings (5 in scope, all fixed)"
+    body: "fr-spec-reviewer (separate context) verified q1-q3 honoured and checked every cited file:line; only guard.ts and push.ts read sentinelPath(sessionID) (idle, nag, bind do not). s-r1..s-r5 fixed in the spec: R6 rewritten (one lookup feeds both caches, empty-dir pre-check), R7a/R7b added, writer paragraph rewritten, CI Test Plan lines and row opencode-child-guard-ci added, push step added to the live walk, install.md in the design shape, two line cites corrected."
+  - kind: lens
+    lens: tests
+    title: The fakes must exercise a timeout, a cycle and a late rejection; R2-R7b are CI-provable and owed tests
+  - kind: lens
+    lens: errors
+    title: Every walk failure must fail open without throwing out of execute.before, across a 2 s race and a swallowed late rejection
+resolves:
+  - {id: s-r1, state: fixed, body: "Writer paragraph rewritten with the stamp/clear/heal mechanism (types.py:400-448, :485-536, isolation_cmd.py:768-777, bind.ts:101-109); R7a states it and the fallback's consequence."}
+  - {id: s-r2, state: fixed, body: "R6 rewritten: the directory resolver records parentID into the parents cache so the event's session is fetched once; no walk when armed or when the sentinel dir holds no *.json; worst case stated."}
+  - {id: s-r3, state: fixed, body: "Four pre-merge CI Test Plan lines (R1-R7b) and row opencode-child-guard-ci added; the live walk now includes a git push from a merged-PR branch."}
+  - {id: s-r4, state: fixed, body: "R7b added and the Design states the cross-repo re-point and same-repo carry as the chosen Claude Code parity; CI line covers both."}
+  - {id: s-r5, state: fixed, body: "docs/reference/install.md added to the Design shape."}
+acceptance:
+  - id: opencode-child-guard-ci
+    capability: OpenCode adaptation
+    acceptance: The OpenCode plugin gates a child session through the nearest armed ancestor's sentinel, fails open on any failed session lookup, costs no extra lookup for an armed or pipeline-free host, and arms the root session when a child runs a pipeline skill
+    origin: [spec:2026-12-01-opencode-child-guard#R1, spec:2026-12-01-opencode-child-guard#R2, spec:2026-12-01-opencode-child-guard#R3, spec:2026-12-01-opencode-child-guard#R4, spec:2026-12-01-opencode-child-guard#R5, spec:2026-12-01-opencode-child-guard#R6, spec:2026-12-01-opencode-child-guard#R7, spec:2026-12-01-opencode-child-guard#R7a, spec:2026-12-01-opencode-child-guard#R7b]
+    status: not-implemented
+    verify: none
+evidence:
+  review: spec-review-1
+  reviewer: a0626455abc016aa9
