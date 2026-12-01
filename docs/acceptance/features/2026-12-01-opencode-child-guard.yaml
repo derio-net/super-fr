@@ -49,7 +49,12 @@ rows:
     - spec:2026-12-01-opencode-child-guard#R7
     - spec:2026-12-01-opencode-child-guard#R7a
     - spec:2026-12-01-opencode-child-guard#R7b
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/ancestry.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/sentinel.test.ts
+    status: ci
+    notes: bun suite (opencode-plugin-test CI job) drives the ancestry walk, child gating,
+      fail-open and the root-keyed writer
     verify: none
