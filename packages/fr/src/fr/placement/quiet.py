@@ -1129,7 +1129,7 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     from fr.placement.recorded import check_quiet, recorded_checkout
 
     marker = marker_at(root)
-    recorded = recorded_checkout(root, marker)  # R13a: a devcontainer reads its mount
+    recorded = recorded_checkout(root, marker, path)  # R13a: a devcontainer reads its mount
     if recorded is not None:
         check_quiet(root, recorded)
         path = recorded

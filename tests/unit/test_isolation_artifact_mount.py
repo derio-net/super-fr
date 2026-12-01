@@ -33,13 +33,26 @@ def _marker(worktree: Path) -> dict[str, Any]:
     return json.loads((worktree / ".fr-isolation").read_text())
 
 
-def _rewrite(worktree: Path, **keys: Any) -> None:
+def _rewrite(worktree: Path, *, state: bool = True, **keys: Any) -> None:
+    """Rewrite the marker's *keys*; an `artifact_checkout` goes to the isolation state too
+    (as `up` writes both), unless *state* is False."""
+    from fr.isolation.types import save_state
+
     data = _marker(worktree)
     data.update(keys)
     for k, v in list(data.items()):
         if v is None:
             data.pop(k)
     (worktree / ".fr-isolation").write_text(json.dumps(data))
+    if state and "artifact_checkout" in keys:
+        recorded = load_state(worktree, data["branch"])
+        assert recorded is not None
+        value = keys["artifact_checkout"]
+        save_state(
+            recorded.model_copy(
+                update={"artifact_checkout": Path(value) if value is not None else None}
+            )
+        )
 
 
 def _in_container(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -171,6 +184,7 @@ def test_a_recorded_checkout_on_another_branch_refuses(
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     git(fr_wt, "checkout", "-q", "-b", "not-fr")
     _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
     with pytest.raises(SettingsError, match="artifact checkout"):
         space_for(ws)
 
@@ -246,3 +260,63 @@ def test_repo_placement_never_reads_a_recorded_path(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     assert os.environ["FR_ISOLATION_TARGET"] == "worktree"
     assert space_for(repo).placement == "repo"
+
+
+# --------------------- the host never takes the container-writable marker's word (review)
+
+
+def test_on_the_host_a_marker_naming_another_directory_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The marker sits in the workspace, which the container can write: where the
+    $HOME-derived checkout exists (the host), a different recorded path is never used."""
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(elsewhere))
+    assert quiet.worktree_path(ws).exists()  # the host
+    with pytest.raises(SettingsError, match="on this host"):
+        space_for(ws)
+
+
+def test_on_the_host_a_marker_naming_a_valid_second_clone_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even a checkout that passes the identity checks (a second clone of the tracking
+    ref) is never used where the derived one exists."""
+    repo = make_repo(tmp_path)
+    track = make_tracking(tmp_path)
+    ref = stealth.parse_ref(f"{track}@main")
+    wt = stealth.ensure_worktree(repo, ref)
+    _owner(wt / "local--origin", "feat__s", "feat/s", slug="s")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "owner")
+    git(wt, "push", "-q", "origin", "main")
+    res = _up(repo, "chore/ops-s", "--stealth", ref.text, "--acts-for", "feat/s")
+    assert res.exit_code == 0, res.output  # type: ignore[attr-defined]
+    state = load_state(repo, "chore/ops-s")
+    assert state is not None
+    second = tmp_path / "second-clone"
+    git(tmp_path, "clone", "-q", "-b", "main", str(track), str(second))
+    _rewrite(state.worktree, target="devcontainer", artifact_checkout=str(second))
+    with pytest.raises(SettingsError, match="on this host"):
+        space_for(state.worktree)
+
+
+def test_on_the_host_a_marker_naming_the_derived_checkout_resolves_there(
+    tmp_path: Path,
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), "feat__x")
+
+
+def test_in_a_container_a_marker_the_state_disagrees_with_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))  # marker and state
+    _rewrite(ws, state=False, artifact_checkout=str(tmp_path))  # the marker alone moves
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="isolation state"):
+        space_for(ws)

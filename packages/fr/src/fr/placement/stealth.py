@@ -390,7 +390,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     from fr.placement.recorded import check_stealth, recorded_checkout
 
     wt = worktree_path(root, ref)
-    if (recorded := recorded_checkout(root, marker_at(root))) is not None:
+    if (recorded := recorded_checkout(root, marker_at(root), wt)) is not None:
         check_stealth(recorded, ref)  # R13a: a devcontainer reads the clone it mounts
         wt = recorded
     if create and not (wt / ".git").exists():

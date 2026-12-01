@@ -6,6 +6,14 @@ the container `$HOME` is not the host's, so the path `fr` would derive from it n
 `quiet_space` and `stealth_space` read the recorded path instead, only once it is that
 placement's checkout for this repo, and never create anything there. A devcontainer acting
 for a feature with no recorded path (one brought up before R13a) refuses.
+
+The marker sits in the workspace, which the container can write, so the recorded path is
+never taken on its word (security review of R13a): where the `$HOME`-derived checkout
+exists (the host) it is always the one used, and a marker naming any other path refuses;
+only where it does not exist (inside the container) is the recorded path used, and then
+only when the isolation state records the same path. The state sits under the git common
+dir, which the container mounts read-write, so that check catches a marker edited alone,
+not a container that rewrites both; the identity checks bound what either can name.
 """
 
 from __future__ import annotations
@@ -24,11 +32,14 @@ def _down(root: Path, marker: Mapping[str, Any]) -> str:
     return f"`fr isolation down --branch {branch}` removes it; then re-run the stage"
 
 
-def recorded_checkout(root: Path, marker: Mapping[str, Any] | None) -> Path | None:
-    """The artifact checkout the marker at *root* records, or None when it records none and
-    the workspace is no devcontainer (a host worktree derives the path as before). Raises
-    `SettingsError` for a devcontainer acting for a feature with none, and for a recorded
-    path that is not an existing directory: never a fallback to the `$HOME` path."""
+def recorded_checkout(root: Path, marker: Mapping[str, Any] | None, derived: Path) -> Path | None:
+    """The artifact checkout to use instead of *derived* (the `$HOME`-derived path) for the
+    workspace at *root*: None to use *derived*. Where *derived* exists it is always used,
+    and a marker naming another path refuses. Where it does not (inside the container), the
+    recorded path when the marker and the isolation state both name it. Raises
+    `SettingsError` for a devcontainer acting for a feature with no recorded path, a marker
+    and a state that disagree, and a recorded path that is not an existing directory: never
+    a fallback to either path."""
     if not marker or marker.get("acts_for") is None:
         return None
     raw = marker.get(KEY)
@@ -41,12 +52,39 @@ def recorded_checkout(root: Path, marker: Mapping[str, Any] | None) -> Path | No
             )
         return None
     path = Path(str(raw))
+    if derived.exists():
+        if path.resolve() != derived.resolve():
+            raise SettingsError(
+                f"{Path(root) / '.fr-isolation'}: the marker records the artifact checkout "
+                f"{raw}, but on this host it is {derived}; fr uses neither. "
+                f"{_down(root, marker)}"
+            )
+        return None
+    _same_as_state(root, marker, path)
     if not path.is_absolute() or not path.is_dir():
         raise SettingsError(
             f"{Path(root) / '.fr-isolation'}: the recorded artifact checkout {raw} is not a "
             f"directory here (is it mounted?); fr creates nothing there. {_down(root, marker)}"
         )
     return path
+
+
+def _same_as_state(root: Path, marker: Mapping[str, Any], path: Path) -> None:
+    """Refuse a recorded *path* the workspace's isolation state does not record too."""
+    from fr.isolation.types import load_state
+
+    branch = marker.get("branch")
+    try:
+        state = load_state(Path(root), str(branch)) if branch else None
+    except ValueError, OSError:
+        state = None
+    held = state.artifact_checkout if state is not None else None
+    if held is None or Path(held).resolve() != path.resolve():
+        raise SettingsError(
+            f"{Path(root) / '.fr-isolation'}: the marker records the artifact checkout {path}, "
+            f"but the isolation state records {held or 'none'}; fr uses neither. "
+            f"{_down(root, marker)}"
+        )
 
 
 def _git(path: Path, *args: str) -> str | None:
