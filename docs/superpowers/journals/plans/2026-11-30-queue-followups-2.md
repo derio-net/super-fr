@@ -65,3 +65,28 @@ The no-origin branch now reads 'has no forge origin' and test_a_clone_with_no_fo
 ### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: triage_batch_cmd resolves _default_toplevel a second time for the loop-command notice (phase 1)
 
 The second _default_toplevel call predates this change's purpose (the loop-command notice); it is a read-only duplicate with no behavioural effect.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-facts-bump-needs-only-constant created=2026-12-01T00:48:18+00:00 phase=2 -->
+### p2-facts-bump-needs-only-constant · discovery · Facts schema 23 needed only the constant, a comment and two test pins (phase 2)
+
+FACTS_READS derives from FACTS_SCHEMA. The pins to move were test_the_facts_schema_is_pinned_here_once (test_triage_model.py), test_the_facts_schema_is_23 (test_triage_lane_owners.py) and the refused-stamp parametrize (23 became 24). Fixtures that write schema=22 still load.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-settled-read-back-keeps-unread created=2026-12-01T00:48:18+00:00 phase=2 -->
+### p2-settled-read-back-keeps-unread · discovery · settled_read_back keeps a PR unread on any read as unread (phase 2)
+
+Re-reading only the unmerged PRs must not drop the unread ones of the first read, so the unread map accumulates across reads.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-01T00:48:18+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+settled_read_back is a small loop over the existing read_back_split; nothing to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-01T00:48:18+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+Two optional fields and a one-line mapping in queue_config; nothing to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-01T00:48:18+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+The new need and check set follow the neighbouring patterns line for line; nothing to clean.
