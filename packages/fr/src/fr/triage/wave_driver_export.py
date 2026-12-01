@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from rich.markup import escape
 
@@ -23,6 +24,7 @@ from fr.triage.batch_drive_types import Action
 from fr.triage.drive_errors import classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
+from fr.triage.export_remotes import remote_slug
 from fr.triage.handback_rules import (
     archive_conflict_decision,
     archive_conflict_item_id,
@@ -44,9 +46,13 @@ from fr.triage.model import (
     Judgements,
     load_judgements,
 )
+from fr.triage.privacy import EXPORT_DESTINATION, durable_files, guard_state
 from fr.triage.scope_config import scope_id
 from fr.triage.state_sync import check_scope_name, clear_drift_stop, export_state, stop_on
 from fr.triage.wave_driver_ports import DriverState
+
+_GUARD_UNREADABLE: tuple[type[BaseException], ...] = (OSError, *FORGE_ERRORS)
+"""What can fail while the export guard builds its client or reads the state: a refusal."""
 
 
 class ExportMixin(DriverState):
@@ -214,6 +220,24 @@ class ExportMixin(DriverState):
         except TriageError as exc:
             raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
 
+    @staticmethod
+    def _export_remote_refusal(checkout: Any, repo: str) -> str | None:
+        """Why the export may not be pushed to *checkout*'s `origin`: the guard judged
+        *repo*, so the fetch URL and every push URL must name *repo* on github.com (R6).
+        None when they do; unreadable remotes refuse like a mismatch."""
+        try:
+            for url in checkout.remote_urls("origin"):
+                slug = remote_slug("origin", url)
+                if slug.lower() != repo.lower():
+                    # The slug only: a remote URL can carry `user:token@` (l-security-r2).
+                    return (
+                        f"the checkout's origin fetches from or pushes to {slug}, not the "
+                        f"exported repo {repo}; the export would go to a repo that was not guarded"
+                    )
+        except TriageError as exc:  # GitError, VisibilityUnreadable
+            return f"cannot read the export destination's remote URLs: {exc}"
+        return None
+
     def _export_failed(self, wave: str, message: str) -> str:
         """A git or forge write of the export failed (gh#1025): as a refused archive
         merge (gh#921), reported in full once per wave and cause and tried again on a
@@ -234,7 +258,29 @@ class ExportMixin(DriverState):
         that fails stops the export for this pass; a later pass tries again."""
         config = facts.config_for(repo).export
         assert config is not None
+        try:  # R6: the repo the export lands in, read live, before any worktree or write
+            client = self.ports.visibility_client()
+            guard_state(
+                self.target,
+                scope=self.scope,
+                state_repo=repo,
+                client_for=lambda _r: client,
+                carried=durable_files(self.target),
+                target_kind=EXPORT_DESTINATION,
+            )
+        except TriageError as exc:  # PrivacyError, VisibilityUnreadable: owed, never retried
+            self._export_refusals += 1
+            return f"refused, nothing committed or pushed: {exc}"
+        except _GUARD_UNREADABLE as exc:  # no client, a forge or disk error (p3-r3, l-errors-r1)
+            # Transient, not a policy answer: a failed write this pass, tried again later,
+            # never an operator-only block. Nothing was written yet.
+            return self._export_failed(
+                wave, f"cannot read the export destination's visibility: {exc}"
+            )
         checkout = self.checkout(repo)
+        if (why := self._export_remote_refusal(checkout, repo)) is not None:
+            self._export_refusals += 1
+            return f"refused, nothing committed or pushed: {why}"
         where = self.target / "export" / wave
         branch = export_branch(wave, scope_id(self.scope))
         try:

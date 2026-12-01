@@ -31,6 +31,7 @@ from typing import Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from fr.triage.batch import BatchStage
+from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import BATCH_ID_RE, Batch, ClaimTakenEvent, Facts, IssueClaim
 from fr.utc_time import parse_as_utc
 
@@ -173,9 +174,9 @@ class ClaimRead:
 
 
 def trusted_author(comment: Mapping[str, object], allowed: Collection[str]) -> bool:
-    """R17: *comment*'s author is in *allowed* (lowercased logins), or its association
-    with the repo is OWNER, MEMBER or COLLABORATOR."""
-    if str(comment.get("author") or "").lower() in allowed:
+    """R17: *comment*'s author is in *allowed* (by `fr.triage.logins.matches`), or its
+    association with the repo is OWNER, MEMBER or COLLABORATOR."""
+    if matches(str(comment.get("author") or ""), record_is_bot(comment), allowed):
         return True
     return str(comment.get("association") or "").upper() in TRUSTED_ASSOCIATIONS
 

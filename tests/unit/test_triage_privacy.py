@@ -367,6 +367,15 @@ def test_an_unreadable_judgements_file_refuses_the_push(
 # ------------------------------------------------------------------ export
 
 
+def _checkout(root: Path, origin: str | None) -> Path:
+    """A real git checkout under *root*, with `origin` set when one is given."""
+    root.mkdir(parents=True, exist_ok=True)
+    _git(root, "init", "-q")
+    if origin is not None:
+        _git(root, "remote", "add", "origin", origin)
+    return root
+
+
 def _export(state: Path, to: Path) -> tuple[int, str]:
     result = CliRunner().invoke(
         app,
@@ -375,38 +384,42 @@ def _export(state: Path, to: Path) -> tuple[int, str]:
     return result.exit_code, " ".join(result.output.split())
 
 
-def test_state_export_refuses_a_private_key_with_a_public_state_repo(
+def test_state_export_refuses_a_private_key_into_a_public_destination(
     tmp_path: Path, gh: FakeGhClient
 ) -> None:
-    state = _state(tmp_path / "s", state_repo=OPEN_REPO)
+    state = _state(tmp_path / "s", state_repo=REFS)  # the scope's own state repo is private
+    dest = _checkout(tmp_path / "repo", f"https://github.com/{OPEN_REPO}.git")
 
-    code, out = _export(state, tmp_path / "repo")
+    code, out = _export(state, dest / "triage")
 
     assert code == 2
     _names_all(out, OPEN_REPO)
-    assert not (tmp_path / "repo").exists()
+    assert "export destination" in out
+    assert not (dest / "triage").exists()
 
 
-def test_state_export_proceeds_with_a_private_state_repo(tmp_path: Path, gh: FakeGhClient) -> None:
-    state = _state(tmp_path / "s", state_repo=REFS)
+def test_state_export_proceeds_into_a_private_destination(tmp_path: Path, gh: FakeGhClient) -> None:
+    state = _state(tmp_path / "s", state_repo=OPEN_REPO)  # a public state repo is not read
+    dest = _checkout(tmp_path / "repo", f"git@github.com:{REFS}.git")
 
-    code, out = _export(state, tmp_path / "repo")
+    code, out = _export(state, dest)
 
     assert code == 0, out
-    assert (tmp_path / "repo" / SCOPE.name / "judgements.yaml").exists()
+    assert (dest / SCOPE.name / "judgements.yaml").exists()
 
 
-def test_state_export_with_an_unreadable_state_repo_visibility_exits_2(
+def test_state_export_with_an_unreadable_destination_visibility_exits_2(
     tmp_path: Path, gh: FakeGhClient
 ) -> None:
     """R9: only a looping drive retries an unreadable visibility; export refuses."""
-    state = _state(tmp_path / "s", state_repo="example-org/gone")
+    state = _state(tmp_path / "s", state_repo=None)
+    dest = _checkout(tmp_path / "repo", "https://github.com/example-org/gone.git")
 
-    code, out = _export(state, tmp_path / "repo")
+    code, out = _export(state, dest)
 
     assert code == 2
     assert "cannot read the visibility" in out and "example-org/gone" in out
-    assert not (tmp_path / "repo").exists()
+    assert not (dest / SCOPE.name).exists()
 
 
 def test_guard_state_reads_the_visibility_live_on_every_call(
