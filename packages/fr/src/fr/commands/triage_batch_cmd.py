@@ -219,7 +219,7 @@ from fr.triage.model import (
     load_judgements,
     load_scope_facts,
 )
-from fr.triage.operation_lock import replacement_scope_lock
+from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
 from fr.triage.privacy import VisibilityUnreadable, guard_write
@@ -2825,12 +2825,15 @@ def one_pass(driver: WaveDriver, *, lease_taken: bool = False) -> tuple[bool, Su
     """THE pass, the host loop's body and the cloud driver's every wake alike (cloud-triage
     R12, R13): with --yes, fetch the state ref and renew the lease (pushed), run the pass
     (`WaveDriver.run_pass`: collect, plan with `batch_drive.drive_pass`, act), then record the
-    pass on the lease and push the state. Whether it acted, the summary, the blocked ids."""
-    if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
-        driver.take_lease()
-    result = driver.run_pass()
-    if driver.yes:
-        driver.save_pass()
+    pass on the lease and push the state. Whether it acted, the summary, the blocked ids.
+    With --yes, all of it holds the state-write lock (queue-followups-2 R12); the cloud
+    pass, which took the lease itself, already holds it (`lease_taken`)."""
+    with pass_state_lock(driver.target, yes=driver.yes and not lease_taken, say=driver.ports.say):
+        if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
+            driver.take_lease()
+        result = driver.run_pass()
+        if driver.yes:
+            driver.save_pass()
     return result
 
 

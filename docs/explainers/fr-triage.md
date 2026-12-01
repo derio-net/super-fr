@@ -116,6 +116,16 @@ ahead and writes the first one. A damaged record (not JSON, the wrong shape, a l
 name that is not a durable file) also stops the export, with no import to offer: mend or
 remove it in the repo, or run the `--force` export, which rewrites it.
 
+The driver and an import never write the state at the same time. Each one takes the state's
+lock first. Its file is under `~/.cache/fr/triage-locks/` (or `$FR_TRIAGE_LOCK_DIR`), not in
+the state directory. A driver pass with `--yes` holds the lock from its lease to its last push.
+An import holds it from its fetch of the state branch to its push.
+
+If another command holds the lock, the command says once who holds it and waits. An import waits up to `--wait` seconds (600 by
+default). If the time runs out, it stops with nothing changed. A driver pass waits up to 600
+seconds, then ends as a failed pass that the next pass can heal. If the disk cannot enforce
+the lock, both stop at once.
+
 The state branch lives in a repo that fr picks once per scope. A scope first collected from a
 stealth workspace uses its tracking repo. Otherwise a scope of one repo uses that repo, and fr
 asks for any other scope. A one-repo scope can name its own: `triage.state_repo:

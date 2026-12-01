@@ -6,7 +6,9 @@ file they copied and every file they skipped. Neither reads or writes a register
 artifact, so `triage` stays in `READ_ONLY_COMMANDS`. Exit codes: 0 success; 2 usage, a
 repo-side root that is a symlink or leaves the given directory, an export over a file changed
 in the repo since the last export or over a bad record (spec 2026-11-27-export-drift R3), or
-an `--only` path that is not plain or names no durable file (R5): nothing is read or written.
+an `--only` path that is not plain or names no durable file (R5), or an import whose state-write
+lock stayed held for `--wait` seconds or is not enforced (spec 2026-11-30-queue-followups-2 R13):
+nothing is read or written.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from fr.commands.triage_cmd import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
+from fr.triage.operation_lock import state_write_lock
 from fr.triage.privacy import durable_files, guard_state
 from fr.triage.scope_config import load_durable, scope_id
 from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
@@ -247,6 +250,12 @@ def import_command(
             "when the repo lacks it.",
         ),
     ] = None,
+    wait: Annotated[
+        float,
+        typer.Option(
+            "--wait", min=0, help="Seconds to wait for a driver pass that holds the state."
+        ),
+    ] = 600,
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -257,16 +266,24 @@ def import_command(
     Git keeps no mtime: after a fresh checkout or pull the repo copy looks newer, so a
     state file edited before it is overwritten. Export first if you edited one.
     With --only, only the named paths move: this is how a direct edit in the repo reaches
-    the state before the next export, which would otherwise refuse it."""
+    the state before the next export, which would otherwise refuse it.
+    It holds the scope's state-write lock throughout: the state-ref fetch, the import
+    and the push. A driver pass holding it is named, then waited for up to --wait
+    seconds; a timeout changes nothing (exit 2)."""
     scope = triage_cmd._scope(repo, org)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False)
     try:
-        report = import_state(
-            from_,
-            check_scope_name(scope.name),
-            resolve_state_dir(scope, dir_override, workspace),
-            force=force,
-            only=only or None,
-        )
+        with state_write_lock(target, wait=wait, say=_say, what="state import"):
+            push = triage_cmd._sync_with_ref(scope, target, defer_push=False)
+            report = import_state(
+                from_, check_scope_name(scope.name), target, force=force, only=only or None
+            )
+            _print(report)
+            if push is not None:
+                push()
     except TriageError as exc:
         _refuse(exc)
-    _print(report)
+
+
+def _say(line: str) -> None:
+    err_console.print(line, markup=False, soft_wrap=True)

@@ -60,6 +60,7 @@ from fr.triage.lease import (
     lease_duration,
     load_lease,
 )
+from fr.triage.operation_lock import pass_state_lock
 from fr.triage.quota import is_rate_limited
 from fr.triage.scope_config import host_id, scope_id
 from fr.triage.state_ref import local_tree, ref_name
@@ -585,7 +586,10 @@ def drive_pass_command(
     reexec = False
     newer = None
     try:  # drive.lock: the fast same-host check, before the lease (§D)
-        with batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)):
+        with (
+            batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)),
+            pass_state_lock(target, yes=True, say=driver.ports.say),  # R12: lease to save
+        ):
             driver.take_lease()  # §E step 1, before the self-update (step 2)
             # the lease just fetched may name a session that replaced this one meanwhile
             newer = _superseded_by(target, holder_of(sid, identity), generation)

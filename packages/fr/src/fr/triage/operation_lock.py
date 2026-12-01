@@ -27,6 +27,9 @@ PASS_WAIT = 600.0
 """Seconds a driver pass waits for the state-write lock (R13)."""
 RETRY = 0.5
 """Seconds between two non-blocking takes of a held lock."""
+_clock: Callable[[], float] = time.monotonic
+_sleep: Callable[[float], None] = time.sleep
+"""The clock and the wait every take reads when given none: a test's one seam."""
 
 
 def _lock_root() -> Path:
@@ -88,11 +91,12 @@ def _take(
     wait: float,
     say: Callable[[str], None],
     what: str,
-    clock: Callable[[], float],
-    sleep: Callable[[float], None],
+    clock: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> ExitStack:
     """Take the lock (retrying while it is held, up to *wait* seconds) and write the
     holder note; the returned stack removes the note, then releases the lock."""
+    clock, sleep = clock or _clock, sleep or _sleep
     path = state_lock_path(target)
     deadline = clock() + wait
     told = False
@@ -131,8 +135,8 @@ def state_write_lock(
     wait: float,
     say: Callable[[str], None],
     what: str,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> Iterator[None]:
     """Hold the state-write lock of *target* for the body (R12, R13). A held lock is named
     once through *say*, then retried every 0.5 s for up to *wait* seconds:
@@ -152,8 +156,7 @@ def pass_state_lock(
     if not yes:
         return ExitStack()
     try:
-        return _take(target, wait=PASS_WAIT, say=say, what="driver pass",
-                     clock=time.monotonic, sleep=time.sleep)  # fmt: skip
+        return _take(target, wait=PASS_WAIT, say=say, what="driver pass")
     except StateLockTimeout as exc:
         raise TransientPassFailure("state-lock", str(exc), original=exc) from exc
     except StateLockUnenforced as exc:
