@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-board-session-state
+base: 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
+heads:
+- 58d1ce739ab7c3dbfea996c3568ab700e5c76568
+formerly:
+  features:
+  - feat__batch-board-session-state
+  - moved__2026-11-27-board-session-state
+  spec: 2026-11-27-board-session-state
+  plans:
+    board-session-state: 2026-11-27-board-session-state
+  runs:
+    batch-board-session-state: 2026-11-27-feat-batch-board-session-state
+  acceptance_merged: 58d1ce739ab7c3dbfea996c3568ab700e5c76568
+  merge_records:
+  - base: 9ebcee3f64676e8d9977cdf697a86aa210f89b3f
+    heads:
+    - 58d1ce739ab7c3dbfea996c3568ab700e5c76568
+    branch: moved/2026-11-27-board-session-state
+    merged: 58d1ce739ab7c3dbfea996c3568ab700e5c76568
