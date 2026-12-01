@@ -1320,3 +1320,22 @@ def test_import_refuses_a_lock_whose_probe_times_out(
     assert "cannot confirm" in result.output and result.exception is not None
     assert not isinstance(result.exception, subprocess.TimeoutExpired)
     assert _stats(state) == before and clock[0] == 0.0
+
+
+def test_import_refuses_an_unwritable_lock_dir_with_the_reason(
+    held_state: tuple[Path, Path, list[float]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """l-errors-r2: a FR_TRIAGE_LOCK_DIR that cannot be made exits 2 naming it, no traceback
+    and nothing written."""
+    out, state, clock = held_state
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x", encoding="utf-8")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker / "locks"))
+    before = _stats(state)
+    args = ("import", "--from", str(out), "--repo", SCOPE, "--dir", str(state))
+    result = CliRunner().invoke(app, ["triage", "state", *args, "--only", "board"])
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 2, result.output
+    assert "FR_TRIAGE_LOCK_DIR" in flat and not isinstance(result.exception, OSError)
+    assert _stats(state) == before

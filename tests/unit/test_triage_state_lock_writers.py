@@ -306,6 +306,34 @@ def test_drive_record_whose_lock_stays_held_refuses_with_nothing_recorded(
     assert runners.cloud.recorded == []
 
 
+def test_drive_record_with_an_unwritable_lock_dir_refuses_with_the_reason(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runners: Runners,
+    clock: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-errors-r2: a lock root that cannot be made exits 2 naming FR_TRIAGE_LOCK_DIR."""
+    state = tmp_path / "state"
+    _world(world, state)
+    outbox = tmp_path / "outbox.json"
+    assert _pass(state, outbox).exit_code == 0
+    requests = json.loads(outbox.read_text())["requests"]
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps([{"id": requests[0]["id"], "session": "s"}]))
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker / "locks"))
+
+    result = _record(state, outbox, results)
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 2, result.output
+    assert "FR_TRIAGE_LOCK_DIR" in flat and not isinstance(result.exception, OSError)
+    assert runners.cloud.recorded == []
+
+
 # ------------------------------------------------ the host driver's own writes
 
 

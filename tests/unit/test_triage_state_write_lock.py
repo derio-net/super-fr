@@ -224,7 +224,7 @@ def test_a_failed_holder_note_releases_the_lock(
         raise OSError("disk full")
 
     monkeypatch.setattr(operation_lock, "write_text_atomic", broken)
-    with pytest.raises(OSError, match="disk full"):
+    with pytest.raises(operation_lock.StateLockUnconfirmed, match="disk full"):
         with state_write_lock(target, wait=0, say=print, what="x"):
             pytest.fail("entered with no note")
     monkeypatch.undo()
@@ -359,3 +359,31 @@ def test_a_driver_hold_of_another_thread_contends(tmp_path: Path) -> None:
         thread.start()
         thread.join()
     assert seen == ["held"]
+
+
+def test_an_unwritable_lock_root_is_an_unenforced_lock_naming_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: a lock root that cannot be made is `StateLockUnenforced`, naming the
+    path and FR_TRIAGE_LOCK_DIR, never a raw OSError out of the take."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker / "locks"))
+    with pytest.raises(StateLockUnenforced) as raised:
+        with state_write_lock(_state(tmp_path), wait=0, say=print, what="x"):
+            pytest.fail("entered with no lock")
+    assert str(blocker / "locks") in str(raised.value)
+    assert "FR_TRIAGE_LOCK_DIR" in str(raised.value)
+
+
+def test_an_unwritable_lock_root_refuses_a_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage.drive_errors import DriverRefusal
+
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker))
+    with pytest.raises(DriverRefusal) as raised:
+        operation_lock.pass_state_lock(_state(tmp_path), yes=True, say=print)
+    assert raised.value.cause == "state-lock"

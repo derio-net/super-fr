@@ -150,6 +150,11 @@ def _take(
             stack.enter_context(exclusive_file_lock(path))
         except FileLockUnconfirmed as exc:
             raise StateLockUnconfirmed(f"state-write lock {path}: {exc}") from exc
+        except OSError as exc:  # the lock root or file cannot be made or opened (l-errors-r2)
+            raise StateLockUnenforced(
+                f"state-write lock {path}: cannot open it ({exc}); set FR_TRIAGE_LOCK_DIR "
+                "to a writable local directory"
+            ) from exc
         except FileLockError as exc:
             if not isinstance(exc, FileLockHeld):
                 raise StateLockUnenforced(
@@ -169,8 +174,13 @@ def _take(
         since = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
             write_text_atomic(note, json.dumps({"pid": os.getpid(), "what": what, "since": since}))
-        except BaseException:
+        except OSError as exc:
             stack.close()  # never keep the lock past a take that failed (p4-r6)
+            raise StateLockUnconfirmed(
+                f"state-write lock {path}: cannot write its holder note {note} ({exc})"
+            ) from exc
+        except BaseException:
+            stack.close()
             raise
         stack.callback(note.unlink, missing_ok=True)  # runs before the lock is released
         return stack
