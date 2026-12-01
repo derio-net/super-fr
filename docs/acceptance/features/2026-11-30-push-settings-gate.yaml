@@ -16,9 +16,13 @@ rows:
     origin:
     - spec:2026-11-30-push-settings-gate#R3
     - spec:2026-11-30-push-settings-gate#R2
-    levels: {}
-    status: not-implemented
-    notes: scenario tests/scenarios/push-settings-gate.sh lands in phase 1
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_move_push_gate.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_push_settings_gate
+    status: unwired
+    notes: scenario and unit tests land; CI runs them once merged
     verify: candidate
     scenario: tests/scenarios/push-settings-gate.sh
   - id: push-gate-terminal-writers
