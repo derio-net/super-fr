@@ -59,7 +59,9 @@ jobs:
   #   of this PR recorded, when the newest completed run on those inputs is that green
   #   run (a newer red one is never masked). Every job but classify and ci-ok is skipped,
   #   validate-artifacts included; ci-ok names the run it reuses. Tried before
-  #   bookkeeping; on any failed read neither is chosen.
+  #   bookkeeping; on any failed read (git, the forge, a ci-ok record) neither is chosen.
+  #   A re-run (GITHUB_RUN_ATTEMPT above 1) never reuses, and a cancelled or skipped
+  #   candidate is passed over only on its first attempt.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
   #   answer the script cannot read for sure. A merge group and a push to main or
   #   fr-queue/** never take deferred, bookkeeping or reused (R16).
@@ -410,9 +412,11 @@ jobs:
   # The bookkeeping lane's tests (run-state-ci-cost R13, R19-R22): every test marked
   # reads_records, the ones that read this checkout's docs/superpowers/ or docs/acceptance/,
   # the only paths a bookkeeping push changes. tests/records_audit.py's runtime audit fails
-  # an unmarked reader in every session. addopts is replaced: its coverage floor does not
-  # apply to a subset. --timeout=120 names a hung test instead of the job being cancelled
-  # unnamed; a slow reader asks for more in its marker, reads_records(timeout=N). Ten
+  # an unmarked reader in every session; a reader it cannot see (a subprocess, a stat) is
+  # marked by hand. addopts is replaced: its coverage floor does not apply to a subset.
+  # --timeout=120 names a hung test instead of the job being cancelled unnamed; a reader
+  # whose recorded time x 4 passes it asks for more in its marker, reads_records(timeout=N),
+  # which test_records_budget.py checks. Ten
   # minutes, held by tests/unit/test_records_budget.py to twice the selection's recorded
   # cost. Full history: some read origin/main.
   artifact-tests:
