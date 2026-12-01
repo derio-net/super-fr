@@ -510,3 +510,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1900.
 ### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1901] · resolves l-security-r2: Any process that supplies a pty can answer the terminal question
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1901.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-01T20:57:17+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1898 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1898] · resolves l-security-r3: batch adopt --yes still deletes the old remote branch and supersedes PRs without asking under ask
+
+Same gap as s-r1-11 (batch adopt's branch delete and PR supersede/close sit outside git.push/git.pr), tracked there.
