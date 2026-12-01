@@ -72,3 +72,31 @@ describe("createSessionDirectoryResolver", () => {
     expect(sharedSessionDirectories()).toBe(sharedSessionDirectories());
   });
 });
+
+describe("the resolver feeds the parents cache (R6)", () => {
+  test("an answered lookup records parentID, so the walk asks nothing more", async () => {
+    const { session, calls } = counting(({ sessionID }) =>
+      Promise.resolve(
+        sessionID === "c"
+          ? { id: "c", parentID: "p", location: { directory: "/repo/b" } }
+          : { id: sessionID, location: { directory: "/repo/b" } }
+      )
+    );
+    const parents = new Map<string, string>();
+    const resolveDir = createSessionDirectoryResolver({ session, fallback: FALLBACK, cache: new Map(), parents });
+    await resolveDir("c");
+    expect(parents.get("c")).toBe("p");
+    await resolveDir("p");
+    expect(parents.get("p")).toBe("");
+    const walk = createSessionAncestry({ session, cache: parents });
+    expect(await walk("c")).toEqual({ ancestors: ["p"], complete: true });
+    expect(calls).toEqual(["c", "p"]);
+  });
+
+  test("a failed lookup records nothing", async () => {
+    const { session } = counting(() => Promise.reject(new Error("x")));
+    const parents = new Map<string, string>();
+    await createSessionDirectoryResolver({ session, fallback: FALLBACK, parents })("c");
+    expect(parents.size).toBe(0);
+  });
+});
