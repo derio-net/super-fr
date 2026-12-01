@@ -3,7 +3,7 @@ run: 2026-11-30-feat-batch-opencode-child-guard
 workflow: fr-goal@1
 branch: feat/batch-opencode-child-guard
 started: '2026-11-30T20:10:53+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -93,7 +93,10 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-01T16:53:54+00:00'
+    exit: 0
+    stdout: ''
   lens-review:
     state: pending
   deliver:
