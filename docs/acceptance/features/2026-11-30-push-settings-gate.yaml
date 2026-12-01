@@ -47,9 +47,9 @@ rows:
       - super-fr:tests/unit/test_debt_archive_pr_push_gate.py
       - super-fr:tests/unit/test_ops_gate_push_gate.py
       - super-fr:tests/unit/test_settings_git_help.py
-    status: unwired
-    notes: unit tests for every run-less writer and the help text land; CI runs them
-      once merged
+    status: ci
+    notes: its unit tests (and, for the move, the scenario) run in this repo's CI suite
+      on every PR
     verify: none
   - id: push-gate-site-postures
     capability: every remote write site declares its git policy
