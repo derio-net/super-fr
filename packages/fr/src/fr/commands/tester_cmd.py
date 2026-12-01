@@ -98,10 +98,6 @@ def gate(
     located = locate(root, run, stealth, _refuse)
     if artifact_pin is not None and (yes or reset_step is not None):
         _refuse("--artifact-pin records the pin and exits; it takes no --yes or --reset-step")
-    if yes:  # fail-closed until phase 5 publishes into the artifact space (spec R14)
-        from fr.ops.placement import refuse_publishing
-
-        refuse_publishing(located, "fr tester gate", _refuse)
     state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = ops_engine.pr_number(emitted.get("pr"))

@@ -11,12 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from fr.acceptance.model import Walk
     from fr.journal.model import JournalEntry
@@ -152,26 +152,6 @@ def locate_run(root: Path, run_id: str, stealth_ref: StealthRef | None) -> Locat
     if paths.outside_repo(root) == paths.QUIET:
         return _quiet(root, run_id)
     return _repo(root, run_id)
-
-
-def publishing_refusal(placement: str, command: str) -> str | None:
-    """Why *command* may not run a stage under *placement*, or None under repo.
-
-    FAIL-CLOSED GUARD, removed by phase 5 of plan 2026-12-01-gate-blockers-shared (spec
-    R14): until the stages publish into the artifact space (their finish commits docs/ on
-    the product ops branch, pushes it, and stage 8 opens a housekeeping PR), a stage run
-    under quiet or stealth would put fr artifacts on a product branch. The commands call it
-    before `--yes` does anything, and both engines' `run` call it again as a backstop."""
-    if placement == paths.REPO:
-        return None
-    return f"`{command}` does not yet publish under placement {placement}: preview only"
-
-
-def refuse_publishing(located: Located, command: str, refuse: Callable[[str], NoReturn]) -> None:
-    """The commands' half of `publishing_refusal`: *refuse* before `--yes` writes anything
-    under quiet or stealth. Removed with it by phase 5 (spec R14)."""
-    if (why := publishing_refusal(located.placement, command)) is not None:
-        refuse(why)
 
 
 def plan_dir(target: GateTarget, workspace: Path) -> Path:

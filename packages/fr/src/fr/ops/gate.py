@@ -2282,6 +2282,12 @@ def preview(gate: Gate) -> list[str]:
         of = f" ({inst})" if _scoped(inst) else ""
         lines.append(f"  [{mark}] {s.number}. {s.name}{of}: {s.what}")
     gate.instance = None
+    if t.placement != "repo":  # R14: where a quiet or stealth run's writes go
+        lines.append(
+            f"  under placement {t.placement}: evidence is committed on the artifact branch, "
+            f"never on {t.ops_branch}; stage 3 resets {t.ops_branch} to the default branch; "
+            "stage 8 records the merge with `fr archive --branch` and opens no housekeeping PR"
+        )
     lines.append("nothing done; re-run with --yes to act")
     return lines
 
@@ -2430,12 +2436,8 @@ def run(gate: Gate) -> GateResult:
     per devops instance, 7 per tester instance, then 8, R7). Stop at the first failure,
     naming it, or hand off when a held tester instance comes before the next devops
     instance. A restart (R6) re-enters from the top, the walk read again."""
-    from fr.ops.placement import publishing_refusal
     from fr.spec import TestPlanHeadingError
 
-    if (held := publishing_refusal(gate.target.placement, "fr ops gate")) is not None:
-        gate.say(held)  # the backstop for a caller that bypasses the command (R14: phase 5)
-        return GateResult(False, (), None, held, 2)
     progress = _Progress()
     while True:
         try:

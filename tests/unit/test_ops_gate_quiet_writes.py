@@ -286,6 +286,7 @@ def test_the_ops_engine_no_longer_refuses_a_stage_outside_repo(
     gate, host, tree, forge, _, said = _gate(ops_root)
     _quiet(gate, ops_root)
     monkeypatch.setattr(ops_placement, "ensure_pin", lambda g, fresh: None)
+    monkeypatch.setattr(placement_writes, "require_clean", lambda co: None)
     result = gate_mod.run(gate)
     assert "does not yet publish" not in (result.why or "")
     assert host.calls  # the stage ran
@@ -510,3 +511,15 @@ def test_push_placement_pushes_fr_alone_under_quiet(
     placement_writes.push_placement(gate, FakeTree(tmp_path), co)  # type: ignore[arg-type]
     # stealth: the tracking clone's own commit pushed already, fatal on failure (R24)
     assert calls == ([(tmp_path, "origin", False)] if pushed else [])
+
+
+def test_the_preview_says_where_a_quiet_runs_writes_go(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, *_ = _gate(ops_root)
+    _quiet(gate, ops_root)
+    lines = gate_mod.preview(gate)
+    assert any("under placement quiet" in ln and "no housekeeping PR" in ln for ln in lines)
+    gate, *_ = _gate(ops_root)
+    assert not any("under placement" in ln for ln in gate_mod.preview(gate))

@@ -647,12 +647,8 @@ def _walk(gate: TesterGate) -> GateResult:
 def run(gate: TesterGate) -> GateResult:
     """The walk: stop at the first refusal or owed item, name it, and exit 0 done or handed
     off, 1 a stopped or unfinished walk, 2 a refusal."""
-    from fr.ops.placement import publishing_refusal
     from fr.triage.gitseam import GitError
 
-    if (held := publishing_refusal(gate.target.placement, "fr tester gate")) is not None:
-        gate.say(held)  # the backstop for a caller that bypasses the command (R14: phase 5)
-        return GateResult(False, (), failed=None, why=held, code=2)
     try:
         return _run(gate)
     except Stopped:

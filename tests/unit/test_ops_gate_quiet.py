@@ -225,58 +225,31 @@ def test_another_writer_still_refuses_under_quiet(quiet_gate: Path) -> None:
     assert "not available under placement quiet" in result.output
 
 
-# ------------------------------------- fail closed until phase 5 publishes (spec R14)
+# ------------------------------------------- --yes runs under quiet (spec R14, R17)
 
 
 @pytest.mark.parametrize("group", ["ops", "tester"])
-def test_yes_refuses_under_quiet_before_anything_runs(
+def test_yes_reaches_the_engine_under_quiet(
     quiet_gate: Path, group: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The fail-closed guard is gone once the stages publish through the placement: `--yes`
+    builds the gate and runs the engine (stubbed here: the engines' quiet writes are
+    `test_ops_gate_quiet_writes`'s)."""
     from fr.cli import app
-    from fr.commands import ops_gate_cmd, tester_cmd
+    from fr.ops import gate as gate_mod
+    from fr.tester import gate as tester_mod
     from typer.testing import CliRunner
 
-    def no_host(*_a: object, **_k: object) -> None:
-        raise AssertionError("the command reached a host port")
+    ran: list[str] = []
 
-    for mod in (ops_gate_cmd, tester_cmd):
-        monkeypatch.setattr(mod, "HostCheckout", no_host)
-    fr_wt = quiet.worktree_path(quiet_gate)
-    before = (quiet.head_branch(fr_wt), (fr_wt / ".git").read_text())
+    def run(g: object) -> gate_mod.GateResult:
+        ran.append(g.target.placement)  # type: ignore[attr-defined]
+        return gate_mod.GateResult(True, ())
+
+    monkeypatch.setattr(gate_mod if group == "ops" else tester_mod, "run", run)
     result = CliRunner().invoke(app, [group, "gate", "--run", "run-1", "--yes"])
-    assert result.exit_code == 2, result.output
-    assert f"`fr {group} gate` does not yet publish under placement quiet: preview only" in (
-        result.output
-    )
-    assert (quiet.head_branch(fr_wt), (fr_wt / ".git").read_text()) == before
-    assert not list((Path.home() / ".cache/fr/worktrees").glob("*/chore__*"))
-
-
-def test_the_ops_engine_refuses_a_stage_outside_repo(ops_root: Path) -> None:
-    import dataclasses
-
-    from fr.ops import gate as gate_mod
-
-    from tests.unit.test_ops_gate import _gate
-
-    gate, host, tree, forge, _, said = _gate(ops_root)
-    gate.target = dataclasses.replace(gate.target, placement="quiet", owner_branch="feat/o")
-    result = gate_mod.run(gate)
-    assert (result.ok, result.code) == (False, 2)
-    assert "does not yet publish under placement quiet" in result.why
-    assert host.calls == [] and tree.calls == [] and forge.calls == []
-
-
-def test_the_tester_engine_refuses_a_walk_outside_repo() -> None:
-    from types import SimpleNamespace
-
-    from fr.tester import gate as tg
-
-    said: list[str] = []
-    gate = SimpleNamespace(target=SimpleNamespace(placement="stealth"), say=said.append)
-    result = tg.run(gate)  # type: ignore[arg-type]
-    assert (result.ok, result.code) == (False, 2)
-    assert said == ["`fr tester gate` does not yet publish under placement stealth: preview only"]
+    assert "does not yet publish" not in result.output
+    assert ran == ["quiet"], result.output
 
 
 # --------------------------------------------------- the workspace acts for (R13)
@@ -307,13 +280,24 @@ def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
 
     from tests.unit.test_ops_gate import HEAD, PRIMARY, _gate
 
+    import shutil
+
+    from tests.unit.test_ops_gate import PLAN
+
+    feature = None
+    if placement != "repo":  # the plan is the feature root's; the product holds none
+        feature = ops_root.parent / "feature"
+        shutil.copytree(ops_root / PLAN, feature / PLAN)
+        shutil.rmtree(ops_root / PLAN)
     gate, host, *_ = _gate(ops_root)
     gate.target = dataclasses.replace(
         gate.target,
         placement=placement,
         owner_branch="feat/o",
         stealth_ref=stealth.parse_ref(ref) if ref else None,
+        feature_root=feature,
     )
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)  # the up is the point
     gate_mod.stage_1(gate)
     (up,) = [a for a, _ in host.calls if a[:2] == ["isolation", "up"]]
     assert up == ["isolation", "up", "--repo", str(PRIMARY), "--profile", "ops", "--branch",
