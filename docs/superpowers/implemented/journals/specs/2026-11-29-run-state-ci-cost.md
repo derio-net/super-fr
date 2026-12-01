@@ -314,11 +314,11 @@ Step: pre-merge — CI: the R1 tripwire passes over `.github/workflows/` and fai
 Reason: pre-merge CI step, green in #1807's own CI
 
 <!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-01T07:33:48+00:00 -->
-### test-plan-step-2 · discovery · Test Plan step 2: ran
+### test-plan-step-2 · discovery · Test Plan step 2: n/a
 
 Step: pre-merge — CI: `ci_lane.py` picks `deferred` for a same-repo draft without the label when `.fr/ci.yaml` declares one, and not for a fork, a labelled draft, a ready PR, a checkout with no request label or a failed forge read; `classify` never picks `deferred` or `bookkeeping` for a push to `main` or `fr-queue/**` or a merge group; `verdict` never passes `deferred`; workflow-shape tests pin the `pull_request` types, every job's permissions (only `defer` writes, and it checks nothing out), `defer`'s `force-cancel` call, its 3-minute wait inside a 5-minute timeout, and `ci-ok`'s `needs` on `defer` (row `ci-deferred-drafts`).
 
-Evidence: PR #1844 draft push, run 46520369708: only classify+defer ran, no ci-ok
+Reason: pre-merge CI step, green in #1807's own CI (corrected: the walk first recorded step 6's live evidence here by mistake)
 
 <!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-01T07:34:04+00:00 -->
 ### test-plan-step-3 · discovery · Test Plan step 3: n/a
