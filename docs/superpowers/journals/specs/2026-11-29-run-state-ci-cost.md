@@ -326,3 +326,10 @@ Evidence: PR #1844 draft push, run 46520369708: only classify+defer ran, no ci-o
 Step: pre-merge — CI: `request_ci` over a fake GhClient adds the label (creating it) and re-runs the run holding an unreplaced cancelled gate check; it leaves a labelled PR with a live gate check alone; it writes nothing under `forge.labels: off`, stealth, quiet or a GitLab remote, printing the label and re-run; `fr push` at `deliver` adds the label after its refusals and before it pushes, and warns and pushes when the label write fails; `fr pr create` labels at `deliver` and for no run, and not for a run before `deliver`; `fr debt`'s sweep PR is labelled; `verify_ci` and `fr pr settle` return pending only when the request changed something, and otherwise refuse, naming the label and `fr pr request-ci`; `fr pr request-ci` prints its report; `.fr/ci.yaml`'s `request_label` and `ci.yml`'s read agree (row `ci-request-on-demand`).
 
 Reason: pre-merge CI step, green in #1807's own CI
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-12-01T07:34:08+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: n/a
+
+Step: pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run of the same PR with an equal recorded tree, and never a `bookkeeping` run, another PR's run, a fork's run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` (its command) and of the annotation written before the verdict (row `ci-bookkeeping-lane`).
+
+Reason: pre-merge CI step, green in #1807's own CI
