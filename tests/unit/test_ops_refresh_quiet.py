@@ -357,3 +357,71 @@ def test_a_move_past_the_tip_that_changes_nothing_more_is_not_asked_again(
         refresh(gate, tree, 5)
     assert len(gate.prompt.asked) == 1  # type: ignore[attr-defined]
     assert gate.state.artifact_seen() == git(checkout, "rev-parse", "HEAD").strip()
+
+
+# ------------------------------- a refused gap never keeps this run's pin (p5b-r3)
+
+
+def test_a_gap_refused_then_fixed_pins_the_fixed_tip(
+    quiet: tuple,  # type: ignore[type-arg]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    fresh = HostGateState(gate.state.path.with_name("fresh.json"))  # type: ignore[attr-defined]
+    fresh.set_cut(gate.state.cut() or "")  # type: ignore[arg-type]
+    gate.state = fresh
+    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
+    _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    _push(seed)
+    with pytest.raises(StageFailed, match="ops gap") as caught:
+        gate_mod.stage_1(gate)
+    assert "stage record" not in caught.value.why  # no hand-editing of host state
+    assert gate.state.artifact_pin() is None and gate.state.artifact_seen() is None
+    fixed = _commit(seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS})  # the gap fixed there
+    _push(seed)
+    monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
+    monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
+    gate_mod.stage_1(gate)  # passes the gap check
+    assert gate.state.artifact_pin() == fixed
+
+
+def test_a_gap_refusal_keeps_a_pin_an_earlier_run_recorded(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+) -> None:
+    gate, tree, seed, checkout, pin = quiet
+    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
+    sha = _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    _push(seed)
+    _pin_at(gate, checkout, seed, sha)
+    with pytest.raises(StageFailed, match="ops gap"):
+        gate_mod.stage_1(gate)
+    assert gate.state.artifact_pin() == sha
+
+
+# --------------------------------------- a checkout that never stops moving (p5b-r6)
+
+
+def test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending(
+    quiet: tuple,  # type: ignore[type-arg]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.ops.refresh import MAX_MOVES
+
+    gate, tree, seed, checkout, pin = quiet
+    _changed_op(seed)
+    moves: list[str] = []
+
+    def always_past(self: ops_placement.ArtifactCheckout, sha: str) -> str:
+        git(checkout, "fetch", "-q", "origin")
+        git(checkout, "merge", "-q", "--ff-only", sha)
+        moves.append(_commit(checkout, {f"features/feat__z/m{len(moves)}": "x\n"}))
+        return moves[-1]  # another fr command moved it past *sha* again
+
+    monkeypatch.setattr(ops_placement.ArtifactCheckout, "fast_forward_to", always_past)
+    with pytest.raises(StageFailed, match="keeps moving") as caught:
+        refresh(gate, tree, 5)
+    assert caught.value.code == 2 and len(moves) == MAX_MOVES
+    assert gate.state.pending_merge() is not None
+    assert gate.state.artifact_seen() == pin

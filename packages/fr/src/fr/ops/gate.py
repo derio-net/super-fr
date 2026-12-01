@@ -325,6 +325,8 @@ class GateState(Protocol):
 
     def set_artifact_seen(self, sha: str) -> None: ...
 
+    def drop_artifact_pin(self) -> None: ...
+
 
 class HostGateState:
     """The operator's own record of a run's DevOps stage (R15): the stages done and the PR
@@ -482,6 +484,14 @@ class HostGateState:
 
     def set_artifact_seen(self, sha: str) -> None:
         self._write({**self._data(), "artifact_seen": sha})
+
+    def drop_artifact_pin(self) -> None:
+        """Forget the pin and the comparison point: only for a pin stage 1 took in the same
+        run it then refused in, before any evidence was read under it (review p5b-r3)."""
+        data = self._data()
+        data.pop("artifact_pin", None)
+        data.pop("artifact_seen", None)
+        self._write(data)
 
     def _write(self, data: dict[str, Any]) -> None:
         from fr.ops.trust import _write_private
@@ -1028,9 +1038,8 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
             shutil.rmtree(scratch, ignore_errors=True)
     if gap:
         fix = (
-            "Fix the run's plan or spec on the artifact branch; the pin never moves, so then "
-            f"remove this run's stage record ({getattr(gate.state, 'path', 'the host state')}: "
-            "stage 1 has recorded nothing) and the next run pins the fixed tip"
+            "Fix the run's plan or spec on the artifact branch: the next run pins its new tip "
+            "(a pin an earlier run recorded never moves)"
             if co is not None
             else f"The PR has merged, so land the fix on {gate.default} (a follow-up PR)"
             if merged
@@ -1050,6 +1059,7 @@ def stage_1(gate: Gate) -> None:
     t = gate.target
     if (why := ops_placement.stealth_devcontainer_refusal(t, t.ops_branch)) is not None:
         raise StageFailed(why, code=2)  # R13a, review p5b-r2: before anything is fetched
+    pinned_before = gate.state.artifact_pin()
     ops_placement.ensure_pin(gate, fresh=1 not in gate.state.stages())
     view = gate.view(fresh=True)
     head = valid_sha(str(view.get("head_oid") or ""), f"PR #{t.pr}'s head")
@@ -1108,7 +1118,13 @@ def stage_1(gate: Gate) -> None:
             f"with the ops credentials. Nothing was brought up: {fix}",
             code=2,
         )
-    _refuse_an_ops_gap(gate, base, merged=merged)
+    try:
+        _refuse_an_ops_gap(gate, base, merged=merged)
+    except StageFailed:
+        if pinned_before is None and gate.state.artifact_pin() is not None:
+            # p5b-r3: a pin THIS run took is dropped, so a fix on the artifact branch lands
+            gate.state.drop_artifact_pin()
+        raise
     if reused is None:
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--profile",
                                 t.profile, "--branch", t.ops_branch, "--base", base,
