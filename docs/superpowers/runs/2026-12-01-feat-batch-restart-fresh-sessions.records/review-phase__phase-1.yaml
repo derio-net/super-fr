@@ -1,0 +1,11 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-restart-fresh-sessions
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+  - {kind: finding, id: p1-r1, phase: 1, review_scope: in, title: "restart-idle --grace accepts negative values, which silently disable the age check like 0", body: "packages/fr-herdr/src/fr_herdr/cli.py:35 used type=float; spec R3 says only 0 turns the check off."}
+  - {kind: review, id: review-phase-1, phase: 1, title: "phase 1 review: 1 finding (p1-r1), fixed", body: "Independent reviewer (feature-dev:code-reviewer) checked R1-R9 against fresh_sessions.py, wave_driver_execute.py, restart.py, runner.py, cli.py, wave_driver_snapshot.py, closeout_revive.py, batch_drive.py, views.py, kanban.py and the layering/import rules; all requirements pass. One in-scope finding p1-r1, fixed with a test (negative, nan, inf refused, exit 2, engine never asked)."}
+resolves:
+  - {id: p1-r1, state: fixed, body: "cli.py `_grace` refuses a negative or non-finite value; tests/unit/test_fr_herdr_cli.py::test_a_grace_that_is_not_a_finite_non_negative_number_is_refused."}
+evidence: {review: review-phase-1, reviewer: a34504708e6aa6b4f, model: claude-opus-5-5}
