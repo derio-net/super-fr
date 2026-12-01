@@ -70,8 +70,8 @@ only.
 | R9 | A combination proven by R8 is green for the queue's plan, so it lands without waiting for its own CI, unless its own checks already read failing. A failed forge or git read, a missing merge ref, or any unmet condition leaves the slot to its own checks, as today. The combination is still pushed to its slot and still lands as today. |
 | R10 | The first time a pass with `--yes` proves a combination, the driver records a `queue_trusted` event on the queue record and says one line naming the slot, the tree, the merge-ref commit and T. The event holds `at`, `slot`, `sha` (the combination), `tree`, `source` (the merge-ref commit), `head`, `base`, `since` (T) and the gate check names. A pass without `--yes` reports the proof and writes nothing. A later pass reads the event and does not prove the combination again. The judgements schema moves to 16: every engine write stamps 16, as for every earlier bump, and the reader accepts 1–16. |
 | R11 | `wave_overlaps` compares two batches' repo names without regard to case, so batches of one repo whose ids spell it differently are checked for overlap. |
-| R12 | One state-write lock per scope state directory serialises the driver and `fr triage state import`. It is keyed on the state directory's resolved path, and its file lives outside the state directory. `one_pass` holds it under `--yes` for the whole pass: lease and state fetch, `run_pass`, and the pass record and state push. That covers the host loop, the cloud `drive pass` and `batch merge`. `fr triage state import`, targeted or not, takes it before it reads or writes any state file. Its state-ref fetch, the import and its push all run while it holds the lock. |
-| R13 | A taker that finds the lock held prints once who holds it, then waits. An import waits up to `--wait` seconds (default 600). A driver pass waits up to 600 seconds; on timeout it is a transient pass failure (`state-lock`), handled as each caller handles one today. An import that times out refuses (exit 2), naming the holder, with no state file changed. A lock the filesystem does not enforce refuses at once (exit 2), never waits. With no other holder, the lock is taken at once. The export-drift remedy text stays the same. |
+| R12 | One state-write lock per scope state directory serialises the driver and `fr triage state import`. It is keyed on the state directory's resolved path, and its file lives outside the state directory. `one_pass` holds it under `--yes` for the whole pass: lease and state fetch, `run_pass`, and the pass record and state push. That covers the host loop, the cloud `drive pass` and each pass of `batch merge --yes`. Every other driver write of a state-ref file holds it for itself: a lease renewal outside a pass (the host loop's wait, the cloud wake's lease-only renewals), the lease release, `drive record` (its fetch, record and push), a stopped driver's board, and the state-ref fetch and push a driver command under `--yes` runs when it starts and ends. The driver's takes are re-entrant within one thread, so a write inside a pass takes nothing more. `driver.yaml` and the failure ledger are no state-ref files and no import touches them: they take no lock. `fr triage state import`, targeted or not, takes it before it reads or writes any state file. Its state-ref fetch, the import and its push all run while it holds the lock. |
+| R13 | A taker that finds the lock held prints once who holds it, then waits. An import waits up to `--wait` seconds (default 600). A driver pass waits up to 600 seconds; on timeout it is a transient pass failure (`state-lock`), handled as each caller handles one today (`batch merge` stops with exit 2). A lock whose exclusion probe times out or fails cannot be confirmed: a transient `state-lock` failure for a pass, a refusal (exit 2) for an import. An import that times out refuses (exit 2), naming the holder, with no state file changed. A lock the filesystem does not enforce refuses at once (exit 2), never waits. With no other holder, the lock is taken at once. The export-drift remedy text stays the same. |
 
 ## Design
 
@@ -185,15 +185,27 @@ two batches of one repo whose ids spell the repo name in different cases.
 
 `fr/triage/operation_lock.py` gains `state_write_lock(target, *, wait, say, what)`. It sits
 on `fr.file_lock`, under the same root as `replacement_scope_lock` (`$FR_TRIAGE_LOCK_DIR`,
-default `~/.cache/fr/triage-locks/`), named `<sha256(target.resolve())>.state.lock`, with a
+default `~/.cache/fr/triage-locks/`), named `<sha256 of the directory's identity>.state.lock`, with a
 holder note (`pid`, `what`, `since`) beside it so a waiter can name the holder. It retries a
 non-blocking take every 0.5 s while `fr.file_lock` says "locked", and raises at once on
 any other `FileLockError` (an unenforced lock). Lock order: `drive.lock` is taken before it,
 import takes only it, and `replacement_scope_lock` never nests with it, so no cycle exists.
 
 - `one_pass` wraps its whole body in the lock under `yes` (`what="driver pass"`, wait 600).
-  A timeout raises `TransientPassFailure("state-lock", …)`, and an unenforced lock raises
-  `DriverRefusal`. The host loop, `drive pass` and `batch merge` already map both.
+  A timeout or an unconfirmed lock raises `TransientPassFailure("state-lock", …)`, and an
+  unenforced lock raises `DriverRefusal`. The host loop, `drive pass` and `batch merge`
+  (which runs each pass through `one_pass`) already map both.
+- The driver's other state-ref writes take `driver_state_lock` (same wait) for themselves:
+  `WaveDriver.take_lease`/`save_pass`/`release_lease`, the cloud wake's lease-only
+  renewals, `drive record`, `_stop`'s board and the supervisor's, and
+  `resolve_state_dir(..., locked=yes)`'s fetch and push. A driver take nested in a driver
+  hold of the same thread is a no-op (a thread-local mark; flock itself is not re-entrant);
+  an import's `state_write_lock` neither reads nor sets the mark.
+- The key is the state directory's identity (`st_dev`, `st_ino`; a directory that does not exist
+  yet is keyed on its resolved path, and no take creates it), so a symlink or a case-differing spelling on a case-insensitive
+  filesystem is one lock. Contention is `fr.file_lock.FileLockHeld`; a probe that times out
+  or fails is `FileLockUnconfirmed`; the holder note is written atomically and a note
+  whose pid is gone names no holder.
 - `import_command` calls `resolve_state_dir(..., sync=False)`, takes the lock
   (`what="state import"`, `--wait`, default 600), then runs `_sync_with_ref`'s fetch, the
   import and the push inside it. A refusal raises before any state file is read.
