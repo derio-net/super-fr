@@ -188,3 +188,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-11-30-push-settings-gate-p3 created=2026-12-01T16:38:27+00:00 -->
 ### phase-split-2026-11-30-push-settings-gate-p3 · decision · ask: the unattended driver rule (R8) and the posture registry (R9), last because the registry must name every site the earlier phases touched
+
+<!-- fr:journal kind=finding scope=spec id=s-r1-11-resolved-2 created=2026-12-01T20:56:44+00:00 state=open resolves=s-r1-11 tracked_by=https://github.com/derio-net/super-fr/issues/1898 -->
+### s-r1-11-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1898] · resolves s-r1-11: batch adopt's remote branch delete (and close/comment) on the product repo sits outside git.push/git.pr
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1898.
