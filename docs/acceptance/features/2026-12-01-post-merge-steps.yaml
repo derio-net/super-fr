@@ -16,9 +16,16 @@ rows:
     - spec:2026-12-01-post-merge-steps#R1
     - spec:2026-12-01-post-merge-steps#R2
     - spec:2026-12-01-post-merge-steps#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_prose.py#test_an_inline_command_under_rollout_is_one_step
+      - super-fr:tests/unit/test_ops_prose.py#test_the_test_plan_and_verification_are_never_searched
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_brainstorm_refuses_a_spec_with_a_rollout_command
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_spec_review_refuses_a_spec_that_gained_a_rollout_command
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_deliver_prose_gate_refuses_the_same_spec
+    status: ci
+    notes: CI unit tests over post_merge_prose and the brainstorm, spec-review and deliver
+      refusals (spec 2026-12-01-post-merge-steps R1-R3)
     verify: none
   - id: pr-body-after-merge-refused
     capability: fr-goal deliver PR body
