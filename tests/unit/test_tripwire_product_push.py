@@ -1,12 +1,17 @@
-"""Tripwire: every product-branch push goes through ONE function (review pr1431-r1).
+"""Tripwire: every remote write declares its git-policy posture (spec
+2026-11-30-push-settings-gate R9, Design §G), and every product-branch push goes through
+ONE function (review pr1431-r1).
 
 `fr.git_policy.product.push_product_branch` runs the placement's guards (stealth's scan
 of the paths and messages a push adds, quiet's R23 check and atomic push). A second
 place that runs `git push` against a product branch is how `fr placement migrate-branch`
-pushed fr's files to a stealth target around that scan. So the git push sites under
-`packages/*/src` are pinned here, by exact module and function: a new one fails until it
-is either routed through the one pusher or argued into the allowlist in a diff to this
-file.
+pushed fr's files to a stealth target around that scan.
+
+So the git push sites under `packages/*/src`, and every function that calls a forge
+client's `create_pr` / `pr_create` outside the forge clients, are the keys of ONE registry,
+`fr.git_policy.sites.WRITE_SITES`, each with its posture: how it honours `git.push` and
+`git.pr`. A new site fails until it is declared there, truthfully; a `shared` site lists
+every function that references it, each with its own posture.
 
 A "git push site" is a call to a git runner (a callee whose name holds `git`) with the
 literal `"push"` among its positional arguments (`_git(root, "push", ...)`), or a list
@@ -19,52 +24,22 @@ import ast
 from pathlib import Path
 
 import pytest
+from fr.git_policy.sites import POSTURE_KINDS, WRITE_SITES, Posture
 
 pytestmark = pytest.mark.own_artifacts
 
 REPO = Path(__file__).resolve().parents[2]
 
-PRODUCT_PUSHER = {("fr.git_policy.product", "push_product_branch")}
-"""The one function that pushes a product branch."""
+FORGE_CLIENT_MODULES = {
+    "fr.ghclient", "fr.real_ghclient", "fr.real_ghrestclient", "fr.real_glabclient",
+    "fr.real_teaclient",
+}  # fmt: skip
+"""The forge clients themselves: `create_pr`/`pr_create` is defined there, not called."""
 
-FR_BRANCH_PUSHERS = {
-    # quiet's `fr` branch (with the product branch only when product calls it, code=True)
-    ("fr.git_policy.push", "_atomic_push"),
-    ("fr.placement.move", "_push_fr_branch"),
-    # quiet's `fr` and `fr-config` (spec 2026-11-19-event-driven-a-la-carte R5, R6): the
-    # creation of the configuration branch and the legacy switch on `fr`, plain pushes
-    ("fr.placement.quiet", "write_branch_file"),
-    # the creation of `fr-config` by the migration and `fr settings init` (S1 R10): ONE
-    # orphan commit, a plain push that is never forced, refused when the branch exists
-    ("fr.placement.quiet", "create_config_branch"),
-    # a configuration change's `fr-config-change/<slug>` branch, the head of its pull
-    # request (plan decision p2-config-changes-by-pr); never the configuration branch
-    ("fr.config.change", "open_change"),
-}
-TRACKING_REPO_PUSHERS = {
-    # compare-and-swap ref pushes: the stealth tracking repo and triage's state refs
-    ("fr.triage.gitseam", "push_ref_cas"),
-}
-FR_OWNED_BOT_BRANCH_PUSHERS = {
-    # branches fr itself owns, outside any run workspace: the debt sweep's archive branch,
-    # the DevOps gate's ops branch, and the triage driver's batch and export branches
-    ("fr.commands.debt_cmd", "_push"),
-    ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"),
-    ("fr.triage.gitseam", "Checkout.publish_branch"),
-    ("fr.triage.gitseam", "Worktree.push"),
-}
-QUEUE_PUSHERS = {
-    # the wave merge queue (spec 2026-11-19-wave-merge-queue R4, R10): its fr-owned slot
-    # branches, and its landing, ONE atomic push leased on the base and every built-from
-    # head that moves the default branch to a tested combination of approved PRs. That
-    # is the forge merge's job done by push, not a write of fr's own files, so it is not
-    # the placement's product pusher (which scans what fr adds to a product branch).
-    ("fr.triage.gitseam", "Checkout.push_leased"),
-}
-ALLOWED = (
-    PRODUCT_PUSHER | FR_BRANCH_PUSHERS | TRACKING_REPO_PUSHERS | FR_OWNED_BOT_BRANCH_PUSHERS
-    | QUEUE_PUSHERS
-)  # fmt: skip
+PR_CALLS = {"create_pr", "pr_create"}
+
+PRODUCT_PUSHER = ("fr.git_policy.product", "push_product_branch")
+"""The one function that pushes a product branch."""
 
 
 def _module(path: Path) -> str:
@@ -76,6 +51,7 @@ class _Sites(ast.NodeVisitor):
     def __init__(self) -> None:
         self.stack: list[str] = []
         self.found: set[str] = set()
+        self.prs: set[str] = set()  # functions calling `create_pr(` / `pr_create(`
         self.atomic_calls: list[tuple[str, ast.Call]] = []
 
     def _scoped(self, node: ast.AST, name: str) -> None:
@@ -106,6 +82,8 @@ class _Sites(ast.NodeVisitor):
             self.found.add(self._here())
         if name == "atomic_push":
             self.atomic_calls.append((self._here(), node))
+        if name in PR_CALLS:
+            self.prs.add(self._here())
         self.generic_visit(node)
 
     def visit_List(self, node: ast.List) -> None:
@@ -115,29 +93,117 @@ class _Sites(ast.NodeVisitor):
         self.generic_visit(node)
 
 
+class _References(_Sites):
+    """Every function that references *name*: as an `ast.Name` or an `ast.Attribute` for a
+    module-level function; for a method (*calls_only*), as the attribute a call names
+    (`tree.push(...)`). A method's name is too common to count every attribute load
+    (`settings.git.push` is no call of `Worktree.push`); a method bound without a call is
+    the one reference that reading misses."""
+
+    def __init__(self, name: str, *, calls_only: bool = False) -> None:
+        super().__init__()
+        self.name = name
+        self.calls_only = calls_only
+        self.referencing: set[str] = set()
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Attribute) and node.func.attr == self.name:
+            self.referencing.add(self._here())
+        super().visit_Call(node)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if node.id == self.name and not self.calls_only:
+            self.referencing.add(self._here())
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        if node.attr == self.name and not self.calls_only:
+            self.referencing.add(self._here())
+        self.generic_visit(node)
+
+
+def _sources() -> list[tuple[str, ast.Module]]:
+    return [
+        (_module(path), ast.parse(path.read_text(), filename=str(path)))
+        for path in sorted((REPO / "packages").glob("*/src/**/*.py"))
+    ]
+
+
 def _scan() -> tuple[set[tuple[str, str]], list[tuple[str, str, ast.Call]]]:
+    """The git push sites, and every atomic_push call."""
     sites: set[tuple[str, str]] = set()
     atomic: list[tuple[str, str, ast.Call]] = []
-    for path in sorted((REPO / "packages").glob("*/src/**/*.py")):
-        tree = ast.parse(path.read_text(), filename=str(path))
+    for module, tree in _sources():
         visitor = _Sites()
         visitor.visit(tree)
-        module = _module(path)
         sites |= {(module, where) for where in visitor.found}
         atomic += [(module, where, call) for where, call in visitor.atomic_calls]
     return sites, atomic
 
 
-def test_every_git_push_site_is_pinned() -> None:
+def _pr_callers() -> set[tuple[str, str]]:
+    """Every function outside the forge clients that calls `create_pr(` or `pr_create(`."""
+    out: set[tuple[str, str]] = set()
+    for module, tree in _sources():
+        if module in FORGE_CLIENT_MODULES:
+            continue
+        visitor = _Sites()
+        visitor.visit(tree)
+        out |= {(module, where) for where in visitor.prs}
+    return out
+
+
+def _referencing(name: str, *, calls_only: bool = False) -> set[tuple[str, str]]:
+    out: set[tuple[str, str]] = set()
+    for module, tree in _sources():
+        visitor = _References(name, calls_only=calls_only)
+        visitor.visit(tree)
+        out |= {(module, where) for where in visitor.referencing}
+    return out
+
+
+def test_every_write_site_declares_its_posture() -> None:
+    """R9 (a): the registry's keys are exactly the push sites and the PR callers."""
     sites, _ = _scan()
-    unexpected = sorted(sites - ALLOWED)
-    assert not unexpected, (
-        f"a new `git push` site: {unexpected}. A product branch is pushed only through "
-        "fr.git_policy.product.push_product_branch; route it there, or argue the new site "
-        "into this file's allowlist"
+    found = sites | _pr_callers()
+    undeclared = sorted(found - WRITE_SITES.keys())
+    assert not undeclared, (
+        f"a remote write with no declared posture: {undeclared}. A product branch is pushed "
+        "only through fr.git_policy.product.push_product_branch; route it there, or declare "
+        "the site's posture (how it honours git.push / git.pr) in fr.git_policy.sites"
     )
-    stale = sorted(ALLOWED - sites)
-    assert not stale, f"pinned push sites that no longer push (update the list): {stale}"
+    stale = sorted(WRITE_SITES.keys() - found)
+    assert not stale, f"declared write sites that write nothing (update the registry): {stale}"
+
+
+def test_every_posture_is_well_formed() -> None:
+    """R9 (b): a known kind; an exempt posture says why; only a shared one lists callers,
+    each with a kind of its own that is not itself shared."""
+    for site, posture in WRITE_SITES.items():
+        assert isinstance(posture, Posture), site
+        assert posture.kind in POSTURE_KINDS, site
+        if posture.kind == "exempt":
+            assert posture.reason.strip(), f"{site} is exempt with no reason"
+        if posture.kind == "shared":
+            assert posture.callers, f"{site} is shared with no callers"
+            for caller, kind in posture.callers.items():
+                assert kind in POSTURE_KINDS and kind != "shared", (site, caller, kind)
+        else:
+            assert not posture.callers, f"{site} lists callers but is not shared"
+
+
+def test_a_shared_site_lists_exactly_the_functions_that_reference_it() -> None:
+    """R9 (c): a shared site's caller list is what the syntax tree says references it."""
+    shared = {site: p for site, p in WRITE_SITES.items() if p.kind == "shared"}
+    assert shared, "no shared site: the caller check is blind"
+    for site, posture in shared.items():
+        name = site[1].rsplit(".", 1)[-1]
+        found = _referencing(name, calls_only="." in site[1]) - {site}
+        declared = set(posture.callers)
+        assert found == declared, (
+            f"{site[0]}.{site[1]} is referenced by {sorted(found - declared)} with no declared "
+            f"posture, and declares {sorted(declared - found)} that no longer reference it"
+        )
 
 
 def test_atomic_push_carries_a_product_branch_only_from_the_one_pusher() -> None:
@@ -146,8 +212,7 @@ def test_atomic_push_carries_a_product_branch_only_from_the_one_pusher() -> None
     _, atomic = _scan()
     assert atomic, "the scan found no atomic_push call: the tripwire is blind"
     for module, where, call in atomic:
-        if (module, where) in PRODUCT_PUSHER or (module, where) == ("fr.git_policy.push",
-                                                                     "atomic_push"):  # fmt: skip
+        if (module, where) in (PRODUCT_PUSHER, ("fr.git_policy.push", "atomic_push")):
             continue
         code = next((k.value for k in call.keywords if k.arg == "code"), None)
         assert isinstance(code, ast.Constant) and code.value is False, (
@@ -163,6 +228,33 @@ def test_the_scanner_sees_a_raw_push() -> None:
     visitor.visit(ast.parse('def h():\n    subprocess.run(["git", "push"])\n'))
     visitor.visit(ast.parse('def i():\n    stored(git_dir, "push", branch)\n'))
     assert visitor.found == {"f", "g", "h"}
+
+
+def test_the_scanner_sees_a_pr_creation() -> None:
+    """R9 (d): a forge client's `create_pr` / `pr_create`, as a method or a bare name."""
+    visitor = _Sites()
+    visitor.visit(ast.parse("def f():\n    client.create_pr(repo, head=h)\n"))
+    visitor.visit(ast.parse("class C:\n    def g(self):\n        self.forge.pr_create(r)\n"))
+    visitor.visit(ast.parse("def h():\n    pr_create(r)\n"))
+    visitor.visit(ast.parse("def i():\n    client.create_issue(r)\n"))
+    assert visitor.prs == {"f", "C.g", "h"}
+
+
+def test_the_reference_scanner_sees_names_and_attributes() -> None:
+    """R9 (d): a call, a bare reference (a lambda, a default) and an attribute all count,
+    attributed to the innermost enclosing function; a string or a definition does not."""
+    visitor = _References("publish")
+    visitor.visit(ast.parse("def f():\n    steps.append(lambda: checkout.publish(b))\n"))
+    visitor.visit(ast.parse("def g(p=publish):\n    pass\n"))
+    visitor.visit(ast.parse("def h():\n    def inner():\n        publish()\n"))
+    visitor.visit(ast.parse('def i():\n    say("publish")\n'))
+    visitor.visit(ast.parse("def publish():\n    pass\n"))
+    assert visitor.referencing == {"f", "g", "h.inner"}
+    method = _References("push", calls_only=True)
+    method.visit(ast.parse("def f():\n    tree.push(b)\n"))
+    method.visit(ast.parse("def g():\n    return settings.git.push\n"))
+    method.visit(ast.parse("def h():\n    push = 1\n"))
+    assert method.referencing == {"f"}
 
 
 QUEUE_LEASED_PUSH_CALLERS = {
