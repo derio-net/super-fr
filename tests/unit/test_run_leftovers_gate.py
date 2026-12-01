@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from fr.journal.model import (
     JournalEntry,
     effective_finding_states,
@@ -75,9 +74,7 @@ def test_a_reviewer_out_finding_out_of_scope_is_not_a_leftover() -> None:
 
 @pytest.mark.parametrize("tag", [None, "in", "out"])
 def test_a_run_authored_note_out_of_scope_is_a_leftover(tag: str | None) -> None:
-    assert leftover_ids(_journal(("followup-x", tag, [("out-of-scope", False)]))) == [
-        "followup-x"
-    ]
+    assert leftover_ids(_journal(("followup-x", tag, [("out-of-scope", False)]))) == ["followup-x"]
 
 
 @pytest.mark.parametrize("fid", ["d-r1", "s2", "l-tests-r1", "p3a-r1"])

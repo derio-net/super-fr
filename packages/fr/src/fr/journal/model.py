@@ -18,6 +18,7 @@ deterministically parseable; the body below is what a human reads.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -25,7 +26,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root
 from fr.gates import GATES
+from fr.lenses.review import LENS_FINDING_ID_RE
 from fr.run.model import AnsweredBy
+from fr.run.review_return import DEBUG_FINDING_ID_RE, FINDING_ID_RE, SPEC_FINDING_ID_RE
 
 JournalKind = Literal[
     "decision",
@@ -687,22 +690,35 @@ def finding_states_and_reopens(
     finding is re-opened when a record says `open` for a finding whose
     effective state at that point was closed (fixed, refuted, deferred or
     out-of-scope). In first-reopen order, each id once."""
-    states, _flagged, reopened = _fold_full(entries)
-    return states, reopened
+    fold = _fold_full(entries)
+    return fold.states, fold.reopened
 
 
 def _fold(
     entries: list[JournalEntry],
 ) -> tuple[dict[str, EffectiveFindingState], list[str]]:
-    states, flagged, _reopened = _fold_full(entries)
-    return states, flagged
+    fold = _fold_full(entries)
+    return fold.states, fold.flagged
 
 
-def _fold_full(
-    entries: list[JournalEntry],
-) -> tuple[dict[str, EffectiveFindingState], list[str], list[str]]:
+@dataclass(frozen=True)
+class _Fold:
+    """What the ONE walk learns: each finding's effective state, the
+    unauthorized fixes, the re-opened ids, whether the last record that set
+    `out-of-scope` carried the operator, each finding's reviewer tag, and the
+    finding ids in first-appearance order."""
+
+    states: dict[str, EffectiveFindingState]
+    flagged: list[str]
+    reopened: list[str]
+    out_by_operator: dict[str, bool]
+    review_scope: dict[str, ReviewScope | None]
+    order: list[str]
+
+
+def _fold_full(entries: list[JournalEntry]) -> _Fold:
     """The ONE walk over a journal's finding records: (effective states,
-    unauthorized fixes). Both public readers are projections of it, so the
+    unauthorized fixes, ...). Every public reader is a projection of it, so the
     state a gate sees and the guard on how it got there cannot disagree about
     which record came last. Every write path lands here equally — `fr journal
     resolve`, `fr journal add --resolves`, or a hand edit.
@@ -710,23 +726,38 @@ def _fold_full(
     states: dict[str, EffectiveFindingState] = {}
     flagged: dict[str, None] = {}  # insertion-ordered set
     reopened: dict[str, None] = {}
+    out_by_operator: dict[str, bool] = {}
+    review_scope: dict[str, ReviewScope | None] = {}
+    order: dict[str, None] = {}
     for e in entries:
         if e.resolves is None:
             if e.kind == "finding" and e.state is not None:
                 states[e.id] = e.state
+                review_scope.setdefault(e.id, e.review_scope)
+                order.setdefault(e.id, None)
             continue
         fid = e.resolves
         new = _record_state(e)
         if new is None:
             continue
+        order.setdefault(fid, None)
         if new != "fixed" or e.answered_by == "operator":
             flagged.pop(fid, None)
         elif states.get(fid) == "out-of-scope":
             flagged[fid] = None
         if new == "open" and states.get(fid, "open") != "open":
             reopened[fid] = None
+        if new == "out-of-scope":
+            out_by_operator[fid] = e.answered_by == "operator"
         states[fid] = new
-    return states, list(flagged), list(reopened)
+    return _Fold(
+        states=states,
+        flagged=list(flagged),
+        reopened=list(reopened),
+        out_by_operator=out_by_operator,
+        review_scope=review_scope,
+        order=list(order),
+    )
 
 
 def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
@@ -745,6 +776,34 @@ def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
     that moves the finding off `fixed`.
     """
     return _fold(entries)[1]
+
+
+def _reviewer_returned(fid: str) -> bool:
+    """Is `fid` in a reviewer's grammar (phase, debug, spec or lens)? The four
+    patterns are imported from where they are defined, never re-spelled."""
+    return any(
+        rx.match(fid) is not None
+        for rx in (FINDING_ID_RE, DEBUG_FINDING_ID_RE, SPEC_FINDING_ID_RE, LENS_FINDING_ID_RE)
+    )
+
+
+def leftover_ids(entries: list[JournalEntry]) -> list[str]:
+    """The run's own LEFTOVERS, in first-appearance order (spec
+    2026-12-01-run-leftovers-phase R1): findings whose effective state is
+    `out-of-scope`, whose last out-of-scope record does not carry
+    `answered_by=operator`, and which the reviewer tagged `in` or the run
+    authored (an id outside every reviewer grammar). A reviewer-grammar id
+    tagged `out` is a true out-of-scope finding, not a leftover.
+
+    THE one definition: journal-check, deliver and both filers read it."""
+    fold = _fold_full(entries)
+    return [
+        fid
+        for fid in fold.order
+        if fold.states.get(fid) == "out-of-scope"
+        and not fold.out_by_operator.get(fid, False)
+        and (fold.review_scope.get(fid) == "in" or not _reviewer_returned(fid))
+    ]
 
 
 def open_finding_ids(entries: list[JournalEntry]) -> list[str]:
