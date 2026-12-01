@@ -1,0 +1,45 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-restart-fresh-sessions
+step: brainstorm
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: operator-brief
+    title: "Batch restart-fresh-sessions brief (super-fr#1843, #1857)"
+    body: |
+      /fr-goal batch restart-fresh-sessions — derio-net/super-fr, 2 issues, ONE pull request.
+      Batch title: Driver: restart spares fresh sessions; operator entries that close an issue are admitted.
+      super-fr#1843 — triage: the post-merge restart restarts sessions the same pass just started, losing their
+      names and duplicating a close-out. wave_driver_execute.py runs restart_idle() with no exclude after starting
+      close-outs and dispatches in the same pass; a just-started session reads idle, is restarted nameless, the
+      driver loses it and starts a second close-out (#1839/#1841). Expected: exclude every item the pass started
+      plus sessions younger than a grace; a restarted session keeps its name or the restart reports the name it
+      could not restore; before a second close-out, adopt an open PR on the earlier close-out's branch.
+      super-fr#1857 — triage: an operator queue entry for a PR that closes an issue is never admitted.
+      operator_entries.py looks the entry up only in top-level facts.prs; a PR that closes an issue is filed under
+      facts.issues[].prs, so it is refused as never read and holds the wave drain (#1846, #1859). Expected: one
+      accessor every reader uses, a test pinning such an entry. Also: collect's "prs ... limit 200" warning is
+      about all-state history, not open PRs.
+      Delivery: branch feat/batch-restart-fresh-sessions; draft PR with "Closes derio-net/super-fr#1843" and
+      "Closes derio-net/super-fr#1857"; no member issue as a phase tracking_issue; no fr pr settle loop (the wave
+      driver owns mergeability and CI); never add approved-fr.
+  - {kind: decision, id: q1-fresh-guard, title: "Fresh guard: driver state + engine process age", body: "Operator chose: the driver passes exclude = handles of every session its state records as started within the grace (dispatch, closeout, collected marker, fresh conflict, replacement), AND the herdr engine skips claude processes younger than the grace. Spec R1, R3."}
+  - {kind: decision, id: q2-grace, title: "Grace is 10 minutes", body: "Operator chose 10 minutes, one shared constant. Spec R2."}
+  - {kind: decision, id: q3-duplicate-closeout, title: "Adopt an abandoned close-out's open PR, flag a late one", body: "Operator chose: before starting a new close-out, reopen a closed PR-less marker whose branch has an open PR; a PR appearing later on such a branch while another close-out covers the batches is a Need. Spec R7-R9."}
+  - {kind: decision, id: q4-tripwire, title: "Tripwire keeps PR lookups on the Facts accessor", body: "Operator chose a tripwire over raw facts.prs reads in fr/triage with a reasoned allowlist. Spec R12."}
+  - {kind: decision, id: q5-pr-warning, title: "Reword the PR-history truncation warning", body: "Operator chose to keep the warning and name the all-state history list; no facts shape change. Spec R13."}
+  - {kind: decision, id: q6-verification, title: "Verification: CI unit tests, no gate", body: "Operator chose strategy none, every row proven by CI unit tests, no Test Plan row and no post-merge gate."}
+  - {kind: lens, lens: errors, title: "restart and adoption paths must fail closed and report, never restart or start twice silently"}
+resolves: []
+acceptance:
+  - {id: restart-spares-fresh-sessions, capability: triage wave driver, acceptance: "The wave driver's post-merge restart never restarts a session its state records as started within the last 10 minutes, including a close-out or batch session the same pass started", origin: ["spec:2026-12-01-restart-fresh-sessions#R1", "spec:2026-12-01-restart-fresh-sessions#R2"], status: not-implemented, verify: none}
+  - {id: herdr-restart-skips-young-process, capability: herdr runner, acceptance: "herdr restart-idle skips a Claude pane whose process is younger than 10 minutes (reason fresh), and one whose process age cannot be read (reason age unreadable)", origin: ["spec:2026-12-01-restart-fresh-sessions#R3"], status: not-implemented, verify: none}
+  - {id: restart-reports-lost-name, capability: triage wave driver, acceptance: "When a restarted session's agent name is not restored, the driver's restart output names the pane and the reason", origin: ["spec:2026-12-01-restart-fresh-sessions#R4", "spec:2026-12-01-restart-fresh-sessions#R5", "spec:2026-12-01-restart-fresh-sessions#R6"], status: not-implemented, verify: none}
+  - {id: closeout-adopts-late-pr, capability: triage wave driver, acceptance: "A close-out ended with no PR whose branch later has an open PR is adopted instead of starting a second close-out for the same batches; when a second one already runs, the duplicate is shown as a Need", origin: ["spec:2026-12-01-restart-fresh-sessions#R7", "spec:2026-12-01-restart-fresh-sessions#R8", "spec:2026-12-01-restart-fresh-sessions#R9"], status: not-implemented, verify: none}
+  - {id: operator-entry-closing-issue-admitted, capability: triage merge queue, acceptance: "An operator queue entry for a PR that closes an in-scope issue is judged on its collected author and origin and admitted when trusted, like one that closes no issue", origin: ["spec:2026-12-01-restart-fresh-sessions#R10", "spec:2026-12-01-restart-fresh-sessions#R11", "spec:2026-12-01-restart-fresh-sessions#R12"], status: not-implemented, verify: none}
+  - {id: pr-history-warning-wording, capability: triage collect, acceptance: "collect's PR-limit warning says the all-state PR history was cut and that open PRs are listed separately", origin: ["spec:2026-12-01-restart-fresh-sessions#R13"], status: not-implemented, verify: none}
+emitted:
+  spec: docs/superpowers/specs/2026-12-01-restart-fresh-sessions-design.md
+evidence: {}
