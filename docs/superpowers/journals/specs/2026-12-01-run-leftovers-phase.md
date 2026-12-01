@@ -238,3 +238,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-run-leftovers-phase-p2 created=2026-12-01T20:50:10+00:00 -->
 ### tier-2026-12-01-run-leftovers-phase-p2 · decision · hard: changes the group-completion path of every run and adds an operator ask that must restore bytes on refusal
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-run-leftovers-phase-p3 created=2026-12-01T20:50:13+00:00 -->
+### tier-2026-12-01-run-leftovers-phase-p3 · decision · hard: the first backward move of a run cursor, defined structurally over arbitrary repo shapes
