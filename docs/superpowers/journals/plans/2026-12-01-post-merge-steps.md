@@ -263,3 +263,8 @@ Low-severity edge cases of OS failures inside the backup/restore helpers beyond 
 ### l-errors-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1895] · resolves l-errors-r3: spec_prose_refusal treats an unreadable spec as no refusal, so deliver_prose_gate passes silently (mirrors the existing shape gate)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1895.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved-2 created=2026-12-01T20:36:13+00:00 state=open resolves=l-simplicity-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1896 -->
+### l-simplicity-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1896] · resolves l-simplicity-r2: _import_landed packs many early returns and nested try/except into one function; consider splitting compute vs apply-with-rollback
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1896.
