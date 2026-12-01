@@ -862,3 +862,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1882.
 ### p5-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1883] · resolves p5-r5: stage 8 under quiet/stealth runs bare fr archive --branch, which files none of the run's out-of-scope findings (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1883.
+
+<!-- fr:journal kind=finding scope=plan id=p5b-r4-resolved-2 created=2026-12-01T12:47:00+00:00 phase=5 state=open resolves=p5b-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1884 -->
+### p5b-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1884] · resolves p5b-r4: the read-write git common-dir mount already lets a container run code on the host and rewrite the fr ref; marker checks are defence in depth (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1884.
