@@ -470,3 +470,95 @@ Names fr ops gate --run <id> --yes; test_the_tester_walk_on_the_ops_branch_witho
 ### p4-r6-resolved · finding [fixed] · resolves p4-r6: missing tests: archived journal at the pin, stealth target-dir prefix, record_pin on an archived journal (phase 4)
 
 test_an_archived_journal_entry_at_the_pin_is_excluded, test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix, archived record_pin cases.
+
+<!-- fr:journal kind=decision scope=plan id=p5-push-rule-kept created=2026-12-01T07:45:17+00:00 phase=5 -->
+### p5-push-rule-kept · decision · the artifact branch is pushed from stage 3 on, as the ops branch was (FIRST_PUSHED_STAGE kept) (phase 5)
+
+Stages 1 and 2 commit their ledger entries on the artifact branch locally; from stage 3 on
+`Gate.finish` also pushes it (`placement_writes.push_placement`). The quiet `fr` branch is
+shared, so another feature's `fr push` may carry those earlier local commits sooner; they
+hold only fr artifacts, never PR code.
+
+<!-- fr:journal kind=decision scope=plan id=p5-no-lease-on-placement created=2026-12-01T07:45:17+00:00 phase=5 -->
+### p5-no-lease-on-placement · decision · the placement push takes no lease; HostGateState.pushed stays unset under quiet and stealth (phase 5)
+
+Under quiet the push is `atomic_push(code=False)` of `fr` alone, never forced (a rejected push is
+fetched, replayed and retried); under stealth the tracking clone's commit pushes with
+compare-and-swap and its failure is fatal. Neither can overwrite the other walker's push, so the
+R8a lease (which guarded the forced ops-branch push) is not used there.
+
+<!-- fr:journal kind=decision scope=plan id=p5-clean-start created=2026-12-01T07:45:17+00:00 phase=5 -->
+### p5-clean-start · decision · a stage starts only on a clean feature root and commits only the run's journals and the feature's fragments (phase 5)
+
+`placement_writes.require_clean` runs before every DevOps stage (`_act`) and before the tester walk;
+`commit_evidence` commits only `stage_owned` paths (the run's plan and spec journals, live or
+archived, and the feature's acceptance fragments) and refuses (exit 2) any other uncommitted file,
+naming it. A stage that stops part-way commits what it wrote (`keep_partial`, best effort), so the
+next run's clean-start check is not blocked by the stage's own evidence.
+
+<!-- fr:journal kind=decision scope=plan id=p5-absolute-plan-arg created=2026-12-01T07:45:17+00:00 phase=5 -->
+### p5-absolute-plan-arg · decision · every fr ops call of the stage names the plan directory the stage reads, absolute under quiet and stealth (phase 5)
+
+`Gate.plan_arg` gives `plan_rel` under repo (unchanged) and `ops_placement.plan_dir` (the feature
+root's plan, absolute) under quiet and stealth, for trust, status, apply, attest and ready. So
+`fr ops`'s own `_plan_dir` needed no placement-aware fallback. `plan_dir` refuses (exit 2) when the
+product workspace also holds `plan_rel`.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-tester-local-merge created=2026-12-01T07:45:17+00:00 phase=5 -->
+### p5-tester-local-merge · discovery · under quiet the tester walker still merges the default branch into chore/archive-<slug> locally; it is product code, never pushed (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-sec-laundering created=2026-12-01T07:45:17+00:00 phase=5 state=open review_scope=in -->
+### p5-sec-laundering · finding [open] (reviewer: in scope) · commit_evidence committed every uncommitted file under the feature root, laundering others' files into gate evidence (phase 5)
+
+Security review of 26d0a88ce. Fixed in a5a909285: clean start, stage-owned paths only, other files
+refused by name; no placement push before stage 3.
+
+<!-- fr:journal kind=finding scope=plan id=p5-sec-plan-differential created=2026-12-01T07:45:17+00:00 phase=5 state=open review_scope=in -->
+### p5-sec-plan-differential · finding [open] (reviewer: in scope) · plan_dir read the feature root's plan while the gate's fr ops calls could resolve another plan_rel (trust/load differential) (phase 5)
+
+Security review. Fixed in a5a909285: every fr ops call passes the absolute plan_dir under quiet and
+stealth, and a product workspace holding plan_rel refuses (exit 2).
+
+<!-- fr:journal kind=finding scope=plan id=p5-devcontainer-plan-path created=2026-12-01T07:45:17+00:00 phase=5 state=open review_scope=out -->
+### p5-devcontainer-plan-path · finding [open] (reviewer: out of scope) · under quiet in devcontainer mode, the absolute plan path the stage passes to `fr isolation exec … fr ops` may not exist inside the container (phase 5)
+
+The fr worktree lives under the host's ~/.cache/fr/worktrees; whether a devcontainer mounts it was not
+checked. Host-worktree and external modes see the path. Not exercised by this phase's tests.
+
+<!-- fr:journal kind=finding scope=plan id=p5-ops-gap-quiet created=2026-12-01T07:45:17+00:00 phase=5 state=open review_scope=out -->
+### p5-ops-gap-quiet · finding [open] (reviewer: out of scope) · stage 1's ops-gap check reads the run's spec and plan at the PR head, which holds none under quiet and stealth, so it says "not checked" (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-01T07:45:17+00:00 phase=5 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: refresh._settle_pending_merge reads head_entry_ids from the product tree, which holds no journals under quiet/stealth (phase 5)
+
+3c2875f02: _settle_pending_merge reads the pending commit's plan journal through the artifact checkout (journal_entry_ids) under quiet and stealth; refresh_artifact fetches first so the commit is there
+
+<!-- fr:journal kind=finding scope=plan id=p5-sec-laundering-resolved created=2026-12-01T07:45:17+00:00 phase=5 state=fixed resolves=p5-sec-laundering -->
+### p5-sec-laundering-resolved · finding [fixed] · resolves p5-sec-laundering: commit_evidence committed every uncommitted file under the feature root, laundering others' files into gate evidence (phase 5)
+
+a5a909285: require_clean before each stage and the tester walk; commit_evidence commits stage_owned paths only and refuses others by name; the placement push only from stage 3
+
+<!-- fr:journal kind=finding scope=plan id=p5-sec-plan-differential-resolved created=2026-12-01T07:45:17+00:00 phase=5 state=fixed resolves=p5-sec-plan-differential -->
+### p5-sec-plan-differential-resolved · finding [fixed] · resolves p5-sec-plan-differential: plan_dir read the feature root's plan while the gate's fr ops calls could resolve another plan_rel (trust/load differential) (phase 5)
+
+a5a909285: Gate.plan_arg passes the absolute plan_dir to every fr ops call under quiet and stealth; plan_dir refuses a product workspace holding plan_rel
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-12-01T07:45:17+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+the writes are new code in fr.ops.placement_writes; gate.py and tester/gate.py gained one branch per write path, so there was nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-12-01T07:45:17+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+refresh_artifact is a new function beside refresh; drift only gained keyword arguments, so there was nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t3 created=2026-12-01T07:45:17+00:00 phase=5 -->
+### no-refactor-p5-t3 · discovery · no-refactor-because P5.T3 (phase 5)
+
+artifact_entries and artifact_tree are new functions in ops/trust.py and _current_fingerprint gained one merge, so there was nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t4 created=2026-12-01T07:45:17+00:00 phase=5 -->
+### no-refactor-p5-t4 · discovery · no-refactor-because P5.T4 (phase 5)
+
+a scenario and docs; no code to clean
