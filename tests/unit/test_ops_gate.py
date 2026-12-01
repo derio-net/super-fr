@@ -234,6 +234,9 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
+    def contains_ref(self, ref: str) -> bool:
+        return ref in self.contains
+
     def merge_commit(self, ref: str, message: str) -> str:
         self.calls.append(("merge", (ref, message)))
         if self.merge_conflict:
@@ -2560,7 +2563,7 @@ def test_l_security_r1_an_existing_pass_is_rejudged_head_free(ops_root: Path) ->
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
-    assert "predates the refresh" in failed.value.why
+    assert "has not recorded stage 6" in failed.value.why
     assert "Test Plan step 1 (devops)" in failed.value.why
 
 
@@ -2776,3 +2779,108 @@ def test_l_tests_r4_the_refresh_reads_a_runbook_outside_the_head_paths(ops_root:
     assert _refresh_q(prompt) == [] and not [c for c in tree.calls if c[0] == "merge"]
     (paths,) = [a[2:] for a, _ in host.calls if a[:1] == ["materialise"]][-1:]
     assert "ops/book.yaml" in paths
+
+
+# ----------------------- spec 2026-12-01-gate-blockers-shared R6, R9, R10 (phase 2)
+
+
+def test_r6_a_pass_label_alone_never_marks_stage_6_done(ops_root: Path) -> None:
+    gate, *_ = _gate(ops_root)
+    gate.forge.pr["labels"] = ["gate:devops-passed"]  # type: ignore[attr-defined]
+    assert not gate_mod._passed(gate, {1, 2, 3, 4, 5})
+    assert gate_mod._passed(gate, {1, 2, 3, 4, 5, 6})
+
+
+def test_r6_a_label_with_a_step_owed_runs_stage_6_and_names_the_owed_step(
+    ops_root: Path,
+) -> None:
+    gate, host, tree, forge, _ = _stage_6_ready(ops_root)
+    forge.pr["labels"] = ["gate:devops-passed"]
+    result = run(gate)
+    assert not result.ok and result.failed == 6 and result.code == 1
+    assert "is on the PR but this host has not recorded stage 6" in result.why
+    assert "Test Plan step 1 (devops)" in result.why
+    assert "predates the refresh" not in result.why
+
+
+def test_r6_a_label_with_nothing_owed_records_stage_6(ops_root: Path) -> None:
+    gate, host, tree, forge, said = _stage_6_ready(ops_root)
+    tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
+    forge.pr["labels"] = ["gate:devops-passed"]
+    gate_mod.stage_6(gate)
+    assert 6 in _host(ops_root).stages()
+    assert any("the existing pass still holds" in line for line in said)
+
+
+def _stage_3_gate(ops_root: Path) -> tuple[Gate, FakeTree]:
+    _record_stages(ops_root, 1, 2)
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    return gate, tree
+
+
+def test_r9_stage_3_rebases_when_nothing_was_pushed(ops_root: Path) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    gate_mod.stage_3(gate)
+    assert [c for c in tree.calls if c[0] == "rebase"]
+
+
+def test_r9_a_pushed_branch_at_the_tree_head_on_the_default_tip_is_not_rebased(
+    ops_root: Path,
+) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    _host(ops_root).set_pushed(tree.head())
+    tree.contains.add("origin/main")
+    gate_mod.stage_3(gate)
+    assert not [c for c in tree.calls if c[0] == "rebase"]
+    assert 3 in _host(ops_root).stages()
+
+
+@pytest.mark.parametrize("pushed,contains", [("d" * 40, True), (None, False)])
+def test_r9_any_other_pushed_state_refuses_the_rewrite(
+    ops_root: Path, pushed: str | None, contains: bool
+) -> None:
+    gate, tree = _stage_3_gate(ops_root)
+    _host(ops_root).set_pushed(pushed or tree.head())  # at the head but behind the default tip
+    if contains:
+        tree.contains.add("origin/main")
+    with pytest.raises(gate_mod.StageFailed) as failed:
+        gate_mod.stage_3(gate)
+    assert failed.value.code == 2
+    assert (pushed or tree.head()) in failed.value.why
+    assert "never rewrites a pushed branch" in failed.value.why
+    assert not [c for c in tree.calls if c[0] == "rebase"]
+
+
+def _all_stages_gate(ops_root: Path) -> Gate:
+    gate, host, tree, forge, said = _stage_6_ready(ops_root)
+    _record_stages(ops_root, 6, 7, 8)
+    return gate
+
+
+def test_r10_an_unexpected_error_reading_the_dod_is_exit_2(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("fr.run.dod.definition_of_done", boom)
+    result = run(gate)
+    assert not result.ok and result.code == 2
+    assert "the Definition of Done cannot be read: RuntimeError: boom" in result.why
+
+
+def test_r10_an_unexpected_error_reading_what_is_held_is_exit_2(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _all_stages_gate(ops_root)
+
+    def boom(gate: Gate) -> list[str]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(gate_mod, "_say_done", lambda g: None)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", boom)
+    result = run(gate)
+    assert not result.ok and result.code == 2
+    assert "RuntimeError: boom" in result.why

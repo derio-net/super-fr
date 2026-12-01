@@ -184,7 +184,8 @@ def test_stage_6_done_reads_the_instance_passed_label(ops_root: Path) -> None:
     assert not done(gate, set())
     gate, *_ = _env_gate(ops_root, labels=["gate:devops@prod", "gate:devops@prod-passed"])
     gate.instance = "devops@prod"
-    assert done(gate, set())
+    assert not done(gate, set())  # a label alone never marks stage 6 done (R6)
+    assert done(gate, {6})
 
 
 def test_a_run_without_envs_walks_exactly_as_before(ops_root: Path) -> None:

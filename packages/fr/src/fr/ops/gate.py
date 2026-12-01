@@ -180,6 +180,11 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
+    def contains_ref(self, ref: str) -> bool:
+        """Whether *ref* (such as `origin/<default>`) is an ancestor of the ops branch's HEAD
+        after a fetch (`git merge-base --is-ancestor`): a missing ref is a raised error."""
+        ...
+
     def merge_commit(self, sha: str, message: str) -> str:
         """Merge exactly the commit *sha* (a full object id, the one the refresh diffed and
         the operator confirmed; never a ref a later fetch could move, review p1-sec-r1) into
@@ -1254,6 +1259,32 @@ def stage_2(gate: Gate) -> None:
     )
 
 
+def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str) -> bool:
+    """R9: the stage-3 rebase is the one rewrite of the ops branch, made before its first
+    push. A recorded push at the tree's head, with the default branch already in it, needs
+    none (True when it rebased); any other recorded push is refused, never rewritten."""
+    t = gate.target
+    pushed = gate.state.pushed()
+    ref = f"origin/{gate.default}"
+    if pushed is None:
+        try:
+            tree.rebase_onto(ref, upstream)
+        except Exception as exc:  # noqa: BLE001 — git's own words
+            raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
+        return True
+    try:
+        settled = pushed == tree.head() and tree.contains_ref(ref)
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(f"cannot read whether {t.ops_branch} holds {ref}: {exc}", code=2) from exc
+    if not settled:
+        raise StageFailed(
+            f"{t.ops_branch} was pushed at {pushed} and stage 3 never rewrites a pushed "
+            f"branch; nothing rebased (update it with a merge: `fr ops gate` stage 4-7 refresh)",
+            code=2,
+        )
+    return False
+
+
 def stage_3(gate: Gate) -> None:
     """verify-merge, rebase the ops workspace onto the default branch, every `ready:`."""
     t = gate.target
@@ -1273,10 +1304,7 @@ def stage_3(gate: Gate) -> None:
     # Replay only the ops branch's own commits: they sit on the cut, which is the PR
     # head, or the default branch's tip when stage 1 ran after the merge (gh#1266).
     upstream = gate.pinned_head()
-    try:
-        tree.rebase_onto(f"origin/{gate.default}", upstream)
-    except Exception as exc:  # noqa: BLE001 — git's own words
-        raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
+    rebased = _rebase_unless_pushed(gate, tree, upstream)
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
         gate.exec_args("ops", "status", "--plan", t.plan_rel, "--phase", "post-merge", "--ready")
@@ -1291,7 +1319,8 @@ def stage_3(gate: Gate) -> None:
         )
     if code != 0:
         raise StageFailed("a post-merge op's `ready:` does not pass yet; re-run once it does")
-    gate.finish(tree, 3, f"merge verified; {t.ops_branch} rebased onto {gate.default}; ready")
+    how = f"rebased onto {gate.default}" if rebased else f"already on {gate.default}"
+    gate.finish(tree, 3, f"merge verified; {t.ops_branch} {how}; ready")
 
 
 def _refresh(gate: Gate, n: int) -> None:
@@ -1778,8 +1807,13 @@ def _say_done(gate: Gate) -> str | None:
             exclude_manual_ticks=head_manual_ticks(tree, head, t.run, t.plan_rel),
             exclude_op_entries=_excluded(gate, tree),
         )
-    except (DodError, StageFailed) as exc:
-        why = exc.why if isinstance(exc, StageFailed) else str(exc)
+    except Exception as exc:  # noqa: BLE001 — R10: an unexpected read error is exit 2
+        if isinstance(exc, StageFailed):
+            why = exc.why
+        elif isinstance(exc, DodError):
+            why = str(exc)
+        else:
+            why = f"{type(exc).__name__}: {exc}"
         why = f"every stage ran; the Definition of Done cannot be read: {why}"
         gate.say(why)
         return why
@@ -1803,21 +1837,31 @@ def _say_owed(gate: Gate, tree: OpsTree, gate_name: StepGate | str) -> list[Gate
     return owed
 
 
+def _label_age(reopened: bool) -> str:
+    return (
+        "predates the refresh"
+        if reopened
+        else "is on the PR but this host has not recorded stage 6"
+    )
+
+
 def _existing_pass(gate: Gate, tree: OpsTree) -> None:
     """The PR already carries `gate:<devops instance>-passed` from before a refresh (review
     p1-r1): `fr gate pass` would only re-close trackers, so the blockers are read here, on
     the refreshed workspace. The label is never removed by fr."""
+    reopened = bool(gate.state.reopened()[0] or 6 in gate.state.forgotten(gate.instance))
     # judged head-free, as stage 6's own pass is (R12, l-security-r1); `_owed_items` refuses
     # an unreadable plan, exit or Test Plan as stage 6 does (l-errors-r5)
     instance = gate.instance_of("devops")
     blockers = [i.line for i in _owed_items(gate, tree, instance)]
     if blockers:
         raise StageFailed(
-            f"PR #{gate.target.pr}'s gate:{instance}-passed predates the refresh, and the "
+            f"PR #{gate.target.pr}'s gate:{instance}-passed {_label_age(reopened)}, and the "
             f"refreshed workspace is still held: {'; '.join(blockers)}" + _recovery(gate, tree)
         )
-    gate.say("stage 6: the existing pass still holds after the refresh")
-    gate.finish(tree, 6, f"gate:{instance}-passed still holds after the refresh")
+    after = " after the refresh" if reopened else ""
+    gate.say(f"stage 6: the existing pass still holds{after}")
+    gate.finish(tree, 6, f"gate:{instance}-passed still holds{after}")
 
 
 def _recovery(gate: Gate, tree: OpsTree) -> str:
@@ -2063,14 +2107,10 @@ def _merged(gate: Gate, recorded: set[int]) -> bool:
 
 
 def _passed(gate: Gate, recorded: set[int]) -> bool:
-    """Stage 6 is done by the host state, or by the PR's `gate:<instance>-passed` label,
-    but the label only while no refresh reopened an op or forgot stage 6 since (review
-    p1-r1): a pass from before the refresh is re-checked by stage 6 itself."""
-    if 6 in recorded:
-        return True
-    if gate.state.reopened()[0] or 6 in gate.state.forgotten(gate.instance):
-        return False
-    return _pass_labelled(gate)
+    """Stage 6 is done by the host state alone (spec 2026-12-01-gate-blockers-shared R6):
+    the PR's `gate:<instance>-passed` label is read by stage 6 itself, which re-checks the
+    blockers before recording it."""
+    return 6 in recorded
 
 
 def _pass_labelled(gate: Gate) -> bool:
@@ -2303,9 +2343,10 @@ def run(gate: Gate) -> GateResult:
         return GateResult(False, tuple(ran), None, unreadable, 2)
     try:
         waiting = held_after_last_devops(gate)
-    except StageFailed as exc:
-        gate.say(exc.why)
-        return GateResult(False, tuple(ran), None, exc.why, 2)
+    except Exception as exc:  # noqa: BLE001 — R10: never a traceback after the last stage
+        why = exc.why if isinstance(exc, StageFailed) else f"{type(exc).__name__}: {exc}"
+        gate.say(why)
+        return GateResult(False, tuple(ran), None, why, 2)
     return _handed_off(gate, ran) if waiting else GateResult(True, tuple(ran))
 
 

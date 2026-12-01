@@ -101,6 +101,12 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)  # objects only, as merge_commit
         return git_ok(["merge-base", "--is-ancestor", sha, "HEAD"], self.path)
 
+    def contains_ref(self, ref: str) -> bool:
+        from fr.triage.gitseam import git, git_ok
+
+        git(["fetch", "--quiet", "origin"], self.path)
+        return git_ok(["merge-base", "--is-ancestor", ref, "HEAD"], self.path)
+
     def merge_commit(self, sha: str, message: str) -> str:
         from fr.ops.gate import SHA_RE, MergeConflict
         from fr.triage.gitseam import GitError, git, git_ok
