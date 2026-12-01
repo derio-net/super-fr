@@ -31,9 +31,12 @@ rows:
       yet marked merged, and never calls a PR the forge is still catching up on unmerged.
     origin:
     - spec:2026-11-30-queue-followups-2#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_queue_exec.py#test_a_landing_rereads_a_pr_the_forge_marks_merged_late
+      - super-fr:tests/unit/test_queue_exec.py#test_a_pr_still_unmerged_after_three_reads_is_not_yet_marked_merged
+    status: ci
+    notes: R4 proven by CI unit tests of the settled read-back
     verify: none
   - id: queue-release-stated
     capability: wave merge queue release
