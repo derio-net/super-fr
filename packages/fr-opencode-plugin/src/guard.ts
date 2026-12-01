@@ -3,7 +3,8 @@
 //
 // super-fr-parity: fr-isolation-guard.sh
 //
-// While a pipeline sentinel exists for this session, a shell command whose cwd
+// While a pipeline sentinel exists for this session (a child session: its nearest
+// armed ancestor's, spec 2026-12-01-opencode-child-guard; the caller passes that id), a shell command whose cwd
 // resolves inside the pipeline's base repo is refused, except: a leading `cd`
 // into a valid isolation workspace or an allowed prefix, the `fr isolation …`
 // lifecycle, `fr run start`, and the bootstrap/info `fr` verbs. The decision is

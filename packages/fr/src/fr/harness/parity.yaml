@@ -95,7 +95,9 @@ surfaces:
           fr-enabled test is marker.ts's `frEnabled`, the same quiet/stealth
           detection as the edit gate. Armed
           by the pipeline sentinel (`fr-pipeline-sentinel`). A model-driven
-          OpenCode 2 session's refused command is the post-merge walk.
+          OpenCode 2 session's refused command is the post-merge walk. A child
+          session (subagent) is judged through its nearest ancestor's sentinel
+          (spec 2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes:
         state: partial
         scope_note: >-
@@ -166,7 +168,9 @@ surfaces:
           push.ts refuses a `git push` from `execute.before` on `shell` while a
           pipeline sentinel is armed, with the bash hook's decision and message
           (test/push.test.ts compares 15 commands against the real script);
-          fail-open on every ambiguity, as the bash hook is.
+          fail-open on every ambiguity, as the bash hook is. A child session
+          (subagent) is judged through its nearest ancestor's sentinel (spec
+          2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: enforced}
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
@@ -195,7 +199,9 @@ surfaces:
           `skill` call (`execute.after`), held to the Python reader and the bash
           guard by tests/unit/test_sentinel_lifecycle.py. Partial because
           `execute.after` firing for a live `skill` call has not been observed
-          in a real OpenCode 2 session (plan journal p2-not-proven-live).
+          in a real OpenCode 2 session (plan journal p2-not-proven-live). A
+          child's pipeline skill arms its root session (spec
+          2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: absent}
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
