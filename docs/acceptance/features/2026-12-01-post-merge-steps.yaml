@@ -53,9 +53,13 @@ rows:
     origin:
     - spec:2026-12-01-post-merge-steps#R6
     - spec:2026-12-01-post-merge-steps#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_the_spec_reviewer_flags_post_merge_prose_in_check_three
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_each_skill_says_where_a_post_merge_step_goes
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_docs_ops_has_the_section
+    status: ci
+    notes: CI tripwire over the reviewer agent, three skills and docs/ops.md (R6, R7)
     verify: none
   - id: driver-imports-landed-state
     capability: triage wave driver
