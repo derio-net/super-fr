@@ -882,3 +882,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1886.
 ### followup-stealth-devcontainer · finding [open] (reviewer: out of scope) · Stealth gate workspaces cannot be devcontainers: running fr ops gate / fr tester gate for a stealth run inside a container needs the tracking repo's credentials in the container and the stealth config clone mounted
 
 Operator decision d-stealth-devcontainer-refuse (spec R13a): this batch refuses stealth + devcontainer at fr isolation up --acts-for and at stage 1, naming FR_ISOLATION_TARGET=worktree. Supporting it needs: mounting the stealth tracking clone and its config clone at their host paths, skipping the in-container reachability check and sync (the host stage already syncs and pins), and pushing every stealth commit to the tracking repo from inside the container, with that repo's credentials in the container's secrets. Quiet + devcontainer is supported (R13a).
+
+<!-- fr:journal kind=finding scope=plan id=followup-stealth-devcontainer-resolved created=2026-12-01T12:47:37+00:00 state=open resolves=followup-stealth-devcontainer out_of_scope=true -->
+### followup-stealth-devcontainer-resolved · finding [out-of-scope] · resolves followup-stealth-devcontainer: Stealth gate workspaces cannot be devcontainers: running fr ops gate / fr tester gate for a stealth run inside a container needs the tracking repo's credentials in the container and the stealth config clone mounted
+
+Scoped out by operator decision d-stealth-devcontainer-refuse; filed as a follow-up.
