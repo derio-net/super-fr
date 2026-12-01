@@ -90,3 +90,88 @@ the switch itself removed the duplicated list chains (snapshot._all_prs, check, 
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 one new describe branch; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Dead prs remedy and _LIST_WORDS entry after the R13 early return (phase 2)
+
+model.py Truncation.describe; docstring also stale.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · check/snapshot now include gated_prs (and judged_prs) with no test (phase 2)
+
+check.py _missing_reason/classify and snapshot._all_prs widened to every collected PR, intended by R11 but unpinned.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Switched readers other than operator entries have no behaviour test (phase 2)
+
+probe, batch._branch_prs, Linker.from_facts, kanban, views, wave_driver_snapshot find_pr, wave_driver_reads export orphans.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Function-granular allowlist masks other raw reads in check.classify (phase 2)
+
+The judged_prs read in classify passed under the unranked-PR reason.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Tripwire scanner misses self.facts.prs, facts.issues[n].prs and aliased issue loops (phase 2)
+
+Spec-conformant but weak; For binding code duplicated.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · Three extra allowlist entries are absent from the spec's reader table (phase 2)
+
+check.stale_dispatches, lanes.unlisted_gated_prs, pr_gates.loose_prs are justified but the spec table did not name them.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Lineage test stub ignores collected_prs' repo argument (phase 2)
+
+tests/unit/test_operator_entries_lineage.py _facts no longer exercises per-repo filtering.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-01T20:17:16+00:00 phase=2 state=open review_scope=out -->
+### p2-r8 · finding [open] (reviewer: out of scope) · Raw PR-list reads remain in fr/commands outside the R12 scan (phase 2)
+
+commands/triage_batch_cmd.py:415-416 and commands/triage_queue_cmd.py:116-117 build PR pools by hand and miss judged_prs/gated_prs; they predate this change and the spec scopes R11/R12 to fr/triage.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-2 created=2026-12-01T20:17:16+00:00 phase=2 -->
+### review-phase-2 · review · phase 2 review: 8 findings, 7 fixed, 1 out of scope (phase 2)
+
+Independent reviewer checked R10-R13 and Design E/F: accessor semantics, every switched reader's state filters, Linker precedence (unchanged: GitHub shares one number space per repo), operator-entry admission through the real _read path, the tripwire, R13 wording; ran the targeted tests (149 passed). Findings p2-r1..p2-r7 in scope, fixed in b0f9cab23 and the spec table edit; p2-r8 out of scope. Post-fix run: 6341 passed, 9 skipped.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Dead prs remedy and _LIST_WORDS entry after the R13 early return (phase 2)
+
+b0f9cab23 removes the unreachable remedy and _LIST_WORDS entry and fixes the docstring; test_the_prs_truncation_names_the_all_state_history still pins the wording.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: check/snapshot now include gated_prs (and judged_prs) with no test (phase 2)
+
+tests/unit/test_triage_collected_pr_readers.py: test_a_judged_key_naming_a_pr_only_in_gated_prs_is_found_not_orphaned, test_a_judged_key_naming_a_pr_only_in_an_issues_prs_is_found_not_orphaned, test_the_snapshot_covers_a_pr_only_in_judged_prs_or_gated_prs.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Switched readers other than operator entries have no behaviour test (phase 2)
+
+tests/unit/test_triage_collected_pr_readers.py adds a behaviour test per switched reader (probe, batch x2, linker, kanban, views, wave_driver_snapshot, wave_driver_reads x2); five fail on the pre-phase code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Function-granular allowlist masks other raw reads in check.classify (phase 2)
+
+Allowlist keys are (module, function, attribute); check.classify has separate prs and judged_prs entries with their own reasons; test_an_allowance_names_its_attribute.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Tripwire scanner misses self.facts.prs, facts.issues[n].prs and aliased issue loops (phase 2)
+
+Scanner flags any *.facts.<list>, facts.issues[n].prs, loops over facts.issues or a local alias of it; one shared _bound helper; self-tests per shape; docstring states the no-type-inference limit.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: Three extra allowlist entries are absent from the spec's reader table (phase 2)
+
+Spec Design E table now lists check.stale_dispatches, lanes.unlisted_gated_prs and pr_gates.loose_prs with their reasons, and the allowlist key shape.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Lineage test stub ignores collected_prs' repo argument (phase 2)
+
+The _facts stub filters by repo case-blind; test_another_repos_pr_head_is_not_read_for_this_repo.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-01T20:17:16+00:00 phase=2 state=open resolves=p2-r8 out_of_scope=true -->
+### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: Raw PR-list reads remain in fr/commands outside the R12 scan (phase 2)
+
+The two command-module PR pools predate this change; R11/R12 are scoped to fr/triage by the spec. Filed as a follow-up at deliver.
