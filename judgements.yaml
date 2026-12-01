@@ -19200,6 +19200,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-01T21:11:41.908525Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -21890,6 +21897,11 @@ batches:
     runner: herdr
     handle: w45:pA
     branch: feat/batch-restart-fresh-sessions
+  - kind: approval
+    at: '2026-12-01T21:08:41.453854Z'
+    pr: 1892
+    head: 741558aec0dde9f252841f14d3bb3ddea4a396df
+    patch_id: 211c465b48b5c68a9ddcdce58ecc5b3fea54c062
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
