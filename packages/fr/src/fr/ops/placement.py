@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from fr.artifacts import paths
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fr.placement.stealth import StealthRef
     from fr.run.model import RunState
 
@@ -83,9 +85,7 @@ def _quiet(root: Path, run_id: str) -> Located:
             f"({', '.join(sorted(f.name for f, _ in hits))}); fr will not pick one"
         )
     feature, path = hits[0]
-    return Located(
-        path, _parse(path), paths.QUIET, feature.name, _owner(fr_root, feature.name)
-    )
+    return Located(path, _parse(path), paths.QUIET, feature.name, _owner(fr_root, feature.name))
 
 
 def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
@@ -140,3 +140,36 @@ def locate_run(root: Path, run_id: str, stealth_ref: StealthRef | None) -> Locat
     if paths.outside_repo(root) == paths.QUIET:
         return _quiet(root, run_id)
     return _repo(root, run_id)
+
+
+def publishing_refusal(placement: str, command: str) -> str | None:
+    """Why *command* may not run a stage under *placement*, or None under repo.
+
+    FAIL-CLOSED GUARD, removed by phase 5 of plan 2026-12-01-gate-blockers-shared (spec
+    R14): until the stages publish into the artifact space (their finish commits docs/ on
+    the product ops branch, pushes it, and stage 8 opens a housekeeping PR), a stage run
+    under quiet or stealth would put fr artifacts on a product branch. The commands call it
+    before `--yes` does anything, and both engines' `run` call it again as a backstop."""
+    if placement == paths.REPO:
+        return None
+    return f"`{command}` does not yet publish under placement {placement}: preview only"
+
+
+def refuse_publishing(located: Located, command: str, refuse: Callable[[str], NoReturn]) -> None:
+    """The commands' half of `publishing_refusal`: *refuse* before `--yes` writes anything
+    under quiet or stealth. Removed with it by phase 5 (spec R14)."""
+    if (why := publishing_refusal(located.placement, command)) is not None:
+        refuse(why)
+
+
+def isolation_up_args(
+    placement: str, owner_branch: str, stealth_ref: StealthRef | None
+) -> list[str]:
+    """The `fr isolation up` arguments a stage adds for its workspace (R13): under quiet and
+    stealth it acts for the feature's OWNER branch, and under stealth it names the ref."""
+    if placement == paths.REPO:
+        return []
+    args = ["--acts-for", owner_branch]
+    if placement == paths.STEALTH and stealth_ref is not None:
+        args += ["--stealth", stealth_ref.text]
+    return args

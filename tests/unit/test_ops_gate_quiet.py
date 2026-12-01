@@ -16,6 +16,7 @@ from fr.placement import quiet, stealth
 from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunState, StepRecord, dump_run_state
 
 from tests.unit.settings_repo import make_repo
+from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
 
@@ -222,3 +223,110 @@ def test_another_writer_still_refuses_under_quiet(quiet_gate: Path) -> None:
     result = CliRunner().invoke(app, ["debt", "archive-pr"])
     assert result.exit_code != 0
     assert "not available under placement quiet" in result.output
+
+
+# ------------------------------------- fail closed until phase 5 publishes (spec R14)
+
+
+@pytest.mark.parametrize("group", ["ops", "tester"])
+def test_yes_refuses_under_quiet_before_anything_runs(
+    quiet_gate: Path, group: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.cli import app
+    from fr.commands import ops_gate_cmd, tester_cmd
+    from typer.testing import CliRunner
+
+    def no_host(*_a: object, **_k: object) -> None:
+        raise AssertionError("the command reached a host port")
+
+    for mod in (ops_gate_cmd, tester_cmd):
+        monkeypatch.setattr(mod, "HostCheckout", no_host)
+    fr_wt = quiet.worktree_path(quiet_gate)
+    before = (quiet.head_branch(fr_wt), (fr_wt / ".git").read_text())
+    result = CliRunner().invoke(app, [group, "gate", "--run", "run-1", "--yes"])
+    assert result.exit_code == 2, result.output
+    assert f"`fr {group} gate` does not yet publish under placement quiet: preview only" in (
+        result.output
+    )
+    assert (quiet.head_branch(fr_wt), (fr_wt / ".git").read_text()) == before
+    assert not list((Path.home() / ".cache/fr/worktrees").glob("*/chore__*"))
+
+
+def test_the_ops_engine_refuses_a_stage_outside_repo(ops_root: Path) -> None:
+    import dataclasses
+
+    from fr.ops import gate as gate_mod
+
+    from tests.unit.test_ops_gate import _gate
+
+    gate, host, tree, forge, _, said = _gate(ops_root)
+    gate.target = dataclasses.replace(gate.target, placement="quiet", owner_branch="feat/o")
+    result = gate_mod.run(gate)
+    assert (result.ok, result.code) == (False, 2)
+    assert "does not yet publish under placement quiet" in result.why
+    assert host.calls == [] and tree.calls == [] and forge.calls == []
+
+
+def test_the_tester_engine_refuses_a_walk_outside_repo() -> None:
+    from types import SimpleNamespace
+
+    from fr.tester import gate as tg
+
+    said: list[str] = []
+    gate = SimpleNamespace(target=SimpleNamespace(placement="stealth"), say=said.append)
+    result = tg.run(gate)  # type: ignore[arg-type]
+    assert (result.ok, result.code) == (False, 2)
+    assert said == ["`fr tester gate` does not yet publish under placement stealth: preview only"]
+
+
+# --------------------------------------------------- the workspace acts for (R13)
+
+
+@pytest.mark.parametrize(
+    ("placement", "ref", "extra"),
+    [
+        ("repo", None, []),
+        ("quiet", None, ["--acts-for", "feat/o"]),
+        ("stealth", "/srv/t.git@main", ["--acts-for", "feat/o", "--stealth", "/srv/t.git@main"]),
+    ],
+)
+def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
+    ops_root: Path, placement: str, ref: str | None, extra: list[str]
+) -> None:
+    import dataclasses
+
+    from fr.ops import gate as gate_mod
+
+    from tests.unit.test_ops_gate import HEAD, PRIMARY, _gate
+
+    gate, host, *_ = _gate(ops_root)
+    gate.target = dataclasses.replace(
+        gate.target,
+        placement=placement,
+        owner_branch="feat/o",
+        stealth_ref=stealth.parse_ref(ref) if ref else None,
+    )
+    gate_mod.stage_1(gate)
+    (up,) = [a for a, _ in host.calls if a[:2] == ["isolation", "up"]]
+    assert up == ["isolation", "up", "--repo", str(PRIMARY), "--profile", "ops", "--branch",
+                  "chore/ops-p", "--base", HEAD, *extra]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("placement", "extra"), [("repo", []), ("quiet", ["--acts-for", "feat/o"])]
+)
+def test_the_tester_archive_workspace_acts_for_the_feature(
+    ops_root: Path, placement: str, extra: list[str]
+) -> None:
+    import dataclasses
+
+    from fr.tester import gate as tg
+
+    from tests.unit.test_tester_gate import ARCHIVE_BRANCH, _setup
+
+    gate, host, *_ = _setup(ops_root, devops=False)
+    gate.target = dataclasses.replace(gate.target, placement=placement, owner_branch="feat/o")
+    tg.workspace(gate)
+    (up,) = [c[0] for c in host.calls if c[0][:2] == ["isolation", "up"]]
+    assert up[up.index("--branch") + 1] == ARCHIVE_BRANCH
+    assert up[up.index("--base") + 2 :] == extra

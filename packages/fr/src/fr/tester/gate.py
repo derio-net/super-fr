@@ -46,6 +46,7 @@ from fr.ops.gate import (
     valid_sha,
 )
 from fr.ops.mask import strip_control
+from fr.ops.placement import isolation_up_args
 from fr.tester import probes as step_probes
 from fr.tester.probes_model import Probe, load_probes
 from fr.tester.state import HostTesterState, TesterStateError
@@ -260,7 +261,9 @@ def workspace(gate: TesterGate) -> EvidenceTree:
             gate.host.rev_parse(f"origin/{gate.default}") or "", f"origin/{gate.default}'s tip"
         )
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--branch",
-                                gate.branch, "--base", tip])  # fmt: skip
+                                gate.branch, "--base", tip,
+                                *isolation_up_args(t.placement, t.feature_branch,
+                                                   t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(gate.branch) is None:
             raise StageFailed(f"`fr isolation up --branch {gate.branch}` exited {code}", code=2)
         gate.say(f"evidence workspace {gate.branch} up, from {gate.default} at {tip[:12]}")
@@ -604,8 +607,12 @@ def _run(gate: TesterGate) -> GateResult:
 def run(gate: TesterGate) -> GateResult:
     """The walk: stop at the first refusal or owed item, name it, and exit 0 done or handed
     off, 1 a stopped or unfinished walk, 2 a refusal."""
+    from fr.ops.placement import publishing_refusal
     from fr.triage.gitseam import GitError
 
+    if (held := publishing_refusal(gate.target.placement, "fr tester gate")) is not None:
+        gate.say(held)  # the backstop for a caller that bypasses the command (R14: phase 5)
+        return GateResult(False, (), failed=None, why=held, code=2)
     try:
         return _run(gate)
     except Stopped:

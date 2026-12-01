@@ -47,6 +47,7 @@ from fr.journal.model import (
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
 from fr.ops.answers import TooManyMisses, ask_answer
+from fr.ops.placement import isolation_up_args
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk
@@ -1021,7 +1022,9 @@ def stage_1(gate: Gate) -> None:
     _refuse_an_ops_gap(gate, base, merged=merged)
     if reused is None:
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--profile",
-                                t.profile, "--branch", t.ops_branch, "--base", base])  # fmt: skip
+                                t.profile, "--branch", t.ops_branch, "--base", base,
+                                *isolation_up_args(t.placement, t.feature_branch,
+                                                   t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(t.ops_branch) is None:
             raise StageFailed(f"`fr isolation up --branch {t.ops_branch}` exited {code}")
         gate.state.set_cut(base)
@@ -2328,8 +2331,12 @@ def run(gate: Gate) -> GateResult:
     per devops instance, 7 per tester instance, then 8, R7). Stop at the first failure,
     naming it, or hand off when a held tester instance comes before the next devops
     instance. A restart (R6) re-enters from the top, the walk read again."""
+    from fr.ops.placement import publishing_refusal
     from fr.spec import TestPlanHeadingError
 
+    if (held := publishing_refusal(gate.target.placement, "fr ops gate")) is not None:
+        gate.say(held)  # the backstop for a caller that bypasses the command (R14: phase 5)
+        return GateResult(False, (), None, held, 2)
     progress = _Progress()
     while True:
         try:
