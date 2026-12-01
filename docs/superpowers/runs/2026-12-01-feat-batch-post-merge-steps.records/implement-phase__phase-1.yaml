@@ -28,5 +28,14 @@ journal:
       `deliver_prose_gate` reads `run_spec(state)`, which needs `state.steps`. The quiet
       minimal-body test calls `deliver_pr_gate` with a SimpleNamespace state that has none, and
       stubs every gate it does not exercise; it now stubs this one too, the same way.
+  - kind: discovery
+    id: p1-unreadable-spec
+    phase: 1
+    title: "spec_prose_refusal returns None for an unreadable or undecodable spec, as fr.shape.spec_shape_problem does"
+    body: |
+      The fast tier caught `test_exit_label_sync_points.py::test_p2_r1_a_run_with_no_pr_says_nothing_even_for_an_undecodable_spec`:
+      reading an undecodable spec raised at spec-review. The prose check now leaves an
+      unreadable spec to the steps' other validators, like the design-shape check, and
+      `deliver_prose_gate` relies on that instead of its own `is_file()` test.
 resolves: []
 evidence: {}
