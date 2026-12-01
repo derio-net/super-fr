@@ -41,6 +41,7 @@ from fr.triage.claims import held_line
 from fr.triage.components import page
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
+from fr.triage.fresh_sessions import restart_exclude
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.merge_stops import MergeStop, record_stop
 from fr.triage.model import (
@@ -136,6 +137,7 @@ class ExecuteMixin(DriverState):
         pass ends there; a partial one collects only the changed repos and reads nothing
         live for the carried ones; an essential-only one dispatches nothing and leaves
         the board as it was."""
+        self._pass_started = self.ports.now()  # the restart spares what this pass starts (R1)
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
@@ -366,7 +368,15 @@ class ExecuteMixin(DriverState):
         """Restart idle sessions once per recorded runner, after every close-out this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
-        and none of it holds the drive or changes `--once`'s exit code."""
+        and none of it holds the drive or changes `--once`'s exit code. Every session the
+        state records as freshly started is excluded (2026-12-01-restart-fresh-sessions R1)."""
+        if not self._restart:
+            return
+        try:
+            exclude = restart_exclude(self.target, self._pass_started, self.ports.now())
+        except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
+            self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
+            return
         for name, probe in self._restart.items():
             runner = self._try_runner(name)
             if runner is None:
@@ -382,7 +392,7 @@ class ExecuteMixin(DriverState):
                         f"runner `{name}` cannot restart sessions: {refusal}",
                     )
                     continue
-                result = runner.restart_idle()
+                result = runner.restart_idle(exclude=exclude)
             except Exception as exc:  # noqa: BLE001 - upkeep, never the drive's work
                 self.ports.err_console(
                     f"[yellow]warning:[/yellow] restarting `{escape(name)}` sessions failed: "

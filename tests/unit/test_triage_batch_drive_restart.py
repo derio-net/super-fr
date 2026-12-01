@@ -100,7 +100,7 @@ def test_two_closeouts_in_one_pass_restart_once_after_both_started(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert len(rrunner.dispatched) == 1  # one collected close-out takes both (R15)
-    assert rrunner.restarts == [()]
+    assert rrunner.restarts == [("w2:p1K",)]  # the close-out it just started is spared
     last_dispatch = max(i for i, c in enumerate(rrunner.calls) if c == "dispatch")
     assert rrunner.calls.index("restart_idle") > last_dispatch
     assert "restart: 2 ok, 1 skipped, 0 failed" in out
@@ -385,3 +385,64 @@ def test_a_refusal_stop_still_names_unpushed_state(
     assert result.exit_code == 2, result.output
     assert execs == []
     assert asked == [1]
+
+
+# ------------------------------------------- spec 2026-12-01-restart-fresh-sessions R1, R2
+
+
+def test_the_restart_excludes_the_closeout_the_same_pass_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
+) -> None:
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    rrunner.handle = "w1:p6"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    (exclude,) = rrunner.restarts
+    assert "w1:p6" in exclude
+
+
+def test_a_pass_longer_than_the_grace_still_excludes_what_it_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    clock = [NOW]
+    monkeypatch.setattr(triage_batch_cmd, "_now", lambda: clock[0])
+    real_dispatch = rrunner.dispatch
+
+    def _slow(item: Any) -> Any:
+        handle = real_dispatch(item)
+        clock[0] = NOW + timedelta(minutes=20)  # the rest of the pass outlives the grace
+        return handle
+
+    rrunner.dispatch = _slow  # type: ignore[method-assign]
+    rrunner.handle = "w1:p6"
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    (exclude,) = rrunner.restarts
+    assert "w1:p6" in exclude
+
+
+def test_an_unreadable_state_at_restart_time_restarts_nothing_and_says_so(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage import fresh_sessions
+    from fr.triage.errors import TriageError
+
+    def _unreadable(path: Any) -> Any:
+        raise TriageError("judgements.yaml: truncated")
+
+    monkeypatch.setattr(fresh_sessions, "load_judgements", _unreadable)
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert rrunner.restarts == []
+    assert out.count("no session restarted") == 1
+    assert "judgements.yaml: truncated" in out

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import datetime
+from pathlib import Path
 
+from fr.session_age import FRESH_SESSION_GRACE
 from fr.triage.model import (
     ArchiveConflictEvent,
     CloseoutEvent,
@@ -19,6 +21,7 @@ from fr.triage.model import (
     DispatchEvent,
     Judgements,
     ReplacementEvent,
+    load_judgements,
 )
 
 
@@ -40,3 +43,12 @@ def _started(judgements: Judgements) -> Iterator[tuple[datetime, str | None]]:
 def fresh_handles(judgements: Judgements, cutoff: datetime) -> frozenset[str]:
     """The handle of every session started at or after *cutoff* (R1); empty handles never."""
     return frozenset(handle for at, handle in _started(judgements) if handle and at >= cutoff)
+
+
+def restart_exclude(target: Path, pass_started: datetime, now: datetime) -> list[str]:
+    """The handles every runner's restart must spare, read from *target*'s judgements after
+    the pass's own writes: started since the earlier of the pass's start and *now* minus the
+    grace, so a pass longer than the grace still spares what it started (R1). Raises
+    whatever loading the state raises; the caller restarts nothing then."""
+    cutoff = min(pass_started, now - FRESH_SESSION_GRACE)
+    return sorted(fresh_handles(load_judgements(target / "judgements.yaml"), cutoff))
