@@ -28,6 +28,10 @@ RED_WAIT = "red-wait\0"
 `head` and said once per key."""
 
 
+CI_WAIT = "ci-wait\0"
+"""The key prefix of a head waiting on its CI re-run (R13): carried in the warn's `head`."""
+
+
 def run_owns_red(head: str) -> bool:
     """Whether a warn's *head* is the R5 key of a red head whose run is still at a step: the
     run's own loop owns it, so it is no Need. A red head whose cursor could not be read stays
@@ -58,6 +62,24 @@ def red_session(batch: Batch, pr: LivePr, sessions: Mapping[str, str]) -> str | 
     return "absent" if gone else None
 
 
+def rerun_actions(bid: str, pr: LivePr, warned: Collection[str]) -> list[Action] | None:
+    """The re-run (`ci-rerun`) or the once-per-head wait line for *pr*'s failing CI, or None
+    when it is red as today (R12, R13): shared by a batch PR and a collected close-out PR."""
+    verdict = pr.rerun
+    if verdict is None or verdict.kind == "red":
+        return None
+    if verdict.kind == "rerun":
+        runs = ", ".join(str(r) for r in verdict.runs)
+        return [Action("ci-rerun", bid, f"PR #{pr.number} CI failed only on cancelled jobs at "
+                       f"{pr.head[:12]}: re-run the failed jobs of run {runs}", pr=pr.number,
+                       head=pr.head, runs=verdict.runs)]  # fmt: skip
+    key = f"{CI_WAIT}{bid}\0{pr.head}"
+    if key in warned:
+        return []
+    return [Action("warn", bid, f"PR #{pr.number} CI re-run under way at {pr.head[:12]}: waiting "
+                   "for it", pr=pr.number, head=key)]  # fmt: skip
+
+
 def red_actions(
     bid: str,
     pr: LivePr,
@@ -67,7 +89,11 @@ def red_actions(
 ) -> list[Action]:
     """The actions for batch *bid*'s failing PR: the red hand-back when its run delivered
     (or names no cursor), or is at a step with its *session* `absent` (l-errors-r1: no loop
-    is left to own it), else one non-red warn per head and state, said once (*warned*)."""
+    is left to own it), else one non-red warn per head and state, said once (*warned*). A
+    head whose CI failed only on cancelled jobs (`pr.rerun`) is re-run once, or waited on while
+    the re-run goes, before any of that (batch-driver-resilience R12, R13)."""
+    if (planned := rerun_actions(bid, pr, warned)) is not None:
+        return planned
     if delivered.state in ("delivered", "no-cursor") or (
         delivered.state == "at-step" and session == "absent"
     ):

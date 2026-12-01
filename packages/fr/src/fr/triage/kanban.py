@@ -168,6 +168,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "closeout-pr-closed": "close-out PR closed unmerged",
     "closeout-needs-review": "close-out PR needs review",
     "closeout-abandoned": "close-out ended with no PR",
+    "ci-rerun": "re-run CI",
 }
 NEEDS_YOU = "needs you: session blocked"
 NEEDS_YOU_ARCHIVE_HELD = "needs you: archive conflict, hand-backs spent"  # merge-truth R12

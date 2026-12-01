@@ -35,7 +35,6 @@ backend declares unsupported).
 from __future__ import annotations
 
 import importlib
-import importlib.metadata
 import json
 import os
 import re
@@ -55,6 +54,7 @@ import typer
 from pydantic import ValidationError
 
 from fr.acceptance.ci import CI_CONFIG_PATHS
+from fr.binary_identity import installed_identity as installed_identity
 from fr.commands import triage_cmd, triage_kanban_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -2535,17 +2535,6 @@ _SUPERVISOR: int | None = None
 """The pid of the supervisor this driver runs under (`--supervised-by`), else None (R12)."""
 
 
-def _installed_version() -> str | None:
-    """The `fr` version installed now, read afresh from its metadata; None when it
-    cannot be read. A `post_merge` that reinstalls `fr` changes it under the running
-    driver, whose own code stays what it imported (gh#998)."""
-    importlib.invalidate_caches()
-    try:
-        return importlib.metadata.version("fr")
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
 def _exec(argv: list[str]) -> None:
     """Replace this process with *argv* (gh#998: the driver restarts on the `fr`
     `post_merge` installed); tests replace it."""
@@ -2735,11 +2724,12 @@ def command_ports() -> DriverPorts:
         load_state=_late("_load_state"),
         fetch_now=_late("fetch_now"),
         push_now=_late("push_now"),
+        release_now=_late("triage_cmd", "release_now"),
         queue_writer=_late("queue_writer"),
         event_writer=_late("event_writer"),
         save_marker=_late("_save_marker"),
         recollect=_late("recollect"),
-        installed_version=_late("_installed_version"),
+        installed_code=_late("installed_identity"),
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
         visibility_client=_late("triage_cmd", "make_visibility_client"),

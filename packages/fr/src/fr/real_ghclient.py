@@ -552,6 +552,14 @@ class RealGhClient:
         _gh._run_gh(["api", "-X", "POST", f"repos/{repo}/actions/runs/{int(run_id)}/rerun"])
 
     @_hosted
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun-failed-jobs` through `gh api` (spec
+        2026-11-30-batch-driver-resilience R10), on this client's host."""
+        _gh._run_gh(
+            ["api", "-X", "POST", f"repos/{repo}/actions/runs/{int(run_id)}/rerun-failed-jobs"]
+        )
+
+    @_hosted
     def label_exists(self, repo: str, name: str) -> bool:
         from fr.real_ghrestclient import _is_404
 

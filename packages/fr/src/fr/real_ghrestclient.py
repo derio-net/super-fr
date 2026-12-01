@@ -866,6 +866,10 @@ class RealGhRestClient:
         """`POST actions/runs/{id}/rerun` (spec 2026-11-29-run-state-ci-cost R7)."""
         self._api(f"repos/{repo}/actions/runs/{int(run_id)}/rerun", method="POST")
 
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun-failed-jobs` (spec batch-driver-resilience R10)."""
+        self._api(f"repos/{repo}/actions/runs/{int(run_id)}/rerun-failed-jobs", method="POST")
+
     def label_exists(self, repo: str, name: str) -> bool:
         """`GET labels/{name}`; a 404 is a missing label (merge-train-safety §A)."""
         try:

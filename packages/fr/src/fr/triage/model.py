@@ -35,7 +35,7 @@ from pydantic import (
 from fr.config.space import PRODUCT_TRIAGE_STATE
 from fr.gates import Gate
 from fr.isolation.types import _home
-from fr.triage.errors import TriageError
+from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
 
 # The version this fr WRITES for facts.json, on EVERY scope. 4 added the `group` scope kind
@@ -1857,6 +1857,14 @@ def _check_schema(
     if type(value) is not int or value not in accepted:
         suffix = f"; {remedy}" if remedy else ""
         reads = " or ".join(str(v) for v in accepted)
+        if type(value) is int and value > max(accepted):
+            raise NewerStateSchema(
+                path,
+                value,
+                max(accepted),
+                f"{path}: unsupported schema {value}, written by a newer fr (this fr reads up "
+                f"to {max(accepted)}); install an fr that reads schema {value}",
+            )
         raise TriageError(
             f"{path}: unsupported schema {value!r} (this fr reads schema {reads}){suffix}"
         )

@@ -427,6 +427,11 @@ class FakeGhClient(TrustAnswers):
         self._gate()
         self.calls.append(("rerun_workflow_run", {"repo": repo, "run_id": run_id}))
 
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        """`POST actions/runs/{id}/rerun-failed-jobs`: recorded, nothing else."""
+        self._gate()
+        self.calls.append(("rerun_failed_jobs", {"repo": repo, "run_id": run_id}))
+
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         self.calls.append(("pr_view", {"repo": repo, "number": number}))
         p = self.prs[(repo, number)]

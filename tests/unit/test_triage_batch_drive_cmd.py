@@ -7118,3 +7118,29 @@ def test_a_done_session_takes_the_archive_conflict(
     assert messenger.dispatched == []
     (event,) = _archive_conflicts(tmp_path)
     assert (event.delivered, event.handle) == ("session", CLOSEOUT_B1)
+
+
+def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """batch-driver-resilience p3-r5: the executor hands `ci-rerun` to `ci_rerun.execute`,
+    which re-runs each run through the repo's client."""
+    from fr.triage.batch_drive import Action
+
+    _proposed(world, tmp_path)
+    driver = make_driver(
+        triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
+        checkouts={}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    reruns: list[tuple[str, int]] = []
+
+    class Client:
+        def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+            reruns.append((repo, run_id))
+
+    driver._clients[REPO] = Client()  # type: ignore[assignment]
+    line, did, _ = driver._act(
+        Action("ci-rerun", "b1", "re-run", pr=7, head="h" * 40, runs=(11, 12)), world.facts(), 0
+    )
+    assert did and line == "re-ran"
+    assert reruns == [(REPO, 11), (REPO, 12)]
