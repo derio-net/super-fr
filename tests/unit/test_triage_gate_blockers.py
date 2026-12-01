@@ -215,14 +215,93 @@ def test_r1_the_exit_is_read_once_per_ledger_read(
     assert len(calls) == 1
 
 
-def test_r1_gate_blockers_takes_a_given_exit(tmp_path: Path) -> None:
-    """The shared check accepts the exit the caller already holds."""
-    import inspect
+def test_r1_gate_blockers_uses_a_given_exit_and_does_not_read_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r5: given *exit_*, `gate_blockers` never calls `run_exit` itself."""
+    from fr.ops.holds import gate_blockers
+    from fr.run.model import parse_run_state
+    from fr.verification import exit as exit_mod
 
-    from fr.ops.holds import gate_blockers, gate_items
+    checkout = _plan_repo(tmp_path)
+    root = tmp_path / "tree"
+    checkout.snapshot_paths(
+        "origin/main",
+        ("docs", ".fr", "docs/superpowers/runs"),
+        root,
+    )
+    state = parse_run_state((root / "docs/superpowers/runs/r1.yaml").read_text())
+    held = exit_mod.run_exit(root, state)
 
-    for fn in (gate_items, gate_blockers):
-        assert "exit_" in inspect.signature(fn).parameters
+    def boom(*a: Any, **k: Any) -> Any:
+        raise AssertionError("run_exit called")
+
+    monkeypatch.setattr(exit_mod, "run_exit", boom)
+    assert gate_blockers(root, state, "tester", exit_=held)
+
+
+def test_r1_an_outcome_in_the_archived_spec_journal_clears_the_blocker(tmp_path: Path) -> None:
+    """p1-r5: the archived spec journal is snapshotted and read."""
+    checkout = _plan_repo(tmp_path, outcome=True)
+    clone = checkout.path
+    live = clone / "docs/superpowers/journals/specs/s.md"
+    arch = clone / "docs/superpowers/implemented/journals/specs/s.md"
+    arch.parent.mkdir(parents=True)
+    _git(clone, "mv", str(live), str(arch))
+    _git(clone, "commit", "--quiet", "-m", "archive journal")
+    _git(clone, "push", "--quiet", "origin", "HEAD:main")
+    _git(clone, "fetch", "--quiet", "origin")
+    assert _read(checkout, blockers=True).blockers == {"tester": ()}
+
+
+def test_r1_a_spec_journal_that_does_not_parse_holds_the_gate(tmp_path: Path) -> None:
+    """p1-r5: an unreadable journal records no outcome."""
+    checkout = _plan_repo(tmp_path, outcome=True)
+    clone = checkout.path
+    (clone / "docs/superpowers/journals/specs/s.md").write_text("not a journal\n\x00: [\n")
+    _git(clone, "add", "docs/superpowers/journals")
+    _git(clone, "commit", "--quiet", "-m", "break journal")
+    _git(clone, "push", "--quiet", "origin", "HEAD:main")
+    _git(clone, "fetch", "--quiet", "origin")
+    read = _read(checkout, blockers=True)
+    (line,) = read.blockers["tester"]
+    assert "no recorded outcome" in line
+
+
+def test_p1_r1_an_unreadable_cwd_marker_does_not_affect_the_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = _plan_repo(tmp_path)
+    cwd = tmp_path / "elsewhere"
+    cwd.mkdir()
+    (cwd / ".fr-isolation").write_text("{ not: [valid\n")
+    monkeypatch.chdir(cwd)
+    assert _read(checkout, blockers=True).blockers["tester"]
+
+
+def test_p1_r2_unknown_reasons_name_no_temp_root(tmp_path: Path) -> None:
+    section = TESTER + "gate: r-other=devops\n"
+    checkout = _plan_repo(tmp_path, section=section, other=True, ops="ops: [unclosed\n  - : :\n")
+    one = _read(checkout, blockers=True).blockers_unknown
+    two = _read(checkout, blockers=True).blockers_unknown
+    assert one == two and one["devops"]
+    assert "fr-ledger-" not in one["devops"] and "/tree" not in one["devops"]
+
+
+def test_p1_r6_a_runbook_outside_dot_fr_is_snapshotted(tmp_path: Path) -> None:
+    section = TESTER + "gate: r-other=devops\n"
+    ops = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n    needs: [rb]\n"
+    checkout = _plan_repo(tmp_path, section=section, other=True, ops=ops)
+    clone = checkout.path
+    (clone / ".fr").mkdir(exist_ok=True)
+    (clone / ".fr/ops.yaml").write_text("runbook: docs/runbook.yaml\n")
+    (clone / "docs/runbook.yaml").write_text("- id: rb\n  summary: do it\n  phase: post-merge\n")
+    _git(clone, "add", ".fr/ops.yaml", "docs/runbook.yaml")
+    _git(clone, "commit", "--quiet", "-m", "runbook")
+    _git(clone, "push", "--quiet", "origin", "HEAD:main")
+    _git(clone, "fetch", "--quiet", "origin")
+    read = _read(checkout, blockers=True)
+    assert "devops" in read.blockers and "devops" not in read.blockers_unknown
 
 
 # -- the ledger copies carry the blockers on both routes (R1) -------------------------------
@@ -343,7 +422,8 @@ def test_r2_unknown_blockers_hold_with_the_reason() -> None:
 
 def test_r2_blockers_never_read_hold_the_pass() -> None:
     (action,) = _plan()
-    assert action.kind == "gate-held" and "not read" in action.detail
+    assert action.kind == "gate-held" and "run r1's exit holds no tester gate" in action.detail
+    assert "record them with `fr tester gate --run r1`" in action.detail
 
 
 def test_r2_issue_1050_walked_rows_and_an_unrecorded_step_pass_nothing(tmp_path: Path) -> None:

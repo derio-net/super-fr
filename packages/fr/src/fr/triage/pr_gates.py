@@ -64,7 +64,7 @@ def gate_actions(
                 walker = walker_command(gate, ledger.run)
                 out.append(
                     Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed, rows "
-                           f"walked but {held_by}; walk it with `{walker}`", pr=ledger.pr,
+                           f"walked but {held_by}; record them with `{walker}`", pr=ledger.pr,
                            gate=gate, repo=where, run=ledger.run)
                 )  # fmt: skip
                 continue
@@ -86,7 +86,7 @@ def _held_by(ledger: GateLedger, gate: str) -> str | None:
         return "; ".join(lines) if lines else None
     if gate in ledger.blockers_unknown:
         return f"its blockers cannot be read ({ledger.blockers_unknown[gate]})"
-    return "its blockers were not read"
+    return f"run {ledger.run}'s exit holds no {gate} gate"
 
 
 def _closed_out(batch: Batch) -> bool:

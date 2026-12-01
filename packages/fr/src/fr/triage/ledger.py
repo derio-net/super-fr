@@ -215,7 +215,7 @@ def gated_rows_at(
         twin = archive_twin(spec) if spec else None
         paths = (*EXIT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
         if blockers:
-            paths += _journal_paths(state, spec)
+            paths += (*_journal_paths(state, spec), *_runbook_paths(checkout, ref))
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
             checkout.snapshot_paths(ref, paths, root)
@@ -260,17 +260,35 @@ def gated_rows_at(
 
 def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
     """The spec journal and the plan journal of the run, live and archived: what the Test Plan
-    outcomes and the ops' evidence are recorded in."""
+    outcomes and the ops' evidence are recorded in. Built from the relative path constants,
+    like `EXIT_INPUTS`, so the driver's own working directory decides nothing."""
     from fr.archive import spec_slug_of
-    from fr.journal.model import journal_read_candidates
 
-    out: list[Path] = []
+    out: list[str] = []
     if spec:
-        out += journal_read_candidates(Path("."), "spec", spec_slug_of(Path(spec)))
+        slug = spec_slug_of(Path(spec))
+        out += [f"{KIND_DIRS[k]}/{slug}.md" for k in ("journal-specs", "journal-archived-specs")]
     plan = next((p for p in _plan_paths(state)[:1]), None)
     if plan:
-        out += journal_read_candidates(Path("."), "plan", Path(plan).name)
-    return tuple(p.as_posix() for p in out)
+        slug = Path(plan).name
+        out += [f"{KIND_DIRS[k]}/{slug}.md" for k in ("journal-plans", "journal-archived-plans")]
+    return tuple(out)
+
+
+def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
+    """The runbook file `.fr/ops.yaml` names at *ref* (relative to the repo root), which a plan
+    op may `needs:`; none when there is no such config or it does not say."""
+    from fr.ops.load import CONFIG_REL
+
+    text = checkout.show(ref, CONFIG_REL.as_posix())
+    if text is None:
+        return ()
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return ()  # `load_ops` says so, as `fr gate pass` would
+    runbook = doc.get("runbook") if isinstance(doc, dict) else None
+    return (runbook,) if isinstance(runbook, str) and runbook else ()
 
 
 def _blockers(
@@ -302,7 +320,7 @@ def _blockers(
             SettingsError,
             OSError,
         ) as exc:
-            unknown[instance] = str(exc)
+            unknown[instance] = str(exc).replace(f"{root}/", "").replace(str(root), ".")
     return held, unknown
 
 
