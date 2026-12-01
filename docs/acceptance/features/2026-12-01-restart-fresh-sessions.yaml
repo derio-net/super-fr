@@ -1,0 +1,80 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-restart-fresh-sessions
+repo: derio-net/super-fr
+rows:
+  - id: restart-spares-fresh-sessions
+    capability: triage wave driver
+    acceptance: The wave driver's post-merge restart never restarts a session its state
+      records as started within the last 10 minutes, including a close-out or batch
+      session the same pass started
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R1
+    - spec:2026-12-01-restart-fresh-sessions#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: restart-reports-lost-name
+    capability: triage wave driver
+    acceptance: When a restarted session's agent name is not restored, the driver's
+      restart output names the pane and the reason
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R4
+    - spec:2026-12-01-restart-fresh-sessions#R5
+    - spec:2026-12-01-restart-fresh-sessions#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: closeout-adopts-late-pr
+    capability: triage wave driver
+    acceptance: A close-out ended with no PR whose branch later has an open PR is adopted
+      instead of starting a second close-out for the same batches; when a second one
+      already runs, the duplicate is shown as a Need
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R7
+    - spec:2026-12-01-restart-fresh-sessions#R8
+    - spec:2026-12-01-restart-fresh-sessions#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-restart-skips-young-process
+    capability: herdr runner
+    acceptance: herdr restart-idle skips a Claude pane whose process is younger than
+      10 minutes (reason fresh), and one whose process age cannot be read (reason age
+      unreadable)
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: operator-entry-closing-issue-admitted
+    capability: triage merge queue
+    acceptance: An operator queue entry for a PR that closes an in-scope issue is judged
+      on its collected author and origin and admitted when trusted, like one that closes
+      no issue
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R10
+    - spec:2026-12-01-restart-fresh-sessions#R11
+    - spec:2026-12-01-restart-fresh-sessions#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: pr-history-warning-wording
+    capability: triage collect
+    acceptance: collect's PR-limit warning says the all-state PR history was cut and
+      that open PRs are listed separately
+    origin:
+    - spec:2026-12-01-restart-fresh-sessions#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
