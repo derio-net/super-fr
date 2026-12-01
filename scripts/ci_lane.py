@@ -606,9 +606,7 @@ def bookkeeping_lane(
         try:
             found = _reused_lane(runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd)
         except RecordUnreadableError as exc:
-            print(
-                f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr
-            )
+            print(f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr)
             return {}
         if found:
             return found
