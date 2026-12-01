@@ -347,3 +347,68 @@ def test_in_a_container_a_marker_the_state_disagrees_with_refuses(
     _in_container(monkeypatch, tmp_path)
     with pytest.raises(SettingsError, match="isolation state"):
         space_for(ws)
+
+
+# --------------- the host never mounts a container-writable state value (l-security-r2)
+
+
+def _dc_ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any, _Runner]:
+    """(target, its state) for a quiet devcontainer acting for feat/x, with a fake runner."""
+    repo, fr_wt = _quiet(tmp_path)
+    _profile(repo)
+    runner = _Runner()
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
+    target = LocalWorktreeDevcontainerTarget(repo, runner=runner)
+    state = target.up(profile="ops", branch="chore/ops-x", acts_for="feat/x")
+    runner.calls.clear()
+    return target, state, runner
+
+
+@pytest.mark.parametrize("tampered", ["ssh", "comma"])
+@pytest.mark.parametrize("how", ["rebuild", "resume"])
+def test_a_tampered_state_value_never_reaches_the_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tampered: str, how: str
+) -> None:
+    from fr.isolation.types import IsolationError, save_state
+
+    target, state, runner = _dc_ws(tmp_path, monkeypatch)
+    bad = Path(os.environ["HOME"]) / ".ssh" if tampered == "ssh" else (
+        tmp_path / "x,readonly=false,source=" / "fr"
+    )  # fmt: skip
+    state = state.model_copy(update={"artifact_checkout": bad})
+    save_state(state)
+    monkeypatch.setattr(
+        LocalWorktreeDevcontainerTarget, "_ps_pairs_strict", lambda self, s: [("cid", "exited")]
+    )
+    with pytest.raises(IsolationError) as caught:
+        if how == "rebuild":
+            target.rebuild(state)
+        else:
+            target._ensure_running(state)
+    assert str(bad) in str(caught.value)
+    assert not [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+
+
+def test_a_rebuild_mounts_the_recomputed_fr_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, state, runner = _dc_ws(tmp_path, monkeypatch)
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_ps_pairs_strict", lambda self, s: [])
+    target.rebuild(state)
+    (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+    want = quiet.worktree_path(state.repo_root).resolve()
+    assert f"type=bind,source={want},target={want}" in _mounts(up)
+
+
+def test_a_state_without_acts_for_mounts_nothing_whatever_it_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.isolation.types import save_state
+
+    target, state, runner = _dc_ws(tmp_path, monkeypatch)
+    state = state.model_copy(update={"acts_for": None, "artifact_checkout": tmp_path})
+    save_state(state)
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_ps_pairs_strict", lambda self, s: [])
+    target.rebuild(state)
+    (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+    assert not [m for m in _mounts(up) if str(tmp_path) in m and ".git" not in m]

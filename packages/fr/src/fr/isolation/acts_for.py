@@ -67,3 +67,27 @@ def artifact_checkout_path(repo: Path) -> Path:
         return quiet.ensure_worktree(repo).resolve()
     except SettingsError as e:
         raise IsolationError(str(e)) from e
+
+
+def mount_source(repo: Path, state: Any) -> Path | None:
+    """The artifact checkout `devcontainer up` mounts for *state* (R13a, lens
+    l-security-r2): never the value the isolation state records, which the container can
+    write, but the quiet `fr` worktree recomputed on the host, and only for a workspace that
+    acts for a feature. A recorded value that differs from it, or a path holding a comma
+    (it would add mount options), refuses."""
+    if state.acts_for is None:
+        return None
+    path = artifact_checkout_path(repo)
+    recorded = state.artifact_checkout
+    if recorded is not None and Path(recorded).resolve() != path:
+        raise IsolationError(
+            f"the isolation state of {state.branch} records the artifact checkout {recorded}, "
+            f"but this repo's `fr` worktree is {path}; fr mounts neither. "
+            f"`fr isolation down --branch {state.branch}` removes the workspace"
+        )
+    if "," in str(path):
+        raise IsolationError(
+            f"the `fr` worktree path {path} holds a comma, which a bind mount cannot carry; "
+            "nothing was mounted"
+        )
+    return path

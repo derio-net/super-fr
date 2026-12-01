@@ -19,7 +19,7 @@ from fr._hosts import detect_backend
 from fr.artifacts.paths import KIND_DIRS, below
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.isolation import preserve as _preserve
-from fr.isolation.acts_for import artifact_checkout_path
+from fr.isolation.acts_for import artifact_checkout_path, mount_source
 from fr.isolation.branchrefs import (
     RemoteView,
     _forge_runner,
@@ -219,7 +219,9 @@ class LocalWorktreeDevcontainerTarget:
             artifact_checkout=state.artifact_checkout,
         )
         try:
-            self._devcontainer_up(worktree, name, artifact_checkout=state.artifact_checkout)
+            self._devcontainer_up(
+                worktree, name, artifact_checkout=mount_source(self.repo_root, state)
+            )
         except IsolationError as err:
             raise IsolationError(
                 f"{err}\nThe workspace for {branch} is recorded: fix the cause and re-run "
@@ -340,7 +342,9 @@ class LocalWorktreeDevcontainerTarget:
             )
             try:
                 self._devcontainer_up(
-                    state.worktree, state.profile, artifact_checkout=state.artifact_checkout
+                    state.worktree,
+                    state.profile,
+                    artifact_checkout=mount_source(self.repo_root, state),
                 )
             except StaleProfileError:
                 raise
@@ -391,7 +395,7 @@ class LocalWorktreeDevcontainerTarget:
                 state.profile,
                 remove_existing=True,
                 no_cache=no_cache,
-                artifact_checkout=state.artifact_checkout,
+                artifact_checkout=mount_source(self.repo_root, state),
             )
         except StaleProfileError:
             raise
