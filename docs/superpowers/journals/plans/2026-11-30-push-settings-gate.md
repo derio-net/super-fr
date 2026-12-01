@@ -495,3 +495,8 @@ Gate keeps its refusal: a second approve after a decline or a no-terminal refusa
 ### p3-r7-resolved-2 · finding [fixed] · resolves p3-r7: fr settings check's driven-triage conflict keys only on git.push, silent for git.pr: ask alone
 
 Operator decided to record it fixed: the lens review's l-docs-accuracy-r4 commits (00bc982bd, 57e8be868, 13de47e8e) make the driven-triage rule fire on either git.push or git.pr ask, with tests.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved-2 created=2026-12-01T20:56:58+00:00 phase=3 state=open resolves=p3-r8 tracked_by=https://github.com/derio-net/super-fr/issues/1899 -->
+### p3-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1899] · resolves p3-r8: batch_closeout.execute(gate=None) and Gate.remote=None default to no ask (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1899.
