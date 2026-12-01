@@ -232,3 +232,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-run-leftovers-phase-p3 created=2026-12-01T20:50:06+00:00 -->
 ### phase-split-2026-12-01-run-leftovers-phase-p3 · decision · ask: the lens return and its prose (R10, R10a, R15) is its own ask, and risk-first after the generated phase exists
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-01-run-leftovers-phase-p1 created=2026-12-01T20:50:08+00:00 -->
+### tier-2026-12-01-run-leftovers-phase-p1 · decision · hard: changes the journal-check, deliver and reviewer-return gates every run relies on
