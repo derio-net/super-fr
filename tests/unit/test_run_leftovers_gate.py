@@ -335,6 +335,30 @@ class TestReverseReviewerReturn:
         assert "p2-r2" in flat
         assert "outside the reviewer grammars" in flat
 
+    def test_a_phase_review_owns_every_phases_ids_not_only_its_own(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # p1-r1 (review finding): phase 2's review refuses a `p1-r9` and a `p3-r9`
+        # minted in its window that no block returned — no phase id is a minting route.
+        _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
+        entries = [
+            _f("p2-r1", _SINCE, phase=2),
+            _f("p1-r9", _SINCE, phase=2),
+            _f("p3-r9", _SINCE, phase=3),
+        ]
+        flat = _flat(_check(entries, _target("plan", 2)))
+        assert "p1-r9" in flat and "p3-r9" in flat
+        assert "outside the reviewer grammars" in flat
+
+    def test_a_reviewer_files_a_later_phases_finding_under_its_own_phase(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # reverse-check-window: a finding filed against a later phase keeps its
+        # reviewer's phase in its id; returned by the block, it passes.
+        _observe(monkeypatch, _View([_child("rev-1", _block("p1-r3 | out | later"))]))
+        entries = [_f("p1-r3", _SINCE, phase=2)]
+        assert _check(entries, _target("plan", 1)) == []
+
     def test_a_phase_id_from_before_the_unit_opened_is_not_refused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

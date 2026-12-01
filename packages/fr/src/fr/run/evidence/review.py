@@ -314,7 +314,7 @@ def check_returned_findings(
                 )
                 continue
             returned[fid] = (scope, d.agent_id)
-    minted = unreturned_since(entries, _owns(target, id_re), since, returned)
+    minted = unreturned_since(entries, id_re.match, since, returned)
     if minted and not unreadable and not malformed:
         problems.append(unreturned_problem(minted, "this review's reviewers"))
     elif minted and unreadable and not noted:
@@ -407,16 +407,6 @@ def unreturned_since(
         for e in created_since(findings, since)
         if owns(e.id) and e.id not in returned and states.get(e.id) != "refuted"
     ]
-
-
-def _owns(target: EvidenceTarget, id_re: re.Pattern[str]) -> Callable[[str], bool]:
-    """The ids a reviewer of `target` alone may hand out: a phase review's
-    `p<N>(<letter>)?-r<k>` for ITS phase, else the target's whole grammar."""
-    phase = target.phase
-    if phase is None:
-        return lambda fid: id_re.match(fid) is not None
-    mine = re.compile(rf"^p{phase}[a-z]?-r")
-    return lambda fid: id_re.match(fid) is not None and mine.match(fid) is not None
 
 
 def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
