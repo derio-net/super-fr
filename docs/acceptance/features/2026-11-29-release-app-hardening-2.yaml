@@ -127,3 +127,19 @@ amendments:
     why: 'walked by Test Plan step 1: release.yml run 46601419722 on test/release-guard-walk:
       guard failed "refusing: ref refs/heads/test/release-guard-walk is not refs/heads/main…",
       prepare and publish skipped'
+  - row: release-guard-live
+    op: set-status
+    base: 1
+    status: walked
+    notes: 'walked by Test Plan step 2: release.yml run 46318942915 on main after merge:
+      guard green, prepare ran'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T07:57:43Z'
+      evidence: 'Test Plan step 2: release.yml run 46318942915 on main after merge:
+        guard green, prepare ran'
+    why: 'walked by Test Plan step 2: release.yml run 46318942915 on main after merge:
+      guard green, prepare ran'
