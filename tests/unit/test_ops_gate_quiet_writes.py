@@ -616,3 +616,48 @@ def test_the_clean_start_refusal_names_an_earlier_failed_keep(tmp_path: Path) ->
     _write(repo, PLAN_JOURNAL)
     with pytest.raises(StageFailed, match="earlier stop"):
         placement_writes.require_clean(ops_placement.ArtifactCheckout(repo, FEATURE))
+
+
+# ------------------------------- operator text names where evidence is (l-docs-accuracy-r3)
+
+
+def test_the_evidence_place_follows_the_placement(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    gate, *_ = _gate(ops_root)
+    assert gate.evidence_where == "chore/ops-p"
+    _quiet(gate, ops_root)
+    assert gate.evidence_where == "the artifact branch"
+
+
+def test_stage_6_pass_notes_name_the_artifact_branch_under_quiet(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root)
+    for name, value in (("_refresh", None), ("_pass_labelled", False), ("_say_owed", [])):
+        monkeypatch.setattr(gate_mod, name, lambda *a, _v=value, **k: _v)
+    monkeypatch.setattr(gate_mod, "tester_steps", lambda *a, **k: [])
+    gate.instance = "devops"
+    tree.gate_pass_code = 0  # the pass succeeds: its argv is the point
+    gate_mod.stage_6(gate)
+    (args,) = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:2] == ["gate", "pass"]]
+    notes = args[args.index("--notes") + 1]
+    assert "recorded on the artifact branch" in notes and "chore/ops-p" not in notes
+
+
+def test_the_tester_walkers_messages_name_the_artifact_branch_under_quiet(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+) -> None:
+    from fr.tester import gate as tg
+
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    said: list[str] = []
+    gate.say = said.append
+    tg._publish(gate, tree, "tester")
+    line = next(x for x in said if "passed and pushed" in x)
+    assert "pushed to the artifact branch" in line and "chore/ops-p" not in line

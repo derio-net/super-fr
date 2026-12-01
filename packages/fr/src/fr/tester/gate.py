@@ -453,7 +453,8 @@ def _pass(gate: TesterGate, tree: OpsTree, instance: str) -> bool:
         gate.say(f"gate:{instance}-passed is already on PR #{t.pr}")
         return True
     notes = (
-        f"Tester gate of run {t.run.run}: steps and rows of {instance} recorded on {gate.branch}"
+        f"Tester gate of run {t.run.run}: steps and rows of {instance} recorded on "
+        f"{gate.evidence_where}"
     )
     argv = ["gate", "pass", "--repo", t.repo, "--pr", str(t.pr), "--gate", instance, "--run",
             t.run.run, "--notes", notes]  # fmt: skip
@@ -508,7 +509,7 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
         raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
     if held:
         why = (
-            f"{instance} passed and pushed to {gate.branch}, but the archive is held "
+            f"{instance} passed and pushed to {gate.evidence_where}, but the archive is held "
             f"({'; '.join(held)}); no housekeeping PR was opened. Clear the hold, then re-run "
             f"`{rerun}`: it archives and opens the PR"
         )
@@ -517,7 +518,7 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
     gate.tester.mark_finished(instance)
     if remaining:
         command = walker_command(remaining[0], t.run.run)
-        gate.say(f"{instance} passed and pushed to {gate.branch}; {remaining[0]} is next")
+        gate.say(f"{instance} passed and pushed to {gate.evidence_where}; {remaining[0]} is next")
         gate.say(f"next: {command}")
         return GateResult(True, (7,), handoff=command)
     if co is not None:

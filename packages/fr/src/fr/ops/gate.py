@@ -676,6 +676,13 @@ class Gate:
         """The branch this walker records on and pushes: the ops branch."""
         return self.target.ops_branch
 
+    @property
+    def evidence_where(self) -> str:
+        """Where the walker's evidence is recorded, for operator text (lens
+        l-docs-accuracy-r3): `branch` under repo, the artifact branch under quiet and stealth
+        (R14)."""
+        return self.branch if self.target.placement == "repo" else "the artifact branch"
+
     def publish(self, tree: OpsTree) -> None:
         """Push `branch` (the ops branch only once stage 3 rebased it onto the default
         branch, so it never carries unmerged PR code), leased on the sha fr last pushed by
@@ -1820,7 +1827,9 @@ def stage_6(gate: Gate) -> None:
             f"and outcomes excluded ({'; '.join(i.line for i in owed_now)}); `fr gate pass` "
             "was not run" + _recovery(gate, tree)
         )
-    notes = f"DevOps stage of run {t.run.run}: ops and devops steps recorded on {t.ops_branch}"
+    notes = (
+        f"DevOps stage of run {t.run.run}: ops and devops steps recorded on {gate.evidence_where}"
+    )
     owed = tester_steps(gate, tree, _paired_tester(instance))
     if owed:
         notes += "; the Tester gate owns: " + "; ".join(f"step {s.n}: {s.text}" for s in owed)
