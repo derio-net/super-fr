@@ -169,8 +169,10 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-security-r1,l-security-r2,l-security-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
           lenses: docs-accuracy=25:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4;security=21:l-security-r1,l-security-r2,l-security-r3;tests=22:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
   deliver:
-    state: running
-    at: '2026-12-01T20:50:31+00:00'
+    state: done
+    at: '2026-12-01T21:51:18+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/1891
     units:
       step/deliver:
         attempts:
@@ -178,5 +180,14 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 4a3b92e2-ad7f-477b-8c27-53cf8bfdf630
+          returned: '2026-12-01T21:50:35+00:00'
+          outcome: done
+        evidence:
+          tests: ci:cd2525cc3dffe082db146b75d14579539c51a864+7f34b2386d5e7d291711bd53b2657220d0817ed4;tree=f5e4a2c47c282e4313c93d34d3396567a950e6d14615c3e271e602e802db48fb
+          walk: 20261201T214141Z.log@316b2d3837bb
+          proportionality: 7f34b2386d5e7d291711bd53b2657220d0817ed4:9194445ee43e2a709a1a1f06ccf424b8fcc5feaaf5fcb34a9b682cff8c78b692
+          docs: 7f34b2386d5e7d291711bd53b2657220d0817ed4:d628388fb7fc1501a02a10c39019081733b87415c41bd248aa5c96b48775265a
+          visual: none
+          settle: managed
 fr_version: 9.1.0rc11
 pr: https://github.com/derio-net/super-fr/pull/1891
