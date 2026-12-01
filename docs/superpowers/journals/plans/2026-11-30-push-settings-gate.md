@@ -95,3 +95,73 @@ _push_product passes may= with every product branch the move may push (_product_
 ### p1-r4-resolved · finding [fixed] · resolves p1-r4: The scenario's resume step flipped to auto, so it proved nothing about ask surviving a re-run (phase 1)
 
 The scenario's re-run now stays under ask with no terminal and must be refused again, removal branch still off origin. Stealth and migrate-branch are covered by unit tests (they need a tracking repo or a drifted workspace and a tty respectively).
+
+<!-- fr:journal kind=decision scope=plan id=p2-adopt-closeout-ask-before-any-write created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-adopt-closeout-ask-before-any-write · decision · adopt and closeout ask once before their first write, not inside the publish step (phase 2)
+
+`adopt_batch` calls `gate.approve` with the planned publish and PR right after the
+`--yes` check, before the rename and every other step, so a refusal is exit 2 with
+nothing written (inside the step it would be the step runner's exit-1 stop report).
+The gate reaches adopt as a new `DriverPorts.remote_gate` port
+(`triage_batch_cmd._remote_gate`, which turns a SettingsError into the verb's refusal).
+The closeout verb approves before it saves its marker or cuts its worktree, and also
+hands the gate to `batch_closeout.execute(gate=...)`, which approves before
+`tree.push`; the driver passes none. triage_batch_cmd.py is at 2969 of its 2972 budget.
+
+<!-- fr:journal kind=decision scope=plan id=p2-debt-sweep-reads-pr-before-push created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-debt-sweep-reads-pr-before-push · decision · archive-pr reads the open PR before the push and hands it to _open_or_refresh (phase 2)
+
+`_open_or_refresh` takes the `existing` PR read before the push (keyword), so the
+gate's decision (ask about a PR creation only when none exists) and the create/refresh
+choice read the same answer. Four direct calls in test_ci_request_call_sites.py pass it.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-click-exit-is-a-runtimeerror created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-click-exit-is-a-runtimeerror · discovery · typer.Exit is a RuntimeError, so archive-pr's except RuntimeError turned the gate's exit 2 into exit 1 (phase 2)
+
+click's `Exit` subclasses RuntimeError. archive-pr's sweep body catches RuntimeError
+for git failures, so a `typer.Exit(2)` raised inside it surfaced as exit 1. An
+`except typer.Exit: raise` ahead of it keeps the declined answer's exit 2.
+
+<!-- fr:journal kind=decision scope=plan id=p2-ops-gate-remote-field created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-ops-gate-remote-field · decision · the ops Gate carries an optional remote gate; its refusal is a code-2 StageFailed the publish wrappers let through (phase 2)
+
+`Gate.remote: RemoteWriteGate | None = None` (None asks nothing, as before);
+`Gate.approve_remote` declares the ops-branch push and the housekeeping PR. `publish`,
+`push_branch`, `finish`, the refresh merge and `archive_and_publish` re-raise its
+StageFailed instead of rewording it. `ops_gate_cmd._remote_gate(root, prompt)` builds
+it from the base checkout's settings and the prompt the Gate already holds; tester_cmd
+imports the same helper.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-docs-check-pages created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-docs-check-pages · discovery · fr docs check also flagged five pages beyond the two R10 names (phase 2)
+
+fr-devops-gate.md, ops.md, tester-gate.md and fr-triage.md now say that the walkers and
+adopt/closeout ask under git.push/git.pr ask; fr-wave-driver.md,
+herdr-control-sessions.md and reference/cli.md got a reviewed stamp only. Phase 3
+changes the driver and should revisit fr-wave-driver.md.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-fast-tier-not-finished created=2026-12-01T19:15:52+00:00 phase=2 -->
+### p2-fast-tier-not-finished · discovery · the --fr-scope fast tier selects nearly the whole suite on this branch and was stopped at 3% (phase 2)
+
+`uv run pytest --fr-scope origin/main -n 2 -q --no-cov` reached 3% in about 20 minutes
+with no failure on a host at load ~37 (the settings model and the docs pages put most
+tests in scope), so it was stopped. The targeted runs, all green after the last code
+change: `-k "adopt or closeout or driver_ports or layering or module_budget or
+forge_writes or product_push"` (824), the debt tests (325), `-k "ops_gate or tester or
+ops_refresh or import_direction ..."` (496) and `-k settings` (263). CI is the suite
+evidence (`tests: ci`).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-01T19:15:52+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+one helper (_approve_sweep) and a pass-through existing PR read; ruff and mypy clean, nothing duplicated to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-01T19:15:52+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+approve_remote is the one approval helper the three publish sites share; the StageFailed pass-throughs are the minimal change
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-01T19:15:52+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+help text, docs and a status move: no production code to clean
