@@ -163,3 +163,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-01-post-merge-steps-p2 created=2026-12-01T15:29:07+00:00 -->
+### phase-split-2026-12-01-post-merge-steps-p2 · decision · ask: super-fr#1849 (the driver's landed import) is its own independently reviewable ask
