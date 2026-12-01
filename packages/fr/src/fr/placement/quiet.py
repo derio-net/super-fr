@@ -27,7 +27,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -1027,6 +1027,59 @@ def branch_of(root: Path) -> str | None:
     return branch
 
 
+ACTS_FOR_BRANCH: Final = re.compile(r"chore/(?:ops|archive)-[A-Za-z0-9._-]+")
+"""The workspace branches that may act for a feature (R13): the DevOps stage's ops
+workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
+
+
+def acts_for_problem(
+    placement: str | None, workspace_branch: str | None, acted: str, space_root: Path
+) -> str | None:
+    """Why a workspace on *workspace_branch* may not act for *acted* (R13), or None when all
+    three conditions hold: placement quiet or stealth, a `chore/ops-<slug>` or
+    `chore/archive-<slug>` workspace, and the feature's OWNER (below *space_root*) naming
+    *acted*."""
+    if placement not in (paths.QUIET, paths.STEALTH):
+        return f"the placement is {placement or 'repo'}, not quiet or stealth"
+    if workspace_branch is None or not ACTS_FOR_BRANCH.fullmatch(workspace_branch):
+        return (
+            f"the workspace branch {workspace_branch!r} is neither chore/ops-<slug> nor "
+            "chore/archive-<slug>"
+        )
+    try:
+        fid = paths.checked_feature_id(acted)
+    except SettingsError as e:
+        return str(e)
+    owner = owner_of(space_root, fid)
+    if owner != acted:
+        where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
+        return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
+    return None
+
+
+def acts_for_holds(
+    root: Path, marker: Mapping[str, Any] | None, placement: str, space_root: Path
+) -> str | None:
+    """The branch the workspace at *root* acts for, None when its marker names none; a
+    `SettingsError` when the marker's `acts_for` fails R13's conditions (never a fallback
+    to the workspace's own feature)."""
+    if not marker or marker.get("acts_for") is None:
+        return None
+    acted = marker["acts_for"]
+    if not isinstance(acted, str):
+        raise SettingsError(
+            f"{Path(root) / '.fr-isolation'}: `acts_for` is not a branch name ({acted!r}); "
+            "fr will not fall back to this workspace's own feature"
+        )
+    problem = acts_for_problem(placement, branch_of(root), acted, space_root)
+    if problem is not None:
+        raise SettingsError(
+            f"placement {placement}: the workspace {root} acts for {acted!r}, but {problem}; "
+            "fr will not fall back to this workspace's own feature (R13)"
+        )
+    return acted
+
+
 def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     """The quiet `ArtifactSpace` of the checkout at *root*: the fr worktree, and the
     feature its branch names (none in the fr worktree itself). `create=False` (`fr
@@ -1042,6 +1095,13 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
             f"placement quiet: {root} has a detached HEAD and no workspace marker naming "
             "its branch; a quiet feature is named by its branch"
         )
+    from fr.isolation.marker import marker_at
+
+    marker = marker_at(root)
+    if marker and marker.get("acts_for") is not None:  # R13: the gate stage's workspace
+        if create:
+            ensure_worktree(root)
+        branch = acts_for_holds(root, marker, paths.QUIET, path) or branch
     fid = check_feature_id(root, branch)
     if create:
         ensure_worktree(root)

@@ -72,6 +72,9 @@ class IsolationState(BaseModel):
     # Under stealth, the tracking ref (`<repo>@<branch>`) the run chose (R24 "the local
     # record"); None otherwise.
     tracking: str | None = None
+    # The feature branch a gate stage's workspace acts for (spec 2026-12-01-gate-blockers-
+    # shared R13, `fr isolation up --acts-for`), also written to the marker; None otherwise.
+    acts_for: str | None = None
 
     model_config = {"frozen": True}
 
@@ -269,6 +272,7 @@ def carried_state(
         base_sha=base_sha or (prior.base_sha if prior else None),
         placement=placement or (prior.placement if prior else None),
         tracking=tracking or (prior.tracking if prior else None),
+        acts_for=prior.acts_for if prior else None,
     )
 
 

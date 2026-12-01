@@ -382,6 +382,12 @@ def up(
         help="Resume stealth run <run-id> from its tracking repo (any host): its branch "
         "comes from the tracking repo, reconciled with the target's pushed code.",
     ),
+    acts_for: str | None = typer.Option(
+        None,
+        "--acts-for",
+        help="Make this gate workspace (chore/ops-<slug> or chore/archive-<slug>, under "
+        "quiet or stealth) read and write the artifacts of the feature this branch owns.",
+    ),
 ) -> None:
     """Create worktree + start the profile's devcontainer against it.
 
@@ -402,9 +408,17 @@ def up(
         if resume is not None:
             resumed, branch = _prepare_resume(repo, extra, resume, branch)
         assert branch is not None
+        if acts_for is not None:
+            from fr.isolation import acts_for as _acts_for
+
+            _acts_for.check(repo, branch, acts_for, extra.get("stealth"))
         state = _up_target(repo, branch).up(
             profile=profile, branch=branch, path=path, base=base, no_fetch=no_fetch, **extra
         )
+        if acts_for is not None or state.acts_for is not None:
+            from fr.isolation import acts_for as _acts_for
+
+            state = _acts_for.record(state, acts_for)
         if resumed is not None and resume is not None:
             _finish_resume(state, resumed, resume)
         if session:
