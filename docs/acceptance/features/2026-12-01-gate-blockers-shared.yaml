@@ -52,9 +52,11 @@ rows:
       Test Plan steps and rows or fr gate pass, never walking rows alone.
     origin:
     - spec:2026-12-01-gate-blockers-shared#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r5_the_tester_hint_names_steps_rows_and_the_walker
+    status: ci
+    notes: 'R5 proven in CI: the Tester hint names steps, rows and the walker'
     verify: none
   - id: devops-label-rechecked
     capability: DevOps stage gate pass
