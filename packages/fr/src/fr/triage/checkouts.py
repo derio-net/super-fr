@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
@@ -103,6 +104,18 @@ def default_clone(
             return f"{why}; give --checkout {scope.target}=PATH"
         return f"{why}, not {scope.target}: give --checkout {scope.target}=PATH"
     return None
+
+
+def cwd_toplevel(make: Callable[[Path | None], Any]) -> Path | None:
+    """The working directory's clone toplevel through *make(None)* (a `Checkout.at`), None
+    when it is in no git clone; any other refusal git made raises, carrying git's reason."""
+    from fr.triage.gitseam import NotAClone
+
+    try:
+        path: Path = make(None).path
+    except NotAClone:
+        return None
+    return path
 
 
 def quiet_toplevel(toplevel: Callable[[], Path | None]) -> Path | None:
