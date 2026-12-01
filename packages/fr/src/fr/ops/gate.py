@@ -804,8 +804,9 @@ class Gate:
                     self.publish(tree)
         except Exception as exc:  # noqa: BLE001 — git's own words
             why = exc.why if isinstance(exc, StageFailed) else exc
+            code = exc.code if isinstance(exc, StageFailed) else 1  # l-errors-r1: a refusal
             raise StageFailed(
-                f"cannot commit and push stage {n}'s record to {where}: {why}"
+                f"cannot commit and push stage {n}'s record to {where}: {why}", code=code
             ) from exc
         if not done:
             self.say(f"stage {n} ({name}): pushed; not done yet")

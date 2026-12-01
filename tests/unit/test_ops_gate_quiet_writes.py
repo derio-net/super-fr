@@ -551,3 +551,21 @@ def test_another_features_uncommitted_non_fragment_file_is_not_the_stages_concer
     repo = _artifact_repo(tmp_path)
     _write(repo, "features/feat__y/OWNER", "feat/y\nedited\n")
     placement_writes.require_clean(ops_placement.ArtifactCheckout(repo, FEATURE))
+
+
+def test_finish_keeps_a_refusals_exit_code(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-errors-r1: a stray-file refusal (exit 2) stays exit 2 through Gate.finish."""
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root)
+
+    def refused(*_a: object) -> None:
+        raise StageFailed("uncommitted files the stage does not write (x)", code=2)
+
+    monkeypatch.setattr(placement_writes, "commit_evidence", refused)
+    with pytest.raises(StageFailed) as caught:
+        gate.finish(tree, 4, "body")
+    assert caught.value.code == 2 and "does not write" in caught.value.why
