@@ -165,3 +165,9 @@ rows are walked post-merge and the tester gate holds the close-out until they ar
 
 - post-merge — operator-driven: in a real OpenCode 2.x session in an fr-enabled base clone, invoke `fr-brainstorming` (arming the session), then have it dispatch a subagent that runs `git status` in the base clone: the subagent's call is refused with the fr-isolation message, and the same command led by `cd <worktree> &&` is allowed; then, on a branch whose PR is merged, the subagent's `git push` from the workspace is refused by the push guard (row `opencode-child-shell-guard`).
 - post-merge — operator-driven: in a fresh top-level session, dispatch a subagent that invokes `fr-brainstorming` in the base clone: `~/.cache/fr/sentinels/` gains a file named by the TOP-LEVEL session id, and the top-level session's own base-clone `git status` is then refused (row `opencode-child-sentinel-root`).
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-01-opencode-child-guard | `derio-net/super-fr` | `2026-12-01-opencode-child-guard` | — |
