@@ -53,7 +53,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-01T18:16:42+00:00'
+    at: '2026-12-01T18:35:49+00:00'
     members:
     - implement-phase
     - review-phase
@@ -87,6 +87,15 @@ steps:
           reviewer: a2046c36590d1659e
           visual: none
           findings: p1-resumed-move-reads-quiet-settings,p1-r1,p1-r2,p1-r3,p1-r4
+      phase/2/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-01T18:35:49+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: 4a3b92e2-ad7f-477b-8c27-53cf8bfdf630
   journal-check:
     state: pending
   lens-review:
