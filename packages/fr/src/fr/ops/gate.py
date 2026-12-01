@@ -311,6 +311,14 @@ class GateState(Protocol):
 
     def forgotten(self, instance: str | None = None) -> set[int]: ...
 
+    def artifact_pin(self) -> str | None: ...
+
+    def set_artifact_pin(self, sha: str) -> None: ...
+
+    def artifact_seen(self) -> str | None: ...
+
+    def set_artifact_seen(self, sha: str) -> None: ...
+
 
 class HostGateState:
     """The operator's own record of a run's DevOps stage (R15): the stages done and the PR
@@ -450,6 +458,25 @@ class HostGateState:
         forgot = _forgotten_by(data)
         return forgot.get(str(instance), forgot[ANY_INSTANCE])
 
+    def artifact_pin(self) -> str | None:
+        """Under quiet and stealth, the artifact branch's commit stage 1 started from: the
+        evidence it carries counts for nothing inside the stages (spec
+        2026-12-01-gate-blockers-shared R7). None under repo, and in a file written before."""
+        pin = self._data().get("artifact_pin")
+        return str(pin) if pin is not None else None
+
+    def set_artifact_pin(self, sha: str) -> None:
+        self._write({**self._data(), "artifact_pin": sha})
+
+    def artifact_seen(self) -> str | None:
+        """The artifact branch's commit the stage last brought its checkout to (R15's
+        comparison point); the pin until a refresh moves it."""
+        seen = self._data().get("artifact_seen")
+        return str(seen) if seen is not None else None
+
+    def set_artifact_seen(self, sha: str) -> None:
+        self._write({**self._data(), "artifact_seen": sha})
+
     def _write(self, data: dict[str, Any]) -> None:
         from fr.ops.trust import _write_private
 
@@ -521,6 +548,8 @@ class GateTarget:
     placement: str = "repo"
     owner_branch: str | None = None
     stealth_ref: Any = None
+    # the feature's root in the artifact space (`<space>/features/<id>`); None under repo
+    feature_root: Path | None = None
 
     @property
     def feature_branch(self) -> str:
@@ -962,8 +991,10 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
 
 def stage_1(gate: Gate) -> None:
     """Bring up (or reuse) the ops workspace, cut from the PR head (from the default
-    branch once the PR merged); pre-merge ops."""
+    branch once the PR merged); pre-merge ops. Under quiet and stealth the artifact pin is
+    recorded first, before anything reads evidence (R7)."""
     t = gate.target
+    ops_placement.ensure_pin(gate, fresh=1 not in gate.state.stages())
     view = gate.view(fresh=True)
     head = valid_sha(str(view.get("head_oid") or ""), f"PR #{t.pr}'s head")
     merged = str(view.get("state") or "") == "MERGED"

@@ -316,6 +316,15 @@ def _refresh(gate: TesterGate, tree: OpsTree) -> None:
     gate.say(f"{gate.branch} brought up to date with {gate.default}")
 
 
+def record_pin(gate: TesterGate) -> None:
+    """The artifact pin, before the walk reads any evidence (spec
+    2026-12-01-gate-blockers-shared R7): on its own evidence branch the walker records it
+    while it has recorded nothing; on the ops branch the DevOps stage's stage 1 owns it."""
+    if gate.devops:
+        return
+    ops_placement.ensure_pin(gate, fresh=gate.tester.untouched())
+
+
 def _ensure_head(gate: TesterGate) -> None:
     """The merged PR's head commit must be in the base clone: the exclusions read it. The
     feature branch is usually deleted after the merge, so fetch the commit, then the PR's
@@ -592,6 +601,7 @@ def _run(gate: TesterGate) -> GateResult:
             "verified merged",
             code=2,
         )
+    record_pin(gate)
     gate.host.fetch(t.feature)
     _ensure_head(gate)
     instance = pick_instance(gate)

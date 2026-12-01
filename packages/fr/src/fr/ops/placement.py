@@ -1,6 +1,7 @@
 """The DevOps and tester stages under quiet and stealth (spec 2026-12-01-gate-blockers-shared
-R11-R13): finding the run in the artifact space, and the `fr isolation up` arguments that make
-the stage's workspace act for the run's feature.
+R7, R8, R11-R13): finding the run in the artifact space, the `fr isolation up` arguments that
+make the stage's workspace act for the run's feature, and the artifact pin: the artifact
+branch's commit whose evidence counts for nothing inside the stages.
 
 Kept apart from `fr.ops.gate`, which only calls in here.
 """
@@ -16,7 +17,7 @@ from fr.artifacts import paths
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from fr.ops.gate import GateTarget
+    from fr.ops.gate import Gate, GateTarget
     from fr.placement.stealth import StealthRef
     from fr.run.model import RunState
 
@@ -36,6 +37,7 @@ class Located:
     feature_id: str | None  # None under repo
     feature_branch: str  # the branch the feature's OWNER names (the run's branch under repo)
     stealth_ref: StealthRef | None = None
+    feature_root: Path | None = None  # `<space>/features/<id>`; None under repo
 
 
 def _parse(path: Path) -> RunState:
@@ -86,7 +88,14 @@ def _quiet(root: Path, run_id: str) -> Located:
             f"({', '.join(sorted(f.name for f, _ in hits))}); fr will not pick one"
         )
     feature, path = hits[0]
-    return Located(path, _parse(path), paths.QUIET, feature.name, _owner(fr_root, feature.name))
+    return Located(
+        path,
+        _parse(path),
+        paths.QUIET,
+        feature.name,
+        _owner(fr_root, feature.name),
+        feature_root=feature,
+    )
 
 
 def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
@@ -108,6 +117,7 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
         feature.name,
         _owner(feature.parent.parent, feature.name),
         ref,
+        feature,
     )
 
 
@@ -213,3 +223,144 @@ def reuse_problem(target: GateTarget, branch: str) -> str | None:
             f"{paths.feature_id(wanted)!r}; {fix}"
         )
     return None
+
+
+# ------------------------------------------------------------- the artifact pin (R7, R8)
+
+
+def _refusal(why: str) -> Exception:
+    from fr.ops.gate import StageFailed
+
+    return StageFailed(why, code=2)
+
+
+@dataclass(frozen=True)
+class ArtifactCheckout:
+    """The git checkout holding the run's feature root under quiet (the `fr` worktree) or
+    stealth (the tracking clone): *toplevel*, and the feature root relative to it."""
+
+    toplevel: Path
+    feature_rel: str
+
+    @property
+    def features_rel(self) -> str:
+        """The directory every feature root of the space sits in, relative to *toplevel*."""
+        return Path(self.feature_rel).parent.as_posix()
+
+    def _git(self, args: list[str]) -> str:
+        from fr.triage.gitseam import git
+
+        return git(args, self.toplevel)
+
+    def head(self) -> str:
+        return self._git(["rev-parse", "--verify", "HEAD^{commit}"]).strip()
+
+    def is_commit(self, sha: str) -> bool:
+        from fr.ops.gate import SHA_RE
+        from fr.triage.gitseam import git_ok
+
+        return bool(SHA_RE.match(sha or "")) and git_ok(
+            ["cat-file", "-e", f"{sha}^{{commit}}"], self.toplevel
+        )
+
+    def is_ancestor(self, sha: str, of: str) -> bool:
+        """Whether commit *sha* is *of* or an ancestor of it (both full shas)."""
+        from fr.triage.gitseam import git_ok
+
+        if not (self.is_commit(sha) and self.is_commit(of)):
+            return False
+        return git_ok(["merge-base", "--is-ancestor", sha, of], self.toplevel)
+
+    def show(self, ref: str, rel: str) -> str | None:
+        """*rel* (relative to *toplevel*) at commit *ref*, or None when absent there."""
+        from fr.triage.gitseam import show_bytes
+
+        data = show_bytes(self.toplevel, ref, rel)
+        return None if data is None else data.decode("utf-8", "surrogateescape")
+
+    def list_files(self, ref: str, folder: str) -> list[str]:
+        """The entries directly in *folder* at *ref* (files and directories), sorted; `[]`
+        when *ref* has no such folder."""
+        from fr.triage.gitseam import git_bytes
+
+        out = git_bytes(["ls-tree", "-z", "--name-only", "--end-of-options", ref, "--",
+                         f"{folder.rstrip('/')}/"], self.toplevel)  # fmt: skip
+        return sorted(p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p)
+
+    def fetch_and_fast_forward(self) -> str:
+        """Fetch the checked-out artifact branch and fast-forward to it; the new head. A
+        local commit the remote lacks, or a branch that cannot fast-forward, refuses (exit
+        2): the pin must be a commit everyone sees (R7)."""
+        from fr.triage.gitseam import GitError
+
+        try:
+            branch = self._git(["symbolic-ref", "--quiet", "--short", "HEAD"]).strip()
+        except GitError as exc:
+            raise _refusal(
+                f"the artifact checkout {self.toplevel} has no branch checked out ({exc}); "
+                "nothing read"
+            ) from exc
+        upstream = f"refs/remotes/origin/{branch}"
+        try:
+            self._git(["fetch", "--quiet", "origin", "--end-of-options",
+                       f"+refs/heads/{branch}:{upstream}"])  # fmt: skip
+            ahead = self._git(["rev-list", "--count", f"{upstream}..HEAD"]).strip()
+        except GitError as exc:
+            raise _refusal(
+                f"cannot fetch the artifact branch {branch} into {self.toplevel}: {exc}"
+            ) from exc
+        if ahead != "0":
+            raise _refusal(
+                f"the artifact checkout {self.toplevel} has {ahead} commit(s) on {branch} that "
+                f"origin/{branch} lacks; push them first, then re-run. Nothing was recorded"
+            )
+        try:
+            self._git(["merge", "--ff-only", "--quiet", upstream])
+        except GitError as exc:
+            raise _refusal(
+                f"cannot fast-forward the artifact checkout {self.toplevel} to origin/{branch}: "
+                f"{exc}"
+            ) from exc
+        return self.head()
+
+
+def artifact_checkout(gate: Gate) -> ArtifactCheckout | None:
+    """The artifact checkout of *gate*'s run, None under repo. A quiet or stealth target
+    whose feature root is unknown, or not in a git checkout, refuses (exit 2)."""
+    from fr.triage.gitseam import GitError
+
+    t = gate.target
+    if t.placement == paths.REPO:
+        return None
+    if t.feature_root is None:
+        raise _refusal(f"run {t.run.run}'s feature root under placement {t.placement} is unknown")
+    root = Path(t.feature_root)
+    try:
+        top = Path(_toplevel(root))
+        rel = root.resolve().relative_to(top.resolve())
+    except (GitError, OSError, ValueError) as exc:
+        raise _refusal(f"the feature root {root} is not in a git checkout: {exc}") from exc
+    return ArtifactCheckout(top, rel.as_posix())
+
+
+def _toplevel(path: Path) -> str:
+    from fr.triage.gitseam import git
+
+    return git(["rev-parse", "--show-toplevel"], path).strip()
+
+
+def ensure_pin(gate: Gate, *, fresh: bool) -> None:
+    """Record the artifact pin before the stage reads any evidence (R7): under quiet and
+    stealth, when none is recorded and the stage has recorded nothing yet (*fresh*), fetch
+    and fast-forward the artifact branch and pin its tip. A recorded pin never moves; a
+    stage that ran before any pin existed gets none here, so every read refuses (R8)
+    naming `--artifact-pin`."""
+    from fr.ops.gate import valid_sha
+
+    co = artifact_checkout(gate)
+    if co is None or not fresh or gate.state.artifact_pin() is not None:
+        return
+    tip = valid_sha(co.fetch_and_fast_forward(), "the artifact branch's tip")
+    gate.state.set_artifact_pin(tip)
+    gate.state.set_artifact_seen(tip)
+    gate.say(f"artifact pin: {tip[:12]} (evidence there counts for nothing inside the stage)")

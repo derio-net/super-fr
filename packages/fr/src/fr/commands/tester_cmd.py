@@ -104,6 +104,7 @@ def gate(
         placement=located.placement,
         owner_branch=located.feature_branch,
         stealth_ref=located.stealth_ref,
+        feature_root=located.feature_root,
     )
     if reset_step is not None and not yes:
         _refuse("--reset-step changes the walker's state, so it needs --yes; nothing done")

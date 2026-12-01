@@ -396,6 +396,7 @@ def gate(
         placement=located.placement,
         owner_branch=located.feature_branch,
         stealth_ref=located.stealth_ref,
+        feature_root=located.feature_root,
     )
     g = engine.Gate(
         target,

@@ -300,6 +300,8 @@ def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
     import dataclasses
 
     monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)  # fake host
+    # no artifact checkout: the pin and its exclusions are test_ops_gate_artifact_pin's
+    monkeypatch.setattr(ops_placement, "artifact_checkout", lambda g: None)
 
     from fr.ops import gate as gate_mod
 
@@ -327,6 +329,7 @@ def test_the_tester_archive_workspace_acts_for_the_feature(
     import dataclasses
 
     monkeypatch.setattr(ops_placement, "reuse_problem", lambda t, b: None)  # fake host
+    monkeypatch.setattr(ops_placement, "artifact_checkout", lambda g: None)
 
     from fr.tester import gate as tg
 
