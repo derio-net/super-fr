@@ -276,13 +276,11 @@ def test_stage_1_brings_the_ops_workspace_up_acting_for_the_feature(
     # no artifact checkout: the pin and its exclusions are test_ops_gate_artifact_pin's
     monkeypatch.setattr(ops_placement, "artifact_checkout", lambda g: None)
 
-    from fr.ops import gate as gate_mod
-
-    from tests.unit.test_ops_gate import HEAD, PRIMARY, _gate
-
     import shutil
 
-    from tests.unit.test_ops_gate import PLAN
+    from fr.ops import gate as gate_mod
+
+    from tests.unit.test_ops_gate import HEAD, PLAN, PRIMARY, _gate
 
     feature = None
     if placement != "repo":  # the plan is the feature root's; the product holds none
