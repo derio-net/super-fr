@@ -39,9 +39,16 @@ rows:
     - spec:2026-11-30-push-settings-gate#R6
     - spec:2026-11-30-push-settings-gate#R7
     - spec:2026-11-30-push-settings-gate#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_batch_adopt_push_gate.py
+      - super-fr:tests/unit/test_batch_closeout_push_gate.py
+      - super-fr:tests/unit/test_debt_archive_pr_push_gate.py
+      - super-fr:tests/unit/test_ops_gate_push_gate.py
+      - super-fr:tests/unit/test_settings_git_help.py
+    status: unwired
+    notes: unit tests for every run-less writer and the help text land; CI runs them
+      once merged
     verify: none
   - id: push-gate-site-postures
     capability: every remote write site declares its git policy
