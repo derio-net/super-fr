@@ -146,7 +146,9 @@ def _every_shape_disabled(root: Path, settings: Settings) -> tuple[str, ...]:
 def _asking_git(settings: Settings) -> list[str]:
     """`git.push: ask` / `git.pr: ask`, for each of the two that asks."""
     git = settings.git
-    return [f"git.{key}: ask" for key, mode in (("push", git.push), ("pr", git.pr)) if mode == "ask"]
+    return [
+        f"git.{key}: ask" for key, mode in (("push", git.push), ("pr", git.pr)) if mode == "ask"
+    ]
 
 
 def _driven_triage_message(settings: Settings) -> str:
