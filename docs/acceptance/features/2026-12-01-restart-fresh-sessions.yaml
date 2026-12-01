@@ -15,9 +15,15 @@ rows:
     origin:
     - spec:2026-12-01-restart-fresh-sessions#R1
     - spec:2026-12-01-restart-fresh-sessions#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fresh_sessions.py#test_each_batch_event_kind_is_fresh_at_or_after_the_cutoff_only
+      - super-fr:tests/unit/test_triage_batch_drive_restart.py#test_the_restart_excludes_the_closeout_the_same_pass_started
+      - super-fr:tests/unit/test_triage_batch_drive_restart.py#test_a_pass_longer_than_the_grace_still_excludes_what_it_started
+    status: ci
+    notes: fresh_handles per event kind and cutoff, and the driver's exclude (a close-out
+      the same pass started, a pass longer than the grace, an unreadable state) are
+      CI unit tests
     verify: none
   - id: restart-reports-lost-name
     capability: triage wave driver
