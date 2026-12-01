@@ -256,8 +256,7 @@ def deliver_prose_gate(repo_root: Path, state: RunState) -> None:
     spec_rel = run_spec(state)
     if spec_rel is None:
         return
-    spec = emitted_path(repo_root, spec_rel)
-    if spec.is_file() and (refusal := spec_prose_refusal(spec_rel, spec)) is not None:
+    if (refusal := spec_prose_refusal(spec_rel, emitted_path(repo_root, spec_rel))) is not None:
         raise RunRefusal((Say(f"refused: {refusal}", markup=False, soft_wrap=True),), 2)
 
 

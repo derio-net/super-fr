@@ -152,3 +152,10 @@ def test_spec_prose_refusal_reads_the_file(tmp_path: Path) -> None:
     dirty.write_text(_spec("## Rollout", "", "`kubectl apply -f x`"))
     msg = spec_prose_refusal("docs/dirty.md", dirty)
     assert msg is not None and "docs/dirty.md" in msg and "kubectl apply -f x" in msg
+
+
+def test_an_unreadable_spec_is_left_to_the_other_validators(tmp_path: Path) -> None:
+    undecodable = tmp_path / "bad.md"
+    undecodable.write_bytes(b"# spec\n\xff\xfe\n")
+    assert spec_prose_refusal("docs/bad.md", undecodable) is None
+    assert spec_prose_refusal("docs/missing.md", tmp_path / "missing.md") is None

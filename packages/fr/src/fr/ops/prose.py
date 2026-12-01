@@ -139,6 +139,12 @@ def prose_refusal(spec_rel: str, steps: Sequence[ProseStep]) -> str:
 
 
 def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
-    """`prose_refusal` for the spec at *spec*, or None when it holds no post-merge step."""
-    steps = post_merge_prose(spec.read_text(encoding="utf-8"))
+    """`prose_refusal` for the spec at *spec*, or None when it holds no post-merge step.
+    An unreadable spec is None here, as in `fr.shape.spec_shape_problem`: the steps' other
+    validators own that refusal."""
+    try:
+        text = spec.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+    steps = post_merge_prose(text)
     return prose_refusal(spec_rel, steps) if steps else None
