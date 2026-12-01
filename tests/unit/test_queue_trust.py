@@ -80,8 +80,27 @@ def test_with_no_required_names_every_check_is_a_gate_check() -> None:
 
 
 def test_not_proven_when_not_the_first_entry() -> None:
-    assert _prove(combo=_combo(parent="f" * 40)) is None  # built on the entry ahead
-    assert _prove(combo=_combo(chain=("x", "a-batch"), heads=("9" * 40, HEAD))) is None
+    """Built on the entry ahead (its parent is not the queue's base), every other condition
+    met: `main` reads that parent, the merge ref is (parent, head) with the same tree."""
+    ahead = "f" * 40
+    assert _prove(
+        combo=_combo(parent=ahead),
+        default_now=ahead,
+        merge_ref=(SOURCE, (ahead, HEAD), TREE, MERGED_AT),
+    ) is None  # fmt: skip
+
+
+def test_not_proven_when_the_combination_chains_two_entries() -> None:
+    assert _prove(combo=_combo(chain=("x", "a-batch"))) is None
+    assert _prove(combo=_combo(heads=(HEAD, "9" * 40))) is None
+
+
+def test_not_proven_when_the_combination_tree_is_empty() -> None:
+    assert _prove(tree="", merge_ref=(SOURCE, (PARENT, HEAD), "", MERGED_AT)) is None
+
+
+def test_not_proven_when_the_merge_ref_source_is_empty() -> None:
+    assert _prove(merge_ref=("", (PARENT, HEAD), TREE, MERGED_AT)) is None
 
 
 def test_not_proven_when_main_moved() -> None:
@@ -129,8 +148,11 @@ def test_not_proven_when_a_gate_check_is_missing() -> None:
     assert _prove(head_checks=[], required=[]) is None
 
 
-def test_not_proven_when_a_gate_check_is_a_status_context() -> None:
-    status = _gate("ci-ok", workflow="", run_id=0, run_event="", run_created_at="")
+@pytest.mark.parametrize("missing", [{"workflow": ""}, {"run_id": 0}, {"run_id": None}])
+def test_not_proven_when_a_gate_check_is_a_status_context(missing: dict[str, Any]) -> None:
+    """No workflow or no run: not a check run of an Actions run, whatever its other fields
+    say (each guard alone; event, PR and time all qualify)."""
+    status = _gate("ci-ok", **missing)
     assert _prove(head_checks=[status]) is None
     # with no required names a status context beside a green run is a gate check too
     assert _prove(head_checks=[_gate("lint"), status], required=[]) is None
