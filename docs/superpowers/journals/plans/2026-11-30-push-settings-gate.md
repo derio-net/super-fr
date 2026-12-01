@@ -355,3 +355,138 @@ Every operator-typed caller passes a gate and the driver is held by unattended_h
 ### p3-board-does-not-show-ask-hold-resolved · finding [out-of-scope] · resolves p3-board-does-not-show-ask-hold: the board's readiness verdict does not know a repo is held under ask (phase 3)
 
 The board's readiness view predates this change; the driver reports the hold in its pass output. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · Pages said the ops/tester gate asks before its first push; under git.pr ask alone it asks at the PR, after the pushes
+
+fr-devops-gate.md, ops.md, tester-gate.md, 01-fr-goal.md vs ops/gate.py publish/archive_and_publish.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-debugging.md said all seven commands refuse with no terminal; debt archive-pr skips and exits 0
+
+debt_cmd.py _approve_sweep on_no_terminal=skip.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · git.pr help listed placement move and migrate-branch, which open no PR
+
+settings/model.py Git.pr description.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr settings check flagged only git.push ask with driven triage, though the driver holds under git.pr ask too
+
+settings/check.py _driven_triage.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A resumed placement move trusted the git modes and from saved in the untracked move state file
+
+Editing fr-placement-move.json could make a resumed move push unasked.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-01T20:50:30+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · Any process that supplies a pty can answer the terminal question
+
+is_interactive plus /dev/tty stops a careless agent, not a determined one; TtyPrompt predates this change (fr ops apply uses it).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-01T20:50:30+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · batch adopt --yes still deletes the old remote branch and supersedes PRs without asking under ask
+
+Forge writes outside git.push/git.pr (same as s-r1-11).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The posture tripwire passed a write-before-approve, a conditional approval and an attribute-only reference
+
+_true_in_body checked only that a name appears; the same-module helper rule widened it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Command tests' settings fakes ignored the path they were given
+
+lambda _root: fakes in adopt, closeout, debt, ops/tester gate, migrate-branch tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No test that an unreadable settings file refuses each typed command with nothing written
+
+SettingsError paths in adopt, closeout, debt, ops/tester gate, move, migrate-branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The scenario header promised an auto completion the script does not run
+
+tests/scenarios/push-settings-gate.sh.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · No adopt test with git.pr ask alone and a fresh publish
+
+The case where adopt wrote nothing could become false.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-01T20:50:30+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · RemoteWriteGate's remembered skip and a second approve after a decline were untested
+
+writer.py approve.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-01T20:50:30+00:00 -->
+### lens-review · review · lens review (docs-accuracy, security, tests): 13 findings, 11 in scope (all fixed), 2 out of scope
+
+One dispatched reviewer per lens over the whole feature diff and the shape file; no shape contradiction. Security confirmed settings come from committed refs, the question goes to /dev/tty and fails closed, every approval precedes its write, stealth paths push no product branch, and the driver holds fail-closed. Fixes: 564872936, 76ce98d6a, 00bc982bd, 57e8be868, 13de47e8e, deaa059c7, 0712c90e5, cfeae22ad, 637d74eb9, 7e97cb706, c56e9c5f5, 0e2fce7e8 (the last also fixed a real bug: a declined gate could be approved by a second question).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: Pages said the ops/tester gate asks before its first push; under git.pr ask alone it asks at the PR, after the pushes
+
+Five pages say the gate asks before its first write whose setting is ask (the PR, after the pushes, under git.pr ask alone). 564872936.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-debugging.md said all seven commands refuse with no terminal; debt archive-pr skips and exits 0
+
+fr-debugging.md: six refuse, debt archive-pr skips and exits 0. 564872936.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: git.pr help listed placement move and migrate-branch, which open no PR
+
+Placement commands removed from the git.pr help; test_the_placement_commands_ask_under_git_push_only. 76ce98d6a.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr settings check flagged only git.push ask with driven triage, though the driver holds under git.pr ask too
+
+The driven-triage rule fires on either setting and names it; test_either_asking_setting_with_a_driven_triage_scope_is_refused. 00bc982bd, 57e8be868, 13de47e8e.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A resumed placement move trusted the git modes and from saved in the untracked move state file
+
+A resume takes the stricter of saved and current modes (ask wins), forces ask when the saved from, the current placement or --to is stealth, and treats an unreadable placement as stealth. Four resume tests. deaa059c7.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-01T20:50:30+00:00 state=open resolves=l-security-r2 out_of_scope=true -->
+### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: Any process that supplies a pty can answer the terminal question
+
+TtyPrompt and its pty limit predate this change (fr ops apply relies on it); closing it needs an approval channel an agent cannot drive at all, a design of its own. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-01T20:50:30+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: batch adopt --yes still deletes the old remote branch and supersedes PRs without asking under ask
+
+Branch deletes and PR supersede/close are forge writes git.push/git.pr do not govern; the spec's Out of scope names them. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The posture tripwire passed a write-before-approve, a conditional approval and an attribute-only reference
+
+The tripwire requires an approval CALL before the first write; conditional approvals only via the CONDITIONAL_APPROVAL allowlist (batch_closeout.execute, whose callers always pass a gate: test_a_conditional_approval_is_always_given_its_gate); 8 synthetic self-test cases fail on the old checker. 0712c90e5, cfeae22ad.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Command tests' settings fakes ignored the path they were given
+
+Fakes record the root; each command's asking test asserts the read root is the checkout it writes to. 637d74eb9, 7e97cb706.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No test that an unreadable settings file refuses each typed command with nothing written
+
+One unreadable-settings test per command, each exit 2 with nothing pushed or opened. 637d74eb9, 7e97cb706.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The scenario header promised an auto completion the script does not run
+
+Header matches the script; the yes and auto paths are unit-tested. c56e9c5f5.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: No adopt test with git.pr ask alone and a fresh publish
+
+test_pr_ask_alone_refuses_before_the_publish. 637d74eb9.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-01T20:50:30+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: RemoteWriteGate's remembered skip and a second approve after a decline were untested
+
+Gate keeps its refusal: a second approve after a decline or a no-terminal refusal raises again without asking (both tests failed before); a second approve after a skip returns the same skip. 0e2fce7e8.
