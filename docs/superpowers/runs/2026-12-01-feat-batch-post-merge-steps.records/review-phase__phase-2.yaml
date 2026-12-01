@@ -1,0 +1,24 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-post-merge-steps
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+  - {kind: finding, id: p2-r1, phase: 2, review_scope: in, title: "import_state is not atomic across several paths, so a mid-way failure leaves a partial import; the failure test mocked import_state to raise before any write", body: "state_sync._sync copies and removes file by file with no rollback; R11 says a failed import changes nothing."}
+  - {kind: finding, id: p2-r2, phase: 2, review_scope: in, title: "the scratch directory (a git repo) is created inside the state directory that is committed and pushed", body: "A hard kill between creation and the finally could leave a nested .git in the state."}
+  - {kind: finding, id: p2-r3, phase: 2, review_scope: in, title: "the tests use only a hand-written fake checkout; no real-git test, no post_merge-after-landed order test", body: "snapshot_paths also needs origin_url() and git; exported-by is never read from a real blob."}
+  - {kind: finding, id: p2-r4, phase: 2, review_scope: out, title: "wave_driver_queue.py is 985 of 1000 lines, so the module has almost no headroom", body: "Pre-existing; the change added about 3 lines."}
+  - {kind: finding, id: p2-r5, phase: 2, review_scope: out, title: "in-memory judgements loaded earlier in the pass may be written back over an imported judgements.yaml (unverified)", body: "Probably guarded by compare-and-swap."}
+  - kind: review
+    id: review-p2
+    phase: 2
+    title: "phase 2 review (independent reviewer): 5 findings, 3 in scope fixed"
+    body: "Reviewer checked R8-R12 against 77b4335ed and the real code (state_sync._sync/_select, gitseam diff_paths/show/snapshot_paths, queue_exec Landing and land path, lock holding in drive pass and batch merge, cloud save_pass push, layering) and raised p2-r1..r5. Fixed in the commit after 77b4335ed: backup and restore around import_state, scratch in a temp dir, three new tests including a real-git round trip; 29 targeted tests pass."
+  - {kind: lens, lens: errors, title: "the landed import's failure handling: all-or-nothing restore and the warning path"}
+resolves:
+  - {id: p2-r1, state: fixed, body: "wave_driver_landed backs up every path it will touch and restores it when import_state raises (copied back, or removed when the state did not hold it); the warning says the state is unchanged. Tests: test_a_failure_after_the_import_wrote_restores_the_state, test_a_failure_removes_a_file_the_state_did_not_hold."}
+  - {id: p2-r2, state: fixed, body: "The snapshot and backup live under tempfile.mkdtemp(), outside the state, removed in finally. Test: test_the_scratch_directory_is_outside_the_state_and_removed."}
+  - {id: p2-r3, state: fixed, body: "test_a_real_git_checkout_round_trip runs the real gitseam.Checkout against a temp repo with an origin (diff_paths, show of exported-by, snapshot_paths; a non-durable README under the root is ignored). The post_merge-after-landed order is unchanged code (queue_exec.py, `p.landed(landings)` then `p.post_merge(keys)`), which this change does not touch; the reviewer verified it."}
+  - {id: p2-r4, state: refuted, body: "Not a defect: an observation about headroom. The layering test enforces the 1000-line cap and will force a split when a later change needs the room; this change kept the module under it."}
+  - {id: p2-r5, state: refuted, body: "Guarded: every judgements write is a section-level compare-and-swap (fr/triage/batch.py save_batches/save_exports -> _rewrite(unchanged=...)), which refuses when the file's section differs from what the pass read. An imported judgements.yaml can make a later write in that pass refuse (retried next pass); it is never silently overwritten."}
+evidence: {review: review-p2, reviewer: a33611e0b5d920539, model: claude-opus-5-5}
