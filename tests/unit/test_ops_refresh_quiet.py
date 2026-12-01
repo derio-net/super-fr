@@ -425,3 +425,24 @@ def test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending(
     assert caught.value.code == 2 and len(moves) == MAX_MOVES
     assert gate.state.pending_merge() is not None
     assert gate.state.artifact_seen() == pin
+
+
+def test_a_failed_read_at_the_artifact_pin_refuses_never_not_checked(
+    quiet: tuple,  # type: ignore[type-arg]
+    worktree_mode: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-errors-r5: under an artifact checkout the gap check's read failing is a refusal."""
+    gate, tree, seed, checkout, pin = quiet
+
+    def broken(_co: object, ref: str, rels: list[str]) -> Path:
+        raise OSError("disk says no")
+
+    monkeypatch.setattr(ops_placement.ArtifactCheckout, "materialise", broken)
+    said: list[str] = []
+    gate.say = said.append
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_1(gate)
+    assert caught.value.code == 2 and "disk says no" in caught.value.why
+    assert not any("not checked" in line for line in said)
+    assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]

@@ -168,13 +168,13 @@ def test_stage_1_records_the_pin_before_it_reads_any_evidence(
 
     def materialise(_co: object, ref: str, paths: list[str]) -> Path:  # the ops-gap read
         seen.append((gate.state.artifact_pin(), -1))  # at the pin, after it is recorded
-        raise OSError("not read here")
+        raise _StopError  # the first evidence read (a read error there refuses, l-errors-r5)
 
     monkeypatch.setattr(gate_mod, "apply_phase", apply_phase)
     monkeypatch.setattr(ops_placement.ArtifactCheckout, "materialise", materialise)
     with pytest.raises(_StopError):
         gate_mod.stage_1(gate)
-    assert [pin for pin, _ in seen] == [pushed, pushed]
+    assert [pin for pin, _ in seen] == [pushed]
     assert gate.state.artifact_seen() == pushed
     assert _head(checkout) == pushed
 
@@ -185,7 +185,7 @@ def test_stage_1_records_the_pin_before_it_reads_any_evidence(
     with pytest.raises(_StopError):
         gate_mod.stage_1(gate)
     assert gate.state.artifact_pin() == pushed
-    assert [pin for pin, _ in seen] == [pushed, pushed]
+    assert [pin for pin, _ in seen] == [pushed]
 
 
 def test_stage_1_refuses_when_the_artifact_branch_cannot_fast_forward(

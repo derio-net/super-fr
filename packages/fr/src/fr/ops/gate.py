@@ -1032,6 +1032,11 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
         # A near-miss heading hides every devops step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
     except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError) as e:
+        if co is not None:  # l-errors-r5: the pin's own read never fails open
+            raise StageFailed(
+                f"the ops-gap check could not read {where} ({e}); nothing was brought up",
+                code=2,
+            ) from e
         gate.say(f"the ops-gap check could not read {where} ({e}); not checked")
         gap = []
     finally:
