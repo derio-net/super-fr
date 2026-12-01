@@ -99,3 +99,23 @@ _runbook_paths reads .fr/ops.yaml at the ref and snapshots its runbook; test_p1_
 ### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: gate_cmd._refuse_on_blockers does not catch TestPlanInstanceError, so fr gate pass can end in a traceback (phase 1)
 
 Predates this change: fr gate pass's own exception set; this phase changed only the driver's read. Filed at deliver.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-d1 created=2026-12-01T00:52:12+00:00 phase=2 -->
+### p2-d1 · discovery · OpsTree.is_ancestor takes a full sha only, so R9 needed a ref variant (phase 2)
+
+Added OpsTree.contains_ref(ref) (fetch, then git merge-base --is-ancestor ref HEAD) to the protocol, the real tree in commands/ops_gate_cmd.py and the FakeTree; is_ancestor stays for the refresh merge.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-01T00:52:12+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the change deleted the label branch of _passed and shared one wording helper; nothing left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-01T00:52:12+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the new helper _rebase_unless_pushed is the extraction; stage_3 stayed short
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-01T00:52:12+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+two small except clauses; nothing to clean
