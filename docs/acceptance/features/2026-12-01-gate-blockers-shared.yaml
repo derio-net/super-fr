@@ -36,9 +36,15 @@ rows:
       by path.
     origin:
     - spec:2026-12-01-gate-blockers-shared#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r4_read_cursors_names_the_malformed_cursor
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r4_every_ledger_read_of_that_ref_fails
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r4_the_batch_read_reports_it_once_and_plans_nothing
+      - super-fr:tests/unit/test_triage_gate_blockers.py#test_r4_the_loose_read_returns_the_error_once_per_repo
+    status: ci
+    notes: 'R4 proven in CI: a malformed cursor fails every ledger read at its ref,
+      reported once per batch / repo'
     verify: none
   - id: board-tester-hint-truthful
     capability: triage board gate hint
