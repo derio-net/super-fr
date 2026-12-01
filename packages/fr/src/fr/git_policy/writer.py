@@ -157,3 +157,30 @@ def gate_for(
         force_ask=force_ask,
         on_no_terminal=on_no_terminal,
     )
+
+
+def refuse_unattended_under_ask(root: Path) -> str | None:
+    """Why the unattended triage driver writes nothing to the repo checked out at *root*
+    (spec 2026-11-30-push-settings-gate R8, Design §F), None when it may.
+
+    The driver cannot answer a question, so a repo whose effective settings say `ask` for
+    `git.push` or `git.pr` gets no slot push, landing, close-out or export from it. Settings
+    fr cannot read may say `ask` too, so they hold the repo as well (fail closed)."""
+    from fr.settings import SettingsError, load_settings
+
+    try:
+        git = load_settings(root).settings.git
+    except SettingsError as exc:
+        return (
+            f"fr cannot read this repo's settings ({exc}), so it cannot tell whether git.push "
+            "or git.pr asks: the unattended driver pushes nothing and opens no PR there"
+        )
+    asking = [f"{_SETTING[k]}: ask" for k, mode in (("push", git.push), ("pr", git.pr))
+              if mode == "ask"]  # fmt: skip
+    if not asking:
+        return None
+    return (
+        f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes nothing and "
+        "opens no PR in this repo (no queue push or landing, close-out or export); land its "
+        "PRs and run `fr triage batch closeout` at a terminal, or set both settings to auto"
+    )

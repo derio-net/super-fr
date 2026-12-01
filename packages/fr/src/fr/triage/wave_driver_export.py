@@ -234,6 +234,9 @@ class ExportMixin(DriverState):
         that fails stops the export for this pass; a later pass tries again."""
         config = facts.config_for(repo).export
         assert config is not None
+        if (why := self.unattended_hold(repo)) is not None:  # push-settings-gate R8: a warn
+            self._export_refusals += 1  # still owed; only the operator can move it
+            return f"skipped, nothing committed or pushed: {why}"
         checkout = self.checkout(repo)
         where = self.target / "export" / wave
         branch = export_branch(wave, scope_id(self.scope))

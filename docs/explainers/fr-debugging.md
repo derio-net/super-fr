@@ -103,7 +103,8 @@ The same settings also stop commands that write outside a session. `fr placement
 and `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt archive-pr`,
 `fr ops gate` and `fr tester gate` ask you on the terminal, once, before their first
 push, and refuse when there is no terminal. The unattended triage driver does not ask:
-it holds the repo and writes nothing to it.
+in such a repo it pushes nothing and opens no pull request. It holds the merge queue, and
+the close-outs and the state export wait.
 
 ## When does it stop and ask you?
 

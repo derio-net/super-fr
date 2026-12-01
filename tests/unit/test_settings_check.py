@@ -59,6 +59,16 @@ def test_push_ask_with_a_driven_triage_scope_is_refused(repo: Path) -> None:
     assert [p.id for p in check_settings(repo)] == ["push-ask-with-driven-triage"]
 
 
+def test_push_ask_with_only_a_queue_is_a_driven_triage_scope(repo: Path) -> None:
+    """Push-settings-gate R8: the merge queue lands unattended, so `queue:` alone is driven."""
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "triage.yaml").write_text("queue:\n  ci: push\n")
+    _land_on_main(repo, "git:\n  push: ask\n")
+    problems = check_settings(repo)
+    assert [p.id for p in problems] == ["push-ask-with-driven-triage"]
+    assert "queue" in problems[0].message
+
+
 def test_push_ask_without_triage_config_is_fine(repo: Path) -> None:
     _land_on_main(repo, "git:\n  push: ask\n")
     assert check_settings(repo) == []

@@ -1438,8 +1438,10 @@ does not quietly fall back to the defaults.
   you once, on the terminal, before its first push, and names every push and
   pull request it will make. With no terminal it refuses and writes nothing; the
   debt sweep skips instead and exits 0, so its scheduled job stays green. The
-  unattended triage driver never asks: it holds a repo under `ask` and writes
-  nothing to it.
+  unattended triage driver never asks. In a repo under `ask` it pushes nothing
+  and opens no pull request: it holds the repo's merge queue, and the repo's
+  close-outs and state export wait, each with the reason. `fr triage batch
+  merge` holds the queue the same way.
 
 - **Squashing what you never pushed.** Under `git.history: squash-unpushed`, `fr
   push` folds the commits the remote does not have yet into one per stretch of

@@ -14,6 +14,7 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import BaseRules, GhClient
+from fr.git_policy import writer as git_writer
 from fr.hostclient import FORGE_ERRORS
 from fr.settings.remote import RepoPolicy
 from fr.triage.batch_dispatch import (
@@ -219,6 +220,16 @@ class ReachMixin(DriverState):
         """`forge_off` for the PR gate ledger: only `forge.<kind>` decides (R9)."""
         policy = self.policy(facts, repo)
         return policy if isinstance(policy, str) else policy.ledger_block(kind)
+
+    def unattended_hold(self, repo: str) -> str | None:
+        """Why this driver writes nothing to *repo* this pass, None when it may (spec
+        2026-11-30-push-settings-gate R8): its effective settings, read from the checkout
+        the driver pushes from, say `ask` for git.push or git.pr. Read once per pass."""
+        key = repo.lower()
+        if key not in self._under_ask:
+            path = self.checkout(repo).path
+            self._under_ask[key] = git_writer.refuse_unattended_under_ask(path)
+        return self._under_ask[key]
 
     def checkout(self, repo: str) -> Checkout:
         if repo not in self._checkouts:

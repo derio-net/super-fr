@@ -1,0 +1,233 @@
+"""The unattended driver under `git.push`/`git.pr: ask` (spec 2026-11-30-push-settings-gate
+R8, Design §F).
+
+The triage driver (`fr triage batch drive`, `drive pass`) and the queue in the foreground
+(`fr triage batch merge`) cannot answer a question, so a repo whose effective settings, read
+from the checkout the driver pushes from, say `ask` for either setting gets no slot push, no
+landing, no close-out and no export: its queue is `queue-held`, its close-out stays owed and
+its export is a warning, each naming the setting. Every other repo of the scope proceeds, and
+a repo on `auto` behaves exactly as before.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.commands import triage_batch_cmd
+from fr.ghclient import BaseRules
+from fr.git_policy import writer
+from fr.triage.model import load_judgements
+from fr.triage.wave_queue import QueueAction, QueuePlan
+
+from tests.unit.settings_repo import land_on_main, make_repo
+from tests.unit.test_triage_batch_dispatch import FakeRunner
+from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures register by import
+    COLLECTED,
+    REPO,
+    DriveCheckout,
+    GitDriveCheckout,
+    World,
+    _cursor,
+    _drive,
+    _export_drive,
+    _exports,
+    _finished_wave,
+    _git,
+    _lines,
+    _merged,
+    _opened,
+    _pr_open,
+    _queue_stub,
+    _sandbox,
+    checkout_fixture,
+    git_checkout_fixture,
+    runner_fixture,
+    world_fixture,
+)
+from tests.unit.triage_driver_helpers import make_driver
+
+OTHER = "derio-net/other"
+REASON = "git.push: ask"
+
+
+# ------------------------------------------------------------------ the reader
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    return make_repo(tmp_path)
+
+
+def test_auto_settings_hold_nothing(repo: Path) -> None:
+    assert writer.refuse_unattended_under_ask(repo) is None
+    land_on_main(repo, "git:\n  push: auto\n  pr: auto\n")
+    assert writer.refuse_unattended_under_ask(repo) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [("git:\n  push: ask\n", "git.push: ask"), ("git:\n  pr: ask\n", "git.pr: ask")],
+)
+def test_either_setting_on_ask_is_a_reason_naming_it(repo: Path, text: str, named: str) -> None:
+    land_on_main(repo, text)
+    why = writer.refuse_unattended_under_ask(repo)
+    assert why is not None and named in why
+    assert "unattended" in why
+
+
+def test_unreadable_settings_hold_the_repo(repo: Path) -> None:
+    """Fail closed: settings fr cannot read may say `ask`, and the driver cannot ask."""
+    land_on_main(repo, "nope: 1\n")
+    why = writer.refuse_unattended_under_ask(repo)
+    assert why is not None and "settings" in why
+
+
+# ------------------------------------------------------------------ the queue
+
+
+class _Asks:
+    """`refuse_unattended_under_ask`, answering `ask` for the paths in *asking*."""
+
+    def __init__(self, *asking: Path) -> None:
+        self.asking = set(asking)
+        self.read: list[Path] = []
+
+    def __call__(self, root: Path) -> str | None:
+        self.read.append(Path(root))
+        return f"{REASON}: held for the test" if Path(root) in self.asking else None
+
+
+def test_a_queue_repo_under_ask_is_held_and_nothing_is_built_or_landed(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    asks = _Asks(checkout.path)
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", asks)
+    _pr_open(world, tmp_path)
+    world.config = {"queue": {"ci": "push", "land": "push"}, "merge_method": "merge"}
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code in (0, 3), out
+    assert "queue-held" in out and REASON in out
+    assert not _opened(world) and world.queue_plans == [] and world.merged == []
+    assert checkout.path in asks.read  # read from the checkout the driver pushes from
+
+
+def test_a_queue_repo_on_auto_is_planned_exactly_as_before(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    asks = _Asks()
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", asks)
+    _pr_open(world, tmp_path)
+    world.config = {"queue": {"ci": "push", "land": "push"}, "merge_method": "merge"}
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code in (0, 3), out
+    assert "queue-held" not in out
+    assert _opened(world)  # the queue planned its work
+    assert checkout.path in asks.read
+
+
+def _two_repo_driver(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch, asks: _Asks,
+    checkouts: dict[str, DriveCheckout], *, queue_only: bool = False,
+) -> Any:  # fmt: skip
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
+        yes=True,
+    )  # fmt: skip
+    driver.queue_only = queue_only
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", asks)
+    monkeypatch.setattr(driver, "client", lambda facts, repo: world)
+    monkeypatch.setattr(driver, "checkout", lambda repo: checkouts[repo])
+    monkeypatch.setattr(driver, "_ci_none", lambda repo: False)
+    monkeypatch.setattr(driver, "_base_rules", lambda facts, repo: BaseRules())
+    monkeypatch.setattr(driver, "_landing_hold", lambda facts, repo: None)
+    return driver
+
+
+@pytest.mark.parametrize("queue_only", [False, True])
+def test_only_the_repo_under_ask_is_held_and_the_other_proceeds(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch, queue_only: bool
+) -> None:
+    """The drive and `fr triage batch merge` (`queue_only`) share `_queue_gate`: the repo
+    under ask is held with the reason, the other's plan is untouched."""
+    a = DriveCheckout(tmp_path / "a", world)
+    b = DriveCheckout(tmp_path / "b", world)
+    asks = _Asks(a.path)
+    driver = _two_repo_driver(
+        tmp_path, world, monkeypatch, asks, {REPO: a, OTHER: b}, queue_only=queue_only
+    )
+    facts = world.facts()
+    assert REASON in (driver._queue_refusal(facts, REPO) or "")
+    assert driver._queue_refusal(facts, OTHER) is None
+    monkeypatch.setattr(driver, "_queue_executor", lambda facts, repo: None)
+    build = QueueAction("queue-build", REPO, "build", wave=None)
+    held = driver._queue_gate(
+        QueuePlan(repo=REPO, phase="open", wave=None, actions=(build,)), facts
+    )
+    assert [x.kind for x in held.actions] == ["queue-held"]
+    assert REASON in held.actions[0].detail
+    other = QueuePlan(repo=OTHER, phase="open", wave=None, actions=(build,))
+    assert driver._queue_gate(other, facts).actions == (build,)
+
+
+def test_the_resume_pass_writes_nothing_to_a_repo_under_ask(
+    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A killed driver's half-done queue (R24) is not finished by pushes under ask."""
+    a = DriveCheckout(tmp_path / "a", world)
+    driver = _two_repo_driver(tmp_path, world, monkeypatch, _Asks(a.path), {REPO: a})
+    resumed: list[str] = []
+    monkeypatch.setattr(driver, "_queue_executor",
+                        lambda facts, repo: resumed.append(repo))  # fmt: skip
+    from fr.triage.model import Judgements, QueueRecord, Scope
+    from fr.triage.scope_config import scope_id
+
+    record = QueueRecord(repo=REPO, wave=None, base="m" * 40,
+                         scope=scope_id(Scope(kind="repo", target=REPO)))  # fmt: skip
+    judgements = Judgements.model_validate({"schema": 15, "queues": [record.model_dump()]})
+    assert driver._queue_resume(world.facts(), judgements, ()) is False
+    assert resumed == []
+
+
+# ------------------------------------------------------------------ the close-out
+
+
+def test_a_close_out_under_ask_stays_owed_with_the_reason_and_starts_no_session(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", _Asks(checkout.path))
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    _cursor(checkout, "2026-10-01-b1", "feat/batch-b1")
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert runner.dispatched == [], out
+    assert load_judgements(tmp_path / "judgements.yaml").closeouts == []
+    (line,) = _lines(out, "closeout")
+    assert "close-out held" in line and REASON in line
+    # on a later pass, on auto, it starts: it stayed owed
+    monkeypatch.setattr(writer, "refuse_unattended_under_ask", _Asks())
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [i.id for i in runner.dispatched] == [COLLECTED], out
+
+
+# ------------------------------------------------------------------ the export
+
+
+def test_an_export_under_ask_is_a_warning_and_pushes_and_opens_nothing(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    """The real reader, on the real clone the export pushes from."""
+    land_on_main(git_checkout.path, "git:\n  push: ask\n")
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert not any(c.startswith("pr_create") for c in world.calls), out
+    assert _exports(state) == []
+    heads = _git(git_checkout.path, "ls-remote", "--heads", "origin")
+    assert "export" not in heads
+    (line,) = [x for x in out.splitlines() if x.startswith("warn ") and "export" in x]
+    assert "git.push: ask" in line

@@ -161,6 +161,7 @@ class DriverState(Protocol):
     _method_source: dict[str, str]
     _ctx_checked: set[str]
     _ctx_held: dict[str, DefaultBranchUnknown]
+    _under_ask: dict[str, str | None]  # per pass: repo -> why it is held under ask (R8)
     _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
@@ -235,6 +236,8 @@ class DriverState(Protocol):
     def _start_fresh(self, name: str, item: Any) -> tuple[str, bool]: ...
 
     def checkout(self, repo: str) -> Checkout: ...
+
+    def unattended_hold(self, repo: str) -> str | None: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
 
