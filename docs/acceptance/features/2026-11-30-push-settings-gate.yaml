@@ -44,7 +44,7 @@ rows:
       whether it asks through the run's journal, asks on the terminal, or is exempt
       with a stated reason; a new site without a declaration fails CI.
     origin:
-    - spec:2026-11-30-push-settings-gate#R7
+    - spec:2026-11-30-push-settings-gate#R9
     levels: {}
     status: not-implemented
     notes: ''
