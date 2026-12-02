@@ -115,3 +115,10 @@ row_kinds:
 run_gate: tester
 run_kind: none
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-02T15:00:07+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: pre-merge — CI: the bun suite drives the hook with a fake session API: a child's base-clone shell call is refused through its parent's and its grandparent's sentinel, and allowed from a worktree; its `git push` from a merged-PR branch is refused (R1, R2) (row `opencode-child-guard-ci`).
+
+Reason: pre-merge CI step: opencode-plugin-test (2.0.32) and (2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc (the final head 6bd2e1eaa changed no plugin file and ran the bookkeeping lane)
