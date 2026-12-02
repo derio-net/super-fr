@@ -224,3 +224,69 @@ amendments:
       moves no target and only under push with merge or squash, ejects a trial conflict
       one per path per pass; the driver runs them over real bare remotes and hands the
       entry back naming the stack target, re-trialling when it moved'
+  - row: queue-request-authority
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_queue_authority.py#test_requester_is_the_factory_clients_viewer
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_queue_authority.py#test_is_operator_is_the_allowed_author_match
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_queue_authority.py#test_no_queue_request_site_calls_viewer_login
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_queue_authority.py#test_preapprove_takes_no_allowed_set
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_queue_authority.py#test_no_adder_login_match_in_preapprove_or_queue_add
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
+  - row: queue-request-authority
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_cmd.py#test_queue_add_help_says_requests_are_not_yet_operator_only
+    why: 'QueueAuthority port: requester and is_operator behind ForgeLoginAuthority;
+      queue verbs and the driver''s preapproval ask it; ast tripwire forbids viewer_login
+      and adder login matches at the call sites; help and skill say requests are not
+      yet operator-only (#1798)'
