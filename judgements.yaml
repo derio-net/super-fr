@@ -20058,6 +20058,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T08:39:13.827334Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22466,6 +22473,11 @@ batches:
     head: 27b759673aea661a0605fa1af96e433e398eeb2e
     voided_at: 637278f22311b4b386e5fd44fc67596bffd8996d
     patch_id: 0d9e946c6166f3988b79d7dac24b04128c3930bf
+  - kind: approval
+    at: '2026-12-02T08:35:29.439993Z'
+    pr: 1891
+    head: 637278f22311b4b386e5fd44fc67596bffd8996d
+    patch_id: 1de728532c87ef969d4e0d91bf971a965ea62adc
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -22629,6 +22641,8 @@ batches:
     pr: 1902
     head: c853122b52d6f1da6d2d1b42e0d7219187b933c2
     patch_id: 7ddc4432363756e93ec10126a413695349510d04
+  - kind: post_merge
+    at: '2026-12-02T08:39:06.753774Z'
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -25471,6 +25485,11 @@ queues:
     patch_id: 7ddc4432363756e93ec10126a413695349510d04
     base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
     parent: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+  - kind: queue_land
+    at: '2026-12-02T08:38:42.299963Z'
+    main: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+    entries:
+    - batch: test-flakes
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
