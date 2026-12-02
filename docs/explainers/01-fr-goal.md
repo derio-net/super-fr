@@ -1182,8 +1182,8 @@ It prints each one with the command that accounts for it.
 `fr journal file` files a finding, an owed action or a narrowing as an issue,
 through the same filer the archive uses, and records where it went. A promise
 gets a gate (`fr verification set --gate`) or its issue (`fr acceptance set-status
---issue`). A repository that declares no issue tracker keeps its leftovers in
-the journal and the description, as before; only the gate route applies there.
+--issue`). A repository that declares no issue tracker keeps its out-of-scope
+findings in the journal and the description, as before; only the gate route applies there.
 On a forge that cannot list issues by label (GitLab and Gitea today), an owed
 action stays in the journal too: `fr journal file` says so and exits 0, and
 `deliver` accepts it as recorded.
@@ -1432,8 +1432,8 @@ does not quietly fall back to the defaults.
   setting" instead of going silent.
 
 - **A quiet forge.** `forge.labels`, `forge.comments` and `forge.issues` stop fr
-  from writing that kind of thing to the forge; a leftover it would have filed
-  stays in the journal. `forge.pr_body: minimal` keeps the live pull request to
+  from writing that kind of thing to the forge; an out-of-scope finding it would
+  have filed stays in the journal. `forge.pr_body: minimal` keeps the live pull request to
   a plain summary. The full body fr renders stays in the run's directory as
   `<run-id>.pr-body.md`, and that is what you review.
 
