@@ -374,3 +374,6 @@ R2 now keeps same_file unless both sides are plans, so wave_overlap's PR and cit
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p3 created=2026-12-02T09:06:41+00:00 -->
 ### phase-split-2026-12-02-queue-overlap-authority-p3 · decision · ask: the QueueAuthority port (R9-R12) is #1677's separate ask, independent of overlap
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-02-queue-overlap-authority-p2 created=2026-12-02T09:06:43+00:00 -->
+### tier-2026-12-02-queue-overlap-authority-p2 · decision · hard: changes the wave merge queue planner's ordering and eject path, which every landing relies on, across a two-pass lifecycle
