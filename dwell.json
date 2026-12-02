@@ -304,8 +304,8 @@
       "column": "closing-out",
       "column_since": "2026-12-02T14:56:43.647442Z",
       "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-02T14:56:43.647442Z",
+      "wait": "agent",
+      "wait_since": "2026-12-02T15:03:46.018127Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -369,6 +369,13 @@
           "wait": "you",
           "start": "2026-12-02T14:14:29.259264Z",
           "end": "2026-12-02T14:56:43.647442Z",
+          "first_seen": false
+        },
+        {
+          "column": "closing-out",
+          "wait": "queue",
+          "start": "2026-12-02T14:56:43.647442Z",
+          "end": "2026-12-02T15:03:46.018127Z",
           "first_seen": false
         }
       ],
