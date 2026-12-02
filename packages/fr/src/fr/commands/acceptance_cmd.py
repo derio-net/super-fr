@@ -1391,6 +1391,40 @@ def init_cmd(
         commit_records(root, [Path(rel) for rel in paths], "chore(fr): acceptance init")
 
 
+@acceptance_app.command("repin")
+def repin_cmd() -> None:
+    """Move the consumer pipeline's fr pin to this fr's release.
+
+    Each install line of a pipeline `fr acceptance init` scaffolded that pins an fr
+    older than this one moves to this fr's release tag; an equal or newer pin stays
+    (spec 2026-12-02-consumer-ci-pin R5, R6). The change is committed on a feature
+    branch; on the default branch it is written and not committed."""
+    import fr
+    from fr.acceptance.pin import FrPinError, repin, tag_for_version
+    from fr.artifacts.registry import iter_artifact_paths
+    from fr.records_commit import commit_records
+
+    root = resolve_repo_root()
+    running = fr.__version__
+    tag = tag_for_version(running)
+    try:
+        changed = repin(root, running)
+    except FrPinError as e:
+        err_console.print(f"[red]error:[/red] {escape(str(e))}; nothing was written")
+        raise typer.Exit(2) from e
+    if not changed:
+        if next(iter_artifact_paths(root, "consumer-pipeline"), None) is None:
+            typer.echo("no consumer pipeline")
+        else:
+            typer.echo(f"consumer pipeline already pins fr {running} or newer")
+        return
+    for rel in changed:
+        typer.echo(f"repinned {rel} to {tag}")
+    commit_records(
+        root, [Path(rel) for rel in changed], f"chore(fr): repin consumer pipeline to {tag}"
+    )
+
+
 def _pages_decision(root: Path, ci_type: str) -> tuple[bool, str] | None:
     """`pages_allowed`'s answer for a CI type that can publish Pages (GitHub Actions,
     GitLab CI); None for the others, which never do. The one forge read init makes."""

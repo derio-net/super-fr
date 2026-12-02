@@ -169,3 +169,115 @@ def test_crlf_endings_survive_the_repin(tmp_path: Path, monkeypatch: pytest.Monk
     repin(tmp_path, ls_remote=_resolver([]))
     want = crlf.replace(_pinned("v9.0.0"), FrPin(SHA, "v9.1.0").install_line())
     assert path.read_bytes() == want.encode()
+
+
+# ── `fr acceptance repin` (R6, R7) ──────────────────────────────────────────
+
+
+def _git(root: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", *args], cwd=root, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def _repo(tmp_path: Path, tag: str | None) -> Path:
+    """A repo on a feature branch whose committed GitHub pipeline pins `tag` (none when
+    `tag` is None)."""
+    root = tmp_path / "demo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.com")
+    _git(root, "config", "user.name", "t")
+    _git(root, "remote", "add", "origin", "https://github.com/example-org/demo.git")
+    (root / "README.md").write_text("demo\n")
+    if tag is not None:
+        _github_v2(root, tag)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "init")
+    _git(root, "checkout", "-q", "-b", "feat/x")
+    return root
+
+
+def _invoke(root: Path, monkeypatch: pytest.MonkeyPatch):
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    return CliRunner().invoke(app, ["acceptance", "repin"])
+
+
+def test_repin_command_rewrites_and_commits_the_older_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    root = _repo(tmp_path, "v9.0.0")
+    rel = SCAFFOLD_PATHS["github-actions"]
+
+    result = _invoke(root, monkeypatch)
+
+    assert result.exit_code == 0, result.output
+    assert f"repinned {rel} to v9.1.0" in result.output
+    assert FrPin(SHA, "v9.1.0").install_line() in (root / rel).read_text()
+    assert _git(root, "log", "-1", "--format=%s").startswith(
+        "chore(fr): repin consumer pipeline to v9.1.0"
+    )
+    assert _git(root, "show", "--name-only", "--format=", "HEAD").split() == [rel]
+    assert _git(root, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("tag", ["v9.1.0", None])
+def test_repin_command_with_nothing_older_says_so_and_commits_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tag: str | None
+) -> None:
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    root = _repo(tmp_path, tag)
+    head = _git(root, "rev-parse", "HEAD")
+
+    result = _invoke(root, monkeypatch)
+
+    assert result.exit_code == 0, result.output
+    if tag is None:
+        assert "no consumer pipeline" in result.output
+    else:
+        assert "consumer pipeline already pins fr 9.1.0 or newer" in result.output
+    assert _git(root, "rev-parse", "HEAD") == head
+
+
+def test_repin_command_refuses_a_failed_tag_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance import pin
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    root = _repo(tmp_path, "v9.0.0")
+    rel = SCAFFOLD_PATHS["github-actions"]
+    before = (root / rel).read_bytes()
+
+    def boom(tag: str) -> str:
+        raise FrPinError("no network")
+
+    monkeypatch.setattr(pin, "default_ls_remote", boom)
+    result = _invoke(root, monkeypatch)
+
+    assert result.exit_code == 2, result.output
+    assert "v9.1.0" in result.output
+    assert (root / rel).read_bytes() == before
+
+
+def test_repin_command_on_the_default_branch_writes_but_does_not_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    root = _repo(tmp_path, "v9.0.0")
+    _git(root, "checkout", "-q", "main")
+    head = _git(root, "rev-parse", "HEAD")
+    rel = SCAFFOLD_PATHS["github-actions"]
+
+    result = _invoke(root, monkeypatch)
+
+    assert result.exit_code == 0, result.output
+    assert FrPin(SHA, "v9.1.0").install_line() in (root / rel).read_text()
+    assert "not committed" in result.output
+    assert _git(root, "rev-parse", "HEAD") == head
