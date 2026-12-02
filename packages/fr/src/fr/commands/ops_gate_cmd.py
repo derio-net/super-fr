@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
+from fr.git_policy.writer import RemoteWriteGate, gate_for
+
 if TYPE_CHECKING:
     from fr.ops.placement import Located
 
@@ -43,6 +45,17 @@ def _prompt() -> Any:
     from fr.ops.apply import TtyPrompt
 
     return TtyPrompt()
+
+
+def _remote_gate(root: Path, prompt: Any) -> RemoteWriteGate:
+    """The invocation's git.push/git.pr gate, asking through the gate's own *prompt* (spec
+    2026-11-30-push-settings-gate R7); an unreadable settings file is refused (exit 2)."""
+    from fr.settings import SettingsError
+
+    try:
+        return gate_for(root, prompt=prompt)
+    except SettingsError as exc:
+        _refuse(str(exc))
 
 
 def head_files(cwd: Path, ref: str, folder: str) -> list[str]:
@@ -425,13 +438,15 @@ def gate(
         stealth_ref=located.stealth_ref,
         feature_root=located.feature_root,
     )
+    prompt = _prompt()
     g = engine.Gate(
         target,
         HostCheckout(target.primary),
         _forge(f"https://{host}/{repo}"),
-        _prompt(),
+        prompt,
         typer.echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
+        remote=_remote_gate(target.primary, prompt),
     )
     if artifact_pin is not None:
         record_artifact_pin(g, artifact_pin, _refuse)

@@ -1185,9 +1185,11 @@ def _refuse_spec_policy(
 def _refuse_spec_shape(step_id: str, spec_rel: str, spec: Path) -> None:
     """Spec 2026-11-24-show-me-visuals R8: the same steps refuse a spec with no valid
     `## Design shape`, naming it and the two forms, before anything is written."""
+    from fr.ops.prose import spec_prose_refusal  # post-merge-steps R2
     from fr.shape import spec_shape_refusal
 
-    if (refusal := spec_shape_refusal(step_id, spec_rel, spec)) is not None:
+    refusal = spec_shape_refusal(step_id, spec_rel, spec) or spec_prose_refusal(spec_rel, spec)
+    if refusal is not None:
         err_console.print(f"[red]{escape(refusal)}[/red]", soft_wrap=True)
         raise typer.Exit(2)
 

@@ -44,12 +44,15 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import yaml
 
 from fr.artifacts import paths
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 STEPS: Final = ("copy", "verify", "switch", "remove")
 STATE_NAME: Final = "fr-placement-move.json"
@@ -282,21 +285,118 @@ def _push_fr_branch(root: Path, branch: str = "fr") -> None:
          f"+refs/heads/{branch}:refs/remotes/origin/{branch}")  # fmt: skip
 
 
-def _push_branch(root: Path, branch: str) -> None:
-    """Every push this module makes: quiet's `fr` and `fr-config` themselves, any other
-    branch through the one product pusher."""
+def _push_branch(root: Path, branch: str, ctx: Ctx | None = None) -> None:
+    """Every push this module makes: quiet's `fr` and `fr-config` themselves (never
+    gated), any other branch through the one product pusher, behind the move's
+    remote-write gate (spec 2026-11-30-push-settings-gate R3)."""
     if branch in _QUIET_BRANCHES:
         _push_fr_branch(root, branch)
     else:
-        _push_product(root, branch)
+        if ctx is None:
+            raise MoveError(f"fr placement move: no move context to gate the push of {branch}")
+        _push_product(root, branch, ctx)
 
 
-def _push_product(root: Path, branch: str) -> None:
+def _prompt() -> Prompt:
+    """The operator's terminal; tests replace this factory."""
+    from fr.ops.apply import TtyPrompt
+
+    return TtyPrompt()
+
+
+_GIT_MODES: Final = ("auto", "ask")
+
+
+def _move_gate(ctx: Ctx) -> RemoteWriteGate:
+    """The move's gate, from the effective settings read when the MOVE started (R3): a
+    move whose source or destination is stealth asks for both `git.push` and `git.pr`,
+    whatever the file says. The modes are kept in the move's state, so a re-run after a
+    refusal keeps them: by then the switch may have moved the repo to a placement whose
+    settings say something else (review p1-r1: a repo-to-quiet move refused at its
+    removal push would otherwise read quiet's `auto` and push unasked). A state file an
+    older fr wrote holds none, and the settings are read now. Raises `SettingsError` as
+    the loader does, on a move's start.
+
+    The state file is untracked and editable, so a resume never trusts it alone
+    (l-security-r1): it takes the stricter of the kept and the current modes (`ask` wins
+    per key), and asks for both when the kept `from`, the current placement or `--to` is
+    stealth. Current settings it cannot read leave the kept modes as they are."""
+    from fr.git_policy.writer import RemoteWriteGate, gate_for
+
+    stealthy = paths.STEALTH in (ctx.source, ctx.to)
+    kept = ctx.state.get("git")
+    if isinstance(kept, dict) and kept.get("push") in _GIT_MODES and kept.get("pr") in _GIT_MODES:
+        modes = _stricter(kept, _modes_now(ctx.root))
+        if stealthy or _placement_now(ctx.root) == paths.STEALTH:
+            modes = {"push": "ask", "pr": "ask"}
+        ctx.state["git"] = modes
+        return RemoteWriteGate(modes["push"], modes["pr"], _prompt())
+    gate = gate_for(ctx.root, force_ask=stealthy, prompt=_prompt())
+    ctx.state["git"] = gate.modes
+    return gate
+
+
+def _modes_now(root: Path) -> dict[str, str] | None:
+    """The current effective `git.push` / `git.pr`, or None when fr cannot read them."""
+    from fr.settings import SettingsError, load_settings
+
+    try:
+        git = load_settings(root).settings.git
+    except SettingsError:
+        return None
+    return {"push": git.push, "pr": git.pr}
+
+
+def _stricter(kept: dict[str, Any], now: dict[str, str] | None) -> dict[str, str]:
+    """Per key, `ask` when either side says `ask`."""
+    return {
+        key: "ask" if "ask" in (kept[key], (now or {}).get(key)) else "auto"
+        for key in ("push", "pr")
+    }
+
+
+def _placement_now(root: Path) -> str:
+    """The repo's placement now; one fr cannot read counts as stealth (fail closed: the
+    gate then asks, which a terminal answers)."""
+    try:
+        return _current(root)
+    except Exception:  # noqa: BLE001 — unknown placement asks
+        return paths.STEALTH
+
+
+def _product_pushes(ctx: Ctx) -> list[str]:
+    """Every product-side branch this move may push, so the one question names them all
+    (review p1-r3): the copy-back branch of a move to repo, and the removal branch of a
+    repo-wide move out of a placement other than quiet."""
+    out: list[str] = []
+    if ctx.to == paths.REPO and ctx.run is None:
+        out.append(COPY_BRANCH)
+    if ctx.source != paths.QUIET and ctx.run is None:
+        out.append(f"chore/fr-placement-move-to-{ctx.to}")
+    return out
+
+
+def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
     """A side branch this move opened on the product repo (the copy back, the removal),
-    pushed through the one product pusher, so stealth's guard holds on it too."""
+    pushed through the one product pusher, so stealth's guard holds on it too. The gate
+    asks first under `git.push: ask` (or stealth at either end); a refusal leaves the move
+    resumable."""
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError
+    from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
 
+    if ctx.gate is None:
+        ctx.gate = _move_gate(ctx)
+    try:
+        ctx.gate.approve(
+            [RemoteWrite("push", branch)],
+            may=[RemoteWrite("push", b) for b in _product_pushes(ctx) if b != branch],
+        )
+    except RemoteWriteRefused as e:
+        raise MoveError(
+            f"fr placement move: stopped before pushing {branch}: {e}; re-run "
+            f"`fr placement move --to {ctx.to}` at a terminal to continue"
+        ) from e
     try:
         push_product_branch(root, "origin", branch, rev=f"refs/heads/{branch}")
     except PushRefusedError as e:
@@ -537,6 +637,8 @@ class Ctx:
     tracking: Any = None  # StealthRef
     run: str | None = None
     _groups: list[Group] | None = field(default=None, repr=False)
+    gate: RemoteWriteGate | None = field(default=None, repr=False)
+    """The remote-write gate, built once per `move()` invocation (R3)."""
 
     def save(self) -> None:
         path = state_path(self.root)
@@ -882,7 +984,7 @@ def _copy_repo(ctx: Ctx) -> None:
             new = _commit_tree(root, existing, stale, changed, message, None)
             _git(root, "update-ref", f"refs/heads/{COPY_BRANCH}", new, existing)
             existing = new
-    _push_branch(root, COPY_BRANCH)
+    _push_branch(root, COPY_BRANCH, ctx)
     ctx.state["copy_sha"] = existing
     ctx.emit(f"opened branch {COPY_BRANCH} (pushed to origin): it adds {len(flat)} fr file(s)")
     _pr_command(
@@ -1332,7 +1434,7 @@ def _remove(ctx: Ctx) -> None:
             f"fr placement move: the branch {branch} already exists and still holds fr files; "
             "delete it and retry"
         )
-    _push_branch(root, branch)
+    _push_branch(root, branch, ctx)
     default = ref.rsplit("/", 1)[-1]
     ctx.emit(
         f"opened branch {branch} (pushed to origin): it deletes {len(gone)} fr file(s) from "
@@ -1558,12 +1660,14 @@ def move(
             )
         ref = stealth.parse_ref(state["tracking"]) if state.get("tracking") else None
         ctx = Ctx(root, to, state["from"], state, emit, ref, run)
+        ctx.gate = _move_gate(ctx)  # the settings, read once when the move starts (R3)
         emit(f"resuming the move to {to} (done: {', '.join(state['done']) or 'nothing'})")
     else:
         fresh = _start(root, to, tracking, run, emit)
         if fresh is None:
             return "noop"
         ctx = fresh
+        ctx.gate = _move_gate(ctx)
         ctx.save()
     for attempt in range(MAX_RECOPIES + 1):
         try:

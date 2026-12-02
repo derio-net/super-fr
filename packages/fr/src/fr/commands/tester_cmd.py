@@ -19,6 +19,7 @@ from fr.commands.ops_gate_cmd import (
     HostCheckout,
     _forge,
     _prompt,
+    _remote_gate,
     locate,
     record_artifact_pin,
 )
@@ -132,13 +133,15 @@ def gate(
         devops = devops_gated(root, state)
     except engine.EXIT_ERRORS as exc:
         _refuse(f"the run's exit cannot be read: {exc}")
+    prompt = _prompt()
     g = engine.TesterGate(
         target,
         HostCheckout(target.primary),
         _forge(f"https://{host}/{repo}"),
-        _prompt(),
+        prompt,
         typer.echo,
         ops_engine.HostGateState(ops_engine.gate_state_path(target.primary, state.run)),
+        remote=_remote_gate(target.primary, prompt),
         root=root,
         devops=devops,
         tester=tester,
