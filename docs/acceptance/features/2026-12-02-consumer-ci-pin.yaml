@@ -77,7 +77,7 @@ rows:
     origin:
     - spec:2026-12-02-consumer-ci-pin#R1
     - spec:2026-12-02-consumer-ci-pin#R4
-    - spec:2026-12-02-consumer-ci-pin#R5
+    - spec:2026-12-02-consumer-ci-pin#R6
     levels: {}
     status: walk-owed
     notes: ''
