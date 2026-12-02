@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: docs/superpowers/specs/2026-12-02-consumer-ci-pin-design.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-12-02T12:22:23+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-02T12:22:23+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: c5ff4d49-ddf2-458b-b1be-ef2584af3f4d
   plan:
     state: pending
   plan-review:
