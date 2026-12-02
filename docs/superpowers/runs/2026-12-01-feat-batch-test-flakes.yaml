@@ -111,6 +111,14 @@ steps:
           findings: l-docs-accuracy-r1
           lenses: docs-accuracy=4:l-docs-accuracy-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-02T06:03:45+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-02T06:03:45+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: ebf41b2e-c759-4c8e-a5f3-749510565740
 fr_version: 9.1.0rc12
 pr: https://github.com/derio-net/super-fr/pull/1902
