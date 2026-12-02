@@ -323,3 +323,238 @@ Fixed in 55f0b8f7b: pure return_target() checked before decide/generate; with no
 ### p3-r2-resolved · finding [fixed] · resolves p3-r2: 'leftover' kept its old meaning in fr-goal §8 and 01-fr-goal.md (phase 3)
 
 Fixed in 83b3a2e77: those sentences now say out-of-scope finding / unaccounted items; leftover keeps the R1 meaning; workflow-shapes.md describes the no-return-target case; mirrors re-synced; fr docs check 34 pages current, writing-standard check OK.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · workflow-shapes.md:91-93 read as if the run notes use the reviewer ids
+
+Raised by the docs-accuracy lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · generate() wrote non-atomically; a half-write was committed and the rerun completed silently
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · carried_states skipped what it could not read (gate failed open)
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · hand_off swallowed an ensure_labels failure
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · journal add hid why it refused (unresolvable shape, unreadable cursor)
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · an unreadable transcript let a self-recorded Hand off stand
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-02T06:35:20+00:00 state=open review_scope=out -->
+### l-errors-r6 · finding [open] (reviewer: out of scope) · a stored ask was reused after the carried set changed
+
+Raised by the errors lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · Hand off accepted as advisory on an unreadable transcript
+
+Raised by the security lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · the generated-phase waiver digest was unkeyed
+
+Raised by the security lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · unsanitised journal text in the hand-off issue body
+
+Raised by the security lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · before_group_completes was a pass-through layer
+
+Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · _reopen/_close duplicated; journals re-parsed per finding
+
+Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · two shapes for a carried finding; hand-parsed qids
+
+Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · R1a enforced twice with a heavy write-time layer
+
+Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · duplicate _reopen name, MARKERS alias with type: ignore
+
+Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · no test that a non-operator or free-text decision leaves the Ask
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · reverse-check waiting branches untested
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · hand_off/decide refusals untested
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · unreadable plan/size never driven through decide
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · 2x boundary not pinned through decide; RATIO grep test
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-02T06:35:20+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · unparseable-journal refusals untested
+
+Raised by the tests lens reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-02T06:35:20+00:00 state=open review_scope=out -->
+### l-security-r4 · finding [open] (reviewer: out of scope) · journal resolve --state out-of-scope --answered-by operator is self-attested where the transcript cannot be read
+
+Raised by the security lens. The answered_by trust model on harnesses fr cannot read predates this feature (R2 pins it as it is).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-02T06:35:20+00:00 state=open review_scope=out -->
+### l-simplicity-r6 · finding [open] (reviewer: out of scope) · stalled_payload/stalled_line relocated into liveness.py for the run_cmd budget
+
+Raised by the simplicity lens as harmless.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-02T06:35:20+00:00 -->
+### lens-review-1 · review · lens review: 5 lenses, 24 findings (21 in scope fixed, 1 out-of-scope fixed, 1 out-of-scope filed, 1 refuted)
+
+One reviewer per lens (docs-accuracy, errors, security, simplicity, tests), each given only its own lens, the diff from b82ac97cc and the shape file. No lens found the shape contradicting the diff. l-security-r1 = l-errors-r5 led to amending spec R12 (Hand off fails closed on an unreadable transcript). Fixes in c5414a296, def4198ab, 4f935a0e7, b55a6404f, 3fee39ecf; fast tier 13178 passed, scenario green, fr docs check 34 pages current.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: workflow-shapes.md:91-93 read as if the run notes use the reviewer ids
+
+3fee39ecf: rewritten to name the reviewer ids and say a run note uses another id.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: generate() wrote non-atomically; a half-write was committed and the rerun completed silently
+
+c5414a296: every check and parse before the first write (RunRefusal naming the finding, nothing written); marker-exists with an unreopened carried leftover refuses naming it; pinned by test_a_half_written_generate_is_refused_naming_the_finding_never_reopened and test_generate_refuses_a_carried_finding_its_journal_lacks_and_writes_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: carried_states skipped what it could not read (gate failed open)
+
+c5414a296: refuses naming the qid for malformed/unknown-scope/missing/unparseable; pinned by test_carried_states_refuses_what_it_cannot_read and test_an_unparseable_carried_journal_refuses_the_review_and_adopt.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: hand_off swallowed an ensure_labels failure
+
+c5414a296: reported in the outcome naming the label; pinned by test_a_label_that_cannot_be_ensured_is_reported.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: journal add hid why it refused (unresolvable shape, unreadable cursor)
+
+4f935a0e7: fr/run/running.py is the one walk; the refusal names the run and cause; pinned by test_a_run_whose_shape_cannot_be_resolved_refuses_naming_it and test_an_unreadable_cursor_refuses_naming_it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: an unreadable transcript let a self-recorded Hand off stand
+
+c5414a296 (with spec R12 amended): Hand off refuses on an unreadable transcript, Grow stays advisory; pinned by test_a_hand_off_with_an_unreadable_transcript_is_refused_and_writes_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: a stored ask was reused after the carried set changed
+
+c5414a296: the request id carries a digest of the carried qids; a changed set asks again; pinned by test_a_changed_carried_set_asks_again_and_the_old_answer_covers_nothing. Fixed although tagged out: the request is this feature's own code.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: Hand off accepted as advisory on an unreadable transcript
+
+Same fix as l-errors-r5 (c5414a296, spec R12 amended); pinned by test_a_hand_off_with_an_unreadable_transcript_is_refused_and_writes_nothing and test_grow_with_an_unreadable_transcript_generates_with_the_advisory.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: the generated-phase waiver digest was unkeyed
+
+c5414a296: the waiver also requires the phase tasks to equal leftover_task for the marker's qids; pinned by test_a_hand_written_marker_over_an_authored_phase_is_judged_like_any_other.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: unsanitised journal text in the hand-off issue body
+
+c5414a296: inert_comments escapes <!-- and --> in carried text and the archive body; pinned by test_an_injected_marker_in_a_carried_finding_does_not_resolve_to_the_issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: before_group_completes was a pass-through layer
+
+c5414a296: inlined; kind carried in the outcome; _units_done_before private.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: _reopen/_close duplicated; journals re-parsed per finding
+
+c5414a296: one _resolutions builder; journals loaded once per decision.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: two shapes for a carried finding; hand-parsed qids
+
+c5414a296: parse_qualified_id; carried_states returns Carried; witness takes a precomputed list.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: R1a enforced twice with a heavy write-time layer
+
+4f935a0e7: one owner of running review targets (fr/run/running.py). The write-time layer stays: it closes review p1-r2's minting route, which the read-time check cannot see; an unresolvable shape now refuses naming its cause.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: duplicate _reopen name, MARKERS alias with type: ignore
+
+c5414a296: _reopen_command; Kind beside LEFTOVERS_MARKERS; alias deleted. Complete kept separate from GroupOutcome (a decide result vs a step-hook result).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: no test that a non-operator or free-text decision leaves the Ask
+
+def4198ab: test_a_decision_not_the_operators_exact_choice_leaves_the_ask.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: reverse-check waiting branches untested
+
+b55a6404f: test_a_malformed_or_missing_block_makes_the_reverse_direction_wait, test_an_unnamed_childs_unreadable_return_is_noted_unobserved.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: hand_off/decide refusals untested
+
+def4198ab: six refusal tests incl. test_a_rerun_hand_off_reuses_the_marker_issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: unreadable plan/size never driven through decide
+
+def4198ab: test_an_unreadable_plan_and_an_unreadable_size_each_ask_saying_why.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: 2x boundary not pinned through decide; RATIO grep test
+
+def4198ab: test_the_budget_boundary_through_decide (20/10 Generate, 21/10 Ask); grep test deleted.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-02T06:35:20+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: unparseable-journal refusals untested
+
+b55a6404f: deliver gate and journal check parse-error tests, plus a plain --state done deliver refusal in a shape with no lens step.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-02T06:35:20+00:00 state=open resolves=l-security-r4 out_of_scope=true -->
+### l-security-r4-resolved · finding [out-of-scope] · resolves l-security-r4: journal resolve --state out-of-scope --answered-by operator is self-attested where the transcript cannot be read
+
+Not caused by this change: the advisory operator claim on an unreadable transcript is the existing record-engine posture (R2 pins it unchanged). Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-02T06:35:20+00:00 state=refuted resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [refuted] · resolves l-simplicity-r6: stalled_payload/stalled_line relocated into liveness.py for the run_cmd budget
+
+Not a defect: a deliberate relocation required by the run_cmd.py module budget tripwire; nothing to fix or file.
