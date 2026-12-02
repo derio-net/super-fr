@@ -30,10 +30,13 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import subprocess
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from fr.session_age import FRESH_SESSION_GRACE
 
 from fr_herdr import managed, opencode
 from fr_herdr._herdr import (
@@ -265,8 +268,12 @@ def classify(
     transcript_exists: bool,
     self_pane: str | None,
     excluded: Collection[str],
+    age: float | None,
+    grace: float,
 ) -> Skip | Plan:
-    """R2 in a fixed order; the first failing check names the reason."""
+    """R2 in a fixed order; the first failing check names the reason. With *grace* above
+    zero, a claude process younger than it is `fresh` and one whose *age* could not be read
+    is `age unreadable`: neither is ever restarted (2026-12-01-restart-fresh-sessions R3)."""
     pane = str(agent["pane_id"])
     status = str(agent.get("agent_status"))
     if status not in IDLE_STATUSES:
@@ -277,6 +284,10 @@ def classify(
         return Skip(pane, "no-session")
     if argv is None:
         return Skip(pane, "no-process")
+    if grace > 0 and age is None:
+        return Skip(pane, "age unreadable")
+    if grace > 0 and age is not None and age < grace:
+        return Skip(pane, "fresh")
     if not transcript_exists:
         return Skip(pane, "no-transcript")
     kept = kept_args(argv)
@@ -480,24 +491,36 @@ def _start_named(plan: Plan) -> bool:
 
 def _restore_name(plan: Plan) -> str | None:
     """R7 (spec 2026-11-30-batch-driver-truth): the typed fallback resumes a nameless agent;
-    give it `plan.name` back. None when nothing was owed or it worked, else why not. Never
-    raises (l-errors-r3): `restart` returns an Outcome whatever the listing holds."""
+    give it `plan.name` back. None when nothing was owed or it worked, else why not. A
+    rename counts only once the listing reads it back (2026-12-01-restart-fresh-sessions
+    R6). Never raises (l-errors-r3): `restart` returns an Outcome whatever the listing
+    holds."""
     if not plan.name:
         return None
     try:
-        # the runner's `_list_agents` guards, copied: importing the runner here is circular
-        result = _run_herdr(["agent", "list"]).get("result")
-        agents = result.get("agents") if isinstance(result, dict) else None
-        listed = [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
-        here = next((a for a in listed if a.get("pane_id") == plan.pane_id), None)
+        here = _listed(plan.pane_id)
         if here is None:
             return f"pane {plan.pane_id} not listed"
         if here.get("name") == plan.name:
             return None
         _run_herdr(["agent", "rename", plan.pane_id, plan.name])
+        back = _listed(plan.pane_id)
+        if back is None:
+            return f"pane {plan.pane_id} not listed"
+        if back.get("name") != plan.name:
+            return f"name still {back.get('name') or 'unset'}"
     except Exception as exc:  # noqa: BLE001 - a lost name is a note, never a failed restart
         return str(exc) or type(exc).__name__
     return None
+
+
+def _listed(pane: str) -> dict[str, Any] | None:
+    """*pane*'s `agent list` entry, or None when it is not listed. The runner's
+    `_list_agents` guards, copied: importing the runner here is circular."""
+    result = _run_herdr(["agent", "list"]).get("result")
+    agents = result.get("agents") if isinstance(result, dict) else None
+    listed = [a for a in agents if isinstance(a, dict)] if isinstance(agents, list) else []
+    return next((a for a in listed if a.get("pane_id") == pane), None)
 
 
 def _esc_failed(outcome: Outcome, exc: Exception) -> Outcome:
@@ -623,10 +646,16 @@ def restart(plan: Plan) -> Outcome:
     )
 
 
-def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:
+def restart_idle(
+    *,
+    yes: bool,
+    exclude: Collection[str] = (),
+    grace: float = FRESH_SESSION_GRACE.total_seconds(),
+) -> RestartReport:
     """List every claude pane, classify each, and restart the eligible ones serially
     (R1-R4). A dry run (`yes=False`) sends no key. One pane's failure never stops the next;
-    the caller's own pane is `HERDR_PANE_ID`."""
+    the caller's own pane is `HERDR_PANE_ID`. A claude process younger than *grace* seconds
+    is left alone; `0` turns the age check off."""
     agents = _run_herdr(["agent", "list"]).get("result", {}).get("agents", [])
     tabs = {
         t.get("tab_id"): str(t.get("label", ""))
@@ -661,7 +690,7 @@ def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:
             if agent is None:
                 report.lines.append(PaneLine(pane, tab, "skip", "gone"))
                 continue
-            verdict = classify(**_inputs(agent, self_pane, exclude))
+            verdict = classify(**_inputs(agent, self_pane, exclude, grace))
         except Exception as exc:  # noqa: BLE001  an unreadable pane is skipped, never fatal
             report.lines.append(PaneLine(pane, tab, "skip", f"unreadable: {exc}"))
             continue
@@ -681,7 +710,7 @@ def restart_idle(*, yes: bool, exclude: Collection[str] = ()) -> RestartReport:
                     current = _fresh(pane)
                     if (
                         current is None
-                        or classify(**_inputs(current, self_pane, exclude)) != verdict
+                        or classify(**_inputs(current, self_pane, exclude, grace)) != verdict
                     ):
                         report.lines.append(PaneLine(pane, tab, "skip", "changed before mutation"))
                         continue
@@ -711,7 +740,7 @@ def _fresh(pane: str) -> dict[str, Any] | None:
 
 
 def _inputs(
-    agent: dict[str, Any], self_pane: str | None, exclude: Collection[str]
+    agent: dict[str, Any], self_pane: str | None, exclude: Collection[str], grace: float
 ) -> dict[str, Any]:
     """What `classify` needs, read from herdr. A pane that is not idle is not read at all."""
     pane = str(agent["pane_id"])
@@ -723,6 +752,8 @@ def _inputs(
         "transcript_exists": False,
         "self_pane": self_pane,
         "excluded": frozenset(exclude),
+        "age": None,
+        "grace": grace,
     }
     session_id = agent_session(agent)
     if agent.get("agent_status") not in IDLE_STATUSES or not session_id:
@@ -731,9 +762,30 @@ def _inputs(
     if proc is None:
         return inputs
     inputs["argv"] = [str(a) for a in proc["argv"]]
+    if grace > 0 and isinstance(proc.get("pid"), int):
+        inputs["age"] = _process_age(proc["pid"])
     inputs["cwd"] = str(proc.get("cwd") or inputs["cwd"])
     inputs["transcript_exists"] = transcript_path(inputs["cwd"], str(session_id)).is_file()
     inputs["screen"] = str(
         _run_herdr(["pane", "read", pane, "--source", "visible", "--ansi"]).get("raw", "")
     )
     return inputs
+
+
+_ETIME = re.compile(r"^(?:(?:(\d+)-)?(\d+):)?(\d+):(\d+)$")
+
+
+def _process_age(pid: int, *, run: Callable[..., Any] = subprocess.run) -> float | None:
+    """How long process *pid* has run, in seconds, from `ps -o etime=` (`[[dd-]hh:]mm:ss`,
+    the format macOS and Linux both print); None on any failure (R3)."""
+    try:
+        done = run(
+            ["ps", "-o", "etime=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    match = _ETIME.match(str(done.stdout or "").strip()) if done.returncode == 0 else None
+    if match is None:
+        return None
+    days, hours, minutes, seconds = (int(g) if g else 0 for g in match.groups())
+    return float(((days * 24 + hours) * 60 + minutes) * 60 + seconds)
