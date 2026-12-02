@@ -22,11 +22,14 @@ from fr.isolation.types import IsolationState
 from tests.unit.test_isolation import make_repo_with_origin
 
 _BRANCH = "feat/locks"
+# An explicit identity: a CI runner has no configured one and cannot derive one
+# from its host name, so a commit without it exits 128.
+_ID = ["-c", "user.email=t@t", "-c", "user.name=t"]
 
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+        ["git", *_ID, "-C", str(cwd), *args], check=True, capture_output=True, text=True
     ).stdout
 
 
