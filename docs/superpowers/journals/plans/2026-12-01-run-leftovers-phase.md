@@ -194,3 +194,51 @@ the three call sites share one helper (_leftovers_generated); to stay inside run
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 the witness and adopt both read leftovers.carried_states; the open-finding refusal now carries each finding's own scope and slug instead of a second loop
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-02T02:42:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · a change of mind never passed on a readable transcript; the request never rotated (phase 2)
+
+Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-02T02:42:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · hand_off ignored the archive lookup's fail-closed reason (phase 2)
+
+Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-02T02:42:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · a whole-group resolve that generates left earlier units first (phase 2)
+
+Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-02T02:42:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · budget ratio and comparison duplicated from proportionality (phase 2)
+
+Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-02T02:42:18+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 4 findings, all in scope, all fixed (phase 2)
+
+Dispatched reviewer read run/leftovers.py, journal/leftovers.py, git_policy/ask.py, proportionality.py, run_cmd.py call sites, run/writes.py, evidence/journals.py, adopt.py, record/apply.py, plan_review/sizing.py, archive_followups.py and the tests. Confirmed byte restore on Ask, same-chain dispatch, marker bound, tracking-off path, budget, R8 fields, carried gate, layering, both security fixes, and justified the sizing.py waiver. Raised p2-r1..p2-r4, fixed in d436753ed; fast tier 12888 passed. Accepted trade-off: a refusal by a later gate in the same resolve after the request was consumed re-asks the operator under a new id (fails toward asking).
+
+<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-12-02T02:42:18+00:00 phase=2 lens=security step=review-phase -->
+### lens-security-1 · lens · the operator-choice verification (transcript pairing, request lifecycle) and the hand-off forge write are trust boundaries this feature adds (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-02T02:42:18+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: a change of mind never passed on a readable transcript; the request never rotated (phase 2)
+
+Fixed in d436753ed: _recorded_choice judges only the newest round naming the id against the newest decision's title, and acting consumes the request; pinned by test_a_change_of_mind_on_a_readable_transcript_acts_on_the_newest_answer, test_a_free_text_answer_to_an_earlier_round_does_not_block_the_latest, test_acting_on_the_choice_consumes_the_request.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-02T02:42:18+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: hand_off ignored the archive lookup's fail-closed reason (phase 2)
+
+Fixed in d436753ed: hand_off refuses when lookup.reason is set, filing and writing nothing; pinned by test_hand_off_files_nothing_when_the_issue_listing_fails.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-02T02:42:18+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: a whole-group resolve that generates left earlier units first (phase 2)
+
+Fixed in d436753ed: units_done_before marks earlier expected units done (attempts kept); pinned by test_a_whole_group_resolve_generates_instead_of_completing asserting the next advance briefs phase/2/implement-phase.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-02T02:42:18+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: budget ratio and comparison duplicated from proportionality (phase 2)
+
+Fixed in d436753ed: proportionality.over_budget is the one comparison and journal.leftovers.names_id the one <base>-<k> test; pinned by test_over_budget_is_the_size_flags_comparison and test_the_leftovers_module_holds_no_ratio_of_its_own.
