@@ -1,5 +1,5 @@
 schema: 16
-ranked_at: 2026-12-01
+ranked_at: 2026-12-02
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#1910":
+    tier: 3
+    theme: consumer-delivery
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Consumer pipelines scaffolded before the pin still install `fr` from `@main` (an RC today), and `acceptance/pin.py` `tag_for_version` pins the scaffolding fr's own version, RCs included (`9.1.0rc12` -> `v9.1.0-rc.12`). A rule tightened on main turned consumer gates red for ten days. Fix: pin to the latest stable tag, migrate existing pipelines (GitHub, Gitea, GitLab), and let `fr acceptance check` report an unpinned or RC pin."
+    note: "Wave 29, its own batch; super-fr's own CI stays on main."
   super-fr#1857:
     tier: 1
     theme: wave-driver
@@ -23120,6 +23129,11 @@ batches:
     keys:
     - super-fr#1848
     - super-fr#1849
+- id: consumer-ci-pin
+  title: Consumer CI pins the latest stable fr and existing pipelines migrate to it
+  ids:
+  - super-fr#1910
+  wave: 29
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
