@@ -65,7 +65,11 @@ rows:
     - spec:2026-12-01-run-leftovers-phase#R11
     - spec:2026-12-01-run-leftovers-phase#R12
     - spec:2026-12-01-run-leftovers-phase#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_leftovers_phase.py#test_decide_asks_above_the_budget_or_without_an_estimate
+      - super-fr:tests/unit/test_run_leftovers_phase.py#test_hand_off_files_one_issue_and_defers_each_leftover
+    status: ci
+    notes: CI unit tests verify the size comparison, the request, both answers and the
+      tracking-off path
     verify: none
