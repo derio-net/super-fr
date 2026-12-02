@@ -82,12 +82,19 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-02T09:20:50+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:24:26+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: a6ea9754ab88d7578
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4
   journal-check:
     state: pending
   lens-review:
