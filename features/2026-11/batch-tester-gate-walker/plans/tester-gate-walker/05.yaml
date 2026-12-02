@@ -1,0 +1,93 @@
+schema_version: 2
+phase:
+  number: 5
+  title: Probes, probe trust, the candidate scenario and the operator guide (R18-R21,
+    R23)
+  tag: agentic
+  depends_on:
+  - 4
+  tracking_issue: null
+  acceptance:
+  - tgw-probes
+  - tgw-probe-trust
+  tier: standard
+  files:
+  - packages/fr/src/fr/tester/probes.py
+  - packages/fr/src/fr/tester/trust.py
+  - packages/fr/src/fr/tester/gate.py
+  - packages/fr/src/fr/commands/tester_cmd.py
+  - tests/unit/test_tester_*.py
+  - tests/scenarios/tester-gate-walk.sh
+  - tests/integration/test_scenarios.py
+  - docs/tester-gate.md
+  - docs/superpowers/**
+  - docs/acceptance/features/2026-11-29-tester-gate-walker.yaml
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: Running a step's probes (R18-R20)
+  steps:
+  - id: P5.T1.S1
+    text: |-
+      RED: tests/unit/test_tester_probes.py: `test_probes_load_from_the_plan_folder`, `test_a_probe_supports_on_exit_0_and_does_not_confirm_otherwise`, `test_a_since_probe_gets_FR_STEP_SINCE_and_only_the_minimal_env`, `test_snapshot_runs_before_and_compare_gets_FR_SNAPSHOT`, `test_a_timeout_reads_does_not_confirm_timed_out`, `test_output_is_masked_and_clipped`; in tests/unit/test_tester_gate.py: `test_ran_over_an_unconfirmed_probe_records_operator_judged_ran`, `test_retry_runs_the_probes_again`, `test_each_probe_result_is_named_in_the_evidence`. Run: fails.
+  - id: P5.T1.S2
+    text: |-
+      GREEN: packages/fr/src/fr/tester/probes.py over fr.ops.probe (`probe_env`, `run_probe_full`, `MINIMAL_ENV`, probe.py:19-64) and fr.ops.mask; snapshots saved through HostTesterState; snapshot, run and compare wired into the step stage of tester/gate.py. Run: green.
+- number: 2
+  title: Probe trust (R21)
+  steps:
+  - id: P5.T2.S1
+    text: |-
+      RED: tests/unit/test_tester_trust.py: `test_no_probe_runs_before_a_grant`, `test_a_grant_covers_the_exact_set_and_the_code_tree` (a changed probe text, a changed referenced file and a changed committed file each invalidate it), `test_dirty_paths_refuse_the_grant`, `test_the_store_root_is_its_own` (FR_TESTER_TRUST_DIR, never under fr.ops.trust.trust_dir()), `test_an_ops_grant_never_grants_probes`, `test_a_declined_grant_walks_without_probes`, `test_a_changed_set_is_shown_and_asked_again`. Run: fails.
+  - id: P5.T2.S2
+    text: |-
+      GREEN: packages/fr/src/fr/tester/trust.py on fr.ops.trust's `fingerprint`, `referenced_files`, `head_tree`/`tree_digest`, `dirty_paths`, `diff` and `_write_private` (trust.py:105-349), with its own store root; replace phase 4's trust seam in tester/gate.py. Run: green.
+- number: 3
+  title: The candidate scenario walks two environments through both walkers
+  steps:
+  - id: P5.T3.S1
+    text: |-
+      Write tests/scenarios/tester-gate-walk.sh in tests/scenarios/fr-ops-gate-stage.sh's style (a local bare origin, the fake forge inside an in-process driver, scripted terminal answers, every other fr the real candidate): a spec with `environments: staging, prod`, steps `[devops@staging]`, `[tester@staging] (probe: since)`, `[devops@prod]`, `[tester@prod]`, a probes.yaml with a since probe and a snapshot/compare pair, and a trust grant written by fr's own grant function. Assert the order of the hand-offs, that outcomes land on the ops branch and never on main, that a `stop` and a rerun resume at the stopped step, that `fr gate pass` refuses tester@prod while devops@prod is held, and that `fr release status --from-json` holds on an env instance. Register it in tests/integration/test_scenarios.py as the other scenarios are. Run `uv run pytest tests/integration/test_scenarios.py -m "" -k tester -q --no-cov`: green.
+  - id: P5.T3.S2
+    text: |-
+      Move the rows this plan built to their evidence through this phase's step record (`acceptance:` entries): tgw-gate-instances, tgw-ledger-instances, tgw-gate-pass-order, tgw-ops-gate-per-env, tgw-walker, tgw-answers, tgw-handoffs, tgw-probes and tgw-probe-trust each to `ci`, with their unit test refs and the scenario as levels (anchored on test names, never lines). tgw-live-walk stays walk-owed.
+- number: 4
+  title: The operator guide (R23)
+  steps:
+  - id: P5.T4.S1
+    text: |-
+      Write docs/tester-gate.md (a guide under the `ste` writing standard; front matter title, tldr, standalone_style broadsheet, covers [packages/fr/src/fr/tester/**, packages/fr/src/fr/commands/tester_cmd.py, packages/fr/src/fr/gates.py], reviewed): the walker's stages, the answers, probes.yaml with the three probe forms, trust, environments and the gate order with the four-gate example, and where records land. Run `uv run fr docs check --base origin/main`: clean (move any page stamp a covered change touched, with a note). Then ruff format, ruff check, mypy and the fast tier from `.fr/ci.yaml` last.
+state:
+  steps:
+    P5.T1.S1:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T1.S2:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T2.S1:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T2.S2:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T3.S1:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T3.S2:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+    P5.T4.S1:
+      state: x
+      ticked_at: '2026-11-30T10:53:27+00:00'
+      note: null
+  completion:
+    at: '2026-11-30T10:53:27+00:00'
+    note: null
+    observed_prs: []
