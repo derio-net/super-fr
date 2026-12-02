@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-02-fix-queue-trust-required-checks
+captures:
+- host: h-d63840f9
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-02T06:21:24+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: c870fcc1-6775-446f-a540-34e2283306e8
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 86
+        cache_write: 169370
+        cache_read: 6643276
+        output: 20453
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 24
+      other:
+        usd: null
+        turns: 12
+      paperwork:
+        usd: null
+        turns: 6
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 99246
+        cache_read: 138163
+        output: 1044
+      debug:
+        usd: null
+        turns: 39
+        input: 80
+        cache_write: 70124
+        cache_read: 6505113
+        output: 19409
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 99246
+          cache_read: 138163
+          output: 1044
+        debug:
+          usd: null
+          turns: 39
+          input: 80
+          cache_write: 70124
+          cache_read: 6505113
+          output: 19409
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 970
+          cache_read: 191032
+          output: 395
