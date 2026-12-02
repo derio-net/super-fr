@@ -549,3 +549,10 @@ answered_by: operator
 lowered:
 - tgw-probe-trust:gate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T08:08:58+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: After the release, an operator walks a real merged run with a tester gate and at least one probe using the released `fr tester gate --run <id>`: preview, then `--yes` to the gate pass, with one deliberate `stop` and a rerun that resumes at the stopped step. Probe trust is granted once, and the outcomes land on `chore/archive-<slug>`, not on `main`.
+
+Evidence: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355
