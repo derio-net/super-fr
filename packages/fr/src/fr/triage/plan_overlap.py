@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -28,6 +27,7 @@ from fr.triage.batch import batch_repo, derive_batch_stage, last_dispatch
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Judgements
+from fr.triage.path_match import Expected, Unread, _matches, shared_paths
 
 RUNS_DIR = KIND_DIRS["run"]
 _PHASE_FILE = re.compile(r"^\d+\.yaml$")
@@ -48,11 +48,6 @@ class PlanSource(Protocol):
 class PlanPaths:
     paths: tuple[str, ...]
     plan: str
-
-
-@dataclass(frozen=True)
-class Unread:
-    reason: str
 
 
 @dataclass(frozen=True)
@@ -166,30 +161,13 @@ def read_plan_paths(source: PlanSource, branch: str) -> PlanPaths | Unread:
 # ------------------------------------------------------------------ the rule
 
 
-def _is_glob(path: str) -> bool:
-    # `[` alone is no glob: real paths carry it (route segments such as `app/[id]/page.tsx`).
-    return any(c in path for c in "*?")
-
-
-def _matches(path: str, globs: Sequence[str]) -> bool:
-    """`fnmatchcase`, where `*` spans `/`, except that a `**/` segment also matches no
-    directory at all (`tests/**/*.py` matches `tests/x.py`), as plan authors mean it."""
-    return any(
-        fnmatchcase(path, g) or ("**/" in g and fnmatchcase(path, g.replace("**/", "")))
-        for g in globs
-    )
-
-
 def _shared(a: Entry, b: Entry, ignore: Sequence[str]) -> tuple[str, ...]:
     """Literal paths both name, plus each side's literals matched by the other's globs.
     Two globs never share a path."""
-    lit_a = {p for p in a.paths if not _is_glob(p)}
-    lit_b = {p for p in b.paths if not _is_glob(p)}
-    glob_a = [p for p in a.paths if _is_glob(p)]
-    glob_b = [p for p in b.paths if _is_glob(p)]
-    common = (lit_a & lit_b) | {p for p in lit_b if _matches(p, glob_a)}
-    common |= {p for p in lit_a if _matches(p, glob_b)}
-    return tuple(sorted(p for p in common if not _matches(p, ignore)))
+    common = shared_paths(
+        Expected(frozenset(a.paths), "plan"), Expected(frozenset(b.paths), "plan")
+    )
+    return tuple(p for p in common if not _matches(p, ignore))
 
 
 def overlaps(entries: Sequence[Entry], *, ignore: Sequence[str]) -> list[Overlap]:
