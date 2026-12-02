@@ -30,3 +30,25 @@ three one-line argv changes sharing one comment; the shared fixture is already m
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 ran ruff format (rewrapped one test line), ruff check, mypy and bash -n: clean; re-stamped the isolation explainer as still true
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-02T06:02:32+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · test_isolation_preserve.py:872 `runner.fail=["git","status"]` no longer matches the new argv, so the git-less fallback test silently stops injecting the failure (phase 1)
+
+The fake runner fails a git argv by prefix (test_isolation_preserve.py:67); `_porcelain`'s
+status argv is now `["git","--no-optional-locks","status",...]`, so the injected failure
+never fired and test_p4_f10 no longer reached the git-less fallback (it still passed).
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-02T06:02:32+00:00 phase=1 -->
+### p1-review · review · phase 1 review: 1 finding (in scope), fixed (phase 1)
+
+Independent reviewer checked R1 (flag placement on the three status calls; no other
+sweep-path status; real-git test's control and sweep path), R2 (require_clean bash and
+cwd), R3 (bash resolved before PATH narrows), R4 (moving clock reaches fr.record.apply),
+the change fragment, the acceptance row's test-name refs and the explainer stamp. One
+finding, p1-r1 (in scope): a stale prefix matcher in test_isolation_preserve.py.
+Verified against the code and fixed with a mutation-proven assertion.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-02T06:02:32+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: test_isolation_preserve.py:872 `runner.fail=["git","status"]` no longer matches the new argv, so the git-less fallback test silently stops injecting the failure (phase 1)
+
+runner.fail now names ["git","--no-optional-locks","status"], and the test asserts a call with that prefix was recorded; with the old prefix the test now fails (mutation-checked), with the fix all 77 preserve tests pass.
