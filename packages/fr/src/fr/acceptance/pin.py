@@ -114,7 +114,8 @@ def stale_pin_warning(root: Path, running: str) -> str | None:
     """One warning when a scaffolded pipeline pins an fr older than `running` (R10).
 
     Reads the install line `INSTALL_LINE` writes, at each CI type's scaffold path. An
-    unpinned (`@main`) or absent pipeline, and an equal or newer pin, give None."""
+    unpinned (`@main`) or absent pipeline, and an equal or newer pin, give None. The remedy
+    is `fr acceptance repin` (spec 2026-12-02-consumer-ci-pin R8)."""
     from packaging.version import InvalidVersion, Version
 
     from fr.acceptance.ci import SCAFFOLD_PATHS
@@ -141,5 +142,59 @@ def stale_pin_warning(root: Path, running: str) -> str | None:
         return None
     return (
         f"{oldest[2]} installs fr {oldest[1]}, older than the running fr {running}; "
-        "run `fr acceptance init --refresh-ci` to move the pin"
+        "run `fr acceptance repin` to move the pin"
     )
+
+
+def _committed_text(root: Path, rel: str) -> str | None:
+    """The blob of `rel` at `HEAD`, or the working tree's file when there is no `HEAD`,
+    the file is untracked, or git cannot be read; None when neither exists."""
+    try:
+        done = subprocess.run(
+            ["git", "show", f"HEAD:./{rel}"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+            timeout=_LS_REMOTE_TIMEOUT,
+        )
+    except OSError, subprocess.SubprocessError:
+        done = None
+    if done is not None and done.returncode == 0:
+        try:
+            return done.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+
+
+def consumer_pipeline_errors(root: Path) -> list[str]:
+    """One error per consumer pipeline whose COMMITTED content is version 1 (spec
+    2026-12-02-consumer-ci-pin R8): an unpinned install or a shallow checkout.
+
+    The blob at `HEAD` is read, not the working tree, because the CLI-entry gate migrates
+    a stale pipeline in place in CI and commits nothing; the working tree stands in only
+    when there is no `HEAD` or the file is untracked. Ownership is judged on the same text."""
+    from fr.artifacts.pipeline_text import facts_of_file
+    from fr.artifacts.registry import artifact_kind
+
+    errors: list[str] = []
+    for rel in artifact_kind("consumer-pipeline").all_locators:
+        text = _committed_text(root, rel)
+        if text is None:
+            continue
+        facts = facts_of_file(Path(rel), text)
+        if facts is None or not facts.owned or facts.version == 2:
+            continue
+        why = []
+        if facts.unpinned:
+            why.append("installs fr unpinned")
+        if facts.shallow:
+            why.append(f"checks out shallow ({', '.join(facts.shallow)})")
+        errors.append(
+            f"{rel}: {' and '.join(why)}; run `fr migrate artifacts --yes` "
+            "(spec 2026-12-02-consumer-ci-pin R8)"
+        )
+    return errors
