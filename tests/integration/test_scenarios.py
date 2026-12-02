@@ -203,6 +203,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "triage-closed-recovery",
+        "run-leftovers",
         "s1-followups",
         "acceptance-reports-derived-published",
         "herdr-closed-recovery-live",
