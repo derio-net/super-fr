@@ -1,0 +1,221 @@
+schema_version: 13
+run: 2026-12-01-feat-run-leftovers-phase
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  review_scope: in
+  title: workflow-shapes.md:91-93 read as if the run notes use the reviewer ids
+  body: Raised by the docs-accuracy lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r1
+  global: true
+  review_scope: in
+  title: generate() wrote non-atomically; a half-write was committed and the rerun completed silently
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r2
+  global: true
+  review_scope: in
+  title: carried_states skipped what it could not read (gate failed open)
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r3
+  global: true
+  review_scope: in
+  title: hand_off swallowed an ensure_labels failure
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r4
+  global: true
+  review_scope: in
+  title: journal add hid why it refused (unresolvable shape, unreadable cursor)
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r5
+  global: true
+  review_scope: in
+  title: an unreadable transcript let a self-recorded Hand off stand
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-errors-r6
+  global: true
+  review_scope: out
+  title: a stored ask was reused after the carried set changed
+  body: Raised by the errors lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-security-r1
+  global: true
+  review_scope: in
+  title: Hand off accepted as advisory on an unreadable transcript
+  body: Raised by the security lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-security-r2
+  global: true
+  review_scope: in
+  title: the generated-phase waiver digest was unkeyed
+  body: Raised by the security lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-security-r3
+  global: true
+  review_scope: in
+  title: unsanitised journal text in the hand-off issue body
+  body: Raised by the security lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-simplicity-r1
+  global: true
+  review_scope: in
+  title: before_group_completes was a pass-through layer
+  body: Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-simplicity-r2
+  global: true
+  review_scope: in
+  title: _reopen/_close duplicated; journals re-parsed per finding
+  body: Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-simplicity-r3
+  global: true
+  review_scope: in
+  title: two shapes for a carried finding; hand-parsed qids
+  body: Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-simplicity-r4
+  global: true
+  review_scope: in
+  title: R1a enforced twice with a heavy write-time layer
+  body: Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-simplicity-r5
+  global: true
+  review_scope: in
+  title: 'duplicate _reopen name, MARKERS alias with type: ignore'
+  body: Raised by the simplicity lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r1
+  global: true
+  review_scope: in
+  title: no test that a non-operator or free-text decision leaves the Ask
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r2
+  global: true
+  review_scope: in
+  title: reverse-check waiting branches untested
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r3
+  global: true
+  review_scope: in
+  title: hand_off/decide refusals untested
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r4
+  global: true
+  review_scope: in
+  title: unreadable plan/size never driven through decide
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r5
+  global: true
+  review_scope: in
+  title: 2x boundary not pinned through decide; RATIO grep test
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-tests-r6
+  global: true
+  review_scope: in
+  title: unparseable-journal refusals untested
+  body: Raised by the tests lens reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: l-security-r4
+  global: true
+  review_scope: out
+  title: journal resolve --state out-of-scope --answered-by operator is self-attested where the transcript cannot be read
+  body: Raised by the security lens. The answered_by trust model on harnesses fr cannot read predates this feature (R2 pins it as it is).
+- kind: finding
+  id: l-simplicity-r6
+  global: true
+  review_scope: out
+  title: stalled_payload/stalled_line relocated into liveness.py for the run_cmd budget
+  body: Raised by the simplicity lens as harmless.
+- kind: review
+  id: lens-review-1
+  global: true
+  title: 'lens review: 5 lenses, 24 findings (21 in scope fixed, 1 out-of-scope fixed, 1 out-of-scope filed, 1 refuted)'
+  body: One reviewer per lens (docs-accuracy, errors, security, simplicity, tests), each given only its own lens, the diff from b82ac97cc and the shape file. No lens found the shape contradicting the diff. l-security-r1 = l-errors-r5 led to amending spec R12 (Hand off fails closed on an unreadable transcript). Fixes in c5414a296, def4198ab, 4f935a0e7, b55a6404f, 3fee39ecf; fast tier 13178 passed, scenario green, fr docs check 34 pages current.
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: '3fee39ecf: rewritten to name the reviewer ids and say a run note uses another id.'
+- id: l-errors-r1
+  state: fixed
+  body: 'c5414a296: every check and parse before the first write (RunRefusal naming the finding, nothing written); marker-exists with an unreopened carried leftover refuses naming it; pinned by test_a_half_written_generate_is_refused_naming_the_finding_never_reopened and test_generate_refuses_a_carried_finding_its_journal_lacks_and_writes_nothing.'
+- id: l-errors-r2
+  state: fixed
+  body: 'c5414a296: refuses naming the qid for malformed/unknown-scope/missing/unparseable; pinned by test_carried_states_refuses_what_it_cannot_read and test_an_unparseable_carried_journal_refuses_the_review_and_adopt.'
+- id: l-errors-r3
+  state: fixed
+  body: 'c5414a296: reported in the outcome naming the label; pinned by test_a_label_that_cannot_be_ensured_is_reported.'
+- id: l-errors-r4
+  state: fixed
+  body: '4f935a0e7: fr/run/running.py is the one walk; the refusal names the run and cause; pinned by test_a_run_whose_shape_cannot_be_resolved_refuses_naming_it and test_an_unreadable_cursor_refuses_naming_it.'
+- id: l-errors-r5
+  state: fixed
+  body: 'c5414a296 (with spec R12 amended): Hand off refuses on an unreadable transcript, Grow stays advisory; pinned by test_a_hand_off_with_an_unreadable_transcript_is_refused_and_writes_nothing.'
+- id: l-errors-r6
+  state: fixed
+  body: 'c5414a296: the request id carries a digest of the carried qids; a changed set asks again; pinned by test_a_changed_carried_set_asks_again_and_the_old_answer_covers_nothing. Fixed although tagged out: the request is this feature''s own code.'
+- id: l-security-r1
+  state: fixed
+  body: Same fix as l-errors-r5 (c5414a296, spec R12 amended); pinned by test_a_hand_off_with_an_unreadable_transcript_is_refused_and_writes_nothing and test_grow_with_an_unreadable_transcript_generates_with_the_advisory.
+- id: l-security-r2
+  state: fixed
+  body: 'c5414a296: the waiver also requires the phase tasks to equal leftover_task for the marker''s qids; pinned by test_a_hand_written_marker_over_an_authored_phase_is_judged_like_any_other.'
+- id: l-security-r3
+  state: fixed
+  body: 'c5414a296: inert_comments escapes <!-- and --> in carried text and the archive body; pinned by test_an_injected_marker_in_a_carried_finding_does_not_resolve_to_the_issue.'
+- id: l-simplicity-r1
+  state: fixed
+  body: 'c5414a296: inlined; kind carried in the outcome; _units_done_before private.'
+- id: l-simplicity-r2
+  state: fixed
+  body: 'c5414a296: one _resolutions builder; journals loaded once per decision.'
+- id: l-simplicity-r3
+  state: fixed
+  body: 'c5414a296: parse_qualified_id; carried_states returns Carried; witness takes a precomputed list.'
+- id: l-simplicity-r4
+  state: fixed
+  body: '4f935a0e7: one owner of running review targets (fr/run/running.py). The write-time layer stays: it closes review p1-r2''s minting route, which the read-time check cannot see; an unresolvable shape now refuses naming its cause.'
+- id: l-simplicity-r5
+  state: fixed
+  body: 'c5414a296: _reopen_command; Kind beside LEFTOVERS_MARKERS; alias deleted. Complete kept separate from GroupOutcome (a decide result vs a step-hook result).'
+- id: l-tests-r1
+  state: fixed
+  body: 'def4198ab: test_a_decision_not_the_operators_exact_choice_leaves_the_ask.'
+- id: l-tests-r2
+  state: fixed
+  body: 'b55a6404f: test_a_malformed_or_missing_block_makes_the_reverse_direction_wait, test_an_unnamed_childs_unreadable_return_is_noted_unobserved.'
+- id: l-tests-r3
+  state: fixed
+  body: 'def4198ab: six refusal tests incl. test_a_rerun_hand_off_reuses_the_marker_issue.'
+- id: l-tests-r4
+  state: fixed
+  body: 'def4198ab: test_an_unreadable_plan_and_an_unreadable_size_each_ask_saying_why.'
+- id: l-tests-r5
+  state: fixed
+  body: 'def4198ab: test_the_budget_boundary_through_decide (20/10 Generate, 21/10 Ask); grep test deleted.'
+- id: l-tests-r6
+  state: fixed
+  body: 'b55a6404f: deliver gate and journal check parse-error tests, plus a plain --state done deliver refusal in a shape with no lens step.'
+- id: l-security-r4
+  state: out-of-scope
+  body: 'Not caused by this change: the advisory operator claim on an unreadable transcript is the existing record-engine posture (R2 pins it unchanged). Filed as a follow-up at deliver.'
+- id: l-simplicity-r6
+  state: refuted
+  body: 'Not a defect: a deliberate relocation required by the run_cmd.py module budget tripwire; nothing to fix or file.'
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=a00ecc545d26e976a,errors=a16c4148635a04eaa,security=abfae8f3bec17cac3,simplicity=a27f7d099a028fedd,tests=a9a58995cf59a35c7

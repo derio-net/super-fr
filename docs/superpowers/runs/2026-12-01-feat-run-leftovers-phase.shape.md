@@ -28,6 +28,8 @@ packages/fr/src/fr/
   run/steps.py              ~ return_target() + return_to_phases() — structural (R10)
   run/evidence/journals.py  ~ findings gate counts the marker's carried qids (R9)
   run/adopt.py              ~ same count before inferring a review (R9)
+  run/running.py            + runs_on_branch, running_review_targets — the one walk of
+                              running review units (journal add's ownership check)
   run/liveness.py           ~ stalled-attempt formatters moved here (run_cmd budget)
   lenses/review.py          ~ lens ids continue after the highest (R10a)
   plan_review/sizing.py     ~ digest-bound waiver for an fr-generated phase (R8)
