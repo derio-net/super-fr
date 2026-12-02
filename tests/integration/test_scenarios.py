@@ -659,6 +659,11 @@ def test_acceptance_reports_derived_published(installed: Path, tmp_path: Path) -
     _scenario("acceptance-reports-derived-published", installed, tmp_path)
 
 
+def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:
+    """Row consumer-pipeline-migrates (spec 2026-12-02-consumer-ci-pin R4, R8)."""
+    _scenario("consumer-ci-pin", installed, tmp_path)
+
+
 # The scenario tier (spec 2026-11-19-local-suite-cost R5): every test above drives
 # the installed fr or a scenario script, and a plain local run deselects them.
 # `test_every_scenario_script_has_a_test_here` is the one exemption: it is cheap and
