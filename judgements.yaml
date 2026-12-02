@@ -20102,6 +20102,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T09:10:46.331361Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22517,6 +22524,11 @@ batches:
     patch_id: 1de728532c87ef969d4e0d91bf971a965ea62adc
   - kind: post_merge
     at: '2026-12-02T09:03:37.498088Z'
+  - kind: claims_released
+    at: '2026-12-02T09:10:58.433123Z'
+    keys:
+    - super-fr#1769
+    - super-fr#1770
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
