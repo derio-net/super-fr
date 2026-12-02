@@ -1,0 +1,34 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-test-flakes
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+  - kind: finding
+    id: p1-r1
+    phase: 1
+    review_scope: in
+    title: "test_isolation_preserve.py:872 `runner.fail=[\"git\",\"status\"]` no longer matches the new argv, so the git-less fallback test silently stops injecting the failure"
+    body: |
+      The fake runner fails a git argv by prefix (test_isolation_preserve.py:67); `_porcelain`'s
+      status argv is now `["git","--no-optional-locks","status",...]`, so the injected failure
+      never fired and test_p4_f10 no longer reached the git-less fallback (it still passed).
+  - kind: review
+    id: p1-review
+    phase: 1
+    title: "phase 1 review: 1 finding (in scope), fixed"
+    body: |
+      Independent reviewer checked R1 (flag placement on the three status calls; no other
+      sweep-path status; real-git test's control and sweep path), R2 (require_clean bash and
+      cwd), R3 (bash resolved before PATH narrows), R4 (moving clock reaches fr.record.apply),
+      the change fragment, the acceptance row's test-name refs and the explainer stamp. One
+      finding, p1-r1 (in scope): a stale prefix matcher in test_isolation_preserve.py.
+      Verified against the code and fixed with a mutation-proven assertion.
+resolves:
+  - id: p1-r1
+    state: fixed
+    body: "runner.fail now names [\"git\",\"--no-optional-locks\",\"status\"], and the test asserts a call with that prefix was recorded; with the old prefix the test now fails (mutation-checked), with the fix all 77 preserve tests pass."
+evidence:
+  review: p1-review
+  reviewer: ac9999300b6e69226
+  model: claude-opus-5-5
