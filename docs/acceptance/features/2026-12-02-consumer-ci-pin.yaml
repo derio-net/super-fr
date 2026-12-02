@@ -51,9 +51,13 @@ rows:
       it in place, naming the file and `fr migrate artifacts --yes`.'
     origin:
     - spec:2026-12-02-consumer-ci-pin#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_consumer_pipeline_check.py#test_the_cli_fails_with_the_gate_on_in_ci
+      - super-fr:tests/unit/test_consumer_pipeline_check.py#test_a_committed_shallow_pipeline_is_an_error
+    status: ci
+    notes: unit tests run the check, with the gate on in CI, over committed unpinned
+      and shallow pipelines
     verify: none
   - id: own-ci-not-consumer-pipeline
     capability: Consumer CI runs the fr that wrote the repo
