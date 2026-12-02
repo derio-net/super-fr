@@ -64,7 +64,7 @@ rows:
     acceptance: 'Every pipeline `fr acceptance init` or `--refresh-ci` renders is already
       current: pinned and with full history, for every CI type and job combination.'
     origin:
-    - spec:2026-12-02-consumer-ci-pin#R9
+    - spec:2026-12-02-consumer-ci-pin#R10
     levels: {}
     status: not-implemented
     notes: ''
