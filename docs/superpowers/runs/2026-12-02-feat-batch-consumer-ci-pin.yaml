@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-consumer-ci-pin
 workflow: fr-goal@1
 branch: feat/batch-consumer-ci-pin
 started: '2026-12-02T11:51:05+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -127,8 +127,8 @@ steps:
     stdout: |
       2 out-of-scope finding(s): p1-r7, p1-r8
   lens-review:
-    state: running
-    at: '2026-12-02T15:58:43+00:00'
+    state: done
+    at: '2026-12-02T17:12:42+00:00'
     units:
       step/lens-review:
         attempts:
@@ -136,6 +136,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: c5ff4d49-ddf2-458b-b1be-ef2584af3f4d
+          returned: '2026-12-02T17:12:42+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=aa4a342c0484cea1d,errors=a9dd89193aa74087f,tests=ae8e5fce880391fe9
+          findings: l-errors-r1,l-errors-r2,l-tests-r1,l-tests-r2
+          lenses: docs-accuracy=6:none;errors=5:l-errors-r1,l-errors-r2;tests=7:l-tests-r1,l-tests-r2
   deliver:
     state: pending
 fr_version: 9.1.0rc12

@@ -277,3 +277,48 @@ fr run start's apply now checks the outcome; on a refused commit it restores the
 ### p2-r5-resolved · finding [fixed] · resolves p2-r5: workflow_permission_hint matches 'refusing to allow' plus 'workflow' anywhere (phase 2)
 
 It now matches GitHub's phrase `refusing to allow … to create or update workflow`; an unrelated refusal on a branch named workflow gets no hint (test added).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-02T17:12:42+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · repin.apply's rollback git checkout is unchecked, yet it reports the pipeline was put back
+
+packages/fr/src/fr/run/repin.py (apply's refused-commit branch).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-02T17:12:42+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · pin.repin's rollback writes are unguarded, so an OSError masks the FrPinError and escapes as a traceback
+
+packages/fr/src/fr/acceptance/pin.py (repin's write loop).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-02T17:12:42+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · no test for the refused repin commit in fr run start, where the files must be restored (R7)
+
+packages/fr/src/fr/run/repin.py; tests/unit/test_run_start_repin.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-02T17:12:42+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · the R8 check-at-HEAD test covers only github-actions, not gitea or gitlab, nor the unpinned-and-shallow wording
+
+tests/unit/test_consumer_pipeline_check.py.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-02T17:12:42+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy none; errors 2 and tests 2 in scope, all fixed
+
+Three reviewers, one per lens, over the whole diff (merge-base 1868628e after merging main; the docs-accuracy reviewer was re-dispatched with the exact changed-file list). docs-accuracy (rule-required for the page globs) checked fr-acceptance.md, acceptance-matrix.md, cli.md, workflow-shapes.md and README against pin.py, check.py, run/repin.py, acceptance_cmd.py, run_cmd.py and git_policy/push.py, and found the shape file consistent: none. errors (spec-review: a network-dependent refusal at run start and in the migration) raised the two unchecked rollbacks. tests (spec-review: the check and the gate interact) raised the untested refused commit and the github-only check tests. All four fixed with tests in 1640e95cb.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-02T17:12:42+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: repin.apply's rollback git checkout is unchecked, yet it reports the pipeline was put back
+
+apply checks the checkout's return code; on failure it names the paths still moved and git's stderr and says how to restore them (test_a_refused_commit_with_a_failed_restore_says_so).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-02T17:12:42+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: pin.repin's rollback writes are unguarded, so an OSError masks the FrPinError and escapes as a traceback
+
+Each restore is guarded; restores that fail are named in the FrPinError, which keeps the original cause (test_a_failed_restore_names_the_files_left_moved).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-02T17:12:42+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: no test for the refused repin commit in fr run start, where the files must be restored (R7)
+
+test_a_refused_repin_commit_restores_the_pipeline_and_refuses_start: a refused commit leaves the pipeline byte-identical and clean, makes no repin commit, and start exits 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-02T17:12:42+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: the R8 check-at-HEAD test covers only github-actions, not gitea or gitlab, nor the unpinned-and-shallow wording
+
+Parametrized over the three CI types' committed fixtures, asserting both defects in one error, plus a case where one current and one stale pipeline flag only the stale one.
