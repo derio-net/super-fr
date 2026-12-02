@@ -242,3 +242,54 @@ Fixed in d436753ed: units_done_before marks earlier expected units done (attempt
 ### p2-r4-resolved · finding [fixed] · resolves p2-r4: budget ratio and comparison duplicated from proportionality (phase 2)
 
 Fixed in d436753ed: proportionality.over_budget is the one comparison and journal.leftovers.names_id the one <base>-<k> test; pinned by test_over_budget_is_the_size_flags_comparison and test_the_leftovers_module_holds_no_ratio_of_its_own.
+
+<!-- fr:journal kind=decision scope=plan id=lens-return-shared-call created=2026-12-02T04:20:08+00:00 phase=3 -->
+### lens-return-shared-call · decision · The lens return reuses the group's leftovers call; run_cmd.py stays at its budget (phase 3)
+
+`fr.run.leftovers.kind_of(step)` names the kind structurally (`for_each: phase` →
+phase, evidence `lenses` → lens), `before_step_completes` is the one decide/generate
+call for both, and `after_generated` picks `return_to_phases` (lens) or
+`units_done_before` (whole-group resolve). run_cmd.py's `_leftovers_generated` now
+serves all four call sites and stays at 4111 lines. The flag form saves the returned
+cursor and the next advance briefs the new phase; the record path chains that
+advance in the same call. The lens marker names the lens review entry
+("After the lens review <id>.").
+
+<!-- fr:journal kind=decision scope=plan id=return-clears-cli-output created=2026-12-02T04:20:08+00:00 phase=3 -->
+### return-clears-cli-output · decision · return_to_phases also clears exit, stdout and emitted on each rewound step (phase 3)
+
+Beyond R10's "drop evidence, keep closed attempts", a rewound `cli` step
+(journal-check) loses its `exit`/`stdout`, and every rewound step its `emitted`, so
+a `pending` step never carries the outcome of the pass it is about to repeat. `gate`
+and `answered_by` are kept (sticky by design). Each rewound record's `at` is the
+return's time.
+
+<!-- fr:journal kind=discovery scope=plan id=lens-rule-fixtures created=2026-12-02T04:20:08+00:00 phase=3 -->
+### lens-rule-fixtures · discovery · Four captured refusal fixtures embed the lens return rule verbatim (phase 3)
+
+tests/fixtures/run_verdict/evidence/{lenses_witness-*,verify_lens_reviewers-problems}.txt
+capture fr's own refusal output, which prints `lens_review_rule`; R10a's wording
+change was applied to them as a text substitution (no other byte moved).
+
+<!-- fr:journal kind=discovery scope=plan id=docs-pages-p3 created=2026-12-02T04:20:08+00:00 phase=3 -->
+### docs-pages-p3 · discovery · fr docs check also named review-lenses.md, index.md and why-fr.md (phase 3)
+
+Beyond fr-debugging.md, cli.md and workflow-shapes.md: review-lenses.md (lenses/review.py)
+gained R10/R10a text; index.md and why-fr.md (SKILL.md, fr-goal.yaml) are still true and
+were stamped; 01-fr-goal.md (R15) was edited though not flagged. The writing-standard
+check passes (one 29-word sentence split: the checker does not split at a lowercase `fr`).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-02T04:20:08+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+one f-string in lens_review_rule changed; the evidence check already took any k, so nothing to extract
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-02T04:20:08+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+a new scenario script and its one-line test registration; it reuses _lens_fixture.sh's lens_base, nothing duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-12-02T04:20:08+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+prose and comment edits only; no code to clean
