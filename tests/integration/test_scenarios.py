@@ -630,6 +630,12 @@ def test_review_lenses_shown_on_pr(installed: Path, tmp_path: Path) -> None:
     _scenario("review-lenses-shown-on-pr", installed, tmp_path)
 
 
+def test_run_leftovers(installed: Path, tmp_path: Path) -> None:
+    """Rows run-leftovers-phase and run-leftovers-lens-return (spec
+    2026-12-01-run-leftovers-phase R6–R10)."""
+    _scenario("run-leftovers", installed, tmp_path)
+
+
 def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> None:
     _scenario("docs-check-default-base-readonly", installed, tmp_path)
 
