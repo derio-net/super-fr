@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-02-feat-batch-queue-overlap-authority
+step: plan
+outcome: done
+journal:
+  - kind: lens
+    lens: tests
+    title: "the trial lifecycle across two passes and board/driver order parity need planner-level tests"
+  - kind: lens
+    lens: errors
+    title: "trial git failures, unread plans and unread files must fall back and warn once, never hold or refuse"
+emitted:
+  plan: docs/superpowers/plans/2026-12-02-queue-overlap-authority
+evidence: {}
