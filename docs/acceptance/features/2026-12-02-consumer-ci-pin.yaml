@@ -40,9 +40,14 @@ rows:
     - spec:2026-12-02-consumer-ci-pin#R5
     - spec:2026-12-02-consumer-ci-pin#R6
     - spec:2026-12-02-consumer-ci-pin#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_consumer_pipeline_repin.py
+      - super-fr:tests/unit/test_run_start_repin.py
+    status: ci
+    notes: 'repin, fr acceptance repin and fr run start''s repin are driven with a stubbed
+      tag read in CI unit tests: older moves forward, equal/newer/unparseable stay,
+      mixed pins move only the older line, a failed read writes nothing'
     verify: none
   - id: acceptance-check-flags-unpinned-pipeline
     capability: Consumer CI runs the fr that wrote the repo
