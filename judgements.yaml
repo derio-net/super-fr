@@ -20404,6 +20404,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T12:46:50.858326Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T12:47:07.026678Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22269,6 +22284,13 @@ batches:
     pr: 1873
     head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
     reason: merge conflict
+  - kind: closeout
+    at: '2026-12-02T12:46:54.696523Z'
+    runner: herdr
+    handle: w47:p1
+    run: 2026-11-29-feat-batch-tester-gate-walker
+    archive: chore/closeout-2026-12-01-1
+    archived: 1873
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -22323,6 +22345,13 @@ batches:
     pr: 1873
     head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
     reason: merge conflict
+  - kind: closeout
+    at: '2026-12-02T12:46:54.696576Z'
+    runner: herdr
+    handle: w47:p1
+    run: 2026-11-29-feat-batch-gitea-ci
+    archive: chore/closeout-2026-12-01-1
+    archived: 1873
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -22389,6 +22418,13 @@ batches:
     pr: 1873
     head: 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
     reason: merge conflict
+  - kind: closeout
+    at: '2026-12-02T12:46:54.696606Z'
+    runner: herdr
+    handle: w47:p1
+    run: 2026-11-29-feat-batch-release-app-hardening-2
+    archive: chore/closeout-2026-12-01-1
+    archived: 1873
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -24726,6 +24762,7 @@ closeouts:
   - gitea-ci
   - release-app-hardening-2
   pr: 1873
+  merged: true
   head: b142f54083228b545e6eb8b3ec63d1fefdd58ab7
   members:
   - tester-gate-walker
