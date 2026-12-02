@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-test-flakes
+step: deliver
+outcome: done
+acceptance: []
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/1902
+evidence:
+  tests: ci
+  walk: none
