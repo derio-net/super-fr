@@ -20544,6 +20544,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T14:50:59.115609Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -23325,6 +23332,8 @@ batches:
     pr: 1914
     head: 95fa94b25805ea6d58aeea4df6af637131f22a6a
     patch_id: c79a860449dc911023763f090ccf2aa5c642f894
+  - kind: post_merge
+    at: '2026-12-02T14:49:59.776313Z'
 - id: queue-overlap-authority
   title: 'Wave queue: plan-file overlap, overlap-aware order, trial hand-backs, one QueueAuthority port'
   ids:
@@ -23350,6 +23359,10 @@ batches:
     patch_id: 3fd1096ecfcdbbab2373a138cd273305d859ee17
   - kind: post_merge
     at: '2026-12-02T14:43:05.935914Z'
+  - kind: claims_released
+    at: '2026-12-02T14:51:09.754761Z'
+    keys:
+    - super-fr#1677
 - id: driver-truth
   title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
   ids:
@@ -26450,6 +26463,11 @@ queues:
     main: 12028f37b8d47330ee1c226716a7489a22c16c01
     entries:
     - batch: queue-overlap-authority
+  - kind: queue_land
+    at: '2026-12-02T14:49:30.186046Z'
+    main: e3e7a75c81122f5fa52696ab72ecd230923d46ce
+    entries:
+    - batch: hygiene-sweep
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
