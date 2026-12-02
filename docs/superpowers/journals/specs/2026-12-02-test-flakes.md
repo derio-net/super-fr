@@ -135,3 +135,8 @@ run_kind: none
 ### s3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1903] · resolves s3: Another background race remains in the scenario: the gc's reap of feat/old fetches origin/main while the scenario pulls and moves
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1903.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved-2 created=2026-12-02T06:04:26+00:00 state=open resolves=s4 tracked_by=https://github.com/derio-net/super-fr/issues/1904 -->
+### s4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1904] · resolves s4: Out of scope's claim that /usr/bin:/bin holds bash on every supported host is unverified
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1904.
