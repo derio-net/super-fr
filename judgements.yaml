@@ -23442,7 +23442,7 @@ batches:
     then fr archive refuses over any other stale artifact on main, and release_pending reads that as ''waits
     for the release'', which never comes in a consumer repo (seen in derio-labs-style consumer: retried
     every pass). After closeout-across-release, which edits the same close-out code.'
-  wave: 29
+  wave: 30
   after:
   - closeout-across-release
 - id: driver-resilience
@@ -23586,7 +23586,7 @@ batches:
   title: Consumer CI pins the latest stable fr and existing pipelines migrate to it
   ids:
   - super-fr#1910
-  wave: 29
+  wave: 30
   events:
   - kind: dispatch
     at: '2026-12-02T11:50:07.273806Z'
