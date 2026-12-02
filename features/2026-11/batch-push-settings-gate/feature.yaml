@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-push-settings-gate
+base: 9a586abc974ea516b75b514e1247e81ccb79494e
+heads:
+- 043a1f4a7b3a484d98e1d798948baea8ba5ec936
+formerly:
+  features:
+  - feat__batch-push-settings-gate
+  - moved__2026-11-30-push-settings-gate
+  spec: 2026-11-30-push-settings-gate
+  plans:
+    push-settings-gate: 2026-11-30-push-settings-gate
+  runs:
+    batch-push-settings-gate: 2026-11-30-feat-batch-push-settings-gate
+  acceptance_merged: 8c9f5ad099276a90e440879772d1d6bdbb9ac6ab
+  merge_records:
+  - base: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+    heads:
+    - 8c9f5ad099276a90e440879772d1d6bdbb9ac6ab
+    branch: moved/2026-11-30-push-settings-gate
+    merged: 8c9f5ad099276a90e440879772d1d6bdbb9ac6ab
