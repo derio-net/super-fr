@@ -1,0 +1,29 @@
+schema_version: 13
+run: 2026-12-02-fix-queue-trust-required-checks
+step: review
+outcome: done
+journal:
+  - kind: review
+    id: d-review-1
+    title: "Independent code review of the #1905 fix: two in-scope findings (d-r1, d-r2), both fixed"
+    body: "One reviewer (feature-dev:code-reviewer) read queue_exec.py, wave_queue.py and wave_driver_queue.py at 6f000e6ce. It checked that every LandResult.outcome reader handles `wait` (only queue_exec branches on it), that the _last_halt skip leaves hold-halts and queue_retry alone, that trust stays on under land: merge, and the exception tuple of merge_ref_trust_allowed. Raised d-r1 and d-r2."
+  - kind: finding
+    id: d-r1
+    review_scope: in
+    title: "CHECK_PENDING matches a required-check line even when the same GH013 lists a non-clearing rule, so a real protection refusal becomes a silent wait"
+    body: "A two-bullet GH013 (pull request required + ci-ok expected) matched the search regex, so land_push returned wait forever and _last_halt dropped such a halt."
+  - kind: finding
+    id: d-r2
+    review_scope: in
+    title: "The wait outcome has no cap: a check that never reports on the pushed sha retries forever with no Need"
+    body: "Every other non-landing outcome halts with a Need or is a transport failure; wait was unbounded."
+resolves:
+  - id: d-r1
+    state: fixed
+    body: "is_check_pending now parses the GH013 violation bullets and is true only when every bullet is a required-check-expected line (1c9a3c056). Pinned by test_is_check_pending_reads_every_violation_line and test_a_halt_naming_a_rule_besides_a_pending_check_still_stops_the_queue."
+  - id: d-r2
+    state: fixed
+    body: "QueueExecutor keeps when it first waited on each tip and, once queue.check_wait_minutes passed, records a held queue_halt whose detail is not itself read as a wait (1c9a3c056). Pinned by test_a_required_check_wait_retries_until_check_wait_minutes_then_halts."
+evidence:
+  review: d-review-1
+  reviewer: aa46cc2f9b10e2065
