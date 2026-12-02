@@ -558,3 +558,8 @@ Not caused by this change: the advisory operator claim on an unreadable transcri
 ### l-simplicity-r6-resolved · finding [refuted] · resolves l-simplicity-r6: stalled_payload/stalled_line relocated into liveness.py for the run_cmd budget
 
 Not a defect: a deliberate relocation required by the run_cmd.py module budget tripwire; nothing to fix or file.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved-2 created=2026-12-02T06:37:42+00:00 state=open resolves=l-security-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1908 -->
+### l-security-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1908] · resolves l-security-r4: journal resolve --state out-of-scope --answered-by operator is self-attested where the transcript cannot be read
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1908.
