@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-consumer-ci-pin
 workflow: fr-goal@1
 branch: feat/batch-consumer-ci-pin
 started: '2026-12-02T11:51:05+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -54,8 +54,8 @@ steps:
       \ add \nthe pointer to the step that walks it, so recording that step walks\
       \ the row\n"
   implement:
-    state: running
-    at: '2026-12-02T15:52:30+00:00'
+    state: done
+    at: '2026-12-02T15:58:40+00:00'
     members:
     - implement-phase
     - review-phase
@@ -106,13 +106,20 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-02T15:52:30+00:00'
           agent: a4d11224b475b3acd
           harness: claude-code
           model: claude-opus-5-5
           session: c5ff4d49-ddf2-458b-b1be-ef2584af3f4d
+          returned: '2026-12-02T15:58:40+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: a4d11224b475b3acd
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
   journal-check:
     state: pending
   lens-review:

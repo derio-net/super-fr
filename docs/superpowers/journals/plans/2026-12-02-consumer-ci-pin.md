@@ -222,3 +222,58 @@ one pure function and one call at the existing failure report; nothing to clean
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 docs, row moves and the change fragment; no production code
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-02T15:58:39+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · preflight reads only the base clone, so a branch-only older pin resolves the tag after the workspace exists (phase 2)
+
+preflight reads only the base clone, so a branch-only older pin resolves the tag after the workspace exists
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-02T15:58:39+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · fr acceptance repin says 'already pins X or newer' when it skipped version-1 pipelines (phase 2)
+
+fr acceptance repin says 'already pins X or newer' when it skipped version-1 pipelines
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-02T15:58:39+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · repin writes files sequentially, so a write failure part-way leaves partial moves with an uncaught OSError (phase 2)
+
+repin writes files sequentially, so a write failure part-way leaves partial moves with an uncaught OSError
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-02T15:58:39+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · commit_records' result is ignored, so a refused repin commit leaves dirty pins for the run's commit to sweep up (phase 2)
+
+commit_records' result is ignored, so a refused repin commit leaves dirty pins for the run's commit to sweep up
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-02T15:58:39+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · workflow_permission_hint matches 'refusing to allow' plus 'workflow' anywhere (phase 2)
+
+workflow_permission_hint matches 'refusing to allow' plus 'workflow' anywhere
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-02T15:58:39+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 5 findings, all in scope, all fixed (phase 2)
+
+Dispatched an independent read-only code reviewer over the phase-2 diff (R1, R5-R7, R11, R12). Each finding was verified against the code and fixed with a test. The reviewer also judged the run_cmd.py budget raise (+12 lines: the refusal helper, import and two call sites) acceptable.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-02T15:58:39+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: preflight reads only the base clone, so a branch-only older pin resolves the tag after the workspace exists (phase 2)
+
+preflight(base_root, branch) also reads the run branch's committed scaffold paths (local ref, then origin) through git show into a scratch tree; test_preflight_reads_the_branch_tree_too.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-02T15:58:39+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: fr acceptance repin says 'already pins X or newer' when it skipped version-1 pipelines (phase 2)
+
+The command lists each version-1 pipeline with `fr migrate artifacts --yes` and exits 1; test_repin_command_names_the_migration_for_an_unpinned_pipeline.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-02T15:58:39+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: repin writes files sequentially, so a write failure part-way leaves partial moves with an uncaught OSError (phase 2)
+
+A failed write puts back every file already written and raises FrPinError, which both callers report as a refusal; test_a_failed_write_restores_the_files_already_written.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-02T15:58:39+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: commit_records' result is ignored, so a refused repin commit leaves dirty pins for the run's commit to sweep up (phase 2)
+
+fr run start's apply now checks the outcome; on a refused commit it restores the paths and refuses. fr acceptance repin keeps writing without committing on the default branch, as documented, and commit_records reports the refusal there.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-02T15:58:39+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: workflow_permission_hint matches 'refusing to allow' plus 'workflow' anywhere (phase 2)
+
+It now matches GitHub's phrase `refusing to allow … to create or update workflow`; an unrelated refusal on a branch named workflow gets no hint (test added).
