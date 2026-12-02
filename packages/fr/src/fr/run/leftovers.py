@@ -604,11 +604,18 @@ def before_step_completes(
     state: RunState,
     step: Step,
     *,
+    manifest: WorkflowManifest | None = None,
     env: Mapping[str, str] | None = None,
     gh: Callable[[], GhClient] | None = None,
 ) -> GroupOutcome:
     """The one leftovers decision before *step* completes (R6, R10): nothing for a step
-    `kind_of` does not name; else `before_group_completes` for its kind."""
+    `kind_of` does not name; else `before_group_completes` for its kind.
+
+    A lens step first asks the shape where its phase would return the run
+    (`fr.run.steps.return_target`, the run's own *manifest* unless given) BEFORE anything
+    is written (review p3-r1): with no grouped phase step before it, no lens leftovers
+    phase can run, so fr generates nothing, asks nothing, hands nothing off, and the step
+    completes; the leftovers stay in the journals for `deliver`'s run-leftovers gate (R4)."""
     from fr.run import units
     from fr.run.liveness import flat_unit_key
 
@@ -616,8 +623,24 @@ def before_step_completes(
     if kind is None:
         return GroupOutcome()
     review = None
-    if kind == "lens" and step.id in state.steps:
-        review = units.evidence_of(state.steps[step.id], flat_unit_key(step.id)).get("review")
+    if kind == "lens":
+        from fr.run.steps import no_return_target, resolve_manifest_checked_schema, return_target
+
+        shape = manifest or resolve_manifest_checked_schema(repo_root, state)
+        if return_target(shape, step.id) is None:
+            if not collect(repo_root, state, kind):
+                return GroupOutcome()
+            return GroupOutcome(
+                None,
+                (
+                    _say(
+                        f"leftovers: no lens leftovers phase — {no_return_target(state.workflow)}; "
+                        "the leftovers stay in the journal, and `deliver` refuses them (R4)"
+                    ),
+                ),
+            )
+        if step.id in state.steps:
+            review = units.evidence_of(state.steps[step.id], flat_unit_key(step.id)).get("review")
     return before_group_completes(repo_root, state, kind, env=env, gh=gh, review=review)
 
 
@@ -669,7 +692,7 @@ def after_generated(
     if kind_of(step) == "lens":
         from fr.run.steps import return_to_phases
 
-        return return_to_phases(state, manifest)
+        return return_to_phases(state, manifest, step.id)
     return units_done_before(repo_root, state, step, phase)
 
 

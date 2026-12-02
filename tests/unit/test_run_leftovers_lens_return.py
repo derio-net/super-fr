@@ -129,6 +129,19 @@ def test_return_to_phases_refuses_a_shape_with_no_phase_group() -> None:
         return_to_phases(_at_lenses(), parse_manifest(text.replace("{extra}", "")))
 
 
+@pytest.mark.parametrize("extra", [False, True])
+def test_return_target_is_the_phase_step_through_the_lens_step(extra: bool) -> None:
+    from fr.run.steps import return_target
+
+    manifest = _manifest(EXTRA if extra else "")
+
+    assert return_target(manifest, "lens-review") == (
+        "implement", "journal-check", *(["extra-check"] if extra else []), "lens-review"
+    )  # fmt: skip
+    assert return_target(manifest, "plan") is None
+    assert return_target(manifest, "review-phase") is None
+
+
 def test_return_to_phases_refuses_a_shape_with_no_lenses_step() -> None:
     from fr.run.steps import return_to_phases
 
@@ -303,3 +316,116 @@ def test_after_the_lens_leftovers_phase_the_checks_run_again_and_deliver_refuses
     with pytest.raises(RunRefusal) as refused:
         deliver_run_leftovers_gate(root, state)
     assert "l-tests-r2" in " ".join(s.text for s in refused.value.lines)
+
+
+# ── a shape with no phase step to return to (review p3-r1) ───────────────────
+
+
+def _within_budget(repo: Path) -> None:
+    """Phase 1 declares an estimate, so fr would generate the phase rather than ask."""
+    import yaml
+
+    from tests.unit.lens_review_support import PLAN_REL
+
+    phase = repo / PLAN_REL / "01.yaml"
+    doc = yaml.safe_load(phase.read_text())
+    doc["phase"]["estimate_lines"] = 1000
+    phase.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+
+def _no_group_at_lens_review(tmp_path: Path):  # noqa: ANN202
+    """`lens-review` of a shape with no grouped phase step before it
+    (`lens_review_support.LENS_SHAPE`), its one returned finding `l-security-r1` a
+    reviewer-`in` one resolved out of scope by the run (a leftover), all committed."""
+    from tests.unit.lens_review_support import at_lens_review, finding, plan_journal
+    from tests.unit.opencode_fixture import opencode_env
+    from tests.unit.record_support import commit_all
+    from tests.unit.test_lenses_review_resolve import GOOD, REVIEW
+    from tests.unit.test_run_review_return_resolve import _review_window
+
+    repo, shipped, opened = at_lens_review(tmp_path, lenses=("security", "tests"))
+    _within_budget(repo)
+    out = {"kind": "finding", "id": "l-security-r1-resolved", "title": "resolves it",
+           "state": "open", "resolves": "l-security-r1", "out_of_scope": True}  # fmt: skip
+    plan_journal(repo, REVIEW, finding("l-security-r1", "in")[0], out)
+    commit_all(repo, "lens review journal")
+    env = opencode_env(_review_window(tmp_path, opened, GOOD))
+    return repo, shipped, env
+
+
+def _no_leftovers_phase_written(repo: Path, before: str) -> None:
+    from fr.journal.model import journal_path, parse_journal
+
+    from tests.unit.lens_review_support import PLAN, PLAN_REL
+    from tests.unit.record_support import git
+
+    plan = repo / PLAN_REL
+    assert sorted(p.name for p in plan.glob("[0-9][0-9].yaml")) == ["01.yaml"]
+    entries = parse_journal(journal_path(repo, "plan", PLAN).read_text())
+    assert not any(e.id.startswith("leftovers-") for e in entries), [e.id for e in entries]
+    assert not any("-reopen-" in e.id for e in entries), [e.id for e in entries]
+    assert git(repo, "status", "--porcelain").strip() == ""
+    added = git(repo, "log", "--format=", "--name-only", f"{before}..HEAD").split()
+    assert f"{PLAN_REL}/02.yaml" not in added, added
+    for sha in git(repo, "rev-list", f"{before}..HEAD").split():  # no commit holds them
+        diff = git(repo, "show", "--format=", sha)
+        assert "leftovers-lens" not in diff and "-reopen-" not in diff, diff
+
+
+def test_a_lens_leftover_with_no_phase_step_generates_nothing_plain_flag(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.lens_review_support import RESOLVE
+    from tests.unit.record_support import head
+    from tests.unit.test_lenses_review_resolve import MAP
+    from tests.unit.test_run_cli import _invoke_as_harness
+
+    repo, shipped, env = _no_group_at_lens_review(tmp_path)
+    before = head(repo)
+
+    argv = [*RESOLVE, "--state", "done", "--evidence", "review=lens-rev", "--evidence", MAP]
+    out = _invoke_as_harness(repo, shipped, argv, env)
+
+    assert out.exit_code == 0, out.output
+    assert "no grouped `for_each: phase` step" in " ".join(out.output.split())
+    _no_leftovers_phase_written(repo, before)
+    state = _state(repo)
+    assert state.steps["lens-review"].state == "done"
+    assert state.cursor == "deliver"
+
+
+def test_a_lens_leftover_with_no_phase_step_generates_nothing_record(tmp_path: Path) -> None:
+    from tests.unit.lens_review_support import RESOLVE, at_lens_review
+    from tests.unit.opencode_fixture import opencode_env
+    from tests.unit.record_support import _record_version, commit_all, head, write_record
+    from tests.unit.test_lenses_review_resolve import GOOD
+    from tests.unit.test_run_cli import _invoke_as_harness
+    from tests.unit.test_run_review_return_resolve import _review_window
+
+    repo, shipped, opened = at_lens_review(tmp_path, lenses=("security", "tests"))
+    _within_budget(repo)
+    record = write_record(
+        repo,
+        {"schema_version": _record_version(), "run": "r1", "step": "lens-review",
+         "outcome": "done",
+         "journal": [
+             {"kind": "review", "id": "lens-rev", "title": "lens review", "body": "both",
+              "global": True},
+             {"kind": "finding", "id": "l-security-r1", "title": "a shell string",
+              "body": "quote it", "review_scope": "in", "global": True},
+         ],
+         "resolves": [{"id": "l-security-r1", "state": "out-of-scope", "body": "later"}],
+         "evidence": {"review": "lens-rev", "reviewer": "security=ses_gen1,tests=ses_gen2"}},
+    )  # fmt: skip
+    commit_all(repo, "lens review record")
+    env = opencode_env(_review_window(tmp_path, opened, GOOD))
+    before = head(repo)
+
+    out = _invoke_as_harness(repo, shipped, [*RESOLVE, "--record", str(record)], env)
+
+    assert out.exit_code == 0, out.output
+    assert "no grouped `for_each: phase` step" in " ".join(out.output.split())
+    _no_leftovers_phase_written(repo, before)
+    state = _state(repo)
+    assert state.steps["lens-review"].state == "done"
+    assert state.cursor == "deliver"
