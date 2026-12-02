@@ -150,3 +150,10 @@ Reason: pre-merge CI step: bun suite green on #1890 at b4ed667a2 and on b82ac97c
 Step: post-merge — operator-driven: in a real OpenCode 2.x session in an fr-enabled base clone, invoke `fr-brainstorming` (arming the session), then have it dispatch a subagent that runs `git status` in the base clone: the subagent's call is refused with the fr-isolation message, and the same command led by `cd <worktree> &&` is allowed; then, on a branch whose PR is merged, the subagent's `git push` from the workspace is refused by the push guard (row `opencode-child-shell-guard`).
 
 Evidence: OpenCode 2.4.2 (Copilot Auto) in the base clone on fr 9.1.0rc13: loading fr-brainstorming armed the session (sentinel ~/.cache/fr/sentinels/ses_dc8b6ab7affe0zA7ihz0OnB6yw.json, skill fr-brainstorming, 15:04:50Z); its subagent's `git -C <base clone> status --short` was refused with "fr pipeline active — ALL base-repo commands are gated (not just git/gh), so work runs in the isolation worktree…"
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-12-02T15:07:57+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: post-merge — operator-driven: in a fresh top-level session, dispatch a subagent that invokes `fr-brainstorming` in the base clone: `~/.cache/fr/sentinels/` gains a file named by the TOP-LEVEL session id, and the top-level session's own base-clone `git status` is then refused (row `opencode-child-sentinel-root`).
+
+Evidence: fresh top-level OpenCode 2.4.2 session (Copilot Auto) on fr 9.1.0rc13: its subagent loaded fr-brainstorming; ~/.cache/fr/sentinels/ gained ses_dc8b55accffeK2BUTz1sH4HXqO.json (skill fr-brainstorming, 15:06:30Z), named by the TOP-LEVEL session id (herdr's recorded session for the pane), no sentinel under the subagent's id; the top-level session's own `git -C <base clone> status --short` was then refused with "fr pipeline active — ALL base-repo commands are gated…"
