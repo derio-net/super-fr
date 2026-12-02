@@ -41,6 +41,21 @@ class PushRefusedError(Exception):
     """`fr push` will not push; the message names what and why."""
 
 
+def workflow_permission_hint(stderr: str) -> str | None:
+    """What to do when GitHub refused the push because the credential may not create or
+    update workflow files (spec 2026-12-02-consumer-ci-pin R11), else None. GitHub says
+    `refusing to allow an OAuth App … without `workflow` scope` or `… a GitHub App …
+    without `workflows` permission`; Gitea and GitLab have no such rule."""
+    low = stderr.lower()
+    if "refusing to allow" not in low or "workflow" not in low:
+        return None
+    return (
+        "this branch changes a workflow file, and the credential git pushed with may not "
+        "create or update workflows: push with a credential that has workflow permission, "
+        "for example `gh auth refresh -s workflow`, or a token with workflows permission"
+    )
+
+
 def run_git(
     cwd: Path,
     args: Sequence[str],
