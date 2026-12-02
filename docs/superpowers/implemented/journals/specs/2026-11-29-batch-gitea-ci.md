@@ -148,3 +148,24 @@ row_kinds:
 run_gate: tester
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T08:09:23+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: the Gitea golden files carry no build or upload step, and the pin table has no Gitea upload-artifact entry; `--refresh-ci` rewrites a no-debt Gitea file that carries the old upload step, and still leaves a foreign file alone (row `gitea-scaffold-no-upload`).
+
+Evidence: https://github.com/derio-net/super-fr/pull/1797#issuecomment-7304782097
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-01T08:09:23+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: in a fake CI environment, `remote_default_ref` resolves `CI_DEFAULT_BRANCH`, then the event file's `repository.default_branch`; an empty `CI_DEFAULT_BRANCH` falls through to the event file; it ignores a name with no remote-tracking ref, a second repository whose toplevel is not the pair's directory, a malformed file, a non-string value, and the invalid names `@{-1}`, `-x` and `a..b`; `<remote>/HEAD` still wins; outside CI nothing changes; a moved ref invalidates the cache; the acceptance check's refusal line names the CI source; `fr.git` does not import `fr.artifacts` (row `ci-default-branch-source`).
+
+Evidence: https://github.com/derio-net/super-fr/pull/1797#issuecomment-7304782097
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-01T08:09:23+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: post-merge — operator-driven: on a throwaway Gitea with act_runner, create a repo whose default branch is `dev`, run `fr acceptance init --with-ci` with the released fr, push, and see the `matrix` job go green on push and on a pull request into `dev`. Record the walk on `gitea-ci-walk` (rows: gitea-ci-walk).
+
+Evidence: https://github.com/derio-net/super-fr/pull/1797#issuecomment-7304782097

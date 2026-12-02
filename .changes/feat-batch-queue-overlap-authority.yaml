@@ -1,0 +1,2 @@
+bump: minor
+summary: The wave queue orders entries that overlap one ahead behind the rest, hands a real conflict back by a trial merge before its build, and overlap reports read a dispatched batch's plan files

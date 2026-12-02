@@ -215,3 +215,17 @@ run_kind: none
 ### s-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1813] · resolves s-r12: mirror_env passes the driver's UV_CACHE_DIR, which PR code can poison
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1813.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T08:09:44+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: post-merge — operator-driven: cut a branch from `main` after this merges, run `gh workflow run release.yml --ref <that branch>` and open the run: the `guard` job fails with a `refusing:` line naming the ref, and `prepare` and `publish` are skipped, never started.
+
+Evidence: https://github.com/derio-net/super-fr/pull/1810#issuecomment-7304707748
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-01T08:09:44+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: post-merge — operator-driven: open the first `release.yml` run on `main` after this merges (the merge's own push starts one): its `guard` job is green, so the environment read works with the workflow token, and `prepare` ran.
+
+Evidence: https://github.com/derio-net/super-fr/pull/1810#issuecomment-7304707748

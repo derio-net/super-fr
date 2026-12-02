@@ -185,6 +185,7 @@ def drive_snapshot(
             url=entry.pr.url,
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
+            files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -197,7 +198,7 @@ def drive_snapshot(
     # config the facts carry (R25, R28): no hold, base or check is read, so what it says is
     # what the events say, and the board shows the queue's line and its Needs.
     queue_cfg = {
-        r: queue_config(block) for r in sorted(set(repos.values()))
+        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()))
         if (block := facts.config_for(r).queue) is not None and block.ci is not None
     }  # fmt: skip
     try:

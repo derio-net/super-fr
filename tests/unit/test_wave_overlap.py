@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest, TriageConfig
+from fr.triage.path_match import Expected, Unread
 from fr.triage.wave_overlap import (
     Overlap,
     expected_paths,
@@ -96,7 +97,8 @@ def _pr(batch_id: str, files: list[str]) -> PullRequest:
 def test_cited_paths_of_the_members_details_are_the_expected_paths() -> None:
     j = _judged(**{"1": "touches `packages/fr/src/fr/a.py` and b/c.py"})
     got = expected_paths(_batch("x", 1), j, _facts(_issue(1)))
-    assert got == {"packages/fr/src/fr/a.py", "b/c.py"}
+    assert got.paths == {"packages/fr/src/fr/a.py", "b/c.py"}
+    assert got.source == "cited"
 
 
 def test_a_trusted_issue_body_is_read_and_an_untrusted_one_is_skipped() -> None:
@@ -105,13 +107,14 @@ def test_a_trusted_issue_body_is_read_and_an_untrusted_one_is_skipped() -> None:
         _issue(1, body="see docs/x.md"),
         _issue(2, body="see docs/evil.md", author="eve", author_association="NONE"),
     )
-    assert expected_paths(_batch("x", 1, 2), j, facts) == {"docs/x.md"}
+    assert expected_paths(_batch("x", 1, 2), j, facts).paths == {"docs/x.md"}
 
 
 def test_the_prs_changed_files_replace_the_citations_when_a_pr_exists() -> None:
     j = _judged(**{"1": "cites old/path.py"})
     facts = _facts(_issue(1), prs=[_pr("x", ["new/file.py"])])
-    assert expected_paths(_batch("x", 1, dispatched=True), j, facts) == {"new/file.py"}
+    got = expected_paths(_batch("x", 1, dispatched=True), j, facts)
+    assert (got.paths, got.source) == ({"new/file.py"}, "pr")
 
 
 def test_generated_and_version_files_are_left_out() -> None:
@@ -124,13 +127,13 @@ def test_generated_and_version_files_are_left_out() -> None:
         },
     }
     j = _judged(**{"1": "a/real.py docs/reference/cli.md mirrors/skills/x.md uv.lock"})
-    assert expected_paths(_batch("x", 1), j, _facts(_issue(1), config=cfg)) == {"a/real.py"}
+    assert expected_paths(_batch("x", 1), j, _facts(_issue(1), config=cfg)).paths == {"a/real.py"}
     pr_facts = _facts(
         _issue(1),
         config=cfg,
         prs=[_pr("x", ["a/real.py", "docs/reference/cli.md", "pyproject.toml"])],
     )
-    assert expected_paths(_batch("x", 1, dispatched=True), j, pr_facts) == {"a/real.py"}
+    assert expected_paths(_batch("x", 1, dispatched=True), j, pr_facts).paths == {"a/real.py"}
 
 
 def _two(
@@ -220,7 +223,9 @@ def test_repo_names_differing_only_in_case_still_overlap(
     import fr.triage.wave_overlap as wo
 
     monkeypatch.setattr(wo, "is_open", lambda b, facts: True)
-    monkeypatch.setattr(wo, "expected_paths", lambda b, j, f: frozenset({"a/same.py"}))
+    monkeypatch.setattr(
+        wo, "expected_paths", lambda b, j, f, p=None: Expected(frozenset({"a/same.py"}), "cited")
+    )
     a = _batch("a", 1).model_copy(update={"ids": ["Super-FR#1"]})
     b = _batch("b", 2)
     assert a.repo_name != b.repo_name
@@ -236,3 +241,88 @@ def test_batches_of_one_repo_spelled_in_two_cases_are_compared() -> None:
     assert a.repo_name == b.repo_name
     (o,) = wave_overlaps([a, b], j, _facts(_issue(1), _issue(2)))
     assert o.paths == ("a/same.py",)
+
+
+def test_a_plan_with_no_pr_is_the_expected_set_minus_generated_and_version_files() -> None:
+    cfg = {
+        "generated": ["mirrors/**"],
+        "version": {
+            "source": {"file": "pyproject.toml", "key": "project.version"},
+            "files": ["uv.lock"],
+            "set": "x {version}",
+        },
+    }
+    j = _judged(**{"1": "cites old/path.py"})
+    facts = _facts(_issue(1), config=cfg)
+    plan = frozenset({"a/real.py", "mirrors/x.md", "uv.lock"})
+    got = expected_paths(_batch("x", 1), j, facts, plan=plan)
+    assert got == Expected(frozenset({"a/real.py"}), "plan")
+
+
+@pytest.mark.parametrize("plan", [None, Unread("unreadable"), frozenset()])
+def test_an_unread_or_absent_plan_falls_back_to_the_cited_paths(plan: Any) -> None:
+    j = _judged(**{"1": "cites old/path.py"})
+    got = expected_paths(_batch("x", 1), j, _facts(_issue(1)), plan=plan)
+    assert got == Expected(frozenset({"old/path.py"}), "cited")
+
+
+def test_a_pr_with_files_wins_over_the_plan() -> None:
+    j = _judged(**{"1": "x"})
+    facts = _facts(_issue(1), prs=[_pr("x", ["new/file.py"])])
+    got = expected_paths(_batch("x", 1, dispatched=True), j, facts, plan=frozenset({"p/q.py"}))
+    assert got == Expected(frozenset({"new/file.py"}), "pr")
+
+
+def _plan_world() -> tuple[list[Batch], Judgements, Facts]:
+    j = _judged(**{"1": "nothing cited", "2": "nothing cited"})
+    batches = [_batch("b1", 1, dispatched=True), _batch("b2", 2, dispatched=True)]
+    facts = _facts(_issue(1), _issue(2), prs=[_pr("b2", ["src/a/x.py"])])
+    return batches, j, facts
+
+
+def test_a_plan_glob_overlaps_another_batchs_literal_pr_path() -> None:
+    batches, j, f = _plan_world()
+    assert wave_overlaps(batches, j, f) == []
+    (o,) = wave_overlaps(batches, j, f, plans={"b1": frozenset({"src/**/*.py"})})
+    assert (o.a, o.b, o.paths) == ("b1", "b2", ("src/a/x.py",))
+    assert (o.a_source, o.b_source) == ("plan", "pr")
+
+
+def test_the_lines_name_each_sides_source() -> None:
+    batches, j, f = _plan_world()
+    plans = {"b1": frozenset({"src/**/*.py"})}
+    (line,) = overlap_lines(batches, j, f, plans=plans)
+    assert "`b1` (plan)" in line and "`b2` (PR)" in line
+    (brief,) = overlap_brief_lines(batches[0], batches, j, f, plans=plans)
+    assert "`b2` (PR)" in brief
+    (brief2,) = overlap_brief_lines(batches[1], batches, j, f, plans=plans)
+    assert "`b1` (plan)" in brief2
+
+
+def test_overlap_line_defaults_a_side_to_cited() -> None:
+    assert "(cited)" in overlap_line(Overlap(1, "a", "b", ("p.py",)), 2)
+
+
+# ------------------------------------- l-errors-r2 (review): an unread plan is said, once
+
+
+def test_an_unread_plan_is_said_once_by_the_verbs_and_the_brief() -> None:
+    batches, j, f = _plan_world()
+    plans: Any = {"b1": Unread("no ref origin/feat/batch-b1")}
+    lines = overlap_lines(batches, j, f, plans=plans)
+    assert lines == [
+        "`b1`: plan not read (no ref origin/feat/batch-b1); its cited paths are compared"
+    ]
+    (brief,) = overlap_brief_lines(batches[1], batches, j, f, plans=plans)
+    assert brief == (
+        "- Batch `b1`: plan not read (no ref origin/feat/batch-b1); its cited paths are compared."
+    )
+
+
+def test_an_unread_plan_outside_the_compared_wave_is_not_said() -> None:
+    _, j, f = _plan_world()
+    batches = [_batch("b1", 1, dispatched=True), _batch("b2", 2, wave=2, dispatched=True)]
+    plans: Any = {"b1": Unread("why")}
+    assert overlap_lines(batches, j, f, only="b2", plans=plans) == []
+    assert overlap_lines(batches, j, f, only="b1", plans=plans) != []
+    assert overlap_lines(batches, j, f, plans={"b1": frozenset({"q.py"})}) == []

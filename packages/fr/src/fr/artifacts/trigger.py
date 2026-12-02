@@ -197,9 +197,6 @@ EXEMPTIONS: Final[tuple[str, ...]] = (
 )
 """The complete list, flattened, so a test can assert it is *exactly* these."""
 
-_SKIP_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
-"""`FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise."""
-
 NON_INTERACTIVE_ENV_VAR: Final[str] = "FR_NON_INTERACTIVE"
 """Explicit opt-out for an operator (or wrapper) that HAS a TTY but does not
 want fr writing to git — a `script`/`expect` harness, a tmux-driven agent, a
@@ -211,7 +208,8 @@ def skip_requested(env: Mapping[str, str] | None = None) -> bool:
     """Whether `FR_SKIP_MIGRATION` is set to a truthy value. `fr run start`'s repin reads
     it too (spec 2026-12-02-consumer-ci-pin R7)."""
     environ = os.environ if env is None else env
-    return (environ.get(SKIP_ENV_VAR) or "").strip().lower() not in _SKIP_FALSY
+    # `FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise: the one falsy list.
+    return ci_truthy(environ, SKIP_ENV_VAR)
 
 
 def is_exempt(

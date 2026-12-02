@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     )
     from fr.triage.pacing import Pacer
     from fr.triage.probe import PassPlan
+    from fr.triage.queue_authority import QueueAuthority
     from fr.triage.queue_comment import CommentBook
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
@@ -491,6 +492,7 @@ class DriverPorts:
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
     visibility_client: Callable[[], Any]  # the forge client that reads a repo's visibility (R6)
+    authority: QueueAuthority  # who a queue request is from, and whether that is an operator
 
     # -- work the driver starts
     drive_pass: Callable[[Snapshot], Pass]

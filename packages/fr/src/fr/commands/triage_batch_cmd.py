@@ -224,7 +224,9 @@ from fr.triage.model import (
 from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
+from fr.triage.plan_overlap import cwd_plans
 from fr.triage.privacy import VisibilityUnreadable, guard_write
+from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_exec import (
     QueueWriter,
 )
@@ -764,7 +766,8 @@ def batch_create_command(
     console.print(f"created batch {new.id} ({plural(len(new.ids), 'issue')})", markup=False)
     _say_takes(new.id, admitted)
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id))
+    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id,
+                                  plans=cwd_plans(judgements, facts)))  # fmt: skip
     if new.wave is not None:  # a wave makes claims owed from now (R3)
         free = [k for k in new.ids if k not in dict(admitted)]
         _settle_claims(env, _claim_ops(new, free, facts, env.me), yes=yes)
@@ -855,9 +858,8 @@ def batch_edit_command(
     console.print(f"edited batch {new.id}", markup=False)
     _say_takes(new.id, [(k, h) for k, h in admitted.items() if k in added])
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(
-        overlap_lines(_replace(judgements.batches, new), judgements, facts, only=new.id)
-    )
+    _print_overlaps(overlap_lines(_replace(judgements.batches, new), judgements, facts,
+                                  only=new.id, plans=cwd_plans(judgements, facts)))  # fmt: skip
     owed_before = batch.wave is not None or stage != "proposed"
     owed_after = new.wave is not None or stage != "proposed"
     dropped = [k for k in batch.ids if k not in new.ids]
@@ -1166,7 +1168,9 @@ def batch_suggest_command(
     """Print candidate groupings and the overlaps within one wave. Writes nothing."""
     _, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
     found = suggest(judgements, facts)
-    overlaps = overlap_lines(judgements.batches, judgements, facts)
+    overlaps = overlap_lines(
+        judgements.batches, judgements, facts, plans=cwd_plans(judgements, facts)
+    )
     if not found and not overlaps:
         console.print("no suggestions")
         return
@@ -2747,6 +2751,7 @@ def command_ports() -> DriverPorts:
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
         visibility_client=_late("triage_cmd", "make_visibility_client"),
+        authority=ForgeLoginAuthority(no_requester),  # the driver only judges (p3-r1)
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),
