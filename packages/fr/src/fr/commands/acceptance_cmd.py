@@ -1401,7 +1401,7 @@ def repin_cmd() -> None:
     branch; on the default branch it is written and not committed."""
     import fr
     from fr.acceptance.pin import FrPinError, repin, tag_for_version
-    from fr.artifacts.registry import iter_artifact_paths
+    from fr.artifacts.registry import artifact_kind, iter_artifact_paths
     from fr.records_commit import commit_records
 
     root = resolve_repo_root()
@@ -1413,10 +1413,21 @@ def repin_cmd() -> None:
         err_console.print(f"[red]error:[/red] {escape(str(e))}; nothing was written")
         raise typer.Exit(2) from e
     if not changed:
-        if next(iter_artifact_paths(root, "consumer-pipeline"), None) is None:
+        pipelines = list(iter_artifact_paths(root, "consumer-pipeline"))
+        if not pipelines:
             typer.echo("no consumer pipeline")
-        else:
-            typer.echo(f"consumer pipeline already pins fr {running} or newer")
+            return
+        kind = artifact_kind("consumer-pipeline")
+        unpinned = [p for p in pipelines if kind.read_version(p) < kind.current_version]
+        if unpinned:
+            # A version-1 pipeline is the migration's, never "already pinned" (p2-r2).
+            for path in unpinned:
+                typer.echo(
+                    f"{path.relative_to(root).as_posix()} is not pinned yet: "
+                    "run `fr migrate artifacts --yes`"
+                )
+            raise typer.Exit(1)
+        typer.echo(f"consumer pipeline already pins fr {running} or newer")
         return
     for rel in changed:
         typer.echo(f"repinned {rel} to {tag}")

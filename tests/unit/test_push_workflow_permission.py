@@ -44,7 +44,17 @@ def test_the_hint_names_the_cause_and_the_fix(stderr: str) -> None:
     assert "workflows permission" in hint
 
 
-@pytest.mark.parametrize("stderr", [OTHER, "", "fatal: unable to access remote"])
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        OTHER,
+        "",
+        "fatal: unable to access remote",
+        # p2-r5: an unrelated refusal on a branch whose name says workflow
+        " ! [remote rejected] feat/workflow -> feat/workflow (refusing to allow a push "
+        "to a protected branch)",
+    ],
+)
 def test_any_other_failure_has_no_hint(stderr: str) -> None:
     assert workflow_permission_hint(stderr) is None
 

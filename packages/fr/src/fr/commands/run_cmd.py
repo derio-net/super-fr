@@ -1370,7 +1370,7 @@ def start_cmd(
         # A disabled shape provisions nothing (alacarte R2).
         _refuse_disabled_shape(workflow, repo_root)
 
-    pin = _repin_or_exit(run_repin.preflight, repo_root)
+    pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(
             repo_root,

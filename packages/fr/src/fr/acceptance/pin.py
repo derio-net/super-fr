@@ -252,8 +252,8 @@ def repin(
     The pin never moves backward: an equal or newer tag, and a tag `packaging` cannot
     read, stay byte-identical. The release commit is resolved once, and only when some
     line is older; a failed read raises `FrPinError` before a byte moves. Every new text
-    is built first, then each file is written once."""
-    from fr.artifacts.atomic import write_text_atomic
+    is built first, then each file is written once; a failed write puts back the files
+    already written and raises `FrPinError`."""
     from fr.artifacts.registry import read_verbatim, split_lines
 
     if running is None:
@@ -281,6 +281,18 @@ def repin(
         new = "".join(raw)
         if new != text:
             writes.append((path, bom + new))
+    from fr.artifacts import atomic
+
+    done: list[tuple[Path, bytes]] = []
     for path, new in writes:
-        write_text_atomic(path, new)
+        before = path.read_bytes()
+        try:
+            atomic.write_text_atomic(path, new)
+        except OSError as e:
+            # A write that fails part-way puts back every file already moved (p2-r3).
+            for moved_path, old in done:
+                moved_path.write_bytes(old)
+            rel = path.relative_to(root).as_posix()
+            raise FrPinError(f"cannot write {rel}: {e}; every pipeline was left as it was") from e
+        done.append((path, before))
     return [path.relative_to(root).as_posix() for path, _ in writes]

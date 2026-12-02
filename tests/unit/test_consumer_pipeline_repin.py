@@ -281,3 +281,50 @@ def test_repin_command_on_the_default_branch_writes_but_does_not_commit(
     assert FrPin(SHA, "v9.1.0").install_line() in (root / rel).read_text()
     assert "not committed" in result.output
     assert _git(root, "rev-parse", "HEAD") == head
+
+
+def test_repin_command_names_the_migration_for_an_unpinned_pipeline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r2: a version-1 pipeline is not reported as already pinned."""
+    root = _repo(tmp_path, None)
+    _seed(
+        root,
+        "github-actions",
+        "name: acceptance-report\non: push\njobs:\n  matrix:\n    steps:\n"
+        "      - uses: actions/checkout@v7\n"
+        '      - run: uv tool install "git+https://github.com/derio-net/super-fr@main'
+        '#subdirectory=packages/fr"\n',
+    )
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "old pipeline")
+    result = _invoke(root, monkeypatch)
+    assert result.exit_code == 1, result.output
+    assert "already pins" not in result.output
+    assert "fr migrate artifacts --yes" in result.output
+
+
+def test_a_failed_write_restores_the_files_already_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r3: a write that fails part-way leaves every file as it was."""
+    from fr.acceptance import pin as pin_mod
+    from fr.artifacts import atomic
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    first = _github_v2(tmp_path, "v9.0.0")
+    second = _seed(tmp_path, "gitea-actions", first.read_text())
+    before = {first: first.read_bytes(), second: second.read_bytes()}
+    real = atomic.write_text_atomic
+    calls: list[Path] = []
+
+    def flaky(path: Path, text: str) -> None:
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(atomic, "write_text_atomic", flaky)
+    with pytest.raises(pin_mod.FrPinError, match="disk full"):
+        pin_mod.repin(tmp_path, "9.1.0")
+    assert {p: p.read_bytes() for p in before} == before

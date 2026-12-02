@@ -134,3 +134,28 @@ def test_skip_migration_skips_the_repin(tmp_path: Path, monkeypatch: pytest.Monk
     assert result.exit_code == 0, result.output
     assert not any(s.startswith("chore(fr): repin") for s in _subjects(repo))
     assert _pinned("v9.0.0") in (repo / REL).read_text()
+
+
+def test_preflight_reads_the_branch_tree_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r1: an older pin only on the run's existing branch is resolved before any
+    workspace exists, so a failed tag read leaves nothing behind."""
+    from fr.acceptance import pin
+    from fr.run import repin as run_repin
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    repo, _ = _workspace(tmp_path, "v9.1.0")  # the checkout pins this fr
+    _git(repo, "checkout", "-q", "-b", "fix/old")
+    _github_v2(repo, "v9.0.0")
+    _git(repo, "commit", "-qam", "older pin on the branch")
+    _git(repo, "checkout", "-q", "feat/x")
+
+    def boom(tag: str) -> str:
+        raise FrPinError("no network")
+
+    monkeypatch.setattr(pin, "default_ls_remote", boom)
+    with pytest.raises(FrPinError):
+        run_repin.preflight(repo, "fix/old")
+    assert run_repin.preflight(repo, "feat/x") is None
