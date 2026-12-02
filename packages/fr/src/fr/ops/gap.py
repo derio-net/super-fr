@@ -67,7 +67,9 @@ def _is_path(word: str) -> bool:
     return "/" in word
 
 
-def _span_is_command(span: str) -> bool:
+def span_is_command(span: str) -> bool:
+    """Whether an inline code span reads as a command: a shipped tool or a path first, or a
+    flag or a path among its words (R2; public for `fr.ops.prose`)."""
     words = span.split()
     if len(words) < 2:
         return False
@@ -100,10 +102,10 @@ def step_commands(step: Step) -> tuple[str, ...]:
         else:
             prose.append(line)
     spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(" ".join(prose)))
-    return tuple(out + [s for s in spans if _span_is_command(s)])
+    return tuple(out + [s for s in spans if span_is_command(s)])
 
 
-def _fenced_commands(lines: Sequence[str]) -> list[str]:
+def fenced_commands(lines: Sequence[str]) -> list[str]:
     """Fenced lines as runnable commands (review p3-r2): blank and `#`-comment lines
     dropped, a backslash-continued line joined to the next."""
     out: list[str] = []
@@ -124,7 +126,7 @@ def _fenced_commands(lines: Sequence[str]) -> list[str]:
 
 def step_apply_parts(step: Step) -> tuple[list[str], str]:
     """`(runnable commands, prose)` of a step, for `fr ops stub`: the fenced commands
-    cleaned by `_fenced_commands`, then the inline command spans; the prose is the step
+    cleaned by `fenced_commands`, then the inline command spans; the prose is the step
     text with the fence markup and the fenced lines removed."""
     fenced_lines: list[str] = []
     prose: list[str] = []
@@ -132,7 +134,7 @@ def step_apply_parts(step: Step) -> tuple[list[str], str]:
         (fenced_lines if fenced else prose).append(line)
     joined = " ".join(prose)
     spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(joined))
-    commands = _fenced_commands(fenced_lines) + [s for s in spans if _span_is_command(s)]
+    commands = fenced_commands(fenced_lines) + [s for s in spans if span_is_command(s)]
     return commands, joined
 
 
