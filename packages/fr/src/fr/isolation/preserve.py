@@ -396,9 +396,12 @@ def _porcelain(run: Runner, worktree: Path) -> list[tuple[str, str, str | None]]
     a gitignored cursor is not silently left behind (p4-f3). None when git
     status fails (the caller falls back to a git-less copy, p4-f10)."""
     try:
+        # spec 2026-12-02-test-flakes R1: a background sweep must not take a
+        # workspace's index lock
         res = run(
             [
                 "git",
+                "--no-optional-locks",
                 "status",
                 "--porcelain=v1",
                 "-z",
