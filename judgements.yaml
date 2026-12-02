@@ -20065,6 +20065,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T08:45:48.515643Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T08:47:38.212729Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22643,6 +22658,12 @@ batches:
     patch_id: 7ddc4432363756e93ec10126a413695349510d04
   - kind: post_merge
     at: '2026-12-02T08:39:06.753774Z'
+  - kind: claims_released
+    at: '2026-12-02T08:47:38.212729Z'
+    keys:
+    - super-fr#1636
+    - super-fr#1719
+    - super-fr#1791
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -22661,6 +22682,12 @@ batches:
   wave: 29
   after:
   - arch-plan-ops-record
+  events:
+  - kind: dispatch
+    at: '2026-12-02T08:46:00.476594Z'
+    runner: herdr
+    handle: w48:p1
+    branch: feat/batch-hygiene-sweep
 - id: queue-overlap-authority
   title: 'Wave queue: plan-file overlap, overlap-aware order, trial hand-backs, one QueueAuthority port'
   ids:
@@ -25490,6 +25517,16 @@ queues:
     main: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
     entries:
     - batch: test-flakes
+  - kind: queue_built
+    at: '2026-12-02T08:45:20.029758Z'
+    slot: 1
+    sha: 8c9f5ad099276a90e440879772d1d6bdbb9ac6ab
+    entry:
+      batch: push-settings-gate
+    head: 637278f22311b4b386e5fd44fc67596bffd8996d
+    patch_id: 1de728532c87ef969d4e0d91bf971a965ea62adc
+    base: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+    parent: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
