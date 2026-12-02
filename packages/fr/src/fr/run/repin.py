@@ -21,6 +21,8 @@ from pathlib import Path
 from fr.acceptance.pin import FrPin, FrPinError, older_pins, repin, resolve_fr_pin, tag_for_version
 from fr.artifacts.trigger import skip_requested
 
+__all__ = ["FrPinError", "apply", "preflight", "refusal", "skipped"]
+
 
 def _running() -> str:
     import fr
