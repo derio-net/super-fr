@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-12-01-feat-batch-test-flakes
+captures:
+- host: h-e38991f8
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-02T05:30:29+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: ebf41b2e-c759-4c8e-a5f3-749510565740
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 80
+        cache_write: 333044
+        cache_read: 5996023
+        output: 21221
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 23
+      other:
+        usd: null
+        turns: 6
+      paperwork:
+        usd: null
+        turns: 9
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 10
+        cache_write: 114018
+        cache_read: 419809
+        output: 1033
+      brainstorm:
+        usd: null
+        turns: 34
+        input: 70
+        cache_write: 219026
+        cache_read: 5576214
+        output: 20188
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 10
+          cache_write: 114018
+          cache_read: 419809
+          output: 1033
+        brainstorm:
+          usd: null
+          turns: 34
+          input: 70
+          cache_write: 219026
+          cache_read: 5576214
+          output: 20188
