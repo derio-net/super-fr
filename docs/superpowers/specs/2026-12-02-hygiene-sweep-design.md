@@ -186,3 +186,9 @@ no row needs a released build.
 - Any change to `parse_aware` or to readers that use only `fromisoformat` without a naive
   fallback.
 - Editing the archived s1-followups spec (#1795 is already fixed there; archives are frozen).
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-02-hygiene-sweep | `derio-net/super-fr` | `2026-12-02-hygiene-sweep` | — |
