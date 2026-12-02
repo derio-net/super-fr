@@ -1,0 +1,130 @@
+schema_version: 2
+phase:
+  number: 1
+  title: OpenCode child sessions gated through their ancestors' sentinel, root-keyed
+    writer
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - opencode-child-guard-ci
+  - opencode-child-shell-guard
+  - opencode-child-sentinel-root
+  tier: standard
+  files:
+  - packages/fr-opencode-plugin/src/session.ts
+  - packages/fr-opencode-plugin/src/sentinel.ts
+  - packages/fr-opencode-plugin/src/index.ts
+  - packages/fr-opencode-plugin/src/guard.ts
+  - packages/fr-opencode-plugin/src/push.ts
+  - packages/fr-opencode-plugin/test/*
+  - packages/fr/src/fr/harness/parity.yaml
+  - tests/unit/test_sentinel_lifecycle.py
+  - docs/reference/install.md
+  - docs/acceptance/features/2026-12-01-opencode-child-guard.yaml
+  - .changes/feat-batch-opencode-child-guard.yaml
+  estimate_lines: 520
+tasks:
+- number: 1
+  title: Session ancestry walk with a shared parents cache (R4, R5, R6 first half)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: add packages/fr-opencode-plugin/test/ancestry.test.ts against a fake `session.get` (recording calls): `createSessionAncestry` returns `{ancestors: ["p", "g"], complete: true}` for c→p→g(root); stops at 16 hops with complete:false; stops on a cycle (c→p→c) with complete:false; a rejected, timed-out (fake never resolves, small timeoutMs), late-rejecting, non-object or foreign-id answer ends the walk with the ancestors found so far and complete:false and never rejects; answered links are cached in `sharedSessionParents()` (a second walk makes zero calls) and are shared across two `createSessionAncestry` instances (Symbol.for slot); a failed lookup is not cached (the next walk asks again). Run `cd packages/fr-opencode-plugin && bun test test/ancestry.test.ts`: fails (no export).
+  - id: P1.T1.S2
+    text: |-
+      GREEN: in src/session.ts add `SHARED_SESSION_PARENTS = Symbol.for("super-fr.fr-opencode-plugin.session.parents")`, `sharedSessionParents(): Map<string, string>` ("" = root), and `createSessionAncestry({session, timeoutMs = 2000, cache})` per spec §Design "Ancestry": per hop cache first, else `get({sessionID})` raced against a timer (with the resolver's late-rejection swallow and clearTimeout), id check, `parentID` non-empty string → next hop, else root; cap 16 hops, seen-set for cycles; never rejects. Factor the bounded lookup into one helper the resolver and the walk share. Re-run: green.
+  - id: P1.T1.S3
+    text: |-
+      RED then GREEN: in test/session.test.ts add a test that `createSessionDirectoryResolver` given a `parents` cache records the answered session's `parentID` (or "" for a root) into it, so a following `createSessionAncestry` over the same cache makes no `get` call for that session (R6). Add an optional `parents?: Map<string, string>` option to the resolver and record on every answered lookup. `bun test`: green.
+- number: 2
+  title: The shell gate and push guard judge a child with the nearest armed ancestor
+    (R1, R2, R3, R5, R6)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: add test/child-gates.test.ts (pattern of test/session-gates.test.ts, using ./fake's `load`) driving the plugin's `execute.before` with a fake session API where child `ses_c` has parent `ses_p` (and a grandchild `ses_gc`→`ses_c`→`ses_p`): with only `ses_p`'s sentinel (repo_root = base clone) a child's `git status` in the base clone is refused with the fr-isolation message; the same led by `cd <worktree> &&` is allowed; a child's `git push` from the workspace with a fake gh reporting MERGED is refused by the push guard; with the child's OWN sentinel naming another repo, the own one decides (R3); with no sentinel anywhere the call is allowed; when `get` rejects or times out the call is allowed and nothing throws (R5). Also: an armed top-level session makes no `get` call beyond the directory lookup, and with an empty sentinel directory a child's shell call triggers no ancestry walk (R6). Run `bun test test/child-gates.test.ts`: the child cases fail.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: in src/sentinel.ts add `armedSession(id, ancestors): string | undefined` (own sentinel is a file → id; else first ancestor whose sentinel is a file) and `anySentinel(): boolean` (the sentinel dir holds a `*.json` file; false on any error). In src/index.ts build `createSessionAncestry({session: ctx.session, cache: sharedSessionParents()})`, pass `parents: sharedSessionParents()` to the directory resolver, and in the `shell` branch compute `gateID`: own id when its sentinel is a file; else, when `anySentinel()`, `armedSession(id, (await ancestry(id)).ancestors) ?? id`; else the own id. Call `decideShell(command, cwd, gateID)` and `decidePush(command, cwd, gateID)`; guard.ts and push.ts decisions stay unchanged. `bun test`: green, test/guard-verdicts.test.ts and test/push.test.ts unchanged.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: keep the gating-session choice in one small exported helper (not inline in index.ts), update the header comments of index.ts, guard.ts and push.ts to say a child session is judged through its nearest armed ancestor (spec 2026-12-01-opencode-child-guard), then run `bun test` and `bun run typecheck` in packages/fr-opencode-plugin: green.
+- number: 3
+  title: A child's pipeline skill arms the root session (R7, R7a, R7b)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in test/sentinel.test.ts and test/child-gates.test.ts assert: a completed `fr-brainstorming` skill call by child `ses_c` (parent `ses_p`, a root) in a base clone writes `<sentinels>/ses_p.json` and no `ses_c.json`; when the walk is incomplete (get rejects) it writes `ses_c.json`; a child in another repo's base clone replaces the root's sentinel (repo_root moves, carried workspaces dropped); a child in the same repo carries the root's live workspaces; a child in a linked worktree writes nothing. Run `bun test`: the new cases fail.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: give `writePipelineSentinel(event, cwd, key?)` an optional `key` naming the file (default: event.sessionID), with lock, carry and tmp paths all on the keyed file. In index.ts's `execute.after` for a completed skill call, compute the key: walk the ancestry; when the session has ancestors and the walk is `complete`, the last ancestor (the root); otherwise the event's own id. `bun test`: green.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: run `uv run pytest tests/unit/test_sentinel_lifecycle.py -q --no-cov` (shape contract with the Python reader): green; change it only if it calls `writePipelineSentinel` in a way the change broke. Update sentinel.ts's header to name the root key and spec R7a/R7b.
+- number: 4
+  title: Parity notes, install page, change fragment, rows (R8)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      In packages/fr/src/fr/harness/parity.yaml extend the opencode scope_note of `fr-isolation-guard`, `fr-merged-pr-push-guard` and `fr-pipeline-sentinel`: a child session (subagent) is judged through its nearest ancestor's sentinel and a child's pipeline skill arms the root (spec 2026-12-01-opencode-child-guard); not observed live on 2.x at merge. Run `uv run fr harness parity --check` and `uv run pytest tests/unit/test_tripwire_harness_parity.py -q --no-cov`: green.
+  - id: P1.T4.S2
+    text: |-
+      docs/reference/install.md covers packages/fr-opencode-plugin/src/**: if it lists what the OpenCode plugin gates, add that subagents (child sessions) are gated through the session that dispatched them; otherwise prepend to its `reviewed:` stamp `2026-12-01 opencode-child-guard: child sessions gated via ancestors; page still true;`. Run `uv run fr docs check --base origin/main`: no finding for install.md.
+  - id: P1.T4.S3
+    text: |-
+      Add .changes/feat-batch-opencode-child-guard.yaml with `bump: patch` and `summary: "OpenCode plugin: a subagent session is held to its parent's pipeline shell and push guards, and a subagent's pipeline skill arms the top-level session."` Run `uv run --no-project python scripts/check-change-fragment.py origin/main`: passes. Then move row opencode-child-guard-ci to `ci`: `uv run fr acceptance set-status --id opencode-child-guard-ci --status ci --notes "bun suite (opencode-plugin-test CI job) drives the ancestry walk, child gating, fail-open and the root-keyed writer" --level unit=super-fr:packages/fr-opencode-plugin/test/ancestry.test.ts --level unit=super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts --level unit=super-fr:packages/fr-opencode-plugin/test/sentinel.test.ts`; and move each live row to walk-owed with the same unit refs: `uv run fr acceptance set-status --id <row> --status walk-owed --notes "unit-proven in CI; live OpenCode 2.x walk owed post-merge (spec Test Plan)" --level unit=...` for opencode-child-shell-guard (ancestry + child-gates) and opencode-child-sentinel-root (child-gates + sentinel). Run `uv run fr acceptance check --no-fetch`: passes.
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T1.S2:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T1.S3:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T2.S3:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T3.S2:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T3.S3:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T4.S1:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T4.S2:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+    P1.T4.S3:
+      state: x
+      ticked_at: '2026-12-01T16:49:27+00:00'
+      note: null
+  completion:
+    at: '2026-12-01T16:49:27+00:00'
+    note: null
+    observed_prs: []

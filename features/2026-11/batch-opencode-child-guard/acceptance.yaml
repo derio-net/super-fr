@@ -1,0 +1,108 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-opencode-child-guard
+repo: derio-net/super-fr
+rows:
+  - id: opencode-child-shell-guard
+    capability: OpenCode adaptation
+    acceptance: In OpenCode 2.x a subagent (child session) of a session running an fr
+      pipeline is held to the same shell gate and merged-PR push guard as its parent,
+      and is not gated when no ancestor runs one
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R1
+    - spec:2026-12-01-opencode-child-guard#R2
+    - spec:2026-12-01-opencode-child-guard#R3
+    - spec:2026-12-01-opencode-child-guard#R4
+    - spec:2026-12-01-opencode-child-guard#R5
+    - spec:2026-12-01-opencode-child-guard#R6
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/ancestry.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+    status: walk-owed
+    notes: unit-proven in CI; live OpenCode 2.x walk owed post-merge (spec Test Plan)
+    verify: live
+  - id: opencode-child-sentinel-root
+    capability: OpenCode adaptation
+    acceptance: In OpenCode 2.x a subagent that invokes an fr pipeline skill in a base
+      clone arms the top-level session's pipeline, as on Claude Code
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R7
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/sentinel.test.ts
+    status: walk-owed
+    notes: unit-proven in CI; live OpenCode 2.x walk owed post-merge (spec Test Plan)
+    verify: live
+  - id: opencode-child-guard-ci
+    capability: OpenCode adaptation
+    acceptance: The OpenCode plugin gates a child session through the nearest armed
+      ancestor's sentinel, fails open on any failed session lookup, costs no extra lookup
+      for an armed or pipeline-free host, and arms the root session when a child runs
+      a pipeline skill
+    origin:
+    - spec:2026-12-01-opencode-child-guard#R1
+    - spec:2026-12-01-opencode-child-guard#R2
+    - spec:2026-12-01-opencode-child-guard#R3
+    - spec:2026-12-01-opencode-child-guard#R4
+    - spec:2026-12-01-opencode-child-guard#R5
+    - spec:2026-12-01-opencode-child-guard#R6
+    - spec:2026-12-01-opencode-child-guard#R7
+    - spec:2026-12-01-opencode-child-guard#R7a
+    - spec:2026-12-01-opencode-child-guard#R7b
+    levels:
+      unit:
+      - super-fr:packages/fr-opencode-plugin/test/ancestry.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/child-gates.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/sentinel.test.ts
+    status: ci
+    notes: bun suite (opencode-plugin-test CI job) drives the ancestry walk, child gating,
+      fail-open and the root-keyed writer
+    verify: none
+amendments:
+  - row: opencode-child-shell-guard
+    op: set-status
+    base: 0
+    status: walked
+    notes: walked in the Tester gate of run 2026-11-30-feat-batch-opencode-child-guard
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-02T15:10:21Z'
+      evidence: 'OpenCode 2.4.2 (Copilot Auto) on fr 9.1.0rc13, 2026-12-02: (a) shell
+        gate — a child of a session armed by fr-brainstorming (sentinel ses_dc8b6ab7affe0zA7ihz0OnB6yw,
+        15:04:50Z) was refused a base-clone `git status` with "fr pipeline active —
+        ALL base-repo commands are gated…"; a subagent''s fr-brainstorming armed the
+        TOP-LEVEL session (sentinel ses_dc8b55accffeK2BUTz1sH4HXqO, 15:06:30Z) whose
+        own `git status` was then refused; (b) no ancestor — in a fresh unarmed session
+        (ses_dc8b2adddffefp0bTYWL3rz0jl) a subagent''s base-clone `git status --short`
+        ran normally (clean, no refusal, no sentinel written). The child''s merged-PR
+        push guard was not walked live; it is covered by the bun suite (opencode-plugin-test
+        2.0.32/2.1.0 green on #1890 and on b82ac97cc).'
+    why: walked in the Tester gate of run 2026-11-30-feat-batch-opencode-child-guard
+  - row: opencode-child-sentinel-root
+    op: set-status
+    base: 0
+    status: walked
+    notes: walked in the Tester gate of run 2026-11-30-feat-batch-opencode-child-guard
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-02T15:10:49Z'
+      evidence: 'OpenCode 2.4.2 (Copilot Auto) in the base clone on fr 9.1.0rc13, 2026-12-02:
+        in a fresh top-level session, a subagent loaded fr-brainstorming; ~/.cache/fr/sentinels/
+        gained ses_dc8b55accffeK2BUTz1sH4HXqO.json (skill fr-brainstorming, repo_root
+        the base clone, 15:06:30Z), named by the TOP-LEVEL session''s id (herdr''s recorded
+        session for the pane), with no sentinel under the subagent''s own id; the top-level
+        session''s own `git -C <base clone> status --short` was then refused with "fr
+        pipeline active — ALL base-repo commands are gated…"'
+    why: walked in the Tester gate of run 2026-11-30-feat-batch-opencode-child-guard

@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-opencode-child-guard
+base: e3e7a75c81122f5fa52696ab72ecd230923d46ce
+heads:
+- 1868628e6dea3a6d2c4c59c38d19fd1c0b6e6705
+formerly:
+  features:
+  - feat__batch-opencode-child-guard
+  - moved__2026-12-01-opencode-child-guard
+  spec: 2026-12-01-opencode-child-guard
+  plans:
+    opencode-child-guard: 2026-12-01-opencode-child-guard
+  runs:
+    batch-opencode-child-guard: 2026-11-30-feat-batch-opencode-child-guard
+  acceptance_merged: 1868628e6dea3a6d2c4c59c38d19fd1c0b6e6705
+  merge_records:
+  - base: e3e7a75c81122f5fa52696ab72ecd230923d46ce
+    heads:
+    - 1868628e6dea3a6d2c4c59c38d19fd1c0b6e6705
+    branch: moved/2026-12-01-opencode-child-guard
+    merged: 1868628e6dea3a6d2c4c59c38d19fd1c0b6e6705
