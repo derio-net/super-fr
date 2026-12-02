@@ -20036,6 +20036,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T08:23:32.971646Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22422,6 +22429,22 @@ batches:
     pr: 1891
     head: 27b759673aea661a0605fa1af96e433e398eeb2e
     patch_id: 0d9e946c6166f3988b79d7dac24b04128c3930bf
+  - kind: handback_owed
+    at: '2026-12-02T08:23:06.834187Z'
+    pr: 1891
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+    reason: red
+    detail: 'eject push-settings-gate: combination a6994abb2d30 failed twice (ci-ok)'
+    checks:
+    - ci-ok
+    decision: wait
+  - kind: red_handback
+    at: '2026-12-02T08:23:13.797217Z'
+    pr: 1891
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+    checks:
+    - ci-ok
+    delivered: session
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -25410,6 +25433,23 @@ queues:
     patch_id: 7ddc4432363756e93ec10126a413695349510d04
     base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
     parent: a6994abb2d30f7fbcb8bc993311e8598e0ab6aa4
+  - kind: queue_eject
+    at: '2026-12-02T08:23:09.059412Z'
+    entry:
+      batch: push-settings-gate
+    reason: red
+    detail: 'eject push-settings-gate: combination a6994abb2d30 failed twice (ci-ok)'
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+  - kind: queue_built
+    at: '2026-12-02T08:23:22.139595Z'
+    slot: 1
+    sha: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+    entry:
+      batch: test-flakes
+    head: c853122b52d6f1da6d2d1b42e0d7219187b933c2
+    patch_id: 7ddc4432363756e93ec10126a413695349510d04
+    base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+    parent: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
