@@ -98,7 +98,7 @@ each leftover. It writes the `leftovers-phase` decision in the plan journal and 
 leftover again. Then the group dispatches the new phase as a usual phase.
 
 The step whose evidence includes `lenses` does the same for lens leftovers, one time in each
-run. fr adds a lens leftovers phase (`leftovers-lens`) and moves the run back. The phase step
+run. Then fr adds a lens leftovers phase (`leftovers-lens`) and moves the run back. The phase step
 becomes `running`. Each step after it, up to the lens step, becomes `pending`. These steps
 keep their closed attempts, but fr removes their evidence. After the new phase, these steps
 run again. This is the only time that a cursor moves back. `fr run check --idle` sees this
