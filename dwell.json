@@ -44,8 +44,8 @@
       "truncated": false
     },
     "queue-overlap-authority": {
-      "column": "running",
-      "column_since": "2026-12-02T08:55:46.025866Z",
+      "column": "pr-open",
+      "column_since": "2026-12-02T09:04:48.637227Z",
       "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-02T08:55:46.025866Z",
@@ -63,6 +63,13 @@
           "wait": "queue",
           "start": "2026-12-01T10:56:02.182881Z",
           "end": "2026-12-02T08:55:46.025866Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-02T08:55:46.025866Z",
+          "end": "2026-12-02T09:04:48.637227Z",
           "first_seen": false
         }
       ],

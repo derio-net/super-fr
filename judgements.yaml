@@ -20087,6 +20087,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T09:03:47.897976Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T09:03:59.362061Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22500,6 +22515,8 @@ batches:
     pr: 1891
     head: 637278f22311b4b386e5fd44fc67596bffd8996d
     patch_id: 1de728532c87ef969d4e0d91bf971a965ea62adc
+  - kind: post_merge
+    at: '2026-12-02T09:03:37.498088Z'
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -25540,6 +25557,11 @@ queues:
     patch_id: 1de728532c87ef969d4e0d91bf971a965ea62adc
     base: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
     parent: 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+  - kind: queue_land
+    at: '2026-12-02T09:03:12.503913Z'
+    main: 8c9f5ad099276a90e440879772d1d6bdbb9ac6ab
+    entries:
+    - batch: push-settings-gate
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
