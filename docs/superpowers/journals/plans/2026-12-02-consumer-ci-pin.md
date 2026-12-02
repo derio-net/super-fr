@@ -327,3 +327,8 @@ Parametrized over the three CI types' committed fixtures, asserting both defects
 ### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1930] · resolves p1-r7: UNPINNED_INSTALL refuses an install line with flags or a trailing command, which needs a manual edit (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1930.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved-2 created=2026-12-02T18:52:18+00:00 phase=1 state=open resolves=p1-r8 tracked_by=https://github.com/derio-net/super-fr/issues/1931 -->
+### p1-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1931] · resolves p1-r8: GitLab extends:/anchor inheritance of GIT_DEPTH is not followed (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1931.
