@@ -517,9 +517,7 @@ def test_tick_idempotent(tmp_path, monkeypatch):
     from tests.plan_state import tick
 
     counter = itertools.count(1)
-    monkeypatch.setattr(
-        fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00"
-    )
+    monkeypatch.setattr(fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00")
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
