@@ -33,7 +33,7 @@ journal:
   id: lens-review-1
   global: true
   title: 'lens review: docs-accuracy none; errors 2 and tests 2 in scope, all fixed'
-  body: 'Three reviewers, one per lens, over the whole diff from 8f48bb7b. docs-accuracy (rule-required
+  body: 'Three reviewers, one per lens, over the whole diff (merge-base 1868628e after merging main; the docs-accuracy reviewer was re-dispatched with the exact changed-file list). docs-accuracy (rule-required
     for the page globs) checked fr-acceptance.md, acceptance-matrix.md, cli.md, workflow-shapes.md and
     README against pin.py, check.py, run/repin.py, acceptance_cmd.py, run_cmd.py and git_policy/push.py,
     and found the shape file consistent: none. errors (spec-review: a network-dependent refusal at run
@@ -59,4 +59,4 @@ resolves:
     plus a case where one current and one stale pipeline flag only the stale one.
 evidence:
   review: lens-review-1
-  reviewer: docs-accuracy=ac69aa4417baeec77,errors=a9dd89193aa74087f,tests=ae8e5fce880391fe9
+  reviewer: docs-accuracy=aa4a342c0484cea1d,errors=a9dd89193aa74087f,tests=ae8e5fce880391fe9
