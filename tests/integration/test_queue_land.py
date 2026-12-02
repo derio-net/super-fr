@@ -129,6 +129,22 @@ def test_a_push_refused_by_protection_names_both_remedies_and_land_merge(tmp_pat
     assert "never" in result.detail  # the operator's own credential is never a bypass actor
 
 
+def test_a_push_refused_for_a_required_check_still_expected_is_a_wait(tmp_path: Path) -> None:
+    """gh#1905: a rule that wants a check on the pushed commit, refused before that check
+    reported, is a cause that clears by itself: `wait`, never `held`, and nothing moved."""
+    w, built = _two(tmp_path, "merge")
+    hook = w.origin / "hooks" / "pre-receive"
+    hook.write_text('#!/bin/sh\necho "error: GH013: Repository rule violations found for '
+                    'refs/heads/main." >&2\necho "- Required status check \\"ci-ok\\" is '
+                    'expected." >&2\nexit 1\n')  # fmt: skip
+    hook.chmod(0o755)
+    main = w.main()
+    result = _land(w, built, "merge")
+    assert result.outcome == "wait", result
+    assert "requires a check" in result.detail and "queue.land" not in result.detail
+    assert w.main() == main
+
+
 def test_land_merge_merges_each_pr_at_its_pinned_head_in_order(tmp_path: Path) -> None:
     w, built = _two(tmp_path, "squash")
     f = forge(w, tmp_path)

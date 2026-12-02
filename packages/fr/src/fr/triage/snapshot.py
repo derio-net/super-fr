@@ -126,13 +126,7 @@ def figures(facts: Facts, judgements: Judgements) -> dict[str, int]:
 
 
 def _all_prs(facts: Facts) -> Iterable[PullRequest]:
-    seen: set[tuple[str, int]] = set()
-    pools = [facts.prs, facts.batch_prs, *(i.prs for i in facts.issues)]
-    for pool in pools:
-        for pr in pool:
-            if (pr.repo, pr.number) not in seen:
-                seen.add((pr.repo, pr.number))
-                yield pr
+    yield from facts.collected_prs()
 
 
 def pr_key(pr: PullRequest) -> str:

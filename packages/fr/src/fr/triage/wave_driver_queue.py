@@ -78,6 +78,7 @@ from fr.triage.queue_exec import (
     held_plan,
     landing_refusal,
     merge_read_hold,
+    merge_ref_trust_allowed,
     queue_config,
     queue_refusal,
     read_hold,
@@ -534,7 +535,9 @@ class QueueMixin(LandedImportMixin):
                 client, checkout, repo, record, required, default_now=bases[repo],
                 default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
-                trust_merge_ref=block.trust_merge_ref, report=self._report_once)  # fmt: skip
+                trust_merge_ref=block.trust_merge_ref and merge_ref_trust_allowed(
+                    client, repo, default, queues[repo].land, self._report_once),
+                report=self._report_once)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
