@@ -154,3 +154,10 @@ row_kinds:
 run_gate: none
 run_kind: none
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-02T15:19:31+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: None: every requirement is proven by CI tests or by reading the changed text before merge; no row needs a released build.
+
+Reason: spec: every requirement proven by CI tests or by reading the changed text before merge; no row needs a released build
