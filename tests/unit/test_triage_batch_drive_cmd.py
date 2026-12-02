@@ -590,6 +590,8 @@ class RecordingQueue:
     def __init__(self, ports: Any) -> None:
         self.ports = ports
         self.conflicts: dict[str, Any] = {}
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
+        self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
 
     def main_now(self) -> str:
         return "m0" * 20
@@ -885,6 +887,29 @@ def test_nothing_to_do_while_work_remains_exits_3(
     assert code == 3, out
     assert world.merged == []
     assert "in flight 1" in out
+
+
+def test_a_pass_whose_only_queue_output_is_a_quiet_trial_line_has_not_acted(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review l-tests-r1 (p2-r3): a trial moves nothing, so a pass whose executor said only
+    a trial's (quiet) line still has nothing to do: exit 3, as with no line at all."""
+    said: list[str] = []
+
+    def execute(self: RecordingQueue, plan: Any, record: Any, history: Any = ()) -> list[str]:
+        line = "queue-trial derio-net/super-fr: clean: it waits for its build"
+        self.quiet = {line}
+        said.append(line)
+        return [line]
+
+    monkeypatch.setattr(RecordingQueue, "execute", execute)
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # an unapproved draft
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert said, out  # the executor ran and said its trial line
+    assert code == 3, out
 
 
 def test_everything_done_exits_0(
@@ -2284,6 +2309,51 @@ def test_the_driver_and_the_board_fill_rejected_alike(tmp_path: Path, world: Wor
     assert live == board
     assert set(live) == {"b1", "b4"}  # b2 (pr_authors), b3 (ready-fr), b5 (OWNER) are admitted
     assert "author eve" in live["b1"] and "not collected" in live["b4"]
+
+
+def test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    """Spec 2026-11-29-queue-overlap-authority R3, §B: the queue orders by the files each
+    entry's PR changes, read from the collected PR alike by the driver and the board."""
+    from fr.triage.views import drive_snapshot
+
+    _pr_open(world, tmp_path, files=["a.py", "pkg/b.py"])
+    facts = world.facts()
+    jd = load_judgements(tmp_path / "judgements.yaml")
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
+    )  # fmt: skip
+    snap = driver.snapshot(facts, jd, NOW)
+    assert snap.live["b1"].files == ("a.py", "pkg/b.py")
+    assert drive_snapshot(facts, jd).live["b1"].files == ("a.py", "pkg/b.py")
+
+
+def test_the_board_ignores_the_generated_and_version_files_the_driver_ignores(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    """Review l-tests-r2 (R3, §B): the board plans the queue's order with the repo's own
+    `generated:` globs and `version.files`, as the driver does, so two entries that share
+    only a lockfile or the version file are ordered alike on both."""
+    from fr.triage.views import drive_snapshot
+
+    world.config = {
+        "queue": {"ci": "push"},
+        "generated": ["*.lock"],
+        "version": {"source": {"file": "pyproject.toml", "key": "version"},
+                    "files": ["pyproject.toml"], "set": "true"},
+    }  # fmt: skip
+    _pr_open(world, tmp_path, files=["uv.lock", "pyproject.toml", "a.py"])
+    facts = world.facts()
+    jd = load_judgements(tmp_path / "judgements.yaml")
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
+    )  # fmt: skip
+    for snap in (driver.snapshot(facts, jd, NOW), drive_snapshot(facts, jd)):
+        got = snap.wave_queues[REPO]
+        assert (got.generated, got.versioned) == (("*.lock",), ("pyproject.toml",))
 
 
 def _blocked_state(world: World, tmp_path: Path) -> None:

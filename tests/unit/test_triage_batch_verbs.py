@@ -736,7 +736,7 @@ def test_suggest_lists_the_overlapping_pairs_of_one_wave_with_both_remedies(
     code, out = _run(tmp_path, "suggest")
     assert code == 0, out
     text = " ".join(out.split())
-    assert "overlap in wave 1: `a` and `b`" in text
+    assert "overlap in wave 1: `a` (cited) and `b` (cited)" in text
     assert "isolation/local.py" in text
     assert "merge them into one batch" in text and "move one to wave 2" in text
     assert (tmp_path / "judgements.yaml").read_text("utf-8") == before
@@ -791,7 +791,7 @@ def test_create_with_a_wave_writes_the_batch_then_prints_the_overlap(
     assert [x.id for x in _batches(tmp_path)] == ["a", "lifecycle"]
     text = " ".join(out.split())
     assert text.index("created batch lifecycle") < text.index("overlap in wave 1")
-    assert "`a` and `lifecycle`" in text and "move one to wave 2" in text
+    assert "`a` (cited) and `lifecycle` (cited)" in text and "move one to wave 2" in text
 
 
 def test_create_without_a_wave_or_without_a_shared_path_prints_no_overlap(
@@ -815,7 +815,7 @@ def test_edit_wave_moves_the_batch_then_prints_the_pairs_it_now_forms(
     code, out = _run(tmp_path, "edit", "b", "--wave", "1")
     assert code == 0, out
     assert next(x for x in _batches(tmp_path) if x.id == "b").wave == 1
-    assert "overlap in wave 1: `a` and `b`" in " ".join(out.split())
+    assert "overlap in wave 1: `a` (cited) and `b` (cited)" in " ".join(out.split())
 
 
 def test_edit_to_a_wave_with_no_shared_path_prints_no_overlap(
@@ -1298,3 +1298,36 @@ def test_cancelling_a_dispatched_batch_still_takes_the_tracking_gate(
     assert code == 0, out
     assert gated == ["gate"]
     assert "fr:in-progress" not in gh.issues[(REPO, 577)].labels
+
+
+def test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # spec 2026-11-29-queue-overlap-authority R1: a dispatched batch with no PR is
+    # compared by its plan's files, and the line says so
+    from fr.triage import plan_overlap
+
+    from tests.unit.test_triage_plan_overlap import world
+
+    dispatched = {
+        "kind": "dispatch",
+        "at": "2026-11-24T10:00:00Z",
+        "runner": "herdr",
+        "handle": "w:p",
+        "branch": "feat/batch-a",
+    }
+    a = _a() | {"events": [dispatched]}
+    b = {"id": "b", "title": "b", "ids": ["super-fr#577"], "wave": 1}
+    source = world("feat/batch-a", {"1": ["**/isolation/*.py"]})
+    monkeypatch.setattr(plan_overlap, "source_for_clones", lambda cwd, checkouts: lambda r: source)
+    _waved(tmp_path, a)
+    code, out = _run(tmp_path, *_CREATE, "--wave", "1")
+    assert code == 0, out
+    assert "`a` (plan) and `lifecycle` (cited)" in " ".join(out.split())
+    _waved(tmp_path, a, b)
+    code, out = _run(tmp_path, "suggest")
+    assert code == 0, out
+    assert "`a` (plan) and `b` (cited)" in " ".join(out.split())
+    code, out = _run(tmp_path, "edit", "b", "--wave", "1")
+    assert code == 0, out
+    assert "`a` (plan)" in " ".join(out.split())

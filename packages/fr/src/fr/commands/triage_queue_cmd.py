@@ -41,7 +41,6 @@ from fr.triage.batch import (
     save_queue_requests,
 )
 from fr.triage.errors import TriageError
-from fr.triage.logins import matches
 from fr.triage.model import (
     Facts,
     Judgements,
@@ -51,6 +50,7 @@ from fr.triage.model import (
     Scope,
 )
 from fr.triage.operator_entries import reserved_entry
+from fr.triage.queue_authority import ForgeLoginAuthority
 from fr.triage.queue_requests import added
 from fr.triage.scope_config import scope_id
 
@@ -170,15 +170,19 @@ def queue_add_command(
 
     It lands like any entry once `approved-fr` is valid on its head and its own checks are
     green, and the open wave waits for it. A batch PR is already an entry: only
-    --preapproved is recorded for it."""
+    --preapproved is recorded for it.
+
+    Queue requests are not yet operator-only: any holder of the forge credential can add,
+    remove and preapprove; see #1798."""
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
     client = _client(facts, owner_repo)
+    authority = ForgeLoginAuthority(client_for=lambda _repo: client)
     try:
         view = client.pr_view(owner_repo, number)
         default = client.repo_default_branch(owner_repo)
-        login = client.viewer_login()
+        login = authority.requester(owner_repo)
     except FORGE_ERRORS as exc:
         fail(f"{owner_repo}#{number}: a forge read failed: {exc}; nothing written")
     except UnsupportedForgeOperation as exc:
@@ -216,7 +220,7 @@ def queue_add_command(
         + (" (preapproved)" if preapproved and not batch else ""),
         markup=False,
     )
-    if preapproved and not matches(login, None, allowed_authors(owner_repo, facts)):
+    if preapproved and not authority.is_operator(login, owner_repo, facts):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "
             "not approve it",
@@ -241,7 +245,7 @@ def queue_remove_command(
     if number not in added(judgements.queue_requests, owner_repo, sid):
         _refuse(owner_repo, number, "not added (`fr triage queue add` puts it in)")
     try:
-        login = _client(facts, owner_repo).viewer_login()
+        login = ForgeLoginAuthority(client_for=lambda r: _client(facts, r)).requester(owner_repo)
     except FORGE_ERRORS as exc:
         fail(f"{owner_repo}#{number}: a forge read failed: {exc}; nothing written")
     except UnsupportedForgeOperation as exc:

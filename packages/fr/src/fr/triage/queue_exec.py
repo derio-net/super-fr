@@ -60,8 +60,10 @@ from fr.triage.model import (
     QueueRecord,
     QueueSlotLostEvent,
     QueueTrustedEvent,
+    TriageConfig,
     VersionBlock,
 )
+from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
@@ -886,9 +888,14 @@ def forge_refusal(client: object) -> str | None:
 # ------------------------------------------------------------------ config and refusals (R7)
 
 
-def queue_config(block: QueueBlock) -> QueueConfig:
-    """`.fr/triage.yaml`'s `queue:` block as the planner reads it."""
+def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueConfig:
+    """`.fr/triage.yaml`'s `queue:` block as the planner reads it; with the whole *repo*
+    config, its `generated:` globs and `version.files` too, which the order ignores
+    (queue-overlap-authority R3)."""
+    version = repo.version if repo is not None else None
     return QueueConfig(
+        generated=tuple(repo.generated) if repo is not None else (),
+        versioned=tuple(version.files) if version is not None else (),
         ci=block.ci, depth=block.depth, land=block.land,
         check_wait_minutes=block.check_wait_minutes,
         release="workflow" if block.release is None else block.release,
@@ -1464,6 +1471,10 @@ class QueuePorts:
     # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
     # `read_back_pause` for a driver they cannot reach.
     sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
+    # queue-overlap-authority R5, R8: a `queue-trial`'s merge of its head onto its target in a
+    # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
+    # naming the cause when git failed. None (no port): no trial runs.
+    trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
 
 
 class QueueExecutor:
@@ -1474,6 +1485,14 @@ class QueueExecutor:
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
         self.conflicts: dict[str, BuildConflict] = {}
+        # queue-overlap-authority R5, R6: (batch, head, target) -> a trial's conflicted paths,
+        # the next pass's `QueueSnapshot.trials`; each (head, target) is tried once (R5)
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
+        self._tried: set[tuple[str, str]] = set()
+        self._trial_warned: set[tuple[str, str]] = set()
+        # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
+        # make a pass count as having acted
+        self.quiet: set[str] = set()
         # gh#1905 review d-r2: when this process first waited on each tip's required check
         self._waits: dict[str, datetime] = {}
         self._leases: dict[int, str | None] = {}
@@ -1813,6 +1832,7 @@ class QueueExecutor:
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
         self._leases = slot_leases(list(history) or ([record] if record else []))
+        self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -1849,6 +1869,10 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject" and record is not None:
                 lines.append(f"{line}: {self._eject(action, record)}")
+            elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
+                if said := self._trial(action):
+                    lines.append(f"{line}: {said}")
+                    self.quiet.add(lines[-1])
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
@@ -1867,6 +1891,24 @@ class QueueExecutor:
             else:  # queue-hold, queue-cleared: the hold handshake
                 lines.append(f"{line}: {self._hold_action(action, record)}")
         return lines
+
+    def _trial(self, action: QueueAction) -> str:
+        """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
+        git could not run keeps nothing and holds nothing: said once per (entry, head)."""
+        if self.ports.trial is None or (action.head, action.base) in self._tried:
+            return ""
+        paths = self.ports.trial(action)
+        if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
+            self._tried.add((action.head, action.base))
+            self.trials[(action.batch, action.head, action.base)] = paths
+            return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
+                    "and target hold" if paths
+                    else "clean: it waits for its build")  # fmt: skip
+        if (action.batch, action.head) in self._trial_warned:
+            return ""
+        self._trial_warned.add((action.batch, action.head))
+        return (f"the trial could not run ({paths.reason}): {action.batch} "
+                "waits as if it were clean")  # fmt: skip
 
     def _build(self, action: QueueAction, queue_base: str) -> str:
         p = self.ports

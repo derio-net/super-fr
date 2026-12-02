@@ -233,3 +233,147 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=prereqs-landed created=2026-12-02T08:57:02+00:00 -->
+### prereqs-landed · discovery · Spec §E prerequisites have landed on main (6c5817d44)
+
+arch-triage-ports (#1520) and queue-followups-2 (#1739, #1772, #1742, #1785) are all closed and merged; main is at 6c5817d44. The plan re-checks the spec's file:line citations against this sha.
+
+<!-- fr:journal kind=decision scope=spec id=gate-no-questions-brainstorm created=2026-12-02T08:57:02+00:00 -->
+### gate-no-questions-brainstorm · decision · Operator gate `brainstorm` cleared without asking
+
+Batch queue-overlap-authority implements the already-merged spec docs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md (PR #1804) as its contract; the batch brief forbids re-brainstorming. Its operator decisions (d-scope, d-overlap, d-early, d-authority, d-refusals) were answered in two rounds in that run and are in this spec journal.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · §C uses `target` before _plan_open has computed it
+
+Trial results are matched against `aimed(qs, rep, valid)` (wave_queue.py:1009), which is computed after the R6 loop's ejections; trial ejects must come after `valid`/`target` and before the :1010 rebase.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · Trial port, result map and dispatch plan read placed in modules that no longer hold that code
+
+Since #1520 QueuePorts is built in wave_driver_queue.py:120-133, dispatch_batch is batch_dispatch.py:725; the 1000-line cap of test_triage_driver_layering.py is unnamed.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · QueueSnapshot.files cannot come from LivePr.files: queue entries' LivePr carry no files
+
+wave_driver_snapshot.py:181-195, views.py:175-188, operator_entries.py:116-121/:502-507 omit files=.
+
+<!-- fr:journal kind=finding scope=spec id=s16 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s16 · finding [open] (reviewer: in scope) · The board's offline Snapshot is not given the files
+
+views.py builds its own snapshot; it would show readiness order while the driver lands in overlap order.
+
+<!-- fr:journal kind=finding scope=spec id=s17 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s17 · finding [open] (reviewer: in scope) · R3 and §B define "ahead" differently
+
+R3 counted every earlier unbuilt entry; §B excluded back-group ones.
+
+<!-- fr:journal kind=finding scope=spec id=s18 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s18 · finding [open] (reviewer: in scope) · The authority tripwire's _preapprove check passes today and misses queue add's adder warning
+
+_preapprove uses matches(by, None, allowed) with allowed a parameter; triage_queue_cmd.py:219 matches(login, ...).
+
+<!-- fr:journal kind=finding scope=spec id=s19 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s19 · finding [open] (reviewer: in scope) · §D's ports line is in future tense; requester() must keep queue add's refusals
+
+DriverPorts exists (wave_driver_ports.py:450); viewer_login sits in one try with pr_view at triage_queue_cmd.py:177-185.
+
+<!-- fr:journal kind=finding scope=spec id=s20 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s20 · finding [open] (reviewer: in scope) · Where Expected lives and where ignore globs apply in path_match are unstated
+
+Expected in wave_overlap would make path_match import wave_overlap; plan_overlap drops ignored paths after matching.
+
+<!-- fr:journal kind=finding scope=spec id=s21 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s21 · finding [open] (reviewer: in scope) · A trial failure is caught as GitError only
+
+The driver's probe catches (GitError, TriageError) at wave_driver_recovery.py:115-131.
+
+<!-- fr:journal kind=finding scope=spec id=s22 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s22 · finding [open] (reviewer: in scope) · A trial requested in a pass that builds or lands is wasted; the cost line misstates it
+
+A queue-build/rebuild/land moves the next pass's target, so R6 ignores the result.
+
+<!-- fr:journal kind=finding scope=spec id=s23 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s23 · finding [open] (reviewer: in scope) · §E is stale now that its prerequisites landed; #1785 interaction not an invariant
+
+Prerequisites landed (main 6c5817d44); the #1785 merge-ref witness is queue_exec.py:1191-1253.
+
+<!-- fr:journal kind=finding scope=spec id=s24 created=2026-12-02T09:04:25+00:00 state=open review_scope=in -->
+### s24 · finding [open] (reviewer: in scope) · R2 calls PR-vs-PR comparison "as today" but moves it to equality
+
+wave_overlap._shared applies same_file to every pair (wave_overlap.py:56-57).
+
+<!-- fr:journal kind=review scope=spec id=spec-review-2 created=2026-12-02T09:04:25+00:00 -->
+### spec-review-2 · review · independent spec review against main 6c5817d44: 12 findings (s13-s24)
+
+fr-spec-reviewer re-checked every citation after arch-triage-ports and queue-followups-2 landed; 12 in-scope findings, all fixed in the spec. Suggested lens: tests (already lens-tests-1).
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: §C uses `target` before _plan_open has computed it
+
+§C step 4 now turns trial results into ejects after `valid` and `target` and before the rebase onto the target, and says why a trial eject never changes `valid`.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: Trial port, result map and dispatch plan read placed in modules that no longer hold that code
+
+§C builds the port in QueueMixin with its body in a new fr.triage.queue_trial, keeps results on QueueExecutor beside conflicts; §A puts the dispatch read in batch_dispatch.dispatch_batch; §F names the 1000-line cap; the shape lists the real modules.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: QueueSnapshot.files cannot come from LivePr.files: queue entries' LivePr carry no files
+
+§B fills LivePr.files from the collected PR record (batch_pr(...).files, facts.find_pr) at the three builders and drops the separate files map.
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s16 -->
+### s16-resolved · finding [fixed] · resolves s16: The board's offline Snapshot is not given the files
+
+§B fills views.py's LivePr.files from the same source; §C says the board has no trials and shows no trial ejects.
+
+<!-- fr:journal kind=finding scope=spec id=s17-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s17 -->
+### s17-resolved · finding [fixed] · resolves s17: R3 and §B define "ahead" differently
+
+R3 now defines ahead as a built entry or an earlier unbuilt entry not itself in the back group, with the A, B, C example (order A, C, B); §B matches.
+
+<!-- fr:journal kind=finding scope=spec id=s18-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s18 -->
+### s18-resolved · finding [fixed] · resolves s18: The authority tripwire's _preapprove check passes today and misses queue add's adder warning
+
+§D: _preapprove loses its `allowed` parameter; the tripwire forbids that parameter and any matches(...) with the adder (by/login) as first argument in _preapprove and triage_queue_cmd.add.
+
+<!-- fr:journal kind=finding scope=spec id=s19-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s19 -->
+### s19-resolved · finding [fixed] · resolves s19: §D's ports line is in future tense; requester() must keep queue add's refusals
+
+§D: DriverPorts gains `authority`, filled by command_ports(); _preapprove asks driver.ports.authority.is_operator; requester is called in the same try; ForgeLoginAuthority takes the verbs' client factory, no second client.
+
+<!-- fr:journal kind=finding scope=spec id=s20-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s20 -->
+### s20-resolved · finding [fixed] · resolves s20: Where Expected lives and where ignore globs apply in path_match are unstated
+
+§A: Expected lives in path_match; shared_paths matches only; plan_overlap keeps its after-match filter, wave_overlap its before-match one.
+
+<!-- fr:journal kind=finding scope=spec id=s21-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s21 -->
+### s21-resolved · finding [fixed] · resolves s21: A trial failure is caught as GitError only
+
+R8 and §C step 2 name both GitError and TriageError.
+
+<!-- fr:journal kind=finding scope=spec id=s22-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s22 -->
+### s22-resolved · finding [fixed] · resolves s22: A trial requested in a pass that builds or lands is wasted; the cost line misstates it
+
+R5 and §C step 1 request no trial in a pass whose plan builds, rebuilds or lands; the cost line says a still queue runs each trial once and reuses it.
+
+<!-- fr:journal kind=finding scope=spec id=s23-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s23 -->
+### s23-resolved · finding [fixed] · resolves s23: §E is stale now that its prerequisites landed; #1785 interaction not an invariant
+
+§E is rewritten in past tense with every citation re-checked at 6c5817d44; §C states the invariant: a trial pushes nothing and creates no combination, slot or event, and the lone front entry is never trialled; R5 says the trial writes no event.
+
+<!-- fr:journal kind=finding scope=spec id=s24-resolved created=2026-12-02T09:04:25+00:00 state=fixed resolves=s24 -->
+### s24-resolved · finding [fixed] · resolves s24: R2 calls PR-vs-PR comparison "as today" but moves it to equality
+
+R2 now keeps same_file unless both sides are plans, so wave_overlap's PR and cited matching and plan_overlap's plan equality are both unchanged.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p2 created=2026-12-02T09:06:38+00:00 -->
+### phase-split-2026-12-02-queue-overlap-authority-p2 · decision · ask: the queue order and trial hand-backs (R3-R8) are their own ask, reviewable apart from the overlap reports
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p3 created=2026-12-02T09:06:41+00:00 -->
+### phase-split-2026-12-02-queue-overlap-authority-p3 · decision · ask: the QueueAuthority port (R9-R12) is #1677's separate ask, independent of overlap
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-02-queue-overlap-authority-p2 created=2026-12-02T09:06:43+00:00 -->
+### tier-2026-12-02-queue-overlap-authority-p2 · decision · hard: changes the wave merge queue planner's ordering and eject path, which every landing relies on, across a two-pass lifecycle

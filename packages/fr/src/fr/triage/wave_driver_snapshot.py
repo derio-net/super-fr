@@ -192,6 +192,7 @@ class SnapshotMixin(DriverState):
                         mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
                         merge_state=str(view.get("merge_state") or ""),
                         url=e.pr.url,
+                        files=tuple(e.pr.files),  # queue-overlap-authority §B: the order
                     ),
                     batch_handed_back(e.batch.events, e.pr.number, head),
                 )
