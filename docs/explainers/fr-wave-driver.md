@@ -186,8 +186,9 @@ is true now, not from what it remembers. In order, a pass:
     cause and run `fr triage batch queue-retry <owner/repo> --yes`. Without `--yes` the
     command only prints what it would do. The next pass builds again. A refusal that
     persists halts the queue anew. One refusal is not a halt: a push refused only because a
-    check the base branch requires has not yet reported on that commit. The driver tries
-    the push again on the next pass.
+    check the base branch requires has not yet reported on that commit, when no other rule
+    refused it. The driver tries the push again on each pass. If the check still has not
+    reported after `check_wait_minutes`, the queue halts and **Needs you now** says why.
 
     **Adding a pull request of your own.** `fr triage queue add --pr <n>` puts any open pull
     request of the repo into the queue, if it is based on the default branch and comes from

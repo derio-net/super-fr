@@ -1474,6 +1474,8 @@ class QueueExecutor:
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
         self.conflicts: dict[str, BuildConflict] = {}
+        # gh#1905 review d-r2: when this process first waited on each tip's required check
+        self._waits: dict[str, datetime] = {}
         self._leases: dict[int, str | None] = {}
         # The landings whose PRs all read merged: never read back again (l-errors-r3).
         self._merged_landings: set[tuple[datetime, str]] = set()
@@ -1928,7 +1930,19 @@ class QueueExecutor:
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
-            return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+            since = self._waits.setdefault(action.sha, p.now())
+            limit = p.config.check_wait_minutes
+            if p.now() - since < timedelta(minutes=limit):
+                return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+            # review d-r2: a check that never reports on the pushed commit is the operator's
+            self._waits.pop(action.sha, None)
+            detail = (
+                f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
+                f"the check {p.default} requires never reported on the commit the queue pushes"
+            )
+            self._halt("held", detail)
+            return result, f"held: {detail}"
+        self._waits.pop(action.sha, None)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
             self._halt(result.outcome, result.detail, result.main)

@@ -130,15 +130,26 @@ HOLD_HALT = "hold write refused"
 (R17). It stops landing until a hold write succeeds, not until `queue.land` or the default
 branch changes."""
 
-CHECK_PENDING = re.compile(r"required status checks? .{0,200}?\b(?:is|are) expected", re.I | re.S)
-"""GitHub's words (GH013) for a push refused only because a check the branch requires has not
-reported on the pushed commit yet (gh#1905): a cause that clears by itself once that check is
-green, so a refusal saying it is a wait the driver retries, never a halt."""
+_VIOLATIONS = re.compile(
+    r"rule violations found for \S+(.*?)(?:!\s*\[remote rejected\]|$)", re.I | re.S
+)
+_ONE_PENDING = re.compile(r"required status checks? .+ (?:is|are) expected\.?", re.I | re.S)
 
 
 def is_check_pending(detail: str) -> bool:
-    """Whether *detail* is a refusal for a required check still expected (gh#1905)."""
-    return CHECK_PENDING.search(detail) is not None
+    """Whether *detail* is a GH013 refusal whose every violation is a check the branch requires
+    that has not reported on the pushed commit yet (gh#1905): a cause that clears by itself
+    once that check is green, so it is a wait the driver retries, never a halt. A refusal that
+    also names any other rule (a pull request required, say) is not: that rule never clears
+    by itself (review d-r1)."""
+    found = _VIOLATIONS.search(detail)
+    if found is None:
+        return False
+    body = re.sub(r"\bremote:", " ", found.group(1))
+    body = re.sub(r"Review all repository rules at \S+", " ", body)
+    body = re.sub(r"\bTo \S+\s*$", "", body.strip())
+    bullets = [b.strip() for b in re.split(r"(?:^|\s)-\s+", body) if b.strip(" .")]
+    return bool(bullets) and all(_ONE_PENDING.fullmatch(b) for b in bullets)
 
 
 @dataclass(frozen=True)
