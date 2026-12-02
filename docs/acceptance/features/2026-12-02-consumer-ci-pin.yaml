@@ -110,7 +110,11 @@ rows:
       files, `fr push` names the cause and the fix (a credential with workflow permission).
     origin:
     - spec:2026-12-02-consumer-ci-pin#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_push_workflow_permission.py
+    status: ci
+    notes: fr push is fed GitHub's OAuth and App workflow-permission refusals through
+      its git runner; it names the cause and gh auth refresh -s workflow, and prints
+      no hint for another refusal
     verify: none
