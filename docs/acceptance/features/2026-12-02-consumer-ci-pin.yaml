@@ -65,9 +65,12 @@ rows:
       never migrated or checked as consumer pipelines.
     origin:
     - spec:2026-12-02-consumer-ci-pin#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_consumer_pipeline_kind.py#test_this_repo_owns_no_consumer_pipeline
+    status: ci
+    notes: a CI test lists this repository's artifacts and finds no consumer-pipeline
+      file
     verify: none
   - id: scaffold-renders-current-pipeline
     capability: Consumer CI runs the fr that wrote the repo
