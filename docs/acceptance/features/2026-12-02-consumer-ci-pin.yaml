@@ -25,12 +25,15 @@ rows:
     scenario: tests/scenarios/consumer-ci-pin.sh
   - id: consumer-pipeline-pin-follows-writer
     capability: Consumer CI runs the fr that wrote the repo
-    acceptance: A consumer pipeline pinned to an fr older than the running one is moved
-      to the running fr's release (an RC tag when that fr is an RC); a pin equal to
-      or newer than the running fr is never moved.
+    acceptance: A consumer pipeline pinned to an fr older than the running one moves
+      to the running fr's release (an RC tag when that fr is an RC) when that fr starts
+      a run, or on `fr acceptance repin`; a pin equal to or newer than the running fr
+      never moves.
     origin:
     - spec:2026-12-02-consumer-ci-pin#R1
     - spec:2026-12-02-consumer-ci-pin#R5
+    - spec:2026-12-02-consumer-ci-pin#R6
+    - spec:2026-12-02-consumer-ci-pin#R7
     levels: {}
     status: not-implemented
     notes: ''
