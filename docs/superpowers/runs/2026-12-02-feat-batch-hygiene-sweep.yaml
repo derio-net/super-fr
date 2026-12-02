@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-hygiene-sweep
 workflow: fr-goal-light@1
 branch: feat/batch-hygiene-sweep
 started: '2026-12-02T08:47:25+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -90,7 +90,11 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-02T13:15:35+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r5
   lens-review:
     state: pending
   deliver:
