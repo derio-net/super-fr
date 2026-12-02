@@ -222,15 +222,17 @@ its content:
 version 2. It changes only those lines. `fr acceptance check` reports an error for each
 version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
 
-To move an older pin to the running `fr`, run `fr acceptance repin`. `fr run start` does
+To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin
-to an older release. If the read of the tag fails, `fr acceptance repin` exits 2 and
-`fr run start` stops before it makes the workspace. Nothing is written.
-`FR_SKIP_MIGRATION=1` makes `fr run start` skip the move. `fr acceptance check` warns when
-the pinned `fr` is older than the running one. The warning never fails the check.
+to an older release.
+
+If the read of the tag fails, `fr acceptance repin` exits 2 and `fr run start` stops
+before it makes the workspace. Nothing is written. `FR_SKIP_MIGRATION=1` makes
+`fr run start` skip the move. `fr acceptance check` warns when the pinned `fr` is older
+than the current one. The warning never fails the check.
 
 On GitHub, a push that changes a workflow file needs a credential with workflow
-permission. If GitHub refuses the push for this reason, `fr push` names the fix:
+permission. If GitHub does not accept the push for this reason, `fr push` names the fix:
 `gh auth refresh -s workflow`, or a token with workflows permission.
 
 ## Credentials of the weekly debt job

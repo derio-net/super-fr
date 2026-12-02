@@ -268,7 +268,7 @@ paste over the old ones. It never rewrites `.gitlab-ci.yml`.
 ### Which fr does your pipeline run?
 
 Your pipeline runs the release of the `fr` that last wrote your repo. When that `fr` is a
-release candidate, the pin is its RC tag. Why that one? Each `fr` writes its files in a
+release candidate, the pin is its release candidate tag. Why that one? Each `fr` writes its files in a
 shape it can read, and an older `fr` refuses a file a newer one wrote. A pipeline that
 installed `main` had the opposite problem: it ran rules that nobody had moved your repo to
 yet.
@@ -276,13 +276,13 @@ yet.
 Old pipelines that install `main`, or check out only the latest commit, move once. The
 next `fr` command in a workspace (or `fr migrate artifacts --yes`) rewrites the install
 line to the pinned one and adds full history, and changes nothing else in the file.
-Until that change is committed, `fr acceptance check` fails and names the command.
+Until you commit that change, `fr acceptance check` fails and names the command.
 
 After that, the pin moves forward with the `fr` you use. `fr run start` moves an older pin
 to its own release and commits that as its own commit, before the run's first commit.
 `fr acceptance repin` does the same on demand. Neither moves a pin back: a pin that is
-equal to or newer than your `fr` stays as it is. When the release tag cannot be read (no
-network, or a tag that is not pushed yet), nothing is written: `fr run start` stops
+equal to or newer than your `fr` stays as it is. When fr cannot read the release tag (no
+network, or nobody has pushed the tag yet), it writes nothing: `fr run start` stops
 before it makes a workspace, and `FR_SKIP_MIGRATION=1` starts the run without the move.
 `fr acceptance check` warns when the pin is older than the `fr` you run, and never fails
 because of it.
