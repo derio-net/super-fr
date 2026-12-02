@@ -20080,6 +20080,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T08:55:11.297378Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22700,6 +22707,12 @@ batches:
   after:
   - arch-triage-ports
   - queue-followups-2
+  events:
+  - kind: dispatch
+    at: '2026-12-02T08:55:17.679374Z'
+    runner: herdr
+    handle: w48:p2
+    branch: feat/batch-queue-overlap-authority
 - id: driver-truth
   title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
   ids:
