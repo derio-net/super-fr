@@ -28,7 +28,7 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-goal/SKILL.md
   - plugins/super-fr/defaults/workflows/fr-goal.yaml
-reviewed: 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver's, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
+reviewed: 2026-12-02 quiet switch corrected to fr-config (hygiene sweep R9); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver's, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
 ---
 
 ## What does fr-goal do?
@@ -1470,18 +1470,25 @@ does not quietly fall back to the defaults.
 Some repositories do not want fr's records on their feature branches at all:
 no plans, journals or run cursors in the pull request, and no `chore(fr):`
 commits in its history. For them there is the **quiet** placement.
-`fr settings init --quiet` creates an orphan branch named `fr`, holding only a
-`settings.yaml` that says `placement: quiet` (every other key commented out at
-its default). It pushes that branch to `origin` with an ordinary push. It
-refuses when `origin` already has an `fr` branch, because fr never overwrites
-that branch. It also refuses when there is no `origin` to push to.
+`fr settings init --quiet` creates an orphan branch named `fr-config`, holding
+only `.fr/settings.yaml` with a line `placement: quiet` (every other key
+commented out at its default). Before fr 9.2 it also creates the orphan branch
+`fr`, holding the same file as a root `settings.yaml`: the old copy of the
+switch. It pushes the branches to `origin` with an ordinary push. When `origin`
+has only the old `fr` switch, it builds `fr-config` from that switch, byte for
+byte, instead of refusing. Before fr 9.2, when `origin` has only `fr-config`
+and the old copy was never pushed, it refuses and says how to finish; from 9.2
+it refuses because `origin` already has `fr-config`. It refuses when `origin`
+already has both branches, or an `fr` that is not a switch, because fr never
+overwrites a switch. It also refuses when there is no `origin` to push to, and
+when this clone already has a local branch of either name.
 
-The switch is the existence of that file on `origin/fr`, with a line naming
-`placement`. A repository without it is `repo`, and so is any clone with no
-`origin`. Some other branch that happens to have the name `fr`, with a
-`settings.yaml` that names no placement, is not a switch either, and
-`fr placement move --to quiet` refuses to build on it. A clone that keeps its
-refs in a reftable reads the switch through git.
+The switch is that file on `origin/fr-config`, with a line naming `placement`.
+fr fetches both branches and reads `fr-config` first. A repository without a
+switch is `repo`, and so is any clone with no `origin`. Some other branch that
+happens to have the name `fr`, with a `settings.yaml` that names no placement,
+is not a switch either, and `fr placement move --to quiet` refuses to build on
+it. A clone that keeps its refs in a reftable reads the switch through git.
 
 From then on fr writes every record into a second worktree of `fr`, at
 `~/.cache/fr/worktrees/<repo>/fr`, below `features/<feature-id>/`. The feature
@@ -1527,18 +1534,21 @@ from the default branch, where a quiet repository keeps no plan.
 Under quiet the policy keys come from `.fr/settings.yaml` on the `fr-config`
 branch, and fr ignores a `.fr/settings.yaml` on the default branch
 (`fr settings
-show` says so). Whoever can push to `fr` can therefore change the
-policy, so **give the `fr` branch the same branch protection as your default
-branch.**
+show` says so). Whoever can push to `fr-config` can therefore change the
+policy, so **give the `fr-config` branch the same branch protection as your
+default branch.** The records themselves still go to the `fr` branch.
 
-fr fetches `origin/fr` at `fr isolation up` and at `fr run start`. Both refuse
-when they cannot reach `origin`, and name `git remote -v`; they do not guess the
-placement. `fr isolation up --no-fetch` and `fr run start --no-fetch` read the
-last fetched `origin/fr` instead and say so.
+fr fetches `origin/fr` and `origin/fr-config` at `fr isolation up` and at
+`fr run start`. Both refuse when they cannot reach `origin`, and name
+`git remote -v`; they do not guess the placement. `fr isolation up --no-fetch`
+and `fr run start --no-fetch` read the last fetched branches instead and say so.
 
 The workspace records the
 placement it was set up under, and a later disagreement refuses, naming both.
-If you delete or rename `fr`, or change its `placement`, the workspace stops;
+If you change the `placement` in `fr-config`'s `.fr/settings.yaml`, or, from
+fr 9.2, delete or rename `fr-config`, the workspace stops (before 9.2 fr falls
+back to the old copy on `fr` while `fr-config` is gone, so the workspace stops
+only once that copy is gone too);
 fr does not quietly send records back onto the feature branch. A workspace set
 up before the switch appeared counts as `repo`. It refuses the same way. fr
 never adopts a local `fr` branch that is neither behind nor ahead
@@ -1761,9 +1771,12 @@ fr wrote for it. The source may have moved since the copy (a feature merged in
 the meantime). Verify and the switch both notice, and the move copies again
 first, so it never switches on a copy that is missing a feature.
 
-Only then does the switch happen. It is the quiet switch commit on `fr`, or,
-moving back, a new commit there that writes `placement: repo`, never a force
-push.
+Only then does the switch happen. It is the quiet switch written on
+`fr-config` (and, before fr 9.2, in step on `fr`), or, moving back, a new
+commit there that writes `placement: repo`, never a force push. When
+`fr-config` already exists, a change to its switch goes through a pull request
+that fr opens. The move then pauses, and you run it again after that pull
+request merges.
 Remove opens a branch that deletes the files from the default branch, pushes
 it, and prints the `fr pr create` command for its pull request. It pushes
 nothing to the default branch itself, and it reminds you that git history

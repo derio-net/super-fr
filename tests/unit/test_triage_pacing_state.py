@@ -114,3 +114,17 @@ def test_planned_at_round_trips_and_a_bad_value_is_none(tmp_path: Path) -> None:
     loaded, warning = pacing_state.load(tmp_path)
     assert warning is None and loaded.planned_at is None
     assert loaded.etags == state.etags and loaded.summary == state.summary
+
+
+def test_parsed_contract() -> None:
+    from datetime import timedelta
+
+    assert pacing_state._parsed(5) is None
+    assert pacing_state._parsed("2026-12-01T10:00:00") == datetime(2026, 12, 1, 10, tzinfo=UTC)
+    aware = pacing_state._parsed("2026-12-01T10:00:00+02:00")
+    assert aware is not None and aware.utcoffset() == timedelta(hours=2)
+    import pytest
+
+    with pytest.raises(ValueError):
+        pacing_state._parsed("nope")
+    assert pacing_state._parsed_or_none("nope") is None
