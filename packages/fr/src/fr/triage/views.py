@@ -185,6 +185,7 @@ def drive_snapshot(
             url=entry.pr.url,
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
+            files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:

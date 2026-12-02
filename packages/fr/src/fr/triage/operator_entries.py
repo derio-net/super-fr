@@ -116,7 +116,7 @@ def housekeeping_reads(
             found.append((LivePr(
                 number=pr.number, state="OPEN", draft=bool(view.get("draft")), head=head,
                 checks=checks, failing=failing, head_ref=pr.head_ref, trusted=True,
-                base=str(view.get("base_ref") or ""),
+                base=str(view.get("base_ref") or ""), files=tuple(pr.files),
                 labels=tuple(str(n) for n in view.get("labels") or ()),
             ), at))  # fmt: skip
         if found:
@@ -502,7 +502,7 @@ def operator_reads(
                 found.append((LivePr(
                     number=n, state="OPEN", draft=bool(view.get("draft")), head=head,
                     checks=checks, failing=failing, head_ref=known.head_ref, trusted=True,
-                    base=str(view.get("base_ref") or ""),
+                    base=str(view.get("base_ref") or ""), files=tuple(known.files),
                     labels=tuple(str(x) for x in view.get("labels") or ()),
                 ), at))  # fmt: skip
         if found:

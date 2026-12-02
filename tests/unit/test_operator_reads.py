@@ -643,3 +643,35 @@ def test_a_trust_refused_added_pr_is_named_as_refused(tmp_path: Path) -> None:
     refused = out["queue_refused"][REPO]
     assert set(refused) == {"operator#11", "operator#12"}
     assert all(refused.values())
+
+
+# ------------------------------------------------- queue-overlap-authority §B: the PR's files
+
+
+def test_an_operator_entry_carries_its_collected_prs_files(tmp_path: Path) -> None:
+    """Spec 2026-11-29-queue-overlap-authority R3, §B: the planner orders by the files an
+    entry's PR changes, so an operator entry's `LivePr` carries the collected PR's."""
+    forge = Forge()
+    forge.view(10, labels=("approved-fr",))
+    judgements = _state(tmp_path, _request(10))
+    pr = _pr(10, "fix/10").model_copy(update={"files": ["a.py", "pkg/b.py"]})
+
+    out = _read(Driver(tmp_path, forge), _facts(pr), judgements)
+
+    ((live, _),) = out["queue_operator"][REPO]
+    assert live.files == ("a.py", "pkg/b.py")
+
+
+def test_a_housekeeping_entry_carries_its_collected_prs_files(tmp_path: Path) -> None:
+    """The same for a DevOps housekeeping PR (§B: operator_entries' other builder)."""
+    from fr.triage.operator_entries import housekeeping_reads
+
+    forge = Forge()
+    forge.view(20, labels=("approved-fr",), head_ref="chore/ops-x")
+    judgements = _state(tmp_path)
+    pr = _pr(20, "chore/ops-x").model_copy(update={"files": ["ops.yaml"]})
+
+    out = housekeeping_reads(Driver(tmp_path, forge), _facts(pr), judgements, {"a": REPO}, ())
+
+    ((live, _),) = out[REPO]
+    assert live.files == ("ops.yaml",)

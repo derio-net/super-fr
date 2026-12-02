@@ -2286,6 +2286,25 @@ def test_the_driver_and_the_board_fill_rejected_alike(tmp_path: Path, world: Wor
     assert "author eve" in live["b1"] and "not collected" in live["b4"]
 
 
+def test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    """Spec 2026-11-29-queue-overlap-authority R3, §B: the queue orders by the files each
+    entry's PR changes, read from the collected PR alike by the driver and the board."""
+    from fr.triage.views import drive_snapshot
+
+    _pr_open(world, tmp_path, files=["a.py", "pkg/b.py"])
+    facts = world.facts()
+    jd = load_judgements(tmp_path / "judgements.yaml")
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
+    )  # fmt: skip
+    snap = driver.snapshot(facts, jd, NOW)
+    assert snap.live["b1"].files == ("a.py", "pkg/b.py")
+    assert drive_snapshot(facts, jd).live["b1"].files == ("a.py", "pkg/b.py")
+
+
 def _blocked_state(world: World, tmp_path: Path) -> None:
     world.issues.update({1: "open", 2: "open"})
     cancel = "      - {kind: cancel, at: 2026-10-01T11:00:00Z}\n"
