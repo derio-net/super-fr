@@ -90,3 +90,68 @@ test_the_guard_covers_every_plan_review_module lists plan_review/ on disk indepe
 ### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: placement/move.py and quiet.read_switch still name origin/fr as the switch in output and a docstring (phase 1)
 
 Stale origin/fr wording in placement/move.py output and quiet.read_switch's docstring predates this change; no member issue names it and this change did not touch those lines. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-02T13:19:38+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · 01-fr-goal.md says deleting/renaming fr-config stops the workspace; before fr 9.2 quiet._read falls back to the old fr copy
+
+docs/explainers/01-fr-goal.md:1531-1533; placement/quiet.py:219-224 (fallback), settings_cmd.py:188-190 (old copy written before 9.2).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-02T13:19:38+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · --quiet help says 'refused if origin has both'; it also refuses with only fr-config or a non-switch fr
+
+commands/settings_cmd.py:55 versus :154-159, :172-181.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-02T13:19:38+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · 01-fr-goal.md's 'refuses and says how to finish' holds only before fr 9.2
+
+docs/explainers/01-fr-goal.md:1463-1464; quiet.half_written returns None from 9.2 (quiet.py:437-438).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-02T13:19:38+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: out of scope) · init_quiet docstring says it refuses when origin has either branch; origin with only the old fr switch builds fr-config
+
+commands/settings_cmd.py:127-128 (unchanged docstring) versus :149-153.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-02T13:19:38+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: out of scope) · quiet.read_switch docstring and unreachable() message still name origin/fr as the switch
+
+placement/quiet.py:561-564 and :1257; the switch is origin/fr-config first. Overlaps p1-r5 (placement/move.py output).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-02T13:19:38+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · docs/triage/README.md still places the triage state directory at .fr/triage-state/<scope>/
+
+docs/triage/README.md:3-5 and the regeneration recipe's build.py path; since S1 R17 it is ~/.cache/fr/triage/<scope>/ (fr/triage/state_home.py). Unchanged lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-02T13:19:38+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, 3 in-scope findings fixed, 3 out of scope
+
+One reviewer, docs-accuracy lens (rule-required for the docs page globs), over the whole diff from 6c5817d4: both quiet-placement passages against settings_cmd/quiet.py, the --quiet help, the changed docstrings, docs/triage/README.md against state_sync/state_ref, the five stamp-only pages, and the shape file (matches the code). Raised r1-r6; r1-r3 fixed in fd3a92b99 (stop rule and finish refusal bound to fr 9.2; help names every refusal); r4-r6 out of scope (unchanged text).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-02T13:19:38+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: 01-fr-goal.md says deleting/renaming fr-config stops the workspace; before fr 9.2 quiet._read falls back to the old fr copy
+
+01-fr-goal.md: changing the placement in fr-config's .fr/settings.yaml, or from fr 9.2 deleting/renaming fr-config, stops the workspace; before 9.2 fr falls back to the old copy on fr until it is gone too.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-02T13:19:38+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: --quiet help says 'refused if origin has both'; it also refuses with only fr-config or a non-switch fr
+
+--quiet help: refused if origin already has either branch, unless fr alone holds the old switch (then fr-config is built from it), or if this clone has a local one.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-02T13:19:38+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: 01-fr-goal.md's 'refuses and says how to finish' holds only before fr 9.2
+
+01-fr-goal.md: the finish refusal is bounded to before fr 9.2; from 9.2 it refuses because origin already has fr-config.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-02T13:19:38+00:00 state=open resolves=l-docs-accuracy-r4 out_of_scope=true -->
+### l-docs-accuracy-r4-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r4: init_quiet docstring says it refuses when origin has either branch; origin with only the old fr switch builds fr-config
+
+init_quiet's docstring is unchanged by this change; the stale refusal wording predates it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-02T13:19:38+00:00 state=open resolves=l-docs-accuracy-r5 out_of_scope=true -->
+### l-docs-accuracy-r5-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r5: quiet.read_switch docstring and unreachable() message still name origin/fr as the switch
+
+read_switch's docstring and unreachable()'s message are unchanged lines; same class as p1-r5, filed with it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-02T13:19:38+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/triage/README.md still places the triage state directory at .fr/triage-state/<scope>/
+
+README lines 3-5 and the recipe path are unchanged by this change; the S1 R17 move predates it.
