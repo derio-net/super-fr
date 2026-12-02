@@ -51,7 +51,7 @@ def _refactor_justifications(plan: Plan) -> set[str]:
     """Task ids (`P<n>.T<m>`) with a recorded `no-refactor-because`
     justification: a plan-scope discovery/decision whose title or body
     carries both the marker and the id."""
-    from fr.plan_review.journal import journal_entries
+    from fr.journal import journal_entries
 
     root = plan.repo_root
     if root is None:

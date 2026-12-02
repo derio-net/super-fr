@@ -22,14 +22,13 @@ from fr.journal.model import (
     JOURNALS_REL,
     SCOPE_DIRS,
     JournalEntry,
-    JournalParseError,
     append_journal_entry,
+    entries_at,
     journal_now,
     journal_path,
     journal_stamp_as_utc,
     op_body,
     op_fields,
-    parse_journal,
     resolve_journal_read_path,
 )
 from fr.ops.mask import passthrough_values, sanitise_reason
@@ -112,15 +111,6 @@ def recorded_state(lo: LoadedOp, ev: OpEvidence | None) -> str:
     return f"{ev.result}" + (f": {ev.reason}" if ev.reason else "")
 
 
-def _entries(path: Path) -> list[JournalEntry]:
-    if not path.is_file():
-        return []
-    try:
-        return parse_journal(path.read_text())
-    except JournalParseError:
-        return []  # `fr validate artifacts` reports the journal; evidence is absent
-
-
 def _all_plan_journals(repo_root: Path) -> list[Path]:
     sub = SCOPE_DIRS["plan"]
     base = artifact_root(repo_root)
@@ -141,12 +131,12 @@ class JournalEvidence:
         if runbook:
             if self._every is None:
                 self._every = fold(
-                    e for p in _all_plan_journals(self.repo_root) for e in _entries(p)
+                    e for p in _all_plan_journals(self.repo_root) for e in entries_at(p)
                 )
             return self._every.get(op_id)
         if self._plan is None:
             path = resolve_journal_read_path(self.repo_root, "plan", self.plan_slug)
-            self._plan = fold(_entries(path))
+            self._plan = fold(entries_at(path))
         return self._plan.get(op_id)
 
 
@@ -182,7 +172,7 @@ def record_op(
     if reason:
         typed = result == "attested"  # the operator's note, not a probe's output (p3-r8)
         reason = sanitise_reason(reason, _config_secrets(repo_root), typed=typed) or WITHHELD
-    taken = {e.id for e in _entries(path)}
+    taken = {e.id for e in entries_at(path)}
     n = 1
     while f"op-{op}-{n}" in taken:
         n += 1

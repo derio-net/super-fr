@@ -1,0 +1,11 @@
+schema_version: 13
+run: 2026-12-02-feat-batch-hygiene-sweep
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3]
+refactor:
+  P1.T1: "the task is itself the consolidation; nothing further to clean"
+journal: []
+resolves: []
+evidence: {}
