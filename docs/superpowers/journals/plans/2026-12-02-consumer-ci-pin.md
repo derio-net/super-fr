@@ -155,3 +155,70 @@ A design limit of the text edit the operator chose (q2), not a defect: the refus
 ### p1-r8-resolved · finding [out-of-scope] · resolves p1-r8: GitLab extends:/anchor inheritance of GIT_DEPTH is not followed (phase 1)
 
 fr's scaffold never used extends or anchors; the effect is a redundant job-level GIT_DEPTH key, harmless.
+
+<!-- fr:journal kind=decision scope=plan id=p2-repin-commit-in-run-repin created=2026-12-02T15:52:28+00:00 phase=2 -->
+### p2-repin-commit-in-run-repin · decision · fr run start's repin commit lives in fr/run/repin.py, and run_cmd's budget moves to 4123 (phase 2)
+
+run_cmd.py sat exactly at its 4111-line budget, so the plan's "two calls plus the
+refusal print" did not fit. `fr.run.repin.apply` commits the change itself
+(`commit_records`, allowed below the CLI layer) and `refusal()` words the R7 line;
+run_cmd keeps `_repin_or_exit` (8 lines), one import and the two calls (+12 lines).
+The budget in tests/unit/test_tripwire_module_budget.py moves to 4123 with a comment
+naming the spec. Placement: preflight runs right before `ensure_run_workspace`;
+apply runs after the run-id and duplicate-run refusals and before the run file is
+written, so a start that refuses later leaves no repin commit behind.
+
+<!-- fr:journal kind=decision scope=plan id=p2-repin-rewrites-only-the-pin-span created=2026-12-02T15:52:28+00:00 phase=2 -->
+### p2-repin-rewrites-only-the-pin-span · decision · repin rewrites only PIN_RE's span of a line, not the whole install command (phase 2)
+
+The plan names the span `super-fr@<sha>#subdirectory=packages/fr"  # <tag>`.
+`repin` replaces exactly PIN_RE's match with the same span of `FrPin.install_line()`,
+so the YAML key or list marker, the `uv tool install "git+https://github.com/derio-net/`
+prefix and anything after the tag stay byte-identical. CRLF endings and a BOM
+survive (read_verbatim/split_lines, one write_text_atomic per file after every text
+is built).
+
+<!-- fr:journal kind=decision scope=plan id=p2-start-repin-workspace-fallback created=2026-12-02T15:52:28+00:00 phase=2 -->
+### p2-start-repin-workspace-fallback · decision · preflight reads the base checkout; apply resolves the pin itself if only the workspace is older (phase 2)
+
+R7 asks start to refuse a failed tag read before the workspace exists, so
+`preflight(repo_root)` resolves the pin only when the base checkout holds an older
+line. The workspace can differ from the base checkout (a fresh branch cut from the
+default ref); when preflight found nothing older but the workspace has an older
+line, `apply` resolves the pin itself, and a failed read then refuses (exit 2,
+nothing written) after the workspace exists. The refusal line names the tag and
+`FR_SKIP_MIGRATION=1`.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-workflow-shapes-page-covers-run created=2026-12-02T15:52:28+00:00 phase=2 -->
+### p2-workflow-shapes-page-covers-run · discovery · docs/reference/workflow-shapes.md covers fr/run/** and run_cmd.py, so its stamp moved too (phase 2)
+
+Beyond the two pages phase 1 named, `fr docs check` flagged
+docs/reference/workflow-shapes.md for run_cmd.py and the new fr/run/repin.py. The
+page describes no step or shape this changes; its `reviewed` stamp moved with a note.
+docs/reference/acceptance-matrix.md now describes the kind's versions, the check
+error, `fr acceptance repin`, the run-start repin and the push hint.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-02T15:52:28+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+after green the rewrite was narrowed to PIN_RE's own span (command, key and anything after the tag stay); nothing else to clean in the two new functions
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-02T15:52:28+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+one thin command over repin and commit_records, the same shape as init; nothing to extract
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-02T15:52:28+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the refactor was done in green: the FR_SKIP_MIGRATION test moved into trigger.skip_requested, which is_exempt now calls too, and the commit moved into fr/run/repin.py to keep run_cmd small
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-02T15:52:28+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+one pure function and one call at the existing failure report; nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-02T15:52:28+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+docs, row moves and the change fragment; no production code
