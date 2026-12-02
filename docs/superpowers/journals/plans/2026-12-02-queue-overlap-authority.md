@@ -198,3 +198,48 @@ a new small module written final; nothing to restructure
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 one help sentence and one skill sentence plus regenerated mirrors; nothing to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-02T10:25:37+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · command_ports() hardcodes github.com for the authority's client factory (phase 3)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-02T10:25:37+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · the new authority port has no behavioural test of its wiring (phase 3)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-02T10:25:37+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · the tripwire's adder-match check is name-based (phase 3)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-02T10:25:37+00:00 phase=3 state=open review_scope=out -->
+### p3-r4 · finding [open] (reviewer: out of scope) · requester's repo argument is ignored by the verbs' factory lambdas (phase 3)
+
+Reviewer tag: out.
+
+<!-- fr:journal kind=review scope=plan id=p3-review created=2026-12-02T10:25:37+00:00 phase=3 -->
+### p3-review · review · phase 3 review: 4 findings (3 in, 1 out) (phase 3)
+
+Independent reviewer over 6c85545d2~1..132d14bc8 against R9-R12 and §D; R10 and R12 verified unchanged; p3-r1..r3 fixed, p3-r4 out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-02T10:25:37+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: command_ports() hardcodes github.com for the authority's client factory (phase 3)
+
+The driver's ForgeLoginAuthority now takes fr.triage.queue_authority.no_requester, which refuses with a TriageError naming that only the queue verbs record a requester: no host is named and no second client path exists (test_the_drivers_authority_judges_and_never_builds_a_client).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-02T10:25:37+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: the new authority port has no behavioural test of its wiring (phase 3)
+
+test_queue_authority.py::test_the_drivers_authority_judges_and_never_builds_a_client asserts command_ports().authority is a ForgeLoginAuthority whose requester refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-02T10:25:37+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: the tripwire's adder-match check is name-based (phase 3)
+
+test_no_login_match_of_any_shape_in_preapprove_or_queue_add forbids any matches/allowed_authors call in _preapprove, any matches call in queue_add_command, and a matches import in triage_queue_cmd; it fails on an attribute-form logins.matches(...) in _preapprove.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-02T10:25:37+00:00 phase=3 state=open resolves=p3-r4 out_of_scope=true -->
+### p3-r4-resolved · finding [out-of-scope] · resolves p3-r4: requester's repo argument is ignored by the verbs' factory lambdas (phase 3)
+
+Harmless today and true of the verbs' one-client-per-command design before this change; #1798 replaces this implementation behind the port.

@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-queue-overlap-authority
 workflow: fr-goal@1
 branch: feat/batch-queue-overlap-authority
 started: '2026-12-02T08:56:11+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-02T10:22:31+00:00'
+    state: done
+    at: '2026-12-02T10:25:39+00:00'
     members:
     - implement-phase
     - review-phase
@@ -140,12 +140,19 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-02T10:22:31+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:25:39+00:00'
+          outcome: done
+        evidence:
+          review: p3-review
+          reviewer: a5c4e662e30913258
+          visual: none
+          findings: p3-r1,p3-r2,p3-r3,p3-r4
   journal-check:
     state: pending
   lens-review:
