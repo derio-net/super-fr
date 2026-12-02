@@ -205,6 +205,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-closed-recovery",
         "s1-followups",
         "acceptance-reports-derived-published",
+        "consumer-ci-pin",
         "herdr-closed-recovery-live",
         "verification-strategy-resolution",
         "shipped-verification-strategies",
