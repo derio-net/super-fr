@@ -664,6 +664,9 @@ def test_a_repo_with_only_legacy_archived_plans_is_fr_enabled(tmp_path: Path) ->
 def test_a_relative_path_entry_holding_a_git_is_never_run(tmp_path: Path, relative: str) -> None:
     real = shutil.which("git")
     assert real is not None
+    # bash by absolute path: the narrowed PATH below need not hold it (#1636)
+    bash = shutil.which("bash")
+    assert bash is not None
     repo = tmp_path / "repo"
     (repo / "bin").mkdir(parents=True)
     ran = tmp_path / "planted-git-ran"
@@ -675,7 +678,7 @@ def test_a_relative_path_entry_holding_a_git_is_never_run(tmp_path: Path, relati
     script = f'cd "{cwd}"; . "{LIB}"; fr_git_resolve && printf %s "$FR_GIT_BIN"'
     env = {k: v for k, v in os.environ.items() if k != "FR_GIT_CANDIDATES"}
     env["PATH"] = entry
-    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
+    result = subprocess.run([bash, "-c", script], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("/"), result.stdout
     assert Path(result.stdout).name == "git"
