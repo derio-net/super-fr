@@ -15,6 +15,8 @@ from fr.run.model import Attempt, RunState, StepRecord, UnitRecord
 from fr.run.verdict import RunRefusal
 from fr.workflow.model import parse_manifest
 
+pytestmark = pytest.mark.own_artifacts
+
 SHAPE = """
 workflow: lensed
 schema: 1
