@@ -20014,6 +20014,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T08:08:32.216068Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -25368,6 +25375,26 @@ queues:
     patch_id: 7ddc4432363756e93ec10126a413695349510d04
     base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
     parent: 259507f539a6f5f30e21d73c84a8cee51d5b63de
+  - kind: queue_built
+    at: '2026-12-02T08:08:15.225924Z'
+    slot: 1
+    sha: a6994abb2d30f7fbcb8bc993311e8598e0ab6aa4
+    entry:
+      batch: push-settings-gate
+    head: 27b759673aea661a0605fa1af96e433e398eeb2e
+    patch_id: 0d9e946c6166f3988b79d7dac24b04128c3930bf
+    base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+    parent: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+  - kind: queue_built
+    at: '2026-12-02T08:08:21.457446Z'
+    slot: 2
+    sha: 7e70b61c3862704b10404de5e2ca8c32e00e620f
+    entry:
+      batch: test-flakes
+    head: c853122b52d6f1da6d2d1b42e0d7219187b933c2
+    patch_id: 7ddc4432363756e93ec10126a413695349510d04
+    base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+    parent: a6994abb2d30f7fbcb8bc993311e8598e0ab6aa4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
