@@ -3838,30 +3838,11 @@ def _idle_reading(repo_root: Path, state: RunState) -> _liveness.Idle:
 
 
 def _runs_on_this_branch(repo_root: Path) -> list[RunState]:
-    """Every readable run whose `branch` is the one checked out here.
+    """Every readable run on the checked-out branch (`fr.run.running.runs_on_branch`); an
+    unreadable file is skipped here, where it must not become a reason to act or fail."""
+    from fr.run.running import runs_on_branch
 
-    `state.branch`, never "every file in the runs dir": a workspace is a
-    checkout of `main` and carries every cursor merged and not yet archived
-    (`_existing_run_for_workflow` learned this the hard way), and somebody
-    else's advanceable cursor is nobody's stall. An unreadable file is
-    skipped — it is a different problem, and `fr validate artifacts` reports
-    it; here it must not become a reason to act, or to fail.
-    """
-    from fr.run.adopt import current_branch
-
-    branch = current_branch(repo_root)
-    runs_dir = artifact_root(repo_root) / RUNS_REL
-    if branch is None or not runs_dir.is_dir():
-        return []
-    found: list[RunState] = []
-    for candidate in sorted(runs_dir.glob("*.yaml")):
-        try:
-            state = read_run_state(candidate)
-        except RunStateError, OSError:
-            continue
-        if state.branch == branch:
-            found.append(state)
-    return found
+    return runs_on_branch(repo_root)[0]
 
 
 def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: str) -> None:

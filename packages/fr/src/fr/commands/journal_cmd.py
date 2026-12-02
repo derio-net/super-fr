@@ -397,42 +397,22 @@ def add(
 
 def _running_review_grammars(root: Path) -> tuple[re.Pattern[str], ...] | None:
     """The reviewer grammars `fr journal add` may journal a finding under (review
-    p1-r2): those of every review unit running in a run on this branch, `()` when
-    none runs. `None` when the branch has no run: a standalone journal has nothing
-    to judge. A run whose shape fr cannot resolve contributes nothing."""
-    from fr.commands.run_cmd import _runs_on_this_branch
-    from fr.run.adopt import AdoptError
-    from fr.run.evidence.target import review_target
-    from fr.run.model import RunStateError
+    p1-r2): those of every review unit running in a run on this branch
+    (`fr.run.running.running_review_targets`), `()` when none runs, `None` when the
+    branch has no run. A run fr cannot judge refuses, exit 2."""
     from fr.run.review_return import owned_id_grammars
-    from fr.run.steps import item_phase, resolve_manifest_for_state
-    from fr.run.units import unit_states
-    from fr.workflow.model import WorkflowError
+    from fr.run.running import running_review_targets
+    from fr.run.verdict import RunRefusal
 
-    runs = _runs_on_this_branch(root)
-    if not runs:
+    try:
+        targets = running_review_targets(root)
+    except RunRefusal as r:
+        for line in r.lines:
+            err_console.print(line.text, markup=False, soft_wrap=True)
+        raise typer.Exit(r.exit_code) from r
+    if targets is None:
         return None
-    owned: list[re.Pattern[str]] = []
-    for state in runs:
-        try:
-            manifest = resolve_manifest_for_state(root, state)
-        except RunStateError, WorkflowError, AdoptError:
-            continue  # an unresolvable shape owns no grammar
-        for step in manifest.steps:
-            record = state.steps.get(step.id)
-            if record is None:
-                continue
-            if not step.steps:
-                if record.state == "running":
-                    owned += owned_id_grammars(review_target(step, None))
-                continue
-            members = {m.id: m for m in step.steps}
-            for key, unit in unit_states(record).items():
-                item, _, member_id = key.rpartition("/")
-                member = members.get(member_id)
-                if unit == "running" and member is not None:
-                    owned += owned_id_grammars(review_target(member, item_phase(item)))
-    return tuple(dict.fromkeys(owned))
+    return tuple(dict.fromkeys(rx for t in targets for rx in owned_id_grammars(t)))
 
 
 def _add_message(root: Path, path: Path, scope: str, slug: str, entry: JournalEntry) -> str:

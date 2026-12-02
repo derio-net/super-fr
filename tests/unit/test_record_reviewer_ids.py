@@ -162,3 +162,54 @@ def test_the_verb_journals_a_note_id_while_any_unit_runs(tmp_path: Path) -> None
     root = started_run(tmp_path)
 
     assert _add(root, "note-cache").exit_code == 0
+
+
+# ── l-errors-r4: the write-time owner of a reviewer id fails closed ──────────
+
+
+def _add_finding(root: Path, fid: str):  # noqa: ANN202
+    return fr(
+        root,
+        ["journal", "add", "--scope", "plan", "--slug", SLUG, "--kind", "finding",
+         "--state", "open", "--phase", "1", "--id", fid, "--title", f"finding {fid}"],
+    )  # fmt: skip
+
+
+def test_a_run_whose_shape_cannot_be_resolved_refuses_naming_it(tmp_path: Path) -> None:
+    from fr.run.model import run_path
+
+    from tests.unit.record_support import RUN
+
+    root = started_run(tmp_path)
+    path = run_path(root, RUN)
+    path.write_text(path.read_text().replace("workflow: fr-goal", "workflow: no-such-shape"))
+    commit_all(root, "an unresolvable shape")
+
+    out = _add_finding(root, "note-1")
+
+    assert out.exit_code == 2, out.output
+    text = " ".join(out.output.split())
+    assert f"run {RUN}" in text and "no-such-shape" in text and "cannot be resolved" in text
+
+
+def test_an_unreadable_cursor_refuses_naming_it(tmp_path: Path) -> None:
+    from fr.run.model import run_path
+
+    from tests.unit.record_support import RUN
+
+    root = started_run(tmp_path)
+    (run_path(root, RUN).parent / "zz-broken.yaml").write_text("run: [unclosed\n")
+    commit_all(root, "an unreadable cursor")
+
+    out = _add_finding(root, "note-1")
+
+    assert out.exit_code == 2, out.output
+    assert "zz-broken.yaml" in " ".join(out.output.split())
+
+
+def test_running_review_targets_names_the_running_review(tmp_path: Path) -> None:
+    from fr.run.running import running_review_targets
+
+    assert [t is None for t in running_review_targets(started_run(tmp_path / "a")) or []] == [True]
+    targets = running_review_targets(_implemented(tmp_path / "b")) or []
+    assert [(t.scope, t.phase) for t in targets if t is not None] == [("plan", 1)]
