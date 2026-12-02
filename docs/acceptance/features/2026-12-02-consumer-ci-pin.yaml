@@ -82,3 +82,13 @@ rows:
     status: walk-owed
     notes: ''
     verify: live
+  - id: push-names-workflow-permission
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: When GitHub refuses a push because the credential may not change workflow
+      files, `fr push` names the cause and the fix (a credential with workflow permission).
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
