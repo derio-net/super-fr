@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/queue-trust-required-checks
+base: 7f34b2386d5e7d291711bd53b2657220d0817ed4
+heads:
+- 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+formerly:
+  features:
+  - fix__queue-trust-required-checks
+  - moved__debug-2026-12-02-queue-trust-required-checks
+  runs:
+    queue-trust-required-checks: 2026-12-02-fix-queue-trust-required-checks
+  debug:
+    queue-trust-required-checks: 2026-12-02-queue-trust-required-checks
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/debug-2026-12-02-queue-trust-required-checks
+    merged: b998136312165b4c280abe218b987cb7db27f839
