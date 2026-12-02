@@ -123,11 +123,19 @@ def apply(workspace_root: Path, pin: FrPin | None) -> list[str]:
         )
         if not outcome.committed:
             # Never leave the move for the run's own commit to sweep up (review p2-r4).
-            subprocess.run(
+            restored = subprocess.run(
                 ["git", "-C", str(workspace_root), "checkout", "--", *changed],
                 capture_output=True,
                 check=False,
             )
+            if restored.returncode != 0:
+                # Never claim a restore git did not make (l-errors-r1).
+                detail = (restored.stderr or b"").decode(errors="replace").strip()
+                raise FrPinError(
+                    f"the repin commit did not land ({outcome.reason}), and these could not "
+                    f"be put back: {', '.join(changed)} ({detail or 'git checkout failed'}); "
+                    "restore them with `git checkout -- <path>` before you continue"
+                )
             raise FrPinError(
                 f"the repin commit did not land ({outcome.reason}); the pipeline was put back"
             )

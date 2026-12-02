@@ -328,3 +328,35 @@ def test_a_failed_write_restores_the_files_already_written(
     with pytest.raises(pin_mod.FrPinError, match="disk full"):
         pin_mod.repin(tmp_path, "9.1.0")
     assert {p: p.read_bytes() for p in before} == before
+
+
+def test_a_failed_restore_names_the_files_left_moved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: a restore that fails too is reported, never a raw OSError."""
+    from fr.acceptance import pin as pin_mod
+    from fr.artifacts import atomic
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    first = _github_v2(tmp_path, "v9.0.0")
+    _seed(tmp_path, "gitea-actions", first.read_text())
+    real = atomic.write_text_atomic
+    calls: list[Path] = []
+
+    def flaky(path: Path, text: str) -> None:
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real(path, text)
+
+    def no_restore(self: Path, data: bytes) -> int:
+        raise OSError("read-only")
+
+    monkeypatch.setattr(atomic, "write_text_atomic", flaky)
+    monkeypatch.setattr(Path, "write_bytes", no_restore)
+    with pytest.raises(pin_mod.FrPinError) as err:
+        pin_mod.repin(tmp_path, "9.1.0")
+    msg = str(err.value)
+    assert "disk full" in msg
+    assert ".github/workflows/acceptance-report.yml" in msg
+    assert "could not be put back" in msg

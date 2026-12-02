@@ -289,10 +289,20 @@ def repin(
         try:
             atomic.write_text_atomic(path, new)
         except OSError as e:
-            # A write that fails part-way puts back every file already moved (p2-r3).
+            # A write that fails part-way puts back every file already moved (p2-r3); a
+            # restore that fails too is named, never hidden behind a traceback (l-errors-r2).
+            stuck: list[str] = []
             for moved_path, old in done:
-                moved_path.write_bytes(old)
+                try:
+                    moved_path.write_bytes(old)
+                except OSError:
+                    stuck.append(moved_path.relative_to(root).as_posix())
             rel = path.relative_to(root).as_posix()
+            if stuck:
+                raise FrPinError(
+                    f"cannot write {rel}: {e}; these could not be put back and still carry "
+                    f"the new pin: {', '.join(stuck)}"
+                ) from e
             raise FrPinError(f"cannot write {rel}: {e}; every pipeline was left as it was") from e
         done.append((path, before))
     return [path.relative_to(root).as_posix() for path, _ in writes]

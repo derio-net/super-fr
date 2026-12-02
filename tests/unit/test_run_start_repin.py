@@ -159,3 +159,69 @@ def test_preflight_reads_the_branch_tree_too(
     with pytest.raises(FrPinError):
         run_repin.preflight(repo, "fix/old")
     assert run_repin.preflight(repo, "feat/x") is None
+
+
+def test_a_refused_commit_with_a_failed_restore_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: apply never claims the pipeline was put back when git could not."""
+    import subprocess as sp
+
+    from fr import records_commit
+    from fr.artifacts.commit import CommitOutcome
+    from fr.run import repin as run_repin
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    repo, _ = _workspace(tmp_path, "v9.0.0")
+    monkeypatch.setattr(
+        records_commit,
+        "commit_records",
+        lambda *a, **k: CommitOutcome(committed=False, reason="hook refused"),
+    )
+    real_run = sp.run
+
+    def run(argv, *a, **k):  # type: ignore[no-untyped-def]
+        if "checkout" in argv:
+            return sp.CompletedProcess(argv, 1, b"", b"fatal: index.lock exists")
+        return real_run(argv, *a, **k)
+
+    monkeypatch.setattr(sp, "run", run)
+    with pytest.raises(FrPinError) as err:
+        run_repin.apply(repo, None)
+    msg = str(err.value)
+    assert "hook refused" in msg
+    assert "put back" not in msg or "could not be put back" in msg
+    assert "index.lock" in msg
+    assert REL in msg
+
+
+def test_a_refused_repin_commit_restores_the_pipeline_and_refuses_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r1: a refused repin commit puts the pipeline back byte for byte, and
+    `fr run start` refuses rather than sweep the move into the run's commit."""
+    from fr.acceptance import pin
+
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    repo, shipped = _workspace(tmp_path, "v9.0.0")
+    monkeypatch.setattr(pin, "default_ls_remote", lambda tag: f"{SHA}\trefs/tags/{tag}\n")
+    before = (repo / REL).read_bytes()
+    from fr import records_commit
+    from fr.artifacts.commit import CommitOutcome
+
+    # commit_records never runs hooks, so the refusal is its answer (a lock, a rejected path).
+    monkeypatch.setattr(
+        records_commit,
+        "commit_records",
+        lambda *a, **k: CommitOutcome(committed=False, reason="index.lock held"),
+    )
+
+    result = _start(repo, shipped)
+
+    assert result.exit_code == 2, result.output
+    assert "did not land" in result.output
+    assert (repo / REL).read_bytes() == before
+    assert not any(s.startswith("chore(fr): repin") for s in _subjects(repo))
+    assert _git(repo, "status", "--porcelain", "--", REL) == ""

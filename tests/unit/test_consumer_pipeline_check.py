@@ -129,3 +129,45 @@ def test_the_cli_fails_with_the_gate_on_in_ci(
     assert out.exit_code != 0, out.output
     assert REL in out.output and "installs fr unpinned" in out.output
     assert "fr migrate artifacts --yes" in out.output
+
+
+def _committed(tmp_path: Path, ci_type: str, text: str) -> Path:
+    root = _repo(tmp_path, None, commit=False)
+    path = root / SCAFFOLD_PATHS[ci_type]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "seed")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("ci_type", "fixture"),
+    [
+        ("github-actions", "github-2026-shallow.yml"),
+        ("gitea-actions", "gitea-2026-shallow.yml"),
+        ("gitlab-ci", "gitlab-2026-shallow.yml"),
+    ],
+)
+def test_every_ci_type_reports_unpinned_and_shallow_together(
+    tmp_path: Path, ci_type: str, fixture: str
+) -> None:
+    """l-tests-r2: the check judges each CI type's committed pipeline, and one file with
+    both defects names both in one error."""
+    root = _committed(tmp_path, ci_type, (FIXTURES / fixture).read_text())
+    rel = SCAFFOLD_PATHS[ci_type]
+    (error,) = [e for e in _errors(root) if rel in e]
+    assert "installs fr unpinned" in error
+    assert "checks out shallow" in error
+    assert "fr migrate artifacts --yes" in error
+
+
+def test_one_current_and_one_stale_pipeline_flag_only_the_stale(tmp_path: Path) -> None:
+    root = _committed(tmp_path, "gitlab-ci", (FIXTURES / "gitlab-2026-shallow.yml").read_text())
+    (root / REL).parent.mkdir(parents=True, exist_ok=True)
+    (root / REL).write_text(_current())
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "current github")
+    flagged = [e for e in _errors(root) if "installs fr unpinned" in e or "shallow" in e]
+    assert len(flagged) == 1
+    assert SCAFFOLD_PATHS["gitlab-ci"] in flagged[0]
