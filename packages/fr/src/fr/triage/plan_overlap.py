@@ -243,6 +243,36 @@ def plan_overlap_report(
     return OverlapReport(tuple(found), tuple(unread))
 
 
+def batch_plans(
+    judgements: Judgements,
+    facts: Facts,
+    source_for: Callable[[str], PlanSource | str],
+) -> dict[str, frozenset[str] | Unread]:
+    """Batch id -> the files its plan names (or why it was not read), for each dispatched
+    or PR-open batch (R1). Never raises: overlap reports never refuse (R2)."""
+    out: dict[str, frozenset[str] | Unread] = {}
+    for batch in judgements.batches:
+        event = last_dispatch(batch)
+        if derive_batch_stage(batch, facts) not in _READ_STAGES or event is None:
+            continue
+        if not event.branch:
+            continue
+        try:
+            repo = batch_repo(batch, facts)
+            source = source_for(repo) if repo else "repo of batch unknown"
+            read = read_plan_paths(source, event.branch) if not isinstance(source, str) else None
+        except Exception as exc:  # noqa: BLE001 - advisory read, falls back to cited paths
+            out[batch.id] = Unread(" ".join(str(exc).split()) or type(exc).__name__)
+            continue
+        if read is None:
+            out[batch.id] = Unread(str(source))
+        elif isinstance(read, Unread):
+            out[batch.id] = read
+        else:
+            out[batch.id] = frozenset(read.paths)
+    return out
+
+
 ALL_BATCHES = "(all batches)"
 
 

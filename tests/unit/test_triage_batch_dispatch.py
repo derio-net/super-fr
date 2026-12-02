@@ -589,7 +589,7 @@ def test_the_dispatch_brief_names_an_overlapping_batch_of_its_wave(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     text = " ".join(out.split())
-    assert "Batch `other` of this wave also expects to change" in text
+    assert "Batch `other` (cited) of this wave also expects to change" in text
     assert "isolation/local.py" in text
     assert "Whichever of the two lands second gets the queue's conflict hand-back" in text
 
@@ -606,6 +606,31 @@ def test_the_dispatch_brief_of_a_batch_with_no_overlap_says_nothing_of_one(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     assert "lands second" not in out
+
+
+def test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited() -> None:
+    import yaml
+    from fr.triage.model import Judgements
+    from fr.triage.path_match import Unread
+
+    j = Judgements.model_validate(yaml.safe_load(_OVERLAP_JUDGEMENTS))
+
+    def brief(plans: Any) -> str:
+        return render_brief(
+            j.batches[0],
+            j,
+            _facts(),
+            repo=REPO,
+            closing_refs=[],
+            reserved_version=None,
+            plans=plans,
+        )
+
+    other = j.batches[1].id
+    got = brief({other: frozenset({"**/isolation/*.py"})})
+    assert f"Batch `{other}` (plan) of this wave" in got
+    assert f"Batch `{other}` (cited) of this wave" in brief({other: Unread("not fetched")})
+    assert f"Batch `{other}` (cited) of this wave" in brief(None)
 
 
 # ------------------------------------------------------------- brief (§3.C.3)

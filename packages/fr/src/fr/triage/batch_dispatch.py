@@ -11,7 +11,7 @@ runner, the adapter, the checkout, the console and every refusal through a `Driv
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -63,6 +63,8 @@ from fr.triage.model import (
     batch_marker,
     parse_triage_config,
 )
+from fr.triage.path_match import Unread
+from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.wave_overlap import overlap_brief_lines
 
@@ -239,6 +241,7 @@ def render_brief(
     reserved_version: str | None,
     runner: str | None = None,
     remedy: str | None = None,
+    plans: Mapping[str, frozenset[str] | Unread] | None = None,
 ) -> str:
     """The launch brief (§3.C step 3): engine-owned, deterministic text.
 
@@ -305,7 +308,7 @@ def render_brief(
             "this triage only, and the merge renumbers it if another batch lands "
             "that number first)."
         )
-    lines += overlap_brief_lines(batch, judgements.batches, judgements, facts)
+    lines += overlap_brief_lines(batch, judgements.batches, judgements, facts, plans)
     lines += [
         "- Do not name any member issue as a phase `tracking_issue` in the plan: the "
         "bridge would then own that issue's `fr:` labels.",
@@ -824,6 +827,11 @@ def dispatch_batch(
         reserved_version=reserved,
         runner=runner_name,
         remedy=worker_remedy() if runner_name in CLOUD_PREFLIGHT_RUNNERS else None,
+        plans=batch_plans(  # R1: an overlap names the plan's files; unread falls back
+            judgements,
+            facts,
+            lambda r: checkout if r.lower() == owner_repo.lower() else f"no clone of {r} here",
+        ),
     )
     item = _work_item(
         ports, owner_repo, batch, launch, brief, reserved, checkout.main_worktree(), group
