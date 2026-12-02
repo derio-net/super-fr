@@ -19955,6 +19955,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T07:08:45.096181Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T07:08:50.025202Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22499,6 +22514,11 @@ batches:
     runner: herdr
     handle: w45:pB
     branch: feat/batch-test-flakes
+  - kind: approval
+    at: '2026-12-02T07:05:33.201237Z'
+    pr: 1902
+    head: c853122b52d6f1da6d2d1b42e0d7219187b933c2
+    patch_id: 7ddc4432363756e93ec10126a413695349510d04
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
