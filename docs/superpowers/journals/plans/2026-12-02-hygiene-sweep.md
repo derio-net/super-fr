@@ -170,3 +170,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1920.
 ### l-docs-accuracy-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1921] · resolves l-docs-accuracy-r5: quiet.read_switch docstring and unreachable() message still name origin/fr as the switch
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1921.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2026-12-02T13:20:36+00:00 state=open resolves=l-docs-accuracy-r6 tracked_by=https://github.com/derio-net/super-fr/issues/1922 -->
+### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1922] · resolves l-docs-accuracy-r6: docs/triage/README.md still places the triage state directory at .fr/triage-state/<scope>/
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1922.
