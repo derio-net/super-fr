@@ -45,6 +45,7 @@ import yaml
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import emitted_path
 from fr.git import git_argv
+from fr.journal.leftovers import reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -425,6 +426,11 @@ def _journal_writes(
     stamp = _stamp()
 
     def add(entry: JournalEntry) -> None:
+        if reserved_marker_id(entry.id):
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
+                "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
+            )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
             if there is not None and _same_entry(there, entry, ignore=_STAMP):

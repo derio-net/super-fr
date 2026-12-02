@@ -206,8 +206,25 @@ def is_lens_finding(fid: str) -> bool:
     return LENS_FINDING_ID_RE.match(fid) is not None
 
 
+def _carried(
+    carried_from: tuple[Path, RunState] | None, target: EvidenceTarget
+) -> list[tuple[str, str, str, str]]:
+    """The findings a generated leftovers phase carries, when *target* is that phase."""
+    if carried_from is None or target.phase is None:
+        return []
+    from fr.run.leftovers import carried_states
+
+    repo_root, state = carried_from
+    plan_rel = emitted_plan(state)
+    return list(carried_states(repo_root, plan_rel, target.phase)) if plan_rel else []
+
+
 def closed_findings_witness(
-    key: str, slug: str, entries: list[JournalEntry], target: EvidenceTarget
+    key: str,
+    slug: str,
+    entries: list[JournalEntry],
+    target: EvidenceTarget,
+    carried_from: tuple[Path, RunState] | None = None,
 ) -> Verdict[str]:
     """The `findings` evidence for `target` — or a refusal while any
     finding filed against it is still open.
@@ -225,7 +242,17 @@ def closed_findings_witness(
     """
     subject, scope = target.subject, target.scope
     states = target_finding_states(entries, target)
-    still_open = [fid for fid, st in states.items() if st == "open"]
+    # (scope, slug, id) of each open finding: the target's own, then those a generated
+    # leftovers phase carries, each in its own journal (spec 2026-12-01-run-leftovers-phase R9).
+    still_open: list[tuple[str, str, str]] = [
+        (scope, slug, fid) for fid, st in states.items() if st == "open"
+    ]
+    for c_scope, c_slug, fid, st in _carried(carried_from, target):
+        if (c_scope, c_slug) == (scope, slug) and fid in states:
+            continue
+        states = {**states, f"{c_scope}/{c_slug}/{fid}": st}
+        if st == "open":
+            still_open.append((c_scope, c_slug, fid))
     # The operator guard `fr journal check` applies (spec 2026-09-24 §A), read
     # from the same fold: an out-of-scope finding fixed without the operator.
     unauthorized = [fid for fid in unauthorized_fixes(entries) if fid in states]
@@ -253,7 +280,7 @@ def closed_findings_witness(
     lines = [
         Say(
             f"[red]{key}: refused — {len(still_open)} finding(s) filed against {subject} "
-            f"are still open: {', '.join(still_open)}.[/red]",
+            f"are still open: {', '.join(fid for _s, _g, fid in still_open)}.[/red]",
             soft_wrap=True,
         ),
         Say(
@@ -265,12 +292,12 @@ def closed_findings_witness(
     ]
     lines.extend(
         Say(
-            f"  fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
+            f"  fr journal resolve --scope {f_scope} --slug {f_slug} --id {fid} --state fixed "
             '--note "<what changed, and the test that pins it>"',
             markup=False,
             soft_wrap=True,
         )
-        for fid in still_open
+        for f_scope, f_slug, fid in still_open
     )
     later = (
         f" One that belongs to a later phase is filed against that phase, not {subject}."

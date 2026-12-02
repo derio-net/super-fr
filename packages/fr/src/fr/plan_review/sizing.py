@@ -30,7 +30,7 @@ def _generated_phases(plan: Plan) -> set[int]:
 
     if plan.repo_root is None:
         return set()
-    return generated_phases(journal_entries(plan.repo_root, "plan", plan.meta.plan))
+    return generated_phases(journal_entries(plan.repo_root, "plan", plan.meta.plan), plan.dir)
 
 
 def _split_record_hint(plan: Plan, split_id: str, reasons: str) -> str:

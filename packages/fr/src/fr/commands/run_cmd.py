@@ -139,6 +139,7 @@ from fr.shape import shown_path
 if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
 from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
+from fr.run import leftovers as _leftovers
 from fr.run.evidence.ci import ci_tests_witness as _ci_tests_witness
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
@@ -659,7 +660,10 @@ def _verified_evidence(
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
-            return _settle(_closed_findings_witness(key, slug, entries, findings_target))
+            carried_from = (repo_root, state)
+            return _settle(
+                _closed_findings_witness(key, slug, entries, findings_target, carried_from)
+            )
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
@@ -1019,6 +1023,8 @@ def _advance_group(
         running if redispatch else next((key for key in expected if items.get(key) != "done"), None)
     )
     if pending is None:
+        if _leftovers_generated(repo_root, state, step):  # R6: the group gains a unit
+            return _advance_group(repo_root, state, manifest, step, record)
         # `_complete_step` copies the PRIOR record's items, so the manual
         # markers have to be on the record before it runs or a group that
         # completes here would lose them.
@@ -1082,6 +1088,17 @@ def _advance_group(
     resolved_tier = _phase_tier(repo_root, state, phase_n)
     _print_member_dispatch(step, member, item, state, resolved_tier, repo_root)
     return "brief"
+
+
+def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> bool:
+    """R6: the one leftovers decision before a phase group completes (True: generated)."""
+    if step.for_each != "phase":
+        return False
+    with _refusals():
+        outcome = _leftovers.before_group_completes(repo_root, state)
+    for line in outcome.says:
+        _say(line)
+    return outcome.phase is not None
 
 
 def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> str | None:
@@ -2544,7 +2561,8 @@ def _resolve_member(
         _save_run_state(repo_root, _complete_step(updated, manifest, group.id, "failed"))
         console.print(f"{member.id} {item}: failed")
         return
-    if all(items.get(k) == "done" for k in expected):
+    done = all(items.get(k) == "done" for k in expected)
+    if done and not _leftovers_generated(repo_root, updated, group):
         _save_run_state(
             repo_root, _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
         )
@@ -3112,6 +3130,9 @@ def _resolve_body(
         console.print(f"{step_id}: run rebound onto {state.workflow}", soft_wrap=True)
     if state_value == "done" and step_id in _spec_review_ids(repo_root, state):
         _queue_exit_baseline(repo_root, state)
+    if state_value == "done" and _leftovers_generated(repo_root, state, step):
+        _save_run_state(repo_root, state)  # R6: the group stays open for the new phase
+        return
     new_state = _complete_step(
         state,
         manifest,
@@ -3845,26 +3866,6 @@ def _runs_on_this_branch(repo_root: Path) -> list[RunState]:
     return found
 
 
-def _stalled_payload(stalled: list[_liveness.StalledAttempt]) -> list[dict[str, Any]]:
-    return [
-        {
-            "step": s.step,
-            "unit": s.unit,
-            "dispatched": s.attempt.dispatched,
-            "age_minutes": s.age_minutes,
-        }
-        for s in stalled
-    ]
-
-
-def _stalled_line(s: _liveness.StalledAttempt) -> str:
-    return (
-        f"{s.step}: {s.unit} has been held for {_liveness.render_age(s.age_minutes)} "
-        f"(dispatched {s.attempt.dispatched}) — reported, never failed: fr cannot "
-        "tell a long phase from a dead agent"
-    )
-
-
 def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: str) -> None:
     """`fr run check --idle` — exit 3 exactly on an idle run (spec §4.G)."""
     if run_id is not None:
@@ -3917,7 +3918,7 @@ def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: st
                     "cursor": state.cursor,
                     "position": _liveness.position(state),
                     "next_command": next_command,
-                    "stalled": _stalled_payload(stalled),
+                    "stalled": _liveness.stalled_payload(stalled),
                 }
             )
         )
@@ -3925,7 +3926,7 @@ def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: st
         verdict = "idle" if reading.idle else f"not idle ({reading.reason})"
         console.print(f"{state.run}: {verdict} — {reading.detail}", soft_wrap=True, markup=False)
         for s in stalled:
-            console.print(_stalled_line(s), soft_wrap=True, markup=False)
+            console.print(_liveness.stalled_line(s), soft_wrap=True, markup=False)
         if next_command is not None:
             console.print(f"  next: {next_command}", soft_wrap=True, markup=False)
     if reading.idle:
@@ -4029,7 +4030,7 @@ def check_cmd(
     for stalled in _liveness.stalled_attempts(
         state, now=_dt.datetime.now(_dt.UTC), after_minutes=stalled_after
     ):
-        console.print(_stalled_line(stalled), soft_wrap=True, markup=False)
+        console.print(_liveness.stalled_line(stalled), soft_wrap=True, markup=False)
     # Reviews resolved before the evidence gate existed (§4.E). Reported, never
     # failed, and deliberately NOT part of the exit code below: an obligation
     # cannot be enforced backwards in time, and doing so here would turn every

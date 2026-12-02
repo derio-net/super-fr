@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
+from pathlib import Path
 
 from fr.journal.model import JournalEntry, leftover_ids
 
@@ -25,13 +26,51 @@ LEFTOVERS_MARKERS = {"phase": "leftovers-phase", "lens": "leftovers-lens"}
 (spec 2026-12-01-run-leftovers-phase R7); its `phase` is the generated phase's number."""
 
 
-def generated_phases(plan_entries: list[JournalEntry]) -> set[int]:
-    """The phases a leftovers marker names: fr generated them, no author split them."""
-    return {
-        e.phase
-        for e in plan_entries
-        if e.kind == "decision" and e.id in LEFTOVERS_MARKERS.values() and e.phase is not None
-    }
+DIGEST_PREFIX = "phase file digest: sha256:"
+"""The marker body's line binding it to the phase file fr generated (security review)."""
+
+
+def reserved_marker_id(fid: str) -> bool:
+    """A marker id, or a `<marker>-<k>` form of one: written only by
+    `fr.run.leftovers.generate`, never through the record engine."""
+    for marker in LEFTOVERS_MARKERS.values():
+        tail = fid.removeprefix(f"{marker}-")
+        if fid == marker or (tail != fid and tail.isdigit()):
+            return True
+    return False
+
+
+def phase_digest(text: str) -> str:
+    """sha256 of a phase file's header and tasks — what its author wrote. The `state`
+    section (ticks, completion) and `tracking_issue` move as the phase runs, so they are
+    left out: ticking the generated phase keeps it fr's."""
+    import hashlib
+    import json
+
+    import yaml
+
+    doc = yaml.safe_load(text) or {}
+    header = {k: v for k, v in (doc.get("phase") or {}).items() if k != "tracking_issue"}
+    canonical = json.dumps({"phase": header, "tasks": doc.get("tasks")}, sort_keys=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def generated_phases(plan_entries: list[JournalEntry], plan_dir: Path) -> set[int]:
+    """The phases fr generated: a leftovers marker names each, and the phase file still
+    matches the digest the marker recorded. An edited phase is judged like any other."""
+    out: set[int] = set()
+    for e in plan_entries:
+        if e.kind != "decision" or e.id not in LEFTOVERS_MARKERS.values() or e.phase is None:
+            continue
+        recorded = [
+            line.removeprefix(DIGEST_PREFIX).strip()
+            for line in e.body.splitlines()
+            if line.startswith(DIGEST_PREFIX)
+        ]
+        path = plan_dir / f"{e.phase:02d}.yaml"
+        if recorded and path.is_file() and phase_digest(path.read_text()) == recorded[-1]:
+            out.add(e.phase)
+    return out
 
 
 LEFTOVER_RULE = (

@@ -529,3 +529,444 @@ def test_hand_off_under_tracking_none_files_nothing_and_lets_each_stand(tmp_path
     assert (last.out_of_scope, last.answered_by) == (True, "operator")
     assert effective_finding_states(entries)["note-1"] == "out-of-scope"
     assert collect(root, _state(root), "phase") == []
+
+
+# ── R6: every group-completion path calls the leftovers decision ─────────────
+
+STEP = ["run", "resolve", "r1", "--step"]
+
+
+def _implement_phase_1(root: Path, *, leftover: bool = True) -> None:
+    """Resolve `implement-phase phase/1`, leaving the run-authored `note-1` out of scope."""
+    from tests.unit.record_support import fr, implement_record, write_record
+
+    journal: list[dict[str, object]] = [
+        {"kind": "decision", "id": "d-p1", "title": "kept it flat", "body": "why"}
+    ]
+    resolves: list[dict[str, object]] = []
+    if leftover:
+        journal.append({"kind": "finding", "id": "note-1", "title": "edge case left",
+                        "body": "handle the empty list"})  # fmt: skip
+        resolves.append({"id": "note-1", "state": "out-of-scope", "body": "later"})
+    record = write_record(root, implement_record(journal=journal, resolves=resolves or None))
+    out = fr(root, [*STEP, "implement-phase", "--item", "phase/1", "--record", str(record)])
+    assert out.exit_code == 0, out.output
+
+
+def _review_record(root: Path) -> Path:
+    from tests.unit.record_support import RUN, _record_version, write_record
+
+    return write_record(
+        root,
+        {
+            "schema_version": _record_version(), "run": RUN, "step": "review-phase",
+            "item": "phase/1", "outcome": "done",
+            "journal": [{"kind": "review", "id": "r-p1", "title": "review", "body": "none"}],
+            "evidence": {"review": "r-p1", "reviewer": "reviewer-1"},
+        },
+    )  # fmt: skip
+
+
+def _resolve_review(root: Path):  # noqa: ANN202
+    from tests.unit.record_support import fr
+
+    record = _review_record(root)
+    _commit(root, "review record")
+    return record, fr(root, [*STEP, "review-phase", "--item", "phase/1", "--record", str(record)])
+
+
+def _at_review(tmp_path: Path, *, estimate: int | None = 1000, leftover: bool = True) -> Path:
+    root = _run_root(tmp_path)
+    _estimate(root, estimate)
+    _commit(root, "estimate")
+    _implement_phase_1(root, leftover=leftover)
+    return root
+
+
+def _brief(output: str) -> dict[str, object]:
+    """The dispatch brief: stdout's last line."""
+    import json
+
+    return json.loads(output.strip().splitlines()[-1])
+
+
+def _files_of(root: Path, rev: str) -> list[str]:
+    from tests.unit.record_support import git
+
+    return git(root, "show", "--name-only", "--format=", rev).split()
+
+
+def test_the_last_review_generates_the_leftovers_phase_and_dispatches_it(tmp_path: Path) -> None:
+    from tests.unit.record_support import PLAN_REL, SLUG, git
+
+    root = _at_review(tmp_path)
+
+    _record, out = _resolve_review(root)
+
+    assert out.exit_code == 0, out.output
+    assert (root / PLAN_REL / "02.yaml").is_file()
+    state = _state(root)
+    assert state.cursor == "implement"
+    assert state.steps["journal-check"].state == "pending"
+    brief = _brief(out.output)
+    assert (brief["item"], brief["step"]) == ("phase/2", "implement-phase")
+    sha = git(root, "log", "-1", "--format=%H", "--", f"{PLAN_REL}/02.yaml").strip()
+    files = _files_of(root, sha)
+    assert f"{PLAN_REL}/02.yaml" in files
+    assert any(f.endswith(f"journals/plans/{SLUG}.md") for f in files), files
+    assert any(f.endswith("runs/r1.yaml") for f in files), files
+    assert git(root, "status", "--porcelain").strip() == ""
+
+
+def test_with_the_marker_present_the_group_completes_and_journal_check_refuses(
+    tmp_path: Path,
+) -> None:
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_now, journal_path
+
+    from tests.unit.record_support import PLAN_REL, SLUG
+
+    root = _at_review(tmp_path)
+    append_journal_entry(
+        journal_path(root, "plan", SLUG), SLUG,
+        JournalEntry(kind="decision", scope="plan", id="leftovers-phase", created=journal_now(),
+                     phase=1, title="already generated", body="Phase 1 carries:\n"),
+    )  # fmt: skip
+    _commit(root, "marker")
+
+    _record, out = _resolve_review(root)
+
+    assert not (root / PLAN_REL / "02.yaml").exists()
+    state = _state(root)
+    assert state.steps["implement"].state == "done"
+    assert state.steps["journal-check"].state == "failed", out.output
+    from tests.unit.record_support import fr
+
+    check = fr(root, ["journal", "check", "--scope", "plan", "--slug", SLUG, "--require-reviews"])
+    assert check.exit_code != 0 and "note-1" in check.output, check.output
+
+
+def test_above_the_budget_the_review_refuses_and_changes_nothing(tmp_path: Path) -> None:
+    from tests.unit.record_support import PLAN_REL, git, snapshot
+
+    root = _at_review(tmp_path, estimate=None)
+    record = _review_record(root)
+    _commit(root, "review record")
+    before, head = snapshot(root), git(root, "rev-parse", "HEAD")
+
+    from tests.unit.record_support import fr
+
+    out = fr(root, [*STEP, "review-phase", "--item", "phase/1", "--record", str(record)])
+
+    assert out.exit_code == 2, out.output
+    text = " ".join(out.output.split())
+    assert "Grow leftovers-feat-rec-" in text and "Hand off leftovers-feat-rec-" in text
+    assert "fr journal add --scope spec --slug spec --kind decision --id leftovers-" in text
+    assert snapshot(root) == before and git(root, "rev-parse", "HEAD") == head
+    assert git(root, "status", "--porcelain").strip() == ""
+    assert record.is_file()
+    assert not (root / PLAN_REL / "02.yaml").exists()
+
+
+def _request_id(output: str) -> str:
+    for word in output.replace("'", " ").split():
+        if word.startswith("leftovers-feat-rec-"):
+            return word.rstrip(".,:;")
+    raise AssertionError(output)
+
+
+@pytest.mark.parametrize("choice", ["Grow", "Hand off"])
+def test_after_the_operators_choice_the_same_resolve_acts_on_it(
+    tmp_path: Path, choice: str
+) -> None:
+    from tests.unit.record_support import PLAN_REL, fr
+
+    root = _at_review(tmp_path, estimate=None)
+    if choice == "Hand off":  # no tracker: nothing to file, each stands by the operator
+        (root / ".fr").mkdir(exist_ok=True)
+        (root / ".fr/profiles.yaml").write_text(
+            "schema_version: 2\nprofiles:\n  dev:\n    purpose: x\ntracking: {type: none}\n"
+        )
+    record, out = _resolve_review(root)
+    assert out.exit_code == 2, out.output
+    rid = _request_id(out.output)
+    added = fr(root, ["journal", "add", "--scope", "spec", "--slug", SPEC_SLUG,
+                      "--kind", "decision", "--id", rid, "--answered-by", "operator",
+                      "--title", choice])  # fmt: skip
+    assert added.exit_code == 0, added.output
+    _commit(root, "decision")
+
+    out = fr(root, [*STEP, "review-phase", "--item", "phase/1", "--record", str(record)])
+
+    assert out.exit_code in (0, 1), out.output  # Hand off: journal-check runs next
+    state = _state(root)
+    if choice == "Grow":
+        assert (root / PLAN_REL / "02.yaml").is_file()
+        assert state.cursor == "implement" and state.steps["implement"].state == "running"
+    else:
+        assert not (root / PLAN_REL / "02.yaml").exists()
+        assert state.steps["implement"].state == "done"
+        assert state.steps["journal-check"].state == "done", out.output
+
+
+def test_advance_over_a_finished_group_generates_the_phase(tmp_path: Path) -> None:
+    """`_advance_group`'s nothing-pending branch: every unit done, the group still open."""
+    from fr.run.model import save_run_state
+
+    from tests.unit.record_support import PLAN_REL, SLUG, fr
+
+    root = _at_review(tmp_path, leftover=False)
+    _record, out = _resolve_review(root)
+    assert out.exit_code == 0, out.output
+    state = _state(root)
+    order = list(state.steps)
+    later = order[order.index("implement") + 1 :]
+    steps = {
+        **state.steps,
+        "implement": state.steps["implement"].model_copy(update={"state": "running"}),
+        **{k: state.steps[k].model_copy(update={"state": "pending", "exit": None}) for k in later},
+    }
+    reopened = state.model_copy(update={"cursor": "implement", "steps": steps})
+    save_run_state(root, reopened)
+    _finding(root, "plan", SLUG, "note-1")
+    _commit(root, "a leftover after the group's last unit")
+
+    out = fr(root, ["run", "advance", "r1"])
+
+    assert out.exit_code == 0, out.output
+    assert (root / PLAN_REL / "02.yaml").is_file()
+    assert _brief(out.output)["item"] == "phase/2"
+
+
+def test_a_whole_group_resolve_generates_instead_of_completing(tmp_path: Path) -> None:
+    from tests.unit.record_support import PLAN_REL, fr
+
+    root = _at_review(tmp_path)
+
+    out = fr(root, [*STEP, "implement", "--state", "done"])
+
+    assert out.exit_code == 0, out.output
+    assert (root / PLAN_REL / "02.yaml").is_file()
+    state = _state(root)
+    assert state.cursor == "implement" and state.steps["implement"].state == "running"
+
+
+# ── security review: the decision window, and the marker's provenance ───────
+
+
+def _ask_then(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN202
+    """A run that was just asked, and the seam to record decisions and answers."""
+    from fr.git_policy import ask as ask_mod
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+    from fr.run.leftovers import Ask, decide
+
+    root = _leftovers_run(tmp_path, estimate=1)
+    _big_change(root)
+    asked = decide(root, _state(root), kind="phase")
+    assert isinstance(asked, Ask)
+
+    def record(title: str, created: str) -> None:
+        append_journal_entry(
+            journal_path(root, "spec", SPEC_SLUG), SPEC_SLUG,
+            JournalEntry(kind="decision", scope="spec", id=asked.request_id, created=created,
+                         title=title, decided_by="operator"),
+        )  # fmt: skip
+
+    def answer(rounds: object) -> None:
+        monkeypatch.setattr(ask_mod, "answered_rounds_since", lambda env, since: rounds)
+
+    return root, asked, record, answer
+
+
+def _write_raw_decision(root: Path, rid: str, title: str, created: str) -> None:
+    """A decision at an explicit time (`fr journal add` stamps now)."""
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+
+    entry = JournalEntry(
+        kind="decision", scope="spec", id=rid, created=created, title=title,
+        decided_by="operator",
+    )  # fmt: skip
+    append_journal_entry(journal_path(root, "spec", SPEC_SLUG), SPEC_SLUG, entry)
+
+
+def test_a_decision_older_than_the_request_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.run.leftovers import Ask, decide
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    record("Grow", "2000-01-01T00:00:00+00:00")
+    answer(None)
+    _commit(root, "an old decision")
+
+    assert isinstance(decide(root, _state(root), kind="phase"), Ask)
+
+
+def test_of_two_decisions_the_newer_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import HandOff, decide
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    record("Grow", journal_now())
+    # a later decision supersedes under `<id>-<k>`, the form journal ids allow
+    _write_raw_decision(root, f"{asked.request_id}-2", "Hand off", "2999-01-01T00:00:00+00:00")
+    answer(None)
+    _commit(root, "two decisions")
+
+    assert isinstance(decide(root, _state(root), kind="phase"), HandOff)
+
+
+def test_answers_that_do_not_pair_on_a_readable_transcript_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import decide
+    from fr.run.telemetry import Round
+    from fr.run.verdict import RunRefusal
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    record("Grow", journal_now())
+    q = asked.question
+    answer([Round(question_texts=(q,), answer_texts=(q, "x"), answer_pairs=None)])
+    _commit(root, "decision")
+
+    with pytest.raises(RunRefusal):
+        decide(root, _state(root), kind="phase")
+
+
+@pytest.mark.parametrize("fid", ["leftovers-phase", "leftovers-lens", "leftovers-phase-2"])
+def test_the_marker_ids_are_reserved_to_fr(tmp_path: Path, fid: str) -> None:
+    from tests.unit.record_support import SLUG, fr
+
+    root = _run_root(tmp_path)
+
+    out = fr(root, ["journal", "add", "--scope", "plan", "--slug", SLUG, "--kind", "decision",
+                    "--id", fid, "--title", "forged", "--global"])  # fmt: skip
+
+    assert out.exit_code != 0, out.output
+    assert "reserved" in out.output
+
+
+def _self_review_phase_2(root: Path) -> list[str]:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    from tests.unit.record_support import PLAN_REL
+
+    out = CliRunner().invoke(
+        app, ["plan", "self-review", str(root / PLAN_REL)], env={"FR_REPO_ROOT": str(root)}
+    )
+    return [line for line in out.output.splitlines() if "phase 2" in line.lower()]
+
+
+def _generated(tmp_path: Path) -> Path:
+    from fr.run.leftovers import decide, generate
+
+    root = _leftovers_run(tmp_path)
+    _estimate(root, 1000, tier="hard", files=["src/**"])
+    _commit(root, "tier")
+    decision = decide(root, _state(root), kind="phase")
+    generate(root, _state(root), decision.carried, kind="phase")  # type: ignore[union-attr]
+    _commit(root, "generated")
+    return root
+
+
+def test_ticking_the_generated_phase_keeps_its_waiver(tmp_path: Path) -> None:
+    import yaml
+
+    from tests.unit.record_support import PLAN_REL
+
+    root = _generated(tmp_path)
+    path = root / PLAN_REL / "02.yaml"
+    doc = yaml.safe_load(path.read_text())
+    first = next(iter(doc["state"]["steps"]))
+    doc["state"]["steps"][first] = {"state": "x", "ticked_at": "2026-12-02T00:00:00", "note": None}
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+    assert _self_review_phase_2(root) == []
+
+
+def test_an_edited_generated_phase_is_judged_like_any_other(tmp_path: Path) -> None:
+    import yaml
+
+    from tests.unit.record_support import PLAN_REL
+
+    root = _generated(tmp_path)
+    path = root / PLAN_REL / "02.yaml"
+    doc = yaml.safe_load(path.read_text())
+    doc["tasks"][0]["title"] = "something else entirely"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+    assert _self_review_phase_2(root) != []
+
+
+def test_a_marker_without_the_phase_digest_waives_nothing(tmp_path: Path) -> None:
+    from fr.journal.model import journal_path
+
+    from tests.unit.record_support import SLUG
+
+    root = _generated(tmp_path)
+    path = journal_path(root, "plan", SLUG)
+    path.write_text(
+        "\n".join(line for line in path.read_text().splitlines() if "digest" not in line) + "\n"
+    )
+
+    assert _self_review_phase_2(root) != []
+
+
+# ── R9: the carried findings gate the leftovers phase's review ───────────────
+
+
+def _at_leftovers_review(tmp_path: Path) -> tuple[Path, Path]:
+    """Phase 2 generated (carrying plan `note-1` and spec `s1`) and implemented; its
+    review record written, unresolved."""
+    from tests.unit.record_support import RUN, _record_version, fr, implement_record, write_record
+
+    root = _run_root(tmp_path)
+    _estimate(root, 1000)
+    _finding(root, "spec", SPEC_SLUG, "s1", title="spec gap", review_scope="in")
+    _commit(root, "estimate and a spec leftover")
+    _implement_phase_1(root)
+    _record, out = _resolve_review(root)
+    assert out.exit_code == 0, out.output
+    ticks = [f"P2.T{t}.S{k}" for t in (1, 2) for k in (1, 2, 3)]
+    impl = implement_record(item="phase/2", ticks=ticks, refactor=None, journal=None,
+                            resolves=None)  # fmt: skip
+    rec = write_record(root, impl)
+    out = fr(root, [*STEP, "implement-phase", "--item", "phase/2", "--record", str(rec)])
+    assert out.exit_code == 0, out.output
+    review = write_record(
+        root,
+        {"schema_version": _record_version(), "run": RUN, "step": "review-phase",
+         "item": "phase/2", "outcome": "done",
+         "journal": [{"kind": "review", "id": "r-p2", "title": "review", "body": "none"}],
+         "evidence": {"review": "r-p2", "reviewer": "reviewer-2"}},
+    )  # fmt: skip
+    _commit(root, "phase 2 review record")
+    return root, review
+
+
+def test_the_leftovers_review_is_refused_while_a_carried_finding_is_open(tmp_path: Path) -> None:
+    from tests.unit.record_support import SLUG, fr
+
+    root, review = _at_leftovers_review(tmp_path)
+
+    out = fr(root, [*STEP, "review-phase", "--item", "phase/2", "--record", str(review)])
+
+    assert out.exit_code == 2, out.output
+    text = " ".join(out.output.split())
+    assert f"fr journal resolve --scope spec --slug {SPEC_SLUG} --id s1 --state fixed" in text
+    assert f"fr journal resolve --scope plan --slug {SLUG} --id note-1 --state fixed" in text
+
+    for scope, slug, fid in (("spec", SPEC_SLUG, "s1"), ("plan", SLUG, "note-1")):
+        fixed = fr(root, ["journal", "resolve", "--scope", scope, "--slug", slug, "--id", fid,
+                          "--state", "fixed", "--note", "fixed with a test"])  # fmt: skip
+        assert fixed.exit_code == 0, fixed.output
+    _commit(root, "fixed")
+
+    out = fr(root, [*STEP, "review-phase", "--item", "phase/2", "--record", str(review)])
+
+    assert "unauthorized" not in out.output, out.output
+    from fr.run import units
+
+    record = _state(root).steps["implement"]
+    assert units.unit_state(record, "phase/2/review-phase") == "done", out.output

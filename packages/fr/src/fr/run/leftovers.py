@@ -21,7 +21,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from fr.journal.leftovers import LEFTOVERS_MARKERS, qualified_id, reopen_id
+from fr.journal.leftovers import (
+    DIGEST_PREFIX,
+    LEFTOVERS_MARKERS,
+    phase_digest,
+    qualified_id,
+    reopen_id,
+)
 from fr.journal.model import (
     JournalEntry,
     JournalScope,
@@ -113,8 +119,7 @@ Decision = Complete | Generate | HandOff | Ask
 
 @dataclass(frozen=True)
 class GroupOutcome:
-    """What `before_group_completes` did: the generated phase's number (None: the group
-    completes) and the lines to print."""
+    """The generated phase's number (None: the group completes), and lines to print."""
 
     phase: int | None = None
     says: tuple[Say, ...] = field(default_factory=tuple)
@@ -155,16 +160,9 @@ def collect(repo_root: Path, state: RunState, kind: Kind) -> list[Carried]:
         for fid in leftover_ids(entries):
             if kind == "lens" and not is_lens_finding(fid):
                 continue
-            entry = by_id.get(fid)
-            out.append(
-                Carried(
-                    scope=scope,  # type: ignore[arg-type]
-                    slug=slug,
-                    id=fid,
-                    title=entry.title if entry is not None else fid,
-                    body=entry.body if entry is not None else "",
-                )
-            )
+            e = by_id.get(fid)
+            title, body = (e.title, e.body) if e is not None else (fid, "")
+            out.append(Carried(scope, slug, fid, title, body))  # type: ignore[arg-type]
     return out
 
 
@@ -177,14 +175,6 @@ def _plan_rel(state: RunState) -> str:
     return plan_rel
 
 
-def _plan_entries(repo_root: Path, state: RunState) -> tuple[str, list[JournalEntry]]:
-    slug = Path(_plan_rel(state)).name
-    for scope, journal_slug, entries in _journals(repo_root, state):
-        if scope == "plan" and journal_slug == slug:
-            return slug, entries
-    return slug, []
-
-
 # ── decide ──────────────────────────────────────────────────────────────────
 
 
@@ -195,7 +185,10 @@ def decide(
     carried = tuple(collect(repo_root, state, kind))
     if not carried:
         return Complete()
-    _slug, plan_entries = _plan_entries(repo_root, state)
+    plan_slug = Path(_plan_rel(state)).name
+    plan_entries = [
+        e for sc, g, es in _journals(repo_root, state) if (sc, g) == ("plan", plan_slug) for e in es
+    ]
     if any(e.kind == "decision" and e.id == MARKERS[kind] for e in plan_entries):
         return Complete()
     git_dir, head = _git_dir_and_head(repo_root)
@@ -291,16 +284,20 @@ def _recorded_choice(
         entries = parse_journal(path.read_text())
     except FileNotFoundError:
         return None
-    titles = [
-        e.title.strip()
+    since = journal_stamp_as_utc(request.at)
+    recorded = [
+        (journal_stamp_as_utc(e.created), e.title.strip())
         for e in entries
-        if e.kind == "decision" and e.id == request.id and e.decided_by == "operator"
+        if e.kind == "decision"
+        and _names_request(e.id, request.id)
+        and e.decided_by == "operator"
+        and journal_stamp_as_utc(e.created) >= since
     ]
-    if not titles or titles[0] not in (GROW, HAND_OFF):
-        return None
-    title = titles[0]
+    if not recorded or max(recorded)[1] not in (GROW, HAND_OFF):
+        return None  # only a choice made after the request counts; the newest wins
+    title = max(recorded)[1]
     env = os.environ if env is None else env
-    rounds = ask.answered_rounds_since(env, journal_stamp_as_utc(request.at))
+    rounds = ask.answered_rounds_since(env, since)
     advisory = (
         _say(
             f"note: request {request.id}: fr cannot read the operator's answer here, so the "
@@ -317,8 +314,8 @@ def _recorded_choice(
             return title, ()
         seen = next((a.strip() for a in said), "no answer")
         why = f"the operator's answer to it was {seen!r}, not {title + ' ' + request.id!r}"
-    elif asked:
-        return title, advisory
+    elif asked:  # readable, yet the answers do not pair with their questions
+        why = "fr cannot tell which answer belongs to the question naming it"
     else:
         why = "the transcript shows no answered question naming it"
     raise _refused(
@@ -326,6 +323,12 @@ def _recorded_choice(
         "operator's exact choice decides; ask again with the request id in the question, "
         "and record the title it names."
     )
+
+
+def _names_request(fid: str, rid: str) -> bool:
+    """The request's own id, or a superseding `<id>-<k>` recorded after a change of mind."""
+    tail = fid.removeprefix(f"{rid}-")
+    return fid == rid or (tail != fid and tail.isdigit())
 
 
 # ── generate ────────────────────────────────────────────────────────────────
@@ -367,9 +370,9 @@ def generate(repo_root: Path, state: RunState, carried: tuple[Carried, ...], kin
         files=tuple(files),
         estimate_lines=0,
     )
-    path = plan_dir / f"{number:02d}.yaml"
+    path, text = plan_dir / f"{number:02d}.yaml", phase_text(spec)
     remember(path)
-    path.write_text(phase_text(spec))
+    path.write_text(text)
     note_record_write(repo_root, path)
     plan_slug = plan_dir.name
     plan_path = journal_path(repo_root, "plan", plan_slug)
@@ -384,7 +387,9 @@ def generate(repo_root: Path, state: RunState, carried: tuple[Carried, ...], kin
             created=journal_now(),
             phase=number,
             title=f"phase {number} carries the run's {len(carried)} leftover(s)",
-            body=f"Phase {number} carries:\n\n" + "\n".join(f"- {c.qid}" for c in carried),
+            body=f"Phase {number} carries:\n\n"
+            + "\n".join(f"- {c.qid}" for c in carried)
+            + f"\n\n{DIGEST_PREFIX}{phase_digest(text)}",
         ),
     )
     for c in carried:
