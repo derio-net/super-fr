@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-queue-overlap-authority
 workflow: fr-goal@1
 branch: feat/batch-queue-overlap-authority
 started: '2026-12-02T08:56:11+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -160,8 +160,8 @@ steps:
     stdout: |
       3 out-of-scope finding(s): p1-r4, p2-r2, p3-r4
   lens-review:
-    state: running
-    at: '2026-12-02T10:25:42+00:00'
+    state: done
+    at: '2026-12-02T10:52:58+00:00'
     units:
       step/lens-review:
         attempts:
@@ -169,6 +169,13 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:52:58+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: docs-accuracy=a6572ac9e0b12fce5,errors=aacc6bb3188cf8053,tests=aa021ea65cb733ff7
+          findings: l-errors-r1,l-errors-r2,l-errors-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
+          lenses: docs-accuracy=14:none;errors=19:l-errors-r1,l-errors-r2,l-errors-r3;tests=32:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
   deliver:
     state: pending
 fr_version: 9.1.0rc12

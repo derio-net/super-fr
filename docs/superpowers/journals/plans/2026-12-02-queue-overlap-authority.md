@@ -243,3 +243,103 @@ test_no_login_match_of_any_shape_in_preapprove_or_queue_add forbids any matches/
 ### p3-r4-resolved · finding [out-of-scope] · resolves p3-r4: requester's repo argument is ignored by the verbs' factory lambdas (phase 3)
 
 Harmless today and true of the verbs' one-client-per-command design before this change; #1798 replaces this implementation behind the port.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a failed trial's GitError/TriageError text is discarded and the warning names no cause
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · batch_plans' Unread reasons are never surfaced
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · an entry with no PR files is silently treated as overlapping nothing
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · the driver's acted ignoring quiet trial lines is untested
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · board/driver order parity untested
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · R7 same-pass ejection of trial conflicts on different paths untested
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · dispatch_batch passing batch_plans into the brief untested
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · trial_ejects' held decision on a spent budget untested
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-02T10:52:58+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · test_is_operator restated the code under test
+
+Lens reviewer tag: in.
+
+<!-- fr:journal kind=discovery scope=plan id=flake-b2-sha created=2026-12-02T10:52:58+00:00 -->
+### flake-b2-sha · discovery · test_queue_trial_drive's 'b2 never trialled' assertion was a substring match on a line holding a hex sha
+
+Two early failures seen by the lens fixer: a sha containing 'b2' read as batch b2. Fixed with a word-boundary match.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-02T10:52:58+00:00 -->
+### lens-review · review · lens review: docs-accuracy none, errors 3 in, tests 6 in
+
+One reviewer per lens over 6c5817d44..HEAD with the shape file; docs-accuracy found no false claim; all 9 errors/tests findings fixed with tests that fail without the fix.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a failed trial's GitError/TriageError text is discarded and the warning names no cause
+
+queue_trial.trial_port returns TrialFailed(reason); the once-per-(entry, head) warning names it (test_queue_trial.py::test_a_git_failure_returns_its_cause, test_a_triage_error_returns_its_cause).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: batch_plans' Unread reasons are never surfaced
+
+overlap_lines and overlap_brief_lines say once per compared batch `plan not read (<reason>); its cited paths are compared` (test_wave_overlap.py::test_an_unread_plan_is_said_once_by_the_verbs_and_the_brief).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: an entry with no PR files is silently treated as overlapping nothing
+
+the planner emits one queue-warn per (entry, head) while another entry's files were read (test_wave_queue_planner.py::test_an_entry_whose_files_are_unread_is_said_once_per_entry_and_head).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: the driver's acted ignoring quiet trial lines is untested
+
+test_triage_batch_drive_cmd.py::test_a_pass_whose_only_queue_output_is_a_quiet_trial_line_has_not_acted (exit 3; fails with acted = True).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: board/driver order parity untested
+
+test_triage_batch_drive_cmd.py::test_the_board_ignores_the_generated_and_version_files_the_driver_ignores (fails with views.py's repo config dropped).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: R7 same-pass ejection of trial conflicts on different paths untested
+
+test_wave_queue_handback_planner.py::test_two_trial_conflicts_on_different_paths_are_both_handed_back_in_one_pass (fails with a break after the first eject).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: dispatch_batch passing batch_plans into the brief untested
+
+test_triage_batch_dispatch.py::test_dispatch_reads_the_plans_through_its_own_clone_into_the_brief (fails with plans=None).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: trial_ejects' held decision on a spent budget untested
+
+test_wave_queue_handback_planner.py::test_a_trial_conflict_on_a_spent_budget_is_held_as_a_build_conflict_is: identical plan to a build conflict but the detail; no code change needed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-02T10:52:58+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: test_is_operator restated the code under test
+
+replaced by literal expectations over pr_authors incl. a bot and case variants (test_queue_authority.py::test_is_operator_is_the_viewer_or_a_listed_pr_author, test_with_no_pr_authors_only_the_viewer_is_an_operator).
