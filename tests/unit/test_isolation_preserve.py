@@ -869,8 +869,11 @@ def test_p4_f10_git_less_fallback_when_status_fails(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
     _write_run(st.worktree, "r1")
     (st.worktree / "docs/superpowers/n.md").write_text("n\n")
-    runner.fail = ["git", "status"]
+    runner.fail = ["git", "--no-optional-locks", "status"]
     report = target.down(st, force=True)
+    # The injection must have fired, or this test proves nothing about the fallback
+    # (review p1-r1: a status argv change once disarmed it silently).
+    assert any(c[: len(runner.fail)] == runner.fail for c in runner.calls)
     assert report.preserved_dir is not None
     files = {f["path"]: f["base_blob"] for f in _tomb(repo)["files"]}
     assert files["docs/superpowers/n.md"] is None
@@ -900,7 +903,7 @@ def test_p4_f12_undecodable_porcelain_is_an_isolation_error(tmp_path: Path) -> N
     _, runner, _, st = _upped(tmp_path)
 
     def raising(argv: list[str], cwd: Path | None = None, **kw: Any) -> Any:
-        if argv[:2] == ["git", "status"]:
+        if argv[:3] == ["git", "--no-optional-locks", "status"]:
             raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
         return runner(argv, cwd=cwd, **kw)
 

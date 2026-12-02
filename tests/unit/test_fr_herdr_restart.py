@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +88,8 @@ def _classify(**over: Any) -> restart.Skip | restart.Plan:
         "transcript_exists": True,
         "self_pane": "w9:p9",
         "excluded": frozenset(),
+        "age": 3600.0,
+        "grace": 600.0,
     }
     args.update(over)
     return restart.classify(**args)
@@ -430,18 +433,55 @@ def test_a_taken_name_falls_back_to_send_text(monkeypatch: pytest.MonkeyPatch) -
 def test_a_resumed_agent_without_its_name_is_renamed(monkeypatch: pytest.MonkeyPatch) -> None:
     """R7: the fallback types the command, so the resumed agent comes back nameless."""
     taken = HerdrError("agent name b-demo-1234 is already used", code="agent_name_taken")
+    renamed: list[bool] = []
+
+    def listing(args: list[str]) -> dict[str, Any]:
+        return _back(name="b-demo-1234" if renamed else None)
+
+    def rename(args: list[str]) -> dict[str, Any]:
+        renamed.append(True)
+        return {}
+
     fake = _install(
+        monkeypatch,
+        {**OK_SCRIPT, "agent start": [taken], "agent list": [listing], "agent rename": [rename]},
+    )
+    outcome = restart.restart(PLAN)
+    assert outcome == restart.Outcome("w2:p9", True, "restarted", None)
+    assert ["agent", "rename", "w2:p9", "b-demo-1234"] in fake.calls
+    assert fake.calls[-1] == ["agent", "list"]  # the name was read back (R6)
+
+
+def test_a_rename_the_listing_does_not_show_is_a_lost_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-01-restart-fresh-sessions R6: a rename counts only once it reads back."""
+    taken = HerdrError("agent name b-demo-1234 is already used", code="agent_name_taken")
+    _install(
         monkeypatch,
         {
             **OK_SCRIPT,
             "agent start": [taken],
-            "agent list": [_back(name=None)],
+            "agent list": [_back(name="other-name")],
             "agent rename": [{}],
         },
     )
+    assert restart._restore_name(PLAN) == "name still other-name"
     outcome = restart.restart(PLAN)
-    assert outcome == restart.Outcome("w2:p9", True, "restarted", None)
-    assert fake.calls[-1] == ["agent", "rename", "w2:p9", "b-demo-1234"]
+    assert outcome.reason == "restarted; name not restored: name still other-name"
+
+
+def test_a_rename_that_reads_back_is_no_lost_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _install(
+        monkeypatch,
+        {
+            **OK_SCRIPT,
+            "agent list": [_back(name=None), _back(name="b-demo-1234")],
+            "agent rename": [{}],
+        },
+    )
+    assert restart._restore_name(PLAN) is None
+    assert fake.verbs() == ["agent list", "agent rename", "agent list"]
 
 
 def test_a_failed_rename_keeps_the_restart_ok_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -674,11 +714,17 @@ def _native_pane_locks(native_herdr_cache):
 
 
 def _world(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, panes: dict[str, str], **script: Any
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    panes: dict[str, str],
+    pids: dict[str, Any] | None = None,
+    **script: Any,
 ) -> FakeHerdr:
     """Claude panes `panes` (pane id -> screen fixture), each idle, session `s-<pane>`,
     transcripts present, cwd /home/user/proj; every restart succeeds unless scripted."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    # every claude process an hour old unless a test says otherwise (R3's age check)
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: 3600.0)
     slug = tmp_path / "projects" / "-home-user-proj"
     slug.mkdir(parents=True)
     agents = []
@@ -698,7 +744,10 @@ def _world(
         pane = args[3]
         if pane in state["left"] and pane not in state["back"]:
             return SHELL_ONLY
-        return _procs(["claude", "--resume", f"s-{pane}"])
+        info = _procs(["claude", "--resume", f"s-{pane}"])
+        if pids and pane in pids:  # a per-pane claude pid (R3's age is read per process)
+            info["result"]["process_info"]["foreground_processes"][0]["pid"] = pids[pane]
+        return info
 
     def read(args: list[str]) -> dict[str, Any]:
         return {"raw": _screen(panes[args[2]])}
@@ -1285,3 +1334,111 @@ def test_l_tests_r5_a_moved_screen_without_the_way_back_sends_no_esc(
     assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
     assert outcome.resume is None and outcome.hint == restart._AGENTS_HINT
     assert not _esc(fake) and "agent start" not in fake.verbs()
+
+
+# --- 2026-12-01-restart-fresh-sessions R3: a young process is never restarted -------
+
+
+def _ps(stdout: str, code: int = 0) -> Any:
+    def run(argv: list[str], **kw: Any) -> Any:
+        assert argv[:3] == ["ps", "-o", "etime="] and argv[3:] == ["-p", "4242"]
+        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr="")
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("etime", "seconds"),
+    [("05:07\n", 307.0), ("  01:02:03\n", 3723.0), ("2-01:02:03\n", 2 * 86400 + 3723.0)],
+)
+def test_process_age_parses_ps_etime(etime: str, seconds: float) -> None:
+    assert restart._process_age(4242, run=_ps(etime)) == seconds
+
+
+@pytest.mark.parametrize("bad", [_ps("", 0), _ps("05:07\n", 1), _ps("soon\n", 0)])
+def test_process_age_is_none_when_ps_fails_or_says_nothing(bad: Any) -> None:
+    assert restart._process_age(4242, run=bad) is None
+
+
+def test_process_age_is_none_when_ps_cannot_run() -> None:
+    def missing(argv: list[str], **kw: Any) -> Any:
+        raise FileNotFoundError("ps")
+
+    assert restart._process_age(4242, run=missing) is None
+
+
+def test_a_young_process_is_fresh_and_an_unreadable_age_is_never_restarted() -> None:
+    assert _reason(_classify(age=60.0, grace=600.0)) == "fresh"
+    assert _reason(_classify(age=None, grace=600.0)) == "age unreadable"
+    assert isinstance(_classify(age=None, grace=0.0), restart.Plan)
+    assert isinstance(_classify(age=601.0, grace=600.0), restart.Plan)
+    # checked right after no-process, before the transcript
+    assert _reason(_classify(age=60.0, grace=600.0, transcript_exists=False)) == "fresh"
+    assert _reason(_classify(argv=None, age=60.0, grace=600.0)) == "no-process"
+
+
+def test_restart_idle_skips_a_young_pane_and_sends_it_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _world(monkeypatch, tmp_path, {"a": "screen-empty.json", "b": "screen-empty.json"})
+    ages = {100: 30.0}  # pane a's claude is the first process: pid 100
+
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: ages.get(pid, 3600.0))
+    report = restart.restart_idle(yes=True, exclude=(), grace=600.0)
+    assert [(ln.pane_id, ln.verdict, ln.detail) for ln in report.lines] == [
+        ("a", "skip", "fresh"),
+        ("b", "skip", "fresh"),
+    ]
+    assert fake.keys_sent() == []
+
+
+def test_restart_idle_spares_only_the_young_pane_when_pids_differ(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _world(
+        monkeypatch, tmp_path, {"a": "screen-empty.json", "b": "screen-empty.json"},
+        pids={"a": 201, "b": 202},
+    )  # fmt: skip
+    ages = {201: 30.0, 202: 3600.0}  # a: young, b: old
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: ages[pid])
+    report = restart.restart_idle(yes=False, exclude=(), grace=600.0)
+    assert [(ln.pane_id, ln.verdict, ln.detail) for ln in report.lines] == [
+        ("a", "skip", "fresh"),
+        ("b", "ok", "would restart"),
+    ]
+    assert fake.keys_sent() == []
+
+
+def test_a_claude_process_with_a_non_integer_pid_reads_age_unreadable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _world(monkeypatch, tmp_path, {"a": "screen-empty.json"}, pids={"a": "101"})
+    asked: list[Any] = []
+    monkeypatch.setattr(restart, "_process_age", lambda pid, **kw: asked.append(pid) or 3600.0)
+    report = restart.restart_idle(yes=False, exclude=(), grace=600.0)
+    assert [(ln.verdict, ln.detail) for ln in report.lines] == [("skip", "age unreadable")]
+    assert asked == []  # ps is never asked about a pid that is not an integer
+
+
+def test_a_process_exactly_as_old_as_the_grace_is_restarted_not_fresh() -> None:
+    """The comparison is `age < grace`: the grace's own second is already old enough."""
+    assert isinstance(_classify(age=600.0, grace=600.0), restart.Plan)
+    assert _reason(_classify(age=599.0, grace=600.0)) == "fresh"
+
+
+def test_restart_idle_reads_the_claude_process_pid(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _world(monkeypatch, tmp_path, {"a": "screen-empty.json"})
+    fake.script["pane process-info"] = [CLAUDE_UP]  # node mcp is pid 100, claude pid 101
+    asked: list[int] = []
+
+    def age(pid: int, **kw: Any) -> float:
+        asked.append(pid)
+        return 5.0
+
+    monkeypatch.setattr(restart, "_process_age", age)
+    report = restart.restart_idle(yes=True, exclude=())  # default grace: the constant
+    assert [(ln.verdict, ln.detail) for ln in report.lines] == [("skip", "fresh")]
+    assert set(asked) == {101}
+    assert fake.keys_sent() == []

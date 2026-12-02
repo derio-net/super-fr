@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, over
 
 if TYPE_CHECKING:
     from fr.ghclient import BaseRules, GhClient
+    from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
@@ -163,6 +164,7 @@ class DriverState(Protocol):
     _method_source: dict[str, str]
     _ctx_checked: set[str]
     _ctx_held: dict[str, DefaultBranchUnknown]
+    _under_ask: dict[str, str | None]  # per pass: repo -> why it is held under ask (R8)
     _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
@@ -191,6 +193,7 @@ class DriverState(Protocol):
     _held: int
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
+    _pass_started: datetime
     _queue_execs: dict[str, QueueExecutor]
     queue_only: bool
     _queue_admitted: dict[str, Admitted]
@@ -238,6 +241,8 @@ class DriverState(Protocol):
     def _start_fresh(self, name: str, item: Any) -> tuple[str, bool]: ...
 
     def checkout(self, repo: str) -> Checkout: ...
+
+    def unattended_hold(self, repo: str) -> str | None: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
 
@@ -465,6 +470,7 @@ class DriverPorts:
     pr_branches: Callable[[Facts, str], dict[int, str]]
     patch_id_reader: Callable[[Checkout, Mapping[int, str]], PatchIdOf]
     read_repo: Callable[[Action, Mapping[str, str], ClaimEnv | None], str | None]
+    remote_gate: Callable[[Path], RemoteWriteGate]  # a checkout's git.push/git.pr gate (R5)
 
     # -- the clock
     now: Callable[[], datetime]

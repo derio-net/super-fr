@@ -760,6 +760,53 @@ def test_a_halt_lifts_when_the_default_branch_moves_and_the_queue_rebuilds() -> 
     assert _one(plan, "queue-rebuild").base == "m1" * 20
 
 
+CHECK_PENDING = (
+    "the default branch refused the queue's push (`git push ...` failed in /w: remote: error: "
+    "GH013: Repository rule violations found for refs/heads/main. remote: Review all "
+    "repository rules at https://github.com/o/r/rules?ref=refs%2Fheads%2Fmain remote: remote: "
+    '- Required status check "ci-ok" is expected. remote: To https://github.com/o/r ! [remote '
+    "rejected] abc -> main (push declined due to repository rule violations)). Under ..."
+)
+MIXED = CHECK_PENDING.replace(
+    "remote: - Required",
+    "remote: - Changes must be made through a pull request. remote: - Required",
+)
+
+
+def test_a_halt_for_a_required_check_still_expected_stops_nothing() -> None:
+    """gh#1905: a halt an older fr recorded for a pending required check clears by itself:
+    the planner lands the green combination again, with no Need."""
+    events = (_built(1, "s1", "a"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert "queue-need" not in _kinds(plan)
+    assert _one(plan, "queue-land").entries == ("a",)
+
+
+def test_a_real_halt_before_a_pending_check_halt_still_stops_the_queue() -> None:
+    events = (_built(1, "s1", "a"), _halt("held"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert _kinds(plan) == ["queue-need"]
+    assert "GH013" in _one(plan, "queue-need").detail
+
+
+def test_a_halt_naming_a_rule_besides_a_pending_check_still_stops_the_queue() -> None:
+    """Review d-r1: a refusal that also names a rule that never clears by itself is a halt."""
+    plan = plan_queue(_abc(_built(1, "s1", "a"), _halt("held", detail=MIXED), slots=_green("s1")))
+    assert _kinds(plan) == ["queue-need"]
+
+
+def test_is_check_pending_reads_every_violation_line() -> None:
+    from fr.triage.wave_queue import is_check_pending
+
+    assert is_check_pending(CHECK_PENDING)
+    assert not is_check_pending(MIXED)
+    assert not is_check_pending(REFUSED)
+    two = "error: GH013: Repository rule violations found for refs/heads/main.\n" + (
+        '- Required status checks "a" and "b" are expected.\nTo /tmp/o.git\n ! [remote rejected]'
+    )
+    assert is_check_pending(two)
+
+
 def test_a_halt_is_a_blocked_action_of_the_pass_so_needs_you_lists_it() -> None:
     from fr.triage.queue_reports import queue_reports as _queue_reports
 

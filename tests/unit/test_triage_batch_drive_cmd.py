@@ -6774,14 +6774,18 @@ MERGE_REF = "7" * 40
 
 def _provable_b1(
     tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
-    *, trust: bool = True,
+    *, trust: bool = True, required: bool = False,
 ) -> None:  # fmt: skip
     """b1 alone in its queue, built on `main` (which has not moved since the queue opened),
     its combination SLOT_SHA still pending, and PR #101's merge ref the same tree over
     (main, sha-101), its gate green on a `pull_request` run of PR #101 against `main`
     created after the open (spec 2026-11-30-queue-followups-2 R8). *trust*: the repo's
-    `queue.trust_merge_ref` (R8e)."""
+    `queue.trust_merge_ref` (R8e). *required*: `main` requires its gate on the pushed commit
+    (gh#1905); without it `main` requires no check, so a push lands on the merge ref's proof."""
     from fr.triage.model import QueueBuiltEvent, QueueEntryRef
+
+    if not required:
+        monkeypatch.setattr(world, "required_check_names", lambda repo, base: [], raising=False)
 
     _queued_b1(tmp_path, world, QueueBuiltEvent(
         kind="queue_built", at=NOW, slot=1, sha=SLOT_SHA, entry=QueueEntryRef(batch="b1"),
@@ -6858,6 +6862,23 @@ def test_the_witness_is_off_unless_the_repo_trusts_its_merge_ref(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
     assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
+
+
+def test_the_witness_is_off_when_main_requires_checks_on_the_pushed_commit(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """gh#1905: under `queue.land: push` a branch rule requiring a check judges the exact
+    pushed commit, so a merge ref's proof can only end in a refused push. The driver never
+    trusts there: it reads no merge ref, the slot waits for its own checks, and it says why."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, required=True)
+    snaps = _snapshots(monkeypatch)
+    asked: list[str] = []
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: asked.append(ref))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
+    assert "merge-ref trust is off" in out and "test" in out, out
 
 
 def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(

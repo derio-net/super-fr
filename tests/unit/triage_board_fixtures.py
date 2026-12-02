@@ -240,3 +240,10 @@ def id_ancestors(page: str) -> dict[str, tuple[tuple[str, str | None], ...]]:
     p = P()
     p.feed(page)
     return p.found
+
+
+NO_BLOCKERS: dict[str, tuple[str, ...]] = {
+    f"{gate}{env}": () for gate in ("tester", "devops") for env in ("", "@staging", "@prod")
+}
+"""A gate-blockers read (spec 2026-12-01-gate-blockers-shared R1) that found nothing holding
+any post-merge instance: what a ledger carries for a gate its recorded evidence closes."""

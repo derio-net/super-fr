@@ -14,6 +14,13 @@ act, `refresh` compares the workspace with `origin/<default>`:
   moves forward only), pushes it leased, reopens the changed and added ops in the host
   state and re-checks trust. A refresh after stage 4 that reopened anything sends the run
   back to stage 4.
+
+Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R15) the run's ops and Test
+Plan live on the artifact branch, not the product: `refresh_artifact` compares them as the
+stage last saw them (`artifact_seen`: the pin, then each confirmed update) with the
+artifact branch's fetched tip, and a confirmed update fast-forwards the artifact checkout
+and records that commit. Nothing is merged into the product ops branch, and the pin never
+moves.
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ if TYPE_CHECKING:
 
     from fr.ops.gate import Gate, GateState, OpsTree
     from fr.ops.model import Op
+    from fr.ops.placement import ArtifactCheckout
     from fr.spec import Step
 
 
@@ -47,14 +55,14 @@ class Drift:
         return bool(self.added or self.removed or self.changed or self.test_plan)
 
 
-def _ops_of(root: Path, plan_rel: str, side: str) -> dict[str, Op]:
-    """The run's ops on one side, by id (runbook ops the plan needs included); a carrier
-    that does not load is a refusal, never an empty set."""
-    from fr.ops.load import OpsLoadError, load_ops
+def _ops_of(root: Path, plan_rel: str, side: str, ops_root: Path | None = None) -> dict[str, Op]:
+    """The run's ops on one side, by id (runbook ops the plan needs included, read for
+    *ops_root*, else *root*); a carrier that does not load is a refusal, never an empty set."""
+    from fr.ops import load
 
     try:
-        return {lo.op.id: lo.op for lo in load_ops(root / plan_rel, root).ops}
-    except (OpsLoadError, OSError) as exc:
+        return {lo.op.id: lo.op for lo in load.load_ops(root / plan_rel, ops_root or root).ops}
+    except (load.OpsLoadError, OSError) as exc:
         raise StageFailed(f"the ops on {side} cannot be read: {exc}", code=2) from exc
 
 
@@ -73,24 +81,35 @@ def _steps_of(root: Path, spec_rel: str | None, side: str) -> list[Step] | None:
         raise StageFailed(f"the Test Plan on {side} cannot be read: {exc}", code=2) from exc
 
 
-def drift(workspace_root: Path, default_root: Path, plan_rel: str, spec_rel: str | None) -> Drift:
-    """The ops and the Test Plan of the ops workspace against the default branch (R1). A
-    plan directory the default branch lacks is a refusal (R5), as is a side that cannot be
-    read: unknown is never "equal"."""
+def drift(
+    workspace_root: Path,
+    default_root: Path,
+    plan_rel: str,
+    spec_rel: str | None,
+    *,
+    ops_root: Path | None = None,
+    sides: tuple[str, str] = ("the ops workspace", "the default branch"),
+) -> Drift:
+    """The ops and the Test Plan of the ops workspace against the default branch (R1); the
+    two sides are roots, a checkout or a snapshot (R15: under quiet and stealth, the artifact
+    branch at the commit the stage last saw and at its fetched tip, named by *sides*, with
+    the runbook read for *ops_root*). A plan directory the default side lacks is a refusal
+    (R5), as is a side that cannot be read: unknown is never "equal"."""
+    mine_side, tip_side = sides
     if not (default_root / plan_rel).is_dir():
         raise StageFailed(
-            f"the run's plan directory {plan_rel} is not on the default branch; the ops "
+            f"the run's plan directory {plan_rel} is not on {tip_side}; the ops "
             "workspace cannot be brought up to date",
             code=2,
         )
-    mine = _ops_of(workspace_root, plan_rel, "the ops workspace")
-    tip = _ops_of(default_root, plan_rel, "the default branch")
+    mine = _ops_of(workspace_root, plan_rel, mine_side, ops_root)
+    tip = _ops_of(default_root, plan_rel, tip_side, ops_root)
     return Drift(
         added=tuple(i for i in tip if i not in mine),
         removed=tuple(i for i in mine if i not in tip),
         changed=tuple(i for i in mine if i in tip and mine[i] != tip[i]),
-        test_plan=_steps_of(workspace_root, spec_rel, "the ops workspace")
-        != _steps_of(default_root, spec_rel, "the default branch"),
+        test_plan=_steps_of(workspace_root, spec_rel, mine_side)
+        != _steps_of(default_root, spec_rel, tip_side),
     )
 
 
@@ -150,18 +169,26 @@ def _runbook_rel(root: Path) -> list[str]:
     return [runbook] if runbook else []
 
 
-def _settle_pending_merge(gate: Gate, tree: OpsTree) -> None:
+def _settle_pending_merge(gate: Gate, tree: OpsTree, co: ArtifactCheckout | None = None) -> None:
     """A refresh whose merge failed left the pinned commit for the operator to merge by
     hand (l-errors-r3). Whatever that commit's plan journal holds is the default branch's,
-    so it joins the reopened ops' `before` even when the hand merge left no drift."""
+    so it joins the reopened ops' `before` even when the hand merge left no drift. Under
+    quiet and stealth (*co*) the commit is the artifact branch's, read there: the product
+    tree holds no journal (review p4-r7)."""
     from fr.ops.gate import head_entry_ids
+    from fr.ops.placement import journal_entry_ids
 
     pending = gate.state.pending_merge()
     if pending is None:
         return
     ops, before = gate.state.reopened()
     if ops:
-        merged_in = head_entry_ids(tree, pending, "plan", gate.target.slug)
+        slug = gate.target.slug
+        merged_in = (
+            head_entry_ids(tree, pending, "plan", slug)
+            if co is None
+            else journal_entry_ids(co, pending, "plan", slug)
+        )
         gate.state.set_reopened(ops, before | merged_in)
     gate.state.set_pending_merge(None)
 
@@ -175,8 +202,12 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
 
     from fr.artifacts.paths import KIND_DIRS
     from fr.ops.gate import _head_paths, valid_sha
+    from fr.ops.placement import artifact_checkout
     from fr.requirements import run_spec
 
+    if (co := artifact_checkout(gate)) is not None:
+        refresh_artifact(gate, tree, stage, co)
+        return
     t = gate.target
     try:
         gate.host.fetch(gate.default, strict=True)  # a stale tip is never diffed (l-errors-r1)
@@ -244,10 +275,132 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
         gate.state.set_reopened(ops, before | _entry_ids(tree, t.slug))
     try:
         gate.publish(tree)
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
     except Exception as exc:  # noqa: BLE001 — git's own words
         raise StageFailed(f"cannot push {t.ops_branch}: {exc}") from exc
     gate.say(f"{t.ops_branch} brought up to date with {ref}")
     gate.trust(tree)  # R4: the merged content, before any probe or apply
+    if back_to == 4:
+        raise Restart(f"ops reopened ({', '.join(sorted(reopen))}); back to stage 4")
+    if back_to == 5:
+        raise Restart("the Test Plan changed; back to stage 5")
+
+
+def _artifact_question(d: Drift, seen: str, tip: str) -> str:
+    kinds = (("added", d.added), ("removed", d.removed), ("changed", d.changed))
+    moved = [f"{what}: {', '.join(ids)}" for what, ids in kinds if ids]
+    if d.test_plan:
+        moved.append("Test Plan changed")
+    return (
+        f"UPDATE the run's ops from the artifact branch at {tip[:12]}? They changed since "
+        f"{seen[:12]}, the commit the stage last saw ({'; '.join(moved)}). fr fast-forwards "
+        "the artifact checkout, reopens the changed and added ops and asks for trust again; "
+        "nothing is merged into the ops branch"
+    )
+
+
+def _restart_after(gate: Gate, d: Drift, stage: int) -> int | None:
+    """Reopen the changed and added ops and forget the stages they send the run back to
+    (R6): the stage to restart at, or None."""
+    reopen = {*d.changed, *d.added}
+    back_to = 4 if reopen else 5 if d.test_plan else None  # stage 5 walks the Test Plan
+    if back_to is not None and stage > back_to:
+        gate.state.forget(back_to)
+        return back_to
+    return None
+
+
+MAX_MOVES = 3
+"""How often an update follows the shared artifact checkout moving past the commit it diffed
+before it refuses (review p5-r3)."""
+
+
+def _artifact_drift(
+    co: ArtifactCheckout, tree: OpsTree, plan_rel: str, spec_rel: str | None, seen: str, tip: str
+) -> Drift:
+    """The run's ops and Test Plan at *seen* against *tip*, both read from the artifact
+    checkout's history (snapshots removed afterwards), the runbook read for the workspace."""
+    import shutil
+
+    rels = [plan_rel, *([spec_rel] if spec_rel else [])]
+    mine = theirs = None
+    try:
+        mine = co.materialise(seen, rels)
+        theirs = co.materialise(tip, rels)
+        return drift(
+            mine, theirs, plan_rel, spec_rel, ops_root=Path(tree.path),
+            sides=(f"the artifact branch at {seen[:12]}", f"the artifact branch at {tip[:12]}"),
+        )  # fmt: skip
+    finally:
+        for snapshot in (mine, theirs):
+            if snapshot is not None:
+                shutil.rmtree(snapshot, ignore_errors=True)
+
+
+def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout) -> None:
+    """R15: compare the run's ops and Test Plan as the stage last saw them (`artifact_seen`,
+    else the pin) with the artifact branch's fetched tip; says nothing when they did not
+    change. A change is asked about (under `--yes` too); confirmed, the changed and added ops
+    are reopened, the artifact checkout fast-forwarded to exactly the diffed tip and that
+    commit recorded as the next comparison point (the pin never moves), and trust asked again.
+    The checkout is shared: when another fr command already moved it past the tip, what it
+    now holds is diffed instead, asked about again if it changed more, and recorded (review
+    p5-r3). An update that cannot fast-forward refuses and stays pending: its plan journal is
+    settled on the next run."""
+    from fr.ops.gate import valid_sha
+    from fr.ops.placement import missing_pin, working_entry_ids
+    from fr.requirements import run_spec
+
+    t = gate.target
+    seen = gate.state.artifact_seen() or gate.state.artifact_pin()
+    if seen is None:
+        raise missing_pin(gate)
+    seen = valid_sha(seen, "the artifact commit the stage last saw")
+    tip = co.fetch()  # first: a pending update's commit is read from what it fetched
+    _settle_pending_merge(gate, tree, co)
+    if tip == seen:
+        return
+    spec_rel = run_spec(t.run)
+    d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
+    if not d.differs:
+        return
+    confirmed: Drift | None = None
+    reopen: set[str] = set()
+    before = working_entry_ids(co, "plan", t.slug)  # the feature root's journal, read now
+    for _ in range(MAX_MOVES):
+        if d.differs and d != confirmed:  # asked under --yes too; asked again if it grew
+            if not gate.prompt.confirm(_artifact_question(d, seen, tip)):
+                raise StageFailed(
+                    f"updating the run's ops to the artifact branch at {tip[:12]} declined"
+                )
+            confirmed = d
+        reopen |= {*d.changed, *d.added}
+        if reopen:
+            ops, _ = gate.state.reopened()
+            gate.state.set_reopened(ops | reopen, before)
+        gate.state.set_pending_merge(tip)  # settled by the next run if the update fails
+        head = co.fast_forward_to(tip)  # exactly the diffed commit; refuses, left pending
+        if head == tip:
+            break
+        # another fr command moved the shared checkout past it: what the stage now reads
+        # is *head*, so that is diffed (and asked about when it changed more) and recorded
+        tip = head
+        d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
+    else:
+        raise StageFailed(
+            f"the artifact checkout {co.toplevel} keeps moving while the run's ops are "
+            "updated; re-run once other fr commands there are done",
+            code=2,
+        )
+    back_to = _restart_after(gate, Drift(tuple(sorted(reopen)), (), (), d.test_plan), stage)
+    gate.state.set_pending_merge(None)
+    if reopen:  # what the update brought in is the artifact branch's, never recorded here
+        ops, _ = gate.state.reopened()
+        gate.state.set_reopened(ops, before | working_entry_ids(co, "plan", t.slug))
+    gate.state.set_artifact_seen(tip)
+    gate.say(f"the run's ops updated to the artifact branch at {tip[:12]}")
+    gate.trust(tree)  # R4, R16: the updated ops, before any probe or apply
     if back_to == 4:
         raise Restart(f"ops reopened ({', '.join(sorted(reopen))}); back to stage 4")
     if back_to == 5:

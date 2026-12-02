@@ -57,6 +57,12 @@ describe("writePipelineSentinel", () => {
     expect(data.started_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
 
+  test("a key names the file instead of the event's session (R7)", () => {
+    writePipelineSentinel(skillEvent("fr-goal", "ses_child"), base, "ses_root");
+    expect(existsSync(sentinelOf("ses_root"))).toBe(true);
+    expect(existsSync(sentinelOf("ses_child"))).toBe(false);
+  });
+
   test.each(["fr-brainstorming", "fr-execute", "super-fr:fr-goal"])("%s arms the pipeline", (id) => {
     writePipelineSentinel(skillEvent(id), base);
     expect(existsSync(sentinelOf("ses_1"))).toBe(true);

@@ -533,7 +533,12 @@ def _warned(source: str, target: str) -> Callable[[dict[str, Any]], None]:
 @pytest.mark.parametrize(
     ("source", "target", "words", "fix"),
     [
-        ("prs", "derio-net/super-fr", "PR list", "raise it with --pr-limit"),
+        (
+            "prs",
+            "derio-net/super-fr",
+            "PR history (open and closed PRs)",
+            "raise it with --pr-limit",
+        ),
         ("issues", "derio-net/super-fr", "issue list", "no flag raises this limit"),
         ("repos", "derio-net", "repo list", "no flag raises this limit"),
     ],

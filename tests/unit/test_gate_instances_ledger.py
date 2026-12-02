@@ -15,6 +15,7 @@ from fr.labels import held_gates, passed_gates, pre_merge_held
 
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _kinds, _snap
 from tests.unit.test_triage_batch_drive_cmd import REPO, World, _batch, _dispatch_event, _state
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 PROD = "gate:tester@prod"
 STAGING = "gate:devops@staging"
@@ -327,10 +328,10 @@ def test_pr_gates_actions_per_instance() -> None:
         GatedRow("rd", "devops@staging", walked=True),
     )
     labels = frozenset({"gate:tester", "gate:tester@staging", "gate:devops@staging"})
-    ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True)
+    ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True, blockers=NO_BLOCKERS)
     passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
     assert passes == ["tester@staging"]  # devops@staging is the ops' to pass (R13), by base
-    unpromoted = GateLedger(pr=7, labels=labels, rows=rows)
+    unpromoted = GateLedger(pr=7, labels=labels, rows=rows, blockers=NO_BLOCKERS)
     got = [a.gate for a in gate_actions("b1", REPO, unpromoted, (), set()) if a.kind == "gate-pass"]
     assert got == ["devops@staging", "tester@staging"]
 
@@ -439,10 +440,11 @@ def test_an_unreadable_ops_carrier_passes_no_devops_instance_on_rows() -> None:
     )
     labels = frozenset({"gate:devops", "gate:devops@prod", "gate:tester@prod"})
     ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
-                        promoted=frozenset({"devops"}), promotion_unknown=True)  # fmt: skip
+                        promoted=frozenset({"devops"}), promotion_unknown=True,
+                        blockers=NO_BLOCKERS)  # fmt: skip
     passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
     assert passes == ["tester@prod"]
     known = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
-                       promoted=frozenset({"devops"}))  # fmt: skip
+                       promoted=frozenset({"devops"}), blockers=NO_BLOCKERS)  # fmt: skip
     passes = [a.gate for a in gate_actions("b1", REPO, known, (), set()) if a.kind == "gate-pass"]
     assert passes == ["devops@prod", "tester@prod"]  # read: only the unscoped one is the ops'

@@ -964,3 +964,44 @@ def test_the_real_prover_refuses_a_merge_ref_with_another_tree(tmp_path: Path) -
 def test_the_real_prover_proves_nothing_without_a_merge_ref(tmp_path: Path) -> None:
     clone, main, head, combo = _real_repo(tmp_path)
     assert _prove_real(clone, main, head, combo) is None
+
+
+def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gh#1905 review d-r2: a push refused for a required check still expected is a wait,
+    recorded nowhere, until `check_wait_minutes` pass on the same tip; then it is a halt
+    the operator sees, whose detail is not itself read as a wait."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueHaltEvent
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+    from fr.triage.wave_queue import is_check_pending
+
+    clock = [NOW]
+    recorded: list[Any] = []
+    ports = QueuePorts(
+        checkout=None, client=None, repo=REPO, scope="s", default="main", method="merge",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="push", check_wait_minutes=30), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: recorded.append(e), entry_of=lambda key: None,
+        pr_of=lambda key: None, now=lambda: clock[0], sleep=lambda s: None,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    monkeypatch.setattr(ex, "main_now", lambda: "m" * 40)
+    monkeypatch.setattr(queue_exec, "landings_from", lambda *a, **k: [SimpleNamespace()])
+    waiting = LandResult("wait", detail="main requires a check that has not reported yet")
+    monkeypatch.setattr(queue_exec, "land_push", lambda *a, **k: waiting)
+    action = QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40)
+    record = QueueRecord(repo=REPO, scope="s", base="b0")
+
+    _, said = ex._land(action, record)
+    assert said.startswith("waiting:") and recorded == []
+    clock[0] = NOW + timedelta(minutes=29)
+    _, said = ex._land(action, record)
+    assert said.startswith("waiting:") and recorded == []
+    clock[0] = NOW + timedelta(minutes=30)
+    _, said = ex._land(action, record)
+    (halt,) = recorded
+    assert isinstance(halt, QueueHaltEvent) and halt.state == "held"
+    assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)

@@ -170,6 +170,13 @@ class HostTesterState:
     def mark_finished(self, instance: str) -> None:
         self._add("finished", instance)
 
+    def untouched(self) -> bool:
+        """Whether the walker has recorded nothing for this run: no step started, no
+        instance passed or finished. Only then may it record the artifact pin (spec
+        2026-12-01-gate-blockers-shared R7)."""
+        data = self._data()
+        return not (self._section(data, "started") or self.passed() or self.finished())
+
     def forget_instance(self, instance: str) -> None:
         """Forget that *instance* was passed or finished: the PR holds it again."""
         data = self._data()
