@@ -142,6 +142,13 @@ def size_figures(repo_root: Path, plan: Plan, base: str | None) -> SizeFigures |
         return SizeUnreadable(f"git could not answer ({e})")
 
 
+def over_budget(figures: SizeFigures) -> bool:
+    """Above `SIZE_FLAG_RATIO`× the estimate: THE one comparison the size section's FLAG
+    and the leftovers budget (spec 2026-12-01-run-leftovers-phase R11) read. False with no
+    estimate: there is nothing to compare, and each caller says what that means."""
+    return figures.estimate is not None and figures.changed > SIZE_FLAG_RATIO * figures.estimate
+
+
 def _figures(changes: list[_Change], phases: list[PhaseHeader]) -> SizeFigures:
     estimates = [ph.estimate_lines for ph in phases if ph.estimate_lines is not None]
     return SizeFigures(
@@ -545,7 +552,7 @@ def _size(figures: SizeFigures) -> list[str]:
     else:
         head = f"{counted} against an estimate of {estimate} ({total / estimate:.1f}×)."
     out = [head]
-    if total > SIZE_FLAG_RATIO * estimate:
+    if over_budget(figures):
         out.append(
             f"FLAG: above {SIZE_FLAG_RATIO}× the estimate — add a justification line "
             f"to the PR body."

@@ -750,6 +750,13 @@ def test_a_whole_group_resolve_generates_instead_of_completing(tmp_path: Path) -
     assert (root / PLAN_REL / "02.yaml").is_file()
     state = _state(root)
     assert state.cursor == "implement" and state.steps["implement"].state == "running"
+    # review p2-r3: the earlier units are done, so the generated phase dispatches next
+    nxt = fr(root, ["run", "advance", "r1"])
+    assert nxt.exit_code == 0, nxt.output
+    assert (_brief(nxt.output)["item"], _brief(nxt.output)["step"]) == (
+        "phase/2",
+        "implement-phase",
+    )
 
 
 # ── security review: the decision window, and the marker's provenance ───────
@@ -972,3 +979,126 @@ def test_the_leftovers_review_is_refused_while_a_carried_finding_is_open(tmp_pat
 
     record = _state(root).steps["implement"]
     assert units.unit_state(record, "phase/2/review-phase") == "done", out.output
+
+
+# ── review p2-r1: a change of mind; the request is consumed once acted on ────
+
+
+def _round(question: str, answer: str):  # noqa: ANN202
+    from fr.run.telemetry import Round
+
+    return Round(question_texts=(question,), answer_texts=(question, answer),
+                 answer_pairs=((question, answer),))  # fmt: skip
+
+
+def test_a_change_of_mind_on_a_readable_transcript_acts_on_the_newest_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import HandOff, decide
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    rid, q = asked.request_id, asked.question
+    record("Grow", journal_now())
+    _write_raw_decision(root, f"{rid}-2", "Hand off", "2999-01-01T00:00:00+00:00")
+    answer([_round(q, f"Grow {rid}"), _round(q, f"Hand off {rid}")])
+    _commit(root, "a change of mind")
+
+    assert isinstance(decide(root, _state(root), kind="phase"), HandOff)
+
+
+def test_a_free_text_answer_to_an_earlier_round_does_not_block_the_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import Generate, decide
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    rid, q = asked.request_id, asked.question
+    record("Grow", journal_now())
+    answer([_round(q, "what would the phase hold?"), _round(q, f"Grow {rid}")])
+    _commit(root, "asked twice")
+
+    decision = decide(root, _state(root), kind="phase")
+
+    assert isinstance(decision, Generate) and decision.notes == ()
+
+
+def _request_file(root: Path) -> Path:
+    from fr.git_policy.ask import _store
+
+    from tests.unit.record_support import git
+
+    git_dir = Path(git(root, "rev-parse", "--absolute-git-dir").strip())
+    return _store(git_dir, "leftovers", f"{_state(root).branch}--leftovers-phase")
+
+
+@pytest.mark.parametrize("choice", ["Grow", "Hand off"])
+def test_acting_on_the_choice_consumes_the_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, choice: str
+) -> None:
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import before_group_completes
+
+    root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    assert _request_file(root).is_file()
+    if choice == "Hand off":  # no tracker: nothing to file, each stands by the operator
+        (root / ".fr").mkdir(exist_ok=True)
+        (root / ".fr/profiles.yaml").write_text(
+            "schema_version: 2\nprofiles:\n  dev:\n    purpose: x\ntracking: {type: none}\n"
+        )
+    record(choice, journal_now())
+    answer([_round(asked.question, f"{choice} {asked.request_id}")])
+    _commit(root, "decision")
+
+    before_group_completes(root, _state(root))
+
+    assert not _request_file(root).exists()
+
+
+# ── review p2-r2: the hand-off honours the archive lookup's fail-closed reason ─
+
+
+def test_hand_off_files_nothing_when_the_issue_listing_fails(tmp_path: Path) -> None:
+    from fr.run.leftovers import collect, hand_off
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.record_support import git, snapshot
+
+    root = _leftovers_run(tmp_path)
+    _as_github(root)
+    forge = _Forge()
+
+    def broken(*_a: object, **_k: object) -> list[object]:
+        raise RuntimeError("listing failed")
+
+    forge.list_issues = broken  # type: ignore[method-assign]
+    before, head = snapshot(root), git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(RunRefusal) as refused:
+        hand_off(root, _state(root), collect(root, _state(root), "phase"), "phase", gh=forge)
+
+    assert "listing failed" in "\n".join(s.text for s in refused.value.lines)
+    assert not [c for c in forge.calls if c[0] in ("create_issue", "ensure_labels")]
+    assert snapshot(root) == before and git(root, "rev-parse", "HEAD") == head
+
+
+# ── review p2-r4: one budget comparison ──────────────────────────────────────
+
+
+def test_the_leftovers_module_holds_no_ratio_of_its_own() -> None:
+    import fr.run.leftovers as mod
+
+    assert "RATIO" not in Path(mod.__file__).read_text()
+
+
+@pytest.mark.parametrize(
+    ("added", "estimate", "over"),
+    [(20, 10, False), (21, 10, True), (0, 0, False), (1, 0, True), (5, None, False)],
+)
+def test_over_budget_is_the_size_flags_comparison(
+    added: int, estimate: int | None, over: bool
+) -> None:
+    from fr.proportionality import over_budget
+
+    assert over_budget(SizeFigures(added=added, deleted=0, estimate=estimate)) is over

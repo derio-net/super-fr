@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Literal
 from fr.journal.leftovers import (
     DIGEST_PREFIX,
     LEFTOVERS_MARKERS,
+    names_id,
     phase_digest,
     qualified_id,
     reopen_id,
@@ -46,14 +47,12 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
     from fr.git_policy.ask import RemoteWriteRequest
     from fr.plan_ops import TaskSpec
+    from fr.workflow.model import Step
 
 Kind = Literal["phase", "lens"]
 
 MARKERS: dict[Kind, str] = LEFTOVERS_MARKERS  # type: ignore[assignment]
 """The plan-journal decision fr writes once per kind (R7)."""
-
-BUDGET_RATIO = 2
-"""R11: a leftovers phase is generated unasked while the diff is at most 2× the estimate."""
 
 GROW, HAND_OFF = "Grow", "Hand off"
 
@@ -192,10 +191,9 @@ def decide(
     if any(e.kind == "decision" and e.id == MARKERS[kind] for e in plan_entries):
         return Complete()
     git_dir, head = _git_dir_and_head(repo_root)
-    key = f"{state.branch}--{MARKERS[kind]}"
     from fr.git_policy import ask
 
-    request = ask.stored(git_dir, "leftovers", key)
+    request = ask.stored(git_dir, "leftovers", _request_key(state, kind))
     if request is not None:
         chosen = _recorded_choice(repo_root, request, env)
         if chosen is not None:
@@ -206,8 +204,22 @@ def decide(
         return Generate(carried)
     if request is None:
         request = _new_request(repo_root, state, head)
-        ask.save(git_dir, request, key)
+        ask.save(git_dir, request, _request_key(state, kind))
     return _ask(request, carried, over)
+
+
+def _request_key(state: RunState, kind: Kind) -> str:
+    """Where this run's request for *kind* is kept in the git dir (`ask.save`)."""
+    return f"{state.branch}--{MARKERS[kind]}"
+
+
+def _consume(repo_root: Path, state: RunState, kind: Kind) -> None:
+    """Forget the request once its decision was acted on (as `git_policy.ask.consume`
+    does after the write it approved): a later ask is a new request."""
+    from fr.git_policy import ask
+
+    git_dir, _head = _git_dir_and_head(repo_root)
+    ask.consume(git_dir, "leftovers", _request_key(state, kind))
 
 
 def _git_dir_and_head(repo_root: Path) -> tuple[Path, str]:
@@ -224,7 +236,7 @@ def _over_budget(repo_root: Path, state: RunState) -> str | None:
     """None at or below 2× the estimate (R11); else why fr asks (above it, or unreadable)."""
     from fr.artifacts.paths import emitted_path
     from fr.parser import parse
-    from fr.proportionality import SizeUnreadable, size_figures
+    from fr.proportionality import SizeUnreadable, over_budget, size_figures
 
     try:
         plan = parse(emitted_path(repo_root, _plan_rel(state)))
@@ -235,10 +247,11 @@ def _over_budget(repo_root: Path, state: RunState) -> str | None:
         return f"the size cannot be read: {figures.reason}"
     if figures.estimate is None:
         return f"{figures.changed} lines changed, and no phase declares `estimate_lines`"
-    budget = BUDGET_RATIO * figures.estimate
-    if figures.changed <= budget:
+    if not over_budget(figures):
         return None
-    return f"{figures.changed} lines changed against a budget of {budget} (2× the estimate)"
+    return (
+        f"{figures.changed} lines changed, above the budget of 2× the estimate {figures.estimate}"
+    )
 
 
 def _new_request(repo_root: Path, state: RunState, head: str) -> RemoteWriteRequest:
@@ -285,11 +298,11 @@ def _recorded_choice(
     except FileNotFoundError:
         return None
     since = journal_stamp_as_utc(request.at)
-    recorded = [
+    recorded = [  # the request's own id, or a superseding `<id>-<k>` after a change of mind
         (journal_stamp_as_utc(e.created), e.title.strip())
         for e in entries
         if e.kind == "decision"
-        and _names_request(e.id, request.id)
+        and names_id(e.id, request.id)
         and e.decided_by == "operator"
         and journal_stamp_as_utc(e.created) >= since
     ]
@@ -306,10 +319,11 @@ def _recorded_choice(
     )
     if rounds is None:
         return title, advisory
+    # Only the NEWEST round naming the id is judged (review p2-r1): an earlier answer
+    # (a change of mind, a free-text reply before a re-ask) is what it replaced.
     asked = [r for r in rounds if any(request.id in q for q in r.question_texts)]
-    paired = [ask.answers_to(r, request.id) for r in asked]
-    if asked and all(p is not None for p in paired):
-        said = [a for p in paired if p is not None for a in p]
+    said = ask.answers_to(asked[-1], request.id) if asked else None
+    if said is not None:
         if ask.chose(said, request.id, title):
             return title, ()
         seen = next((a.strip() for a in said), "no answer")
@@ -323,12 +337,6 @@ def _recorded_choice(
         "operator's exact choice decides; ask again with the request id in the question, "
         "and record the title it names."
     )
-
-
-def _names_request(fid: str, rid: str) -> bool:
-    """The request's own id, or a superseding `<id>-<k>` recorded after a change of mind."""
-    tail = fid.removeprefix(f"{rid}-")
-    return fid == rid or (tail != fid and tail.isdigit())
 
 
 # ── generate ────────────────────────────────────────────────────────────────
@@ -481,6 +489,11 @@ def hand_off(
     plan_slug = Path(_plan_rel(state)).name
     qid = qualified_id("plan", plan_slug, MARKERS[kind])
     lookup = existing_markers(gh, repo)
+    if lookup.reason is not None:  # fail closed, as `file_open_ends` does (review p2-r2)
+        raise _refused(
+            f"refused: cannot hand off the leftovers — {lookup.reason}; fr cannot tell "
+            "whether the follow-up issue already exists, so it files nothing. Retry."
+        )
     url = lookup.found.get(qid)
     if url is None:
         labels = frozenset({FOLLOW_UP_LABEL})
@@ -583,6 +596,7 @@ def before_group_completes(
         raise decision.refusal()
     if isinstance(decision, Generate):
         number = generate(repo_root, state, decision.carried, kind)
+        _consume(repo_root, state, kind)
         said = _say(
             f"leftovers: generated phase {number}, carrying "
             f"{', '.join(c.qid for c in decision.carried)} (each reopened) — the group "
@@ -591,9 +605,26 @@ def before_group_completes(
         return GroupOutcome(number, (*decision.notes, said))
     if isinstance(decision, HandOff):
         url = hand_off(repo_root, state, decision.carried, kind, gh=gh() if gh else None)
+        _consume(repo_root, state, kind)
         where = (
             f"filed as {url}" if url else "nothing filed (no tracker); each stands by the operator"
         )
         said = _say(f"leftovers: handed off — {where}")
         return GroupOutcome(None, (*decision.notes, said))
     return GroupOutcome()
+
+
+def units_done_before(repo_root: Path, state: RunState, step: Step, phase: int) -> RunState:
+    """A whole-group `resolve --state done` that generated *phase* (review p2-r3): the
+    resolve said every earlier unit is done, so each expected unit of an earlier phase is
+    recorded `done` (its attempts and evidence kept), and the group dispatches *phase*
+    next rather than an earlier unit left `running` or `pending`."""
+    from fr.run import units
+    from fr.run.steps import expected_group_items, group_phases, with_step
+
+    agentic, _manual = group_phases(repo_root, state)
+    record = state.steps[step.id]
+    items = units.unit_states(record)
+    for key in expected_group_items(step, [n for n in agentic if n < phase]):
+        items[key] = "done"
+    return with_step(state, step.id, units.with_unit_states(record, items))

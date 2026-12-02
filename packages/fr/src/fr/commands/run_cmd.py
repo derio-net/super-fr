@@ -1090,15 +1090,15 @@ def _advance_group(
     return "brief"
 
 
-def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> bool:
-    """R6: the one leftovers decision before a phase group completes (True: generated)."""
+def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> int | None:
+    """R6: the one leftovers decision before a phase group completes (the new phase)."""
     if step.for_each != "phase":
-        return False
+        return None
     with _refusals():
         outcome = _leftovers.before_group_completes(repo_root, state)
     for line in outcome.says:
         _say(line)
-    return outcome.phase is not None
+    return outcome.phase
 
 
 def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> str | None:
@@ -3130,9 +3130,9 @@ def _resolve_body(
         console.print(f"{step_id}: run rebound onto {state.workflow}", soft_wrap=True)
     if state_value == "done" and step_id in _spec_review_ids(repo_root, state):
         _queue_exit_baseline(repo_root, state)
-    if state_value == "done" and _leftovers_generated(repo_root, state, step):
-        _save_run_state(repo_root, state)  # R6: the group stays open for the new phase
-        return
+    if state_value == "done" and (phase := _leftovers_generated(repo_root, state, step)):
+        _save_run_state(repo_root, _leftovers.units_done_before(repo_root, state, step, phase))
+        return  # R6: the group stays open for the new phase, which dispatches next
     new_state = _complete_step(
         state,
         manifest,

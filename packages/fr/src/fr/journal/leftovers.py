@@ -30,14 +30,17 @@ DIGEST_PREFIX = "phase file digest: sha256:"
 """The marker body's line binding it to the phase file fr generated (security review)."""
 
 
+def names_id(fid: str, base: str) -> bool:
+    """*fid* is *base*, or a `<base>-<digits>` form of it (the id a later entry takes
+    when *base* is already in the journal)."""
+    tail = fid.removeprefix(f"{base}-")
+    return fid == base or (tail != fid and tail.isdigit())
+
+
 def reserved_marker_id(fid: str) -> bool:
     """A marker id, or a `<marker>-<k>` form of one: written only by
     `fr.run.leftovers.generate`, never through the record engine."""
-    for marker in LEFTOVERS_MARKERS.values():
-        tail = fid.removeprefix(f"{marker}-")
-        if fid == marker or (tail != fid and tail.isdigit()):
-            return True
-    return False
+    return any(names_id(fid, marker) for marker in LEFTOVERS_MARKERS.values())
 
 
 def phase_digest(text: str) -> str:
