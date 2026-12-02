@@ -136,3 +136,10 @@ Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32
 Step: pre-merge — CI: an armed session walks nothing, an empty sentinel directory walks nothing, and the walk's first hop reuses the directory lookup's answer, so the event's session is fetched once (R6) (row `opencode-child-guard-ci`).
 
 Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32 and 2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-12-02T15:01:11+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: n/a
+
+Step: pre-merge — CI: a child's completed pipeline skill writes the sentinel under the root id; an incomplete walk writes under its own id; a child in another repo replaces the root's sentinel, one in the same repo carries its workspaces; `tests/unit/test_sentinel_lifecycle.py` keeps the shape (R7, R7a, R7b) (row `opencode-child-guard-ci`).
+
+Reason: pre-merge CI step: bun suite green on #1890 at b4ed667a2 and on b82ac97cc, and the Python test shards green in the same runs (ci-ok success)
