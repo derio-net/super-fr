@@ -122,3 +122,10 @@ run_kind: none
 Step: pre-merge — CI: the bun suite drives the hook with a fake session API: a child's base-clone shell call is refused through its parent's and its grandparent's sentinel, and allowed from a worktree; its `git push` from a merged-PR branch is refused (R1, R2) (row `opencode-child-guard-ci`).
 
 Reason: pre-merge CI step: opencode-plugin-test (2.0.32) and (2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc (the final head 6bd2e1eaa changed no plugin file and ran the bookkeeping lane)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-02T15:00:37+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: n/a
+
+Step: pre-merge — CI: own sentinel before an ancestor's; no sentinel anywhere allows; the walk's 16-hop cap, cycle stop, parents cache shared across reloads, failures not cached; a timed-out, rejected, late-rejected or foreign-id lookup allows without throwing (R3-R5) (row `opencode-child-guard-ci`).
+
+Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32 and 2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc
