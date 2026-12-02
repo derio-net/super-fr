@@ -19,9 +19,13 @@ rows:
     - spec:2026-12-01-run-leftovers-phase#R3
     - spec:2026-12-01-run-leftovers-phase#R4
     - spec:2026-12-01-run-leftovers-phase#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_leftovers_gate.py#test_a_reviewer_in_finding_moved_out_of_scope_without_the_operator_is_a_leftover
+      - super-fr:tests/unit/test_run_leftovers_gate.py#test_journal_file_refuses_a_leftover_and_files_nothing
+    status: ci
+    notes: CI unit tests verify the fold, the journal-check and deliver gates and both
+      filers
     verify: none
   - id: run-leftovers-phase
     capability: Generated leftovers phase
