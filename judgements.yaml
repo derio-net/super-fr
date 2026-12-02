@@ -20588,6 +20588,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T15:18:54.137871Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -25366,6 +25373,14 @@ closeouts:
   planned:
   - hygiene-sweep
   closed: true
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-12-02-4
+  branch: chore/closeout-2026-12-02-4
+  at: '2026-12-02T15:19:00.512584Z'
+  runner: herdr
+  handle: w45:pD
+  planned:
+  - opencode-child-guard
 queues:
 - repo: derio-net/super-fr
   wave: 22
