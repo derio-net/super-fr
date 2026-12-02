@@ -20478,6 +20478,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T14:06:44.928804Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22787,6 +22794,13 @@ batches:
     handle: w45:pC
     run: 2026-11-30-feat-batch-gate-blockers-shared
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005387Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-gate-blockers-shared
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
@@ -22886,6 +22900,13 @@ batches:
     handle: w45:pC
     run: 2026-11-30-feat-batch-forge-text-redaction
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005445Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-forge-text-redaction
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
@@ -22954,6 +22975,13 @@ batches:
     handle: w45:pC
     run: 2026-11-30-feat-batch-push-settings-gate
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005477Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-push-settings-gate
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -23071,6 +23099,13 @@ batches:
     handle: w45:pC
     run: 2026-11-29-feat-batch-ci-evidence-truth
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005508Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-29-feat-batch-ci-evidence-truth
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -23109,6 +23144,13 @@ batches:
     handle: w45:pC
     run: 2026-11-30-feat-batch-queue-followups-2
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005540Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-queue-followups-2
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: test-flakes
   title: 'Test flakes: placement-move scenario''s uncommitted fragment, bare bash on PATH, same-second
     tick'
@@ -23143,6 +23185,13 @@ batches:
     handle: w45:pC
     run: 2026-12-01-feat-batch-test-flakes
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005569Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-test-flakes
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -23309,6 +23358,13 @@ batches:
     handle: w45:pC
     run: 2026-11-30-feat-batch-driver-resilience
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005599Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-driver-resilience
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: restart-fresh-sessions
   title: 'Driver: restart spares fresh sessions; operator entries that close an issue are admitted'
   ids:
@@ -23341,6 +23397,13 @@ batches:
     handle: w45:pC
     run: 2026-12-01-feat-batch-restart-fresh-sessions
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005629Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-restart-fresh-sessions
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
@@ -23373,6 +23436,13 @@ batches:
     handle: w45:pC
     run: 2026-12-01-feat-batch-post-merge-steps
     archive: chore/closeout-2026-12-02-1
+  - kind: closeout
+    at: '2026-12-02T14:06:49.005659Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-post-merge-steps
+    archive: chore/closeout-2026-12-02-1
+    archived: 1918
 - id: consumer-ci-pin
   title: Consumer CI pins the latest stable fr and existing pipelines migrate to it
   ids:
@@ -24986,6 +25056,7 @@ closeouts:
   - restart-fresh-sessions
   - post-merge-steps
   pr: 1918
+  merged: true
   head: 12519081d9506460752a034f173c75288bf9e5f2
   members:
   - gate-blockers-shared
@@ -26215,6 +26286,9 @@ queues:
     entries:
     - pr: 1918
       kind: closeout
+  - kind: queue_drain
+    at: '2026-12-02T14:06:36.190732Z'
+    main: 043a1f4a7b3a484d98e1d798948baea8ba5ec936
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
