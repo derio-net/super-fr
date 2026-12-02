@@ -54,7 +54,7 @@ rows:
     acceptance: super-fr's own pipelines, which install the checkout under test, are
       never migrated or checked as consumer pipelines.
     origin:
-    - spec:2026-12-02-consumer-ci-pin#R8
+    - spec:2026-12-02-consumer-ci-pin#R9
     levels: {}
     status: not-implemented
     notes: ''
