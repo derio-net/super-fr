@@ -11,6 +11,7 @@ each (head, target) once per driver process and keeps the result.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fr.triage.batch_merge import trial_conflicts
@@ -22,7 +23,16 @@ if TYPE_CHECKING:
     from fr.triage.model import VersionBlock
     from fr.triage.wave_queue import QueueAction
 
-Trial = Callable[["QueueAction"], tuple[str, ...] | None]
+
+@dataclass(frozen=True)
+class TrialFailed:
+    """A trial git or the triage layer could not run (R8), and why: the entry waits as if
+    clean, and the driver's one warning names *reason* (review l-errors-r1)."""
+
+    reason: str
+
+
+Trial = Callable[["QueueAction"], "tuple[str, ...] | TrialFailed"]
 
 
 def trial_port(
@@ -35,14 +45,15 @@ def trial_port(
 ) -> Trial:
     """The trial port over *checkout* (the driver's clone of the repo): the paths the
     merge of `action.head` onto `action.base` leaves conflicted, () for a clean merge, and
-    None when git or the triage layer failed (R8: the entry then waits as if clean). *warn*
+    a `TrialFailed` naming the cause when git or the triage layer failed (R8: the entry
+    then waits as if clean). *warn*
     hears a scratch worktree the cleanup could not remove."""
 
     def said(why: str) -> None:
         if warn is not None:
             warn(why)
 
-    def run(action: QueueAction) -> tuple[str, ...] | None:
+    def run(action: QueueAction) -> tuple[str, ...] | TrialFailed:
         try:
             return tuple(
                 trial_conflicts(
@@ -55,7 +66,7 @@ def trial_port(
                     mirrors=mirrors,
                 )  # fmt: skip
             )
-        except GitError, TriageError:
-            return None
+        except (GitError, TriageError) as exc:
+            return TrialFailed(" ".join(str(exc).split()) or type(exc).__name__)
 
     return run

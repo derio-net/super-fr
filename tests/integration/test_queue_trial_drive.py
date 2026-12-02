@@ -135,7 +135,7 @@ def test_a_trial_hands_back_a_conflicting_waiting_entry_before_its_build(
     assert (met.onto, met.paths, met.delivered) == (slot, ["a.txt"], "session")
     assert origin.sha(slot_ref(scope, 1)) == slot  # a trial pushes nothing
     assert origin.sha("refs/heads/main") != slot  # nothing landed: b1's slot still pending
-    assert not any("b2" in line for line in _lines(out, "queue-trial"))
+    assert not any("b2" in line for line in _lines(out, "queue-trial")), out
 
 
 def test_a_target_that_moved_between_the_trial_and_its_use_is_trialled_again(

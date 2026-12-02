@@ -66,6 +66,7 @@ from fr.triage.queue_handback import (
     reissue_actions,
     trial_actions,
     trial_ejects,
+    unread_files_warns,
 )
 from fr.triage.regen import is_generated
 
@@ -1015,6 +1016,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     actions: list[QueueAction] = []
     wave = record.wave
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
+    actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
     if qs.base and qs.base != rep.base:  # R14: a move of `main` the queue did not make
         key = f"queue-base\0{qs.repo}\0{qs.base}"
         if key not in qs.warned:

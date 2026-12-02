@@ -63,6 +63,7 @@ from fr.triage.model import (
     TriageConfig,
     VersionBlock,
 )
+from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
@@ -1471,9 +1472,9 @@ class QueuePorts:
     # `read_back_pause` for a driver they cannot reach.
     sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
     # queue-overlap-authority R5, R8: a `queue-trial`'s merge of its head onto its target in a
-    # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, None when git
-    # failed. None (no port): no trial runs.
-    trial: Callable[[QueueAction], tuple[str, ...] | None] | None = None
+    # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
+    # naming the cause when git failed. None (no port): no trial runs.
+    trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
 
 
 class QueueExecutor:
@@ -1897,7 +1898,7 @@ class QueueExecutor:
         if self.ports.trial is None or (action.head, action.base) in self._tried:
             return ""
         paths = self.ports.trial(action)
-        if paths is not None:  # a failed trial is tried again next pass (review p2-r4)
+        if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
             self._tried.add((action.head, action.base))
             self.trials[(action.batch, action.head, action.base)] = paths
             return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
@@ -1906,7 +1907,7 @@ class QueueExecutor:
         if (action.batch, action.head) in self._trial_warned:
             return ""
         self._trial_warned.add((action.batch, action.head))
-        return (f"the trial could not run (git or the driver's clone failed): {action.batch} "
+        return (f"the trial could not run ({paths.reason}): {action.batch} "
                 "waits as if it were clean")  # fmt: skip
 
     def _build(self, action: QueueAction, queue_base: str) -> str:

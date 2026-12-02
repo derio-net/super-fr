@@ -1184,6 +1184,23 @@ def test_an_entry_whose_files_are_unread_overlaps_nothing() -> None:
     assert plan.entries == ("a", "b", "c")
 
 
+def test_an_entry_whose_files_are_unread_is_said_once_per_entry_and_head() -> None:
+    """Review l-errors-r3: R3 orders it as sharing nothing, and the planner says so once,
+    a `queue-warn` keyed on (entry, head) that the driver adds to `warned`."""
+    from dataclasses import replace
+
+    snap = _files(_abc(), a=[], b=["x.py"], c=["x.py"])
+    (warn,) = [a for a in plan_queue(snap).actions if a.kind == "queue-warn"]
+    assert warn.detail == (
+        "a: its PR's changed files were not read; it is ordered as sharing nothing"
+    )
+    said = replace(snap, warned=frozenset({warn.key}))
+    assert "queue-warn" not in _kinds(plan_queue(said))
+    assert warn.key.endswith(f"\0a\0{snap.live['a'].head}")  # a new head is said again
+    # nothing read at all: there is no overlap order to warn about
+    assert "queue-warn" not in _kinds(plan_queue(_abc()))
+
+
 def test_generated_and_version_files_are_not_shared() -> None:
     cfg = QueueConfig(generated=("*.lock",), versioned=("pyproject.toml",))
     snap = _abc(config=cfg)

@@ -176,6 +176,28 @@ def _unread(
                        f"{what}", wave=wave, key=k)  # fmt: skip
 
 
+def unread_files_warns(
+    qs: QueueSnapshot, entries: Sequence[str], wave: int | None
+) -> list[QueueAction]:
+    """Review l-errors-r3: each entry whose PR's changed files were not read, while another
+    entry's were, is ordered as sharing nothing (R3) and trialled never (R5): said once per
+    (entry, head). With no entry's files read there is no overlap order to speak of."""
+    from fr.triage.wave_queue import QueueAction, entry_files
+
+    unread = [k for k in entries if entry_files(k, qs) is None]
+    if len(unread) == len(entries):
+        return []
+    out: list[QueueAction] = []
+    for key in unread:
+        pr = qs.live.get(key)
+        said = f"queue-files\0{qs.repo}\0{key}\0{pr.head if pr is not None else ''}"
+        if said not in qs.warned:
+            out.append(QueueAction("queue-warn", qs.repo, f"{key}: its PR's changed files were "
+                                   "not read; it is ordered as sharing nothing", wave=wave,
+                                   key=said))  # fmt: skip
+    return out
+
+
 def hold_lineage(qs: QueueSnapshot, entries: list[str]) -> list[tuple[str, tuple[str, ...] | None]]:
     """R4, R5: take out of *entries* each one whose head carries a combination the queue
     built that no longer leads to `main` (its carried shas), and each one git could not

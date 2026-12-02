@@ -301,3 +301,28 @@ def test_the_lines_name_each_sides_source() -> None:
 
 def test_overlap_line_defaults_a_side_to_cited() -> None:
     assert "(cited)" in overlap_line(Overlap(1, "a", "b", ("p.py",)), 2)
+
+
+# ------------------------------------- l-errors-r2 (review): an unread plan is said, once
+
+
+def test_an_unread_plan_is_said_once_by_the_verbs_and_the_brief() -> None:
+    batches, j, f = _plan_world()
+    plans: Any = {"b1": Unread("no ref origin/feat/batch-b1")}
+    lines = overlap_lines(batches, j, f, plans=plans)
+    assert lines == [
+        "`b1`: plan not read (no ref origin/feat/batch-b1); its cited paths are compared"
+    ]
+    (brief,) = overlap_brief_lines(batches[1], batches, j, f, plans=plans)
+    assert brief == (
+        "- Batch `b1`: plan not read (no ref origin/feat/batch-b1); its cited paths are compared."
+    )
+
+
+def test_an_unread_plan_outside_the_compared_wave_is_not_said() -> None:
+    _, j, f = _plan_world()
+    batches = [_batch("b1", 1, dispatched=True), _batch("b2", 2, wave=2, dispatched=True)]
+    plans: Any = {"b1": Unread("why")}
+    assert overlap_lines(batches, j, f, only="b2", plans=plans) == []
+    assert overlap_lines(batches, j, f, only="b1", plans=plans) != []
+    assert overlap_lines(batches, j, f, plans={"b1": frozenset({"q.py"})}) == []

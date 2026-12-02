@@ -15,7 +15,7 @@ import pytest
 from fr.triage import queue_trial
 from fr.triage.errors import TriageError
 from fr.triage.queue_exec import build
-from fr.triage.queue_trial import trial_port
+from fr.triage.queue_trial import TrialFailed, trial_port
 from fr.triage.wave_queue import QueueAction
 
 from tests.integration.queue_git import REPO, SCOPE, World, git, world
@@ -65,18 +65,20 @@ def test_generated_paths_are_sorted_as_the_build_sorts_them(tmp_path: Path) -> N
     assert port(_action(w.head(2), slot)) == ()  # a whole generated path the mirrors rewrite
 
 
-def test_a_git_failure_returns_none(tmp_path: Path) -> None:
+def test_a_git_failure_returns_its_cause(tmp_path: Path) -> None:
     w, slot = _slot1(tmp_path)
     ghost = "0" * 39 + "1"
-    assert trial_port(w.checkout, None)(_action(ghost, slot)) is None
-    assert trial_port(w.checkout, None)(_action(w.head(2), ghost)) is None
+    for action in (_action(ghost, slot), _action(w.head(2), ghost)):
+        failed = trial_port(w.checkout, None)(action)
+        assert isinstance(failed, TrialFailed) and failed.reason  # l-errors-r1
 
 
-def test_a_triage_error_returns_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_triage_error_returns_its_cause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w, slot = _slot1(tmp_path)
 
     def refuse(*args: object, **kw: object) -> list[str]:
         raise TriageError("the version source could not be read")
 
     monkeypatch.setattr(queue_trial, "trial_conflicts", refuse)
-    assert trial_port(w.checkout, None)(_action(w.head(2), slot)) is None
+    failed = trial_port(w.checkout, None)(_action(w.head(2), slot))
+    assert failed == TrialFailed("the version source could not be read")

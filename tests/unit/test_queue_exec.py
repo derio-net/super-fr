@@ -1015,10 +1015,10 @@ def _trial_action(head: str = "h" * 40, base: str = "s" * 40) -> QueueAction:
                        batch="b", head=head, base=base, slots=(1,))  # fmt: skip
 
 
-def _trial_exec(answers: list[tuple[str, ...] | None], calls: list[str]) -> Any:
+def _trial_exec(answers: list[Any], calls: list[str]) -> Any:
     from fr.triage.queue_exec import QueueExecutor
 
-    def trial(action: QueueAction) -> tuple[str, ...] | None:
+    def trial(action: QueueAction) -> Any:
         calls.append(f"trial:{action.batch}")
         return answers.pop(0)
 
@@ -1052,12 +1052,16 @@ def test_a_trial_runs_once_per_head_and_target_per_process() -> None:
 def test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing() -> None:
     """R8, review p2-r4: a failed trial is tried again next pass (a transient failure does
     not disable it for the driver's life), but said only once per (entry, head)."""
+    from fr.triage.queue_trial import TrialFailed
+
     calls: list[str] = []
-    ex = _trial_exec([None, None, ("x.py",)], calls)
+    failed = TrialFailed("git merge: fatal: bad object")
+    ex = _trial_exec([failed, failed, ("x.py",)], calls)
     first = ex.execute(_plan(_trial_action()), None)
     again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): re-run, unsaid
     assert ex.trials == {} and calls == ["trial:b", "trial:b"]
     assert len(first) == 1 and "could not run" in first[0] and "waits" in first[0]
+    assert "git merge: fatal: bad object" in first[0]  # l-errors-r1: the cause is said
     assert again == []
     ok = ex.execute(_plan(_trial_action()), None)  # it runs at last: kept, never re-run
     assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)} and len(ok) == 1

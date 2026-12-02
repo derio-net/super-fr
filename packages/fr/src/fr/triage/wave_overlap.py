@@ -73,6 +73,37 @@ def expected_paths(
     )
 
 
+def _live(batches: Sequence[Batch], facts: Facts) -> list[Batch]:
+    return sorted(
+        (b for b in batches if b.wave is not None and is_open(b, facts)), key=lambda b: b.id
+    )
+
+
+def _compared(x: Batch, y: Batch) -> bool:
+    """The queue is per repo and per wave: batches of two repos or waves never conflict."""
+    return x.wave == y.wave and x.wave is not None and x.repo_name.lower() == y.repo_name.lower()
+
+
+def unread_plans(
+    batches: Sequence[Batch], facts: Facts, plans: Plans | None, *, only: str | None = None
+) -> list[tuple[str, str]]:
+    """(batch id, reason) for each compared batch whose plan was not read (review
+    l-errors-r2): its cited paths stand in for it, which the surfaces say once. With
+    *only*, the batches compared with that one."""
+    live = _live(batches, facts)
+    me = next((b for b in live if b.id == only), None)
+    return [
+        (b.id, plan.reason)
+        for b in live
+        if isinstance(plan := (plans or {}).get(b.id), Unread)
+        and (only is None or (me is not None and (b is me or _compared(me, b))))
+    ]
+
+
+def _unread_line(batch_id: str, reason: str) -> str:
+    return f"`{batch_id}`: plan not read ({reason}); its cited paths are compared"
+
+
 def wave_overlaps(
     batches: Sequence[Batch],
     judgements: Judgements,
@@ -83,14 +114,12 @@ def wave_overlaps(
 ) -> list[Overlap]:
     """Each unordered pair of open batches in one wave whose expected paths overlap (R8);
     with *only* (a batch id), just the pairs that batch forms."""
-    live = sorted(
-        (b for b in batches if b.wave is not None and is_open(b, facts)), key=lambda b: b.id
-    )
+    live = _live(batches, facts)
     expected = {b.id: expected_paths(b, judgements, facts, (plans or {}).get(b.id)) for b in live}
     out: list[Overlap] = []
     for x, y in combinations(live, 2):
-        if x.wave != y.wave or x.wave is None or x.repo_name.lower() != y.repo_name.lower():
-            continue  # the queue is per repo: batches of two repos never conflict
+        if x.wave is None or not _compared(x, y):
+            continue
         if only is not None and only not in (x.id, y.id):
             continue
         ex, ey = expected[x.id], expected[y.id]
@@ -120,11 +149,13 @@ def overlap_lines(
     only: str | None = None,
     plans: Plans | None = None,
 ) -> list[str]:
-    """The lines a verb prints: one per overlapping pair, naming the next wave."""
+    """The lines a verb prints: one per overlapping pair, naming the next wave, then one
+    per compared batch whose plan was not read."""
     return [
-        overlap_line(o, o.wave + 1)
-        for o in wave_overlaps(batches, judgements, facts, only=only, plans=plans)
-    ]
+        *(overlap_line(o, o.wave + 1)
+          for o in wave_overlaps(batches, judgements, facts, only=only, plans=plans)),
+        *(_unread_line(b, why) for b, why in unread_plans(batches, facts, plans, only=only)),
+    ]  # fmt: skip
 
 
 def overlap_brief_lines(
@@ -144,4 +175,5 @@ def overlap_brief_lines(
             "Whichever of the two lands second gets the queue's conflict hand-back, naming "
             "the commit to merge, and must resolve it then."
         )
-    return out
+    unread = unread_plans(batches, facts, plans, only=batch.id)
+    return out + [f"- Batch {_unread_line(b, why)}." for b, why in unread]
