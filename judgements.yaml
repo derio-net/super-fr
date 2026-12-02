@@ -20331,6 +20331,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T11:50:01.696315Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -23134,6 +23141,12 @@ batches:
   ids:
   - super-fr#1910
   wave: 29
+  events:
+  - kind: dispatch
+    at: '2026-12-02T11:50:07.273806Z'
+    runner: herdr
+    handle: w48:p3
+    branch: feat/batch-consumer-ci-pin
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary

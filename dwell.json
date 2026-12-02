@@ -11,6 +11,16 @@
       "intervals": [],
       "truncated": false
     },
+    "consumer-ci-pin": {
+      "column": "running",
+      "column_since": "2026-12-02T11:50:34.783022Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-02T11:50:34.783022Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "hygiene-sweep": {
       "column": "running",
       "column_since": "2026-12-02T08:47:41.581827Z",
