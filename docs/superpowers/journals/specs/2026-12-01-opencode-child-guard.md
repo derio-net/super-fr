@@ -143,3 +143,10 @@ Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32
 Step: pre-merge — CI: a child's completed pipeline skill writes the sentinel under the root id; an incomplete walk writes under its own id; a child in another repo replaces the root's sentinel, one in the same repo carries its workspaces; `tests/unit/test_sentinel_lifecycle.py` keeps the shape (R7, R7a, R7b) (row `opencode-child-guard-ci`).
 
 Reason: pre-merge CI step: bun suite green on #1890 at b4ed667a2 and on b82ac97cc, and the Python test shards green in the same runs (ci-ok success)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-02T15:07:50+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: post-merge — operator-driven: in a real OpenCode 2.x session in an fr-enabled base clone, invoke `fr-brainstorming` (arming the session), then have it dispatch a subagent that runs `git status` in the base clone: the subagent's call is refused with the fr-isolation message, and the same command led by `cd <worktree> &&` is allowed; then, on a branch whose PR is merged, the subagent's `git push` from the workspace is refused by the push guard (row `opencode-child-shell-guard`).
+
+Evidence: OpenCode 2.4.2 (Copilot Auto) in the base clone on fr 9.1.0rc13: loading fr-brainstorming armed the session (sentinel ~/.cache/fr/sentinels/ses_dc8b6ab7affe0zA7ihz0OnB6yw.json, skill fr-brainstorming, 15:04:50Z); its subagent's `git -C <base clone> status --short` was refused with "fr pipeline active — ALL base-repo commands are gated (not just git/gh), so work runs in the isolation worktree…"
