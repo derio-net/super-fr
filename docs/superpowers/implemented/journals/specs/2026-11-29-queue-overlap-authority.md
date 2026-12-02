@@ -379,8 +379,8 @@ R2 now keeps same_file unless both sides are plans, so wave_overlap's PR and cit
 ### tier-2026-12-02-queue-overlap-authority-p2 · decision · hard: changes the wave merge queue planner's ordering and eject path, which every landing relies on, across a two-pass lifecycle
 
 <!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-02T17:42:34+00:00 -->
-### test-plan-step-1 · discovery · Test Plan step 1: ran
+### test-plan-step-1 · discovery · Test Plan step 1: owed
 
 Step: post-merge, live: in a wave on this repo with two batches whose PRs share a file and really conflict, the later one is ordered behind the non-overlapping entries and is handed back by a trial (the eject detail names the trial) before it is built. After its session merges the named slot, it lands with no second hand-back.
 
-Evidence: https://github.com/derio-net/super-fr/pull/1909#issuecomment-7350066670
+Reason: the tester gate was passed with the live walk still owed (#1909's gate-pass comment); tracked in derio-net/super-fr#1926 (corrected: the collected close-out first recorded that comment as a ran outcome)
