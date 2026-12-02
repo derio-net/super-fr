@@ -1,0 +1,2 @@
+bump: patch
+summary: "The wave queue no longer halts when main requires checks: under `queue.land: push` merge-ref trust stays off while the default branch requires a check on the pushed commit, and a push refused because a required check is still expected is a wait retried next pass, not a halt (an older halt of that kind no longer stops the queue)."

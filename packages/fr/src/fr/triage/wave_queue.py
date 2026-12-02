@@ -130,6 +130,16 @@ HOLD_HALT = "hold write refused"
 (R17). It stops landing until a hold write succeeds, not until `queue.land` or the default
 branch changes."""
 
+CHECK_PENDING = re.compile(r"required status checks? .{0,200}?\b(?:is|are) expected", re.I | re.S)
+"""GitHub's words (GH013) for a push refused only because a check the branch requires has not
+reported on the pushed commit yet (gh#1905): a cause that clears by itself once that check is
+green, so a refusal saying it is a wait the driver retries, never a halt."""
+
+
+def is_check_pending(detail: str) -> bool:
+    """Whether *detail* is a refusal for a required check still expected (gh#1905)."""
+    return CHECK_PENDING.search(detail) is not None
+
 
 @dataclass(frozen=True)
 class Hold:
@@ -781,11 +791,15 @@ def is_hold_halt(event: QueueHaltEvent) -> bool:
 
 def _last_halt(record: QueueRecord, *, hold: bool) -> QueueHaltEvent | None:
     """The last `queue_halt` of *record* of the hold-write kind (*hold*) or the other, unless
-    the operator's `queue_retry` came after it (R28): a retry lifts every halt before it."""
+    the operator's `queue_retry` came after it (R28): a retry lifts every halt before it. A
+    halt an older fr wrote for a required check still expected (`is_check_pending`) stops
+    nothing: its cause clears by itself, so the landing is tried again (gh#1905)."""
     for event in reversed(record.events):
         if isinstance(event, QueueRetryEvent):
             return None
         if isinstance(event, QueueHaltEvent) and is_hold_halt(event) is hold:
+            if not hold and is_check_pending(event.detail):
+                continue
             return event
     return None
 

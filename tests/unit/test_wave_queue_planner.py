@@ -760,6 +760,29 @@ def test_a_halt_lifts_when_the_default_branch_moves_and_the_queue_rebuilds() -> 
     assert _one(plan, "queue-rebuild").base == "m1" * 20
 
 
+CHECK_PENDING = (
+    "the default branch refused the queue's push (remote: error: GH013: Repository rule "
+    'violations found for refs/heads/main. remote: - Required status check "ci-ok" is '
+    "expected.)"
+)
+
+
+def test_a_halt_for_a_required_check_still_expected_stops_nothing() -> None:
+    """gh#1905: a halt an older fr recorded for a pending required check clears by itself:
+    the planner lands the green combination again, with no Need."""
+    events = (_built(1, "s1", "a"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert "queue-need" not in _kinds(plan)
+    assert _one(plan, "queue-land").entries == ("a",)
+
+
+def test_a_real_halt_before_a_pending_check_halt_still_stops_the_queue() -> None:
+    events = (_built(1, "s1", "a"), _halt("held"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert _kinds(plan) == ["queue-need"]
+    assert "GH013" in _one(plan, "queue-need").detail
+
+
 def test_a_halt_is_a_blocked_action_of_the_pass_so_needs_you_lists_it() -> None:
     from fr.triage.queue_reports import queue_reports as _queue_reports
 

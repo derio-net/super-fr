@@ -77,6 +77,7 @@ from fr.triage.wave_queue import (
     entry_key,
     hold_halt_live,
     hold_message,
+    is_check_pending,
     parse_hold,
     replay,
     slot_leases,
@@ -596,9 +597,11 @@ class LandResult:
     """What a landing did: `landed` (main is *main*), `lease` (a lease failed, nothing
     moved: rebuilt next pass), `held` (the repo cannot land this way, R22, R34) or
     `stopped` (a forge merge refused or left an untested tree, R11) or `transient` (the push
-    failed in transport and the remote holds none of it: a skipped pass, no halt)."""
+    failed in transport and the remote holds none of it: a skipped pass, no halt) or `wait`
+    (the default branch refused it only because a check it requires has not reported on the
+    pushed commit yet: no halt, tried again next pass, gh#1905)."""
 
-    outcome: Literal["landed", "lease", "held", "stopped", "transient"]
+    outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
     detail: str = ""
 
@@ -750,6 +753,13 @@ def land_push(
     except TransientPushError as exc:
         return LandResult("transient", detail=f"the landing push did not complete: {exc}")
     except (AtomicUnsupportedError, PushRefusedError) as exc:
+        if isinstance(exc, PushRefusedError) and is_check_pending(str(exc)):
+            # gh#1905: the rule wants a check on this very commit, and that check has not
+            # reported yet. It clears by itself, so it is a wait, never a halt.
+            return LandResult(
+                "wait",
+                detail=f"{default} requires a check that has not reported on {tip[:12]} yet",
+            )
         return LandResult("held", detail=refusal_reason(exc))
     if record is not None:
         record(land_event(landings, tip, (now or _utcnow)()))
@@ -1274,6 +1284,43 @@ def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
         f"proven by merge ref {event.source[:12]}, its PR's pull_request CI since "
         f"{event.since.isoformat()}: it lands without waiting for its own CI ({what})"
     )
+
+
+def merge_ref_trust_allowed(
+    client: Any,
+    repo: str,
+    default: str,
+    land: str,
+    report: Callable[[str, str], Any] | None = None,
+) -> bool:
+    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks (gh#1905). Under
+    `queue.land: merge` the forge judges the PR's head, so yes. Under `queue.land: push` the
+    default branch's rules judge the pushed commit itself: when they require any check
+    (`required_check_names`: classic protection and rulesets), a combination proven only by its
+    PR's merge ref is refused until its own run of that check reports, so the shortcut is off
+    and the slot waits for its own checks. A read that fails turns it off too (fail closed),
+    said once through *report*."""
+    if land != "push":
+        return True
+    failures: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    try:
+        names = client.required_check_names(repo, default)
+    except failures as exc:
+        cause = " ".join(str(exc).split()) or type(exc).__name__
+        if report is not None:
+            report(
+                f"merge-ref-rules\0{repo}\0{cause}",
+                f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
+                f"not be read ({cause}); each slot waits for its own checks",
+            )
+        return False
+    if names and report is not None:
+        report(
+            f"merge-ref-required\0{repo}",
+            f"{repo}: merge-ref trust is off: {default} requires {', '.join(sorted(names))} on "
+            "the pushed commit under `queue.land: push`, so each slot waits for its own checks",
+        )
+    return not names
 
 
 def read_proven_slots(
@@ -1880,6 +1927,8 @@ class QueueExecutor:
             return result, "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
+        if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
+            return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
             self._halt(result.outcome, result.detail, result.main)
