@@ -334,6 +334,8 @@ strategy: candidate
 - queue-overlap-live: live — only a real wave shows an overlapping entry briefed by a trial before its build, landing with no second conflict.
 
 gate: queue-overlap-live=tester
+settle.conflicts: report — batch queue-overlap-authority: the wave driver owns this PR's mergeability
+settle.ci: report — batch queue-overlap-authority: the wave driver owns this PR's CI
 
 ## Test Plan
 
