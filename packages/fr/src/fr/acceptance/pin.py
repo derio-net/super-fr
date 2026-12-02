@@ -198,3 +198,89 @@ def consumer_pipeline_errors(root: Path) -> list[str]:
             "(spec 2026-12-02-consumer-ci-pin R8)"
         )
     return errors
+
+
+def _older_lines(root: Path, running: str) -> list[tuple[Path, list[int]]]:
+    """`(path, [line index])` of every install line, in a version-2 consumer pipeline,
+    whose own tag is older than `running` (R5). Equal, newer and unreadable tags are
+    left out, and so is a version-1 file: moving it is the migration's job."""
+    from packaging.version import InvalidVersion, Version
+
+    from fr.artifacts.pipeline_text import facts_of_file
+    from fr.artifacts.registry import iter_artifact_paths, read_verbatim
+
+    try:
+        current = Version(running)
+    except InvalidVersion:
+        return []
+    found: list[tuple[Path, list[int]]] = []
+    for path in iter_artifact_paths(root, "consumer-pipeline"):
+        try:
+            _bom, text = read_verbatim(path)
+        except OSError, UnicodeDecodeError:
+            continue
+        facts = facts_of_file(path, text)
+        if facts is None or not facts.owned or facts.version != 2:
+            continue
+        older: list[int] = []
+        for inst in facts.installs:
+            m = PIN_RE.search(facts.lines[inst.index])
+            if m is None:
+                continue
+            try:
+                if Version(m["tag"].lstrip("v")) < current:
+                    older.append(inst.index)
+            except InvalidVersion:
+                continue
+        if older:
+            found.append((path, older))
+    return found
+
+
+def older_pins(root: Path, running: str) -> bool:
+    """Whether some consumer pipeline under `root` pins an fr older than `running`."""
+    return bool(_older_lines(root, running))
+
+
+def repin(
+    root: Path, running: str | None = None, *, ls_remote: LsRemote | None = None
+) -> list[str]:
+    """Move every consumer-pipeline install line older than `running` (default: this fr)
+    to `running`'s pinned line, and return the repo-relative paths it changed (spec
+    2026-12-02-consumer-ci-pin R5, R7).
+
+    The pin never moves backward: an equal or newer tag, and a tag `packaging` cannot
+    read, stay byte-identical. The release commit is resolved once, and only when some
+    line is older; a failed read raises `FrPinError` before a byte moves. Every new text
+    is built first, then each file is written once."""
+    from fr.artifacts.atomic import write_text_atomic
+    from fr.artifacts.registry import read_verbatim, split_lines
+
+    if running is None:
+        import fr
+
+        running = fr.__version__
+    targets = _older_lines(root, running)
+    if not targets:
+        return []
+    pin = resolve_fr_pin(running, ls_remote=ls_remote or default_ls_remote)
+    # Only the pin's own span moves (`super-fr@<sha>#subdirectory=packages/fr"  # <tag>`);
+    # the command, key, list marker and anything after the tag stay as they are.
+    moved = f'super-fr@{pin.sha}#subdirectory=packages/fr"  # {pin.tag}'
+    writes: list[tuple[Path, str]] = []
+    for path, indexes in targets:
+        bom, text = read_verbatim(path)
+        raw = split_lines(text)
+        for i in indexes:
+            body = raw[i].rstrip("\r\n")
+            ending = raw[i][len(body) :]
+            m = PIN_RE.search(body)
+            if m is None:
+                continue
+            raw[i] = body[: m.start()] + moved + body[m.end() :] + ending
+        new = "".join(raw)
+        if new != text:
+            writes.append((path, bom + new))
+    for path, new in writes:
+        write_text_atomic(path, new)
+    return [path.relative_to(root).as_posix() for path, _ in writes]
