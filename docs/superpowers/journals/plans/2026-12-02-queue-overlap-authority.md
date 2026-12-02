@@ -343,3 +343,18 @@ test_wave_queue_handback_planner.py::test_a_trial_conflict_on_a_spent_budget_is_
 ### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: test_is_operator restated the code under test
 
 replaced by literal expectations over pr_authors incl. a bot and case variants (test_queue_authority.py::test_is_operator_is_the_viewer_or_a_listed_pr_author, test_with_no_pr_authors_only_the_viewer_is_an_operator).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved-2 created=2026-12-02T11:01:01+00:00 phase=1 state=open resolves=p1-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1911 -->
+### p1-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1911] · resolves p1-r4: shared_paths suffix matching is O(n*m) pairwise, as the old wave _shared was (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1911.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved-2 created=2026-12-02T11:01:01+00:00 phase=2 state=open resolves=p2-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1912 -->
+### p2-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1912] · resolves p2-r2: Trial results (like build conflicts) live only on the in-memory QueueExecutor, so a one-process-per-pass driver never uses them (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1912.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved-2 created=2026-12-02T11:01:01+00:00 phase=3 state=open resolves=p3-r4 tracked_by=https://github.com/derio-net/super-fr/issues/1913 -->
+### p3-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1913] · resolves p3-r4: requester's repo argument is ignored by the verbs' factory lambdas (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1913.
