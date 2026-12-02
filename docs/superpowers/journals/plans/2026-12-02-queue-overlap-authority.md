@@ -127,3 +127,48 @@ the port body is its own module (queue_trial.py) and the executor branch one met
 ### no-refactor-p2-t6 · discovery · no-refactor-because P2.T6 (phase 2)
 
 docs and acceptance rows only, no code
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-02T10:17:00+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md overstates trial hand-backs and says the queue uses the same guess (phase 2)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-02T10:17:00+00:00 phase=2 state=open review_scope=out -->
+### p2-r2 · finding [open] (reviewer: out of scope) · Trial results (like build conflicts) live only on the in-memory QueueExecutor, so a one-process-per-pass driver never uses them (phase 2)
+
+Reviewer tag: out.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-02T10:17:00+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · On a one-pass driver every wake re-runs trials, prints a false 'handed back next pass', and a trial-only pass counts as acted (phase 2)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-02T10:17:00+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · A transient trial failure is never retried for that (head, target) (phase 2)
+
+Reviewer tag: in.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-02T10:17:00+00:00 phase=2 -->
+### p2-review · review · phase 2 review: 4 findings (3 in, 1 out) (phase 2)
+
+Independent reviewer over d5ae8347d~1..0076bd9dd against R3-R8 and §B/§C; R3-R8 logic verified correct (598 targeted tests); p2-r1, r3, r4 fixed, p2-r2 out of scope (spec-chosen in-process store).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-02T10:17:00+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: fr-wave-driver.md overstates trial hand-backs and says the queue uses the same guess (phase 2)
+
+The explainer now says the queue reads only each PR's changed files, that trial results live only in a running driver (no trials under --once or the cloud driver), and that the second conflict on one file is held for the next pass, not that it gets the first one's fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-02T10:17:00+00:00 phase=2 state=open resolves=p2-r2 out_of_scope=true -->
+### p2-r2-resolved · finding [out-of-scope] · resolves p2-r2: Trial results (like build conflicts) live only on the in-memory QueueExecutor, so a one-process-per-pass driver never uses them (phase 2)
+
+The spec's §C step 3 and R5 chose an in-process store, and build conflicts already share the gap: the cloud drive pass never ejects a build conflict either. Persisting queue results across processes is a triage-state change of its own; filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-02T10:17:00+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: On a one-pass driver every wake re-runs trials, prints a false 'handed back next pass', and a trial-only pass counts as acted (phase 2)
+
+A driver under --once --yes or the cloud adapter gets no trial port (test_a_driver_that_runs_one_pass_per_process_runs_no_trial, fails with the guard removed); trial lines are in QueueExecutor.quiet and never set acted; the line now says 'judged on the next pass while its head and target hold'.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-02T10:17:00+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: A transient trial failure is never retried for that (head, target) (phase 2)
+
+_tried is set only when the trial ran; a failed trial is retried next pass and still said once per (entry, head); the warning covers TriageError too.
