@@ -293,3 +293,33 @@ a new scenario script and its one-line test registration; it reuses _lens_fixtur
 ### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
 
 prose and comment edits only; no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-02T05:14:50+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · the lens return checked the shape after generate() wrote, stranding a plain-flag resolve (phase 3)
+
+Raised by the independent phase-3 reviewer; verified against the code and prose by the orchestrator.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-02T05:14:50+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · 'leftover' kept its old meaning in fr-goal §8 and 01-fr-goal.md (phase 3)
+
+Raised by the independent phase-3 reviewer; verified against the code and prose by the orchestrator.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-02T05:14:50+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: 2 findings, both in scope, both fixed (phase 3)
+
+Dispatched reviewer read run/steps.py, run/leftovers.py, the lens resolve in run_cmd.py, run/writes.py, lenses/review.py, the new tests and scenario, both skills, the manifests, the four pages and the acceptance fragment. Confirmed ordering (evidence + close before the decision), structural return, cleared cli output, status/idle, the second-pass refusal, R10a, the scenario and rows, layering and the run_cmd budget. Raised p3-r1, p3-r2; fixed in 55f0b8f7b and 83b3a2e77; fast tier 13141 passed.
+
+<!-- fr:journal kind=decision scope=plan id=lens-no-return-target created=2026-12-02T05:14:50+00:00 phase=3 -->
+### lens-no-return-target · decision · A lens step with no for_each: phase step before it generates no lens leftovers phase; deliver refuses the leftovers (R4) (phase 3)
+
+Chosen in the p3-r1 fix over refusing at lens-review: the run still reaches deliver, where the gate names each leftover and its two ways out.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-02T05:14:50+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: the lens return checked the shape after generate() wrote, stranding a plain-flag resolve (phase 3)
+
+Fixed in 55f0b8f7b: pure return_target() checked before decide/generate; with no phase step before the lens step fr generates nothing and deliver refuses the leftovers (R4); pinned by test_a_lens_leftover_with_no_phase_step_generates_nothing_plain_flag and ..._record, plus test_return_target_is_the_phase_step_through_the_lens_step.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-02T05:14:50+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: 'leftover' kept its old meaning in fr-goal §8 and 01-fr-goal.md (phase 3)
+
+Fixed in 83b3a2e77: those sentences now say out-of-scope finding / unaccounted items; leftover keeps the R1 meaning; workflow-shapes.md describes the no-return-target case; mirrors re-synced; fr docs check 34 pages current, writing-standard check OK.
