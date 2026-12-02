@@ -1,0 +1,286 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'Hygiene sweep: shared lenient journal reader, public spec_table names, wider guards, one falsy
+    list, a reported board-render failure, current docs'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - hygiene-supervisor-reports-board-render-failure
+  tier: standard
+  files:
+  - packages/fr/src/fr/journal/*.py
+  - packages/fr/src/fr/plan_review/journal.py
+  - packages/fr/src/fr/record/gates.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/ops/holds.py
+  - packages/fr/src/fr/spec_table.py
+  - packages/fr/src/fr/plan_ops.py
+  - packages/fr/src/fr/plan_rework.py
+  - packages/fr/src/fr/migrate.py
+  - packages/fr/src/fr/run/telemetry.py
+  - packages/fr/src/fr/triage/pacing_state.py
+  - packages/fr/src/fr/triage/quota.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/artifacts/commit.py
+  - packages/fr/src/fr/triage/supervise.py
+  - packages/fr/src/fr/ops/evidence.py
+  - packages/fr/src/fr/repair.py
+  - packages/fr/src/fr/utc_time.py
+  - packages/fr/src/fr/commands/settings_cmd.py
+  - tests/unit/*.py
+  - docs/explainers/01-fr-goal.md
+  - docs/triage/README.md
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - docs/acceptance/features/2026-12-02-hygiene-sweep.yaml
+  - .changes/feat-batch-hygiene-sweep.yaml
+  estimate_lines: 500
+tasks:
+- number: 1
+  title: journal_entries moves to fr.journal; the lenient copies use it (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: 'RED: add tests/unit/test_journal_entries.py. `from fr.journal import entries_at, journal_entries`
+      (fails today: ImportError). Cases, each in a tmp repo with `docs/superpowers/journals/plans/`: `journal_entries`
+      returns an active journal''s entries; reads an archived one (under `docs/superpowers/implemented/journals/plans/`)
+      when no active one exists; returns [] for a missing journal, for one that does not parse, and for
+      one whose read raises OSError (monkeypatch `pathlib.Path.read_text` to raise `PermissionError` for
+      that path). `entries_at(path)` gives the same answers for a path directly (present, missing, unparseable,
+      OSError). Add a structural test (ast) that `fr/plan_review/journal.py` defines no `journal_entries`,
+      `fr/archive_followups.py` no `_entries`, `fr/ops/holds.py` no `_journal_entries`, and `fr/ops/evidence.py`
+      no `_entries`. Run `uv run pytest tests/unit/test_journal_entries.py -q --no-cov`: they fail.'
+  - id: P1.T1.S2
+    text: 'GREEN: in `packages/fr/src/fr/journal/model.py` beside `resolve_journal_read_path`, add `entries_at(path)`
+      (not a file → []; `parse_journal(path.read_text())`, catching `(JournalParseError, OSError)` → [])
+      and move `journal_entries(repo_root, scope, slug)` there as `entries_at(resolve_journal_read_path(repo_root,
+      scope, slug))`; export both from `fr/journal/__init__.py` (`__all__` too). `entries_at`''s docstring
+      states the lenient rule once and says a reader that must fail closed uses `resolve_journal_read_path`
+      + `parse_journal` itself. `plan_review/journal.py` imports `journal_entries` from `fr.journal` and
+      no longer defines it; `_spec_journal_entries`''s docstring drops the ''A missing or unparseable
+      journal holds no entries — its own fr journal check owns malformed files'' sentence. `record/gates.py`
+      imports it from `fr.journal`. In `archive_followups.py`, `_ends_in` and `owed_ends` KEEP `path =
+      resolve_journal_read_path(...)` (OpenEnd/OwedEnd store it) and call `entries_at(path)`; `_entries`
+      is deleted. In `ops/holds.py`, `_journal_entries` is deleted and its caller uses `journal_entries(repo_root,
+      "spec", spec_slug_of(spec))`. In `ops/evidence.py`, `_entries` is deleted and both uses (the globbed
+      runbook paths and the resolved plan path) call `entries_at`. Drop now-unused imports. Point tests/unit/test_plan_ops_split.py''s
+      journal_entries test import at `fr.journal`. Leave `usage/compare.py`, `record/pr_body.py` and `triage/ledger.py`
+      unchanged (spec R2). Run the new tests, `uv run pytest tests/unit/test_plan_ops_split.py -q --no-cov`
+      (no -k), and `uv run pytest tests/unit -k ''archive_followup or holds or ops_evidence or evidence
+      or refactor or self_review'' -q --no-cov`: green.'
+  - id: P1.T1.S3
+    text: 'REFACTOR: `uv run ruff check packages/fr/src/fr/journal packages/fr/src/fr/archive_followups.py
+      packages/fr/src/fr/ops/holds.py packages/fr/src/fr/ops/evidence.py packages/fr/src/fr/plan_review
+      packages/fr/src/fr/record/gates.py` clean; no import cycle (`uv run python -c ''import fr.journal,
+      fr.plan_review, fr.archive_followups, fr.ops.holds, fr.ops.evidence''`). Commit `refactor(journal):
+      one lenient journal reader in fr.journal (#1727)`.'
+- number: 2
+  title: spec_table's cross-module names are public (R3)
+  steps:
+  - id: P1.T2.S1
+    text: 'RED: add tests/unit/test_spec_table_public.py: an ast scan over `packages/fr/src/fr/**/*.py`
+      except `spec_table.py` that fails on any `from fr.spec_table import _x` (also relative `from .spec_table
+      import _x`) and on any attribute access `spec_table._x`; plus `from fr.spec_table import SPEC_TABLE_HEADER_RE,
+      append_spec_row, ensure_section_text, validate_spec_section`. Run it: fails (plan_ops.py, plan_rework.py,
+      migrate.py).'
+  - id: P1.T2.S2
+    text: 'GREEN: in `spec_table.py` rename `_SPEC_TABLE_HEADER_RE`→`SPEC_TABLE_HEADER_RE`, `_append_spec_row`→`append_spec_row`,
+      `_ensure_section_text`→`ensure_section_text`, `_validate_spec_section`→`validate_spec_section` (every
+      use inside the module too); update `plan_ops.py`, `plan_rework.py`, `migrate.py`, and the tests
+      that import them (`tests/unit/test_v2_plan_ops.py`; grep `tests/` for each old name). Keep `_CANONICAL_HEADER_LINE`/`_CANONICAL_HEADER_SEPARATOR`
+      private. Also fix any docstring/comment naming an old name (`migrate.py`''s, `repair.py`''s mention
+      of `_append_spec_row`). Run the new test, `tests/unit/test_v2_plan_ops.py`, `tests/unit/test_plan_ops_split.py`
+      and `uv run pytest tests/unit -k ''migrate or rework or spec_table'' -q --no-cov`: green. Commit
+      `refactor(plan): spec_table''s shared names are public (#1732)`.'
+- number: 3
+  title: The write_text guard covers plan_review/ (R4)
+  steps:
+  - id: P1.T3.S1
+    text: 'In tests/unit/test_run_durability.py, build the parametrize list of `test_no_plain_write_text_in_the_cursor_and_plan_writers`
+      as the five fixed modules plus `sorted(p.relative_to(_SRC).as_posix() for p in (_SRC / "plan_review").glob("*.py"))`,
+      ids the relative paths. RED proof (not committed): add a `Path(x).write_text("")` line to `plan_review/journal.py`,
+      run `uv run pytest tests/unit/test_run_durability.py -k plain_write_text -q --no-cov` and see the
+      plan_review/journal.py case FAIL; revert it (`git diff --exit-code packages/fr/src/fr/plan_review`).
+      Re-run: green. Commit `test(plan): the write_text guard covers plan_review (#1733)`.'
+- number: 4
+  title: Naive-as-UTC readers go through parse_as_utc; the guard catches a new one (R5, R6)
+  steps:
+  - id: P1.T4.S1
+    text: 'RED (guard): in tests/unit/test_triage_timestamps.py add a scanner `naive_utc_functions(source)
+      -> list[str]`: names of functions (ast.walk, nested included) whose body holds a Call on an Attribute
+      named `fromisoformat` AND a Call on an Attribute named `replace` with a keyword `tzinfo`. Unit tests
+      over small sources: a parse_as_utc-like body is reported; a renamed variant with a ternary or if/return
+      is reported; a function calling only `fromisoformat` is not; one calling `datetime(..., tzinfo=UTC)`
+      or `strptime(...).replace(tzinfo=UTC)` is not. Then `test_no_naive_as_utc_reader_outside_utc_time`:
+      over `PACKAGES.glob("*/src/**/*.py")`, the only hit is `("fr/src/fr/utc_time.py", "parse_as_utc")`.
+      Run: FAILS naming run/telemetry.py parse_timestamp, triage/pacing_state.py _parsed, triage/quota.py
+      budget_from_json.'
+  - id: P1.T4.S2
+    text: 'RED (contracts): pin each reader''s contract where its tests live (tests/unit/test_triage_pacing_state.py,
+      tests/unit/test_triage_quota.py, and a telemetry test module — grep `parse_timestamp` under tests/unit,
+      else add to tests/unit/test_utc_time.py or a new tests/unit/test_run_telemetry_timestamp.py): `parse_timestamp`
+      — `...Z` with ms, `+00:00`, `+02:00` (returned as the same instant with utcoffset 0), naive (read
+      as UTC), `''''`, `None`, `5`, `''nope''` → None; `_parsed` — non-string → None, naive → UTC, offset
+      kept as an aware time, `''nope''` → ValueError, and `_parsed_or_none(''nope'')` → None; `budget_from_json`
+      — naive reset read as UTC, `+02:00` converted to utcoffset 0, unreadable reset → None. These pass
+      today (they pin behaviour before the change); run them.'
+  - id: P1.T4.S3
+    text: 'GREEN: route the three through `fr.utc_time.parse_as_utc` (spec Design): `parse_timestamp`
+      returns `at.astimezone(UTC)` or None; `_parsed` returns None for a non-string, else `parse_as_utc(value)`
+      or raises `ValueError(f"not a time: {value!r}")`; `budget_from_json` uses `parse_as_utc(str(data["reset"]))`,
+      returns None when that is None, else `.astimezone(UTC)`. Keep each docstring''s contract text true
+      (telemetry''s mentions the naive-as-UTC rule; point it at parse_as_utc). Update `fr/utc_time.py`''s
+      module docstring list of who reads this way if it names readers (add telemetry, triage pacing and
+      quota). Run the guard test, the contract tests and `uv run pytest tests/unit -k ''usage or telemetry
+      or pacing or quota or utc'' -q --no-cov`: green. Commit `refactor(time): the naive-as-UTC readers
+      use parse_as_utc; the guard catches a new one (#1725)`.'
+- number: 5
+  title: FR_SKIP_MIGRATION uses ci_truthy (R7)
+  steps:
+  - id: P1.T5.S1
+    text: 'RED: in the test module that covers the migration gate''s skip (grep `SKIP_ENV_VAR\|FR_SKIP_MIGRATION`
+      in tests/unit; e.g. tests/unit/test_migration_trigger.py) add a parametrized test of the function
+      at `artifacts/trigger.py` ~line 232 (the one reading `SKIP_ENV_VAR`): unset, '''', ''0'', ''false'',
+      '' FALSE '', ''no'', ''off'', ''Off'' do not skip; ''1'', ''true'', ''yes'', ''on'', ''anything''
+      skip. Add `assert not hasattr(trigger, "_SKIP_FALSY")`. Run: the hasattr assertion fails, the parametrized
+      cases pass.'
+  - id: P1.T5.S2
+    text: 'GREEN: replace the hand-rolled check with `if ci_truthy(environ, SKIP_ENV_VAR): return True`
+      and delete `_SKIP_FALSY` with its docstring (keep the ''FR_SKIP_MIGRATION=0 meaning skip would be
+      a nasty surprise'' rationale as a one-line comment at the check). Run the test module: green. Commit
+      `refactor(artifacts): FR_SKIP_MIGRATION reads ci_truthy, one falsy list (#1800)`.'
+- number: 6
+  title: The supervisor reports a failed board render (R8)
+  steps:
+  - id: P1.T6.S1
+    text: 'RED: in tests/unit/test_triage_supervise.py add `test_a_board_render_failure_after_a_refusal_is_reported`:
+      build a Supervisor as the module''s other refusal tests do, with `on_refusal` raising `RuntimeError("render
+      broke")`; drive it to the refusal (or call `_refuse(cause, message)` directly if the existing tests
+      do so); assert stderr (capsys) holds one line starting `transient:` that names the board and `render
+      broke`, that `drive.log` in the state dir holds the same line, and that no exception escapes. Run:
+      FAILS (nothing printed). Add a second case where `on_refusal` raises `RuntimeError()` (empty message):
+      the line names `RuntimeError`. Same for `_best_effort` (a write raising `OSError()` with no message):
+      its transient line names `OSError`.'
+  - id: P1.T6.S2
+    text: 'GREEN: in `Supervisor._refuse`, `except Exception as err:  # noqa: BLE001 - the board is a
+      view` then `self._say("transient", f"the board was not rendered after the refusal: {str(err) or
+      type(err).__name__}")` (an exception is always truthy, so `err or ...` never falls back), and change
+      `_best_effort`''s `{err or type(err).__name__}` to `{str(err) or type(err).__name__}` too. Run `uv
+      run pytest tests/unit/test_triage_supervise.py tests/unit/test_triage_batch_supervise_cmd.py -q
+      --no-cov`: green. Move the row: in the phase''s step record `acceptance:` (or `uv run fr acceptance
+      set-status --id hygiene-supervisor-reports-board-render-failure --status ci --notes "<why>" --level
+      unit=super-fr:tests/unit/test_triage_supervise.py#test_a_board_render_failure_after_a_refusal_is_reported`).
+      Commit `fix(triage): the supervisor reports a failed board render (#1757)`. In the phase''s step
+      record, add `refactor: {P1.T6: "two-line change inside an existing except; nothing to restructure"}`.'
+- number: 7
+  title: Current docs and docstrings (R9, R10, R11), the change fragment, the docs gate
+  steps:
+  - id: P1.T7.S1
+    text: 'R9: in docs/explainers/01-fr-goal.md correct every passage that describes the quiet switch
+      as a root `settings.yaml` on `fr`: the ''What is the quiet placement?'' passage and the placement-move
+      passage (~line 1748, ''It is the quiet switch commit on `fr`, or, moving back, a new commit there
+      that writes `placement: repo`''). Read the code first and write only what it does: `commands/settings_cmd.py::init_quiet`
+      and `_create_from_old_switch`, `fr.placement.quiet` (`_read`, `fetch_switch`, `write_switch`, `half_written`),
+      `fr.placement.move` (its call to `write_switch`) and `fr.config.transition` (`keeps_old_copy`).
+      Facts the review already checked: init --quiet creates the orphan `fr-config` branch holding `.fr/settings.yaml`
+      with `placement: quiet` and, before fr 9.2, the old copy on `fr`; when origin has only an old `fr`
+      switch it builds `fr-config` from it byte for byte instead of refusing; when origin has only `fr-config`
+      with a half-written state it gives the finish refusal; it refuses when origin has both, or a `fr`
+      that is not a switch, or with no origin, or a local branch of either name; fr fetches both branches
+      and reads `fr-config` first. Records still go to the `fr` branch''s worktree. The protection advice
+      names `fr-config` for policy (keep any true advice about `fr`). Also correct the `--quiet` option
+      help in `commands/settings_cmd.py` (~line 53) to the same facts in one sentence. Keep the page''s
+      plain-language standard. Add a dated note to its `reviewed:` stamp.'
+  - id: P1.T7.S2
+    text: 'R10: in docs/triage/README.md, replace ''copies exactly the rest, except drive-pages.json and
+      dwell.json ...'' with a sentence saying export|import copies only the durable set — the files judgements.yaml,
+      origins.yaml, subsystems.yaml and the directories board/, backlog/, issues/, origins/, architecture/,
+      history/, snapshots/, authored-src/ (`fr.triage.state_sync.DURABLE_FILES`/`DURABLE_DIRS`) — and
+      everything else in the state directory (drive-pages.json, dwell.json and the rest) stays in the
+      state directory or the state ref. Keep the following sentences that build on it true. R11: rewrite
+      `artifacts/commit.py::_default_branch`''s docstring per spec R11 (first `fr.git.remote_default_ref`,
+      whose docstring lists its three sources; then an unborn HEAD''s branch, `init.defaultBranch` only
+      when it exists locally, the local well-known names; refuse when a remote exists and none resolves),
+      keeping the review rationale (r5-c3) that is still true; fix the inline comment that says ''Steps
+      1–2 live in fr.git.remote_default_ref''.'
+  - id: P1.T7.S3
+    text: 'Add `.changes/feat-batch-hygiene-sweep.yaml`: `bump: patch`, `summary: the triage supervisor
+      reports a board render that fails after a refusal; internal readers and guards consolidated`. Run
+      `uv run fr docs check` and fix each finding (edit the page, or add a dated `reviewed` note when
+      the page is still true). Run `uv run ruff format packages/ tests/`, `uv run ruff check packages/
+      tests/`, `uv run mypy packages/fr/src`. Commit `docs: quiet placement, triage export set, _default_branch
+      docstring (#1767, #1756, #1799)`; then run the fast tier the brief names last, after the last code
+      commit. In the phase''s step record, add `refactor: {P1.T7: "docs, docstrings and help text only;
+      no code to restructure"}`.'
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T1.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T1.S3:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T4.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T4.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T4.S3:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T5.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T5.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T6.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T6.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T7.S1:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T7.S2:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+    P1.T7.S3:
+      state: x
+      ticked_at: '2026-12-02T13:09:08+00:00'
+      note: null
+  completion:
+    at: '2026-12-02T13:09:08+00:00'
+    note: null
+    observed_prs: []
