@@ -28,10 +28,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 COMMAND: Final = "fr placement migrate-branch"
 
@@ -293,7 +296,31 @@ def _migration_pending(root: Path, branch: str, remote: str) -> bool:
     return any(s.startswith(mine) for s in subjects)
 
 
-def _into_outside(root: Path, branch: str, current: str, emit: Callable[[str], None]) -> None:
+def _prompt() -> Prompt:
+    """The operator's terminal; tests replace this factory."""
+    from fr.ops.apply import TtyPrompt
+
+    return TtyPrompt()
+
+
+def _approve_push(gate: RemoteWriteGate, branch: str) -> None:
+    """The remote-write gate before a product-branch push (spec
+    2026-11-30-push-settings-gate R4): a refusal is this command's own, exit 2, and the
+    commits already made are pushed by the re-run at a terminal."""
+    from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
+
+    try:
+        gate.approve([RemoteWrite("push", branch)])
+    except RemoteWriteRefused as e:
+        raise SettingsError(
+            f"{COMMAND}: stopped before pushing {branch}: {e}; re-run `{COMMAND}` at a "
+            "terminal to continue"
+        ) from e
+
+
+def _into_outside(
+    root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
+) -> None:
     """The branch's own fr artifacts into its quiet feature root, and off the branch: one
     commit on each side, then both pushed (stealth is `_into_stealth`'s). Idempotent
     mid-step: a re-run with nothing left to move still pushes what an earlier run
@@ -344,6 +371,8 @@ def _into_outside(root: Path, branch: str, current: str, emit: Callable[[str], N
     if not code and not (current == paths.QUIET and fr_pending(root, remote)):
         emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
         return
+    if code:  # code=False pushes only quiet's `fr`, which is never gated (review p1-r2)
+        _approve_push(gate, branch)
     try:
         pushed = push_product_branch(root, remote, branch, code=code)
     except PushRefusedError as e:
@@ -456,7 +485,7 @@ def _refuse_stealth_bound(root: Path) -> None:
         )
 
 
-def _into_repo(root: Path, branch: str, emit: Callable[[str], None]) -> None:
+def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: RemoteWriteGate) -> None:
     """The branch's quiet feature root back into its tree (repo layout), and off `fr`:
     one commit on each side, the placement recorded last (so a crash re-runs), pushed.
     The placement is recorded only once nothing is left unpushed (review p7-r2)."""
@@ -504,6 +533,8 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     code = moved > 0 or _migration_pending(root, branch, remote)
     fr_side = (frwt / ".git").exists() and fr_pending(root, remote)
     if code or fr_side:
+        if code:
+            _approve_push(gate, branch)
         try:
             if code:
                 push_product_branch(root, remote, branch)
@@ -550,12 +581,16 @@ def migrate_branch(root: Path, *, emit: Callable[[str], None] = print) -> None:
             )
         current = found
     if current == paths.STEALTH:
-        _into_stealth(root, branch, emit)
-    elif current == paths.QUIET:
+        _into_stealth(root, branch, emit)  # pushes no product branch: never asks
+        return
+    from fr.git_policy.writer import gate_for
+
+    if current == paths.QUIET:
+        gate = gate_for(root, prompt=_prompt())
         if recorded != current:
             record_placement(root, current)
-        _into_outside(root, branch, current, emit)
+        _into_outside(root, branch, current, emit, gate)
     elif recorded == paths.QUIET:
-        _into_repo(root, branch, emit)
+        _into_repo(root, branch, emit, gate_for(root, prompt=_prompt()))
     else:
         emit(f"nothing to migrate: {branch} already follows placement {current}")
