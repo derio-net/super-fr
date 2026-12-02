@@ -4,33 +4,25 @@ step: implement-phase
 item: phase/1
 outcome: done
 ticks:
-  - P1.T1.S1
-  - P1.T1.S2
-  - P1.T2.S1
-  - P1.T2.S2
-  - P1.T2.S3
-  - P1.T3.S1
-  - P1.T3.S2
-  - P1.T3.S3
-  - P1.T3.S4
-  - P1.T3.S5
+- P1.T1.S1
+- P1.T1.S2
+- P1.T2.S1
+- P1.T2.S2
+- P1.T2.S3
+- P1.T3.S1
+- P1.T3.S2
+- P1.T3.S3
+- P1.T3.S4
+- P1.T3.S5
 refactor:
-  P1.T3: "the code was shaped in place: one helper (plan_overlap.batch_plans) serves all four call sites, nothing left to clean"
+  P1.T3: 'the code was shaped in place: one helper (plan_overlap.batch_plans) serves all four call sites,
+    nothing left to clean'
 journal:
-  - kind: decision
-    id: p1-overlap-line-names-sources
-    title: overlap lines and brief lines name each side's source
-    body: "`overlap_line` now reads `a` (PR) and `b` (cited); three existing verb/dispatch tests that matched the old wording were updated, as R1 requires the source on every surface. `Overlap` takes defaulted `a_source`/`b_source` so older positional constructions still work."
-    phase: 1
-acceptance:
-  - id: queue-overlap-plan-paths
-    status: ci
-    notes: path_match, wave_overlap plans, the batch verbs and the dispatch brief read the plan and name each side's source
-    levels:
-      unit:
-        - derio-net/super-fr:tests/unit/test_path_match.py#test_shared_paths_table
-        - derio-net/super-fr:tests/unit/test_wave_overlap.py#test_a_plan_glob_overlaps_another_batchs_literal_pr_path
-        - derio-net/super-fr:tests/unit/test_wave_overlap.py#test_the_lines_name_each_sides_source
-        - derio-net/super-fr:tests/unit/test_triage_batch_verbs.py#test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch
-        - derio-net/super-fr:tests/unit/test_triage_batch_dispatch.py#test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited
+- kind: decision
+  id: p1-overlap-line-names-sources
+  title: overlap lines and brief lines name each side's source
+  body: '`overlap_line` now reads `a` (PR) and `b` (cited); three existing verb/dispatch tests that matched
+    the old wording were updated, as R1 requires the source on every surface. `Overlap` takes defaulted
+    `a_source`/`b_source` so older positional constructions still work.'
+  phase: 1
 evidence: {}
