@@ -132,7 +132,8 @@ class QueueMixin(DriverState):
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
             trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
-                             mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w)),
+                             mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
+            if self.single_pass is None and self.adapter.kind == "host" else None,  # p2-r3
         )  # fmt: skip
         executor = self._queue_execs.get(repo)
         if executor is None:

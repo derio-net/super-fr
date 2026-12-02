@@ -74,8 +74,9 @@ three it used (`PR`, `plan` or `cited`). It leaves out generated files and the v
 because the queue settles those itself. The verbs still write the batch, and the later
 dispatch brief tells the session that whichever batch lands second gets the conflict hand-back.
 
-The merge queue uses the same guess to choose its order. A waiting pull request that changes
-a file a pull request ahead of it also changes goes behind the ones that share nothing.
+The merge queue also looks at files to choose its order, but only at each pull request's own
+changed files, never a plan or an issue. A waiting pull request that changes a file a pull
+request ahead of it also changes goes behind the ones that share nothing.
 "Ahead" means already built, or earlier and not itself moved back. So with A, B and C ready in
 that order, where B shares a file with A and C shares a file only with B, the queue takes A, C,
 B. A pull request already built never moves, the wave's close-out stays last, and a pull
@@ -486,14 +487,18 @@ because the commit is missing from the driver's clone, **Needs you now** names t
 In the same kind of queue, the driver does not wait for a batch that shares a file with a
 pull request ahead of it to reach the build before it looks for a conflict. On a pass that
 builds, rebuilds and lands nothing, it tries to merge that batch's head onto the commit a
-hand-back would name now, in a scratch checkout. The try pushes nothing and records nothing.
+hand-back would name now, in a scratch checkout. The try pushes nothing and records nothing,
+and its result lives only in the running driver. So only a driver that keeps running, `fr
+triage batch drive` without `--once` or `fr triage batch merge`, tries at all: `--once` and the
+cloud driver, which start a new process for each pass, would never get to use a result.
 On a later pass, if the head and that commit are still the same and the try left a conflict,
 the queue ejects the pull request and hands it back as it would for a conflict met at build.
 The line says `found by a trial merge onto <commit> ahead of the build`. If either moved, the
-driver tries again. Two pull requests that conflict on the same file are handed back one pass
-apart, in queue order, so the second session merges the first one's fix. A clean try changes
-nothing, and a try that git could not run is said once and the pull request waits as if it
-were clean. Only batches are tried, and only when the queue lands by push with `merge` or
+driver tries again. When two pull requests conflict on the same file, only the first in queue
+order is handed back on a pass; the second keeps its place and is judged again on the next
+pass, so their sessions are not told about the same file at once. A clean try changes
+nothing. A try that git could not run is said once, the pull request waits as if it were
+clean, and the driver tries again on the next pass. Only batches are tried, and only when the queue lands by push with `merge` or
 `squash`.
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's

@@ -1489,6 +1489,9 @@ class QueueExecutor:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
         self._tried: set[tuple[str, str]] = set()
         self._trial_warned: set[tuple[str, str]] = set()
+        # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
+        # make a pass count as having acted
+        self.quiet: set[str] = set()
         # gh#1905 review d-r2: when this process first waited on each tip's required check
         self._waits: dict[str, datetime] = {}
         self._leases: dict[int, str | None] = {}
@@ -1828,6 +1831,7 @@ class QueueExecutor:
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
         self._leases = slot_leases(list(history) or ([record] if record else []))
+        self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -1865,8 +1869,9 @@ class QueueExecutor:
             elif action.kind == "queue-eject" and record is not None:
                 lines.append(f"{line}: {self._eject(action, record)}")
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
-                said = self._trial(action)
-                lines.extend([f"{line}: {said}"] if said else [])
+                if said := self._trial(action):
+                    lines.append(f"{line}: {said}")
+                    self.quiet.add(lines[-1])
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
@@ -1891,16 +1896,17 @@ class QueueExecutor:
         git could not run keeps nothing and holds nothing: said once per (entry, head)."""
         if self.ports.trial is None or (action.head, action.base) in self._tried:
             return ""
-        self._tried.add((action.head, action.base))
         paths = self.ports.trial(action)
-        if paths is not None:
+        if paths is not None:  # a failed trial is tried again next pass (review p2-r4)
+            self._tried.add((action.head, action.base))
             self.trials[(action.batch, action.head, action.base)] = paths
-            return (f"conflicts in {', '.join(paths)}: handed back next pass" if paths
+            return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
+                    "and target hold" if paths
                     else "clean: it waits for its build")  # fmt: skip
         if (action.batch, action.head) in self._trial_warned:
             return ""
         self._trial_warned.add((action.batch, action.head))
-        return (f"the trial could not run (git failed in the driver's clone): {action.batch} "
+        return (f"the trial could not run (git or the driver's clone failed): {action.batch} "
                 "waits as if it were clean")  # fmt: skip
 
     def _build(self, action: QueueAction, queue_base: str) -> str:

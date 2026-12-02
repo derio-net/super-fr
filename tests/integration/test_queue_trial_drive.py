@@ -164,3 +164,21 @@ def test_a_target_that_moved_between_the_trial_and_its_use_is_trialled_again(
     assert len(ejects) == 1 and new[:12] in ejects[0] and onto[0][:12] not in ejects[0], out
     (met,) = _conflicts(tmp_path, "b3")
     assert met.onto == new
+
+
+def test_a_driver_that_runs_one_pass_per_process_runs_no_trial(
+    tmp_path: Path, trial: tuple[Origin, QueueWorld, MessengerRunner],
+) -> None:  # fmt: skip
+    """Review p2-r3: a result lives only in the process that ran the trial, so a driver that
+    runs one pass per process (`--once --yes` here; the cloud `drive pass` likewise) would
+    pay for every trial each wake and never use one. It gets no trial port."""
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    _, _, runner = trial
+    argv = ["triage", "batch", "drive", "--once", "--yes", "--single-pass", "--repo", REPO,
+            "--dir", str(tmp_path)]  # fmt: skip
+    outs = [CliRunner().invoke(app, argv).output for _ in range(5)]
+    assert all(_lines(out, "queue-trial") == [] for out in outs), outs
+    assert any(_lines(out, "queue-build") for out in outs), outs  # the queue did run
+    assert runner.messages == []  # nothing handed back from a trial

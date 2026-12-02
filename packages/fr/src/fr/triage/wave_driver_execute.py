@@ -283,7 +283,7 @@ class ExecuteMixin(DriverState):
                         try:
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
-                                acted = True
+                                acted = acted or line not in executor.quiet  # p2-r3
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "

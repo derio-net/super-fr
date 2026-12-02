@@ -1050,15 +1050,30 @@ def test_a_trial_runs_once_per_head_and_target_per_process() -> None:
 
 
 def test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing() -> None:
+    """R8, review p2-r4: a failed trial is tried again next pass (a transient failure does
+    not disable it for the driver's life), but said only once per (entry, head)."""
     calls: list[str] = []
-    ex = _trial_exec([None, None], calls)
+    ex = _trial_exec([None, None, ("x.py",)], calls)
     first = ex.execute(_plan(_trial_action()), None)
-    again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): not re-run
-    assert ex.trials == {} and calls == ["trial:b"]
+    again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): re-run, unsaid
+    assert ex.trials == {} and calls == ["trial:b", "trial:b"]
     assert len(first) == 1 and "could not run" in first[0] and "waits" in first[0]
     assert again == []
-    moved = ex.execute(_plan(_trial_action(base="t" * 40)), None)  # a new target: tried once
-    assert ex.trials == {} and calls == ["trial:b", "trial:b"] and moved == []
+    ok = ex.execute(_plan(_trial_action()), None)  # it runs at last: kept, never re-run
+    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)} and len(ok) == 1
+    ex.execute(_plan(_trial_action()), None)
+    assert calls == ["trial:b", "trial:b", "trial:b"]
+
+
+def test_a_trial_line_never_counts_as_acting() -> None:
+    """Review p2-r3: a pass that only ran trials moved nothing, so its lines are quiet and
+    the driver does not report the pass as having acted."""
+    ex = _trial_exec([("x.py",)], [])
+    (line,) = ex.execute(_plan(_trial_action()), None)
+    assert ex.quiet == {line}
+    assert "handed back next pass" not in line and "next pass while its head" in line
+    ex.execute(_plan(), None)
+    assert ex.quiet == set()
 
 
 def test_with_no_trial_port_nothing_runs_and_nothing_is_kept() -> None:
