@@ -14,7 +14,10 @@ rows:
       and the supervisor keeps supervising.
     origin:
     - spec:2026-12-02-hygiene-sweep#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_supervise.py#test_a_board_render_failure_after_a_refusal_is_reported
+    status: ci
+    notes: the supervisor now says a board render that fails after a refusal as one
+      transient line (stderr and drive.log), naming the exception when it has no message
     verify: none
