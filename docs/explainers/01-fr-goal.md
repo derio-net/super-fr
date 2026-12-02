@@ -1460,8 +1460,9 @@ commented out at its default). Before fr 9.2 it also creates the orphan branch
 `fr`, holding the same file as a root `settings.yaml`: the old copy of the
 switch. It pushes the branches to `origin` with an ordinary push. When `origin`
 has only the old `fr` switch, it builds `fr-config` from that switch, byte for
-byte, instead of refusing. When `origin` has only `fr-config` and the old copy
-was never pushed, it refuses and says how to finish. It refuses when `origin`
+byte, instead of refusing. Before fr 9.2, when `origin` has only `fr-config`
+and the old copy was never pushed, it refuses and says how to finish; from 9.2
+it refuses because `origin` already has `fr-config`. It refuses when `origin`
 already has both branches, or an `fr` that is not a switch, because fr never
 overwrites a switch. It also refuses when there is no `origin` to push to, and
 when this clone already has a local branch of either name.
@@ -1528,8 +1529,10 @@ and `fr run start --no-fetch` read the last fetched branches instead and say so.
 
 The workspace records the
 placement it was set up under, and a later disagreement refuses, naming both.
-If you delete or rename `fr-config`, or change the `placement` in its
-`.fr/settings.yaml`, the workspace stops;
+If you change the `placement` in `fr-config`'s `.fr/settings.yaml`, or, from
+fr 9.2, delete or rename `fr-config`, the workspace stops (before 9.2 fr falls
+back to the old copy on `fr` while `fr-config` is gone, so the workspace stops
+only once that copy is gone too);
 fr does not quietly send records back onto the feature branch. A workspace set
 up before the switch appeared counts as `repo`. It refuses the same way. fr
 never adopts a local `fr` branch that is neither behind nor ahead
