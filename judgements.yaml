@@ -20676,6 +20676,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T16:15:47.852519Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -23748,6 +23755,13 @@ batches:
     runner: herdr
     handle: w48:p3
     branch: feat/batch-consumer-ci-pin
+  - kind: conflict
+    at: '2026-12-02T16:15:52.168862Z'
+    head: 9e36ceb1e94358478476a61b03a1ddb80cde23ff
+    paths:
+    - packages/fr/src/fr/artifacts/trigger.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-consumer-ci-pin
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
