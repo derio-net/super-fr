@@ -20419,6 +20419,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T12:53:34.995414Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22291,6 +22298,10 @@ batches:
     run: 2026-11-29-feat-batch-tester-gate-walker
     archive: chore/closeout-2026-12-01-1
     archived: 1873
+  - kind: claims_released
+    at: '2026-12-02T12:53:55.508054Z'
+    keys:
+    - super-fr#1310
 - id: gitea-ci
   title: Gitea CI scaffold blockers
   ids:
@@ -22352,6 +22363,11 @@ batches:
     run: 2026-11-29-feat-batch-gitea-ci
     archive: chore/closeout-2026-12-01-1
     archived: 1873
+  - kind: claims_released
+    at: '2026-12-02T12:53:55.508054Z'
+    keys:
+    - super-fr#1690
+    - super-fr#1590
 - id: release-app-hardening-2
   title: Release app hardening, round two
   ids:
@@ -22425,6 +22441,14 @@ batches:
     run: 2026-11-29-feat-batch-release-app-hardening-2
     archive: chore/closeout-2026-12-01-1
     archived: 1873
+  - kind: claims_released
+    at: '2026-12-02T12:53:55.508054Z'
+    keys:
+    - super-fr#1610
+    - super-fr#1611
+    - super-fr#1612
+    - super-fr#1604
+    - super-fr#1607
 - id: s2-alacarte-settings
   title: 'S2: à la carte .fr/settings.yaml'
   ids:
@@ -24839,6 +24863,22 @@ closeouts:
   - "M\tdocs/acceptance/features/2026-11-29-tester-gate-walker.yaml"
   handed:
   - 41b0f32e3b22f3ffcb5e43e3505dfbd66754eb56
+- repo: derio-net/super-fr
+  item: derio-net/super-fr/run/closeout-2026-12-02-1
+  branch: chore/closeout-2026-12-02-1
+  at: '2026-12-02T12:53:39.945186Z'
+  runner: herdr
+  handle: w45:pC
+  planned:
+  - gate-blockers-shared
+  - forge-text-redaction
+  - push-settings-gate
+  - ci-evidence-truth
+  - queue-followups-2
+  - test-flakes
+  - driver-resilience
+  - restart-fresh-sessions
+  - post-merge-steps
 queues:
 - repo: derio-net/super-fr
   wave: 22
