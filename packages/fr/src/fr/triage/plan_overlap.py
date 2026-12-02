@@ -276,6 +276,12 @@ def batch_plans(
     return out
 
 
+def cwd_plans(judgements: Judgements, facts: Facts) -> dict[str, frozenset[str] | Unread]:
+    """`batch_plans` read through the clones of the working directory, as `fr triage check`
+    reads them: what the batch verbs compare (R1)."""
+    return batch_plans(judgements, facts, source_for_clones(Path.cwd(), None))
+
+
 ALL_BATCHES = "(all batches)"
 
 

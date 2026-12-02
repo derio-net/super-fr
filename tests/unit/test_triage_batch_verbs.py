@@ -1305,6 +1305,8 @@ def test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch(
 ) -> None:
     # spec 2026-11-29-queue-overlap-authority R1: a dispatched batch with no PR is
     # compared by its plan's files, and the line says so
+    from fr.triage import plan_overlap
+
     from tests.unit.test_triage_plan_overlap import world
 
     dispatched = {
@@ -1317,9 +1319,7 @@ def test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch(
     a = _a() | {"events": [dispatched]}
     b = {"id": "b", "title": "b", "ids": ["super-fr#577"], "wave": 1}
     source = world("feat/batch-a", {"1": ["**/isolation/*.py"]})
-    monkeypatch.setattr(
-        triage_batch_cmd, "source_for_clones", lambda cwd, checkouts: lambda r: source
-    )
+    monkeypatch.setattr(plan_overlap, "source_for_clones", lambda cwd, checkouts: lambda r: source)
     _waved(tmp_path, a)
     code, out = _run(tmp_path, *_CREATE, "--wave", "1")
     assert code == 0, out

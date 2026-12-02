@@ -1,0 +1,6 @@
+schema_version: 2
+plan: 2026-11-30-push-settings-gate
+spec: 2026-11-30-push-settings-gate-design.md
+target_repo: derio-net/super-fr
+fr_version: '>=4.20.0,<10.0.0'
+created: '2026-12-01'

@@ -159,6 +159,7 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     monkeypatch.setattr(fr.settings, "load_settings", lambda _root: minimal_settings)
     monkeypatch.setattr(fr.record.pr_body, "render_pr_body", lambda *_a: "## Findings\n")
     monkeypatch.setattr(deliver, "deliver_pr_ask_gate", lambda *_a: None)
+    monkeypatch.setattr(deliver, "deliver_prose_gate", lambda *_a: None)
     monkeypatch.setattr(fr.shape, "deliver_shape_refusal", lambda *_a: None)
     monkeypatch.setattr(deliver, "refuse_premature_closes", lambda *_a: None)
     forge = SimpleNamespace(pr_body=lambda ref, cwd=None: PLAIN)
@@ -177,3 +178,31 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     assert not durable.resolve().is_relative_to(root.resolve())  # the case under test
     assert durable.read_text() == "## Findings\n"
     assert str(durable) in " ".join(capsys.readouterr().err.split())
+
+
+def test_minimal_refuses_a_hand_written_after_merge_section(
+    minimal: Path, live: dict[str, str]
+) -> None:
+    """Spec 2026-12-01-post-merge-steps R4: under `minimal` the whole live body is searched."""
+    live["body"] = f"{PLAIN}\n## After merge (operator)\n\nRun the import.\n"
+
+    _rec, out = _deliver(minimal)
+
+    assert out.exit_code == 2, out.output
+    assert "## After merge (operator)" in out.output and "ops.yaml" in out.output
+    assert load_run_state(minimal, RUN).steps["deliver"].state == "running"
+
+
+def test_frs_own_render_holds_no_after_merge_section_it_would_refuse(
+    minimal: Path, live: dict[str, str]
+) -> None:
+    """Spec 2026-12-01-post-merge-steps R4, R5: every heading `render_pr_body` emits is
+    allowed, searched as a whole body, so fr never refuses its own render."""
+    from fr.record.pr_body import handwritten_after_merge
+
+    live["body"] = PLAIN
+    _rec, out = _deliver(minimal)
+    assert out.exit_code == 0, out.output
+    render = _durable(minimal).read_text()
+    assert "## Post-merge verification owed" in render and "## Manual operations" in render
+    assert handwritten_after_merge(render, minimal=True) == []

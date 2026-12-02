@@ -28,11 +28,11 @@ STAMP_KEY = "fr_artifact_version"
 AGENTS_DIR = Path(".claude") / "agents"
 """Repo-relative home of the rendered files."""
 
-PINNED_AT_VERSION = 8
+PINNED_AT_VERSION = 9
 """The `agents` kind's `current_version` when `CANONICAL_SHA256` was taken."""
 
 CANONICAL_SHA256: dict[str, str] = {
-    "fr-spec-reviewer": "38bd24e77506ce78ec91117d9b2c48e3e9b2933b4d3dec8f1e8e271e03e7b194",
+    "fr-spec-reviewer": "baabc95fd155a6c0edcd5efe66dca65a65fff387f84bf229dc3bb6573643978b",
     "fr-phase-executor": "87c85757d9d402ca89f4674fba394b26799cf1200f162e5ecc492aa38b54e525",
 }
 
