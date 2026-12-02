@@ -172,3 +172,29 @@ A driver under --once --yes or the cloud adapter gets no trial port (test_a_driv
 ### p2-r4-resolved · finding [fixed] · resolves p2-r4: A transient trial failure is never retried for that (head, target) (phase 2)
 
 _tried is set only when the trial ran; a failed trial is retried next pass and still said once per (entry, head); the warning covers TriageError too.
+
+<!-- fr:journal kind=decision scope=plan id=p3-authority-client-factory-by-repo created=2026-12-02T10:22:29+00:00 phase=3 -->
+### p3-authority-client-factory-by-repo · decision · ForgeLoginAuthority takes a repo-keyed client factory; the driver's wiring uses github.com (phase 3)
+
+`client_for: Callable[[str], GhClient]` is keyed by repo. The queue verbs pass their own
+`_client` (add reuses the one client it already built, remove builds it with facts), so no
+second client appears. `command_ports()` has no facts, so its factory builds
+`make_client(https://github.com/<repo>)`; the driver only calls `is_operator`, never
+`requester`, so the host is not read there. A later `requester` use in the driver must pass
+a factory that knows the repo's host.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-batch-cmd-at-budget created=2026-12-02T10:22:29+00:00 phase=3 -->
+### p3-batch-cmd-at-budget · discovery · triage_batch_cmd.py is now exactly at its 2972 budget (phase 3)
+
+The authority wiring added 4 lines (import and a wrapped field) to the 2968-line held
+module; it sits at the budget. The next addition there must move code out.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-02T10:22:29+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+a new small module written final; nothing to restructure
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-12-02T10:22:29+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+one help sentence and one skill sentence plus regenerated mirrors; nothing to clean
