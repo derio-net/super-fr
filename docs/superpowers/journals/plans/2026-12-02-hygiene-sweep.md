@@ -155,3 +155,8 @@ read_switch's docstring and unreachable()'s message are unchanged lines; same cl
 ### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/triage/README.md still places the triage state directory at .fr/triage-state/<scope>/
 
 README lines 3-5 and the recipe path are unchanged by this change; the S1 R17 move predates it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved-2 created=2026-12-02T13:20:05+00:00 phase=1 state=open resolves=p1-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1919 -->
+### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1919] · resolves p1-r5: placement/move.py and quiet.read_switch still name origin/fr as the switch in output and a docstring (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1919.
