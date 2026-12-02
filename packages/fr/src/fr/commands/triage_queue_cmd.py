@@ -170,7 +170,10 @@ def queue_add_command(
 
     It lands like any entry once `approved-fr` is valid on its head and its own checks are
     green, and the open wave waits for it. A batch PR is already an entry: only
-    --preapproved is recorded for it."""
+    --preapproved is recorded for it.
+
+    Queue requests are not yet operator-only: any holder of the forge credential can add,
+    remove and preapprove; see #1798."""
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)

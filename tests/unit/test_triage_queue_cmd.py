@@ -401,3 +401,10 @@ def test_an_undecodable_default_branch_answer_is_a_gh_error(monkeypatch: Any) ->
     monkeypatch.setattr(_gh, "_run_gh", lambda args: "<html>502</html>")
     with pytest.raises(GhError, match="repos/derio-net/super-fr"):
         RealGhClient().repo_default_branch(REPO)
+
+
+def test_queue_add_help_says_requests_are_not_yet_operator_only() -> None:
+    """spec 2026-11-29-queue-overlap-authority R11: the verb says who can use it today."""
+    out = CliRunner().invoke(app, ["triage", "queue", "add", "--help"]).output
+    flat = " ".join(out.split())
+    assert "not yet operator-only" in flat and "#1798" in flat, out
