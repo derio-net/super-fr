@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-hygiene-sweep
 workflow: fr-goal-light@1
 branch: feat/batch-hygiene-sweep
 started: '2026-12-02T08:47:25+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -48,7 +48,11 @@ steps:
           reviewer: a23d7b9939d132e36
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-02T12:31:05+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
