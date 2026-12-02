@@ -22737,6 +22737,12 @@ batches:
     patch_id: 8dcbbfe6d371eb7eb4e47fdb29f7d1063be99df5
   - kind: post_merge
     at: '2026-12-01T15:02:49.341615Z'
+  - kind: closeout
+    at: '2026-12-02T13:01:00.848612Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-gate-blockers-shared
+    archive: chore/closeout-2026-12-02-1
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
@@ -22830,6 +22836,12 @@ batches:
     - super-fr#1786
     - super-fr#1787
     - super-fr#1788
+  - kind: closeout
+    at: '2026-12-02T13:01:06.116800Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-forge-text-redaction
+    archive: chore/closeout-2026-12-02-1
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
@@ -22892,6 +22904,12 @@ batches:
     keys:
     - super-fr#1769
     - super-fr#1770
+  - kind: closeout
+    at: '2026-12-02T13:01:11.352472Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-push-settings-gate
+    archive: chore/closeout-2026-12-02-1
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -23003,6 +23021,12 @@ batches:
     - super-fr#1692
     - super-fr#1752
     - super-fr#1773
+  - kind: closeout
+    at: '2026-12-02T13:01:16.752421Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-29-feat-batch-ci-evidence-truth
+    archive: chore/closeout-2026-12-02-1
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -23035,6 +23059,12 @@ batches:
     - super-fr#1742
     - super-fr#1772
     - super-fr#1785
+  - kind: closeout
+    at: '2026-12-02T13:01:22.118374Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-queue-followups-2
+    archive: chore/closeout-2026-12-02-1
 - id: test-flakes
   title: 'Test flakes: placement-move scenario''s uncommitted fragment, bare bash on PATH, same-second
     tick'
@@ -23063,6 +23093,12 @@ batches:
     - super-fr#1636
     - super-fr#1719
     - super-fr#1791
+  - kind: closeout
+    at: '2026-12-02T13:01:27.381810Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-test-flakes
+    archive: chore/closeout-2026-12-02-1
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -23223,6 +23259,12 @@ batches:
     keys:
     - super-fr#1835
     - super-fr#1837
+  - kind: closeout
+    at: '2026-12-02T13:01:32.720351Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-11-30-feat-batch-driver-resilience
+    archive: chore/closeout-2026-12-02-1
 - id: restart-fresh-sessions
   title: 'Driver: restart spares fresh sessions; operator entries that close an issue are admitted'
   ids:
@@ -23249,6 +23291,12 @@ batches:
     keys:
     - super-fr#1843
     - super-fr#1857
+  - kind: closeout
+    at: '2026-12-02T13:01:37.766717Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-restart-fresh-sessions
+    archive: chore/closeout-2026-12-02-1
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
@@ -23275,6 +23323,12 @@ batches:
     keys:
     - super-fr#1848
     - super-fr#1849
+  - kind: closeout
+    at: '2026-12-02T13:01:42.988944Z'
+    runner: herdr
+    handle: w45:pC
+    run: 2026-12-01-feat-batch-post-merge-steps
+    archive: chore/closeout-2026-12-02-1
 - id: consumer-ci-pin
   title: Consumer CI pins the latest stable fr and existing pipelines migrate to it
   ids:
@@ -24887,6 +24941,109 @@ closeouts:
   - driver-resilience
   - restart-fresh-sessions
   - post-merge-steps
+  pr: 1918
+  head: 12519081d9506460752a034f173c75288bf9e5f2
+  members:
+  - gate-blockers-shared
+  - forge-text-redaction
+  - push-settings-gate
+  - ci-evidence-truth
+  - queue-followups-2
+  - test-flakes
+  - driver-resilience
+  - restart-fresh-sessions
+  - post-merge-steps
+  files:
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-29-batch-ci-evidence-truth.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-30-batch-driver-resilience.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-30-forge-text-redaction.md"
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-11-30-push-settings-gate.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-29-batch-ci-evidence-truth.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-30-batch-driver-resilience.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-30-forge-text-redaction.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-30-push-settings-gate.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-29-batch-ci-evidence-truth/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-29-batch-ci-evidence-truth/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-29-batch-ci-evidence-truth/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-29-batch-ci-evidence-truth/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-29-batch-ci-evidence-truth/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-batch-driver-resilience/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-batch-driver-resilience/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-batch-driver-resilience/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-batch-driver-resilience/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-batch-driver-resilience/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/04.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-forge-text-redaction/_prose.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-push-settings-gate/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-push-settings-gate/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-push-settings-gate/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-push-settings-gate/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-11-30-push-settings-gate/_prose.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-29-feat-batch-ci-evidence-truth.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-29-feat-batch-ci-evidence-truth.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-driver-resilience.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-driver-resilience.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-forge-text-redaction.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-forge-text-redaction.yaml"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-push-settings-gate.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-11-30-feat-batch-push-settings-gate.yaml"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-29-batch-ci-evidence-truth-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-30-batch-driver-resilience-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-30-forge-text-redaction-design.md"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-30-push-settings-gate-design.md"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-29-feat-batch-ci-evidence-truth.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-30-feat-batch-driver-resilience.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-30-feat-batch-forge-text-redaction.yaml"
+  - "A\tdocs/superpowers/implemented/usage/2026-11-30-feat-batch-push-settings-gate.yaml"
+  - "D\tdocs/superpowers/journals/plans/2026-11-29-batch-ci-evidence-truth.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-30-batch-driver-resilience.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-30-forge-text-redaction.md"
+  - "D\tdocs/superpowers/journals/plans/2026-11-30-push-settings-gate.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-29-batch-ci-evidence-truth.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-30-batch-driver-resilience.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-30-forge-text-redaction.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-30-push-settings-gate.md"
+  - "D\tdocs/superpowers/plans/2026-11-29-batch-ci-evidence-truth/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-29-batch-ci-evidence-truth/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-29-batch-ci-evidence-truth/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-29-batch-ci-evidence-truth/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-29-batch-ci-evidence-truth/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-30-batch-driver-resilience/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-batch-driver-resilience/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-batch-driver-resilience/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-batch-driver-resilience/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-batch-driver-resilience/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/04.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-forge-text-redaction/_prose.md"
+  - "D\tdocs/superpowers/plans/2026-11-30-push-settings-gate/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-push-settings-gate/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-push-settings-gate/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-push-settings-gate/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-11-30-push-settings-gate/_prose.md"
+  - "D\tdocs/superpowers/runs/2026-11-29-feat-batch-ci-evidence-truth.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-29-feat-batch-ci-evidence-truth.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-driver-resilience.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-driver-resilience.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-forge-text-redaction.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-forge-text-redaction.yaml"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-push-settings-gate.shape.md"
+  - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-push-settings-gate.yaml"
+  - "D\tdocs/superpowers/specs/2026-11-29-batch-ci-evidence-truth-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-30-batch-driver-resilience-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-30-forge-text-redaction-design.md"
+  - "D\tdocs/superpowers/specs/2026-11-30-push-settings-gate-design.md"
+  - "D\tdocs/superpowers/usage/2026-11-29-feat-batch-ci-evidence-truth.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-30-feat-batch-driver-resilience.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-30-feat-batch-forge-text-redaction.yaml"
+  - "D\tdocs/superpowers/usage/2026-11-30-feat-batch-push-settings-gate.yaml"
 queues:
 - repo: derio-net/super-fr
   wave: 22
