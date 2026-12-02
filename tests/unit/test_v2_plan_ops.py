@@ -129,7 +129,7 @@ def test_create_appends_row_even_when_spec_body_backticks_the_slug(tmp_path):
     )
 
 
-def testappend_spec_row_idempotent_within_table(tmp_path):
+def test_append_spec_row_idempotent_within_table(tmp_path):
     """The scoped guard must still be idempotent: re-appending the same file
     row is a no-op (exactly one data row), and a same-named row OUTSIDE the
     table must not suppress the append."""
@@ -181,7 +181,7 @@ def test_create_appends_missing_section_with_header_and_row(tmp_path, body):
     )
 
 
-def testvalidate_spec_section_is_read_only_on_missing_section(tmp_path):
+def test_validate_spec_section_is_read_only_on_missing_section(tmp_path):
     from fr.spec_table import validate_spec_section
 
     spec_path = tmp_path / "spec.md"
@@ -272,7 +272,7 @@ def test_create_no_table_error_names_the_header_and_creates_nothing(tmp_path):
     assert spec_path.read_bytes() == spec_before  # #662: the spec is untouched
 
 
-def testappend_spec_row_no_table_error_names_the_header(tmp_path):
+def test_append_spec_row_no_table_error_names_the_header(tmp_path):
     from fr.plan_ops import PlanEditError
     from fr.spec_table import append_spec_row
 
@@ -283,7 +283,7 @@ def testappend_spec_row_no_table_error_names_the_header(tmp_path):
     assert _HEADER in str(exc.value)
 
 
-def testappend_spec_row_missing_section_error_names_the_header(tmp_path):
+def test_append_spec_row_missing_section_error_names_the_header(tmp_path):
     from fr.plan_ops import PlanEditError
     from fr.spec_table import append_spec_row
 
