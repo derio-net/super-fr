@@ -1,0 +1,30 @@
+schema_version: 13
+run: 2026-12-02-feat-batch-queue-overlap-authority
+step: implement-phase
+item: phase/3
+outcome: done
+ticks: [P3.T1.S1, P3.T2.S1, P3.T2.S2, P3.T3.S1, P3.T3.S2, P3.T3.S3, P3.T4.S1, P3.T4.S2]
+refactor:
+  P3.T2: "a new small module written final; nothing to restructure"
+  P3.T4: "one help sentence and one skill sentence plus regenerated mirrors; nothing to clean"
+journal:
+  - kind: decision
+    id: p3-authority-client-factory-by-repo
+    phase: 3
+    title: ForgeLoginAuthority takes a repo-keyed client factory; the driver's wiring uses github.com
+    body: |
+      `client_for: Callable[[str], GhClient]` is keyed by repo. The queue verbs pass their own
+      `_client` (add reuses the one client it already built, remove builds it with facts), so no
+      second client appears. `command_ports()` has no facts, so its factory builds
+      `make_client(https://github.com/<repo>)`; the driver only calls `is_operator`, never
+      `requester`, so the host is not read there. A later `requester` use in the driver must pass
+      a factory that knows the repo's host.
+  - kind: discovery
+    id: p3-batch-cmd-at-budget
+    phase: 3
+    title: triage_batch_cmd.py is now exactly at its 2972 budget
+    body: |
+      The authority wiring added 4 lines (import and a wrapped field) to the 2968-line held
+      module; it sits at the budget. The next addition there must move code out.
+resolves: []
+evidence: {}
