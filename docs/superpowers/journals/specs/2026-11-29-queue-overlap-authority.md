@@ -368,3 +368,6 @@ R5 and §C step 1 request no trial in a pass whose plan builds, rebuilds or land
 ### s24-resolved · finding [fixed] · resolves s24: R2 calls PR-vs-PR comparison "as today" but moves it to equality
 
 R2 now keeps same_file unless both sides are plans, so wave_overlap's PR and cited matching and plan_overlap's plan equality are both unchanged.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p2 created=2026-12-02T09:06:38+00:00 -->
+### phase-split-2026-12-02-queue-overlap-authority-p2 · decision · ask: the queue order and trial hand-backs (R3-R8) are their own ask, reviewable apart from the overlap reports
