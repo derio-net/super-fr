@@ -1091,11 +1091,9 @@ def _advance_group(
 
 
 def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> int | None:
-    """R6: the one leftovers decision before a phase group completes (the new phase)."""
-    if step.for_each != "phase":
-        return None
+    """R6, R10: the one leftovers decision before a phase group or lens review completes."""
     with _refusals():
-        outcome = _leftovers.before_group_completes(repo_root, state)
+        outcome = _leftovers.before_step_completes(repo_root, state, step)
     for line in outcome.says:
         _say(line)
     return outcome.phase
@@ -3131,8 +3129,10 @@ def _resolve_body(
     if state_value == "done" and step_id in _spec_review_ids(repo_root, state):
         _queue_exit_baseline(repo_root, state)
     if state_value == "done" and (phase := _leftovers_generated(repo_root, state, step)):
-        _save_run_state(repo_root, _leftovers.units_done_before(repo_root, state, step, phase))
-        return  # R6: the group stays open for the new phase, which dispatches next
+        with _refusals():  # R6: the group stays open; R10: the lens review returns the run
+            state = _leftovers.after_generated(repo_root, state, manifest, step, phase)
+        _save_run_state(repo_root, state)
+        return
     new_state = _complete_step(
         state,
         manifest,

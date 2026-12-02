@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
     from fr.git_policy.ask import RemoteWriteRequest
     from fr.plan_ops import TaskSpec
-    from fr.workflow.model import Step
+    from fr.workflow.model import Step, WorkflowManifest
 
 Kind = Literal["phase", "lens"]
 
@@ -348,9 +348,15 @@ def _write_entry(repo_root: Path, path: Path, slug: str, entry: JournalEntry) ->
     note_record_write(repo_root, path)
 
 
-def generate(repo_root: Path, state: RunState, carried: tuple[Carried, ...], kind: Kind) -> int:
+def generate(
+    repo_root: Path,
+    state: RunState,
+    carried: tuple[Carried, ...],
+    kind: Kind,
+    review: str | None = None,
+) -> int:
     """Append the leftovers phase, the marker and the reopen records (R6–R9); returns the
-    new phase's number."""
+    new phase's number. A lens marker names the lens *review* entry it follows (R10)."""
     from fr.artifacts.paths import emitted_path
     from fr.parser import parse
     from fr.plan_ops import PhaseSpec, phase_text
@@ -397,6 +403,7 @@ def generate(repo_root: Path, state: RunState, carried: tuple[Carried, ...], kin
             title=f"phase {number} carries the run's {len(carried)} leftover(s)",
             body=f"Phase {number} carries:\n\n"
             + "\n".join(f"- {c.qid}" for c in carried)
+            + (f"\n\nAfter the lens review {review}." if review else "")
             + f"\n\n{DIGEST_PREFIX}{phase_digest(text)}",
         ),
     )
@@ -581,6 +588,39 @@ def carried_states(
 # ── the group-completion hook (R6) ──────────────────────────────────────────
 
 
+def kind_of(step: Step) -> Kind | None:
+    """Which leftovers phase completing *step* may generate: `phase` for the grouped
+    `for_each: phase` step (R6), `lens` for the step whose evidence derives `lenses`
+    (R10), None for any other. Structural: no step id is named."""
+    from fr.lenses.review import LENS_EVIDENCE
+
+    if step.for_each == "phase":
+        return "phase"
+    return "lens" if LENS_EVIDENCE in step.evidence else None
+
+
+def before_step_completes(
+    repo_root: Path,
+    state: RunState,
+    step: Step,
+    *,
+    env: Mapping[str, str] | None = None,
+    gh: Callable[[], GhClient] | None = None,
+) -> GroupOutcome:
+    """The one leftovers decision before *step* completes (R6, R10): nothing for a step
+    `kind_of` does not name; else `before_group_completes` for its kind."""
+    from fr.run import units
+    from fr.run.liveness import flat_unit_key
+
+    kind = kind_of(step)
+    if kind is None:
+        return GroupOutcome()
+    review = None
+    if kind == "lens" and step.id in state.steps:
+        review = units.evidence_of(state.steps[step.id], flat_unit_key(step.id)).get("review")
+    return before_group_completes(repo_root, state, kind, env=env, gh=gh, review=review)
+
+
 def before_group_completes(
     repo_root: Path,
     state: RunState,
@@ -588,19 +628,25 @@ def before_group_completes(
     *,
     env: Mapping[str, str] | None = None,
     gh: Callable[[], GhClient] | None = None,
+    review: str | None = None,
 ) -> GroupOutcome:
-    """Call before completing a grouped `for_each: phase` step: generates the leftovers
-    phase (the group then dispatches it), hands the leftovers off, or raises the ask."""
+    """Call before completing a grouped `for_each: phase` step (or the lens review, with
+    *kind* `lens`): generates the leftovers phase (the group then dispatches it), hands
+    the leftovers off, or raises the ask."""
     decision = decide(repo_root, state, kind, env=env)
     if isinstance(decision, Ask):
         raise decision.refusal()
     if isinstance(decision, Generate):
-        number = generate(repo_root, state, decision.carried, kind)
+        number = generate(repo_root, state, decision.carried, kind, review)
         _consume(repo_root, state, kind)
         said = _say(
             f"leftovers: generated phase {number}, carrying "
-            f"{', '.join(c.qid for c in decision.carried)} (each reopened) — the group "
-            "dispatches it next"
+            f"{', '.join(c.qid for c in decision.carried)} (each reopened) — "
+            + (
+                "the group dispatches it next"
+                if kind == "phase"
+                else "the run returns to its phase step, and the steps after it run again"
+            )
         )
         return GroupOutcome(number, (*decision.notes, said))
     if isinstance(decision, HandOff):
@@ -612,6 +658,19 @@ def before_group_completes(
         said = _say(f"leftovers: handed off — {where}")
         return GroupOutcome(None, (*decision.notes, said))
     return GroupOutcome()
+
+
+def after_generated(
+    repo_root: Path, state: RunState, manifest: WorkflowManifest, step: Step, phase: int
+) -> RunState:
+    """The cursor once resolving *step* generated *phase*: a lens review returns the run
+    to its phase step (R10, `fr.run.steps.return_to_phases`); a whole-group resolve
+    records the earlier units done (`units_done_before`)."""
+    if kind_of(step) == "lens":
+        from fr.run.steps import return_to_phases
+
+        return return_to_phases(state, manifest)
+    return units_done_before(repo_root, state, step, phase)
 
 
 def units_done_before(repo_root: Path, state: RunState, step: Step, phase: int) -> RunState:

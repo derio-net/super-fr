@@ -597,3 +597,66 @@ def complete_step(
         if next_id is not None:
             new_state = new_state.model_copy(update={"cursor": next_id})
     return new_state
+
+
+def return_to_phases(state: RunState, manifest: WorkflowManifest) -> RunState:
+    """The lens leftovers phase's return (spec 2026-12-01-run-leftovers-phase R10): the
+    shape's grouped `for_each: phase` step goes back to `running`, and every step after
+    it up to and including the step whose evidence derives `lenses` goes back to
+    `pending`, keeping its closed attempts and dropping its evidence; the cursor moves to
+    the phase step. Defined by the shape's structure, never by step ids, so a repo shape
+    with another step in between leaves no `done` step ahead of the cursor. Refuses a
+    shape with no lenses step or no grouped phase step before it."""
+    from fr.lenses.review import LENS_EVIDENCE
+
+    ids = [s.id for s in manifest.steps]
+    lens = next((i for i, s in enumerate(manifest.steps) if LENS_EVIDENCE in s.evidence), None)
+    group = None
+    if lens is not None:
+        group = next(
+            (i for i in range(lens - 1, -1, -1) if manifest.steps[i].for_each == "phase"), None
+        )
+    if lens is None or group is None or not manifest.steps[group].steps:
+        raise RunRefusal(
+            (
+                Say(
+                    f"refused: workflow {state.workflow!r} has no grouped `for_each: phase` "
+                    "step before a step whose evidence derives `lenses` — there is no phase "
+                    "step for the lens leftovers phase to return to",
+                    markup=False,
+                    soft_wrap=True,
+                ),
+            ),
+            2,
+        )
+    at = now()
+    back = state
+    phase_id = ids[group]
+    if phase_id in back.steps:
+        back = with_step(
+            back, phase_id, back.steps[phase_id].model_copy(update={"state": "running", "at": at})
+        )
+    for sid in ids[group + 1 : lens + 1]:
+        prior = back.steps.get(sid)
+        if prior is None:
+            continue
+        kept = (
+            {k: u.model_copy(update={"evidence": None}) for k, u in prior.units.items()}
+            if prior.units
+            else prior.units
+        )
+        back = with_step(
+            back,
+            sid,
+            prior.model_copy(
+                update={
+                    "state": "pending",
+                    "at": at,
+                    "exit": None,
+                    "stdout": None,
+                    "emitted": None,
+                    "units": kept,
+                }  # fmt: skip
+            ),
+        )
+    return back.model_copy(update={"cursor": phase_id})
