@@ -35,3 +35,58 @@ two-line change inside an existing except; nothing to restructure
 ### no-refactor-p1-t7 · discovery · no-refactor-because P1.T7 (phase 1)
 
 docs, docstrings and help text only; no code to restructure
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-02T13:15:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · docs/triage/README.md: 'That rest includes backlog/, issues/, board/' now follows 'Everything else stays out of the export', contradicting DURABLE_DIRS (phase 1)
+
+docs/triage/README.md:30-33 versus fr/triage/state_sync.py:69-78.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-02T13:15:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · 01-fr-goal.md still says deleting/renaming `fr` or changing its `placement` stops the workspace; the switch is on fr-config (phase 1)
+
+docs/explainers/01-fr-goal.md:1531; placement/drift.py _current reads quiet.read_switch (fr-config first).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-02T13:15:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · _default_branch docstring copies remote_default_ref's three sources instead of pointing at its docstring (R11) (phase 1)
+
+packages/fr/src/fr/artifacts/commit.py:178-181.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-02T13:15:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · The R4 plan_review glob is pinned by no test; a fixed list or an empty glob fails nothing (phase 1)
+
+tests/unit/test_run_durability.py:111.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-02T13:15:30+00:00 phase=1 state=open review_scope=out -->
+### p1-r5 · finding [open] (reviewer: out of scope) · placement/move.py and quiet.read_switch still name origin/fr as the switch in output and a docstring (phase 1)
+
+placement/move.py:1275,1294 print 'switched: origin/fr says placement: ...'; placement/quiet.py:560-564 read_switch docstring says the settings are on origin/fr. Same stale-wording class as #1767, in code this change did not touch.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-02T13:15:30+00:00 phase=1 -->
+### review-p1 · review · phase 1 review: 4 in-scope findings fixed, 1 out of scope (phase 1)
+
+Independent code reviewer read every changed module, test and doc against spec R1-R11 and the base clone's pre-change versions: R1-R3, R5-R8 met with behaviour unchanged where the spec says so (fail-closed journal readers untouched; R5 contracts kept; FR_SKIP_MIGRATION equivalent); new tests are real. Raised p1-r1..p1-r5; p1-r1..r4 fixed (README durable-set paragraph rewritten; explainer names fr-config's .fr/settings.yaml; docstring points at remote_default_ref only; test_the_guard_covers_every_plan_review_module, shown failing with the glob removed); p1-r5 out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-02T13:15:30+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: docs/triage/README.md: 'That rest includes backlog/, issues/, board/' now follows 'Everything else stays out of the export', contradicting DURABLE_DIRS (phase 1)
+
+README paragraph rewritten: export copies only the durable set; the state ref carries those and more; drive-pages.json and dwell.json travel only in the state ref. The contradictory 'That rest' sentence is gone.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-02T13:15:30+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: 01-fr-goal.md still says deleting/renaming `fr` or changing its `placement` stops the workspace; the switch is on fr-config (phase 1)
+
+01-fr-goal.md: deleting or renaming fr-config, or changing the placement in its .fr/settings.yaml, stops the workspace (drift.py reads quiet.read_switch).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-02T13:15:30+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: _default_branch docstring copies remote_default_ref's three sources instead of pointing at its docstring (R11) (phase 1)
+
+_default_branch step 1 now only points at remote_default_ref's docstring for its sources.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-02T13:15:30+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: The R4 plan_review glob is pinned by no test; a fixed list or an empty glob fails nothing (phase 1)
+
+test_the_guard_covers_every_plan_review_module lists plan_review/ on disk independently and requires every module in the guard list (and __init__/checks to exist); fails with the glob removed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-02T13:15:30+00:00 phase=1 state=open resolves=p1-r5 out_of_scope=true -->
+### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: placement/move.py and quiet.read_switch still name origin/fr as the switch in output and a docstring (phase 1)
+
+Stale origin/fr wording in placement/move.py output and quiet.read_switch's docstring predates this change; no member issue names it and this change did not touch those lines. Filed as a follow-up at deliver.
