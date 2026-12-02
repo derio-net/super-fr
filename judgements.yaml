@@ -23080,7 +23080,7 @@ batches:
   - super-fr#1753
   rationale: 'Tier 3: three ways a close-out is refused or half-done (version bump read as missing work,
     base-clone steps disagree, debug cursor never archived).'
-  wave: 29
+  wave: 30
   events:
   - kind: dispatch
     at: '2026-11-29T22:49:20.446048Z'
