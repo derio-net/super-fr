@@ -61,3 +61,69 @@ path_match.matches is public; the whole per-batch body of batch_plans runs insid
 ### p1-r4-resolved · finding [out-of-scope] · resolves p1-r4: shared_paths suffix matching is O(n*m) pairwise, as the old wave _shared was (phase 1)
 
 Pre-existing: wave_overlap._shared did the same pairwise same_file loop before this change; set sizes are a batch's files.
+
+<!-- fr:journal kind=decision scope=plan id=p2-order-ignores-via-queue-config created=2026-12-02T10:01:22+00:00 phase=2 -->
+### p2-order-ignores-via-queue-config · decision · the order's generated and version files ride on QueueConfig, not on a snapshot field (phase 2)
+
+The pure planner cannot read facts, and Design §B says no new Snapshot or QueueSnapshot
+field is needed for the order. So `QueueConfig` gains defaulted `generated` and
+`versioned` tuples, filled by `queue_config(block, repo_config)` from the repo's
+`.fr/triage.yaml` at the two places the planner's config is built (the driver's
+`_wave_queue_reads` and the board's `drive_snapshot`), so the board and the driver order
+alike. `wave_queue.entry_files` applies them, as `wave_overlap.expected_paths` does.
+
+<!-- fr:journal kind=decision scope=plan id=p2-trial-cache-on-executor created=2026-12-02T10:01:22+00:00 phase=2 -->
+### p2-trial-cache-on-executor · decision · the once-per-(head, target) trial cache lives on the QueueExecutor, not in the port (phase 2)
+
+The driver rebuilds `QueuePorts` every pass, so a cache inside the port would reset each
+pass. The executor outlives passes within one driver process, so it keeps the
+(head, target) set it tried (failures included, so a failed trial is not re-run for the
+same target), the result map `trials` (batch, head, target) -> paths, and the
+(entry, head) set it warned for. `fr.triage.queue_trial.trial_port` is then a thin wrapper
+over `trial_conflicts` that maps GitError/TriageError to None. It uses a temporary scratch
+root (trial_conflicts' own default), never the state directory.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-trials-need-one-driver-process created=2026-12-02T10:01:22+00:00 phase=2 -->
+### p2-trials-need-one-driver-process · discovery · trial results do not survive between separate `drive --once` invocations (phase 2)
+
+Results are kept on the executor, which lives as long as the driver process. Two
+`fr triage batch drive --once` runs are two processes, so the second never sees the
+first's trial and requests it again; only a looping drive (or one process running several
+passes) hands back on a trial. This matches spec §C 3 ("already outlives a pass") but is
+worth knowing for a live walk: run the driver as a loop. The end-to-end tests run several
+passes in one `drive --yes` process for this reason.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-1785-not-exercised-end-to-end created=2026-12-02T10:01:22+00:00 phase=2 -->
+### p2-1785-not-exercised-end-to-end · discovery · the (phase 2)
+
+P2.T5.S3 asked the end-to-end test to show the lone front entry's merge-ref proof still
+lands it with trials on. That is argued structurally (a trial never names an entry inside
+`entries[:depth]`, and a pass that lands requests no trial: tested in
+test_wave_queue_handback_planner.py) and the existing queue_trusted tests in
+test_triage_batch_drive_cmd.py pass unchanged, but no single test runs a proof and a trial
+in the same drive. A reviewer may want one.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-02T10:01:22+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+one keyword argument at each of four existing LivePr builders; nothing to restructure
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-02T10:01:22+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+trial_actions was written as a small helper in queue_handback.py from the start; wave_queue.py gained one call
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-02T10:01:22+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+trial_ejects is a single helper beside trial_actions; the R6 loop in _plan_open is unchanged apart from one call
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-02T10:01:22+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+the port body is its own module (queue_trial.py) and the executor branch one method; wave_driver_queue.py stays at 992 lines, batch_drive.py at 1874
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t6 created=2026-12-02T10:01:22+00:00 phase=2 -->
+### no-refactor-p2-t6 · discovery · no-refactor-because P2.T6 (phase 2)
+
+docs and acceptance rows only, no code
