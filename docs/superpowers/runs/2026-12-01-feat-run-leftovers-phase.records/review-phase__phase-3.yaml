@@ -1,0 +1,39 @@
+schema_version: 13
+run: 2026-12-01-feat-run-leftovers-phase
+step: review-phase
+item: phase/3
+outcome: done
+journal:
+- kind: finding
+  id: p3-r1
+  phase: 3
+  review_scope: in
+  title: the lens return checked the shape after generate() wrote, stranding a plain-flag resolve
+  body: Raised by the independent phase-3 reviewer; verified against the code and prose by the orchestrator.
+- kind: finding
+  id: p3-r2
+  phase: 3
+  review_scope: in
+  title: "'leftover' kept its old meaning in fr-goal \xA78 and 01-fr-goal.md"
+  body: Raised by the independent phase-3 reviewer; verified against the code and prose by the orchestrator.
+- kind: review
+  id: review-p3
+  phase: 3
+  title: 'phase 3 review: 2 findings, both in scope, both fixed'
+  body: Dispatched reviewer read run/steps.py, run/leftovers.py, the lens resolve in run_cmd.py, run/writes.py, lenses/review.py, the new tests and scenario, both skills, the manifests, the four pages and the acceptance fragment. Confirmed ordering (evidence + close before the decision), structural return, cleared cli output, status/idle, the second-pass refusal, R10a, the scenario and rows, layering and the run_cmd budget. Raised p3-r1, p3-r2; fixed in 55f0b8f7b and 83b3a2e77; fast tier 13141 passed.
+- kind: decision
+  id: lens-no-return-target
+  phase: 3
+  title: 'A lens step with no for_each: phase step before it generates no lens leftovers phase; deliver refuses the leftovers (R4)'
+  body: 'Chosen in the p3-r1 fix over refusing at lens-review: the run still reaches deliver, where the gate names each leftover and its two ways out.'
+resolves:
+- id: p3-r1
+  state: fixed
+  body: 'Fixed in 55f0b8f7b: pure return_target() checked before decide/generate; with no phase step before the lens step fr generates nothing and deliver refuses the leftovers (R4); pinned by test_a_lens_leftover_with_no_phase_step_generates_nothing_plain_flag and ..._record, plus test_return_target_is_the_phase_step_through_the_lens_step.'
+- id: p3-r2
+  state: fixed
+  body: 'Fixed in 83b3a2e77: those sentences now say out-of-scope finding / unaccounted items; leftover keeps the R1 meaning; workflow-shapes.md describes the no-return-target case; mirrors re-synced; fr docs check 34 pages current, writing-standard check OK.'
+evidence:
+  review: review-p3
+  reviewer: a76c1b9b972de2779
+  model: claude-opus-5-5
