@@ -20610,6 +20610,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-02T15:35:37.714531Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22998,6 +23005,12 @@ batches:
     handle: w45:pD
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
+  - kind: closeout_handback
+    at: '2026-12-02T15:35:41.895025Z'
+    item: derio-net/super-fr/run/closeout-2026-12-02-4
+    pr: 1928
+    head: 3a1a091bc22ab562dd556c65bcbd403ad784725a
+    reason: merge conflict
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -25430,6 +25443,8 @@ closeouts:
   - "D\tdocs/superpowers/runs/2026-11-30-feat-batch-opencode-child-guard.yaml"
   - "D\tdocs/superpowers/specs/2026-12-01-opencode-child-guard-design.md"
   - "D\tdocs/superpowers/usage/2026-11-30-feat-batch-opencode-child-guard.yaml"
+  handed:
+  - 3a1a091bc22ab562dd556c65bcbd403ad784725a
 queues:
 - repo: derio-net/super-fr
   wave: 22
