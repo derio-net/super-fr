@@ -129,3 +129,10 @@ Reason: pre-merge CI step: opencode-plugin-test (2.0.32) and (2.1.0) green on #1
 Step: pre-merge — CI: own sentinel before an ancestor's; no sentinel anywhere allows; the walk's 16-hop cap, cycle stop, parents cache shared across reloads, failures not cached; a timed-out, rejected, late-rejected or foreign-id lookup allows without throwing (R3-R5) (row `opencode-child-guard-ci`).
 
 Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32 and 2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-02T15:01:05+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: n/a
+
+Step: pre-merge — CI: an armed session walks nothing, an empty sentinel directory walks nothing, and the walk's first hop reuses the directory lookup's answer, so the event's session is fetched once (R6) (row `opencode-child-guard-ci`).
+
+Reason: pre-merge CI step: covered by the bun suite (opencode-plugin-test 2.0.32 and 2.1.0) green on #1890 at b4ed667a2 and on its merge commit b82ac97cc
