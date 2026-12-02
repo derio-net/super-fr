@@ -257,3 +257,80 @@ def test_an_unreadable_head_held_past_stall_hours_is_a_need_naming_the_head() ->
     assert need.batch == "a" and "head-a" in need.detail and "a" not in plan.entries
     recent = replace(snap, head_changed={"a": NOW - timedelta(minutes=10)})
     assert "queue-need" not in _kinds(plan_queue(recent))
+
+
+# ---------------------------------- trials ahead of the build (queue-overlap-authority R5-R8)
+
+PUSH_MERGE_1 = {"config": QueueConfig(land="push", depth=1), "method": "merge"}
+
+
+def _shared(snap: QueueSnapshot, **files: tuple[str, ...]) -> QueueSnapshot:
+    live = {k: replace(v, files=files.get(k, v.files)) for k, v in snap.live.items()}
+    return replace(snap, live=live)
+
+
+def _trialled(*events: Any, **kw: Any) -> QueueSnapshot:
+    """a built in the one slot (s1, pending), b sharing x.py with it, c sharing nothing."""
+    kw = {**PUSH_MERGE_1, **kw}
+    return _shared(_abc(_built(1, "s1", "a"), *events, **kw), a=("x.py",), b=("x.py",),
+                   c=("z.py",))  # fmt: skip
+
+
+def _trials(plan: Any) -> list[Any]:
+    return [a for a in plan.actions if a.kind == "queue-trial"]
+
+
+def test_a_waiting_entry_sharing_a_file_ahead_is_trialled_on_the_stack_target() -> None:
+    plan = plan_queue(_trialled())
+    assert plan.entries == ("a", "c", "b")
+    (trial,) = _trials(plan)
+    assert (trial.batch, trial.entries, trial.head) == ("b", ("b",), "head-b")
+    assert (trial.base, trial.slots) == ("s1", (1,))
+
+
+def test_no_trial_for_an_entry_in_the_window_nor_one_sharing_nothing() -> None:
+    plan = plan_queue(_trialled())
+    assert {t.batch for t in _trials(plan)} == {"b"}  # never a (in the window), never c
+
+
+def test_a_non_batch_entry_is_never_trialled() -> None:
+    other = OtherEntry("housekeeping#7", "housekeeping", 7, wave=1, at=_abc().now)
+    snap = _trialled()
+    live = {**snap.live, "housekeeping#7": _live(7, "head-hk", files=("x.py",))}
+    plan = plan_queue(replace(snap, others=(other,), live=live))
+    assert "housekeeping#7" in plan.entries
+    assert {t.batch for t in _trials(plan)} == {"b"}
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [{"config": QueueConfig(land="merge", depth=1), "method": "merge"},
+     {"config": QueueConfig(land="push", depth=1), "method": "rebase"}],
+)  # fmt: skip
+def test_no_trial_under_land_merge_or_rebase(mode: dict[str, Any]) -> None:
+    assert _trials(plan_queue(_trialled(**mode))) == []
+
+
+def test_no_trial_in_a_pass_that_builds_rebuilds_or_lands() -> None:
+    from tests.unit.test_wave_queue_planner import _green
+
+    deeper = {"config": QueueConfig(land="push", depth=2), "method": "merge"}
+    builds = plan_queue(_trialled(**deeper))
+    assert "queue-build" in _kinds(builds) and _trials(builds) == []
+    lands = plan_queue(_trialled(slots=_green("s1")))
+    assert "queue-land" in _kinds(lands) and _trials(lands) == []
+    rebuilds = plan_queue(_trialled(base="mv" * 20))
+    assert "queue-rebuild" in _kinds(rebuilds) and _trials(rebuilds) == []
+
+
+def test_no_trial_again_while_a_result_holds_for_that_head_and_target() -> None:
+    plan = plan_queue(_trialled(trials={("b", "head-b", "s1"): ()}))
+    assert _trials(plan) == []
+    moved = plan_queue(_trialled(trials={("b", "head-b", "s0"): ()}))  # another target
+    assert [t.batch for t in _trials(moved)] == ["b"]
+
+
+def test_a_trial_is_no_report_kind() -> None:
+    from fr.triage.wave_queue import REPORT_KINDS
+
+    assert "queue-trial" not in REPORT_KINDS

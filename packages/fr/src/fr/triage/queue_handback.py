@@ -278,6 +278,46 @@ def reissue_actions(
     return out
 
 
+TRIAL_MOVES: frozenset[str] = frozenset({"queue-build", "queue-rebuild", "queue-land"})
+"""queue-overlap-authority R5: a pass with one of these moves its stack target before the
+next pass could use a trial's result, so it requests none."""
+
+
+def trial_actions(
+    qs: QueueSnapshot,
+    entries: Sequence[str],
+    target: tuple[str, tuple[int, ...]],
+    wave: int | None,
+    actions: Sequence[QueueAction],
+) -> list[QueueAction]:
+    """queue-overlap-authority R5, R8: one `queue-trial` onto *target* for each batch entry
+    outside the build window that shares a file with an entry ahead of it, unless R1's mode
+    is off, the pass moves the target (*actions*), or a result for its head and *target*
+    is known already."""
+    from fr.triage.path_match import shared_paths
+    from fr.triage.wave_queue import QueueAction, entry_files
+
+    if brief_mode(qs.config, qs.method) != "slot" or any(a.kind in TRIAL_MOVES for a in actions):
+        return []
+    sha, slots = target
+    batches = {b.id for b in qs.batches}
+    out: list[QueueAction] = []
+    for i, key in enumerate(entries):
+        pr, mine = qs.live.get(key), entry_files(key, qs)
+        if i < qs.config.depth or key not in batches or pr is None or mine is None:
+            continue
+        if (key, pr.head, sha) in qs.trials:
+            continue
+        ahead = [e for k in entries[:i] if (e := entry_files(k, qs)) is not None]
+        if not any(shared_paths(mine, other) for other in ahead):
+            continue
+        out.append(QueueAction(
+            "queue-trial", qs.repo, f"trial-merge {key} at {pr.head[:12]} onto {sha[:12]} ahead "
+            "of its build", wave=wave, entries=(key,), batch=key, head=pr.head, base=sha,
+            slots=slots))  # fmt: skip
+    return out
+
+
 def merge_clause(qs: QueueSnapshot, target: tuple[str, tuple[int, ...]]) -> str:
     """R6's words for a non-batch entry: the commit to merge, and where to fetch it."""
     sha, slots = target

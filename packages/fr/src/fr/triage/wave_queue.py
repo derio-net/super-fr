@@ -64,6 +64,7 @@ from fr.triage.queue_handback import (
     lineage_actions,
     merge_clause,
     reissue_actions,
+    trial_actions,
 )
 from fr.triage.regen import is_generated
 
@@ -87,6 +88,7 @@ QueueActionKind = Literal[
     "queue-warn",
     "queue-reissue",  # wave-queue-gaps R2: a hand-back re-issued on the new stack target
     "queue-carry",  # R4: a head carrying a dead combination, held and briefed
+    "queue-trial",  # queue-overlap-authority R5: merge a waiting head onto the stack target
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -273,6 +275,9 @@ class QueueSnapshot:
     base: str = ""  # the default branch's sha now; "" when unread
     slots: Mapping[str, SlotCheck] = field(default_factory=dict)  # combination sha -> checks
     conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)  # entry key ->
+    # queue-overlap-authority R5, R6: (batch, head, target sha) -> the paths a trial merge of
+    # that head onto that target left conflicted (() clean), from earlier passes
+    trials: Mapping[tuple[str, str, str], tuple[str, ...]] = field(default_factory=dict)
     # The batches that may be entries (the drive's selection, minus those another scope's
     # claim holds); None: every batch.
     eligible: frozenset[str] | None = None
@@ -1101,6 +1106,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}"
             + (f" ({fresh} rebuilt fresh, same tree)" if fresh else ""), wave=wave,
             entries=todo, slots=slots[: len(todo)], base=on, fresh_entry=fresh))  # fmt: skip
+    actions += trial_actions(qs, entries, target, wave, actions)
     return _tail(record, rep, qs, actions, entries, waiting)
 
 
