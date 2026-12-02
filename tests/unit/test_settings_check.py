@@ -59,6 +59,44 @@ def test_push_ask_with_a_driven_triage_scope_is_refused(repo: Path) -> None:
     assert [p.id for p in check_settings(repo)] == ["push-ask-with-driven-triage"]
 
 
+def test_push_ask_with_only_a_queue_is_a_driven_triage_scope(repo: Path) -> None:
+    """Push-settings-gate R8: the merge queue lands unattended, so `queue:` alone is driven."""
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "triage.yaml").write_text("queue:\n  ci: push\n")
+    _land_on_main(repo, "git:\n  push: ask\n")
+    problems = check_settings(repo)
+    assert [p.id for p in problems] == ["push-ask-with-driven-triage"]
+    assert "queue" in problems[0].message
+
+
+@pytest.mark.parametrize(
+    ("git", "named", "unnamed"),
+    [
+        ("git:\n  pr: ask\n", "git.pr: ask", "git.push: ask"),
+        ("git:\n  push: ask\n", "git.push: ask", "git.pr: ask"),
+        ("git:\n  push: ask\n  pr: ask\n", "git.push: ask, git.pr: ask", None),
+    ],
+)
+def test_either_asking_setting_with_a_driven_triage_scope_is_refused(
+    repo: Path, git: str, named: str, unnamed: str | None
+) -> None:
+    """l-docs-accuracy-r4: the driver holds a repo under git.push: ask OR git.pr: ask
+    (`refuse_unattended_under_ask`), so the rule fires on either and names which asks."""
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "triage.yaml").write_text("post_merge: [make, release]\n")
+    _land_on_main(repo, git)
+    problems = check_settings(repo)
+    assert [p.id for p in problems] == ["push-ask-with-driven-triage"]
+    assert problems[0].message.startswith(named)
+    if unnamed is not None:
+        assert unnamed not in problems[0].message
+
+
+def test_pr_ask_without_triage_config_is_fine(repo: Path) -> None:
+    _land_on_main(repo, "git:\n  pr: ask\n")
+    assert check_settings(repo) == []
+
+
 def test_push_ask_without_triage_config_is_fine(repo: Path) -> None:
     _land_on_main(repo, "git:\n  push: ask\n")
     assert check_settings(repo) == []

@@ -275,6 +275,8 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
         gate.state.set_reopened(ops, before | _entry_ids(tree, t.slug))
     try:
         gate.publish(tree)
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
     except Exception as exc:  # noqa: BLE001 — git's own words
         raise StageFailed(f"cannot push {t.ops_branch}: {exc}") from exc
     gate.say(f"{t.ops_branch} brought up to date with {ref}")

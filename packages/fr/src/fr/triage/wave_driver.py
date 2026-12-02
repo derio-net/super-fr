@@ -133,6 +133,7 @@ class WaveDriver(
         # per pass (triage-intake R9): repos whose origin this pass checked, and those held
         self._ctx_checked: set[str] = set()
         self._ctx_held: dict[str, DefaultBranchUnknown] = {}
+        self._under_ask: dict[str, str | None] = {}  # per pass: git.push/pr ask (R8)
         # The waves this process's previous pass found unfinished; None before its first
         # pass, so a wave already finished at start is never reported (R10).
         self._unfinished: frozenset[str] | None = None

@@ -433,7 +433,7 @@ class QueueMixin(LandedImportMixin):
         return queue_refusal(
             self._queue_block(facts, repo), ci_none=self._ci_none(repo),
             versioned=facts.config_for(repo).version is not None,
-        )  # fmt: skip
+        ) or self.unattended_hold(repo)  # push-settings-gate R8  # fmt: skip
 
     def _landing_hold(self, facts: Facts, repo: str) -> str | None:
         """Why *repo*'s queue may not plan builds and landings (spec 2026-11-26-landing-method
@@ -710,6 +710,8 @@ class QueueMixin(LandedImportMixin):
         archive = housekeeping_branch(branch, run, plan_slug)
         item_id = closeout_item_id(repo, batch.id)
         launch = self._launch(facts, batch, repo)
+        if not action.recorded and (why := self.unattended_hold(repo)) is not None:  # R8
+            return f"close-out held: {why}", False
         if action.recorded:
             self._append(
                 judgements, facts, batch,
@@ -797,6 +799,8 @@ class QueueMixin(LandedImportMixin):
             return "; ".join([f"close-out held: {'; '.join(skipped)}", *foreign]), False
         if not members:  # cloud-triage §E, p4-r10: a foreign batch is not a hold
             return "; ".join(foreign), False
+        if (why := self.unattended_hold(repo)) is not None:  # push-settings-gate R8: owed
+            return "; ".join([f"close-out held: {why}", *foreign]), False
         checkout = self.checkout(repo)
         try:
             checkout.fast_forward(switch=self.adapter.owns_checkout)
