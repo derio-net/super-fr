@@ -116,3 +116,45 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_dispatch.py#test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited
     why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
       the plan and name each side's source
+  - row: queue-overlap-order
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
+    why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
+  - row: queue-overlap-order
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_ahead_means_built_or_earlier_and_not_itself_behind
+    why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
+  - row: queue-overlap-order
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_the_closeout_stays_last_though_it_shares_nothing_while_another_entry_shares
+    why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
+  - row: queue-overlap-order
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_the_order_changes_no_wave_batch_or_approval
+    why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
+  - row: queue-overlap-order
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry
+    why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
+      ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
+      place, ignores unread, generated and version files, and changes no wave (R4)'
