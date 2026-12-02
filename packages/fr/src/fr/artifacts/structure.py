@@ -785,8 +785,6 @@ def validate_consumer_pipeline(path: Path) -> list[str]:
                 f"line {install.index + 1}: the fr install is not pinned to a release commit "
                 "— run `fr migrate artifacts --yes`"
             )
-        elif not m["tag"].startswith("v"):
-            problems.append(f"line {install.index + 1}: the pin names {m['tag']!r}, not a v-tag")
     return problems
 
 

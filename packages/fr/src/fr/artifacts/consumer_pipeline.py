@@ -49,10 +49,16 @@ def _ways_out(rel: str, what: str) -> str:
     )
 
 
-def _set_value(line: str, value: str) -> str:
+def _set_value(line: str, value: str, rel: str, what: str) -> str:
+    """`line` with its depth value replaced by `value`. A value that is not one plain
+    scalar (an expression such as `${{ inputs.depth }}`) refuses: replacing only its first
+    token would leave the rest of it behind (review p1-r4)."""
     m = _DEPTH_VALUE.match(line)
     assert m is not None
-    return line[: m.end("lead")] + value + line[m.end("value") :]
+    rest = line[m.end("value") :]
+    if rest.strip() and not rest.lstrip().startswith("#"):
+        raise ValueError(_ways_out(rel, f"{what} (a depth value that is not a plain number)"))
+    return line[: m.end("lead")] + value + rest
 
 
 def _checkout_edit(step: CheckoutStep, rel: str, lines: list[str]) -> dict[int, list[str]]:
@@ -62,7 +68,7 @@ def _checkout_edit(step: CheckoutStep, rel: str, lines: list[str]) -> dict[int, 
     if step.with_flow:
         raise ValueError(_ways_out(rel, f"{step.name()} (`with:` in flow style)"))
     if step.depth_index is not None:
-        lines[step.depth_index] = _set_value(lines[step.depth_index], "0")
+        lines[step.depth_index] = _set_value(lines[step.depth_index], "0", rel, step.name())
         return {}
     pad = " " * step.key_indent
     if step.with_index is not None:
@@ -86,27 +92,42 @@ def _gitlab_edit(
     if job.variables_flow:
         raise ValueError(_ways_out(rel, f"job {job.name} (`variables:` in flow style)"))
     if job.depth_index is not None:
-        lines[job.depth_index] = _set_value(lines[job.depth_index], '"0"')
+        lines[job.depth_index] = _set_value(lines[job.depth_index], '"0"', rel, f"job {job.name}")
         return {}
     body = [
         k
         for k in range(job.index + 1, job.end)
         if lines[k].strip() and not lines[k].strip().startswith("#")
     ]
-    child = len(lines[body[0]]) - len(lines[body[0]].lstrip(" ")) if body else 2
-    depth = " " * (child + 2) + 'GIT_DEPTH: "0"' + DEPTH_COMMENT
+    child = _indent(lines[body[0]]) if body else 2
     if job.variables_index is not None:
-        return {job.variables_index: [depth]}
+        # The block's own child indent, not a fixed step (review p1-r2).
+        own = next(
+            (_indent(lines[k]) for k in body if k > job.variables_index),
+            child + 2,
+        )
+        own = own if own > child else child + 2
+        return {job.variables_index: [" " * own + 'GIT_DEPTH: "0"' + DEPTH_COMMENT]}
+    # After the leading run of `stage:`/`image:` keys, each with its nested block: a
+    # multi-line `image:` mapping is never split (review p1-r1).
     after = job.index
+    kept = False
     for k in body:
-        key = lines[k].strip()
-        if len(lines[k]) - len(lines[k].lstrip(" ")) == child and key.startswith(
-            ("stage:", "image:")
-        ):
+        if _indent(lines[k]) > child:
+            if not kept:
+                break
             after = k
             continue
-        break
+        kept = lines[k].strip().startswith(("stage:", "image:"))
+        if not kept:
+            break
+        after = k
+    depth = " " * (child + 2) + 'GIT_DEPTH: "0"' + DEPTH_COMMENT
     return {after: [" " * child + "variables:", depth]}
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
 
 
 def migrated_text(path: Path, text: str, rel: str) -> str | None:

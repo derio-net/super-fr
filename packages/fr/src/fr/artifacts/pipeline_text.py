@@ -158,7 +158,8 @@ class PipelineFacts:
 
 def consumer_pipeline_facts(text: str, ci_type: str) -> PipelineFacts:
     """The facts of a pipeline's `text` at `ci_type`'s scaffold path. Pure."""
-    lines = tuple(line.rstrip("\r") for line in text.split("\n"))
+    # A BOM before line 1 would hide the `name:` header (review p1-r3).
+    lines = tuple(line.rstrip("\r") for line in text.removeprefix("\ufeff").split("\n"))
     installs = tuple(
         InstallLine(i, PIN_RE.search(line) is not None)
         for i, line in enumerate(lines)

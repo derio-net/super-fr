@@ -229,3 +229,111 @@ def test_a_pinned_shallow_file_needs_no_tag_read(tmp_path: Path, monkeypatch) ->
     report = _migrate(tmp_path)
     assert report.ok, report.failed
     assert _kind().read_version(path) == 2
+
+
+# -- review p1: layouts the line edits must keep valid ------------------------------------
+
+_GL_HEAD = "stages:\n  - acceptance\n\n"
+_GL_INSTALL = "    - " + MAIN_SPAN + "\n"
+
+
+def _gitlab(job_body: str) -> str:
+    return _GL_HEAD + "acceptance-report:\n" + job_body
+
+
+def test_gitlab_variables_go_after_a_multi_line_image_mapping(tmp_path: Path) -> None:
+    """p1-r1: `variables:` never splits a nested `image:` mapping."""
+    text = _gitlab(
+        "  stage: acceptance\n"
+        "  image:\n"
+        "    name: python:3.14\n"
+        '    entrypoint: [""]\n'
+        "  before_script:\n" + _GL_INSTALL
+    )
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _migrate(tmp_path).ok
+    lines = path.read_text().splitlines()
+    image = lines.index("  image:")
+    assert lines[image + 1 : image + 3] == ["    name: python:3.14", '    entrypoint: [""]']
+    assert lines[image + 3] == "  variables:"
+    assert lines[image + 4].startswith('    GIT_DEPTH: "0"')
+    assert _kind().read_version(path) == 2
+
+
+def test_gitlab_existing_variables_keep_their_own_indent(tmp_path: Path) -> None:
+    """p1-r2: a key added to an existing `variables:` block takes the block's indent."""
+    text = _gitlab(
+        "    stage: acceptance\n"
+        "    variables:\n"
+        "        FOO: bar\n"
+        "    before_script:\n"
+        "        - " + MAIN_SPAN + "\n"
+    )
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _migrate(tmp_path).ok
+    lines = path.read_text().splitlines()
+    var = lines.index("    variables:")
+    assert lines[var + 1].startswith('        GIT_DEPTH: "0"')
+    assert lines[var + 2] == "        FOO: bar"
+
+
+def test_a_bom_file_is_owned_and_migrated(tmp_path: Path) -> None:
+    """p1-r3: a BOM before the header does not hide the pipeline."""
+    body = (FIXTURES / "github-2026-shallow.yml").read_text()
+    path = tmp_path / SCAFFOLD_PATHS["github-actions"]
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"\xef\xbb\xbf" + body.encode())
+    assert _kind().owns is not None and _kind().owns(path)
+    assert _kind().read_version(path) == 1
+    assert _migrate(tmp_path).ok
+    assert _kind().read_version(path) == 2
+
+
+def test_a_non_literal_fetch_depth_refuses_and_writes_nothing(tmp_path: Path) -> None:
+    """p1-r4: an expression value is never half-replaced."""
+    body = (FIXTURES / "github-2026-main.yml").read_text()
+    assert "fetch-depth: 0" in body
+    text = body.replace("fetch-depth: 0", "fetch-depth: ${{ inputs.depth }}", 1)
+    path = _seed(tmp_path, "github-actions", text)
+    report = _migrate(tmp_path)
+    assert not report.ok
+    assert path.read_text() == text
+    assert "--refresh-ci" in str(report.failed[0].error)
+
+
+def test_crlf_and_a_missing_final_newline_survive(tmp_path: Path) -> None:
+    """p1-r6: untouched lines keep CRLF, and an insert at the end keeps the file's ending."""
+    body = (FIXTURES / "github-2026-shallow.yml").read_text().rstrip("\n")
+    text = body.replace("\n", "\r\n")
+    path = _seed(tmp_path, "github-actions", "")
+    path.write_bytes(text.encode())
+    assert _migrate(tmp_path).ok
+    out = path.read_bytes().decode()
+    assert "\n" not in out.replace("\r\n", "")
+    assert not out.endswith("\n")
+    assert _kind().read_version(path) == 2
+
+
+def test_only_the_shallow_checkouts_change_among_several(tmp_path: Path) -> None:
+    """p1-r6: a file with one full and one shallow checkout edits only the shallow one."""
+    body = (FIXTURES / "github-2026-main.yml").read_text()
+    first = body.index("fetch-depth: 0")
+    line_start = body.rindex("\n", 0, first) + 1
+    line_end = body.index("\n", first) + 1
+    text = body[:line_start] + body[line_end:]  # drop the first job's depth line only
+    path = _seed(tmp_path, "github-actions", text)
+    before = text.splitlines()
+    assert _migrate(tmp_path).ok
+    after = path.read_text().splitlines()
+    assert len(after) - len(before) == 1
+    assert _kind().read_version(path) == 2
+
+
+def test_an_unmatchable_install_line_refuses_byte_identically(tmp_path: Path) -> None:
+    """p1-r6: an install line the edit cannot place refuses and leaves the file as it was."""
+    body = (FIXTURES / "github-2026-main.yml").read_text()
+    text = body.replace(MAIN_SPAN, MAIN_SPAN.replace("install ", "install --force ") + " && true")
+    path = _seed(tmp_path, "github-actions", text)
+    report = _migrate(tmp_path)
+    assert not report.ok
+    assert path.read_text() == text
