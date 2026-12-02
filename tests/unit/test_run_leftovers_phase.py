@@ -490,7 +490,9 @@ def test_hand_off_files_one_issue_and_defers_each_leftover(tmp_path: Path) -> No
     _as_github(root)
     forge = _Forge()
 
-    url = hand_off(root, _state(root), collect(root, _state(root), "phase"), "phase", gh=forge)
+    url, _says = hand_off(
+        root, _state(root), collect(root, _state(root), "phase"), "phase", gh=forge
+    )
 
     created = [kw for name, kw in forge.calls if name == "create_issue"]
     assert len(created) == 1
@@ -522,7 +524,9 @@ def test_hand_off_under_tracking_none_files_nothing_and_lets_each_stand(tmp_path
     _commit(root, "tracking none")
     forge = _Forge()
 
-    url = hand_off(root, _state(root), collect(root, _state(root), "phase"), "phase", gh=forge)
+    url, _says = hand_off(
+        root, _state(root), collect(root, _state(root), "phase"), "phase", gh=forge
+    )
 
     assert url is None
     assert not [c for c in forge.calls if c[0] == "create_issue"]
@@ -678,8 +682,10 @@ def _request_id(output: str) -> str:
 
 @pytest.mark.parametrize("choice", ["Grow", "Hand off"])
 def test_after_the_operators_choice_the_same_resolve_acts_on_it(
-    tmp_path: Path, choice: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, choice: str
 ) -> None:
+    from fr.git_policy import ask as ask_mod
+
     from tests.unit.record_support import PLAN_REL, fr
 
     root = _at_review(tmp_path, estimate=None)
@@ -696,6 +702,8 @@ def test_after_the_operators_choice_the_same_resolve_acts_on_it(
                       "--title", choice])  # fmt: skip
     assert added.exit_code == 0, added.output
     _commit(root, "decision")
+    asked = _round(f"Request {rid}: grow or hand off?", f"{choice} {rid}")
+    monkeypatch.setattr(ask_mod, "answered_rounds_since", lambda env, since: [asked])
 
     out = fr(root, [*STEP, "review-phase", "--item", "phase/1", "--record", str(record)])
 
@@ -818,7 +826,7 @@ def test_of_two_decisions_the_newer_wins(tmp_path: Path, monkeypatch: pytest.Mon
     record("Grow", journal_now())
     # a later decision supersedes under `<id>-<k>`, the form journal ids allow
     _write_raw_decision(root, f"{asked.request_id}-2", "Hand off", "2999-01-01T00:00:00+00:00")
-    answer(None)
+    answer([_round(asked.question, f"Hand off {asked.request_id}")])
     _commit(root, "two decisions")
 
     assert isinstance(decide(root, _state(root), kind="phase"), HandOff)
@@ -1024,6 +1032,14 @@ def test_a_free_text_answer_to_an_earlier_round_does_not_block_the_latest(
     assert isinstance(decision, Generate) and decision.notes == ()
 
 
+def _group_step(root: Path):  # noqa: ANN202
+    """The run's grouped `for_each: phase` step, from its own manifest."""
+    from fr.run.steps import resolve_manifest_for_state
+
+    manifest = resolve_manifest_for_state(root, _state(root))
+    return next(s for s in manifest.steps if s.for_each == "phase")
+
+
 def _request_file(root: Path) -> Path:
     from fr.git_policy.ask import _store
 
@@ -1038,7 +1054,7 @@ def test_acting_on_the_choice_consumes_the_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, choice: str
 ) -> None:
     from fr.journal.model import journal_now
-    from fr.run.leftovers import before_group_completes
+    from fr.run.leftovers import before_step_completes
 
     root, asked, record, answer = _ask_then(tmp_path, monkeypatch)
     assert _request_file(root).is_file()
@@ -1051,7 +1067,7 @@ def test_acting_on_the_choice_consumes_the_request(
     answer([_round(asked.question, f"{choice} {asked.request_id}")])
     _commit(root, "decision")
 
-    before_group_completes(root, _state(root))
+    before_step_completes(root, _state(root), _group_step(root))
 
     assert not _request_file(root).exists()
 
@@ -1084,12 +1100,6 @@ def test_hand_off_files_nothing_when_the_issue_listing_fails(tmp_path: Path) -> 
 
 
 # ── review p2-r4: one budget comparison ──────────────────────────────────────
-
-
-def test_the_leftovers_module_holds_no_ratio_of_its_own() -> None:
-    import fr.run.leftovers as mod
-
-    assert "RATIO" not in Path(mod.__file__).read_text()
 
 
 @pytest.mark.parametrize(

@@ -500,14 +500,16 @@ def _owed_before(
 
 
 def _open_carried(repo_root: Path, plan_rel: str, phase: int) -> list[str]:
-    """Qualified ids of the open findings a leftovers marker carries into *phase*."""
+    """Qualified ids of the open findings a leftovers marker carries into *phase*; a
+    marker fr cannot read refuses the adoption (review l-errors-r2)."""
     from fr.run.leftovers import carried_states
+    from fr.run.verdict import RunRefusal
 
-    return [
-        f"{scope}/{slug}/{fid}"
-        for scope, slug, fid, st in carried_states(repo_root, plan_rel, phase)
-        if st == "open"
-    ]
+    try:
+        carried = carried_states(repo_root, plan_rel, phase)
+    except RunRefusal as r:
+        raise AdoptError("\n".join(line.text for line in r.lines)) from r
+    return [c.qid for c in carried if c.state == "open"]
 
 
 def _infer_historical_reviews(

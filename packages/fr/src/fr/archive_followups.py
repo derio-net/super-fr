@@ -47,6 +47,7 @@ __all__ = [
     "marker",
     "marker_for",
     "existing_markers",
+    "inert_comments",
     "open_ends",
     "select",
     "write_back",
@@ -190,6 +191,13 @@ def marker_for(qid: str) -> str:
     return f"<!-- fr:journal {qid} -->"
 
 
+def inert_comments(text: str) -> str:
+    """*text* with every HTML comment opener and closer escaped (`&lt;!--`, `--&gt;`):
+    text quoted into an issue body cannot plant an `fr:journal` marker that a later
+    lookup reads back as fr's own (review l-security-r3). It still reads the same."""
+    return text.replace("<!--", "&lt;!--").replace("-->", "--&gt;")
+
+
 def existing_markers(gh: GhClient, repo: str) -> MarkerLookup:
     """The open issues this account filed, by the marker their body ends in."""
     return _existing_markers(gh, repo)
@@ -208,7 +216,7 @@ def _issue_body(end: OpenEnd, repo_root: Path, context: list[str]) -> str:
         journal = end.path.relative_to(repo_root).as_posix()
     except ValueError:
         journal = end.path.as_posix()
-    lines = [end.body.strip() or end.title, "", f"Journal: `{journal}`"]
+    lines = [inert_comments(end.body.strip() or end.title), "", f"Journal: `{journal}`"]
     if end.leftover:
         lines[:0] = [
             "**An unauthorized leftover of the run:** this change's own work (a reviewer's "

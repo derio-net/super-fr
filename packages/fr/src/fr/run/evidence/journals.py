@@ -11,8 +11,9 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr.journal.model import (
     JournalEntry,
@@ -33,6 +34,9 @@ from fr.run.historical import findings_witness
 from fr.run.model import RunState, RunStateError
 from fr.run.steps import emitted_plan
 from fr.run.verdict import RunRefusal, Say, Verdict
+
+if TYPE_CHECKING:
+    from fr.run.leftovers import Carried
 
 
 def plan_journal_entries(repo_root: Path, state: RunState) -> tuple[str, list[JournalEntry]]:
@@ -206,25 +210,12 @@ def is_lens_finding(fid: str) -> bool:
     return LENS_FINDING_ID_RE.match(fid) is not None
 
 
-def _carried(
-    carried_from: tuple[Path, RunState] | None, target: EvidenceTarget
-) -> list[tuple[str, str, str, str]]:
-    """The findings a generated leftovers phase carries, when *target* is that phase."""
-    if carried_from is None or target.phase is None:
-        return []
-    from fr.run.leftovers import carried_states
-
-    repo_root, state = carried_from
-    plan_rel = emitted_plan(state)
-    return list(carried_states(repo_root, plan_rel, target.phase)) if plan_rel else []
-
-
 def closed_findings_witness(
     key: str,
     slug: str,
     entries: list[JournalEntry],
     target: EvidenceTarget,
-    carried_from: tuple[Path, RunState] | None = None,
+    carried: Sequence[Carried] = (),
 ) -> Verdict[str]:
     """The `findings` evidence for `target` — or a refusal while any
     finding filed against it is still open.
@@ -247,12 +238,8 @@ def closed_findings_witness(
     still_open: list[tuple[str, str, str]] = [
         (scope, slug, fid) for fid, st in states.items() if st == "open"
     ]
-    for c_scope, c_slug, fid, st in _carried(carried_from, target):
-        if (c_scope, c_slug) == (scope, slug) and fid in states:
-            continue
-        states = {**states, f"{c_scope}/{c_slug}/{fid}": st}
-        if st == "open":
-            still_open.append((c_scope, c_slug, fid))
+    others = [c for c in carried if not ((c.scope, c.slug) == (scope, slug) and c.id in states)]
+    still_open += [(c.scope, c.slug, c.id) for c in others if c.state == "open"]
     # The operator guard `fr journal check` applies (spec 2026-09-24 §A), read
     # from the same fold: an out-of-scope finding fixed without the operator.
     unauthorized = [fid for fid in unauthorized_fixes(entries) if fid in states]
@@ -276,7 +263,7 @@ def closed_findings_witness(
         )
         return Verdict(None, refusal=tuple(lines))
     if not still_open:
-        return Verdict(findings_witness(states))
+        return Verdict(findings_witness({**states, **{c.qid: c.state for c in others}}))
     lines = [
         Say(
             f"[red]{key}: refused — {len(still_open)} finding(s) filed against {subject} "

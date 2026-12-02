@@ -10,18 +10,29 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal, get_args
 
-from fr.journal.model import JournalEntry, leftover_ids
+from fr.journal.model import JournalEntry, JournalScope, leftover_ids
+
+if TYPE_CHECKING:
+    from fr.plan_ops import TaskSpec
 
 __all__ = [
     "LEFTOVER_RULE",
     "LEFTOVERS_MARKERS",
+    "Kind",
     "generated_phases",
     "leftover_lines",
+    "leftover_task",
+    "marker_qids",
+    "parse_qualified_id",
     "qualified_id",
 ]
 
-LEFTOVERS_MARKERS = {"phase": "leftovers-phase", "lens": "leftovers-lens"}
+Kind = Literal["phase", "lens"]
+"""Which leftovers phase: the phase group's (`phase`) or the lens review's (`lens`)."""
+
+LEFTOVERS_MARKERS: dict[Kind, str] = {"phase": "leftovers-phase", "lens": "leftovers-lens"}
 """The plan-journal decision fr writes once per kind when it generates a leftovers phase
 (spec 2026-12-01-run-leftovers-phase R7); its `phase` is the generated phase's number."""
 
@@ -58,12 +69,78 @@ def phase_digest(text: str) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def generated_phases(plan_entries: list[JournalEntry], plan_dir: Path) -> set[int]:
-    """The phases fr generated: a leftovers marker names each, and the phase file still
-    matches the digest the marker recorded. An edited phase is judged like any other."""
+def is_marker(entry: JournalEntry) -> bool:
+    """A leftovers marker: the decision fr writes when it generates the phase (R7)."""
+    return entry.kind == "decision" and entry.id in LEFTOVERS_MARKERS.values()
+
+
+def marker_qids(marker: JournalEntry) -> list[str]:
+    """The qualified ids a marker lists, one `- <qid>` line each, in order."""
+    return [
+        line.removeprefix("- ").strip()
+        for line in marker.body.splitlines()
+        if line.startswith("- ")
+    ]
+
+
+def leftover_task(number: int, n: int, qid: str, title: str, body: str) -> TaskSpec:
+    """Task *n* of the generated phase *number*: fix the carried finding *qid* (R8).
+    THE renderer: `fr.run.leftovers.generate` writes it, `generated_phases` re-renders
+    it to tell fr's phase from an authored one."""
+    scope, slug, fid = parse_qualified_id(qid) or ("<scope>", "<slug>", qid)
+    sid = f"P{number}.T{n}"
+    resolve = (
+        f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
+        '--note "<what changed, and the test that pins it>"'
+    )
+    return {
+        "number": n,
+        "title": f"{qid} — {title}",
+        "steps": [
+            {"id": f"{sid}.S1", "text": f"RED: a test that fails while {qid} stands.\n\n"
+             f"{body.strip() or title}"},
+            {"id": f"{sid}.S2", "text": f"GREEN: fix it in this change, then {resolve}."},
+            {"id": f"{sid}.S3", "text": "REFACTOR: clean what the fix touched; tests stay green."},
+        ],
+    }  # fmt: skip
+
+
+def _rendered_tasks(repo_root: Path, marker: JournalEntry) -> list[TaskSpec] | None:
+    """The tasks `generate` renders for the findings *marker* lists, each read from its
+    own journal; None when one cannot be read (then nothing is waived)."""
+    from fr.journal.model import JournalParseError, parse_journal, resolve_journal_read_path
+
+    assert marker.phase is not None
+    tasks: list[TaskSpec] = []
+    for n, qid in enumerate(marker_qids(marker), start=1):
+        parsed = parse_qualified_id(qid)
+        if parsed is None:
+            return None
+        scope, slug, fid = parsed
+        try:
+            entries = parse_journal(resolve_journal_read_path(repo_root, scope, slug).read_text())
+        except OSError, JournalParseError:
+            return None
+        found = next(
+            (e for e in entries if e.id == fid and e.kind == "finding" and e.resolves is None),
+            None,
+        )
+        if found is None:
+            return None
+        tasks.append(leftover_task(marker.phase, n, qid, found.title, found.body))
+    return tasks
+
+
+def generated_phases(plan_entries: list[JournalEntry], plan_dir: Path, repo_root: Path) -> set[int]:
+    """The phases fr generated: a leftovers marker names each, the phase file still
+    matches the digest the marker recorded, and its tasks are exactly what `generate`
+    renders for the findings the marker lists (review l-security-r2: a hand-written
+    marker over an authored phase waives nothing). Any other phase is judged as usual."""
+    import yaml
+
     out: set[int] = set()
     for e in plan_entries:
-        if e.kind != "decision" or e.id not in LEFTOVERS_MARKERS.values() or e.phase is None:
+        if not is_marker(e) or e.phase is None:
             continue
         recorded = [
             line.removeprefix(DIGEST_PREFIX).strip()
@@ -71,7 +148,13 @@ def generated_phases(plan_entries: list[JournalEntry], plan_dir: Path) -> set[in
             if line.startswith(DIGEST_PREFIX)
         ]
         path = plan_dir / f"{e.phase:02d}.yaml"
-        if recorded and path.is_file() and phase_digest(path.read_text()) == recorded[-1]:
+        if not (recorded and path.is_file()):
+            continue
+        text = path.read_text()
+        if phase_digest(text) != recorded[-1]:
+            continue
+        tasks = _rendered_tasks(repo_root, e)
+        if tasks and (yaml.safe_load(text) or {}).get("tasks") == tasks:
             out.add(e.phase)
     return out
 
@@ -87,6 +170,16 @@ def qualified_id(scope: str, slug: str, fid: str) -> str:
     return f"{scope}/{slug}/{fid}"
 
 
+def parse_qualified_id(qid: str) -> tuple[JournalScope, str, str] | None:
+    """`qualified_id`'s inverse: `(scope, slug, id)`, or None when *qid* is not one (an
+    unknown scope, or an empty slug or id)."""
+    scope, _, rest = qid.partition("/")
+    slug, _, fid = rest.rpartition("/")
+    if scope not in get_args(JournalScope) or not slug or not fid:
+        return None
+    return scope, slug, fid  # type: ignore[return-value]
+
+
 def reopen_id(fid: str, entries: list[JournalEntry]) -> str:
     """`<fid>-reopen-<n>`, n one past the highest reopen id the journal holds for
     `fid` (review p1-r4): the id `fr journal add` would derive is the same every
@@ -96,7 +189,7 @@ def reopen_id(fid: str, entries: list[JournalEntry]) -> str:
     return f"{fid}-reopen-{max(taken, default=0) + 1}"
 
 
-def _reopen(
+def _reopen_command(
     scope: str, slug: str, entry: JournalEntry | None, fid: str, entries: list[JournalEntry]
 ) -> str:
     where = ""
@@ -124,7 +217,8 @@ def leftover_lines(
         title = f" — {entry.title}" if entry is not None else ""
         lines.append(f"{qualified_id(scope, slug, fid)}{title}")
         lines.append(
-            f"    fix it: {_reopen(scope, slug, entry, fid, entries)}; fix it in this change; then "
+            f"    fix it: {_reopen_command(scope, slug, entry, fid, entries)}; "
+            "fix it in this change; then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
             '--note "<the evidence>"'
         )

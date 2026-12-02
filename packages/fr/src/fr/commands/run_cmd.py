@@ -655,15 +655,13 @@ def _verified_evidence(
         checks_return = "reviewer" in step.evidence and not historical and not target.feature
 
         def findings_witness() -> str | None:
-            if checks_return:
-                with _refusals():
+            with _refusals():
+                if checks_return:
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
-            carried_from = (repo_root, state)
-            return _settle(
-                _closed_findings_witness(key, slug, entries, findings_target, carried_from)
-            )
+                carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
+            return _settle(_closed_findings_witness(key, slug, entries, findings_target, carried))
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
@@ -1023,7 +1021,7 @@ def _advance_group(
         running if redispatch else next((key for key in expected if items.get(key) != "done"), None)
     )
     if pending is None:
-        if _leftovers_generated(repo_root, state, step):  # R6: the group gains a unit
+        if _leftovers_generated(repo_root, state, step).phase:  # R6: the group gains a unit
             return _advance_group(repo_root, state, manifest, step, record)
         # `_complete_step` copies the PRIOR record's items, so the manual
         # markers have to be on the record before it runs or a group that
@@ -1090,13 +1088,13 @@ def _advance_group(
     return "brief"
 
 
-def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> int | None:
+def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> _leftovers.GroupOutcome:
     """R6, R10: the one leftovers decision before a phase group or lens review completes."""
     with _refusals():
         outcome = _leftovers.before_step_completes(repo_root, state, step)
     for line in outcome.says:
         _say(line)
-    return outcome.phase
+    return outcome
 
 
 def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> str | None:
@@ -2560,7 +2558,7 @@ def _resolve_member(
         console.print(f"{member.id} {item}: failed")
         return
     done = all(items.get(k) == "done" for k in expected)
-    if done and not _leftovers_generated(repo_root, updated, group):
+    if done and not _leftovers_generated(repo_root, updated, group).phase:
         _save_run_state(
             repo_root, _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
         )
@@ -3128,9 +3126,9 @@ def _resolve_body(
         console.print(f"{step_id}: run rebound onto {state.workflow}", soft_wrap=True)
     if state_value == "done" and step_id in _spec_review_ids(repo_root, state):
         _queue_exit_baseline(repo_root, state)
-    if state_value == "done" and (phase := _leftovers_generated(repo_root, state, step)):
+    if state_value == "done" and (generated := _leftovers_generated(repo_root, state, step)).phase:
         with _refusals():  # R6: the group stays open; R10: the lens review returns the run
-            state = _leftovers.after_generated(repo_root, state, manifest, step, phase)
+            state = _leftovers.after_generated(repo_root, state, manifest, step, generated)
         _save_run_state(repo_root, state)
         return
     new_state = _complete_step(
