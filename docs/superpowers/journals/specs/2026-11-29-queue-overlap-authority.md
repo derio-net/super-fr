@@ -371,3 +371,6 @@ R2 now keeps same_file unless both sides are plans, so wave_overlap's PR and cit
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p2 created=2026-12-02T09:06:38+00:00 -->
 ### phase-split-2026-12-02-queue-overlap-authority-p2 · decision · ask: the queue order and trial hand-backs (R3-R8) are their own ask, reviewable apart from the overlap reports
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-queue-overlap-authority-p3 created=2026-12-02T09:06:41+00:00 -->
+### phase-split-2026-12-02-queue-overlap-authority-p3 · decision · ask: the QueueAuthority port (R9-R12) is #1677's separate ask, independent of overlap
