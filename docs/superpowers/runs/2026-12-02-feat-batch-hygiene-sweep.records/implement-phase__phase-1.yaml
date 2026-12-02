@@ -3,9 +3,15 @@ run: 2026-12-02-feat-batch-hygiene-sweep
 step: implement-phase
 item: phase/1
 outcome: done
-ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3]
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2, P1.T6.S1, P1.T6.S2, P1.T7.S1, P1.T7.S2, P1.T7.S3]
 refactor:
   P1.T1: "the task is itself the consolidation; nothing further to clean"
+  P1.T2: "the task is a rename; nothing further to clean"
+  P1.T3: "test-only parametrize change; nothing to clean"
+  P1.T4: "the task is itself the consolidation onto parse_as_utc; nothing further to clean"
+  P1.T5: "the task deletes the duplicate falsy list; nothing further to clean"
+  P1.T6: "two-line change inside an existing except; nothing to restructure"
+  P1.T7: "docs, docstrings and help text only; no code to restructure"
 journal: []
 resolves: []
 evidence: {}
