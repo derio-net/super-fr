@@ -70,3 +70,88 @@ tests only; the scaffold already rendered version 2, so the facts model needed n
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 a scenario script, its one-line test wiring, row moves and the fragment; no production code
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · GitLab variables insertion after a multi-line image: splits the mapping (consumer_pipeline.py) (phase 1)
+
+GitLab variables insertion after a multi-line image: splits the mapping (consumer_pipeline.py)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · A key added to an existing variables: block used child+2, not the block's own indent (phase 1)
+
+A key added to an existing variables: block used child+2, not the block's own indent
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · A BOM is not stripped for facts, so a BOM file is never owned and the check never flags it (phase 1)
+
+A BOM is not stripped for facts, so a BOM file is never owned and the check never flags it
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · _set_value replaces only the first token of a non-literal depth value such as ${{ ... }} (phase 1)
+
+_set_value replaces only the first token of a non-literal depth value such as ${{ ... }}
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · The validator's startswith('v') tag check is dead code because PIN_RE requires a v-tag (phase 1)
+
+The validator's startswith('v') tag check is dead code because PIN_RE requires a v-tag
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · Tests miss CRLF, no final newline, BOM, multi-line image, several checkouts and refusal byte-identity (phase 1)
+
+Tests miss CRLF, no final newline, BOM, multi-line image, several checkouts and refusal byte-identity
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=out -->
+### p1-r7 · finding [open] (reviewer: out of scope) · UNPINNED_INSTALL refuses an install line with flags or a trailing command, which needs a manual edit (phase 1)
+
+UNPINNED_INSTALL refuses an install line with flags or a trailing command, which needs a manual edit
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-02T14:49:58+00:00 phase=1 state=open review_scope=out -->
+### p1-r8 · finding [open] (reviewer: out of scope) · GitLab extends:/anchor inheritance of GIT_DEPTH is not followed (phase 1)
+
+GitLab extends:/anchor inheritance of GIT_DEPTH is not followed
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-02T14:49:58+00:00 phase=1 -->
+### review-p1 · review · phase 1 review: 8 findings (6 in, 2 out) (phase 1)
+
+Dispatched an independent read-only code reviewer over the phase-1 diff (spec R2-R4, R7, R8, R9, R10). p1-r1..r6 were verified against the code and fixed with tests; p1-r7, p1-r8 are recorded out of scope with reasons.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: GitLab variables insertion after a multi-line image: splits the mapping (consumer_pipeline.py) (phase 1)
+
+The insert point now skips each stage:/image: key's nested block; test_gitlab_variables_go_after_a_multi_line_image_mapping.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: A key added to an existing variables: block used child+2, not the block's own indent (phase 1)
+
+Takes the indent of the block's first child; test_gitlab_existing_variables_keep_their_own_indent.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: A BOM is not stripped for facts, so a BOM file is never owned and the check never flags it (phase 1)
+
+consumer_pipeline_facts strips a leading BOM; test_a_bom_file_is_owned_and_migrated.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: _set_value replaces only the first token of a non-literal depth value such as ${{ ... }} (phase 1)
+
+A value that is not one plain scalar refuses with the R4 ways out, writing nothing; test_a_non_literal_fetch_depth_refuses_and_writes_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: The validator's startswith('v') tag check is dead code because PIN_RE requires a v-tag (phase 1)
+
+Removed the unreachable branch.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: Tests miss CRLF, no final newline, BOM, multi-line image, several checkouts and refusal byte-identity (phase 1)
+
+Added those tests (the CRLF, several-checkouts and unmatchable-line cases already passed and now guard it). A subdirectory cwd is not reachable: the check always passes the repo root.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=open resolves=p1-r7 out_of_scope=true -->
+### p1-r7-resolved · finding [out-of-scope] · resolves p1-r7: UNPINNED_INSTALL refuses an install line with flags or a trailing command, which needs a manual edit (phase 1)
+
+A design limit of the text edit the operator chose (q2), not a defect: the refusal names both ways out (block form or --refresh-ci), and fr never scaffolded such a line.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-02T14:49:58+00:00 phase=1 state=open resolves=p1-r8 out_of_scope=true -->
+### p1-r8-resolved · finding [out-of-scope] · resolves p1-r8: GitLab extends:/anchor inheritance of GIT_DEPTH is not followed (phase 1)
+
+fr's scaffold never used extends or anchors; the effect is a redundant job-level GIT_DEPTH key, harmless.
