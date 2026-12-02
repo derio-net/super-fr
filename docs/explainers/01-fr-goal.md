@@ -1528,7 +1528,8 @@ and `fr run start --no-fetch` read the last fetched branches instead and say so.
 
 The workspace records the
 placement it was set up under, and a later disagreement refuses, naming both.
-If you delete or rename `fr`, or change its `placement`, the workspace stops;
+If you delete or rename `fr-config`, or change the `placement` in its
+`.fr/settings.yaml`, the workspace stops;
 fr does not quietly send records back onto the feature branch. A workspace set
 up before the switch appeared counts as `repo`. It refuses the same way. fr
 never adopts a local `fr` branch that is neither behind nor ahead

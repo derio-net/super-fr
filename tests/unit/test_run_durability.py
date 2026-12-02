@@ -112,6 +112,17 @@ _GUARDED_WRITERS = [
 ]
 
 
+def test_the_guard_covers_every_plan_review_module() -> None:
+    """Spec 2026-12-02-hygiene-sweep R4: every `plan_review/` module is guarded, found on
+    disk independently of the list, so a fixed list that drops one, or a glob that finds
+    nothing (the package moved), fails here."""
+    on_disk = {
+        f"plan_review/{p.name}" for p in (_SRC / "plan_review").iterdir() if p.suffix == ".py"
+    }
+    assert {"plan_review/__init__.py", "plan_review/checks.py"} <= on_disk
+    assert on_disk <= set(_GUARDED_WRITERS)
+
+
 @pytest.mark.parametrize("module", _GUARDED_WRITERS, ids=_GUARDED_WRITERS)
 def test_no_plain_write_text_in_the_cursor_and_plan_writers(module: str) -> None:
     """Every write in these modules replaces a file someone relies on; a plain

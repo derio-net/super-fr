@@ -175,13 +175,10 @@ def _default_branch(root: Path, *, unborn: bool) -> str | None | GitRefusal:
     above (review r5-c3, which found the previous order wrong in two ordinary
     configurations):
 
-    1. `fr.git.remote_default_ref`, the remote's own answer and the only authority. Its
-       docstring lists its three sources: `<remote>/HEAD` (ignored when it points at a ref
-       that no longer exists), the CI's own default-branch name, and
-       `refs/remotes/<remote>/{main,master,trunk,develop}` for a remote WITHOUT a HEAD. All
-       of them have to beat the local sources below: a repo whose trunk is `trunk` and
-       which also has a local `main` was previously reported as `main`, so an automatic
-       commit landed on the real trunk.
+    1. `fr.git.remote_default_ref`, the remote's own answer and the only authority; its
+       docstring lists the sources it reads. It has to beat the local sources below: a
+       repo whose trunk is `trunk` and which also has a local `main` was previously
+       reported as `main`, so an automatic commit landed on the real trunk.
     2. For an unborn HEAD (`unborn=True`), the branch HEAD names: it IS the default by
        construction, and asking `init.defaultBranch` instead made the answer depend on
        host git config (review r5-ci1).
