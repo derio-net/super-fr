@@ -33,7 +33,6 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_export import EXPORT_PREFIX
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.errors import TriageError
-from fr.triage.logins import matches
 from fr.triage.model import (
     ConflictEvent,
     Facts,
@@ -307,7 +306,7 @@ def _queue_conflict_at(records: Iterable[Any], key: str, head: str) -> bool:
 
 def _preapprove(
     driver: Any, facts: Facts, repo: str, n: int, view: dict[str, Any], *, by: str,
-    allowed: frozenset[str], conflicted: bool, checks: str,
+    conflicted: bool, checks: str,
     record: Callable[[str, str], None],
 ) -> dict[str, Any]:  # fmt: skip
     """R13: add `approved-fr` to preapproved PR *n* at its head, with the audit comment, when
@@ -334,7 +333,7 @@ def _preapprove(
     why = (
         f"its base {base!r} is not the default branch {default!r}" if base != default
         else f"{by} who added it is not an allowed author of {repo}"
-        if not matches(by, None, allowed)
+        if not driver.ports.authority.is_operator(by, repo, facts)
         else "its own checks are not green" if checks != "green"
         else "the forge reads it as conflicting"
         if view.get("mergeable") == "CONFLICTING" or view.get("merge_state") == "DIRTY"
@@ -487,7 +486,7 @@ def operator_reads(
                     batch is not None and any(isinstance(e, ConflictEvent) and e.head == head
                                               for e in batch.events))  # fmt: skip
                 approve = _approver(driver, facts, n, batch, record)
-                view = _preapprove(driver, facts, repo, n, view, by=request.by, allowed=allowed,
+                view = _preapprove(driver, facts, repo, n, view, by=request.by,
                                    conflicted=conflicted, checks=checks,
                                    record=approve)  # fmt: skip
             if batch is not None or known is None:
