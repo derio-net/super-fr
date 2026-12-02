@@ -60,6 +60,7 @@ from fr.triage.model import (
     QueueRecord,
     QueueSlotLostEvent,
     QueueTrustedEvent,
+    TriageConfig,
     VersionBlock,
 )
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
@@ -886,9 +887,14 @@ def forge_refusal(client: object) -> str | None:
 # ------------------------------------------------------------------ config and refusals (R7)
 
 
-def queue_config(block: QueueBlock) -> QueueConfig:
-    """`.fr/triage.yaml`'s `queue:` block as the planner reads it."""
+def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueConfig:
+    """`.fr/triage.yaml`'s `queue:` block as the planner reads it; with the whole *repo*
+    config, its `generated:` globs and `version.files` too, which the order ignores
+    (queue-overlap-authority R3)."""
+    version = repo.version if repo is not None else None
     return QueueConfig(
+        generated=tuple(repo.generated) if repo is not None else (),
+        versioned=tuple(version.files) if version is not None else (),
         ci=block.ci, depth=block.depth, land=block.land,
         check_wait_minutes=block.check_wait_minutes,
         release="workflow" if block.release is None else block.release,

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.labels import pre_merge_held
 from fr.triage.approval import ApprovalVerdict
-from fr.triage.batch import BatchStage
+from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import (
     HANDBACKS_PER_DISPATCH,
@@ -56,6 +56,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     RequeuedEvent,
 )
+from fr.triage.path_match import Expected, shared_paths
 from fr.triage.queue_handback import (
     aimed,
     brief_mode,
@@ -64,6 +65,7 @@ from fr.triage.queue_handback import (
     merge_clause,
     reissue_actions,
 )
+from fr.triage.regen import is_generated
 
 if TYPE_CHECKING:
     from fr.triage.readiness import Readiness
@@ -113,6 +115,10 @@ class QueueConfig:
     stall_hours: int = 4
     # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
     trust_merge_ref: bool = False
+    # queue-overlap-authority R3: the repo's `generated:` globs and `version.files`, which no
+    # two entries "share" when the planner orders by the files their PRs change
+    generated: tuple[str, ...] = ()
+    versioned: tuple[str, ...] = ()
 
 
 HOLD_REF = "refs/heads/fr-hold/queue"
@@ -541,17 +547,22 @@ def _cands(qs: QueueSnapshot, open_wave: int | None = None) -> list[_Cand]:
 
 
 def _by_readiness(
-    cands: Sequence[_Cand], since: Mapping[str, datetime] | None = None
+    cands: Sequence[_Cand],
+    since: Mapping[str, datetime] | None = None,
+    behind: frozenset[str] = frozenset(),
 ) -> list[_Cand]:
     """*cands* in the order they became ready (R3): the latest approval, or a later
-    ejection (*since*) it re-entered after; unknown last, then by wave order."""
+    ejection (*since*) it re-entered after; unknown last, then by wave order. Those
+    *behind* (queue-overlap-authority R3: sharing a file with an entry ahead) come after the
+    rest, the close-out last of all."""
 
-    def key(c: _Cand) -> tuple[bool, bool, datetime | str, int, int, str]:
+    def key(c: _Cand) -> tuple[bool, bool, bool, datetime | str, int, int, str]:
         at = c.at
         floor = (since or {}).get(c.key)
         if floor is not None and (at is None or floor > at):
             at = floor
-        return (c.last, at is None, at or "", c.order is None, c.order or 0, c.key)
+        return (c.last, c.key in behind, at is None, at or "", c.order is None, c.order or 0,
+                c.key)  # fmt: skip
 
     return sorted(cands, key=key)
 
@@ -939,14 +950,45 @@ def _entries(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> tuple[list[
     queued = [k for k in rep.order if k in keep]
     out = {c.key for c in ready if c.wave == record.wave
            and _ejected_head(c.key, rep, by_id) == _head(c.key, qs)}  # fmt: skip
+    unbuilt = [c for c in mine if c.key not in queued]
+    behind = _behind(queued, [c.key for c in _by_readiness(unbuilt, rep.ejected_at)
+                              if c.key not in rep.landed and c.key not in out], qs)  # fmt: skip
     fresh = [
-        c.key for c in _by_readiness([c for c in mine if c.key not in queued], rep.ejected_at)
+        c.key for c in _by_readiness(unbuilt, rep.ejected_at, behind)
         if c.key not in rep.landed and c.key not in out
     ]  # fmt: skip
     entries = [*queued, *fresh]
     waiting = [c.key for c in _by_readiness(ready) if c.key not in entries
                and c.key not in rep.landed and c.key not in out]  # fmt: skip
     return entries, waiting
+
+
+def entry_files(key: str, qs: QueueSnapshot) -> Expected | None:
+    """The files *key*'s PR changes, without the repo's generated and version files
+    (queue-overlap-authority R3); None when unread (no PR read, or a PR listing none)."""
+    pr = qs.live.get(key)
+    if pr is None or not pr.files:
+        return None
+    gen, versioned = qs.config.generated, qs.config.versioned
+    return Expected(frozenset(p for p in pr.files if not is_generated(p, gen)
+                              and not any(same_file(p, v) for v in versioned)), "pr")  # fmt: skip
+
+
+def _behind(queued: Sequence[str], fresh: Sequence[str], qs: QueueSnapshot) -> frozenset[str]:
+    """R3: the *fresh* entries (in readiness order) sharing a file with one ahead: a
+    *queued* (built) entry, or an earlier fresh one not itself behind. Unread overlaps
+    nothing."""
+    ahead = [e for k in queued if (e := entry_files(k, qs)) is not None]
+    out: set[str] = set()
+    for key in fresh:
+        mine = entry_files(key, qs)
+        if mine is None:
+            continue
+        if any(shared_paths(mine, other) for other in ahead):
+            out.add(key)
+        else:
+            ahead.append(mine)
+    return frozenset(out)
 
 
 def _is_barrier(key: str, qs: QueueSnapshot) -> bool:

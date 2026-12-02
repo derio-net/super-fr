@@ -1134,3 +1134,93 @@ def test_a_stated_workflow_still_waits_release_wait_hours() -> None:
     plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
                           hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
     assert plan.actions == ()
+
+
+# ------------------------------- overlap-aware order (2026-11-29-queue-overlap-authority R3, R4)
+
+
+def _files(snap: QueueSnapshot, **files: Sequence[str]) -> QueueSnapshot:
+    """*snap* with each named entry's PR changing *files*."""
+    from dataclasses import replace
+
+    live = {k: replace(v, files=tuple(files.get(k, v.files))) for k, v in snap.live.items()}
+    return replace(snap, live=live)
+
+
+def test_an_unbuilt_entry_sharing_a_file_with_one_ahead_goes_behind_one_that_shares_none() -> None:
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=["pkg/x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "c", "b")
+    assert _one(plan, "queue-build").entries == ("a", "c")
+
+
+def test_ahead_means_built_or_earlier_and_not_itself_behind() -> None:
+    # R3's example: b shares with a, c only with b, so c is not behind (b is not ahead of it)
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=["x.py", "y.py"], c=["y.py"]))
+    assert plan.entries == ("a", "c", "b")
+
+
+def test_a_built_entry_is_never_moved_and_an_unbuilt_one_sharing_with_it_goes_behind() -> None:
+    built = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    plan = plan_queue(_files(built, a=["x.py"], b=["x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "b", "c")  # b shares with a, but it is built: it stays
+    plan = plan_queue(_files(_abc(_built(1, "s1", "a")), a=["x.py"], b=["x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "c", "b")
+
+
+def test_the_closeout_stays_last_though_it_shares_nothing_while_another_entry_shares() -> None:
+    entry, live = _o("closeout", 9, wave=1, batch="a", at="2026-11-20T09:05:00Z")
+    snap = _abc(stages={"a": "pr-open", "b": "pr-open", "c": "dispatched"})
+    from dataclasses import replace
+
+    snap = replace(snap, live={**snap.live, **live}, others=(entry,), closeout_landed=False)
+    plan = plan_queue(_files(snap, a=["x.py"], b=["x.py"], **{"closeout#9": ["notes.md"]}))
+    assert plan.entries == ("a", "b", "closeout#9")
+
+
+def test_an_entry_whose_files_are_unread_overlaps_nothing() -> None:
+    plan = plan_queue(_files(_abc(), a=[], b=["x.py"], c=["x.py"]))
+    assert plan.entries == ("a", "b", "c")  # a unread: b is not behind; c is behind b
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=[], c=["z.py"]))
+    assert plan.entries == ("a", "b", "c")
+
+
+def test_generated_and_version_files_are_not_shared() -> None:
+    cfg = QueueConfig(generated=("*.lock",), versioned=("pyproject.toml",))
+    snap = _abc(config=cfg)
+    plan = plan_queue(_files(snap, a=["uv.lock", "pkg/pyproject.toml", "a.py"],
+                             b=["uv.lock", "pyproject.toml", "b.py"], c=["c.py"]))  # fmt: skip
+    assert plan.entries == ("a", "b", "c")
+
+
+def test_the_between_waves_queue_keeps_its_one_entry() -> None:
+    files = {"x": _live(100, "head-x", files=("x.py",)),
+             "y": _live(101, "head-y", files=("x.py",))}  # fmt: skip
+    plan = _loose({"x": "pr-open", "y": "pr-open"}, live=files,
+                  approvals={"x": First("head-x"), "y": First("head-y")})  # fmt: skip
+    assert plan.entries == ("x",)
+
+
+def test_the_order_changes_no_wave_batch_or_approval() -> None:
+    """R4: only the order moves; the same snapshot without files plans the same things."""
+    for events in ((), (_built(1, "s1", "a"),)):
+        bare = plan_queue(_abc(*events))
+        moved = plan_queue(_files(_abc(*events), a=["x.py"], b=["x.py"], c=["z.py"]))
+        assert (moved.wave, moved.phase, moved.waiting) == (bare.wave, bare.phase, bare.waiting)
+        assert sorted(moved.entries) == sorted(bare.entries)
+        assert _kinds(moved) == _kinds(bare)
+        assert {a.wave for a in moved.actions} == {a.wave for a in bare.actions}
+
+
+def test_the_queue_config_carries_the_repos_generated_and_version_files() -> None:
+    """R3: the order reads the repo's own `generated:` globs and `version.files`."""
+    from fr.triage.model import QueueBlock, TriageConfig
+    from fr.triage.queue_exec import queue_config
+
+    repo = TriageConfig.model_validate({
+        "generated": ["*.lock"],
+        "version": {"source": {"file": "pyproject.toml", "key": "version"},
+                    "files": ["pyproject.toml"], "set": "true"},
+    })  # fmt: skip
+    got = queue_config(QueueBlock(ci="push"), repo)
+    assert (got.generated, got.versioned) == (("*.lock",), ("pyproject.toml",))
+    assert queue_config(QueueBlock(ci="push")).generated == ()

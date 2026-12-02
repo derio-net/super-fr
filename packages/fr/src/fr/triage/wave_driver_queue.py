@@ -494,7 +494,7 @@ class QueueMixin(DriverState):
         trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
-            queues[repo] = queue_config(block)
+            queues[repo] = queue_config(block, facts.config_for(repo))
             if self._queue_refusal(facts, repo) is not None:
                 continue
             try:
