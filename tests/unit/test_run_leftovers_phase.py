@@ -22,6 +22,8 @@ from tests.unit.test_plan_proportionality import (
     _write,
 )
 
+pytestmark = pytest.mark.own_artifacts
+
 # ── R11: the one size function ───────────────────────────────────────────────
 
 
