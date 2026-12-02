@@ -420,6 +420,35 @@ class TestReverseReviewerReturn:
         assert _check(entries, _target("plan", 2)) == []
         assert "reviewer-return" in noted
 
+    @pytest.mark.parametrize("returned", ["done, no block at all.", _block("not a row")])
+    def test_a_malformed_or_missing_block_makes_the_reverse_direction_wait(
+        self, monkeypatch: pytest.MonkeyPatch, returned: str
+    ) -> None:
+        # l-tests-r2: the named reviewer's block is refused on its own; its re-dispatch
+        # is judged afresh, so the minted id is not reported against it yet.
+        _observe(monkeypatch, _View([_child("rev-1", returned)]))
+        entries = [_f("p2-r2", _SINCE, phase=2)]
+        flat = _flat(_check(entries, _target("plan", 2)))
+        assert "rev-1" in flat
+        assert "outside the reviewer grammars" not in flat
+
+    def test_an_unnamed_childs_unreadable_return_is_noted_unobserved(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # l-tests-r2: a helper child whose return fr cannot read may have returned the
+        # minted id, so the reverse direction is noted, never refused or skipped silently.
+        import fr.run.evidence.review as review
+
+        noted: list[str] = []
+        monkeypatch.setattr(review, "note_unobserved", noted.append)
+        _observe(
+            monkeypatch,
+            _View([_child("rev-1", _block("p2-r1 | out | real")), _child("helper", None)]),
+        )
+        entries = [_f("p2-r1", _SINCE, phase=2), _f("p2-r2", _SINCE, phase=2)]
+        assert _check(entries, _target("plan", 2)) == []
+        assert "reviewer-return" in noted
+
     def test_a_refuted_minted_id_no_longer_refuses(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _observe(monkeypatch, _View([_child("rev-1", _block("p2-r1 | out | real"))]))
         minted = _f("p2-r2", _SINCE, phase=2)
