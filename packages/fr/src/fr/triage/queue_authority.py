@@ -12,6 +12,7 @@ from typing import Protocol
 
 from fr.ghclient import GhClient
 from fr.triage.batch import allowed_authors
+from fr.triage.errors import TriageError
 from fr.triage.logins import matches
 from fr.triage.model import Facts
 
@@ -37,3 +38,12 @@ class ForgeLoginAuthority:
 
     def is_operator(self, adder: str, repo: str, facts: Facts) -> bool:
         return matches(adder, None, allowed_authors(repo, facts))
+
+
+def no_requester(repo: str) -> GhClient:
+    """The driver's client factory: the driver only judges requests (`is_operator`) and never
+    records one, so it builds no forge client here and names no host (review p3-r1)."""
+    raise TriageError(
+        f"the driver records no queue request on {repo}: only `fr triage queue add|remove` "
+        "ask who the requester is"
+    )

@@ -225,7 +225,7 @@ from fr.triage.pacing import Pacer
 from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans, source_for_clones
 from fr.triage.privacy import VisibilityUnreadable, guard_write
-from fr.triage.queue_authority import ForgeLoginAuthority
+from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_exec import (
     QueueWriter,
 )
@@ -2751,9 +2751,7 @@ def command_ports() -> DriverPorts:
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
         visibility_client=_late("triage_cmd", "make_visibility_client"),
-        authority=ForgeLoginAuthority(
-            lambda repo: _late("make_client")(f"https://github.com/{repo}")
-        ),
+        authority=ForgeLoginAuthority(no_requester),  # the driver only judges (p3-r1)
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),

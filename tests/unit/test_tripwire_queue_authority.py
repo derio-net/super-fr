@@ -52,3 +52,18 @@ def test_preapprove_takes_no_allowed_set() -> None:
 def test_no_adder_login_match_in_preapprove_or_queue_add() -> None:
     assert _adder_matches(_fn(_tree(ENTRIES), "_preapprove")) == []
     assert _adder_matches(_fn(_tree(QUEUE_CMD), "queue_add_command")) == []
+
+
+def _calls(fn: ast.FunctionDef, *names: str) -> list[int]:
+    return [c.lineno for c in ast.walk(fn) if isinstance(c, ast.Call) and _name(c) in names]
+
+
+def test_no_login_match_of_any_shape_in_preapprove_or_queue_add() -> None:
+    """Review p3-r3: not only `matches(by|login, ...)`: no `matches` or `allowed_authors` call
+    at all in `_preapprove`, no `matches` call in `queue_add_command` (its PR-author check is
+    `distrust`), and no `matches` import in the verb module, whatever the adder is called."""
+    assert _calls(_fn(_tree(ENTRIES), "_preapprove"), "matches", "allowed_authors") == []
+    assert _calls(_fn(_tree(QUEUE_CMD), "queue_add_command"), "matches") == []
+    imported = [a.name for n in ast.walk(_tree(QUEUE_CMD)) if isinstance(n, ast.ImportFrom)
+                for a in n.names]  # fmt: skip
+    assert "matches" not in imported
