@@ -207,6 +207,13 @@ pairing session. Truthy means non-interactive; falsy means "no opinion", not
 "force interactive": a real CI marker still wins."""
 
 
+def skip_requested(env: Mapping[str, str] | None = None) -> bool:
+    """Whether `FR_SKIP_MIGRATION` is set to a truthy value. `fr run start`'s repin reads
+    it too (spec 2026-12-02-consumer-ci-pin R7)."""
+    environ = os.environ if env is None else env
+    return (environ.get(SKIP_ENV_VAR) or "").strip().lower() not in _SKIP_FALSY
+
+
 def is_exempt(
     *,
     argv: Sequence[str] | None = None,
@@ -229,9 +236,7 @@ def is_exempt(
     `_asks_for_help` instead refuses the match when the preceding token is an
     option that could be consuming it.
     """
-    environ = os.environ if env is None else env
-    skip = (environ.get(SKIP_ENV_VAR) or "").strip().lower()
-    if skip not in _SKIP_FALSY:
+    if skip_requested(env):
         return True
     if invoked_subcommand is not None and invoked_subcommand in EXEMPT_COMMANDS:
         return True
