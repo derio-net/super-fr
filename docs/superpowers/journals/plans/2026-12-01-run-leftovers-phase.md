@@ -114,3 +114,83 @@ Fixed in e1682a4b7: frozen LEGACY_SPEC_FINDING_ID_RE, owned by the spec target a
 ### p1-r4-resolved · finding [fixed] · resolves p1-r4: printed reopen line reused a derived id (phase 1)
 
 Fixed in c6cc2682e: --id <fid>-reopen-<n>; pinned by TestJournalCheckLeftovers::test_the_printed_reopen_and_fix_lines_work_twice through the real CLI.
+
+<!-- fr:journal kind=decision scope=plan id=generated-phase-sizing-waiver created=2026-12-02T01:52:23+00:00 phase=2 -->
+### generated-phase-sizing-waiver · decision · Deviation: plan_review/sizing.py (outside phase 2's files) exempts a generated leftovers phase from the split-reason and tier-reason gates (phase 2)
+
+R8 says the generated phase passes `fr plan self-review`'s phase checks. As agentic phase
+#N it needed a recorded split reason (`phase-split-<plan>-pN`) and, inheriting the plan's
+highest tier, a tier reason. Writing a split decision with a reason token would misstate why
+the phase exists, so sizing skips a phase that `fr.journal.leftovers.generated_phases` names
+(packages/fr/src/fr/plan_review/sizing.py, packages/fr/src/fr/journal/leftovers.py).
+
+<!-- fr:journal kind=decision scope=plan id=sec-ask-window created=2026-12-02T01:52:23+00:00 phase=2 -->
+### sec-ask-window · decision · Security review: the Grow / Hand off reader counts only decisions made after the request, newest wins; unpaired answers on a readable transcript refuse (phase 2)
+
+`fr.run.leftovers._recorded_choice` keeps a decision only when its `created` is at or
+after the request's `at` (as `git_policy.ask._approved` does); a later change of mind is
+recorded under `<request-id>-<k>` (journal ids are create-only) and the newest wins. An
+unreadable transcript stays advisory (R12) with the advisory line printed; a readable one
+whose answers do not pair with their questions refuses. Tests:
+test_a_decision_older_than_the_request_is_ignored, test_of_two_decisions_the_newer_wins,
+test_answers_that_do_not_pair_on_a_readable_transcript_are_refused.
+
+<!-- fr:journal kind=decision scope=plan id=sec-marker-reserved created=2026-12-02T01:52:23+00:00 phase=2 -->
+### sec-marker-reserved · decision · Security review: the leftovers markers are reserved ids and bound to the generated phase file's digest (phase 2)
+
+(a) `fr.journal.leftovers.reserved_marker_id` (`leftovers-phase`, `leftovers-lens`, and
+`<id>-<k>`): the record engine (`fr.record.apply`, which `fr journal add` goes through)
+refuses them; only `fr.run.leftovers.generate` writes a marker, directly through
+`append_journal_entry`, with no flag to bypass the engine. (b) the marker body records
+`phase file digest: sha256:<hex>` over the phase header (minus `tracking_issue`) and tasks;
+`generated_phases` waives a phase only while its file still matches, so ticking keeps the
+waiver and an edit loses it. Tests: test_the_marker_ids_are_reserved_to_fr,
+test_ticking_the_generated_phase_keeps_its_waiver,
+test_an_edited_generated_phase_is_judged_like_any_other,
+test_a_marker_without_the_phase_digest_waives_nothing.
+
+<!-- fr:journal kind=decision scope=plan id=ask-request-per-marker created=2026-12-02T01:52:23+00:00 phase=2 -->
+### ask-request-per-marker · decision · The leftovers request is stored per branch and marker kind, and re-asked with the same id until decided (phase 2)
+
+The request lives in the git dir under `leftovers-<branch>--<marker>` (never committed), so
+re-running the refused command names the same request id rather than minting a new one per
+HEAD; once the marker exists (Grow) or the leftovers are deferred (Hand off), decide()
+returns Complete before reading it. The spec journal holds the decision; a run with no
+spec journal is refused.
+
+<!-- fr:journal kind=discovery scope=plan id=whole-group-resolve-stays-open created=2026-12-02T01:52:23+00:00 phase=2 -->
+### whole-group-resolve-stays-open · discovery · A whole-group `resolve --step implement` that generates the phase saves the group still running; the next advance dispatches phase N (phase 2)
+
+The record path (`_resolve_member`) dispatches the new phase in the same call through
+`_advance_after_record`; the flag forms do not advance, so the flat whole-group resolve and a
+flag-form member resolve leave the cursor on the open group for `fr run advance`.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-fixture-renames created=2026-12-02T01:52:23+00:00 phase=2 -->
+### p2-fixture-renames · discovery · A run-authored out-of-scope finding now grows the group, so one fixture and two tripwires moved (phase 2)
+
+tests/unit/test_run_evidence_findings.py's out-of-scope review case used `f-a`
+(run-authored): a leftover, so the group completion now asks; it is the reviewer's `p1-r1`
+tagged `out`, as phase 1 renamed its fixtures. The hand-off's forge writes are listed in
+test_tripwire_forge_writes.py's GATED (require_forge(issues, labels) inside hand_off), and
+test_run_leftovers_phase.py carries the `own_artifacts` mark. Fast tier after the last code
+commit: 12877 passed, 118 skipped (37 min at -n 6).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-02T01:52:23+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+size_figures is the extraction itself: _size now renders from it, and the merge-base lookup _run and size_figures share is one helper (_merge_base_or_why); nothing left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-02T01:52:23+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+approves() became chose(..., 'Approve'), the one comparison; two short functions, nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-02T01:52:23+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+the three call sites share one helper (_leftovers_generated); to stay inside run_cmd's line budget the stalled-attempt formatters moved to fr.run.liveness (stalled_payload, stalled_line)
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-02T01:52:23+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+the witness and adopt both read leftovers.carried_states; the open-finding refusal now carries each finding's own scope and slug instead of a second loop

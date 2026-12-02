@@ -89,7 +89,7 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-01T23:55:22+00:00'
           agent: a446b3f5cc9a1dbee
@@ -99,6 +99,10 @@ steps:
           tier: hard
           bound: claude-opus-5-5
           session: d67782d8-7063-491a-8207-6d49c203f63b
+          returned: '2026-12-02T01:52:25+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
