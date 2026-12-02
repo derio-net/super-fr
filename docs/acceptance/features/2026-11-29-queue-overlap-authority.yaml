@@ -72,3 +72,47 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+amendments:
+  - row: queue-overlap-plan-paths
+    op: set-status
+    base: 0
+    status: ci
+    notes: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+  - row: queue-overlap-plan-paths
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_path_match.py#test_shared_paths_table
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+  - row: queue-overlap-plan-paths
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_overlap.py#test_a_plan_glob_overlaps_another_batchs_literal_pr_path
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+  - row: queue-overlap-plan-paths
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_overlap.py#test_the_lines_name_each_sides_source
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+  - row: queue-overlap-plan-paths
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_verbs.py#test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
+  - row: queue-overlap-plan-paths
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_dispatch.py#test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited
+    why: path_match, wave_overlap plans, the batch verbs and the dispatch brief read
+      the plan and name each side's source
