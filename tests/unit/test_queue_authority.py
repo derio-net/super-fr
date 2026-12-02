@@ -4,9 +4,7 @@
 from __future__ import annotations
 
 import pytest
-from fr.triage.batch import allowed_authors
-from fr.triage.logins import matches
-from fr.triage.model import Facts
+from fr.triage.model import Facts, TriageConfig
 from fr.triage.queue_authority import ForgeLoginAuthority, QueueAuthority
 
 REPO = "derio-net/super-fr"
@@ -49,13 +47,33 @@ def test_requester_propagates_the_clients_exception_unchanged() -> None:
     assert err.value is boom
 
 
-@pytest.mark.parametrize("adder", ["operator", "Operator", "OPERATOR", "stranger"])
-def test_is_operator_is_the_allowed_author_match(adder: str) -> None:
-    facts = _facts()
+@pytest.mark.parametrize(
+    ("adder", "operator"),
+    [
+        ("Operator", True),  # the collecting viewer, listed beside the bot
+        ("operator", True),  # logins compare without case
+        ("OPERATOR", True),
+        ("x[bot]", True),  # a configured `pr_authors` bot
+        ("app/x", True),  # the same bot in its other spelling
+        ("X[bot]", True),
+        ("x", False),  # a person named like the bot is not the bot
+        ("stranger", False),
+        ("", False),
+    ],
+)
+def test_is_operator_is_the_viewer_or_a_listed_pr_author(adder: str, operator: bool) -> None:
+    """Review l-tests-r6: literal expectations over a repo whose `pr_authors` lists a bot and
+    the viewer."""
+    listed = TriageConfig(pr_authors=["x[bot]", "operator"])
+    facts = _facts().model_copy(update={"config": {REPO: listed}})
     auth = ForgeLoginAuthority(client_for=lambda repo: _Client())  # type: ignore[arg-type,return-value]
-    expected = matches(adder, None, allowed_authors(REPO, facts))
-    assert auth.is_operator(adder, REPO, facts) is expected
-    assert expected is (adder.lower() == "operator")
+    assert auth.is_operator(adder, REPO, facts) is operator
+
+
+@pytest.mark.parametrize(("adder", "operator"), [("OPERATOR", True), ("x[bot]", False)])
+def test_with_no_pr_authors_only_the_viewer_is_an_operator(adder: str, operator: bool) -> None:
+    auth = ForgeLoginAuthority(client_for=lambda repo: _Client())  # type: ignore[arg-type,return-value]
+    assert auth.is_operator(adder, REPO, _facts()) is operator
 
 
 def test_the_drivers_authority_judges_and_never_builds_a_client() -> None:

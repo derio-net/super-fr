@@ -608,6 +608,28 @@ def test_the_dispatch_brief_of_a_batch_with_no_overlap_says_nothing_of_one(
     assert "lands second" not in out
 
 
+def test_dispatch_reads_the_plans_through_its_own_clone_into_the_brief(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review l-tests-r4 (R1): `dispatch_batch` reads each batch's plan through the clone it
+    dispatches from, and the brief's overlap line names the plan's side."""
+    from fr.triage import batch_dispatch
+
+    sources: list[Any] = []
+
+    def batch_plans(judgements: Any, facts: Any, source_for: Any) -> dict[str, Any]:
+        sources.extend([source_for(REPO), source_for("elsewhere/repo")])
+        return {"other": frozenset({"**/isolation/*.py"})}
+
+    monkeypatch.setattr(batch_dispatch, "batch_plans", batch_plans)
+    _state(tmp_path, judgements=_OVERLAP_JUDGEMENTS)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0, out
+    assert "Batch `other` (plan) of this wave also expects to change" in " ".join(out.split())
+    assert sources == [checkout, "no clone of elsewhere/repo here"]
+
+
 def test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited() -> None:
     import yaml
     from fr.triage.model import Judgements

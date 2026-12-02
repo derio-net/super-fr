@@ -428,3 +428,43 @@ def test_a_trial_handback_is_reissued_when_its_onto_stops_leading() -> None:
     reissue = _one(plan, "queue-reissue")
     assert (reissue.batch, reissue.base, reissue.slots) == ("b", "s1", (1,))
     assert _ejects(plan) == [] and _trials(plan) == []
+
+
+# ------------------------------------------------------------- review findings of lens-review
+
+
+def test_two_trial_conflicts_on_different_paths_are_both_handed_back_in_one_pass() -> None:
+    """Review l-tests-r3, R7: only a shared path defers the second; on different paths both
+    entries are ejected for their hand-backs in the same pass, in queue order."""
+    both = {("b", "head-b", "s1"): ("x.py",), ("c", "head-c", "s1"): ("y.py",)}
+    snap = _shared(_abc(_built(1, "s1", "a"), trials=both, **PUSH_MERGE_1),
+                   a=("x.py", "y.py"), b=("x.py",), c=("y.py",))  # fmt: skip
+    plan = plan_queue(snap)
+    assert [(e.batch, e.paths, e.decision) for e in _ejects(plan)] == [
+        ("b", ("x.py",), "handback"), ("c", ("y.py",), "handback")]  # fmt: skip
+    assert plan.entries == ("a",)
+
+
+def _spent(snap: QueueSnapshot, bid: str) -> QueueSnapshot:
+    """*snap* with *bid*'s hand-back budget spent: two delivered hand-backs since dispatch."""
+    for n in (1, 2):
+        snap = _with_conflict(snap, bid, head=f"head-{bid}-old{n}")
+    return snap
+
+
+def test_a_trial_conflict_on_a_spent_budget_is_held_as_a_build_conflict_is() -> None:
+    """Review l-tests-r5: R6 treats a trial's conflict as a build's, budget included: with
+    `HANDBACKS_PER_DISPATCH` spent, both eject the entry with the decision `held` (no third
+    hand-back), and nothing else in the pass differs."""
+    from fr.triage.handback_rules import HANDBACKS_PER_DISPATCH
+
+    assert HANDBACKS_PER_DISPATCH == 2  # `_spent` spends exactly this many
+    trial = plan_queue(_spent(_trialled(trials={("b", "head-b", "s1"): ("x.py",)}), "b"))
+    build = plan_queue(_spent(_trialled(conflicts={"b": BuildConflict("head-b", ("x.py",))}),
+                              "b"))  # fmt: skip
+    (t,), (b,) = _ejects(trial), _ejects(build)
+    assert (t.batch, t.reason, t.paths, t.decision) == ("b", "conflict", ("x.py",), "held")
+    assert (b.batch, b.reason, b.paths, b.decision) == ("b", "conflict", ("x.py",), "held")
+    assert "b" not in trial.entries and "b" not in build.entries
+    assert trial.entries == build.entries and _kinds(trial) == _kinds(build)
+    assert (t.base, t.slots) == (b.base, b.slots) == ("s1", (1,))
