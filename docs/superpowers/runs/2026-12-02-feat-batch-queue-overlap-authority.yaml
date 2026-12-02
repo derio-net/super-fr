@@ -70,8 +70,10 @@ steps:
           returned: '2026-12-02T09:07:34+00:00'
           outcome: abandoned
         - dispatched: '2026-12-02T09:07:34+00:00'
+          agent: afebfb6d6d27fbc77
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
+          model: claude-sonnet-5
           tier: standard
           bound: claude-sonnet-5
           session: d3e2a926-43f4-4208-9a38-7541e4340ab4
