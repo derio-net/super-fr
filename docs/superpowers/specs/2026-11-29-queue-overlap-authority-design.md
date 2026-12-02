@@ -338,3 +338,9 @@ gate: queue-overlap-live=tester
 ## Test Plan
 
 1. Post-merge, live: in a wave on this repo with two batches whose PRs share a file and really conflict, the later one is ordered behind the non-overlapping entries and is handed back by a trial (the eject detail names the trial) before it is built. After its session merges the named slot, it lands with no second hand-back. (row `queue-overlap-live`)
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-02-queue-overlap-authority | `derio-net/super-fr` | `2026-12-02-queue-overlap-authority` | — |
