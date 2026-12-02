@@ -1,0 +1,16 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-test-flakes
+step: implement-phase
+item: phase/1
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T4.S1, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T1: "a one-line test change; nothing to clean"
+  P1.T2: "a two-line test change; nothing to clean"
+  P1.T3: "three one-line argv changes sharing one comment; the shared fixture is already minimal"
+  P1.T5: "ran ruff format (rewrapped one test line), ruff check, mypy and bash -n: clean; re-stamped the isolation explainer as still true"
+journal:
+  - {kind: discovery, id: p1-d1, title: "relative-PATH bash test passes on this host", body: "test_a_relative_path_entry_holding_a_git_is_never_run passes here because bash shares git's directory; the failure mode (FileNotFoundError from a PATH without bash) was shown with a throwaway script, then the test was changed to run bash by absolute path.", phase: 1}
+  - {kind: discovery, id: p1-d2, title: "test_p4_f12 pinned the old status argv", body: "tests/unit/test_isolation_preserve.py::test_p4_f12 matched argv[:2] == [git, status]; updated to the --no-optional-locks form.", phase: 1}
+resolves: []
+evidence: {}
