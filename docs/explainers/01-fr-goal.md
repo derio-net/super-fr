@@ -28,7 +28,7 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-goal/SKILL.md
   - plugins/super-fr/defaults/workflows/fr-goal.yaml
-reviewed: 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
+reviewed: 2026-12-02 a reclassified in-scope finding or the run's own out-of-scope note is a leftover, carried to a generated phase; lens leftovers return the run once; the over-budget question (run-leftovers-phase); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
 ---
 
 ## What does fr-goal do?
@@ -711,6 +711,7 @@ of one conversation turn.
 | Spec and plan approvals | No | Review-and-fix passes replace approval pauses. |
 | A valid finding this change caused | No | The agent fixes it and tests the fix. |
 | A true finding this change did not cause | No | The agent files it as out of scope and lists it in the PR for you. |
+| A leftover would grow the change past twice its estimate | Yes, one question | You choose: grow the run with one more phase, or hand the leftovers off as one issue. |
 | A factually incorrect finding | No | The agent records a reasoned refutation. |
 | Missing access, profile, or required answer | Yes | A guess would change scope or cross a boundary. |
 | Secret, UI operation, or deployment | Yes | These become manual phases. |
@@ -1056,8 +1057,20 @@ The agent fixes the first kind. It files the second as out of scope, with a
 note that says why. The review gate lets it pass, and the pull request lists it
 in its own section for you to decide which ones become issues. Moving it back
 to fixed later is your call, not the agent's. The record must say the operator
-answered; otherwise the journal check reports an unauthorized fix. If the agent
-overrules a reviewer's "in scope", the pull request says so as well.
+answered; otherwise the journal check reports an unauthorized fix.
+
+The agent can no longer file its own work away. If it overrules a reviewer's
+"in scope", or files one of its own notes as out of scope, that finding is a
+**leftover**: work this change still owes. Before the phase loop ends, fr adds
+one more phase to the plan that carries every leftover, opens each one again,
+and sends that phase to an executor and a reviewer like any other. Only your
+answer lets a leftover stand as it is. The agent's own notes use ids that do
+not look like a reviewer's, and fr refuses a reviewer-style id that no reviewer
+returned, so the agent cannot pass its note off as the reviewer's call.
+
+A run that would grow past twice its estimate asks you first: grow it by that
+phase, or hand the leftovers off as one issue. A run inside its estimate never
+asks, so it stays unattended.
 
 What the gate deliberately does not do is reach backwards. It does not fail a
 review marked done before this gate existed after the fact. It reports that
@@ -1121,6 +1134,13 @@ examined and how each finding closed. The
 [review lenses guide](../review-lenses.md) has the four texts fr ships and the
 config.
 
+The lenses find leftovers too. When a lens finding is filed out of scope without
+your answer, fr adds a lens leftovers phase and sends the run back to the phase
+loop once. After that phase, the journal check and the lens review run again,
+with new reviewers. A second lens review's leftovers are not sent back: delivery
+refuses them. Lens finding numbers carry on from the last one, so the second
+review never reuses an id.
+
 ### 8. Why does delivery stay a draft? (`deliver`)
 
 The agent opens one **draft pull request**, a visible change that GitHub marks as
@@ -1150,6 +1170,7 @@ Filing happens before that description exists, because a finding nobody filed
 is a finding nobody will see again. `deliver` refuses while the run leaves
 anything **unaccounted**:
 
+- a leftover, which it never files: the run fixes it, or you let it stand;
 - an out-of-scope finding;
 - an action the journal says you owe;
 - a promise in the acceptance matrix that the run still owes, but that neither
