@@ -17,7 +17,7 @@ rows:
     - spec:2026-12-02-consumer-ci-pin#R2
     - spec:2026-12-02-consumer-ci-pin#R3
     - spec:2026-12-02-consumer-ci-pin#R4
-    - spec:2026-12-02-consumer-ci-pin#R6
+    - spec:2026-12-02-consumer-ci-pin#R7
     levels: {}
     status: not-implemented
     notes: ''
