@@ -213,3 +213,6 @@ row_kinds:
 run_gate: tester
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-02-consumer-ci-pin-p2 created=2026-12-02T12:33:20+00:00 -->
+### phase-split-2026-12-02-consumer-ci-pin-p2 · decision · ask: the pin follows the writer (R1, R5-R7) is its own reviewable ask, at standard tier, after the kind exists
