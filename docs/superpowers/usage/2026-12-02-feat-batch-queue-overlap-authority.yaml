@@ -1,0 +1,58 @@
+schema_version: 2
+run: 2026-12-02-feat-batch-queue-overlap-authority
+captures:
+- host: h-06e570ed
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-02T08:57:03+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 18
+        cache_write: 131113
+        cache_read: 986837
+        output: 3343
+        usd: null
+        usd_source: none
+    activity:
+      other:
+        usd: null
+        turns: 2
+      paperwork:
+        usd: null
+        turns: 6
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 10
+        cache_write: 114412
+        cache_read: 414494
+        output: 886
+      brainstorm:
+        usd: null
+        turns: 4
+        input: 8
+        cache_write: 16701
+        cache_read: 572343
+        output: 2457
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 10
+          cache_write: 114412
+          cache_read: 414494
+          output: 886
+        brainstorm:
+          usd: null
+          turns: 4
+          input: 8
+          cache_write: 16701
+          cache_read: 572343
+          output: 2457

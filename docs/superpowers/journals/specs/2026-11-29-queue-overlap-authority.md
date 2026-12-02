@@ -233,3 +233,13 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=prereqs-landed created=2026-12-02T08:57:02+00:00 -->
+### prereqs-landed · discovery · Spec §E prerequisites have landed on main (6c5817d44)
+
+arch-triage-ports (#1520) and queue-followups-2 (#1739, #1772, #1742, #1785) are all closed and merged; main is at 6c5817d44. The plan re-checks the spec's file:line citations against this sha.
+
+<!-- fr:journal kind=decision scope=spec id=gate-no-questions-brainstorm created=2026-12-02T08:57:02+00:00 -->
+### gate-no-questions-brainstorm · decision · Operator gate `brainstorm` cleared without asking
+
+Batch queue-overlap-authority implements the already-merged spec docs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md (PR #1804) as its contract; the batch brief forbids re-brainstorming. Its operator decisions (d-scope, d-overlap, d-early, d-authority, d-refusals) were answered in two rounds in that run and are in this spec journal.
