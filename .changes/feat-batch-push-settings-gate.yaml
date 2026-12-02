@@ -1,2 +1,0 @@
-bump: minor
-summary: Every product-repo writer reads git.push and git.pr; under ask the run-less writers confirm on the terminal and the triage driver holds the repo

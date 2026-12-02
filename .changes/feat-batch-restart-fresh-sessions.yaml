@@ -1,2 +1,0 @@
-bump: patch
-summary: The wave driver's post-merge restart spares sessions started in the last 10 minutes, reports lost agent names and adopts a revived close-out (#1843); an operator queue entry for a PR that closes an issue is admitted (#1857).

@@ -1,2 +1,0 @@
-bump: patch
-summary: fr isolation gc no longer takes a workspace's index lock, so a background sweep cannot make a concurrent fr commit there fail

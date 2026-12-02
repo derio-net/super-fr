@@ -1,2 +1,0 @@
-bump: patch
-summary: fr-herdr restart-idle skips a pane with running subagents, cancels Claude's background-work exit dialog, never relaunches a backgrounded session, and verifies the resumed session id

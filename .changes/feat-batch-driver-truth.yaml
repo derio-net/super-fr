@@ -1,2 +1,0 @@
-bump: patch
-summary: The wave driver counts its in-flight cap one way, hands back to herdr sessions through their pane and to sessions that report done, waits for deliver before a red hand-back, and retries a hand-back owed after a queue eject
