@@ -900,7 +900,7 @@ def test_p4_f12_undecodable_porcelain_is_an_isolation_error(tmp_path: Path) -> N
     _, runner, _, st = _upped(tmp_path)
 
     def raising(argv: list[str], cwd: Path | None = None, **kw: Any) -> Any:
-        if argv[:2] == ["git", "status"]:
+        if argv[:3] == ["git", "--no-optional-locks", "status"]:
             raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
         return runner(argv, cwd=cwd, **kw)
 
