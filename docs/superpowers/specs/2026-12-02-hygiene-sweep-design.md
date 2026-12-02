@@ -20,6 +20,15 @@ issue names four hand-rolled copies. Reading them shows only one is a true copy:
   unreadable (`OSError`) gives no entries. A copy.
 - `ops/holds._journal_entries` (`ops/holds.py:69`), not named by the issue: the same rule,
   `OSError` included. A copy.
+- `ops/evidence._entries(path)` (`ops/evidence.py:115`), not named by the issue: missing or
+  unparseable gives no entries (no `OSError`). A copy, called with a read-resolved path
+  (`:148`) and with every globbed plan journal (`:144`).
+
+`archive_followups` needs the resolved path as well as the entries (it stores the path in
+each `OpenEnd` and `OwedEnd`, `archive_followups.py:121`, `:390`), and `ops/evidence` reads
+globbed paths that no slug names. So the shared reader has two levels: `entries_at(path)`, the
+lenient read of one file, and `journal_entries(repo_root, scope, slug)`, which resolves the
+path and calls it.
 - `usage/compare._read_journal` (`usage/compare.py:137`): a missing journal is `None` (the
   page shows `—`, not zero), and an unparseable one raises.
 - `record/pr_body` (`record/pr_body.py:945`): raises `UnreadableJournalError` in strict mode.
@@ -82,15 +91,15 @@ drops any exception with a bare `pass`. The operator then sees no board and no r
 
 | ID | Requirement |
 |---|---|
-| R1 | `journal_entries(repo_root, scope, slug)` lives in `fr.journal` and is exported from it. It returns the entries of the read-resolved journal, and no entries when the journal is missing, unparseable or unreadable (`OSError`). `record/gates.py` and `plan_review/journal.py` import it from there, `plan_review/journal.py` no longer defines it, and `_spec_journal_entries`'s docstring no longer restates the missing-or-unparseable rule. |
-| R2 | `archive_followups` and `ops/holds` read their journals through `fr.journal.journal_entries`. Their private copies (`archive_followups._entries`, `ops.holds._journal_entries`) are gone. `usage/compare._read_journal`, `record/pr_body`'s journal read and `triage/ledger.closeout_read` keep their fail-closed reads unchanged. |
+| R1 | `fr.journal` exports two lenient readers: `entries_at(path)`, the entries of the journal file at *path*, or no entries when it is missing, unparseable or unreadable (`OSError`); and `journal_entries(repo_root, scope, slug)`, which is `entries_at` of the read-resolved path. `record/gates.py` and `plan_review/journal.py` import `journal_entries` from there, `plan_review/journal.py` no longer defines it, and `_spec_journal_entries`'s docstring no longer restates the missing-or-unparseable rule. |
+| R2 | `archive_followups`, `ops/holds` and `ops/evidence` read their journals through these readers: `archive_followups` keeps resolving the path its end records hold and calls `entries_at`; `ops/holds` calls `journal_entries`; `ops/evidence` calls `entries_at` for both its resolved and its globbed paths. Their private copies (`archive_followups._entries`, `ops.holds._journal_entries`, `ops.evidence._entries`) are gone. `usage/compare._read_journal`, `record/pr_body`'s journal read and `triage/ledger.closeout_read` keep their fail-closed reads unchanged. |
 | R3 | The `fr.spec_table` names other modules use are public: `SPEC_TABLE_HEADER_RE`, `append_spec_row`, `ensure_section_text` and `validate_spec_section`. `plan_ops`, `plan_rework` and `migrate` import those names, and no module outside `spec_table.py` imports an underscore name from `fr.spec_table`. |
 | R4 | The plain-`write_text` guard covers every module of `fr/plan_review/`, found by a glob, so a module added there later is covered without editing the list. |
 | R5 | `run/telemetry.parse_timestamp`, `triage/pacing_state._parsed` and `triage/quota.budget_from_json` read through `fr.utc_time.parse_as_utc`. Each keeps its contract: `parse_timestamp` and `budget_from_json` return the instant converted to UTC; `_parsed` returns `None` for a non-string and raises `ValueError` for a string it cannot read. |
 | R6 | A test fails when any function under `packages/*/src/` other than `fr.utc_time.parse_as_utc` both calls `fromisoformat` and calls `.replace(tzinfo=...)`. After R5 no function trips it. |
 | R7 | `artifacts/trigger.py` decides `FR_SKIP_MIGRATION` with `fr.ci_env.ci_truthy`, and `_SKIP_FALSY` is gone. The values that mean "do not skip" are unchanged: unset, empty, `0`, `false`, `no` and `off`, case and surrounding space ignored. |
-| R8 | When the supervisor's board render after a refusal raises, the supervisor says so: one `transient` line, through the supervisor's own `_say` (stderr and `drive.log`), naming the board and the error. The failure still never stops the supervisor. |
-| R9 | `docs/explainers/01-fr-goal.md`'s quiet-placement passage describes the switch as `.fr/settings.yaml` on the orphan `fr-config` branch. It says what `fr settings init --quiet` creates and pushes, including the old copy on `fr` before fr 9.2, which branch fr fetches and reads the switch from, and that `fr-config` is the branch to protect for policy. |
+| R8 | When the supervisor's board render after a refusal raises, the supervisor says so: one `transient` line, through the supervisor's own `_say` (stderr and `drive.log`), naming the board and the error (the error's message, or its type name when the message is empty). The failure still never stops the supervisor. The older `_best_effort` line (`supervise.py:153`) gets the same empty-message fallback. |
+| R9 | `docs/explainers/01-fr-goal.md` describes the quiet switch as `.fr/settings.yaml` on the orphan `fr-config` branch, wherever it describes the switch: the "What is the quiet placement?" passage (what `fr settings init --quiet` creates and pushes, including the old copy on `fr` before fr 9.2; that it builds `fr-config` from an existing old `fr` switch rather than refusing; that fr fetches both branches and reads `fr-config` first; that `fr-config` is the branch to protect for policy) and the placement-move passage that says the switch is a commit on `fr`. The `fr settings init --quiet` option help says the same. |
 | R10 | `docs/triage/README.md` says that `fr triage state export\|import` copies only the durable set (the files `judgements.yaml`, `origins.yaml` and `subsystems.yaml`, and the directories `board/`, `backlog/`, `issues/`, `origins/`, `architecture/`, `history/`, `snapshots/` and `authored-src/`). Everything else in the state directory stays in the state directory or the state ref. |
 | R11 | `artifacts/commit._default_branch`'s docstring describes what the function does: it first asks `fr.git.remote_default_ref` (whose own docstring lists its sources), then, in order, the branch an unborn HEAD names, `init.defaultBranch` only when that branch exists locally, and the local well-known names. It refuses when a remote exists and none of these resolves. |
 
@@ -99,14 +108,17 @@ drops any exception with a bare `pass`. The operator then sees no board and no r
 ### Files
 
 - `packages/fr/src/fr/journal/model.py` (or a new `fr/journal/read.py`, re-exported from
-  `fr/journal/__init__.py`): `journal_entries`, moved from `plan_review/journal.py`, with
-  `OSError` added to the caught exceptions. Its docstring states the lenient rule once and
-  points readers that must fail closed at `resolve_journal_read_path` and `parse_journal`.
-- `plan_review/journal.py`, `record/gates.py`, `archive_followups.py`, `ops/holds.py`: call
-  sites. In `archive_followups.py` `_ends_in` and `owed_ends` call
-  `journal_entries(repo_root, scope, slug)` in place of `_entries(resolve_journal_read_path(...))`.
-  In `ops/holds.py` `_journal_entries(repo_root, spec)` becomes
-  `journal_entries(repo_root, "spec", spec_slug_of(spec))` at its one caller.
+  `fr/journal/__init__.py`): `entries_at(path)` (the lenient read of one file, catching
+  `JournalParseError` and `OSError`) and `journal_entries`, moved from `plan_review/journal.py`
+  and now `entries_at(resolve_journal_read_path(...))`. `entries_at`'s docstring states the
+  lenient rule once and points readers that must fail closed at `resolve_journal_read_path`
+  and `parse_journal`.
+- `plan_review/journal.py`, `record/gates.py`, `archive_followups.py`, `ops/holds.py`,
+  `ops/evidence.py`: call sites. In `archive_followups.py`, `_ends_in` and `owed_ends` keep
+  `path = resolve_journal_read_path(...)` (the end records store it) and call
+  `entries_at(path)`; `_entries` goes. In `ops/holds.py`, `_journal_entries(repo_root, spec)`
+  becomes `journal_entries(repo_root, "spec", spec_slug_of(spec))` at its one caller. In
+  `ops/evidence.py`, `_entries` goes and both its uses call `entries_at`.
 - `spec_table.py`: rename the four names (R3). The test-only names stay private
   (`_CANONICAL_HEADER_LINE`, `_CANONICAL_HEADER_SEPARATOR`). Tests that import the renamed
   four follow the rename.
@@ -127,10 +139,13 @@ drops any exception with a bare `pass`. The operator then sees no board and no r
 - `artifacts/trigger.py` (R7): `if ci_truthy(environ, SKIP_ENV_VAR): return True`; delete
   `_SKIP_FALSY`.
 - `triage/supervise.py` (R8): in `_refuse`, `except Exception as err:  # noqa: BLE001`, then
-  `self._say("transient", f"the board was not rendered after the refusal: {err or type(err).__name__}")`.
-  `_say` already swallows its own `OSError`.
-- Docs (R9–R11): `docs/explainers/01-fr-goal.md`, `docs/triage/README.md`, and the
-  `artifacts/commit.py` docstring. The explainer's `reviewed` stamp gains a note.
+  `self._say("transient", f"the board was not rendered after the refusal: {str(err) or type(err).__name__}")`.
+  An exception is always truthy, so `err or ...` would never fall back; `_best_effort`'s line
+  (`:153`) switches to `str(err) or type(err).__name__` too. `_say` already swallows its own
+  `OSError`.
+- Docs (R9–R11): `docs/explainers/01-fr-goal.md` (both quiet-switch passages),
+  `docs/triage/README.md`, the `artifacts/commit.py` docstring, and the `--quiet` option help in
+  `commands/settings_cmd.py`. The explainer's `reviewed` stamp gains a note.
 - `.changes/feat-batch-hygiene-sweep.yaml`: `bump: patch`.
 
 ### What does not change
@@ -142,11 +157,13 @@ CLI line and exit code, and `FR_SKIP_MIGRATION`'s meaning.
 
 ```
 packages/fr/src/fr/
-  journal/                 + journal_entries          (moved from plan_review; + OSError)
+  journal/                 + entries_at(path)         (lenient: missing/bad/OSError → [])
+                           + journal_entries          = entries_at(resolve(...)); moved from plan_review
   plan_review/journal.py   - journal_entries          (imports it from fr.journal)
   record/gates.py          ~ import from fr.journal
-  archive_followups.py     - _entries                 → journal_entries
+  archive_followups.py     - _entries                 → entries_at(path)   (path kept for the end records)
   ops/holds.py             - _journal_entries         → journal_entries
+  ops/evidence.py          - _entries                 → entries_at(path)   (resolved and globbed paths)
   usage/compare.py           (unchanged: missing → None, bad → raise)
   record/pr_body.py          (unchanged: strict → raise)
   triage/ledger.py           (unchanged: bad → TriageError)
@@ -158,12 +175,13 @@ packages/fr/src/fr/
   triage/pacing_state.py   ~ _parsed           = parse_as_utc(...) or raise ValueError
   triage/quota.py          ~ budget_from_json  = parse_as_utc(...).astimezone(UTC)
   artifacts/trigger.py     - _SKIP_FALSY       → ci_truthy(environ, SKIP_ENV_VAR)
-  triage/supervise.py      ~ _refuse: bare pass → _say("transient", ...)
+  triage/supervise.py      ~ _refuse: bare pass → _say("transient", ...); str(err) or type name
   artifacts/commit.py      ~ _default_branch docstring
+  commands/settings_cmd.py ~ --quiet option help: fr-config/.fr/settings.yaml
 tests/unit/
   test_run_durability.py   ~ guard list + plan_review/*.py (glob)
   test_triage_timestamps.py + fromisoformat & .replace(tzinfo=) scan
-docs/explainers/01-fr-goal.md   ~ quiet: fr-config/.fr/settings.yaml
+docs/explainers/01-fr-goal.md   ~ quiet (both passages): fr-config/.fr/settings.yaml
 docs/triage/README.md           ~ export copies the durable set only
 ```
 
