@@ -1,0 +1,198 @@
+schema_version: 13
+run: 2026-12-02-feat-batch-consumer-ci-pin
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  title: The pin repair makes every consumer repo stale on every fr upgrade (every RC too), and the spec
+    never weighs what that does
+  body: Spec section Design, 'The repair (R5, R6)'; runner.py:407-429 (is_stale is true when any repair
+    applies); trigger.py:531-542, 566-567, 625-636, 822-830 (dry-run, refuse-row, default-branch and failed-migration
+    refusals). Once a repair moves the pin forward inside the gate, every installed release or RC marks
+    every consumer repo stale. Every fr command in a base clone on the default branch, in a dry run, in
+    a daemon checkout or offline is then refused until a repin PR merges, and every branch picks up an
+    unrelated migrate commit.
+  review_scope: in
+- kind: finding
+  id: s2
+  title: Every repin commit edits .github/workflows/*, and GitHub refuses that push from a token without
+    workflow permission
+  body: SCAFFOLD_PATHS (ci.py:31-35). GitHub refuses a push that changes a workflow file unless the token
+    has the workflow scope (OAuth) or workflows permission (app). The spec does not say what happens then.
+  review_scope: in
+- kind: finding
+  id: s3
+  title: R7's check error can only be reached under FR_SKIP_MIGRATION=1, so CI stays green on an @main
+    pipeline
+  body: 'trigger.py:561-565 and 674-753: in CI the gate migrates in place before the check runs, so the
+    check reads version 2 and passes. This is the reverse of decision q3.'
+  review_scope: in
+- kind: finding
+  id: s4
+  title: The Design shape puts the stamp, owns and validate helpers in the module that registers the migrations,
+    which is a circular import
+  body: registry.py builds ARTIFACT_KINDS at import time, and runner imports registry (runner.py:60).
+  review_scope: in
+- kind: finding
+  id: s5
+  title: The spec does not say how a kind declares three fixed paths, and the only existing multi-path
+    field means something else
+  body: registry.py:100-101, 128-136, 819-833. `locators` is documented as a moved kind's history.
+  review_scope: in
+- kind: finding
+  id: s6
+  title: The candidate scenario q5 asked for is linked to no Verification row, and R2-R4, R6 and R10 have
+    no row
+  body: Decision q5; Verification rows; tests/scenarios/_common.sh:15 exports FR_SKIP_MIGRATION=1 and
+    CI=true.
+  review_scope: in
+- kind: finding
+  id: s7
+  title: A pipeline file the migration cannot edit blocks every fr command in that repo indefinitely
+  body: R2 owned any file at the three paths holding a super-fr line; a FailedAction counts as stale (runner.py:413-425).
+  review_scope: in
+- kind: finding
+  id: s8
+  title: R3's GitLab rule misses where the scaffold puts the install line and ignores a global GIT_DEPTH
+  body: scaffold.py:275-291 installs fr under before_script.
+  review_scope: in
+- kind: finding
+  id: s9
+  title: With mixed pins, R5 rewrites a newer pin backward
+  body: The draft's repair fn replaced every pinned line once any one of them was older.
+  review_scope: in
+- kind: finding
+  id: s10
+  title: The stale-pin warning still tells users to run --refresh-ci, while the explainer will say a different
+    command moves the pin
+  body: pin.py:142-145.
+  review_scope: in
+- kind: finding
+  id: s11
+  title: The kind's validate never sees a version-1 file
+  body: validate.py:183-197 reports a stale stamp and returns before kind.validate is called.
+  review_scope: in
+- kind: review
+  id: spec-review-1
+  title: 'independent spec review: 11 findings (s1-s11), all in scope, all fixed in the spec'
+  body: 'Dispatched fr-spec-reviewer (read-only) over the spec, its journal and the repo settings. It
+    raised s1-s11, all tagged in scope; each was fixed in the spec (see the resolutions). Suggested lenses:
+    errors, tests.'
+- kind: lens
+  lens: errors
+  title: a network-dependent refusal path runs at fr run start and in the gate's one-time migration of
+    consumer repos
+- kind: lens
+  lens: tests
+  title: the check and the gate interact (R8), and the suite disables the gate by default
+resolves:
+- id: s1
+  state: fixed
+  body: 'Fixed: the forward move is no longer a gate repair. `repin` (R5) runs at `fr run start` as the
+    run branch''s first commit, and on demand through `fr acceptance repin` (R6). Only the one-time 1
+    -> 2 move goes through the gate. ''When the pin moves'' records why, and Out of scope records the
+    cross-upgrade one-line conflict.'
+- id: s2
+  state: fixed
+  body: 'Fixed: R11 makes `fr push` recognise git''s refusal (`refusing to allow` ... `workflow`) and
+    name the fix (`gh auth refresh -s workflow`). The Design states that Gitea and GitLab have no such
+    rule.'
+- id: s3
+  state: fixed
+  body: 'Fixed: R8 reads the committed blob at HEAD, so the in-place CI migration cannot hide the error,
+    and its tests run with the gate on. The Design states the consequence: every @main consumer''s check
+    fails, naming the fix, until its migration merges.'
+- id: s4
+  state: fixed
+  body: 'Fixed: owns and read_stamp live in registry.py (as the agents kind''s do), validate lives in
+    fr.artifacts.structure, and consumer_pipeline.py holds only the migration.'
+- id: s5
+  state: fixed
+  body: 'Fixed: the kind lists its three paths in `locators`, which only iter_paths_of reads (registry.py:819).
+    Its docstring is widened to ''every path the kind is globbed at''. The stamp is read from content,
+    not location_stamp, and `roots` is the product root.'
+- id: s6
+  state: fixed
+  body: 'Fixed: consumer-pipeline-migrates is listed as `candidate` with the scenario and covers R2-R4
+    and R7. Each requirement now maps to a row, except the explainer, which is checked by fr docs check
+    and the docs-accuracy lens (stated). The scenario unsets FR_SKIP_MIGRATION and runs `fr migrate artifacts
+    --yes`, then commits.'
+- id: s7
+  state: fixed
+  body: 'Fixed: R2 narrows ownership to files fr scaffolded (the `name: acceptance-report` header, or
+    GitLab''s top-level `acceptance-report:` job), the test refresh_ci already uses. R4 accepts the hold
+    for an unplaceable layout explicitly, like any failed migration, and names the two ways out (edit
+    the step into block form, or --refresh-ci).'
+- id: s8
+  state: fixed
+  body: 'Fixed: R3 says ''every job whose block holds a super-fr install line'' and accepts GIT_DEPTH
+    ''0'' in either the job''s own variables: or the file''s top-level variables:.'
+- id: s9
+  state: fixed
+  body: 'Fixed: R5 rewrites only the lines whose own tag is older; equal, newer and unparseable tags stay
+    byte-identical.'
+- id: s10
+  state: fixed
+  body: 'Fixed: R8 changes the warning''s remedy to `fr acceptance repin`, and ''What does not change''
+    now says stale_pin_warning changes only its remedy.'
+- id: s11
+  state: fixed
+  body: 'Fixed: the Design says validate checks version-2 structure only (every install line matches PIN_RE,
+    with a v tag).'
+acceptance:
+- row: consumer-pipeline-migrates
+  op: reword
+  why: spec review renumbered the requirements (s1, s6)
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R2
+  - spec:2026-12-02-consumer-ci-pin#R3
+  - spec:2026-12-02-consumer-ci-pin#R4
+  - spec:2026-12-02-consumer-ci-pin#R7
+- row: consumer-pipeline-pin-follows-writer
+  op: reword
+  why: 'spec review s1: the pin moves at fr run start or through fr acceptance repin, not in the gate'
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R1
+  - spec:2026-12-02-consumer-ci-pin#R5
+  - spec:2026-12-02-consumer-ci-pin#R6
+  - spec:2026-12-02-consumer-ci-pin#R7
+  acceptance: A consumer pipeline pinned to an fr older than the running one moves to the running fr's
+    release (an RC tag when that fr is an RC) when that fr starts a run, or on `fr acceptance repin`;
+    a pin equal to or newer than the running fr never moves.
+- row: acceptance-check-flags-unpinned-pipeline
+  op: reword
+  why: 'spec review s3: the check reads the committed pipeline'
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R8
+  acceptance: '`fr acceptance check` fails on a consumer pipeline whose committed content installs fr
+    unpinned or checks out shallow, even after the gate migrated it in place, naming the file and `fr
+    migrate artifacts --yes`.'
+- row: own-ci-not-consumer-pipeline
+  op: reword
+  why: spec review renumbered the requirements
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R9
+- row: scaffold-renders-current-pipeline
+  op: reword
+  why: spec review renumbered the requirements
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R10
+- row: consumer-pipeline-live
+  op: reword
+  why: spec review renumbered the requirements
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R1
+  - spec:2026-12-02-consumer-ci-pin#R4
+  - spec:2026-12-02-consumer-ci-pin#R6
+- id: push-names-workflow-permission
+  capability: Consumer CI runs the fr that wrote the repo
+  acceptance: When GitHub refuses a push because the credential may not change workflow files, `fr push`
+    names the cause and the fix (a credential with workflow permission).
+  origin:
+  - spec:2026-12-02-consumer-ci-pin#R11
+  status: not-implemented
+  verify: none
+evidence:
+  review: spec-review-1
+  reviewer: abcf801f5914cdefa
