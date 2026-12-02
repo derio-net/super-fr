@@ -25365,6 +25365,7 @@ closeouts:
   handle: w48:p5
   planned:
   - hygiene-sweep
+  closed: true
 queues:
 - repo: derio-net/super-fr
   wave: 22
