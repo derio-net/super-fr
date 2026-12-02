@@ -35,7 +35,7 @@ def _is_glob(path: str) -> bool:
     return any(c in path for c in "*?")
 
 
-def _matches(path: str, globs: Sequence[str]) -> bool:
+def matches(path: str, globs: Sequence[str]) -> bool:
     """`fnmatchcase`, where `*` spans `/`, except that a `**/` segment also matches no
     directory at all (`tests/**/*.py` matches `tests/x.py`), as plan authors mean it."""
     return any(
@@ -57,6 +57,6 @@ def shared_paths(a: Expected, b: Expected) -> tuple[str, ...]:
     common: set[str] = {p for p in lit_a & lit_b}
     if suffix:
         common |= {max(p, q, key=len) for p in lit_a for q in lit_b if same_file(p, q)}
-    common |= {p for p in lit_b if _matches(p, glob_a)}
-    common |= {p for p in lit_a if _matches(p, glob_b)}
+    common |= {p for p in lit_b if matches(p, glob_a)}
+    common |= {p for p in lit_a if matches(p, glob_b)}
     return tuple(sorted(common))
