@@ -318,6 +318,42 @@ def trial_actions(
     return out
 
 
+def trial_ejects(
+    qs: QueueSnapshot,
+    entries: list[str],
+    target: tuple[str, tuple[int, ...]],
+    wave: int | None,
+    earlier: list[tuple[str, Sequence[str]]],
+    standing: int,
+) -> list[QueueAction]:
+    """queue-overlap-authority R6, R7: each entry behind the *standing* combinations whose
+    trial, at its live head onto *target*, left paths conflicted is ejected for a conflict
+    and taken out of *entries*, in entry order, unless a path is shared with a conflict met
+    earlier in the pass (*earlier*, which it extends): that one keeps its place this pass."""
+    from fr.triage.handback_rules import conflict_decision
+    from fr.triage.wave_queue import QueueAction
+
+    sha, slots = target
+    by_id = {b.id: b for b in qs.batches}
+    out: list[QueueAction] = []
+    for key in list(entries[standing:]):
+        pr, batch = qs.live.get(key), by_id.get(key)
+        paths = qs.trials.get((key, pr.head, sha), ()) if pr is not None else ()
+        if batch is None or pr is None or not paths:
+            continue
+        if any(set(paths) & set(theirs) for _, theirs in earlier):
+            continue  # R7: handed back on a later pass, after the one met first
+        decided = conflict_decision(batch.events, pr.head, paths, earlier, qs.leads.get(key))
+        earlier.append((key, paths))
+        entries.remove(key)
+        out.append(QueueAction(
+            "queue-eject", qs.repo, f"eject {key}: it conflicts in {', '.join(paths)} (found by "
+            f"a trial merge onto {sha[:12]} ahead of the build)", wave=wave, entries=(key,),
+            reason="conflict", paths=tuple(paths), decision=decided.kind, batch=key,
+            head=pr.head, base=sha, slots=slots))  # fmt: skip
+    return out
+
+
 def merge_clause(qs: QueueSnapshot, target: tuple[str, tuple[int, ...]]) -> str:
     """R6's words for a non-batch entry: the commit to merge, and where to fetch it."""
     sha, slots = target

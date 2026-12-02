@@ -334,3 +334,97 @@ def test_a_trial_is_no_report_kind() -> None:
     from fr.triage.wave_queue import REPORT_KINDS
 
     assert "queue-trial" not in REPORT_KINDS
+
+
+# ---------------------------------- using a trial's result (queue-overlap-authority R6, R7)
+
+
+def _ejects(plan: Any) -> list[Any]:
+    return [a for a in plan.actions if a.kind == "queue-eject"]
+
+
+def test_a_trial_conflict_at_the_same_head_and_target_ejects_the_entry_to_be_handed_back() -> None:
+    plan = plan_queue(_trialled(trials={("b", "head-b", "s1"): ("x.py",)}))
+    (eject,) = _ejects(plan)
+    assert (eject.entries, eject.batch, eject.head) == (("b",), "b", "head-b")
+    assert (eject.reason, eject.paths, eject.decision) == ("conflict", ("x.py",), "handback")
+    assert (eject.base, eject.slots) == ("s1", (1,))
+    assert "x.py" in eject.detail
+    assert eject.detail.endswith("(found by a trial merge onto s1 ahead of the build)")
+    assert "b" not in plan.entries and _trials(plan) == []
+
+
+def test_a_clean_trial_changes_nothing() -> None:
+    plan = plan_queue(_trialled(trials={("b", "head-b", "s1"): ()}))
+    assert _ejects(plan) == [] and plan.entries == ("a", "c", "b")
+
+
+@pytest.mark.parametrize("key", [("b", "head-b-old", "s1"), ("b", "head-b", "s0")])
+def test_a_result_whose_head_or_target_moved_is_ignored_and_trialled_again(
+    key: tuple[str, str, str],
+) -> None:
+    plan = plan_queue(_trialled(trials={key: ("x.py",)}))
+    assert _ejects(plan) == []
+    assert [(t.batch, t.head, t.base) for t in _trials(plan)] == [("b", "head-b", "s1")]
+
+
+def test_two_trial_conflicts_on_one_path_are_handed_back_one_per_pass_in_queue_order() -> None:
+    both = {("b", "head-b", "s1"): ("x.py",), ("c", "head-c", "s1"): ("x.py",)}
+    snap = _shared(_abc(_built(1, "s1", "a"), trials=both, **PUSH_MERGE_1),
+                   a=("x.py",), b=("x.py",), c=("x.py",))  # fmt: skip
+    first = plan_queue(snap)
+    assert [e.batch for e in _ejects(first)] == ["b"] and "c" in first.entries
+    later = _shared(_with_conflict(_abc(_built(1, "s1", "a"), _eject("b", "conflict",
+                    head="head-b"), trials=both, **PUSH_MERGE_1), "b", onto="s1"),
+                    a=("x.py",), b=("x.py",), c=("x.py",))  # fmt: skip
+    second = plan_queue(later)
+    assert [e.batch for e in _ejects(second)] == ["c"]
+
+
+def test_a_trial_conflict_sharing_a_path_with_a_build_conflict_of_the_pass_keeps_its_place() -> (
+    None
+):
+    from tests.unit.test_wave_queue_planner import MAIN
+
+    snap = _trialled(conflicts={"a": BuildConflict("head-a", ("x.py",))},
+                     trials={("b", "head-b", MAIN): ("x.py",)})  # fmt: skip
+    plan = plan_queue(snap)
+    assert [e.batch for e in _ejects(plan)] == ["a"]
+    assert "b" in plan.entries
+
+
+def test_an_entry_ejected_by_a_trial_re_enters_once_its_head_moves() -> None:
+    from fr.triage.approval import First
+
+    from tests.unit.test_wave_queue_planner import DELIVERED
+
+    snap = _trialled(_eject("b", "conflict", head="head-b"),
+                     trials={("b", "head-b", "s1"): ("x.py",)})  # fmt: skip
+    assert "b" not in plan_queue(snap).entries
+    moved = replace(snap.live["b"], head="head-b2")
+    snap = replace(snap, live={**snap.live, "b": moved},
+                   approvals={**snap.approvals, "b": First("head-b2")},
+                   cursors={**snap.cursors, "b": ("head-b2", DELIVERED, "read")})  # fmt: skip
+    plan = plan_queue(snap)
+    assert "b" in plan.entries and _ejects(plan) == []
+
+
+def test_ejecting_a_trialled_entry_leaves_the_window_and_the_target_alone() -> None:
+    from tests.unit.test_wave_queue_planner import _green
+
+    bare = plan_queue(_trialled(slots=_green("s1")))
+    plan = plan_queue(_trialled(slots=_green("s1"), trials={("b", "head-b", "s1"): ("x.py",)}))
+    assert [a for a in plan.actions if a.kind != "queue-eject"] == list(bare.actions)
+    assert _one(plan, "queue-eject").base == "s1"
+
+
+def test_a_trial_handback_is_reissued_when_its_onto_stops_leading() -> None:
+    """R6: a trial's hand-back recorded `onto` = the target it merged onto; once that commit
+    no longer leads to `main`, it is re-issued on the new target, like a build's."""
+    snap = _trialled(_eject("b", "conflict", head="head-b"), leads={"b": False},
+                     trials={("b", "head-b", "s1"): ("x.py",)})  # fmt: skip
+    snap = _with_conflict(snap, "b", onto="s0")
+    plan = plan_queue(snap)
+    reissue = _one(plan, "queue-reissue")
+    assert (reissue.batch, reissue.base, reissue.slots) == ("b", "s1", (1,))
+    assert _ejects(plan) == [] and _trials(plan) == []

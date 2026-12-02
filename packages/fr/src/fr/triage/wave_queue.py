@@ -65,6 +65,7 @@ from fr.triage.queue_handback import (
     merge_clause,
     reissue_actions,
     trial_actions,
+    trial_ejects,
 )
 from fr.triage.regen import is_generated
 
@@ -1054,6 +1055,8 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             batch=key if batch is not None else "", head=met.head))  # fmt: skip
     valid = _valid(entries, rep.base, rep.combos, qs)
     target = aimed(qs, rep, valid)  # R1: computed after this pass's ejections
+    # queue-overlap-authority R6, R7: outside the window, so `valid` and `target` stand
+    actions += trial_ejects(qs, entries, target, wave, earlier, len(valid))
     actions[ejects:] = [replace(a, base=target[0], slots=target[1]) for a in actions[ejects:]]
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
