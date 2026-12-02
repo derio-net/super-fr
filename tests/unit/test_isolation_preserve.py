@@ -869,8 +869,11 @@ def test_p4_f10_git_less_fallback_when_status_fails(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
     _write_run(st.worktree, "r1")
     (st.worktree / "docs/superpowers/n.md").write_text("n\n")
-    runner.fail = ["git", "status"]
+    runner.fail = ["git", "--no-optional-locks", "status"]
     report = target.down(st, force=True)
+    # The injection must have fired, or this test proves nothing about the fallback
+    # (review p1-r1: a status argv change once disarmed it silently).
+    assert any(c[: len(runner.fail)] == runner.fail for c in runner.calls)
     assert report.preserved_dir is not None
     files = {f["path"]: f["base_blob"] for f in _tomb(repo)["files"]}
     assert files["docs/superpowers/n.md"] is None
