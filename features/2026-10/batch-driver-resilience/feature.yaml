@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-driver-resilience
+base: 9a586abc974ea516b75b514e1247e81ccb79494e
+heads:
+- 043a1f4a7b3a484d98e1d798948baea8ba5ec936
+formerly:
+  features:
+  - feat__batch-driver-resilience
+  - moved__2026-10-11-driver-resilience
+  spec: 2026-10-11-driver-resilience
+  plans:
+    driver-resilience: 2026-10-11-driver-resilience
+  runs:
+    batch-driver-resilience: 2026-10-11-feat-batch-driver-resilience
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-11-driver-resilience
+    merged: 2628945f5c06f75077f638a750373684238deee6
