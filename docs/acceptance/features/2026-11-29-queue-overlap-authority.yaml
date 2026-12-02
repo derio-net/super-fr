@@ -158,3 +158,69 @@ amendments:
     why: 'phase 2: the pure planner orders an unbuilt entry sharing a file with one
       ahead behind the rest (R3''s A, C, B), keeps built entries and the close-out in
       place, ignores unread, generated and version files, and changes no wave (R4)'
+  - row: queue-trial-handback
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_handback_planner.py#test_a_waiting_entry_sharing_a_file_ahead_is_trialled_on_the_stack_target
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_handback_planner.py#test_two_trial_conflicts_on_one_path_are_handed_back_one_per_pass_in_queue_order
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_queue_exec.py#test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 4
+    level: int
+    ref: super-fr:tests/integration/test_queue_trial.py#test_a_head_that_conflicts_with_the_stack_target_returns_its_paths
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 5
+    level: int
+    ref: super-fr:tests/integration/test_queue_trial_drive.py#test_a_trial_hands_back_a_conflicting_waiting_entry_before_its_build
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
+  - row: queue-trial-handback
+    op: add-level
+    base: 6
+    level: int
+    ref: super-fr:tests/integration/test_queue_trial_drive.py#test_a_target_that_moved_between_the_trial_and_its_use_is_trialled_again
+    why: 'phase 2: the planner requests trials only outside the window in a pass that
+      moves no target and only under push with merge or squash, ejects a trial conflict
+      one per path per pass; the driver runs them over real bare remotes and hands the
+      entry back naming the stack target, re-trialling when it moved'
