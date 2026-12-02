@@ -12,7 +12,27 @@ from collections.abc import Collection
 
 from fr.journal.model import JournalEntry, leftover_ids
 
-__all__ = ["LEFTOVER_RULE", "leftover_lines", "qualified_id"]
+__all__ = [
+    "LEFTOVER_RULE",
+    "LEFTOVERS_MARKERS",
+    "generated_phases",
+    "leftover_lines",
+    "qualified_id",
+]
+
+LEFTOVERS_MARKERS = {"phase": "leftovers-phase", "lens": "leftovers-lens"}
+"""The plan-journal decision fr writes once per kind when it generates a leftovers phase
+(spec 2026-12-01-run-leftovers-phase R7); its `phase` is the generated phase's number."""
+
+
+def generated_phases(plan_entries: list[JournalEntry]) -> set[int]:
+    """The phases a leftovers marker names: fr generated them, no author split them."""
+    return {
+        e.phase
+        for e in plan_entries
+        if e.kind == "decision" and e.id in LEFTOVERS_MARKERS.values() and e.phase is not None
+    }
+
 
 LEFTOVER_RULE = (
     "a leftover is in-scope work, or the run's own note, moved out of scope without the "

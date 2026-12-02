@@ -34,7 +34,8 @@ from pathlib import Path
 from typing import Literal
 
 from fr.artifacts.paths import KIND_DIRS
-from fr.run.telemetry import Round, answered_rounds_since
+from fr.run.telemetry import Round
+from fr.run.telemetry import answered_rounds_since as answered_rounds_since  # the seam tests patch
 
 RequestKind = Literal["push", "pr", "leftovers"]
 """`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12)."""
@@ -269,3 +270,11 @@ def require_approval(
 
 def stored(git_dir: Path, kind: RequestKind, branch: str) -> RemoteWriteRequest | None:
     return _load(_store(git_dir, kind, branch))
+
+
+def save(git_dir: Path, request: RemoteWriteRequest, key: str) -> None:
+    """Keep *request* in the git dir under *key* (what `stored(git_dir, kind, key)` reads):
+    never committed, so the request does not move HEAD and its own id."""
+    path = _store(git_dir, request.kind, key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(asdict(request)))

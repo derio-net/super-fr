@@ -466,6 +466,16 @@ def _same_spec(a: object, b: object, repo_root: Path) -> bool:
     return refs.canonical_spec_ref(a, repo_root) == refs.canonical_spec_ref(b, repo_root)
 
 
+def phase_text(ps: PhaseSpec) -> str:
+    """One phase file's text, as `create()` writes it — the writer the generated
+    leftovers phase reuses (spec 2026-12-01-run-leftovers-phase R8). Raises
+    `ValueError` on the pre-flight errors `create()` refuses."""
+    error = _preflight_phase_error(ps)
+    if error is not None:
+        raise ValueError(error)
+    return _yaml_dump(_build_phase_doc(ps))
+
+
 def _build_phase_doc(ps: PhaseSpec) -> dict[str, Any]:
     """Convert a PhaseSpec into the yaml-shaped phase doc dict."""
     tasks: list[dict[str, Any]] = []

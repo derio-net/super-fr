@@ -45,6 +45,8 @@ __all__ = [
     "file_open_ends",
     "journals_from_log",
     "marker",
+    "marker_for",
+    "existing_markers",
     "open_ends",
     "select",
     "write_back",
@@ -180,7 +182,17 @@ def _resolve_token(
 
 def marker(end: OpenEnd) -> str:
     """The body marker that identifies an end's issue (R11)."""
-    return f"<!-- fr:journal {end.qid} -->"
+    return marker_for(end.qid)
+
+
+def marker_for(qid: str) -> str:
+    """The body marker of the issue filed for the qualified id *qid*."""
+    return f"<!-- fr:journal {qid} -->"
+
+
+def existing_markers(gh: GhClient, repo: str) -> MarkerLookup:
+    """The open issues this account filed, by the marker their body ends in."""
+    return _existing_markers(gh, repo)
 
 
 @dataclass(frozen=True)
