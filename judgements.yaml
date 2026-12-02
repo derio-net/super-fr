@@ -20485,6 +20485,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T14:14:12.101765Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22801,6 +22816,16 @@ batches:
     run: 2026-11-30-feat-batch-gate-blockers-shared
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1794
+    - super-fr#1779
+    - super-fr#1778
+    - super-fr#1777
+    - super-fr#1780
+    - super-fr#1774
+    - super-fr#1775
 - id: herdr-restart-truth
   title: fr-herdr restart-idle verifies the session it resumed, and skips a pane with background work
   ids:
@@ -22907,6 +22932,15 @@ batches:
     run: 2026-11-30-feat-batch-forge-text-redaction
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1766
+    - super-fr#1765
+    - super-fr#1786
+    - super-fr#1787
+    - super-fr#1788
+    - super-fr#1758
 - id: push-settings-gate
   title: Every product-repo writer reads git.push and git.pr, placement move first
   ids:
@@ -22982,6 +23016,11 @@ batches:
     run: 2026-11-30-feat-batch-push-settings-gate
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1770
+    - super-fr#1769
 - id: closeout-across-release
   title: Close-out works across a release, from the base clone, and for a debug run
   ids:
@@ -23106,6 +23145,14 @@ batches:
     run: 2026-11-29-feat-batch-ci-evidence-truth
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1752
+    - super-fr#1773
+    - super-fr#1692
+    - super-fr#1637
+    - super-fr#1599
 - id: queue-followups-2
   title: 'Wave queue follow-ups: the clone is the default checkout, a proven merge ref is not re-tested,
     case-blind overlap, import takes the drive lock'
@@ -23151,6 +23198,13 @@ batches:
     run: 2026-11-30-feat-batch-queue-followups-2
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1772
+    - super-fr#1785
+    - super-fr#1739
+    - super-fr#1742
 - id: test-flakes
   title: 'Test flakes: placement-move scenario''s uncommitted fragment, bare bash on PATH, same-second
     tick'
@@ -23192,6 +23246,12 @@ batches:
     run: 2026-12-01-feat-batch-test-flakes
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1719
+    - super-fr#1636
+    - super-fr#1791
 - id: hygiene-sweep
   title: 'Hygiene sweep: shared journal reader, public spec_table names, write guards, one CI falsy list,
     stale docs'
@@ -23365,6 +23425,11 @@ batches:
     run: 2026-11-30-feat-batch-driver-resilience
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1835
+    - super-fr#1837
 - id: restart-fresh-sessions
   title: 'Driver: restart spares fresh sessions; operator entries that close an issue are admitted'
   ids:
@@ -23404,6 +23469,11 @@ batches:
     run: 2026-12-01-feat-batch-restart-fresh-sessions
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1843
+    - super-fr#1857
 - id: post-merge-steps
   title: Post-merge steps are ops or done by the driver, never prose
   ids:
@@ -23443,6 +23513,11 @@ batches:
     run: 2026-12-01-feat-batch-post-merge-steps
     archive: chore/closeout-2026-12-02-1
     archived: 1918
+  - kind: claims_released
+    at: '2026-12-02T14:14:25.193177Z'
+    keys:
+    - super-fr#1848
+    - super-fr#1849
 - id: consumer-ci-pin
   title: Consumer CI pins the latest stable fr and existing pipelines migrate to it
   ids:
