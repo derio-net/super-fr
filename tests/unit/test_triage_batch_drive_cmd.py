@@ -590,6 +590,7 @@ class RecordingQueue:
     def __init__(self, ports: Any) -> None:
         self.ports = ports
         self.conflicts: dict[str, Any] = {}
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
 
     def main_now(self) -> str:
         return "m0" * 20

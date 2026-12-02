@@ -1005,3 +1005,65 @@ def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
     (halt,) = recorded
     assert isinstance(halt, QueueHaltEvent) and halt.state == "held"
     assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)
+
+
+# ---------------------------------------------- trials (2026-11-29-queue-overlap-authority R5, R8)
+
+
+def _trial_action(head: str = "h" * 40, base: str = "s" * 40) -> QueueAction:
+    return QueueAction(kind="queue-trial", repo=REPO, detail="trial-merge b", entries=("b",),
+                       batch="b", head=head, base=base, slots=(1,))  # fmt: skip
+
+
+def _trial_exec(answers: list[tuple[str, ...] | None], calls: list[str]) -> Any:
+    from fr.triage.queue_exec import QueueExecutor
+
+    def trial(action: QueueAction) -> tuple[str, ...] | None:
+        calls.append(f"trial:{action.batch}")
+        return answers.pop(0)
+
+    return QueueExecutor(replace(_eject_ports(calls), trial=trial))
+
+
+def _plan(*actions: QueueAction) -> QueuePlan:
+    return QueuePlan(REPO, "open", 1, actions)
+
+
+def test_a_trial_is_run_through_the_port_and_its_result_kept_beside_the_conflicts() -> None:
+    calls: list[str] = []
+    ex = _trial_exec([("x.py",)], calls)
+    (line,) = ex.execute(_plan(_trial_action()), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert calls == ["trial:b"]  # nothing recorded, nothing handed back
+    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)}
+    assert "x.py" in line
+    clean = _trial_exec([()], [])
+    clean.execute(_plan(_trial_action()), None)
+    assert clean.trials == {("b", "h" * 40, "s" * 40): ()}
+
+
+def test_a_trial_runs_once_per_head_and_target_per_process() -> None:
+    calls: list[str] = []
+    ex = _trial_exec([("x.py",)], calls)
+    ex.execute(_plan(_trial_action()), None)
+    ex.execute(_plan(_trial_action()), None)
+    assert calls == ["trial:b"]
+
+
+def test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing() -> None:
+    calls: list[str] = []
+    ex = _trial_exec([None, None], calls)
+    first = ex.execute(_plan(_trial_action()), None)
+    again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): not re-run
+    assert ex.trials == {} and calls == ["trial:b"]
+    assert len(first) == 1 and "could not run" in first[0] and "waits" in first[0]
+    assert again == []
+    moved = ex.execute(_plan(_trial_action(base="t" * 40)), None)  # a new target: tried once
+    assert ex.trials == {} and calls == ["trial:b", "trial:b"] and moved == []
+
+
+def test_with_no_trial_port_nothing_runs_and_nothing_is_kept() -> None:
+    from fr.triage.queue_exec import QueueExecutor
+
+    ex = QueueExecutor(_eject_ports([]))
+    ex.execute(_plan(_trial_action()), None)
+    assert ex.trials == {}

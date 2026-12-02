@@ -302,8 +302,9 @@ def trial_conflicts(
     R4 of spec 2026-11-27-queue-followups: the rest is sorted as the queue's build sorts it
     (`regen.classify_conflicts` over the repo's *generated* globs): `reviewed:` stamp and
     generated-block hunks are resolved, and whole generated paths too when the repo
-    declares *mirrors*. Not modelled: a rebase replay, a merge onto an earlier entry, a
-    mirrors run that fails."""
+    declares *mirrors*. *main* may be any commit: the wave queue's trials (spec
+    2026-11-29-queue-overlap-authority R5) merge onto its stack target, the combination of
+    the entries ahead. Not modelled: a rebase replay, a mirrors run that fails."""
     own = scratch_root is None
     root = Path(tempfile.mkdtemp(prefix="fr-conflict-probe-")) if scratch_root is None else (
         scratch_root

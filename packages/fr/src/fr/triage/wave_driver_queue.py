@@ -87,6 +87,7 @@ from fr.triage.queue_exec import (
     required_names,
 )
 from fr.triage.queue_handback import handback_onto
+from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_items import _closeout_item, _collected_item, _cursors
@@ -130,6 +131,8 @@ class QueueMixin(DriverState):
             owe=lambda action: self._owe(action, facts, repo),
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
+            trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
+                             mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w)),
         )  # fmt: skip
         executor = self._queue_execs.get(repo)
         if executor is None:
@@ -544,11 +547,13 @@ class QueueMixin(DriverState):
         record_trusted(trusted, yes=self.yes, say=self.ports.say,
                        writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
         conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
+        trials = {k: v for ex in self._queue_execs.values() for k, v in ex.trials.items()}  # R6
         return {
             "wave_queues": queues,
             "queue_records": tuple(judgements.queues),
             "queue_slots": slots,
             "queue_conflicts": conflicts,
+            "queue_trials": trials,
             "queue_holds": holds,
             "queue_releases": releases,
             "bases": bases,
