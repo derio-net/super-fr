@@ -1,0 +1,137 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The remote-write gate, and placement move and migrate-branch honour it (R1-R4)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - push-gate-placement-move
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/git_policy/writer.py
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/placement/drift.py
+  - packages/fr/src/fr/commands/placement_cmd.py
+  - tests/unit/test_git_policy_writer.py
+  - tests/unit/test_placement_move_push_gate.py
+  - tests/unit/test_placement_migrate_branch_push_gate.py
+  - tests/scenarios/push-settings-gate.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-11-30-push-settings-gate.yaml
+  - .changes/feat-batch-push-settings-gate.yaml
+  estimate_lines: 550
+tasks:
+- number: 1
+  title: Smoke — the scenario harness runs a new scenario green on the candidate
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Add tests/scenarios/push-settings-gate.sh, sourcing tests/scenarios/_common.sh like placement-move-and-drift.sh, with only a smoke body: build a fixture repo with a bare origin, run `fr status`, require exit 0. Register it in tests/integration/test_scenarios.py exactly as `placement-move-and-drift` is registered (the name list near line 231 and a `_scenario(...)` test near line 413). Run `uv run pytest tests/integration/test_scenarios.py -m "" -k push_settings_gate -q --no-cov` and confirm it passes; this proves the candidate install and the harness before any behaviour lands.
+  - id: P1.T1.S2
+    text: |-
+      Add the change fragment .changes/feat-batch-push-settings-gate.yaml with `bump: minor` and `summary: Every product-repo writer reads git.push and git.pr; under ask the run-less writers confirm on the terminal and the triage driver holds the repo`. Run `uv run --no-project python scripts/check-change-fragment.py origin/main` and confirm the fragment is accepted.
+- number: 2
+  title: The remote-write gate (R1, R2)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in tests/unit/test_git_policy_writer.py, with a fake prompt (has_terminal, confirm recording its text) and Settings built via `Settings.model_validate`, test `fr.git_policy.writer`: (a) all writes auto -> approve asks nothing; (b) a push under git.push: ask with a terminal and answer yes -> one confirm naming the branch, and a second approve on the same gate asks nothing more; (c) answer no -> raises RemoteWriteRefused naming `git.push: ask`; (d) no terminal -> raises RemoteWriteRefused whose message names the setting, the writes and "at a terminal"; (e) no terminal with on_no_terminal="skip" -> returns a skip result, asks nothing; (f) git.push auto with git.pr ask: only the PR is named in the question; (g) declared writes (`may=`) are named in the first question; (h) a forced-ask override (the move's stealth case) asks under auto settings. Run `uv run pytest tests/unit/test_git_policy_writer.py -q --no-cov`: fails (module missing).
+  - id: P1.T2.S2
+    text: |-
+      GREEN: create packages/fr/src/fr/git_policy/writer.py: frozen `RemoteWrite(kind: Literal["push","pr"], target: str)` with `describe()` ("push branch X to origin" / "open a PR from X"); `RemoteWriteRefused(Exception)`; a `Skipped` result; `RemoteWriteGate(push, pr, prompt, *, on_no_terminal="refuse")` with classmethod `from_settings(settings, prompt, *, force_ask=False, on_no_terminal="refuse")` and `approve(writes, *, may=()) -> Skipped | None` implementing spec Design §A: auto writes pass; the first asking call asks once via `prompt.confirm` naming every asking write in writes+may with its setting; yes sets `approved`; no or no terminal raise (or return Skipped under skip). Production passes `fr.ops.apply.TtyPrompt()`. Module docstring cites spec 2026-11-30-push-settings-gate R1, R2. Run the test file: green.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: keep writer.py free of typer and fr.commands imports (a library module); run `uv run ruff check packages/fr/src/fr/git_policy tests/unit/test_git_policy_writer.py && uv run mypy packages/fr/src/fr/git_policy`.
+- number: 3
+  title: placement move gates its product pushes (R3)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_placement_move_push_gate.py test that (a) with git.push: ask and a fake prompt with no terminal, `_push_product` (reached via `_push_branch` for a non-quiet branch) raises MoveError naming the setting and "re-run ... at a terminal", and push_product_branch is never called (monkeypatch it); (b) `_push_branch(root, "fr")` and `"fr-config"` never consult the gate; (c) under auto `_push_product` pushes with no question; (d) a move whose source or destination is stealth asks even when the settings say auto; (e) the settings are loaded once per move() and one yes covers both the copy-back and the removal push of one invocation. Reuse the existing placement-move test helpers (grep tests/unit for `placement.move`). Run: fails.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/placement/move.py, at move() start load the effective settings with `fr.settings.load_settings(root).settings`, build `RemoteWriteGate.from_settings(settings, TtyPrompt(), force_ask=<source or destination is stealth>)` and keep it on the move context (thread it to `_push_branch`/`_push_product`, with an injectable prompt factory tests can replace). `_push_product` calls `gate.approve([RemoteWrite("push", branch)])` before `push_product_branch`; translate RemoteWriteRefused to MoveError("fr placement move: stopped before pushing <branch>: <reason>; re-run `fr placement move --to <to>` at a terminal to continue"). `_push_fr_branch` and the stealth `commit_and_push` stay ungated. Run the test file and `uv run pytest tests/unit -k placement -q --no-cov -n 2`: green.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: make sure the settings load happens once and a SettingsError surfaces through placement_cmd's existing `except SettingsError`; ruff + mypy on the touched modules.
+- number: 4
+  title: placement migrate-branch gates its product pushes (R4)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: in tests/unit/test_placement_migrate_branch_push_gate.py test that `fr placement migrate-branch` under git.push: ask with no terminal refuses before each product-branch push in placement/drift.py (the push_product_branch calls near :348 and :509, monkeypatched), exiting 2 through the command, and under auto pushes as before; under stealth it pushes no product branch and never asks. Run: fails.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: in placement/drift.py's migrate_branch build one RemoteWriteGate from the effective settings and call approve before each push_product_branch; translate RemoteWriteRefused into the module's existing refusal type so placement_cmd's migrate_branch_cmd prints it and exits 2. Run the test file and `uv run pytest tests/unit -k "drift or migrate_branch" -q --no-cov -n 2`: green.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: share the settings-to-gate construction between move.py and drift.py through one helper in fr.git_policy.writer (for example `gate_for(root, *, force_ask=False, on_no_terminal="refuse")`) if both build it the same way; ruff + mypy.
+- number: 5
+  title: The scenario proves the move is held under ask (row push-gate-placement-move)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Extend tests/scenarios/push-settings-gate.sh: a fixture repo built as placement-move-and-drift.sh builds one (fr artifacts on main, a bare origin) whose `.fr/settings.yaml` on the default branch sets `git: {push: ask}` (follow tests/scenarios/alacarte-settings.sh for how a fixture commits settings); run `fr placement move --to quiet` with stdin from /dev/null and no tty: require exit 2, expect the output to name `git.push: ask` and "at a terminal", and assert `git --git-dir="$origin" rev-parse -q --verify refs/heads/chore/fr-placement-move-to-quiet` fails. Then set the setting back to auto (commit on main, push) and re-run the move: require exit 0 and the removal branch exists on origin. Run `uv run pytest tests/integration/test_scenarios.py -m "" -k push_settings_gate -q --no-cov`: green.
+  - id: P1.T5.S2
+    text: |-
+      Point the row at its evidence: `uv run fr acceptance set-status --id push-gate-placement-move --status unwired --notes "scenario and unit tests land; CI runs them once merged" --scenario tests/scenarios/push-settings-gate.sh --level unit=derio-net/super-fr:tests/unit/test_placement_move_push_gate.py --level scenario=derio-net/super-fr:tests/scenarios/push-settings-gate.sh` (use `--status ci` with the same refs if set-status refuses unwired for a test CI runs).
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T1.S2:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T2.S3:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T3.S2:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T3.S3:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T4.S1:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T4.S2:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T4.S3:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T5.S1:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+    P1.T5.S2:
+      state: x
+      ticked_at: '2026-12-01T18:16:40+00:00'
+      note: null
+  completion:
+    at: '2026-12-01T18:16:40+00:00'
+    note: null
+    observed_prs: []
