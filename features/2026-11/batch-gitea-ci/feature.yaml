@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-gitea-ci
+base: 8f48bb7bda3b2ba5a3f302b71158978543574171
+heads:
+- 9a586abc974ea516b75b514e1247e81ccb79494e
+formerly:
+  features:
+  - feat__batch-gitea-ci
+  - moved__2026-11-29-batch-gitea-ci
+  spec: 2026-11-29-batch-gitea-ci
+  plans:
+    batch-gitea-ci: 2026-11-29-batch-gitea-ci
+  runs:
+    batch-gitea-ci: 2026-11-29-feat-batch-gitea-ci
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-11-29-batch-gitea-ci
+    merged: b998136312165b4c280abe218b987cb7db27f839
