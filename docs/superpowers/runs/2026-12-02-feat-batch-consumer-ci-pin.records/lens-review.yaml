@@ -1,0 +1,62 @@
+schema_version: 13
+run: 2026-12-02-feat-batch-consumer-ci-pin
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-errors-r1
+  global: true
+  review_scope: in
+  title: repin.apply's rollback git checkout is unchecked, yet it reports the pipeline was put back
+  body: packages/fr/src/fr/run/repin.py (apply's refused-commit branch).
+- kind: finding
+  id: l-errors-r2
+  global: true
+  review_scope: in
+  title: pin.repin's rollback writes are unguarded, so an OSError masks the FrPinError and escapes as
+    a traceback
+  body: packages/fr/src/fr/acceptance/pin.py (repin's write loop).
+- kind: finding
+  id: l-tests-r1
+  global: true
+  review_scope: in
+  title: no test for the refused repin commit in fr run start, where the files must be restored (R7)
+  body: packages/fr/src/fr/run/repin.py; tests/unit/test_run_start_repin.py.
+- kind: finding
+  id: l-tests-r2
+  global: true
+  review_scope: in
+  title: the R8 check-at-HEAD test covers only github-actions, not gitea or gitlab, nor the unpinned-and-shallow
+    wording
+  body: tests/unit/test_consumer_pipeline_check.py.
+- kind: review
+  id: lens-review-1
+  global: true
+  title: 'lens review: docs-accuracy none; errors 2 and tests 2 in scope, all fixed'
+  body: 'Three reviewers, one per lens, over the whole diff from 8f48bb7b. docs-accuracy (rule-required
+    for the page globs) checked fr-acceptance.md, acceptance-matrix.md, cli.md, workflow-shapes.md and
+    README against pin.py, check.py, run/repin.py, acceptance_cmd.py, run_cmd.py and git_policy/push.py,
+    and found the shape file consistent: none. errors (spec-review: a network-dependent refusal at run
+    start and in the migration) raised the two unchecked rollbacks. tests (spec-review: the check and
+    the gate interact) raised the untested refused commit and the github-only check tests. All four fixed
+    with tests in 1640e95cb.'
+resolves:
+- id: l-errors-r1
+  state: fixed
+  body: apply checks the checkout's return code; on failure it names the paths still moved and git's stderr
+    and says how to restore them (test_a_refused_commit_with_a_failed_restore_says_so).
+- id: l-errors-r2
+  state: fixed
+  body: Each restore is guarded; restores that fail are named in the FrPinError, which keeps the original
+    cause (test_a_failed_restore_names_the_files_left_moved).
+- id: l-tests-r1
+  state: fixed
+  body: 'test_a_refused_repin_commit_restores_the_pipeline_and_refuses_start: a refused commit leaves
+    the pipeline byte-identical and clean, makes no repin commit, and start exits 2.'
+- id: l-tests-r2
+  state: fixed
+  body: Parametrized over the three CI types' committed fixtures, asserting both defects in one error,
+    plus a case where one current and one stale pipeline flag only the stale one.
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=ac69aa4417baeec77,errors=a9dd89193aa74087f,tests=ae8e5fce880391fe9
