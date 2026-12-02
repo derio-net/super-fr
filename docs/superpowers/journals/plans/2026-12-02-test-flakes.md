@@ -52,3 +52,23 @@ Verified against the code and fixed with a mutation-proven assertion.
 ### p1-r1-resolved · finding [fixed] · resolves p1-r1: test_isolation_preserve.py:872 `runner.fail=["git","status"]` no longer matches the new argv, so the git-less fallback test silently stops injecting the failure (phase 1)
 
 runner.fail now names ["git","--no-optional-locks","status"], and the test asserts a call with that prefix was recorded; with the old prefix the test now fails (mutation-checked), with the fix all 77 preserve tests pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-02T06:03:44+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · reviewed note says the gc sweep takes no index lock, but gc's agent-worktree sweep still runs plain `git status --porcelain` (agent_worktrees.py:173, called from gc.py:72)
+
+docs/explainers/fr-isolation.md:18's new `reviewed` note claimed the whole sweep takes
+no index lock; the agent-worktree sweep (agent_worktrees.py:173) still runs a plain status
+in detached agent worktrees, which R1 does not cover.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-02T06:03:44+00:00 -->
+### lens-review · review · lens review: docs-accuracy — 1 finding (in scope), fixed
+
+docs-accuracy reviewer examined docs/explainers/fr-isolation.md, gc.py, local.py,
+preserve.py and the shape file: the page body is accurate; the new reviewed note
+overclaimed. Fixed by narrowing the note to the three workspace status reads R1 covers
+(agent worktrees are detached, aged, sessionless — not workspaces fr commits in).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-02T06:03:44+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: reviewed note says the gc sweep takes no index lock, but gc's agent-worktree sweep still runs plain `git status --porcelain` (agent_worktrees.py:173, called from gc.py:72)
+
+The reviewed note now names the three workspace status reads (merged-and-clean check, reap hazard, preserve listing) and 'no workspace index lock'; `fr docs check` is current.
