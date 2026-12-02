@@ -50,8 +50,9 @@ def init_cmd(
     quiet: bool = typer.Option(
         False,
         "--quiet",
-        help="Switch the repo to the quiet placement: create the orphan `fr` branch with "
-        "its root settings.yaml and push it to origin (plain push; refused if it exists).",
+        help="Switch the repo to the quiet placement: create the orphan `fr-config` branch "
+        "with `.fr/settings.yaml` (before fr 9.2 also the old `fr` copy) and push it to "
+        "origin (plain push; refused if origin has both or a branch of that name exists here).",
     ),
     stealth: str | None = typer.Option(
         None,
