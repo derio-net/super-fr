@@ -18,9 +18,15 @@ rows:
     - spec:2026-12-02-consumer-ci-pin#R3
     - spec:2026-12-02-consumer-ci-pin#R4
     - spec:2026-12-02-consumer-ci-pin#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_consumer_pipeline_migration.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_consumer_ci_pin
+    status: ci
+    notes: unit tests migrate every scaffold era per CI type, refuse a flow-style with
+      and a failed tag read; the candidate scenario migrates an @main shallow pipeline
+      and checks before and after
     verify: candidate
     scenario: tests/scenarios/consumer-ci-pin.sh
   - id: consumer-pipeline-pin-follows-writer
