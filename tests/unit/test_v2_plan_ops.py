@@ -508,10 +508,18 @@ def test_tick_marks_step_and_records_timestamp(tmp_path):
     assert s.ticked_at is not None
 
 
-def test_tick_idempotent(tmp_path):
+def test_tick_idempotent(tmp_path, monkeypatch):
+    import itertools
+
+    import fr.plan_ops
     from fr import parse
 
     from tests.plan_state import tick
+
+    counter = itertools.count(1)
+    monkeypatch.setattr(
+        fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00"
+    )
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -519,6 +527,7 @@ def test_tick_idempotent(tmp_path):
 
     tick(dest, "P1.T1.S1")
     first_ts = parse(dest).phases[0].state.steps["P1.T1.S1"].ticked_at
+    assert "2026-01-01" in str(first_ts) and "00:00:01" in str(first_ts)
     tick(dest, "P1.T1.S1")  # idempotent
     second_ts = parse(dest).phases[0].state.steps["P1.T1.S1"].ticked_at
     assert first_ts == second_ts
