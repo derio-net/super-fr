@@ -1,0 +1,55 @@
+schema_version: 13
+run: 2026-12-01-feat-run-leftovers-phase
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+- kind: finding
+  id: p2-r1
+  phase: 2
+  review_scope: in
+  title: a change of mind never passed on a readable transcript; the request never rotated
+  body: Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: p2-r2
+  phase: 2
+  review_scope: in
+  title: hand_off ignored the archive lookup's fail-closed reason
+  body: Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: p2-r3
+  phase: 2
+  review_scope: in
+  title: a whole-group resolve that generates left earlier units first
+  body: Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+- kind: finding
+  id: p2-r4
+  phase: 2
+  review_scope: in
+  title: budget ratio and comparison duplicated from proportionality
+  body: Raised by the independent phase-2 reviewer; verified against the code by the orchestrator.
+- kind: review
+  id: review-p2
+  phase: 2
+  title: 'phase 2 review: 4 findings, all in scope, all fixed'
+  body: 'Dispatched reviewer read run/leftovers.py, journal/leftovers.py, git_policy/ask.py, proportionality.py, run_cmd.py call sites, run/writes.py, evidence/journals.py, adopt.py, record/apply.py, plan_review/sizing.py, archive_followups.py and the tests. Confirmed byte restore on Ask, same-chain dispatch, marker bound, tracking-off path, budget, R8 fields, carried gate, layering, both security fixes, and justified the sizing.py waiver. Raised p2-r1..p2-r4, fixed in d436753ed; fast tier 12888 passed. Accepted trade-off: a refusal by a later gate in the same resolve after the request was consumed re-asks the operator under a new id (fails toward asking).'
+- kind: lens
+  lens: security
+  title: the operator-choice verification (transcript pairing, request lifecycle) and the hand-off forge write are trust boundaries this feature adds
+resolves:
+- id: p2-r1
+  state: fixed
+  body: 'Fixed in d436753ed: _recorded_choice judges only the newest round naming the id against the newest decision''s title, and acting consumes the request; pinned by test_a_change_of_mind_on_a_readable_transcript_acts_on_the_newest_answer, test_a_free_text_answer_to_an_earlier_round_does_not_block_the_latest, test_acting_on_the_choice_consumes_the_request.'
+- id: p2-r2
+  state: fixed
+  body: 'Fixed in d436753ed: hand_off refuses when lookup.reason is set, filing and writing nothing; pinned by test_hand_off_files_nothing_when_the_issue_listing_fails.'
+- id: p2-r3
+  state: fixed
+  body: 'Fixed in d436753ed: units_done_before marks earlier expected units done (attempts kept); pinned by test_a_whole_group_resolve_generates_instead_of_completing asserting the next advance briefs phase/2/implement-phase.'
+- id: p2-r4
+  state: fixed
+  body: 'Fixed in d436753ed: proportionality.over_budget is the one comparison and journal.leftovers.names_id the one <base>-<k> test; pinned by test_over_budget_is_the_size_flags_comparison and test_the_leftovers_module_holds_no_ratio_of_its_own.'
+evidence:
+  review: review-p2
+  reviewer: ae59c53b098e61b8d
+  model: claude-opus-5-5
