@@ -20338,6 +20338,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T11:57:47.296529Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T11:57:51.381789Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -22971,6 +22986,11 @@ batches:
     runner: herdr
     handle: w48:p2
     branch: feat/batch-queue-overlap-authority
+  - kind: approval
+    at: '2026-12-02T11:54:34.492273Z'
+    pr: 1909
+    head: 218dd562cffb9f100f6677f18bf03211f2dbb9c7
+    patch_id: 3fd1096ecfcdbbab2373a138cd273305d859ee17
 - id: driver-truth
   title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
   ids:
