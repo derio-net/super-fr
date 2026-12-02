@@ -56,9 +56,15 @@ rows:
     origin:
     - spec:2026-12-01-run-leftovers-phase#R10
     - spec:2026-12-01-run-leftovers-phase#R10a
-    levels: {}
-    status: not-implemented
-    notes: scenario named at plan time; phase 3 writes it and moves the row
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_leftovers_lens_return.py#test_a_lens_leftover_returns_the_run_to_a_lens_leftovers_phase
+      - super-fr:tests/unit/test_lenses_review.py#test_the_rule_numbers_ids_after_the_highest_already_journaled
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_run_leftovers
+    status: ci
+    notes: CI unit tests and the run-leftovers scenario drive the lens leftovers phase
+      and the return to the phase step
     verify: candidate
     scenario: tests/scenarios/run-leftovers.sh
   - id: run-leftovers-budget-ask
