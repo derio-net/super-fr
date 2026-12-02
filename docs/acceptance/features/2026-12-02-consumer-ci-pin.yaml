@@ -40,10 +40,11 @@ rows:
     verify: none
   - id: acceptance-check-flags-unpinned-pipeline
     capability: Consumer CI runs the fr that wrote the repo
-    acceptance: '`fr acceptance check` fails on a consumer pipeline that installs fr
-      unpinned or checks out shallow, naming the file and `fr migrate artifacts --yes`.'
+    acceptance: '`fr acceptance check` fails on a consumer pipeline whose committed
+      content installs fr unpinned or checks out shallow, even after the gate migrated
+      it in place, naming the file and `fr migrate artifacts --yes`.'
     origin:
-    - spec:2026-12-02-consumer-ci-pin#R7
+    - spec:2026-12-02-consumer-ci-pin#R8
     levels: {}
     status: not-implemented
     notes: ''
