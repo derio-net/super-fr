@@ -322,3 +322,8 @@ test_a_refused_repin_commit_restores_the_pipeline_and_refuses_start: a refused c
 ### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: the R8 check-at-HEAD test covers only github-actions, not gitea or gitlab, nor the unpinned-and-shallow wording
 
 Parametrized over the three CI types' committed fixtures, asserting both defects in one error, plus a case where one current and one stale pipeline flag only the stale one.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved-2 created=2026-12-02T18:52:10+00:00 phase=1 state=open resolves=p1-r7 tracked_by=https://github.com/derio-net/super-fr/issues/1930 -->
+### p1-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1930] · resolves p1-r7: UNPINNED_INSTALL refuses an install line with flags or a trailing command, which needs a manual edit (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1930.
