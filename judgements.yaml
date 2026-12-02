@@ -20551,6 +20551,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-02T14:56:31.699117Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-02T14:56:39.933607Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -23334,6 +23349,19 @@ batches:
     patch_id: c79a860449dc911023763f090ccf2aa5c642f894
   - kind: post_merge
     at: '2026-12-02T14:49:59.776313Z'
+  - kind: claims_released
+    at: '2026-12-02T14:56:39.933607Z'
+    keys:
+    - super-fr#1725
+    - super-fr#1727
+    - super-fr#1732
+    - super-fr#1733
+    - super-fr#1756
+    - super-fr#1757
+    - super-fr#1767
+    - super-fr#1795
+    - super-fr#1799
+    - super-fr#1800
 - id: queue-overlap-authority
   title: 'Wave queue: plan-file overlap, overlap-aware order, trial hand-backs, one QueueAuthority port'
   ids:
