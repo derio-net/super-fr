@@ -23679,6 +23679,12 @@ batches:
     at: '2026-12-02T14:51:09.754761Z'
     keys:
     - super-fr#1677
+  - kind: closeout
+    at: '2026-12-02T17:42:55.466580Z'
+    runner: herdr
+    handle: w48:p6
+    run: 2026-12-02-feat-batch-queue-overlap-authority
+    archive: chore/closeout-2026-12-02-5
 - id: driver-truth
   title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
   ids:
@@ -25662,6 +25668,34 @@ closeouts:
   handle: w48:p6
   planned:
   - queue-overlap-authority
+  pr: 1929
+  head: 00c50eb1b983998cf3c42d18ce81791017509a32
+  members:
+  - queue-overlap-authority
+  files:
+  - "A\tdocs/superpowers/implemented/journals/plans/2026-12-02-queue-overlap-authority.md"
+  - "A\tdocs/superpowers/implemented/journals/specs/2026-11-29-queue-overlap-authority.md"
+  - "A\tdocs/superpowers/implemented/plans/2026-12-02-queue-overlap-authority/01.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-12-02-queue-overlap-authority/02.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-12-02-queue-overlap-authority/03.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-12-02-queue-overlap-authority/_meta.yaml"
+  - "A\tdocs/superpowers/implemented/plans/2026-12-02-queue-overlap-authority/_prose.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-12-02-feat-batch-queue-overlap-authority.shape.md"
+  - "A\tdocs/superpowers/implemented/runs/2026-12-02-feat-batch-queue-overlap-authority.yaml"
+  - "A\tdocs/superpowers/implemented/specs/2026-11-29-queue-overlap-authority-design.md"
+  - "A\tdocs/superpowers/implemented/usage/2026-12-02-feat-batch-queue-overlap-authority.yaml"
+  - "D\tdocs/superpowers/journals/plans/2026-12-02-queue-overlap-authority.md"
+  - "D\tdocs/superpowers/journals/specs/2026-11-29-queue-overlap-authority.md"
+  - "D\tdocs/superpowers/plans/2026-12-02-queue-overlap-authority/01.yaml"
+  - "D\tdocs/superpowers/plans/2026-12-02-queue-overlap-authority/02.yaml"
+  - "D\tdocs/superpowers/plans/2026-12-02-queue-overlap-authority/03.yaml"
+  - "D\tdocs/superpowers/plans/2026-12-02-queue-overlap-authority/_meta.yaml"
+  - "D\tdocs/superpowers/plans/2026-12-02-queue-overlap-authority/_prose.md"
+  - "D\tdocs/superpowers/runs/2026-12-02-feat-batch-queue-overlap-authority.shape.md"
+  - "D\tdocs/superpowers/runs/2026-12-02-feat-batch-queue-overlap-authority.yaml"
+  - "D\tdocs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md"
+  - "D\tdocs/superpowers/usage/2026-12-02-feat-batch-queue-overlap-authority.yaml"
+  - "M\tdocs/acceptance/features/2026-11-29-queue-overlap-authority.yaml"
 queues:
 - repo: derio-net/super-fr
   wave: 22
