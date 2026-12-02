@@ -3,11 +3,14 @@ run: 2026-12-02-feat-batch-consumer-ci-pin
 workflow: fr-goal@1
 branch: feat/batch-consumer-ci-pin
 started: '2026-12-02T11:51:05+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-02T11:51:17+00:00'
+    state: done
+    at: '2026-12-02T12:22:21+00:00'
+    answered_by: operator
+    emitted:
+      spec: docs/superpowers/specs/2026-12-02-consumer-ci-pin-design.md
   spec-review:
     state: pending
   plan:

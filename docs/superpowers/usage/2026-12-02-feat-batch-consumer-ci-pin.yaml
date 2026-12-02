@@ -1,0 +1,61 @@
+schema_version: 2
+run: 2026-12-02-feat-batch-consumer-ci-pin
+captures:
+- host: h-097883f6
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-02T12:22:21+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c5ff4d49-ddf2-458b-b1be-ef2584af3f4d
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 80
+        cache_write: 200198
+        cache_read: 6479422
+        output: 32930
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 17
+      other:
+        usd: null
+        turns: 11
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 10
+        cache_write: 115301
+        cache_read: 412679
+        output: 913
+      brainstorm:
+        usd: null
+        turns: 34
+        input: 70
+        cache_write: 84897
+        cache_read: 6066743
+        output: 32017
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 10
+          cache_write: 115301
+          cache_read: 412679
+          output: 913
+        brainstorm:
+          usd: null
+          turns: 34
+          input: 70
+          cache_write: 84897
+          cache_read: 6066743
+          output: 32017

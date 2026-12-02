@@ -1,0 +1,80 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-02-consumer-ci-pin
+repo: derio-net/super-fr
+rows:
+  - id: consumer-pipeline-migrates
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: An existing consumer acceptance pipeline (GitHub, Gitea or GitLab) that
+      installs fr from `@main` or checks out shallow is rewritten by `fr migrate artifacts`
+      to install the running fr's pinned release with full history, changing no other
+      line; a failed tag read leaves it unchanged and refuses the command.
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R2
+    - spec:2026-12-02-consumer-ci-pin#R3
+    - spec:2026-12-02-consumer-ci-pin#R4
+    - spec:2026-12-02-consumer-ci-pin#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/consumer-ci-pin.sh
+  - id: consumer-pipeline-pin-follows-writer
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: A consumer pipeline pinned to an fr older than the running one is moved
+      to the running fr's release (an RC tag when that fr is an RC); a pin equal to
+      or newer than the running fr is never moved.
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R1
+    - spec:2026-12-02-consumer-ci-pin#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: acceptance-check-flags-unpinned-pipeline
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: '`fr acceptance check` fails on a consumer pipeline that installs fr
+      unpinned or checks out shallow, naming the file and `fr migrate artifacts --yes`.'
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: own-ci-not-consumer-pipeline
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: super-fr's own pipelines, which install the checkout under test, are
+      never migrated or checked as consumer pipelines.
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: scaffold-renders-current-pipeline
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: 'Every pipeline `fr acceptance init` or `--refresh-ci` renders is already
+      current: pinned and with full history, for every CI type and job combination.'
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: consumer-pipeline-live
+    capability: Consumer CI runs the fr that wrote the repo
+    acceptance: After a release carrying the migration, a real consumer repo whose pipeline
+      installed fr from `@main` is migrated by its next fr command and its acceptance
+      pipeline goes green.
+    origin:
+    - spec:2026-12-02-consumer-ci-pin#R1
+    - spec:2026-12-02-consumer-ci-pin#R4
+    - spec:2026-12-02-consumer-ci-pin#R5
+    levels: {}
+    status: walk-owed
+    notes: ''
+    verify: live
