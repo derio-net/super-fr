@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-consumer-ci-pin
 workflow: fr-goal@1
 branch: feat/batch-consumer-ci-pin
 started: '2026-12-02T11:51:05+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -121,7 +121,11 @@ steps:
           visual: none
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-02T15:58:43+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p1-r7, p1-r8
   lens-review:
     state: pending
   deliver:
