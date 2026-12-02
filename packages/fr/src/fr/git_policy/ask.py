@@ -36,7 +36,8 @@ from typing import Literal
 from fr.artifacts.paths import KIND_DIRS
 from fr.run.telemetry import Round, answered_rounds_since
 
-RequestKind = Literal["push", "pr"]
+RequestKind = Literal["push", "pr", "leftovers"]
+"""`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12)."""
 ApprovalScope = Literal["spec", "debug"]
 
 
@@ -170,10 +171,17 @@ def answers_to(round_: Round, request_id: str) -> list[str] | None:
     return [a for q, a in round_.answer_pairs if request_id in q]
 
 
+def chose(question_answers: list[str], request_id: str, label: str) -> bool:
+    """Every answer is exactly `<label> <request_id>` after trimming whitespace: the one
+    comparison for a request's options (`Approve`, and the leftovers ask's `Grow` and
+    `Hand off`). No answer chooses nothing."""
+    option = f"{label} {request_id}"
+    return bool(question_answers) and all(a.strip() == option for a in question_answers)
+
+
 def approves(question_answers: list[str], request_id: str) -> bool:
     """Exactly the label, after trimming whitespace: nothing else approves."""
-    label = approval_label(request_id)
-    return bool(question_answers) and all(a.strip() == label for a in question_answers)
+    return chose(question_answers, request_id, "Approve")
 
 
 def require_approval(
