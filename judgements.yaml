@@ -23631,6 +23631,10 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: claims_released
+    at: '2026-12-02T19:53:22.040333Z'
+    keys:
+    - super-fr#1591
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -24111,6 +24115,10 @@ batches:
     run: 2026-12-02-feat-batch-queue-overlap-authority
     archive: chore/closeout-2026-12-02-5
     archived: 1929
+  - kind: claims_released
+    at: '2026-12-02T19:53:22.040333Z'
+    keys:
+    - super-fr#1677
 - id: driver-truth
   title: 'Wave driver: one in-flight cap, hand-backs that reach the session, herdr done read as idle'
   ids:
