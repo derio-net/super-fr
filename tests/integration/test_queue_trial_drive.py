@@ -11,6 +11,7 @@ so the window stands and the passes after the build plan trials.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -135,7 +136,8 @@ def test_a_trial_hands_back_a_conflicting_waiting_entry_before_its_build(
     assert (met.onto, met.paths, met.delivered) == (slot, ["a.txt"], "session")
     assert origin.sha(slot_ref(scope, 1)) == slot  # a trial pushes nothing
     assert origin.sha("refs/heads/main") != slot  # nothing landed: b1's slot still pending
-    assert not any("b2" in line for line in _lines(out, "queue-trial")), out
+    # a word, not a substring: a trial line carries a hex sha, which may hold "b2" by chance
+    assert not any(re.search(r"\bb2\b", line) for line in _lines(out, "queue-trial")), out
 
 
 def test_a_target_that_moved_between_the_trial_and_its_use_is_trialled_again(
