@@ -1,0 +1,64 @@
+schema_version: 13
+run: 2026-12-01-feat-batch-test-flakes
+step: spec-review
+outcome: done
+journal:
+  - kind: finding
+    id: s1
+    review_scope: in
+    title: "R1 claims the sweep never takes an index lock, but the gc's reap path still runs a plain `git status` twice"
+    body: |
+      check: codebase. evidence: gc.py:133-143 → _reap_or_classify; local.py:814 `_reap_hazard`
+      runs `git status --porcelain`; preserve.py:393-409 `_porcelain` runs `git status
+      --porcelain=v1 -z -uall --ignored=matching`. Both run inside the sweep's reap of a merged
+      workspace. Fix: add `--no-optional-locks` to both, test them alike, or narrow R1.
+  - kind: finding
+    id: s2
+    review_scope: in
+    title: "R1's real-git test names the wrong index file and has no control step, so it could pass on the old code"
+    body: |
+      check: consistency. In a linked worktree `.git` is a file; the index is
+      `git rev-parse --git-path index`. The test must first show a plain `git status` rewrites
+      that index in its setup, and must run the status through GcSweeper's own call.
+  - kind: finding
+    id: s3
+    review_scope: out
+    title: "Another background race remains in the scenario: the gc's reap of feat/old fetches origin/main while the scenario pulls and moves"
+    body: |
+      check: codebase. placement-move-and-drift.sh:49-71; gc.py:142-143; local.py:860 (`git
+      fetch origin <default>` in the reaped worktree); local.py:1017-1019. Not the observed
+      failure, not reproduced; pre-existing.
+  - kind: finding
+    id: s4
+    review_scope: out
+    title: "Out of scope's claim that /usr/bin:/bin holds bash on every supported host is unverified"
+    body: |
+      check: codebase. test_isolation_decision_core.py:271, :338, :412-419, :430 narrow PATH to
+      /usr/bin:/bin; a host without /bin/bash fails them. Pre-existing; #1636 names only :663.
+  - kind: review
+    id: spec-review
+    title: "independent spec review: 4 findings"
+    body: |
+      fr-spec-reviewer verified the spec's chain: gc.py:316 status in _merged_by_content;
+      runner.py:100-133 detached spawn; isolation_cmd.py:27,49 wiring; commit.py lock_wait waits
+      only for a lock already held; records_commit.py:31,53-103 never raises, prints
+      "not committed"; the scenario's run_fr swallows stderr; git's cmd_status takes the index
+      lock only with optional locks on; test_isolation_decision_core.py:663-682 bare bash under
+      a narrowed PATH; test_tick_idempotent through tests/plan_state.py into fr.record.apply,
+      whose call-time import of _now_iso a monkeypatch reaches. Findings s1, s2 (in), s3, s4 (out).
+resolves:
+  - id: s1
+    state: fixed
+    body: "R1 now covers all three status calls the sweep reaches (gc.py merged-and-clean check, local.py _reap_hazard, preserve.py _porcelain), each with its own argv unit test; the design shape lists local.py and preserve.py."
+  - id: s2
+    state: fixed
+    body: "Design R1 now reads the index at `git rev-parse --git-path index`, adds a control step proving a plain `git status` rewrites it in the same fixture, and runs the status through GcSweeper's call."
+  - id: s3
+    state: out-of-scope
+    body: "Not caused by this change and not the observed #1719 failure (which is the index-lock race R1 removes); the reap's fetch overlap predates it and is unreproduced. Named under the spec's Out of scope; a scenario-wide wait-or-disable for the sweep is its own decision."
+  - id: s4
+    state: out-of-scope
+    body: "The /usr/bin:/bin calls predate this change and #1636 names only the git-dir PATH call. The spec's Out-of-scope bullet now states the /bin/bash assumption instead of asserting it for every host."
+evidence:
+  review: spec-review
+  reviewer: a8f4e093469e9d5f4
