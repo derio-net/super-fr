@@ -5,6 +5,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.own_artifacts
+
 SRC = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr"
 
 

@@ -9,6 +9,8 @@ import pytest
 from fr.journal import entries_at, journal_entries, journal_path, serialize_entry
 from fr.journal.model import JournalEntry
 
+pytestmark = pytest.mark.own_artifacts
+
 SRC = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr"
 
 
