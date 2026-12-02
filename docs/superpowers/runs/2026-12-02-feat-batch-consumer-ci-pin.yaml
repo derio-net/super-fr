@@ -3,7 +3,7 @@ run: 2026-12-02-feat-batch-consumer-ci-pin
 workflow: fr-goal@1
 branch: feat/batch-consumer-ci-pin
 started: '2026-12-02T11:51:05+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,13 @@ steps:
           returned: '2026-12-02T12:33:36+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-02T12:33:41+00:00'
+    exit: 0
+    stdout: "[warn] acceptance row `consumer-pipeline-migrates` is gated `tester`,\
+      \ but no \n`tester` Test Plan step names it with `(rows: consumer-pipeline-migrates)`:\
+      \ add \nthe pointer to the step that walks it, so recording that step walks\
+      \ the row\n"
   implement:
     state: pending
     members:
