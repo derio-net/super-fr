@@ -78,9 +78,13 @@ rows:
       current: pinned and with full history, for every CI type and job combination.'
     origin:
     - spec:2026-12-02-consumer-ci-pin#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_acceptance_scaffold_pins.py#test_every_rendered_pipeline_reads_as_current
+      - super-fr:tests/unit/test_acceptance_scaffold_pins.py#test_a_refreshed_pipeline_reads_as_current
+    status: ci
+    notes: CI tests render every scaffold variant and every refresh and read version
+      2
     verify: none
   - id: consumer-pipeline-live
     capability: Consumer CI runs the fr that wrote the repo
