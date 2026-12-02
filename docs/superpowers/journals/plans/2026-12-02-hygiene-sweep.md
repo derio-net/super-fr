@@ -165,3 +165,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1919.
 ### l-docs-accuracy-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1920] · resolves l-docs-accuracy-r4: init_quiet docstring says it refuses when origin has either branch; origin with only the old fr switch builds fr-config
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1920.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved-2 created=2026-12-02T13:20:26+00:00 state=open resolves=l-docs-accuracy-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1921 -->
+### l-docs-accuracy-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1921] · resolves l-docs-accuracy-r5: quiet.read_switch docstring and unreachable() message still name origin/fr as the switch
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1921.
