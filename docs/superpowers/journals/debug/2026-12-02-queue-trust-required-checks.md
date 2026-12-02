@@ -5,3 +5,8 @@
 ### 17768e6e9ab9 · repro · A trusted lone entry's push to main is refused (GH013 required ci-ok expected) and the queue halts for good
 
 Drive log 2026-12-01T22:31Z: slot-1 6cd2d023d900 built on main 7f34b2386d5e; 22:35:16Z queue_trusted via merge ref 947cb6755593; 22:38:43Z the landing push is refused: `GH013 ... Required status check "ci-ok" is expected`; recorded as queue_halt (held). 22:39:37Z the combination's own ci-ok is green; every later pass says 'merge queue is held and lands nothing' because live_halt keeps a halt until queue.land changes or main moves.
+
+<!-- fr:journal kind=root-cause scope=debug id=b04140e02da0 created=2026-12-02T06:14:00+00:00 -->
+### b04140e02da0 · root-cause · Merge-ref trust is used under queue.land: push even when the default branch requires checks on the pushed commit, and land_push files the resulting refusal as a protection halt
+
+1) wave_driver_queue passes block.trust_merge_ref straight to read_proven_slots: nothing asks whether the forge requires status checks on the default branch. Under land: push a required check must have reported on the exact pushed sha, so a combination proven only by its PR's merge ref can never land early. 2) queue_exec.refusal_reason maps every GH013/GH006 refusal to protection_reason and land_push returns 'held', which _land records as queue_halt; wave_queue.live_halt keeps it until queue.land changes or main moves, so a refusal whose cause (a pending required check) clears by itself is never retried.
