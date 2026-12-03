@@ -192,7 +192,7 @@ class ExecuteMixin(DriverState):
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
-        self._ctx_checked, self._ctx_held = set(), {}
+        self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
         self._unknown_said = set()
@@ -283,7 +283,7 @@ class ExecuteMixin(DriverState):
                         try:
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
-                                acted = True
+                                acted = acted or line not in executor.quiet  # p2-r3
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "

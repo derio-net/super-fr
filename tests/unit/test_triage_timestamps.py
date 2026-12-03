@@ -120,3 +120,64 @@ def test_only_the_utc_owner_holds_the_naive_as_utc_body() -> None:
         for name in same_body_functions(py.read_text(), owner_source)
     ]
     assert found == [("fr/src/fr/utc_time.py", "parse_as_utc")]
+
+
+def naive_utc_functions(source: str) -> list[str]:
+    """Names of functions that parse an ISO stamp (`fromisoformat`) and attach UTC to a naive
+    result (`.replace(tzinfo=...)`): a reader of the naive-as-UTC contract, whatever its
+    shape (a ternary, an if/return, a renamed copy)."""
+
+    def calls(fn: ast.AST, attr: str, keyword: str | None = None) -> bool:
+        for node in ast.walk(fn):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == attr
+                and (keyword is None or any(k.arg == keyword for k in node.keywords))
+            ):
+                return True
+        return False
+
+    return [
+        f.name
+        for f in _functions(ast.parse(source))
+        if calls(f, "fromisoformat") and calls(f, "replace", "tzinfo")
+    ]
+
+
+def test_the_naive_utc_scanner_reports_the_owner_shape() -> None:
+    source = UTC_OWNER.read_text()
+    assert naive_utc_functions(source) == ["parse_as_utc"]
+
+
+def test_the_naive_utc_scanner_reports_a_ternary_and_an_if_return_variant() -> None:
+    ternary = (
+        "def a(v):\n    t = datetime.fromisoformat(v)\n"
+        "    return t if t.tzinfo else t.replace(tzinfo=UTC)\n"
+    )
+    branch = (
+        "def b(v):\n    t = datetime.fromisoformat(v)\n"
+        "    if t.tzinfo is None:\n        return t.replace(tzinfo=UTC)\n    return t\n"
+    )
+    assert naive_utc_functions(ternary) == ["a"]
+    assert naive_utc_functions(branch) == ["b"]
+
+
+def test_the_naive_utc_scanner_ignores_other_shapes() -> None:
+    parse_only = "def a(v):\n    return datetime.fromisoformat(v)\n"
+    aware = "def b(y):\n    return datetime(y, 1, 1, tzinfo=UTC)\n"
+    strptime = "def c(v):\n    return datetime.strptime(v, 'x').replace(tzinfo=UTC)\n"
+    assert naive_utc_functions(parse_only) == []
+    assert naive_utc_functions(aware) == []
+    assert naive_utc_functions(strptime) == []
+
+
+def test_no_naive_as_utc_reader_outside_utc_time() -> None:
+    """A new reader of the naive-as-UTC contract goes through `parse_as_utc`, however it is
+    written (gh#1725)."""
+    found = [
+        (py.relative_to(PACKAGES).as_posix(), name)
+        for py in sorted(PACKAGES.glob("*/src/**/*.py"))
+        for name in naive_utc_functions(py.read_text())
+    ]
+    assert found == [("fr/src/fr/utc_time.py", "parse_as_utc")]

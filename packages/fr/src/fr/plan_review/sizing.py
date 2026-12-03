@@ -26,7 +26,7 @@ def _generated_phases(plan: Plan) -> set[int]:
     """The phases a leftovers marker in the plan journal names (spec
     2026-12-01-run-leftovers-phase R8): fr generated them, so they need no split reason."""
     from fr.journal.leftovers import generated_phases
-    from fr.plan_review.journal import journal_entries
+    from fr.journal import journal_entries
 
     if plan.repo_root is None:
         return set()

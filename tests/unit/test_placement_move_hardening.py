@@ -137,11 +137,11 @@ def test_a_move_killed_between_a_commit_and_its_push_completes_on_rerun(
     real = move._push_branch
     seen: dict[str, int] = {}
 
-    def killed(r: Path, b: str) -> None:
+    def killed(r: Path, b: str, *ctx: Any) -> None:
         seen[b] = seen.get(b, 0) + 1
         if b == branch and seen[b] == nth:
             raise KeyboardInterrupt(f"killed before pushing {b}")
-        real(r, b)
+        real(r, b, *ctx)
 
     monkeypatch.setattr(move, "_push_branch", killed)
     with pytest.raises(KeyboardInterrupt):

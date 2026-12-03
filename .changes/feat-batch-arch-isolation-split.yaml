@@ -1,2 +1,0 @@
-bump: patch
-summary: isolation/local.py's free functions move into runner, reap, branchrefs and landing modules (no behaviour change)

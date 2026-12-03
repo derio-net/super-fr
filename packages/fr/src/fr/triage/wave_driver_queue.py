@@ -78,6 +78,7 @@ from fr.triage.queue_exec import (
     held_plan,
     landing_refusal,
     merge_read_hold,
+    merge_ref_trust_allowed,
     queue_config,
     queue_refusal,
     read_hold,
@@ -86,10 +87,11 @@ from fr.triage.queue_exec import (
     required_names,
 )
 from fr.triage.queue_handback import handback_onto
+from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_items import _closeout_item, _collected_item, _cursors
-from fr.triage.wave_driver_ports import DriverState
+from fr.triage.wave_driver_landed import LandedImportMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
 from fr.triage.wave_queue import (
@@ -102,7 +104,7 @@ from fr.triage.wave_queue import (
 )
 
 
-class QueueMixin(DriverState):
+class QueueMixin(LandedImportMixin):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None:
@@ -129,6 +131,9 @@ class QueueMixin(DriverState):
             owe=lambda action: self._owe(action, facts, repo),
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
+            trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
+                             mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
+            if self.single_pass is None and self.adapter.kind == "host" else None,  # p2-r3
         )  # fmt: skip
         executor = self._queue_execs.get(repo)
         if executor is None:
@@ -288,6 +293,7 @@ class QueueMixin(DriverState):
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
+        self._import_landed(facts, repo, landings)  # R8: the landing's state paths, R12: last
 
     def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
         """R8: record that the eject of *action*'s batch owes its session a hand-back, before
@@ -431,7 +437,7 @@ class QueueMixin(DriverState):
         return queue_refusal(
             self._queue_block(facts, repo), ci_none=self._ci_none(repo),
             versioned=facts.config_for(repo).version is not None,
-        )  # fmt: skip
+        ) or self.unattended_hold(repo)  # push-settings-gate R8  # fmt: skip
 
     def _landing_hold(self, facts: Facts, repo: str) -> str | None:
         """Why *repo*'s queue may not plan builds and landings (spec 2026-11-26-landing-method
@@ -493,7 +499,7 @@ class QueueMixin(DriverState):
         trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
-            queues[repo] = queue_config(block)
+            queues[repo] = queue_config(block, facts.config_for(repo))
             if self._queue_refusal(facts, repo) is not None:
                 continue
             try:
@@ -533,7 +539,9 @@ class QueueMixin(DriverState):
                 client, checkout, repo, record, required, default_now=bases[repo],
                 default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
-                trust_merge_ref=block.trust_merge_ref, report=self._report_once)  # fmt: skip
+                trust_merge_ref=block.trust_merge_ref and merge_ref_trust_allowed(
+                    client, repo, default, queues[repo].land, self._report_once),
+                report=self._report_once)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
@@ -541,11 +549,13 @@ class QueueMixin(DriverState):
         record_trusted(trusted, yes=self.yes, say=self.ports.say,
                        writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
         conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
+        trials = {k: v for ex in self._queue_execs.values() for k, v in ex.trials.items()}  # R6
         return {
             "wave_queues": queues,
             "queue_records": tuple(judgements.queues),
             "queue_slots": slots,
             "queue_conflicts": conflicts,
+            "queue_trials": trials,
             "queue_holds": holds,
             "queue_releases": releases,
             "bases": bases,
@@ -706,6 +716,8 @@ class QueueMixin(DriverState):
         archive = housekeeping_branch(branch, run, plan_slug)
         item_id = closeout_item_id(repo, batch.id)
         launch = self._launch(facts, batch, repo)
+        if not action.recorded and (why := self.unattended_hold(repo)) is not None:  # R8
+            return f"close-out held: {why}", False
         if action.recorded:
             self._append(
                 judgements, facts, batch,
@@ -793,6 +805,8 @@ class QueueMixin(DriverState):
             return "; ".join([f"close-out held: {'; '.join(skipped)}", *foreign]), False
         if not members:  # cloud-triage §E, p4-r10: a foreign batch is not a hold
             return "; ".join(foreign), False
+        if (why := self.unattended_hold(repo)) is not None:  # push-settings-gate R8: owed
+            return "; ".join([f"close-out held: {why}", *foreign]), False
         checkout = self.checkout(repo)
         try:
             checkout.fast_forward(switch=self.adapter.owns_checkout)

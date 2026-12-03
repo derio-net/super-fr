@@ -24,9 +24,9 @@ from fr.journal.model import (
     SCOPE_DIRS,
     TRACKED_BY_RE,
     JournalEntry,
-    JournalParseError,
     append_journal_entry,
     effective_finding_states,
+    entries_at,
     journal_now,
     leftover_ids,
     parse_journal,
@@ -107,18 +107,9 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
     return found
 
 
-def _entries(path: Path) -> list[JournalEntry]:
-    if not path.is_file():
-        return []
-    try:
-        return parse_journal(path.read_text())
-    except JournalParseError, OSError:
-        return []
-
-
 def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    entries = _entries(path)
+    entries = entries_at(path)
     states = effective_finding_states(entries)
     leftovers = set(leftover_ids(entries))
     ends: list[OpenEnd] = []
@@ -405,7 +396,7 @@ def owed_ends(repo_root: Path, journals: list[tuple[str, str]]) -> list[OwedEnd]
     out: list[OwedEnd] = []
     for scope, slug in journals:
         path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-        entries = _entries(path)
+        entries = entries_at(path)
         filed = owed_filed_as(entries)
         still = set(open_owed_ids(entries))
         for e in entries:

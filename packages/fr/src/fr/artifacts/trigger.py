@@ -197,9 +197,6 @@ EXEMPTIONS: Final[tuple[str, ...]] = (
 )
 """The complete list, flattened, so a test can assert it is *exactly* these."""
 
-_SKIP_FALSY: Final[frozenset[str]] = frozenset({"", "0", "false", "no", "off"})
-"""`FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise."""
-
 NON_INTERACTIVE_ENV_VAR: Final[str] = "FR_NON_INTERACTIVE"
 """Explicit opt-out for an operator (or wrapper) that HAS a TTY but does not
 want fr writing to git — a `script`/`expect` harness, a tmux-driven agent, a
@@ -230,8 +227,8 @@ def is_exempt(
     option that could be consuming it.
     """
     environ = os.environ if env is None else env
-    skip = (environ.get(SKIP_ENV_VAR) or "").strip().lower()
-    if skip not in _SKIP_FALSY:
+    # `FR_SKIP_MIGRATION=0` meaning "skip" would be a nasty surprise: the one falsy list.
+    if ci_truthy(environ, SKIP_ENV_VAR):
         return True
     if invoked_subcommand is not None and invoked_subcommand in EXEMPT_COMMANDS:
         return True

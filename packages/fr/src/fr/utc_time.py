@@ -2,7 +2,8 @@
 
 `parse_as_utc` returns an aware `datetime`, or `None` when the value is missing,
 empty, not a string or unparseable. Usage, debt, run liveness and triage claims
-read stamps this way, each keeping its own handling of `None`.
+read stamps this way, as do the run telemetry reader and the triage pacing state and
+quota records, each keeping its own handling of `None`.
 
 `fr.triage.timestamps.parse_aware` is the other contract (a naive time is unknown).
 Imports only the standard library.

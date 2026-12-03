@@ -1,2 +1,0 @@
-bump: minor
-summary: The wave driver uses a single-repo scope's own clone when --checkout is not given, lands a lone queue entry its PR's green merge ref already proved, re-reads a landing before calling it unmerged, says at once when queue.release is unstated, checks overlap case-blind, and serialises state import with driver passes

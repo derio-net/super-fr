@@ -245,6 +245,21 @@ def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> Non
         )
 
 
+def deliver_prose_gate(repo_root: Path, state: RunState) -> None:
+    """Spec 2026-12-01-post-merge-steps R3: refuse a run whose spec writes a post-merge
+    operator step as prose, with the message `brainstorm` and spec-review give, before the
+    PR body is rendered. A run with no spec, or a spec file that is not there, passes."""
+    from fr.artifacts.paths import emitted_path
+    from fr.ops.prose import spec_prose_refusal
+    from fr.requirements import run_spec
+
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return
+    if (refusal := spec_prose_refusal(spec_rel, emitted_path(repo_root, spec_rel))) is not None:
+        raise RunRefusal((Say(f"refused: {refusal}", markup=False, soft_wrap=True),), 2)
+
+
 def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn) -> None:
     """Render the PR body fr owns, then refuse `deliver` until the LIVE PR
     carries every required section (spec 2026-09-25 §5.C.4). The render is
@@ -265,6 +280,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
         PrBodyRefused,
         durable_pr_body_path,
         fr_markers,
+        handwritten_after_merge,
         missing_sections,
         render_pr_body,
         required_sections,
@@ -273,6 +289,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     from fr.settings import load_settings
     from fr.shape import deliver_shape_refusal
 
+    deliver_prose_gate(repo_root, state)  # post-merge-steps R3: before the render
     if (shape := deliver_shape_refusal(repo_root, state)) is not None:  # show-me-visuals R11
         raise RunRefusal((Say(f"refused: {shape}", markup=False, soft_wrap=True),), 2)
     deliver_pr_ask_gate(repo_root, state, pr)
@@ -312,6 +329,22 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             2,
         ) from e
     refuse_unclosed_owed(repo_root, state, live, ref, rel)
+    if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
+        edit = pr_command(repo_root, "edit", ref=ref, body=rel)
+        lines = "\n".join(f"  {line}" for line in handwritten)
+        raise RunRefusal(
+            (
+                Say(
+                    "refused: the PR body carries a hand-written after-merge section:\n"
+                    f"{lines}\nA step someone runs after merge belongs in the plan's ops.yaml, "
+                    "whose ops fr renders under `## Manual operations`. Move it there, remove "
+                    f"the section (`{edit}`), and resolve again",
+                    markup=False,
+                    soft_wrap=True,
+                ),
+            ),
+            2,
+        )
     if minimal:
         markers = fr_markers(live)
         if markers:

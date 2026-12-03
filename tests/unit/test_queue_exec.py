@@ -964,3 +964,125 @@ def test_the_real_prover_refuses_a_merge_ref_with_another_tree(tmp_path: Path) -
 def test_the_real_prover_proves_nothing_without_a_merge_ref(tmp_path: Path) -> None:
     clone, main, head, combo = _real_repo(tmp_path)
     assert _prove_real(clone, main, head, combo) is None
+
+
+def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gh#1905 review d-r2: a push refused for a required check still expected is a wait,
+    recorded nowhere, until `check_wait_minutes` pass on the same tip; then it is a halt
+    the operator sees, whose detail is not itself read as a wait."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueHaltEvent
+    from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
+    from fr.triage.wave_queue import is_check_pending
+
+    clock = [NOW]
+    recorded: list[Any] = []
+    ports = QueuePorts(
+        checkout=None, client=None, repo=REPO, scope="s", default="main", method="merge",  # type: ignore[arg-type]
+        version=None, config=QueueConfig(land="push", check_wait_minutes=30), scratch=None,  # type: ignore[arg-type]
+        record=lambda e, **k: recorded.append(e), entry_of=lambda key: None,
+        pr_of=lambda key: None, now=lambda: clock[0], sleep=lambda s: None,
+    )  # fmt: skip
+    ex = QueueExecutor(ports)
+    monkeypatch.setattr(ex, "main_now", lambda: "m" * 40)
+    monkeypatch.setattr(queue_exec, "landings_from", lambda *a, **k: [SimpleNamespace()])
+    waiting = LandResult("wait", detail="main requires a check that has not reported yet")
+    monkeypatch.setattr(queue_exec, "land_push", lambda *a, **k: waiting)
+    action = QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40)
+    record = QueueRecord(repo=REPO, scope="s", base="b0")
+
+    _, said = ex._land(action, record)
+    assert said.startswith("waiting:") and recorded == []
+    clock[0] = NOW + timedelta(minutes=29)
+    _, said = ex._land(action, record)
+    assert said.startswith("waiting:") and recorded == []
+    clock[0] = NOW + timedelta(minutes=30)
+    _, said = ex._land(action, record)
+    (halt,) = recorded
+    assert isinstance(halt, QueueHaltEvent) and halt.state == "held"
+    assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)
+
+
+# ---------------------------------------------- trials (2026-11-29-queue-overlap-authority R5, R8)
+
+
+def _trial_action(head: str = "h" * 40, base: str = "s" * 40) -> QueueAction:
+    return QueueAction(kind="queue-trial", repo=REPO, detail="trial-merge b", entries=("b",),
+                       batch="b", head=head, base=base, slots=(1,))  # fmt: skip
+
+
+def _trial_exec(answers: list[Any], calls: list[str]) -> Any:
+    from fr.triage.queue_exec import QueueExecutor
+
+    def trial(action: QueueAction) -> Any:
+        calls.append(f"trial:{action.batch}")
+        return answers.pop(0)
+
+    return QueueExecutor(replace(_eject_ports(calls), trial=trial))
+
+
+def _plan(*actions: QueueAction) -> QueuePlan:
+    return QueuePlan(REPO, "open", 1, actions)
+
+
+def test_a_trial_is_run_through_the_port_and_its_result_kept_beside_the_conflicts() -> None:
+    calls: list[str] = []
+    ex = _trial_exec([("x.py",)], calls)
+    (line,) = ex.execute(_plan(_trial_action()), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert calls == ["trial:b"]  # nothing recorded, nothing handed back
+    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)}
+    assert "x.py" in line
+    clean = _trial_exec([()], [])
+    clean.execute(_plan(_trial_action()), None)
+    assert clean.trials == {("b", "h" * 40, "s" * 40): ()}
+
+
+def test_a_trial_runs_once_per_head_and_target_per_process() -> None:
+    calls: list[str] = []
+    ex = _trial_exec([("x.py",)], calls)
+    ex.execute(_plan(_trial_action()), None)
+    ex.execute(_plan(_trial_action()), None)
+    assert calls == ["trial:b"]
+
+
+def test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing() -> None:
+    """R8, review p2-r4: a failed trial is tried again next pass (a transient failure does
+    not disable it for the driver's life), but said only once per (entry, head)."""
+    from fr.triage.queue_trial import TrialFailed
+
+    calls: list[str] = []
+    failed = TrialFailed("git merge: fatal: bad object")
+    ex = _trial_exec([failed, failed, ("x.py",)], calls)
+    first = ex.execute(_plan(_trial_action()), None)
+    again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): re-run, unsaid
+    assert ex.trials == {} and calls == ["trial:b", "trial:b"]
+    assert len(first) == 1 and "could not run" in first[0] and "waits" in first[0]
+    assert "git merge: fatal: bad object" in first[0]  # l-errors-r1: the cause is said
+    assert again == []
+    ok = ex.execute(_plan(_trial_action()), None)  # it runs at last: kept, never re-run
+    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)} and len(ok) == 1
+    ex.execute(_plan(_trial_action()), None)
+    assert calls == ["trial:b", "trial:b", "trial:b"]
+
+
+def test_a_trial_line_never_counts_as_acting() -> None:
+    """Review p2-r3: a pass that only ran trials moved nothing, so its lines are quiet and
+    the driver does not report the pass as having acted."""
+    ex = _trial_exec([("x.py",)], [])
+    (line,) = ex.execute(_plan(_trial_action()), None)
+    assert ex.quiet == {line}
+    assert "handed back next pass" not in line and "next pass while its head" in line
+    ex.execute(_plan(), None)
+    assert ex.quiet == set()
+
+
+def test_with_no_trial_port_nothing_runs_and_nothing_is_kept() -> None:
+    from fr.triage.queue_exec import QueueExecutor
+
+    ex = QueueExecutor(_eject_ports([]))
+    ex.execute(_plan(_trial_action()), None)
+    assert ex.trials == {}

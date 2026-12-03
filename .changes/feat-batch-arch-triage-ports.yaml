@@ -1,2 +1,0 @@
-bump: patch
-summary: The triage wave driver, batch dispatch and batch adopt move into fr/triage as modules that reach the command layer through one ports object; behaviour is unchanged.

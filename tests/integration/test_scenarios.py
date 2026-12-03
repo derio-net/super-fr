@@ -230,6 +230,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
+        "push-settings-gate",
         "opencode-store-v2",
         "opencode-plugin-v2",
         "closeout-owed",
@@ -413,6 +414,10 @@ def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_move_and_drift(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-move-and-drift", installed, tmp_path)
+
+
+def test_push_settings_gate(installed: Path, tmp_path: Path) -> None:
+    _scenario("push-settings-gate", installed, tmp_path)
 
 
 def test_repo_settings_git_policy(installed: Path, tmp_path: Path) -> None:

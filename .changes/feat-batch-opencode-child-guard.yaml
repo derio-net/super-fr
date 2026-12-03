@@ -1,2 +1,0 @@
-bump: patch
-summary: "OpenCode plugin: a subagent session is held to its parent's pipeline shell and push guards, and a subagent's pipeline skill arms the top-level session."

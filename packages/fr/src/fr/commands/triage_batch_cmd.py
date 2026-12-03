@@ -107,6 +107,7 @@ from fr.commands.triage_kanban_cmd import try_load as try_load
 from fr.config.space import LEGACY_PROFILES, PROFILES
 from fr.config.space import rel as space_rel
 from fr.ghclient import MERGE_METHODS, GhClient, UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused, gate_for
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.isolation.adopt import (
     session_worktree,
@@ -117,6 +118,7 @@ from fr.labels import (
     passed_gates,
 )
 from fr.services.resolve import resolve_services
+from fr.settings import SettingsError
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     EventWriter,
@@ -222,7 +224,9 @@ from fr.triage.model import (
 from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
+from fr.triage.plan_overlap import cwd_plans
 from fr.triage.privacy import VisibilityUnreadable, guard_write
+from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_exec import (
     QueueWriter,
 )
@@ -762,7 +766,8 @@ def batch_create_command(
     console.print(f"created batch {new.id} ({plural(len(new.ids), 'issue')})", markup=False)
     _say_takes(new.id, admitted)
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id))
+    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id,
+                                  plans=cwd_plans(judgements, facts)))  # fmt: skip
     if new.wave is not None:  # a wave makes claims owed from now (R3)
         free = [k for k in new.ids if k not in dict(admitted)]
         _settle_claims(env, _claim_ops(new, free, facts, env.me), yes=yes)
@@ -853,9 +858,8 @@ def batch_edit_command(
     console.print(f"edited batch {new.id}", markup=False)
     _say_takes(new.id, [(k, h) for k, h in admitted.items() if k in added])
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(
-        overlap_lines(_replace(judgements.batches, new), judgements, facts, only=new.id)
-    )
+    _print_overlaps(overlap_lines(_replace(judgements.batches, new), judgements, facts,
+                                  only=new.id, plans=cwd_plans(judgements, facts)))  # fmt: skip
     owed_before = batch.wave is not None or stage != "proposed"
     owed_after = new.wave is not None or stage != "proposed"
     dropped = [k for k in batch.ids if k not in new.ids]
@@ -1164,7 +1168,9 @@ def batch_suggest_command(
     """Print candidate groupings and the overlaps within one wave. Writes nothing."""
     _, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
     found = suggest(judgements, facts)
-    overlaps = overlap_lines(judgements.batches, judgements, facts)
+    overlaps = overlap_lines(
+        judgements.batches, judgements, facts, plans=cwd_plans(judgements, facts)
+    )
     if not found and not overlaps:
         console.print("no suggestions")
         return
@@ -1197,6 +1203,14 @@ def _checkout_refusal(checkout_path: Path | None, owner_repo: str) -> str | None
             f"not the batch's repo {owner_repo}"
         )
     return None
+
+
+def _remote_gate(root: Path) -> RemoteWriteGate:
+    """The clone's git.push/git.pr gate, asking on the terminal (push-settings-gate R5)."""
+    try:
+        return gate_for(Path(root))
+    except SettingsError as exc:
+        _fail(str(exc))
 
 
 def _open_checkout(path: Path | None, owner_repo: str) -> Checkout:
@@ -2283,6 +2297,12 @@ def batch_closeout_command(
         resumed = _resume_or_refuse(client, checkout, owner_repo, branch, allowed)
     except FORGE_ERRORS as exc:
         _fail(f"a forge read failed: {exc}", code=1)
+    gate = _remote_gate(checkout.path)
+    try:  # push-settings-gate R5: asked before the marker and the worktree
+        if resumed is None:
+            gate.approve([RemoteWrite("push", branch), RemoteWrite("pr", branch)])
+    except RemoteWriteRefused as exc:
+        _fail(f"close-out wrote nothing: {exc}")
     marker = CollectedCloseout(repo=owner_repo, item=item, branch=branch, at=_now(),
                                planned=[b.id for b in owed])  # fmt: skip
     _save_marker(target, branch, create=marker)
@@ -2306,7 +2326,7 @@ def batch_closeout_command(
                 members, tree=tree, forge=client, repo=owner_repo, default=default,
                 branch=branch, record=lambda bid, br: None,
                 hold=lambda bid, why: _record_hold(target, facts, bid, item, why),
-                say=_say, unreadable=unreadable, transient=transient,
+                say=_say, unreadable=unreadable, transient=transient, gate=gate,
                 report=_wave_report_text(
                     judgements, owner_repo, members, scope=scope_id(_scope(repo, org))
                 ),
@@ -2703,6 +2723,7 @@ def command_ports() -> DriverPorts:
         make_checkout=_late("make_checkout"),
         open_checkout=_late("_open_checkout"),
         checkout_refusal=_late("_checkout_refusal"),
+        remote_gate=_late("_remote_gate"),
         fresh_config=_late("_fresh_config"),
         load_runner=_late("load_runner"),
         work_item=_late("work_item"),
@@ -2730,6 +2751,7 @@ def command_ports() -> DriverPorts:
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
         visibility_client=_late("triage_cmd", "make_visibility_client"),
+        authority=ForgeLoginAuthority(no_requester),  # the driver only judges (p3-r1)
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),
