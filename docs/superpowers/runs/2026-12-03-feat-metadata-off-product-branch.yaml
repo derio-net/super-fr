@@ -1,0 +1,28 @@
+schema_version: 12
+run: 2026-12-03-feat-metadata-off-product-branch
+workflow: fr-goal@1
+branch: feat/metadata-off-product-branch
+started: '2026-12-03T17:05:26+00:00'
+cursor: brainstorm
+steps:
+  brainstorm:
+    state: pending
+  spec-review:
+    state: pending
+  plan:
+    state: pending
+  plan-review:
+    state: pending
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
+driver: standalone
+fr_version: 9.1.0
