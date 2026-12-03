@@ -21710,6 +21710,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-03T09:36:58.344521Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-03T09:37:51.801126Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -24320,6 +24335,17 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-03T09:37:16.328736Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-03T09:37:51.801126Z'
+    keys:
+    - super-fr#1591
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -25046,6 +25072,8 @@ batches:
     pr: 1915
     head: 8cfafa4a6190e634b48b8bf43a5123a1129d56b0
     patch_id: f959ccbdaeb2d5d22c7a110d40663702c04029dd
+  - kind: post_merge
+    at: '2026-12-03T09:36:26.093344Z'
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
@@ -28038,6 +28066,11 @@ queues:
     patch_id: f959ccbdaeb2d5d22c7a110d40663702c04029dd
     base: 7b83114cc8138424a9f501d18b953dae107cf65b
     parent: 7b83114cc8138424a9f501d18b953dae107cf65b
+  - kind: queue_land
+    at: '2026-12-03T09:34:36.780548Z'
+    main: 59d978df33786d18b2c516cb2526abcfd448a1d4
+    entries:
+    - batch: consumer-ci-pin
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
