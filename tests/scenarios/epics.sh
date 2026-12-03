@@ -107,6 +107,10 @@ run_fr out epic check --offline
 require_exit 0 "$out"
 
 # --- the tree is a valid one ----------------------------------------------------------
+# The fixtures above carry literal stamps. A kind's version moves with fr, so bring the
+# tree to this fr's versions first: the check below is of structure, never of a stamp.
+run_fr out migrate artifacts --yes
+if [ "$RC" -ne 0 ]; then printf '%s\n' "$out" >&2; fail "fr migrate artifacts refused the epic tree"; fi
 run_fr out validate artifacts
 if [ "$RC" -ne 0 ]; then printf '%s\n' "$out" >&2; fail "fr validate artifacts refused the epic tree"; fi
 
