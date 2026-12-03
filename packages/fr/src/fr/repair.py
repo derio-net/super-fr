@@ -9,7 +9,7 @@ lifecycle-independent form (2026-06-06 spec-path-repair design):
   `spec:` (same-repo only) → bare filename.
 - spec-table `## Implementation Plans` headers → the canonical
   `Plan | Repo | File | Depends on` column labels (2026-07-06
-  spec-table-header-guard design): `_append_spec_row` writes repo/file/
+  spec-table-header-guard design): `append_spec_row` writes repo/file/
   depends-on into columns 2-4 unconditionally, so a differently-labeled
   header (hand-authored, no canonical template exists) leaves a table
   that lies about what it holds even though parsing is positional and

@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict, #1519); 2026-11-27 still true after queue-followups (verification-strategies.md gained only a review stamp); 2026-11-26 landing-method, a pull request the log names that the forge closed unmerged counts as landed (R7); 2026-11-25 still true; the verification-strategies page it covers gained the configuration homes and the protection rule (S1), which change no gate; the page says so; 2026-11-23 still true; gate-backfill.md and verification-strategies.md were only re-stamped for the 3.14 reformat (#1589); 2026-11-23 still true; verification-strategies gained the settle override line, which sets no gate (pr-readiness-wait). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-21 still true; release.py's protection-refusal hint now names the "require ci-ok" ruleset and setup-release-app.sh (release-app-hardening); 2026-11-19 still true; release.py staged suite passes -m "" to keep the scenario tier (local-suite-cost); 2026-11-17 still true; gate-backfill now says a tracker close reports every error kind (batch triage-intake); 2026-11-21 the queue lands a gate:devops pull request after the stage released it and holds later entries until post-merge is done; 2026-11-20 added the merge queue's hold on a release (wave merge queue); 2026-11-19 still true; release.py staged suite passes -m "" to keep the scenario tier (local-suite-cost)
+reviewed: 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict, #1519); 2026-11-27 still true after queue-followups (verification-strategies.md gained only a review stamp); 2026-11-26 landing-method, a pull request the log names that the forge closed unmerged counts as landed (R7); 2026-11-25 still true; the verification-strategies page it covers gained the configuration homes and the protection rule (S1), which change no gate; the page says so; 2026-11-23 still true; gate-backfill.md and verification-strategies.md were only re-stamped for the 3.14 reformat (#1589); 2026-11-23 still true; verification-strategies gained the settle override line, which sets no gate (pr-readiness-wait). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-21 still true; release.py's protection-refusal hint now names the "require ci-ok" ruleset and setup-release-app.sh (release-app-hardening); 2026-11-19 still true; release.py staged suite passes -m "" to keep the scenario tier (local-suite-cost); 2026-11-17 still true; gate-backfill now says a tracker close reports every error kind (batch triage-intake); 2026-11-21 the queue lands a gate:devops pull request after the stage released it and holds later entries until post-merge is done; 2026-11-20 added the merge queue's hold on a release (wave merge queue); 2026-11-19 still true; release.py staged suite passes -m "" to keep the scenario tier (local-suite-cost)
 ---
 
 ## What work cannot finish in the pull request?
@@ -70,11 +70,27 @@ spec says. `fr verification exit --run <id>` prints the kinds and gates the rule
 repo can switch the whole thing off with `artifacts.gates: off`; then fr computes, labels and
 holds no gate.
 
+## What if a run ships to more than one environment?
+
+A spec can declare environments in order with `environments: staging, prod` in its
+`## Verification` section. Each post-merge gate then exists once for each environment, as
+an **instance**: `devops@staging`, `tester@staging`, `devops@prod`, `tester@prod`. A Test
+Plan step says which instance it belongs to with a tag such as `[tester@prod]`, and a
+`gate:` line may name an instance too. A spec with no `environments:` keeps the plain
+`tester` and `devops` gates, and nothing else changes.
+
+The instances have a fixed order: the unscoped ones first, then each environment in the
+order the spec declares it, its devops instance before its tester instance. fr passes them
+in that order only. `fr gate pass` refuses an instance while an earlier one is still held,
+and names the command that walks the earlier one.
+
 ## Why are the labels the ledger?
 
 When fr delivers the run, it puts a `verification:<kind>` label and a `gate:<gate>` label
-for each post-merge gate on the pull request. A gate is **held** while the pull request has
-`gate:<g>` and no `gate:<g>-passed`. The passed label is the record of a pass, and nothing
+for each post-merge gate on the pull request. With environments, there is one label for each
+instance, such as `gate:tester@prod`. A gate is **held** while the pull request has
+`gate:<g>` and no `gate:<g>-passed`; an instance is held the same way, and a held instance
+holds the release as the plain gate does. The passed label is the record of a pass, and nothing
 removes it. Nothing about a gate lives in a file in the repo, so passing one needs no commit.
 
 ## Who passes a gate?
@@ -82,7 +98,13 @@ removes it. Nothing about a gate lives in a file in the repo, so passing one nee
 A person passes a gate, or a record shows that the work the gate guards is done.
 
 - **Tester.** When the gate has acceptance rows and every one of them is walked on the
-  default branch, the triage driver passes the gate itself. A row is walked when its status
+  default branch and nothing recorded still holds the gate, the triage driver passes the gate
+  itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
+  outcome of each Test Plan step it owns, and each of its rows must be walked. A devops
+  instance that the operations do not take over also needs the evidence of each operation.
+  When the rows are walked and something is still open, the driver passes nothing and says
+  `gate-held`, once. The line names each open item and the command that records it:
+  `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for a devops gate. A row is walked when its status
   is `walked` and its latest walk passed: a later failing walk opens it again. A drive of the
   whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo
@@ -90,7 +112,8 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   cursors count as one), and that run must not name a different pull request. When the run
   check fails, the driver says so once and passes nothing. It never passes a run-level gate
   that no row inherits, nor a `devops` gate added because the plan has operations: those
-  need an explicit pass. Otherwise you walk the rows
+  need an explicit pass. Otherwise you walk the steps and rows with `fr tester gate --run <id>`
+  ([the tester gate](../tester-gate.md)), walk the rows
   ([fr-acceptance](fr-acceptance.md)) or record the pass by hand:
 
         fr gate pass --pr 123 --gate tester --notes "walked the install on a clean machine" --yes
@@ -99,7 +122,8 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   its own command; [the DevOps gate](fr-devops-gate.md) covers it. `fr gate pass --gate devops`
   refuses while any recorded operation, devops test step or devops row is still open.
 
-`fr gate pass` reads the run's records for both gates. The run is `--run <id>`, else the run
+`fr gate pass --gate <instance>` takes an instance such as `tester@prod`; it also refuses
+while an earlier instance is held. It reads the run's records for both gates. The run is `--run <id>`, else the run
 whose branch is the pull request's head branch. It refuses while a step the gate owns has no
 `ran` or `n/a` outcome, or a row the gate owns is not walked, and it lists each one. For
 `--gate tester` with no run, it passes as before. A test step can name the rows it proves,

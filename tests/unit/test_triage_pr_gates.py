@@ -12,7 +12,16 @@ from fr.triage.batch_drive import Snapshot, drive_pass
 from fr.triage.batch_drive_types import GatedRow, GateLedger, LooseLedger
 
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _snap
-from tests.unit.triage_board_fixtures import REPO, dispatch, facts, issue, j, judgements, pr
+from tests.unit.triage_board_fixtures import (
+    NO_BLOCKERS,
+    REPO,
+    dispatch,
+    facts,
+    issue,
+    j,
+    judgements,
+    pr,
+)
 from tests.unit.triage_board_fixtures import batch as mk_batch
 
 CLOSEOUT = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "fake", "handle": "c"}
@@ -21,6 +30,7 @@ OTHER = f"{REPO}#8"
 
 
 def _ledger(*labels: str, rows: tuple[GatedRow, ...] | None, **kw: Any) -> GateLedger:
+    kw.setdefault("blockers", NO_BLOCKERS)
     return GateLedger(pr=50, labels=frozenset(labels), rows=rows, **kw)
 
 
@@ -119,7 +129,9 @@ def test_a_batch_pr_without_a_closeout_is_not_loose_but_a_closed_out_one_is() ->
 
 
 def _loose(number: int, rows: tuple[GatedRow, ...] | None, *labels: str) -> LooseLedger:
-    ledger = GateLedger(pr=number, labels=frozenset(labels or ("gate:tester",)), rows=rows)
+    ledger = GateLedger(
+        pr=number, labels=frozenset(labels or ("gate:tester",)), rows=rows, blockers=NO_BLOCKERS
+    )
     return LooseLedger(REPO, number, f"feat/x{number}", ledger)
 
 
@@ -135,7 +147,9 @@ def test_a_loose_ledger_with_walked_rows_plans_a_gate_pass() -> None:
 
 def test_r3_a_loose_pr_and_a_gated_batch_citing_one_issue_label_it_once() -> None:
     b1 = _dispatched("b1", 7)
-    batch_ledger = GateLedger(pr=101, labels=frozenset({"gate:tester"}), rows=(_walked(ISSUE),))
+    batch_ledger = GateLedger(
+        pr=101, labels=frozenset({"gate:tester"}), rows=(_walked(ISSUE),), blockers=NO_BLOCKERS
+    )
     plan = drive_pass(
         _snap(
             [b1],
@@ -159,7 +173,7 @@ def test_r8_a_closed_out_batchs_gated_pr_is_passed_once_through_the_loose_route(
 
     f, jd = _with_batch(closeout=True)
     (loose,) = pr_gates.loose_prs(f, jd.batches)
-    walked = replace(loose.ledger, rows=(_walked(),))
+    walked = replace(loose.ledger, rows=(_walked(),), blockers=NO_BLOCKERS)
     (batch,) = jd.batches
     plan = drive_pass(
         _snap(

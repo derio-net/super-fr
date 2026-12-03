@@ -20,6 +20,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
+from fr.triage import ci_rerun
 from fr.triage.approval import ensure_approval_label, facts_without_label, settle_approvals
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
 from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
@@ -40,6 +41,7 @@ from fr.triage.claims import held_line
 from fr.triage.components import page
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
+from fr.triage.fresh_sessions import age_unreadable_line, restart_exclude, restart_lines
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.merge_stops import MergeStop, record_stop
 from fr.triage.model import (
@@ -59,7 +61,7 @@ from fr.triage.wave_driver_reads import _closeout_head
 from fr.triage.wave_driver_snapshot import _chosen, _find
 from fr.triage.wave_queue import REPORT_KINDS as QUEUE_REPORT_KINDS
 from fr.triage.wave_queue import queue_action_line, queue_landed, queue_line
-from fr.verification.labels import close_gate_trackers, pass_gate
+from fr.verification.labels import GateOrderRefused, close_gate_trackers, pass_gate
 
 _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "warn"}
 """The pass action each queue report becomes (`fr.triage.queue_reports.queue_reports`)."""
@@ -68,7 +70,9 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again next pass, never fatal to the pass."""
 
-_LIVE_READ_ACTIONS = frozenset({"closeout", "archive-conflict", "adopt", "settle", "post-merge"})
+_LIVE_READ_ACTIONS = frozenset(
+    {"closeout", "archive-conflict", "adopt", "settle", "post-merge", "closeout-adopt"}
+)
 
 
 class ExecuteMixin(DriverState):
@@ -135,6 +139,7 @@ class ExecuteMixin(DriverState):
         pass ends there; a partial one collects only the changed repos and reads nothing
         live for the carried ones; an essential-only one dispatches nothing and leaves
         the board as it was."""
+        self._pass_started = self.ports.now()  # the restart spares what this pass starts (R1)
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
@@ -187,7 +192,7 @@ class ExecuteMixin(DriverState):
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
-        self._ctx_checked, self._ctx_held = set(), {}
+        self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
         self._unknown_said = set()
@@ -195,6 +200,8 @@ class ExecuteMixin(DriverState):
         self._restart = {}
         self._conflicts = {}
         self._export_refusals = 0
+        self._cap_refused = False
+        self._plan_occupants = frozenset()
         self._export_failures = 0
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
@@ -250,7 +257,9 @@ class ExecuteMixin(DriverState):
         self.held_by = plan.held_by
         self._unfinished = unfinished_waves(snap)
         acted = False
-        in_flight = sum(1 for b in snap.batches if snap.stages[b.id] in LIVE_STAGES)
+        # the plan's own count: the executor and the planner read one cap rule (R1, R2)
+        self._plan_occupants = plan.occupants
+        in_flight = len(plan.occupants)
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -274,7 +283,7 @@ class ExecuteMixin(DriverState):
                         try:
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
-                                acted = True
+                                acted = acted or line not in executor.quiet  # p2-r3
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "
@@ -290,8 +299,9 @@ class ExecuteMixin(DriverState):
                 refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if self._export_refusals > refused:  # refused before any write: a warning
-                    action = replace(action, kind="warn")
+                if self._export_refusals > refused or self._cap_refused:  # refused before
+                    action = replace(action, kind="warn")  # any write: a warning
+                self._cap_refused = False
                 if (
                     outcome
                     or action.kind
@@ -360,7 +370,15 @@ class ExecuteMixin(DriverState):
         """Restart idle sessions once per recorded runner, after every close-out this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
-        and none of it holds the drive or changes `--once`'s exit code."""
+        and none of it holds the drive or changes `--once`'s exit code. Every session the
+        state records as freshly started is excluded (2026-12-01-restart-fresh-sessions R1)."""
+        if not self._restart:
+            return
+        try:
+            exclude = restart_exclude(self.target, self._pass_started, self.ports.now())
+        except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
+            self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
+            return
         for name, probe in self._restart.items():
             runner = self._try_runner(name)
             if runner is None:
@@ -376,7 +394,7 @@ class ExecuteMixin(DriverState):
                         f"runner `{name}` cannot restart sessions: {refusal}",
                     )
                     continue
-                result = runner.restart_idle()
+                result = runner.restart_idle(exclude=exclude)
             except Exception as exc:  # noqa: BLE001 - upkeep, never the drive's work
                 self.ports.err_console(
                     f"[yellow]warning:[/yellow] restarting `{escape(name)}` sessions failed: "
@@ -384,11 +402,12 @@ class ExecuteMixin(DriverState):
                     soft_wrap=True,
                 )
                 continue
-            self.ports.say(
-                f"restart: {result.ok} ok, {result.skipped} skipped, {len(result.failed)} failed"
-            )
-            for pane, reason in result.failed:
-                self.ports.say(f"restart failed {pane}: {reason}")
+            for line in restart_lines(result.ok, result.skipped, result.failed, result.unnamed):
+                self.ports.say(line)  # lost names named and counted (R5)
+            if result.age_unreadable:
+                self._report_once(
+                    f"restart-age\0{name}", age_unreadable_line(result.age_unreadable)
+                )
 
     def _write_board(self) -> None:
         """Render the Batches page from what this pass left on disk (R11). A board that cannot
@@ -562,6 +581,30 @@ class ExecuteMixin(DriverState):
                     f"pages-memory\0{exc}", f"could not remember the pages' state: {exc}"
                 )
 
+    def _eject_handback(
+        self, action: Action, facts: Facts, batch: Batch, repo: str
+    ) -> tuple[str, bool]:
+        """Rebuild the queue's eject from the latest owed event and hand it back again; the
+        hand-back's own event (or the head moving) discharges it (R9)."""
+        from fr.triage.handback_rules import owed_handback
+        from fr.triage.wave_queue import QueueAction
+
+        owed = owed_handback(batch, action.head)
+        if owed is None:
+            return "", False
+        queued = QueueAction(
+            kind="queue-eject", repo=repo, detail=owed.detail, entries=(batch.id,),
+            slots=tuple(owed.slots), base=owed.base, head=owed.head, reason=owed.reason,
+            checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
+            batch=batch.id,
+        )  # fmt: skip
+        line, did = self._queue_hand_back_did(queued, facts, repo)
+        if not line:
+            return "", did  # nothing new this pass (the hand-back's line names the eject)
+        # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
+        # line is not repeated every pass, a new one (the session now blocked) is said
+        return (line if did else self._once(f"owed\0{batch.id}\0{owed.head}\0{line}", line)), did
+
     def _act(self, action: Action, facts: Facts, in_flight: int) -> tuple[str, bool, int]:
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
@@ -585,6 +628,13 @@ class ExecuteMixin(DriverState):
         if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",
                            "closeout-needs-review", "closeout-unrecorded"):  # fmt: skip
             return action.detail, False, in_flight
+        if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
+            where = action.repo or action.batch
+            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{action.detail}"
+            if key in self.warned:
+                return "", False, in_flight
+            self.warned.add(key)
+            return action.detail, False, in_flight
         if action.kind in ("claim", "refresh", "release", "settle"):
             if action.kind == "claim" and action.batch in self._held_now:
                 return "", False, in_flight  # one claim was lost: the batch's rest wait (R6)
@@ -601,6 +651,13 @@ class ExecuteMixin(DriverState):
         repo = batch_repo(batch, facts)
         if repo is None:
             return action.detail, False, in_flight
+        if action.kind == "ci-rerun":  # batch-driver-resilience R12: the executor is ci_rerun's
+            did = ci_rerun.execute(self.client(facts, repo), repo, action, self.ports.say,
+                                   self._rerun_memo)  # fmt: skip
+            return ("re-ran" if did else "not re-run; handed back next pass"), did, in_flight
+        if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
+            line, did = self._eject_handback(action, facts, batch, repo)
+            return line, did, in_flight
         if action.kind == "conflict-probe":
             line, did = self._probe_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight
@@ -615,9 +672,17 @@ class ExecuteMixin(DriverState):
         if action.kind == "post-merge":
             outcome, did = self._post_merge(facts, judgements, batch, repo)
             return outcome, did, in_flight
-        if action.kind == "closeout-reopened":
+        if action.kind in ("closeout-reopened", "closeout-duplicate"):  # a Need: writes nothing
             self.warned.add(action.head)
             return action.detail, False, in_flight
+        if action.kind == "closeout-adopt":  # R8: reopened, an ordinary open close-out again
+            marker = next((c for c in judgements.closeouts if c.item == action.key), None)
+            if marker is not None:
+                self.ports.save_marker(self.target, marker.branch, closed=False)
+            if marker is None:
+                return (f"close-out marker {action.key} not found; nothing reopened",
+                        False, in_flight)  # fmt: skip
+            return action.detail, True, in_flight
         if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
             return self._collected_record(action, facts, judgements, repo), True, in_flight
         if action.kind == "closeout-handback":
@@ -650,7 +715,10 @@ class ExecuteMixin(DriverState):
             return action.detail, True, in_flight
         if in_flight >= self.max_inflight:  # the cap fills within a pass (the queue's merge
             self._held += 1  # lands on a later one, so a slot frees only then)
-            return "held: the in-flight cap is reached", False, in_flight
+            self._cap_refused = True  # the plan ordered it: a disagreement, never a plain hold
+            return (f"planned, but the executor counts {in_flight} in flight against the cap "
+                    f"{self.max_inflight} (plan: {', '.join(sorted(self._plan_occupants))})",
+                    False, in_flight)  # fmt: skip
         try:
             # dispatch_batch's own plan: one line per action here
             with self.ports.capture_console():
@@ -710,8 +778,17 @@ class ExecuteMixin(DriverState):
         try:
             pass_gate(
                 self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None,
+                comment=comments_off is None, envs=action.envs, run=action.run,
             )  # fmt: skip
+        except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
+            # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
+            # per PR, instance and reason, not on every pass.
+            line = f"PR #{action.pr}: gate:{action.gate} not passed: {exc}"
+            key = f"gate-order\0{repo}\0{action.pr}\0{action.gate}\0{exc}"
+            if key in self.warned:
+                return "", False
+            self.warned.add(key)
+            return line, False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False

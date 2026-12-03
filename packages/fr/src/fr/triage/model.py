@@ -35,7 +35,7 @@ from pydantic import (
 from fr.config.space import PRODUCT_TRIAGE_STATE
 from fr.gates import Gate
 from fr.isolation.types import _home
-from fr.triage.errors import TriageError
+from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
 
 # The version this fr WRITES for facts.json, on EVERY scope. 4 added the `group` scope kind
@@ -110,9 +110,16 @@ from fr.triage.stage import Stage, derive_stage
 # body (admit markers are version 2), and a PR's title is kept only for a trusted author. A file
 # below 22 loads with every issue's admission unread and its ineligible issues' text, and every
 # untrusted PR's title, withheld, so a `ready-fr` issue in it is ineligible until the next collect.
-FACTS_SCHEMA: Final[int] = 22
+# 23 adds (2026-11-30-queue-followups-2 R5) the unstated `queue.release`: `QueueBlock.release`
+# is `None` when `.fr/triage.yaml` leaves it out, and `to_json` dumps it as `null`, which a
+# closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
+# as stated. The same unreleased 23 adds (R8e) `QueueBlock.trust_merge_ref`, dumped as `false`
+# when left out; a file below 23 reads it as false, the witness off.
+FACTS_SCHEMA: Final[int] = 23
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 14 (the `conflict` event's `onto`
+# The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
+# 2026-11-30-queue-followups-2 R10; 15 was the `handback_owed` event,
+# 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
 # `queues:` list and its events, a batch's `deferred` and `requeued` events and an
 # approval's `patch_id`, 2026-11-19-wave-merge-queue R24; 12 was recovery ownership/session
@@ -127,8 +134,8 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[14] = 14
-JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+JUDGEMENTS_SCHEMA: Literal[16] = 16
+JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
 
 ScopeKind = Literal["repo", "org", "group"]
 SCOPE_NAME_LIMIT = 80
@@ -490,9 +497,9 @@ class Truncation(_Strict):
         """One plain-words sentence (no final stop) for this warning, naming its remedy.
 
         *target* is `self.target` already escaped for wherever it prints; CLI and
-        board share this wording (review r-p3-copy). Only the PR list has a flag;
-        the issue and repo lists have none, and the sentence says so rather than
-        inventing one.
+        board share this wording (review r-p3-copy). Only the PR history and the
+        gate-labelled PR list have a flag; the issue and repo lists have none, and
+        the sentence says so rather than inventing one.
         """
         if self.source == "closed-in-progress":
             return (
@@ -501,9 +508,15 @@ class Truncation(_Strict):
                 f"({self.limit}), so the closed-but-in-progress set may be incomplete; "
                 "no flag raises this limit"
             )
+        if self.source == "prs":
+            return (
+                f"the PR history (open and closed PRs) for {target} returned exactly its "
+                f"limit ({self.limit}), so older PRs' issue links may be missing; open PRs are "
+                "listed separately; raise it with --pr-limit"
+            )
         remedy = (
             "raise it with --pr-limit"
-            if self.source in ("prs", "gated-prs")
+            if self.source == "gated-prs"
             else "no flag raises this limit"
         )
         return (
@@ -513,7 +526,6 @@ class Truncation(_Strict):
 
 
 _LIST_WORDS: dict[str, str] = {
-    "prs": "PR list",
     "issues": "issue list",
     "repos": "repo list",
     "closed-in-progress": "closed fr:in-progress / fr:claimed list",
@@ -679,10 +691,15 @@ class QueueBlock(_Strict):
     depth: int = Field(default=2, ge=1)
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
-    release: Literal["workflow", "none"] = "workflow"
+    # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
+    release: Literal["workflow", "none"] | None = None
     release_workflow: str | None = None
     release_wait_hours: int = Field(default=6, ge=1)
     stall_hours: int = Field(default=4, ge=1)
+    # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e) is opt-in: true only where
+    # the repo's `pull_request` CI tests the merge commit (`actions/checkout`'s default), never
+    # the PR head. False: no slot is ever proven by its PR's CI.
+    trust_merge_ref: bool = False
 
 
 class TriageConfig(_Strict):
@@ -852,6 +869,34 @@ class Facts(_Strict):
     # `triage.state_repo` (spec 2026-11-19 R20, schema 19): read for a one-repo scope by an
     # explicit collect, carried by the loops; `fr triage check` compares it with the record.
     state_repo_declared: dict[str, str] = {}
+
+    def collected_prs(self, repo: str | None = None) -> list[PullRequest]:
+        """Every PR collect filed, of every state: top-level `prs`, each issue's `prs`,
+        `batch_prs`, `judged_prs` and `gated_prs`, in that order, each (repo, number) once
+        with the first copy winning. *repo* filters case-blind. Callers filter by state
+        (spec 2026-12-01-restart-fresh-sessions R10)."""
+        want = repo.lower() if repo is not None else None
+        seen: set[tuple[str, int]] = set()
+        out: list[PullRequest] = []
+        pools = (
+            self.prs,
+            (p for issue in self.issues for p in issue.prs),
+            self.batch_prs,
+            self.judged_prs,
+            self.gated_prs,
+        )
+        for pool in pools:
+            for pr in pool:
+                key = (pr.repo.lower(), pr.number)
+                if key in seen or (want is not None and key[0] != want):
+                    continue
+                seen.add(key)
+                out.append(pr)
+        return out
+
+    def find_pr(self, repo: str, number: int) -> PullRequest | None:
+        """The collected PR *number* of *repo* (case-blind), whichever list holds it."""
+        return next((p for p in self.collected_prs(repo) if p.number == number), None)
 
     @field_validator("schema_")
     @classmethod
@@ -1139,6 +1184,25 @@ class RedHandbackEvent(_Strict):
     delivered: RedDelivery
 
 
+class HandbackOwedEvent(_Strict):
+    """The wave queue ejected PR #*pr* at *head* for *reason* and owes its session the
+    hand-back (R8, written BEFORE the `queue_eject`, so a failed message is retried each
+    pass until a later event discharges it, R9). The rest is the eject's own detail, enough
+    to rebuild the hand-back. Needs judgements schema 15. Written by the engine only."""
+
+    kind: Literal["handback_owed"]
+    at: AwareDatetime
+    pr: int
+    head: str = Field(min_length=1)
+    reason: Literal["conflict", "red"]
+    detail: str = ""
+    checks: list[str] = []
+    paths: list[str] = []
+    base: str = ""
+    slots: list[int] = []
+    decision: str = ""
+
+
 class EnqueueEvent(_Strict):
     """The driver put PR #*pr* at *head* into the base's merge queue with the base at
     *base* (§D, R13). Needs judgements schema 9. Written by the engine only."""
@@ -1424,6 +1488,27 @@ class QueueApprovalEvent(_Strict):
     voided_at: str | None = None
 
 
+class QueueTrustedEvent(_Strict):
+    """Combination *sha* in slot *slot* (tree *tree*, entry *head* over *base*) is proven by
+    its PR's CI: the merge-ref commit *source* holds the same tree, and the gate *checks* ran
+    on `pull_request` runs created at or after *since* (and after the merge-ref commit was
+    written; that bound is enforced, not recorded), when the queue recorded `main` at
+    *base* (spec 2026-11-30-queue-followups-2 R8, R10). The combination reads green while its
+    own checks do not fail. Needs judgements schema 16. Written by the engine only, under
+    --yes."""
+
+    kind: Literal["queue_trusted"]
+    at: AwareDatetime
+    slot: int = Field(ge=1)
+    sha: str = Field(min_length=1)
+    tree: str = Field(min_length=1)
+    source: str = Field(min_length=1)
+    head: str = Field(min_length=1)
+    base: str = Field(min_length=1)
+    since: AwareDatetime
+    checks: list[str] = Field(min_length=1)
+
+
 QueueEvent = Annotated[
     QueueOpenEvent
     | QueueBuiltEvent
@@ -1436,7 +1521,8 @@ QueueEvent = Annotated[
     | QueueRetryEvent
     | QueueReleaseEvent
     | QueuePostmergeDoneEvent
-    | QueueApprovalEvent,
+    | QueueApprovalEvent
+    | QueueTrustedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1518,6 +1604,12 @@ SCHEMA_13_EVENTS = frozenset(
 """The event kinds only a schema 13 `judgements.yaml` may carry (wave-merge-queue R24). A
 queue's `approval` is in no set: `queues:` itself needs schema 13."""
 
+SCHEMA_15_EVENTS = frozenset({"handback_owed"})
+"""The event kinds only a schema 15 `judgements.yaml` may carry (batch-driver-truth R8)."""
+
+SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
+"""The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -1545,6 +1637,8 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (10, SCHEMA_10_EVENTS),
     (11, SCHEMA_11_EVENTS),
     (13, SCHEMA_13_EVENTS),
+    (15, SCHEMA_15_EVENTS),
+    (16, SCHEMA_16_EVENTS),
 )
 
 
@@ -1565,7 +1659,8 @@ BatchEvent = Annotated[
     | CloseoutHoldEvent
     | ArchiveConflictEvent
     | DeferredEvent
-    | RequeuedEvent,
+    | RequeuedEvent
+    | HandbackOwedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1667,7 +1762,9 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] = Field(1, alias="schema")
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] = Field(
+        1, alias="schema"
+    )
     ranked_at: date | None = None
     tiers: list[Tier] = []
     issues: dict[str, Judgement] = {}
@@ -1832,6 +1929,14 @@ def _check_schema(
     if type(value) is not int or value not in accepted:
         suffix = f"; {remedy}" if remedy else ""
         reads = " or ".join(str(v) for v in accepted)
+        if type(value) is int and value > max(accepted):
+            raise NewerStateSchema(
+                path,
+                value,
+                max(accepted),
+                f"{path}: unsupported schema {value}, written by a newer fr (this fr reads up "
+                f"to {max(accepted)}); install an fr that reads schema {value}",
+            )
         raise TriageError(
             f"{path}: unsupported schema {value!r} (this fr reads schema {reads}){suffix}"
         )

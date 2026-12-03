@@ -1162,6 +1162,94 @@ def test_the_dispatch_brief_is_exhaustive_of_steps_agent_relevant_fields(tmp_pat
     }
 
 
+# --- spec 2026-11-29-batch-ci-evidence-truth R10: flat review briefs carry the rule --
+
+_FLAT_REVIEW_SHAPE = """
+workflow: specshape
+schema: 1
+unit: run
+steps:
+  - id: brainstorm
+    kind: agent
+    emits: [spec, journal:spec]
+  - id: spec-review
+    kind: agent
+    needs: [spec]
+    emits: [journal:spec]
+    evidence: [review, reviewer, findings]
+"""
+
+
+def test_a_spec_review_brief_carries_the_s_rule(tmp_path: Path) -> None:
+    """End to end through `advance`: `build_brief` spreads `review_findings`
+    for a flat step that derives findings from a named reviewer. Beyond the
+    exhaustive pin above, the key is conditional, like `lens_review`."""
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "specshape", _FLAT_REVIEW_SHAPE)
+    spec_rel = "docs/superpowers/specs/2026-09-24-x-design.md"
+    (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)
+    (repo / spec_rel).write_text(SHAPED_SPEC)
+    _invoke(repo, shipped, ["run", "start", "specshape", "--branch", "b", "--run-id", "r1"])
+    first = _brief_of(_invoke(repo, shipped, ["run", "advance", "r1"]).output)
+    assert "review_findings" not in first
+    brainstorm = ["run", "resolve", "r1", "--step", "brainstorm", "--state", "done"]
+    ok = _invoke(
+        repo, shipped, [*brainstorm, "--answered-by", "agent", "--emitted", f"spec={spec_rel}"]
+    )
+    assert ok.exit_code == 0, ok.output
+
+    brief = _brief_of(_invoke(repo, shipped, ["run", "advance", "r1"]).output)
+
+    assert brief["step"] == "spec-review"
+    rule = brief["review_findings"]
+    assert "```review-findings" in rule and "s<k>" in rule and "spec journal" in rule
+
+
+def _shipped_step(workflow: str, step_id: str):
+    from fr.workflow.model import parse_manifest
+
+    shipped = Path(__file__).parents[2] / "plugins" / "super-fr" / "defaults" / "workflows"
+    manifest = parse_manifest((shipped / f"{workflow}.yaml").read_text())
+    return next(s for s in manifest.steps if s.id == step_id)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "step_id", "ids"),
+    [
+        ("fr-goal", "spec-review", "s<k>"),
+        ("fr-goal-light", "spec-plan-review", "s<k>"),
+        ("fr-debugging", "review", "d-r<k>"),
+    ],
+)
+def test_every_shipped_flat_review_brief_names_its_grammar(
+    workflow: str, step_id: str, ids: str
+) -> None:
+    from fr.run.brief import review_findings_brief
+    from fr.run.evidence.target import evidence_target
+
+    step = _shipped_step(workflow, step_id)
+
+    rule = review_findings_brief(step, evidence_target(step, None))["review_findings"]
+
+    assert ids in rule and "```review-findings" in rule
+
+
+@pytest.mark.parametrize(
+    ("workflow", "step_id"),
+    [("fr-goal", "lens-review"), ("fr-goal-light", "lens-review"), ("fr-goal", "plan")],
+)
+def test_the_lens_review_and_plan_briefs_carry_no_review_findings(
+    workflow: str, step_id: str
+) -> None:
+    from fr.run.brief import review_findings_brief
+    from fr.run.evidence.target import evidence_target
+
+    step = _shipped_step(workflow, step_id)
+
+    assert review_findings_brief(step, evidence_target(step, None)) == {}
+
+
 # --- spec 2026-10-06-model-binding-churn R6: start notice, gated brief keys --
 
 _GATED_SHAPE = (
@@ -5609,7 +5697,7 @@ def _plan_with_tags(
     specs.mkdir(parents=True, exist_ok=True)
     spec_rel = f"docs/superpowers/specs/{slug}-design.md"
     (repo / spec_rel).write_text(
-        "---\nfr_schema: 2\n---\n"  # current spec kind: a real `fr` must not refuse it
+        "---\nfr_schema: 3\n---\n"  # current spec kind: a real `fr` must not refuse it
         "# Tagged\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n" + DESIGN_SHAPE_SECTION
@@ -6389,7 +6477,7 @@ def test_an_already_complete_manual_phase_is_still_recorded_manual(tmp_path: Pat
     writers of `items` (`advance` and `fr run adopt`) able to agree without
     either of them consulting completion.
     """
-    from fr.plan_ops import tick
+    from tests.plan_state import tick
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"

@@ -259,7 +259,9 @@ class HerdrRunner:
 
     def message(self, item: WorkItem, text: str) -> None:
         """Prompt the item's agent with *text* (spec 2026-10-06-verification-strategies
-        §G, R23): `herdr agent prompt <agent_name(item.id)> <text>`."""
+        §G, R23; spec 2026-11-30-batch-driver-truth R6): `herdr agent prompt <pane> <text>`,
+        the pane of the one agent in the item's labelled tab, so an agent with no name
+        (a restarted one) is still reached. Zero or several agent panes raise."""
         # Every managed message shares restart's exclusive input ownership, not
         # only conflict handbacks. Save a handback before sending it.
         if os.environ.get("HERDR_SOCKET_PATH"):
@@ -285,9 +287,19 @@ class HerdrRunner:
                                     raise HerdrError("managed message target is not idle and ready")
                                 if managed.is_handback(text):
                                     managed.save(managed.handback(d, text))
-                                _run_herdr(["agent", "prompt", agent_name(item.id), text])
+                                _run_herdr(["agent", "prompt", d.pane, text])
                                 return
-        _run_herdr(["agent", "prompt", agent_name(item.id), text])
+        _run_herdr(["agent", "prompt", self._agent_pane(item), text])
+
+    @staticmethod
+    def _agent_pane(item: WorkItem) -> str:
+        """The pane of the one agent in the tabs labelled *item* (R6); else HerdrError."""
+        tab_ids = {t.get("tab_id") for t in _tabs_labelled(_list_tabs(), item.id)}
+        panes = [str(a["pane_id"]) for a in _list_agents() if a.get("tab_id") in tab_ids]
+        if len(panes) != 1:
+            what = "no agent pane" if not panes else f"{len(panes)} agent panes"
+            raise HerdrError(f"{what} in the tabs labelled {item.id}")
+        return panes[0]
 
     def replacement_session(self, request: ReplacementRequest) -> ReplacementOperation:
         from fr_herdr.replacement import Operation
@@ -331,7 +343,8 @@ class HerdrRunner:
 
     def restart_idle(self, *, exclude: Sequence[str] = ()) -> RestartSummary:
         """Restart every idle claude pane via the engine, `yes=True` (spec
-        2026-10-06-driver-sessions §B); its report becomes a `RestartSummary`."""
+        2026-10-06-driver-sessions §B); its report becomes a `RestartSummary`, lost names
+        and unreadable ages included (2026-12-01-restart-fresh-sessions R4)."""
         from fr_dispatch.protocols import RestartSummary
 
         report = restart.restart_idle(yes=True, exclude=exclude)
@@ -339,7 +352,19 @@ class HerdrRunner:
         return RestartSummary(
             ok=verdicts.count("ok"),
             skipped=verdicts.count("skip"),
-            failed=tuple((ln.pane_id, ln.detail) for ln in report.lines if ln.verdict == "fail"),
+            failed=tuple(
+                (ln.pane_id, f"{ln.detail}; recover with: {ln.resume}" if ln.resume else ln.detail)
+                for ln in report.lines
+                if ln.verdict == "fail"
+            ),
+            unnamed=tuple(
+                (ln.pane_id, ln.note.removeprefix("name not restored: "))
+                for ln in report.lines
+                if ln.verdict == "ok" and ln.note
+            ),
+            age_unreadable=sum(
+                1 for ln in report.lines if ln.verdict == "skip" and ln.detail == "age unreadable"
+            ),
         )
 
     def describe(self, tab: str) -> AdoptTarget | None:

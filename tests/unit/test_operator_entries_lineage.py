@@ -86,9 +86,17 @@ def _judgements(onto: str | None = None) -> Any:
     return SimpleNamespace(batches=[batch])  # `lineage_reads` reads only the batches
 
 
-def _facts(*others: tuple[int, str]) -> Any:
+def _facts(*others: tuple[int, str], elsewhere: tuple[tuple[int, str], ...] = ()) -> Any:
+    """`Facts.collected_prs` over *others* (in `REPO`) and *elsewhere* (in another repo),
+    filtered by repo case-blind as the real accessor does."""
     prs = [SimpleNamespace(repo=REPO, state="OPEN", head_oid=h, number=n) for n, h in others]
-    return SimpleNamespace(prs=prs)
+    prs += [SimpleNamespace(repo="o/other", state="OPEN", head_oid=h, number=n)
+            for n, h in elsewhere]  # fmt: skip
+    return SimpleNamespace(
+        collected_prs=lambda repo=None: [
+            p for p in prs if repo is None or p.repo.lower() == repo.lower()
+        ]
+    )
 
 
 LIVE = {"b": LivePr(number=101, state="OPEN", draft=False, head="head-b", checks="green")}
@@ -164,6 +172,13 @@ def test_a_non_batch_prs_head_is_read_by_head() -> None:  # p1-r4
     driver.clone.broken = {"head-x"}
     out = _read(driver, facts=_facts((101, "head-b"), (7, "head-hk"), (8, "head-x")))
     assert out["queue_head_carries"][REPO] == {"head-hk": (OLD,), "head-x": None}
+
+
+def test_another_repos_pr_head_is_not_read_for_this_repo() -> None:
+    driver = Driver([_record(_built(1, S1, "a"))])
+    out = _read(driver, facts=_facts((7, "head-hk"), elsewhere=((7, "head-other"),)))
+    assert list(out["queue_head_carries"][REPO]) == ["head-hk"]
+    assert not any(a[1] == "head-other" for a in driver.clone.asked)
 
 
 def test_an_admitted_entry_takes_its_carry_by_the_head_it_is_built_at() -> None:  # p1-r4

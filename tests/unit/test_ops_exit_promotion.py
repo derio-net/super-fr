@@ -170,3 +170,59 @@ def test_p2_r5_gates_off_promotes_no_devops_gate(tmp_path: Path) -> None:
     exit_ = run_exit(tmp_path, state)
     assert "devops" not in exit_.gates and exit_.ops_promoted is False
     assert _promote(exit_, tmp_path, state) is exit_
+
+
+# --- per-environment promotion (spec 2026-11-29-tester-gate-walker R2a) -----------------
+
+ENV_OPS = """schema_version: 1
+ops:
+  - id: deploy-staging
+    summary: deploy to staging
+    phase: post-merge
+    env: staging
+  - id: deploy-prod
+    summary: deploy to prod
+    phase: post-merge
+    env: prod
+"""
+
+
+def _env_repo(tmp_path: Path, ops: str, gate: str = "developer") -> RunState:
+    state = _repo(tmp_path, gate=gate)
+    spec = tmp_path / SPEC
+    spec.write_text(spec.read_text() + "environments: staging, prod\n")
+    (tmp_path / PLAN / "ops.yaml").write_text(ops)
+    return state
+
+
+def test_env_scoped_ops_promote_their_instances_only(tmp_path: Path) -> None:
+    exit_ = run_exit(tmp_path, _env_repo(tmp_path, ENV_OPS))
+    assert exit_.gates == frozenset({"developer", "devops@staging", "devops@prod"})
+    assert "devops" not in exit_.gates
+    assert exit_.is_gated and exit_.ops_promoted
+
+
+def test_an_unscoped_op_still_promotes_devops(tmp_path: Path) -> None:
+    ops = ENV_OPS + "  - id: seal\n    summary: seal it\n    phase: pre-merge\n"
+    exit_ = run_exit(tmp_path, _env_repo(tmp_path, ops))
+    assert exit_.gates == frozenset({"developer", "devops", "devops@staging", "devops@prod"})
+
+
+def test_exit_gated_holds_for_a_run_gated_only_by_tester_at_prod(tmp_path: Path) -> None:
+    state = _repo(tmp_path, gate="tester@prod")
+    spec = tmp_path / SPEC
+    spec.write_text(spec.read_text() + "environments: prod\n")
+    exit_ = run_exit(tmp_path, state)
+    assert exit_.gates == frozenset({"tester@prod"})
+    assert exit_.is_gated
+    assert exit_.envs == ("prod",)
+
+
+def test_an_unreadable_ops_carrier_marks_the_promotion_unknown(tmp_path: Path) -> None:
+    """l-errors-r4: the exit carries the unknown promotion to every ledger reader."""
+    state = _repo(tmp_path)
+    (tmp_path / PLAN / "ops.yaml").write_text("ops: [\n")
+    exit_ = run_exit(tmp_path, state)
+    assert "devops" in exit_.gates and exit_.promotion_unknown
+    ok = tmp_path / "ok"
+    assert not run_exit(ok, _repo(ok, ops="post-merge")).promotion_unknown

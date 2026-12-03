@@ -43,6 +43,7 @@ from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
 from fr.triage.batch_preflight import _with_runner as _with_runner
+from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
@@ -177,7 +178,6 @@ class ReadsMixin(DriverState):
         about (the recorded head, or the orphan's) against `origin/<default>`; an
         unreadable head reads as no files, which the decision refuses. An orphan's
         content is never read: the export reuses the PR, never its head (p4-r12)."""
-        collected = {pr.number: pr for pr in facts.prs}
         prs: dict[tuple[str, str], LivePr] = {}
         orphans: dict[str, tuple[LivePr, ...]] = {}
         try:
@@ -187,9 +187,8 @@ class ReadsMixin(DriverState):
                 recorded = {e.pr for e in judgements.exports if e.repo == repo and not e.closed}
                 found = tuple(
                     self._orphan(self.client(facts, repo), repo, pr, allowed)
-                    for pr in facts.prs
-                    if pr.repo == repo
-                    and pr.state == "OPEN"
+                    for pr in facts.collected_prs(repo)
+                    if pr.state == "OPEN"
                     and export_wave_of(pr.head_ref, scope_id(self.scope)) is not None
                     and pr.cross_repo is not True  # a fork never stalls the export
                     and pr.number not in recorded
@@ -222,7 +221,7 @@ class ReadsMixin(DriverState):
                     files=self._export_files(repo, done.head or ""),
                 )
                 if pick.state == "OPEN":
-                    pr = collected.get(pick.number)
+                    pr = facts.find_pr(repo, pick.number)
                     verdict, failing = checks_verdict(
                         client.pr_required_checks(repo, pick.number),
                         (pr.checks if pr is not None else None) or {},
@@ -267,6 +266,19 @@ class ReadsMixin(DriverState):
             if pick is not None:
                 return pick
         return None
+
+    def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr:
+        """*pr* with the re-run verdict its failing CI asks for (batch-driver-resilience
+        R12-R14); unchanged when it is not failing or was handed back at this head. A read
+        the forge refuses leaves it None: red, as today."""
+        if pr.checks != "failing":
+            return pr
+        root = self.path_of(repo)
+        verdict = read_verdict(
+            client, repo, pr.head, lambda: gates_for(root, client, repo, pr.base),
+            self._rerun_memo, self.ports.say, handed=handed,
+        )  # fmt: skip
+        return pr if verdict is None else replace(pr, rerun=verdict)
 
     def _fetched_reader(self, repo: str) -> Checkout:
         """`_reader`, fetched once per pass (p4-r7): every read of `origin/<default>` a
@@ -381,11 +393,9 @@ class ReadsMixin(DriverState):
         ci_none = self._ci_none(repo)
         out: dict[int, LivePr] = {}
         counts: dict[int, Mapping[str, int]] = {}  # the collected checks, at the facts' head
-        linked = [p for issue in facts.issues for p in issue.prs]
-        for pr in (*facts.prs, *linked):
+        for pr in facts.collected_prs(repo):
             if (
-                pr.repo != repo
-                or pr.state != "OPEN"
+                pr.state != "OPEN"
                 or not pr.head_ref.startswith(ARCHIVE_PREFIXES)
                 or pr.number in out
             ):
@@ -631,6 +641,47 @@ class ReadsMixin(DriverState):
                 if idle is not None:
                     found.append(idle)
         return tuple(found)
+
+    def _batch_sessions(
+        self, facts: Facts, chosen: list[Batch], repos: dict[str, str], live: Mapping[str, LivePr]
+    ) -> dict[str, str]:
+        """The live status of each batch session a pass decides from, by batch id (the
+        Snapshot's `session_status`): an open PR whose CI fails (a run at a step whose
+        session is gone is handed back, lens review l-errors-r1) and one an eject hand-back is
+        owed at (its Need says what is in the way, l-errors-r2). Soft, like `_idle`: a runner
+        that cannot load, cannot say or raises leaves its batches out, said once. A batch
+        whose events name no runner has no session: `absent`, as the red recovery reads it."""
+        from fr.triage.handback_rules import owed_handback
+
+        out: dict[str, str] = {}
+        by_runner: dict[str, list[tuple[Batch, Any]]] = {}
+        for b in chosen:
+            pr, repo = live.get(b.id), repos.get(b.id)
+            if pr is None or repo is None or pr.state != "OPEN":
+                continue
+            if pr.checks != "failing" and owed_handback(b, pr.head) is None:
+                continue
+            name, target = self._session_target(facts, b, repo)
+            if name is None:
+                out[b.id] = "absent"
+            elif self.adapter.carries(name):
+                by_runner.setdefault(name, []).append((b, target))
+        for name, entries in sorted(by_runner.items()):
+            runner = self._try_runner(name, "its sessions' status is not read")
+            if runner is None or not self.ports.session_supports(runner, "inspector"):
+                continue
+            try:
+                statuses = runner.session_statuses([target for _, target in entries])
+            except Exception as exc:  # noqa: BLE001 - a status nobody read is not known
+                self._report_once(
+                    f"session-status\0{name}\0{exc}",
+                    f"runner `{name}` cannot report session status: {exc}",
+                )
+                continue
+            for b, target in entries:
+                if (status := statuses.get(target.id)) is not None:
+                    out[b.id] = str(status)
+        return out
 
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]:
         """Say once why a marker comment on *repo*#*number* is not counted (l-errors-r1)."""

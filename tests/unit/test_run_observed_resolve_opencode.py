@@ -70,8 +70,13 @@ PEER_REVIEW = [
 
 
 def test_the_tiered_opencode_spec_reviewer_is_the_named_reviewer(tmp_path: Path) -> None:
+    from tests.unit.test_run_review_return_resolve import _set_return
+
     repo, shipped, opened = _at_the_spec_review(tmp_path, shape=_AGENT_SPEC_SHAPE)
     db = _shifted_to(tmp_path, opened)
+    # R8 (batch ci-evidence-truth): a named spec reviewer owes a review-findings block;
+    # the captured return predates it, so it is given the `none` it would now end with.
+    _set_return(db, "ses_rev", "Spec reviewed.\n\n```review-findings\nnone\n```")
     _spec_journal(repo, _REVIEW)
 
     result = _resolve(repo, shipped, db, SPEC_REVIEW, "review=sr-1", "reviewer=ses_rev")

@@ -279,6 +279,125 @@ def declared_tests_mode(repo_root: Path) -> Literal["ci"] | None:
     return "ci"
 
 
+def request_label_of(data: object) -> str | None:
+    """`request_label` of a parsed `.fr/ci.yaml`, stripped; None when it is not a non-empty
+    string. The one parser: `declared_request_label` and the R6 agreement pin read it."""
+    value = data.get("request_label") if isinstance(data, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
+_FETCHED_DEFAULT: set[tuple[str, str]] = set()
+"""`(checkout, default ref)` pairs this process fetched for `request_label` (l-errors-r4)."""
+
+
+def fresh_default_ref(repo_root: Path) -> str | None:
+    """The default ref (`origin/<default>`), fetched once per process so the label fr reads
+    is the one `ci.yml`'s merge commit holds (review l-errors-r4); None when there is none. A
+    failed fetch refuses: a stale read is how a renamed label reads as a mismatch."""
+    from fr.acceptance.amend import fetch_default
+    from fr.settings import SettingsError
+
+    try:
+        rev = config_space(repo_root).default_ref
+    except SettingsError as e:
+        raise CiEvidenceRefused(f"cannot tell where {CI_CONFIG} lives: {e}") from e
+    if rev is None:
+        return None
+    key = (str(repo_root.resolve()), rev)
+    if key not in _FETCHED_DEFAULT:
+        why = fetch_default(repo_root, rev)
+        if why is not None:
+            raise CiEvidenceRefused(
+                f"fr could not fetch {rev} to read request_label in {CI_CONFIG}: {why}"
+            )
+        _FETCHED_DEFAULT.add(key)
+    return rev
+
+
+def declared_request_label(repo_root: Path) -> str | None:
+    """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` (spec
+    2026-11-29-run-state-ci-cost R6), as the DEFAULT BRANCH (`origin/<default>`, freshly
+    fetched: `fresh_default_ref`) declares it; None when that ref, the file or the key is
+    missing, or its value is not a non-empty string.
+
+    Read at the default branch, never at HEAD: fr itself writes this label onto the PR, so a
+    branch that set it to one of fr's own labels (`approved-fr`, a `gate:*`) would have fr
+    approve its own PR. A branch's change takes effect once it has merged (security review
+    of phase 3; `fr.ci_request` also refuses a reserved label). Under quiet and stealth fr
+    never reads the key from a configuration branch's tip, so it is not one of
+    `GUARDED_CI_KEYS` (which guard those tips) and this answers None.
+    `scripts/ci_lane.py` reads the same line from the checkout with the stdlib (it only
+    decides whether the PR's own run defers, and writes nothing); a test pins that the two
+    parse it alike."""
+    if _pinned(repo_root) is not None:
+        return None
+    rev = fresh_default_ref(repo_root)
+    if rev is None:
+        return None
+    try:
+        res = git_answer(repo_root, "show", f"{rev}:{CI_CONFIG}")
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e
+    if res.returncode != 0:
+        return None  # no such file (or ref) on the default branch: nothing is declared
+    try:
+        return request_label_of(yaml.safe_load(res.stdout))
+    except yaml.YAMLError:
+        return None
+
+
+def branch_request_label(repo_root: Path, rev: str = "HEAD") -> str | None:
+    """`request_label` as the branch's own `.fr/ci.yaml` declares it at *rev* (HEAD, or the
+    PR's head: review l-security-r3), the file `ci.yml`'s `classify` reads, merged with the
+    base, to decide whether this PR's runs defer (review p3-r1). Never a label fr writes
+    (that is `declared_request_label`'s); read only to tell when the two differ. None under
+    quiet and stealth, and when *rev* has no file, no key or an unreadable one."""
+    if _pinned(repo_root) is not None:
+        return None
+    return _label_at(repo_root, rev)
+
+
+def _label_at(repo_root: Path, rev: str) -> str | None:
+    try:
+        res = git_answer(repo_root, "show", f"{rev}:{CI_CONFIG}")
+    except GitUnavailableError as e:
+        raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e
+    if res.returncode != 0:
+        return None
+    try:
+        return request_label_of(yaml.safe_load(res.stdout))
+    except yaml.YAMLError:
+        return None
+
+
+def branch_changed_request_label(repo_root: Path, rev: str, label: str) -> bool:
+    """Whether the branch at *rev* changed `request_label` to *label* since its merge base
+    with the default branch (review l-errors-r4). `ci.yml` reads the PR's merge result, which
+    keeps the default branch's label unless the branch changed it; when it did not, the
+    branch's older value is not what CI sees. True when the merge base cannot be read: the
+    branch's own value is then the one to judge."""
+    try:
+        rev_default = fresh_default_ref(repo_root)
+    except CiEvidenceRefused:
+        return True
+    if rev_default is None:
+        return True
+    try:
+        res = git_answer(repo_root, "merge-base", rev, rev_default)
+    except GitUnavailableError:
+        return True
+    base = res.stdout.strip()
+    if res.returncode != 0 or not base:
+        return True
+    try:
+        before = _label_at(repo_root, base)
+    except CiEvidenceRefused:
+        return True
+    return before is None or before.casefold() != label.casefold()
+
+
 FAST_TIER_PLACEHOLDER = "base"
 """The one placeholder a declared `fast_tier` may carry: the run's default ref."""
 
@@ -385,12 +504,13 @@ def _check_pushed(repo_root: Path) -> tuple[str, str]:
 
 def _open_pr(client: Any, repo: str, branch: str) -> tuple[int, str, str]:
     """§I step 4: `(number, checks page URL, base branch)` of the branch's open
-    PR, refused when none or conflicting. Reads no file list (p2-r7)."""
-    found = client.open_pr_for_head(repo, branch)
+    PR, refused when none or conflicting. Reads no file list (p2-r7). Only a PR whose head
+    is in this repo: a fork's PR on the same branch name is not the branch's (l-security-r2)."""
+    found = client.open_pr_in_repo(repo, branch)
     if not found:
         raise CiEvidenceRefused(
-            f"tests: ci — no open pull request for {branch}; CI runs on a pull request, "
-            "so open one (a draft is enough)."
+            f"tests: ci — no open pull request for {branch} in {repo}; CI runs on a pull "
+            "request, so open one (a draft is enough)."
         )
     number = int(found["number"])
     view = client.pr_view(repo, number)
@@ -423,11 +543,16 @@ def _gate_names(repo_root: Path, client: Any, repo: str, base: str) -> list[str]
 
 def _ci_sha(
     repo_root: Path, client: Any, repo: str, gates: list[str]
-) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
-    """§I step 3: `(ci sha, its checks, every check on the walked commits)` —
-    the first of HEAD's first-parent ancestors (HEAD first, at most
-    `WALK_LIMIT`) whose code tree is HEAD's and on which CI reported a gate
-    check. `ci sha` is "" when none is."""
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], bool]:
+    """§I step 3: `(ci sha, its checks, every check on the walked commits, pending)` —
+    the first of HEAD's first-parent ancestors (HEAD first, at most `WALK_LIMIT`) whose
+    code tree is HEAD's and on which CI reported a gate check. `ci sha` is "" when none is.
+
+    A same-tree commit that has checks but no gate check yet, and at least one
+    unfinished check run (a workflow job; a commit status does not count), stops the
+    walk with `pending` true: its CI is still running, and a gate on an older commit says
+    nothing about it (batch-ci-evidence-truth R1). `ci sha` is then that commit and its
+    checks are the ones that report."""
     from fr.run.code_tree import code_tree
 
     walked: list[dict[str, Any]] = []
@@ -442,10 +567,15 @@ def _ci_sha(
             checks = client.commit_checks(repo, rev)
             walked += checks
             if any(c.get("name") in gates for c in checks):
-                return rev, checks, walked
+                return rev, checks, walked, False
+            # Only an unfinished check RUN (a workflow job) says CI is going: a commit
+            # status a third-party integration leaves pending for good would hold the
+            # walk forever (review p1-r3).
+            if any(not _finished(c) and c.get("workflow") for c in checks):
+                return rev, checks, walked, True
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
-    return "", [], walked
+    return "", [], walked, False
 
 
 def _finished(check: dict[str, Any]) -> bool:
@@ -453,9 +583,22 @@ def _finished(check: dict[str, Any]) -> bool:
 
 
 def _superseded(check: dict[str, Any]) -> bool:
-    """A finished check that was cancelled: superseded, so still owed a run, never a
-    failure (spec 2026-11-24-ci-economy R3, `fr.checkstate`)."""
-    return _finished(check) and is_superseded(str(check.get("conclusion") or ""))
+    """A finished check that was cancelled, or that did not succeed inside an Actions run
+    GitHub cancelled (`run_conclusion`): superseded, so still owed a run, never a failure
+    (spec 2026-11-24-ci-economy R3, `fr.checkstate`; batch-ci-evidence-truth R2)."""
+    if not _finished(check):
+        return False
+    conclusion = str(check.get("conclusion") or "")
+    if is_superseded(conclusion):
+        return True
+    return conclusion != "success" and is_superseded(str(check.get("run_conclusion") or ""))
+
+
+def _run_going(check: dict[str, Any]) -> bool:
+    """The check's Actions run has not completed (`run_status` known and not
+    `completed`): its conclusion, cancelled or not, is still to come."""
+    status = str(check.get("run_status") or "")
+    return bool(status) and status != "completed"
 
 
 def _unreplaced(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -485,12 +628,85 @@ def _committed_at(repo_root: Path) -> float:
     return float(_git(repo_root, "log", "-1", "--format=%ct", "HEAD").strip())
 
 
-def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] = time.time) -> str:
+def _request_or_refuse(
+    repo_root: Path,
+    client: Any,
+    pr: int,
+    ci_sha: str,
+    gates: list[str],
+    plain: str,
+    request: Callable[..., Any] | None,
+    what: str = "were cancelled",
+) -> None:
+    """Spec 2026-11-29-run-state-ci-cost R9, at the stranded branch: with a declared request
+    label, request CI (`fr.ci_request.request_ci`) and wait (`CiPending`) only when that
+    started a re-run (a label alone starts no run, review p3-r2); otherwise refuse naming the
+    label and `fr pr request-ci`, because a plain re-run of a deferred draft defers again.
+    When the branch's own `.fr/ci.yaml` defers on a label the default branch does not
+    declare, refuse naming it (review p3-r1). With no label anywhere, *plain*. *what* says
+    what happened to the gates: cancelled, or absent from a cancelled deferred run."""
+    from fr.ci_request import CiRequestError, CiRequestMismatchError, deferral_mismatch, request_ci
+
+    cancelled = f"tests: ci — gate check(s) {', '.join(gates)} on {ci_sha[:12]} {what}"
+    label = declared_request_label(repo_root)
+    if label is None:
+        mismatch = deferral_mismatch(repo_root, None)
+        if mismatch is None:
+            raise CiEvidenceRefused(plain)
+        raise CiEvidenceRefused(f"{cancelled}: {mismatch}, then resolve again.")
+    ask = request if request is not None else request_ci
+    manual: tuple[str, ...] = ()
+    why = ""
+    try:
+        report = ask(repo_root, pr, client, sha=ci_sha)
+    except CiRequestMismatchError as e:
+        raise CiEvidenceRefused(f"{cancelled}: {e}, then resolve again.") from e
+    except CiRequestError as e:
+        why = f" (the request failed: {e})"
+    else:
+        if report.changed:
+            raise CiPending(
+                ci_sha,
+                f"requested CI on PR #{pr} ({report.summary()}); waiting on {', '.join(gates)}",
+            )
+        manual = tuple(report.manual_lines)
+        why = f" ({report.summary()})"
+    raise CiEvidenceRefused(
+        f"{cancelled} and fr's request started no run{why}: a plain re-run of a deferred "
+        f"draft defers again, so add the label {label} and re-run it with `fr pr request-ci`, "
+        "then resolve again." + "".join(f"\n  {line}" for line in manual)
+    )
+
+
+def _failed_deferral(repo_root: Path, checks: list[dict[str, Any]]) -> str:
+    """`: <why>` when a `ci.yml` pull-request run's `defer` job failed, so its `ci-ok` failed
+    (review l-errors-r5): a deferral, not red code. "" otherwise. An unreadable label is
+    named generically rather than refused: the refusal is already on its way."""
+    from fr.ci_request import deferral_failed_line, failed_deferral
+
+    run = failed_deferral(checks)
+    if run is None:
+        return ""
+    try:
+        label = declared_request_label(repo_root)
+    except CiEvidenceRefused:
+        label = None
+    return f": {deferral_failed_line(label, run)}, then resolve again."
+
+
+def verify_ci(
+    repo_root: Path,
+    client: Any = None,
+    *,
+    now: Callable[[], float] = time.time,
+    request: Callable[..., Any] | None = None,
+) -> str:
     """The `tests: ci` witness for a `done` resolve, or raise (§I steps 1-6).
 
     *client* is the repo's `GhClient` (`fr.hostclient.client_for` when None,
     resolved only after the checks that need no forge); *now* the clock the
-    no-CI wait reads (p2-r5)."""
+    no-CI wait reads (p2-r5); *request* the CI request a stranded cancelled gate makes
+    (run-state-ci-cost R9; `fr.ci_request.request_ci` when None)."""
     from fr._hosts import origin_slug
     from fr.run.code_tree import code_tree
 
@@ -503,9 +719,15 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
         from fr.hostclient import client_for
 
         client = client_for(repo_root)
-    _pr, checks_page, base = _open_pr(client, repo, branch)
+    pr, checks_page, base = _open_pr(client, repo, branch)
     gates = _gate_names(repo_root, client, repo, base)
-    ci_sha, checks, walked = _ci_sha(repo_root, client, repo, gates)
+    ci_sha, checks, walked, ci_running = _ci_sha(repo_root, client, repo, gates)
+    if ci_running:
+        raise CiPending(
+            ci_sha,
+            f"waiting on {', '.join(gates)}; "
+            + _where([c for c in checks if not _finished(c)], checks_page),
+        )
     if not ci_sha:
         # No same-tree commit carries a gate yet. While CI is still running a
         # gate whose job waits on others has no check run yet: pending, not
@@ -520,16 +742,36 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
                 f"workflow is going to answer. See {checks_page}; run the full suite into a "
                 "log and name it instead."
             )
+        # Live only for an unfinished commit status (a check run stops the walk above):
+        # with no gate anywhere, a pending status may still be the gate's precursor.
         unfinished = [c for c in walked if not _finished(c)]
         if unfinished:
             raise CiPending(
                 head, f"waiting on {', '.join(gates)}; {_where(unfinished, checks_page)}"
             )
-        raise CiEvidenceRefused(
+        absent_line = (
             f"tests: ci — gate check{'' if len(gates) == 1 else 's'} "
             f"{', '.join(gates)} absent on {head[:12]}: CI finished without "
             f"reporting {'it' if len(gates) == 1 else 'them'}."
         )
+        # A deferred run force-cancels itself before its gate starts: the gate is absent,
+        # not cancelled, and it is stranded all the same (p3-absent-ci-ok-not-requested).
+        from fr.ci_request import deferred_runs
+
+        head_checks = client.commit_checks(repo, head)
+        if deferred_runs(head_checks, gates):
+            _request_or_refuse(
+                repo_root, client, pr, head, gates, absent_line, request,
+                what="never reported: a deferred ci.yml run was cancelled before they ran",
+            )  # fmt: skip
+        if any(_superseded(c) and not c.get("run_event") and not c.get("run_path")
+               for c in head_checks):  # fmt: skip
+            # l-errors-r8: the run join missed, so fr cannot prove a deferral; say it may be.
+            raise CiEvidenceRefused(
+                f"{absent_line} A check on it was cancelled in a run fr cannot name: "
+                "possibly a deferred draft: `fr pr request-ci`, then resolve again."
+            )
+        raise CiEvidenceRefused(absent_line)
     checks = _unreplaced(checks)
     by_gate = {g: [c for c in checks if c.get("name") == g] for g in gates}
     unfinished = [c for c in checks if not _finished(c)]
@@ -538,11 +780,20 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     busy = {str(c.get("workflow")) for c in unfinished if c.get("workflow")}
     failed: list[str] = []
     rerunning: list[str] = []
+    # Each red gate held for its run, named with its URL (lens l-errors-r1): without
+    # it the pending line read "no check reported yet" over a gate that reported.
+    held: list[str] = []
     for g, cs in by_gate.items():
         for c in cs:
             if _finished(c) and not _superseded(c) and c.get("conclusion") != "success":
-                if c.get("workflow") and c.get("workflow") in busy:
+                # Its Actions run not concluded yet (review p1-r2): a push may be cancelling
+                # it, and `ci-ok` (`if: always()`) reports before the run says `cancelled`.
+                if (c.get("workflow") and c.get("workflow") in busy) or _run_going(c):
                     rerunning.append(g)
+                    held.append(
+                        f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'}): "
+                        "waiting for its run to conclude (a push may be cancelling it)"
+                    )
                 else:
                     failed.append(
                         f"{g} {c.get('conclusion') or 'failure'} ({c.get('url') or 'no url'})"
@@ -550,6 +801,7 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     if failed:
         raise CiEvidenceRefused(
             f"tests: ci — on {ci_sha[:12]}, gate check(s) did not succeed: {'; '.join(failed)}"
+            + _failed_deferral(repo_root, checks)
         )
     # A cancelled gate is owed a run, not failed (spec 2026-11-24-ci-economy R3). While
     # anything on the sha still runs, a replacement may be on its way: wait. Once nothing
@@ -558,6 +810,13 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     # one: beside a green check of another workflow it would otherwise wait on nothing.
     stranded = [g for g, cs in by_gate.items() if any(_superseded(c) for c in cs)]
     if stranded and not unfinished and not rerunning:
+        if ci_sha != head and now() - _committed_at(repo_root) < NO_CI_WAIT_SECONDS:
+            # HEAD's own CI has not reported yet: the cancelled gate belongs to an older
+            # commit of this tree, and HEAD's run may still replace it (R3).
+            raise CiPending(
+                head,
+                f"waiting on {', '.join(stranded)}; {_where([], checks_page)}",
+            )
         urls = sorted(
             {
                 str(c.get("url"))
@@ -566,10 +825,16 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
                 if _superseded(c) and c.get("url")
             }
         )
-        raise CiEvidenceRefused(
+        _request_or_refuse(
+            repo_root,
+            client,
+            pr,
+            ci_sha,
+            stranded,
             f"tests: ci — gate check(s) {', '.join(stranded)} on {ci_sha[:12]} were cancelled "
             "and no run replaced them: re-run the workflow"
-            f"{' (' + ', '.join(urls) + ')' if urls else ''}, then resolve again."
+            f"{' (' + ', '.join(urls) + ')' if urls else ''}, then resolve again.",
+            request,
         )
     waiting = unfinished + [c for c in checks if c.get("name") in gates and _superseded(c)]
     running = [
@@ -577,9 +842,12 @@ def verify_ci(repo_root: Path, client: Any = None, *, now: Callable[[], float] =
     ]
     absent = [g for g, cs in by_gate.items() if not cs]
     if running or rerunning or (absent and unfinished):
+        where = "; ".join(held) if held and not waiting else _where(waiting, checks_page)
+        if held and waiting:
+            where += "; " + "; ".join(held)
         raise CiPending(
             ci_sha,
-            f"waiting on {', '.join(running + rerunning + absent)}; {_where(waiting, checks_page)}",
+            f"waiting on {', '.join(running + rerunning + absent)}; {where}",
         )
     if absent:
         raise CiEvidenceRefused(

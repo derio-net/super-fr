@@ -24,12 +24,14 @@ from tests.unit.test_triage_batch_drive_cmd import (
     _drive,
     _lines,
     _state,
+    clone_policy_from_forge,
 )
 from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - the gworld fixture
     ISSUE,
     GatedWorld,
     gworld_fixture,
 )
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 LOOSE = 55
 BRANCH = "feat/solo"
@@ -90,7 +92,10 @@ def _loose(
         seen.append((ref, branch, pr))
         if isinstance(rows, Exception):
             raise rows
-        return LedgerRead(rows, **{"run_gate": "none", "run_gate_inherited": False, **read})
+        return LedgerRead(
+            rows,
+            **{"run_gate": "none", "run_gate_inherited": False, "blockers": NO_BLOCKERS, **read},
+        )
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
     monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])
@@ -368,7 +373,7 @@ def _batch_gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     def _rows(checkout: Any, ref: str, branch: str, **kw: Any) -> LedgerRead:
         seen.append((branch, kw.get("pr")))
-        return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False)
+        return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
     monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])
@@ -432,6 +437,7 @@ def test_r4_labels_off_writes_no_gate_pass_for_a_loose_pr(
     from tests.unit.test_triage_exit_gates_drive import SETTINGS
 
     _loose(lworld, tmp_path, monkeypatch, WALKED)
+    clone_policy_from_forge(monkeypatch, lworld, REPO)
     lworld.files[SETTINGS] = "forge:\n  labels: 'off'\n"
 
     _code, out = _drive(tmp_path, "--once", "--yes")

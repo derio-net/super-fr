@@ -166,8 +166,8 @@ Squares.
 """
 GOOD_EPIC_REL = "docs/superpowers/epics/widgets.md"
 
-GOOD_SPEC = """---
-fr_schema: 2
+GOOD_SPEC = f"""---
+fr_schema: {ARTIFACT_KINDS["spec"].current_version}
 ---
 # Thermosiphon rebuild
 
@@ -228,6 +228,12 @@ GOOD_OPS = (
 """
 )
 
+GOOD_PROBES = """schema_version: 1
+probes:
+  - id: tank-full
+    run: test -e tank
+"""
+
 FRAGMENT_REL = f"docs/acceptance/features/{PLAN_SLUG}.yaml"
 GOOD_FRAGMENT = (
     f"schema_version: {ARTIFACT_KINDS['acceptance-fragment'].current_version}\n"  # built
@@ -271,6 +277,7 @@ def seed_good_repo(root: Path) -> dict[str, Path]:
         "plan": meta,
         "journal": _w(root, f"docs/superpowers/journals/plans/{PLAN_SLUG}.md", GOOD_JOURNAL),
         "ops": _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/ops.yaml", GOOD_OPS),
+        "probes": _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/probes.yaml", GOOD_PROBES),
         "run": _w(root, "docs/superpowers/runs/2019-03-04-feat-widget.yaml", GOOD_RUN),
         "acceptance-fragment": _w(root, FRAGMENT_REL, GOOD_FRAGMENT),
         "spec": _w(root, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
@@ -378,6 +385,11 @@ MISSING_FIELD_CASES = {
         f"docs/superpowers/plans/{PLAN_SLUG}/ops.yaml",
         GOOD_OPS.replace("    phase: post-merge\n", ""),
         "phase",
+    ),
+    "probes": (
+        f"docs/superpowers/plans/{PLAN_SLUG}/probes.yaml",
+        GOOD_PROBES.replace("  - id: tank-full\n    run:", "  - run:"),
+        "id",
     ),
     "run": (
         "docs/superpowers/runs/2019-03-04-feat-widget.yaml",
@@ -754,8 +766,8 @@ def _splice_like_commit_7ece5a9(spec_text: str, replacement: str) -> str:
     return spec_text[:start] + replacement + spec_text[end:]
 
 
-SPLICEABLE_SPEC = """---
-fr_schema: 2
+SPLICEABLE_SPEC = f"""---
+fr_schema: {ARTIFACT_KINDS["spec"].current_version}
 ---
 # Thermosiphon rebuild
 
@@ -803,7 +815,7 @@ def test_a_heading_fused_mid_sentence_is_caught(tmp_path: Path) -> None:
     """
     seed_good_repo(tmp_path)
     fused = (
-        "---\nfr_schema: 2\n---\n# Thermosiphon rebuild\n\n"
+        f"---\nfr_schema: {ARTIFACT_KINDS['spec'].current_version}\n---\n# Thermosiphon rebuild\n\n"
         "## Implementation Plans` into `PlanRef(plan, repo, file, …)`; `PlanMeta` carries\n"
         "`target_repo` and `parent_plan`.\n"
     )
@@ -1264,8 +1276,8 @@ def test_a_spec_stamped_past_two_is_still_refused_for_a_list_line(tmp_path: Path
     from fr.artifacts.structure import validate_spec
 
     path = tmp_path / "s-design.md"
-    path.write_text("---\nfr_schema: 3\n---\n# S\n\n## Requirements\n\nR1. x\n")
+    path.write_text("---\nfr_schema: 4\n---\n# S\n\n## Requirements\n\nR1. x\n")
     [problem] = validate_spec(path)
-    assert problem.startswith(f"line {_line_of(path, 'R1. x')}: stamped fr_schema 3")
+    assert problem.startswith(f"line {_line_of(path, 'R1. x')}: stamped fr_schema 4")
     [issue] = [str(i) for i in validate_artifact(artifact_kind("spec"), path)]
-    assert "written for spec artifact version 3" in issue and "upgrade fr" in issue
+    assert "written for spec artifact version 4" in issue and "upgrade fr" in issue

@@ -57,6 +57,7 @@ from fr.artifacts.structure import (
     validate_ops,
     validate_plan,
     validate_plan_config,
+    validate_probes,
     validate_profiles,
     validate_quiet_config,
     validate_record,
@@ -608,7 +609,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 1 -> 2: `## Requirements` is the `| ID | Requirement |` table (spec
             # `2026-11-26-spec-requirements-table-design` R4), migration
             # `fr.artifacts.spec_requirements_table` rewrites an `R<n>.` list.
-            current_version=2,
+            # 2 -> 3: `## Verification` declares `environments:` and a `gate:` line or a
+            # Test Plan tag may name a gate instance (spec
+            # `2026-11-29-tester-gate-walker-design`), migration
+            # `fr.artifacts.spec_instances`, stamp only.
+            current_version=3,
             locator=repo_glob("spec", "*.md"),
             stamp="`fr_schema:` in the front matter",
             read_stamp=_read_spec_stamp,
@@ -678,8 +683,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `2026-11-04-repo-feature-settings-design` R16, R19, §5), migration
             # `fr.artifacts.record_amendments`, stamp only; 11 -> 12 for the
             # `lens` journal item (spec `2026-11-12-review-lenses-design` §3.B,
-            # R4), migration `fr.artifacts.record_lens`, stamp only.
-            current_version=12,
+            # R4), migration `fr.artifacts.record_lens`, stamp only; 12 -> 13 for
+            # the `answer-reopened-scope` round-2 trigger (spec
+            # `2026-11-29-batch-ci-evidence-truth-design` R14, Design E), migration
+            # `fr.artifacts.record_reopened`, stamp only.
+            current_version=13,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             stamp="`schema_version` in the record yaml",
             read_stamp=_read_yaml_stamp,
@@ -764,12 +772,25 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # A plan's manual operations, canonical carrier (spec
             # `2026-10-22-fr-ops-design` R1, R2, R17). Born at 1; 2 adds the
             # `none:` acknowledgement (spec 2026-11-01-ops-gate-probes R4, stamp only).
-            current_version=2,
+            # 3 adds `env:` on a post-merge op (spec 2026-11-29-tester-gate-walker R2),
+            # migration `fr.artifacts.ops_env`, stamp only.
+            current_version=3,
             locator=repo_glob("plan", "*/ops.yaml"),
             stamp="`schema_version` in `ops.yaml`",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_ops,
+        ),
+        ArtifactKind(
+            name="probes",
+            # A plan's tester probes (spec `2026-11-29-tester-gate-walker-design` R18).
+            # Born at 1, so it needs no migration.
+            current_version=1,
+            locator=repo_glob("plan", "*/probes.yaml"),
+            stamp="`schema_version` in `probes.yaml`",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_probes,
         ),
         ArtifactKind(
             name="agents",
@@ -786,7 +807,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 6: fr-phase-executor runs the fast tier last under a declared `tests: ci`
             #    (2026-11-19-local-suite-cost R8).
             # 7: fr-spec-reviewer checks the spec's `## Design shape` (show-me-visuals R13).
-            current_version=7,
+            # 8: fr-spec-reviewer ends its return with a `review-findings` block of its
+            #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
+            # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
+            current_version=9,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

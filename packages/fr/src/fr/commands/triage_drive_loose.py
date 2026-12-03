@@ -60,7 +60,9 @@ def _read(driver: WaveDriver, loose: LooseLedger, reads: dict[str, RepoRead]) ->
         return None
     checkout, tip, texts = got
     try:
-        return gated_rows_at(checkout, tip, loose.head_ref, pr=loose.number, repo=repo, texts=texts)
+        return gated_rows_at(
+            checkout, tip, loose.head_ref, pr=loose.number, repo=repo, texts=texts, blockers=True
+        )
     except TriageError as exc:
         label = f"{repo}#{loose.number}"
         driver._report_once(
@@ -94,6 +96,12 @@ def loose_ledgers(
             run_gate=read.run_gate,
             run_gate_inherited=read.run_gate_inherited,
             ops_promoted=read.ops_promoted,
+            promoted=read.promoted,
+            promotion_unknown=read.promotion_unknown,
+            run=read.run,
+            envs=read.envs,
+            blockers=read.blockers,
+            blockers_unknown=read.blockers_unknown,
         )
         out.append(replace(loose, ledger=ledger))
     return tuple(out)

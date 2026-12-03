@@ -33,11 +33,12 @@ import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from fr.artifacts.paths import KIND_DIRS
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
 from fr.ghclient import UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused
 from fr.hostclient import FORGE_ERRORS
 from fr.journal.model import (
     JournalEntry,
@@ -46,6 +47,9 @@ from fr.journal.model import (
     resolve_journal_read_path,
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
+from fr.ops import placement as ops_placement
+from fr.ops import placement_writes
+from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk
@@ -61,6 +65,7 @@ PROFILES_FILES = (LEGACY_PROFILES, rel(PROFILES))
 """The profile declarations at both their paths (S1 R9, R13): a PR rewriting either never
 brings a privileged profile up."""
 ARCHIVED_JOURNALS = KIND_DIRS["journal-archived"]
+INSTANCE_STAGES = frozenset({4, 5, 6, 7})  # recorded per gate instance (R7)
 FIRST_PUSHED_STAGE = 3  # the ops branch holds only default-branch code from the rebase on
 GATE_DIR_ENV = "FR_OPS_GATE_DIR"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$|^[0-9a-f]{64}$")
@@ -173,6 +178,11 @@ class OpsTree(Protocol):
 
     def rebase_onto(self, new_base: str, upstream: str) -> None: ...
 
+    def reset_to(self, ref: str) -> None:
+        """Move the checked-out branch to *ref* (stage 3 under quiet and stealth, R14: the
+        ops branch holds no evidence there, so nothing is replayed)."""
+        ...
+
     def is_ancestor(self, sha: str) -> bool:
         """Whether the commit *sha* is already in the ops branch (`git merge-base
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
@@ -280,7 +290,7 @@ def gate_state_path(repo_root: Path, run_id: str) -> Path:
 
 
 class GateState(Protocol):
-    def stages(self) -> set[int]: ...
+    def stages(self, instance: str | None = None) -> set[int]: ...
 
     def head(self) -> str | None: ...
 
@@ -292,13 +302,13 @@ class GateState(Protocol):
 
     def set_pushed(self, sha: str) -> None: ...
 
-    def mark(self, n: int, *, head: str | None = None) -> None: ...
+    def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None: ...
 
     def reopened(self) -> tuple[frozenset[str], frozenset[str]]: ...
 
     def set_reopened(self, ops: Iterable[str], before: Iterable[str]) -> None: ...
 
-    def clear_reopened(self) -> None: ...
+    def clear_reopened(self, ops: Iterable[str] | None = None) -> None: ...
 
     def pending_merge(self) -> str | None: ...
 
@@ -306,7 +316,17 @@ class GateState(Protocol):
 
     def forget(self, from_stage: int) -> None: ...
 
-    def forgotten(self) -> set[int]: ...
+    def forgotten(self, instance: str | None = None) -> set[int]: ...
+
+    def artifact_pin(self) -> str | None: ...
+
+    def set_artifact_pin(self, sha: str) -> None: ...
+
+    def artifact_seen(self) -> str | None: ...
+
+    def set_artifact_seen(self, sha: str) -> None: ...
+
+    def drop_artifact_pin(self) -> None: ...
 
 
 class HostGateState:
@@ -323,8 +343,18 @@ class HostGateState:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def stages(self) -> set[int]:
-        raw = self._data().get("stages") or []
+    def stages(self, instance: str | None = None) -> set[int]:
+        """The stages done: the flat record (stages 1-3, 7, 8 and every stage of an unscoped
+        instance), or a scoped *instance*'s own (`stages_by_instance`, spec
+        2026-11-29-tester-gate-walker R7). A file written before instances has only the
+        flat record, which reads as the unscoped instance's."""
+        data = self._data()
+        if _scoped(instance):
+            by = data.get("stages_by_instance")
+            raw = by.get(instance) if isinstance(by, dict) else None
+        else:
+            raw = data.get("stages")
+        raw = raw if isinstance(raw, list) else []
         return {n for n in raw if isinstance(n, int) and not isinstance(n, bool)}
 
     def head(self) -> str | None:
@@ -347,10 +377,23 @@ class HostGateState:
     def set_pushed(self, sha: str) -> None:
         self._write({**self._data(), "pushed": sha})
 
-    def mark(self, n: int, *, head: str | None = None) -> None:
+    def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None:
         data = self._data()
-        data["stages"] = sorted(self.stages() | {n})
-        data["forgotten"] = sorted(self.forgotten() - {n})
+        # the scoped record first: an older file's flat list is every instance's until now,
+        # so editing it for the unscoped instance must not edit theirs (p3-r3)
+        _put_forgotten_by(data, _forgotten_by(data))
+        if _scoped(instance):
+            by = data.get("stages_by_instance")
+            by = dict(by) if isinstance(by, dict) else {}
+            by[str(instance)] = sorted(self.stages(instance) | {n})
+            data["stages_by_instance"] = by
+            # done again for THIS instance only: another instance stays forgotten (R7)
+            forgot = _forgotten_by(data)
+            forgot[str(instance)] = forgot.get(str(instance), forgot[ANY_INSTANCE]) - {n}
+            _put_forgotten_by(data, forgot)
+        else:
+            data["stages"] = sorted(self.stages() | {n})
+            data["forgotten"] = sorted(self.forgotten() - {n})
         if head is not None:
             data["head"] = head
         self._write(data)
@@ -370,9 +413,17 @@ class HostGateState:
     def set_reopened(self, ops: Iterable[str], before: Iterable[str]) -> None:
         self._write({**self._data(), "reopened": {"ops": sorted(ops), "before": sorted(before)}})
 
-    def clear_reopened(self) -> None:
+    def clear_reopened(self, ops: Iterable[str] | None = None) -> None:
+        """Clear the reopened ops: all of them, or only *ops* (the ones a devops instance's
+        stage 4 applied again, spec 2026-11-29-tester-gate-walker R7), so another
+        instance's reopened op stays reopened."""
         data = self._data()
-        data.pop("reopened", None)
+        left = set() if ops is None else set(self.reopened()[0]) - set(ops)
+        if left:
+            before = sorted(self.reopened()[1])
+            data["reopened"] = {"ops": sorted(left), "before": before}
+        else:
+            data.pop("reopened", None)
         self._write(data)
 
     def pending_merge(self) -> str | None:
@@ -395,20 +446,96 @@ class HostGateState:
         stay, so the same run goes back to *from_stage* (R6)."""
         data = self._data()
         data["stages"] = sorted(n for n in self.stages() if n < from_stage)
+        by = data.get("stages_by_instance")
+        if isinstance(by, dict):  # every instance goes back too: one refresh, one workspace
+            data["stages_by_instance"] = {
+                i: sorted(n for n in self.stages(i) if n < from_stage) for i in by
+            }
         dropped = set(range(from_stage, max(STAGE_BY_NUMBER) + 1))
+        _put_forgotten_by(data, {i: f | dropped for i, f in _forgotten_by(data).items()})
         data["forgotten"] = sorted(self.forgotten() | dropped)
         self._write(data)
 
-    def forgotten(self) -> set[int]:
+    def forgotten(self, instance: str | None = None) -> set[int]:
         """The stages a refresh forgot that have not been done again since (review p1-r1):
-        while stage 6 is one, a `gate:devops-passed` label on the PR predates the refresh."""
-        raw = self._data().get("forgotten") or []
-        return {n for n in raw if isinstance(n, int) and not isinstance(n, bool)}
+        while stage 6 is one, a `gate:<instance>-passed` label on the PR predates the
+        refresh. Per instance (R7): a scoped instance's own record, else the `*` record of
+        the instances not done again since; the unscoped one's are the flat record."""
+        data = self._data()
+        if not _scoped(instance):
+            return _ints(data.get("forgotten"))
+        forgot = _forgotten_by(data)
+        return forgot.get(str(instance), forgot[ANY_INSTANCE])
+
+    def artifact_pin(self) -> str | None:
+        """Under quiet and stealth, the artifact branch's commit stage 1 started from: the
+        evidence it carries counts for nothing inside the stages (spec
+        2026-12-01-gate-blockers-shared R7). None under repo, and in a file written before."""
+        pin = self._data().get("artifact_pin")
+        return str(pin) if pin is not None else None
+
+    def set_artifact_pin(self, sha: str) -> None:
+        self._write({**self._data(), "artifact_pin": sha})
+
+    def artifact_seen(self) -> str | None:
+        """The artifact branch's commit the stage last brought its checkout to (R15's
+        comparison point); the pin until a refresh moves it."""
+        seen = self._data().get("artifact_seen")
+        return str(seen) if seen is not None else None
+
+    def set_artifact_seen(self, sha: str) -> None:
+        self._write({**self._data(), "artifact_seen": sha})
+
+    def drop_artifact_pin(self) -> None:
+        """Forget the pin and the comparison point: only for a pin stage 1 took in the same
+        run it then refused in, before any evidence was read under it (review p5b-r3)."""
+        data = self._data()
+        data.pop("artifact_pin", None)
+        data.pop("artifact_seen", None)
+        self._write(data)
 
     def _write(self, data: dict[str, Any]) -> None:
         from fr.ops.trust import _write_private
 
         _write_private(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+ANY_INSTANCE = "*"
+"""The `forgotten_by_instance` key of every scoped instance with no record of its own."""
+
+
+def _forgotten_by(data: Mapping[str, Any]) -> dict[str, set[int]]:
+    """Each scoped instance's forgotten stages, `ANY_INSTANCE` for the rest. Fails closed:
+    a file written before instances (only the flat `forgotten`, or the branch-only
+    `forgotten_scoped`) reads as forgotten for every instance, and a record of the wrong
+    shape forgets every stage."""
+    raw = data.get("forgotten_by_instance")
+    if raw is None:
+        legacy = data.get("forgotten_scoped", data.get("forgotten"))
+        return {ANY_INSTANCE: _ints(legacy)}
+    if not isinstance(raw, dict) or not isinstance(raw.get(ANY_INSTANCE), list):
+        return {ANY_INSTANCE: set(STAGE_BY_NUMBER)}
+    return {str(i): _ints(v) for i, v in raw.items()}
+
+
+def _put_forgotten_by(data: dict[str, Any], forgot: Mapping[str, set[int]]) -> None:
+    data["forgotten_by_instance"] = {i: sorted(f) for i, f in sorted(forgot.items())}
+    data.pop("forgotten_scoped", None)  # the branch-only records it replaces
+    data.pop("remarked_by_instance", None)
+
+
+def _ints(raw: Any) -> set[int]:
+    """The stage numbers of a state-file list; anything else reads as none."""
+    if not isinstance(raw, list):
+        return set()
+    return {n for n in raw if isinstance(n, int) and not isinstance(n, bool)}
+
+
+def _scoped(instance: str | None) -> bool:
+    """Whether *instance* names an environment: only those are recorded apart."""
+    from fr.gates import env_of
+
+    return env_of(instance) is not None
 
 
 def valid_sha(sha: str, what: str) -> str:
@@ -432,6 +559,19 @@ class GateTarget:
     plan_rel: str  # docs/superpowers/plans/<slug>
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
+    # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run
+    # was found, the branch its feature's OWNER names (the stage's workspace acts for it),
+    # and the stealth tracking ref (`fr.placement.stealth.StealthRef`).
+    placement: str = "repo"
+    owner_branch: str | None = None
+    stealth_ref: Any = None
+    # the feature's root in the artifact space (`<space>/features/<id>`); None under repo
+    feature_root: Path | None = None
+
+    @property
+    def feature_branch(self) -> str:
+        """The branch the stage acts for: the feature's OWNER, else the run's branch."""
+        return self.owner_branch or self.run.branch
 
     @property
     def slug(self) -> str:
@@ -450,6 +590,8 @@ class GateTarget:
 class Gate:
     """One `fr ops gate` invocation: the target, its ports and what it said."""
 
+    COMMAND: ClassVar[str] = "fr ops gate"  # what a refusal tells the operator to run
+
     target: GateTarget
     host: GateHost
     forge: GateForge
@@ -457,6 +599,14 @@ class Gate:
     say: Callable[[str], None]
     state: GateState
     audit_factory: Callable[[Path, str], AuditLog] = JournalLedger
+    # The gate instance the stage being run walks (stages 4-6 a devops one, stage 7 a tester
+    # one; spec 2026-11-29-tester-gate-walker R7); None outside the walk: the unscoped one.
+    instance: str | None = None
+    walk: tuple[str, ...] = ()  # the instances `run` walks, in R3's order
+    passed_here: set[str] = field(default_factory=set)  # instances this run passed
+    # The invocation's git.push/git.pr gate, asking through `prompt` (spec
+    # 2026-11-30-push-settings-gate R7); None asks nothing, as before.
+    remote: RemoteWriteGate | None = None
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -466,6 +616,17 @@ class Gate:
         if self._view is None or fresh:
             self._view = self.forge.pr_view(self.target.repo, self.target.pr)
         return self._view
+
+    def labels(self, *, fresh: bool = False) -> list[str]:
+        """The PR's label names. A label set the forge did not return is unread, never
+        "no labels": a refusal (exit 2), so no held instance reads as passed or released
+        (l-errors-r1)."""
+        raw = self.view(fresh=fresh).get("labels")
+        if raw is None:
+            raise StageFailed(
+                f"PR #{self.target.pr}'s labels could not be read; nothing done", code=2
+            )
+        return [str(n) for n in raw]
 
     def refreshed(self) -> Gate:
         """This gate with the PR re-read from the forge on its next `view`."""
@@ -514,23 +675,96 @@ class Gate:
                 code=2,
             )
 
+    @property
+    def branch(self) -> str:
+        """The branch this walker records on and pushes: the ops branch."""
+        return self.target.ops_branch
+
+    @property
+    def evidence_where(self) -> str:
+        """Where the walker's evidence is recorded, for operator text (lens
+        l-docs-accuracy-r3): `branch` under repo, the artifact branch under quiet and stealth
+        (R14)."""
+        return self.branch if self.target.placement == "repo" else "the artifact branch"
+
     def publish(self, tree: OpsTree) -> None:
-        """Push the ops branch (only once stage 3 rebased it onto the default branch, so it
-        never carries unmerged PR code), leased on the sha fr last pushed."""
-        tree.push(self.target.ops_branch, lease=self.state.pushed())
+        """Push `branch` (the ops branch only once stage 3 rebased it onto the default
+        branch, so it never carries unmerged PR code), leased on the sha fr last pushed by
+        either walker; the sha pushed becomes the next push's lease (spec
+        2026-11-29-tester-gate-walker R8a). Under quiet and stealth the artifact branch is
+        pushed instead, and the product branch never (spec 2026-12-01-gate-blockers-shared
+        R14): that push is never forced, so it takes no lease."""
+        if (co := ops_placement.artifact_checkout(self)) is not None:
+            placement_writes.push_placement(self, tree, co)
+            return
+        self.approve_remote(RemoteWrite("push", self.branch))
+        tree.push(self.branch, lease=self.state.pushed())
         self.state.set_pushed(tree.head())
 
+    def approve_remote(self, write: RemoteWrite) -> None:
+        """R7 (push-settings-gate): the first asking write of the invocation asks once,
+        naming the ops-branch push and the housekeeping PR; a refusal is the stage's
+        (exit 2), before the write."""
+        if self.remote is None:
+            return
+        try:
+            self.remote.approve(
+                [write], may=[RemoteWrite("push", self.branch), RemoteWrite("pr", self.branch)]
+            )
+        except RemoteWriteRefused as exc:
+            # The PR is the last write: under `git.push: auto` the ops branch may already
+            # be pushed when a `git.pr: ask` refusal comes (review p2-r1).
+            done = (
+                "the ops branch pushes stand; no PR was opened"
+                if write.kind == "pr"
+                else "the ops branch was not pushed and no PR was opened"
+            )
+            raise StageFailed(f"{exc}; {done}", code=2) from exc
+
     def tree(self) -> OpsTree:
-        tree = self.host.workspace(self.target.ops_branch)
+        tree = self.host.workspace(self.branch)
         if tree is None:
-            raise StageFailed(f"the ops workspace {self.target.ops_branch} is not up")
+            raise StageFailed(f"the ops workspace {self.branch} is not up")
+        if (why := ops_placement.reuse_problem(self.target, self.branch)) is not None:
+            raise StageFailed(why, code=2)  # R13: never write a feature it does not act for
         return tree
 
     def recorded(self) -> set[int]:
         """The stages done, by the HOST state only: never by the ops workspace."""
         return self.state.stages()
 
+    def instance_of(self, base: str) -> str:
+        """The instance the current stage walks; *base* (the unscoped one) outside the walk."""
+        return self.instance if self.instance is not None else base
+
+    def tester_held(self, instance: str) -> bool:
+        """Whether the tester *instance* is still held: never once this run passed it;
+        always while it owes work or a refresh forgot its stage 7; otherwise while the PR,
+        read afresh, has no `gate:<i>-passed` label and either labels `gate:<i>` or names
+        it as the run's gate."""
+        if instance in self.passed_here:
+            return False
+        tree = self.tree()
+        # owed work or a stage 7 a refresh forgot holds it whatever its labels say (p3-r4):
+        # a `-passed` label from before the refresh never covers a step added since
+        if _owed_items(self, tree, instance) or 7 in self.state.forgotten(instance):
+            return True
+        labels = set(self.labels(fresh=True))
+        if f"gate:{instance}-passed" in labels:
+            return False
+        return f"gate:{instance}" in labels or bool(_tester_owes(self, tree, instance))
+
     # -- helpers the stages share ---------------------------------------------
+
+    def plan_arg(self, tree: OpsTree | None = None) -> str:
+        """The `--plan` every `fr ops` call of the stage names: the run's plan directory as
+        the stage itself reads it (`ops_placement.plan_dir`), absolute under quiet and
+        stealth, so trust, status and apply load one directory; `plan_rel` under repo."""
+        t = self.target
+        if t.placement == "repo":
+            return t.plan_rel
+        workspace = (tree if tree is not None else self.tree()).path
+        return str(ops_placement.plan_dir(t, workspace))
 
     def exec_args(self, *argv: str) -> list[str]:
         t = self.target
@@ -541,10 +775,11 @@ class Gate:
         """R19: the grant is made on the HOST, at the operator's terminal (`fr ops trust`
         says "already trusted" and writes nothing when it holds), never in the container,
         which sees the store read-only."""
-        code, _ = tree.fr(["ops", "trust", "--plan", self.target.plan_rel], terminal=True)
+        plan = self.plan_arg(tree)
+        code, _ = tree.fr(["ops", "trust", "--plan", plan], terminal=True)
         if code != 0:
             raise StageFailed(
-                f"the op set is not trusted (`fr ops trust --plan {self.target.plan_rel}` "
+                f"the op set is not trusted (`fr ops trust --plan {plan}` "
                 f"exited {code}); no probe ran"
             )
 
@@ -572,37 +807,63 @@ class Gate:
             "re-cuts the ops workspace and re-checks trust)"
         )
 
-    def finish(self, tree: OpsTree, n: int, body: str, *, head: str | None = None) -> None:
+    def finish(
+        self, tree: OpsTree, n: int, body: str, *, head: str | None = None, done: bool = True
+    ) -> None:
         """Write stage *n*'s audit line and commit the workspace's evidence on the ops
         branch; from stage 3 on, push it too (p4-r11 correction: before the stage-3 rebase
         the branch holds the UNMERGED PR head, which must never reach a base-repo branch).
-        Only then mark the stage done, so a failed commit or push leaves it to retry."""
+        Only then mark the stage done, so a failed commit or push leaves it to retry. With
+        *done* False the stage is published but left unrecorded: a rerun acts again. Under
+        quiet and stealth the record goes through the placement's commit, pushed from stage
+        3 on as the ops branch was, and the ops branch is never committed or pushed (R14)."""
         name = STAGE_BY_NUMBER[n].name
+        what = "done" if done else "pushed, not done"
         self.audit_factory(tree.path, self.target.slug).record(
-            n, f"DevOps stage {n} done: {name}", body
+            n, f"DevOps stage {n} {what}: {name}", body
         )
+        message = f"chore(ops): {self.target.slug} DevOps stage {n} — {name}"
+        co = ops_placement.artifact_checkout(self)
+        where = self.target.ops_branch if co is None else "the artifact branch"
         try:
-            tree.commit_paths(["docs"], f"chore(ops): {self.target.slug} DevOps stage {n} — {name}")
-            if n >= FIRST_PUSHED_STAGE:
-                self.publish(tree)
+            if co is not None:
+                placement_writes.commit_evidence(self, tree, co, message)
+                if n >= FIRST_PUSHED_STAGE:
+                    placement_writes.push_placement(self, tree, co)
+            else:
+                tree.commit_paths(["docs"], message)
+                if n >= FIRST_PUSHED_STAGE:
+                    self.publish(tree)
         except Exception as exc:  # noqa: BLE001 — git's own words
+            why = exc.why if isinstance(exc, StageFailed) else exc
+            code = exc.code if isinstance(exc, StageFailed) else 1  # l-errors-r1: a refusal
             raise StageFailed(
-                f"cannot commit and push stage {n}'s record to {self.target.ops_branch}: {exc}"
+                f"cannot commit and push stage {n}'s record to {where}: {why}", code=code
             ) from exc
-        self.state.mark(n, head=head)
+        if not done:
+            self.say(f"stage {n} ({name}): pushed; not done yet")
+            return
+        self.state.mark(n, head=head, instance=self.instance if n in INSTANCE_STAGES else None)
         self.say(f"stage {n} ({name}): done")
 
 
 # --------------------------------------------------------------------- op stages
 
 
-def _ops(tree: OpsTree, plan_rel: str, phase: str) -> list[LoadedOp]:
+def _ops(gate: Gate, tree: OpsTree, phase: str, instance: str | None = None) -> list[LoadedOp]:
+    """The plan's *phase* ops in order; for a devops *instance*, only the ops whose `env`
+    is its environment (none for the unscoped instance; spec 2026-11-29-tester-gate-walker
+    R7)."""
+    from fr.gates import GateInstance
     from fr.ops.engine import OrderError, order
     from fr.ops.load import OpsLoadError, load_ops
 
+    env = GateInstance.parse(instance).env if instance is not None else None
     try:
-        every = load_ops(tree.path / plan_rel, tree.path).ops
-        chosen = [lo for lo in every if lo.op.phase == phase]
+        every = load_ops(ops_placement.plan_dir(gate.target, tree.path), tree.path).ops
+        chosen = [
+            lo for lo in every if lo.op.phase == phase and (instance is None or lo.op.env == env)
+        ]
         return order(chosen, known={lo.op.id for lo in every})
     except (OpsLoadError, OrderError) as exc:
         raise StageFailed(f"the plan's ops cannot be read: {exc}") from exc
@@ -611,11 +872,11 @@ def _ops(tree: OpsTree, plan_rel: str, phase: str) -> list[LoadedOp]:
 def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
     """The ids of the journal entries the PR head itself carries: PR-controlled, so none
     of them closes anything inside the stage (p4-r2)."""
-    from fr.journal.model import JournalParseError, journal_read_candidates, parse_journal
+    from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
 
     ids: set[str] = set()
     # every location the evidence readers resolve, never only the live one (p4-r2 addendum)
-    for path in journal_read_candidates(Path("."), scope, slug):  # type: ignore[arg-type]
+    for path in journal_read_rels(scope, slug):  # type: ignore[arg-type]
         rel = path.as_posix()
         text = tree.show(head, rel)
         if not text:
@@ -671,7 +932,7 @@ def _excluded(gate: Gate, tree: OpsTree) -> Callable[[str], set[str]]:
     op a refresh reopened, every entry from before that refresh (R6)."""
     from fr.ops.refresh import closure_exclusions
 
-    at_head = head_entry_ids(tree, gate.pinned_head(), "plan", gate.target.slug)
+    at_head = ops_placement.exclusions(gate, tree).entries_plan
     return closure_exclusions(gate.state, at_head)
 
 
@@ -691,7 +952,7 @@ def _unclosed(
 
 def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
     code, out = gate.host.fr(
-        gate.exec_args("ops", "status", "--plan", gate.target.plan_rel, "--phase", phase, "--json")
+        gate.exec_args("ops", "status", "--plan", gate.plan_arg(), "--phase", phase, "--json")
     )
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status --phase {phase}` in the ops workspace exited {code}")
@@ -705,16 +966,18 @@ def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
     return {str(r["op"]): r for r in rows}
 
 
-def apply_phase(gate: Gate, phase: str) -> None:
+def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     """Status, then each op not closed by recorded evidence: confirmed on the host,
-    applied through `fr isolation exec … fr ops apply <id> --yes [--yes-mutating]`."""
+    applied through `fr isolation exec … fr ops apply <id> --yes [--yes-mutating]`. With a
+    devops *instance*, only the ops of its environment (R7)."""
     from fr.ops.apply import confirmation_text
 
     t = gate.target
     tree = gate.tree()
     gate.trust(tree)
-    ops = _ops(tree, t.plan_rel, phase)
-    gate.say(f"{phase} ops of {t.slug}: {len(ops)}")
+    ops = _ops(gate, tree, phase, instance)
+    of = f" for {instance}" if _scoped(instance) else ""
+    gate.say(f"{phase} ops of {t.slug}{of}: {len(ops)}")
     rows = _status_rows(gate, phase)
     excluded = _excluded(gate, tree)
     for lo in ops:
@@ -729,7 +992,7 @@ def apply_phase(gate: Gate, phase: str) -> None:
             if not gate.prompt.confirm(confirmation_text(lo)):
                 raise StageFailed(f"op {op.id} declined; nothing applied")
             flags += ["--yes-mutating"] if op.mutating else []
-        argv = gate.exec_args("ops", "apply", op.id, "--plan", t.plan_rel, *flags)
+        argv = gate.exec_args("ops", "apply", op.id, "--plan", gate.plan_arg(tree), *flags)
         code, out = gate.host.fr(argv, terminal=op.interactive)
         if out.strip():
             gate.say(out.rstrip())
@@ -738,7 +1001,8 @@ def apply_phase(gate: Gate, phase: str) -> None:
     left = _unclosed(gate, tree, ops, _status_rows(gate, phase))
     if left:
         attest = " ".join(shlex.quote(a) for a in gate.exec_args(
-            "ops", "attest", "<op>", "--plan", t.plan_rel, "--note", "<what you did>"))  # fmt: skip
+            "ops", "attest", "<op>", "--plan", gate.plan_arg(tree), "--note",
+            "<what you did>"))  # fmt: skip
         raise StageFailed(
             f"{phase} ops not closed: {'; '.join(left)} — an op with no "
             f"check closes by attestation (`fr {attest}`), any other by a passing check"
@@ -777,15 +1041,34 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     if spec_rel is None:
         return
     where = f"{gate.default} at {ref[:12]} (PR #{t.pr} merged)" if merged else f"PR #{t.pr}'s head"
+    co = ops_placement.artifact_checkout(gate)
     scratch: Path | None = None
     try:
-        scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
+        if co is not None:  # review p5-r2: the run's spec and plan are on the artifact branch
+            pin = gate.state.artifact_pin()
+            if pin is None:
+                raise ops_placement.missing_pin(gate)
+            where = f"the artifact branch at {pin[:12]} (the artifact pin)"
+            scratch = co.materialise(pin, _head_paths(t, spec_rel))
+            if not (scratch / spec_rel).is_file():
+                raise StageFailed(
+                    f"the run's spec {spec_rel} is not on {where}, so its ops gap cannot be "
+                    "checked; nothing was brought up",
+                    code=2,
+                )
+        else:
+            scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
         gates = exit_for_spec(scratch, spec_rel, repo=t.repo.rsplit("/", 1)[-1]).gates
         gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
     except TestPlanHeadingError as e:
         # A near-miss heading hides every devops step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
     except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError) as e:
+        if co is not None:  # l-errors-r5: the pin's own read never fails open
+            raise StageFailed(
+                f"the ops-gap check could not read {where} ({e}); nothing was brought up",
+                code=2,
+            ) from e
         gate.say(f"the ops-gap check could not read {where} ({e}); not checked")
         gap = []
     finally:
@@ -793,7 +1076,10 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
             shutil.rmtree(scratch, ignore_errors=True)
     if gap:
         fix = (
-            f"The PR has merged, so land the fix on {gate.default} (a follow-up PR)"
+            "Fix the run's plan or spec on the artifact branch: the next run pins its new tip "
+            "(a pin an earlier run recorded never moves)"
+            if co is not None
+            else f"The PR has merged, so land the fix on {gate.default} (a follow-up PR)"
             if merged
             else "Fix it on the PR branch"
         )
@@ -806,8 +1092,13 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
 
 def stage_1(gate: Gate) -> None:
     """Bring up (or reuse) the ops workspace, cut from the PR head (from the default
-    branch once the PR merged); pre-merge ops."""
+    branch once the PR merged); pre-merge ops. Under quiet and stealth the artifact pin is
+    recorded first, before anything reads evidence (R7)."""
     t = gate.target
+    if (why := ops_placement.stealth_devcontainer_refusal(t, t.ops_branch)) is not None:
+        raise StageFailed(why, code=2)  # R13a, review p5b-r2: before anything is fetched
+    pinned_before = gate.state.artifact_pin()
+    ops_placement.ensure_pin(gate, fresh=1 not in gate.state.stages())
     view = gate.view(fresh=True)
     head = valid_sha(str(view.get("head_oid") or ""), f"PR #{t.pr}'s head")
     merged = str(view.get("state") or "") == "MERGED"
@@ -865,10 +1156,18 @@ def stage_1(gate: Gate) -> None:
             f"with the ops credentials. Nothing was brought up: {fix}",
             code=2,
         )
-    _refuse_an_ops_gap(gate, base, merged=merged)
+    try:
+        _refuse_an_ops_gap(gate, base, merged=merged)
+    except StageFailed:
+        if pinned_before is None and gate.state.artifact_pin() is not None:
+            # p5b-r3: a pin THIS run took is dropped, so a fix on the artifact branch lands
+            gate.state.drop_artifact_pin()
+        raise
     if reused is None:
         code, _ = gate.host.fr(["isolation", "up", "--repo", str(t.primary), "--profile",
-                                t.profile, "--branch", t.ops_branch, "--base", base])  # fmt: skip
+                                t.profile, "--branch", t.ops_branch, "--base", base,
+                                *ops_placement.isolation_up_args(t.placement, t.feature_branch,
+                                                   t.stealth_ref)])  # fmt: skip
         if code != 0 or gate.host.workspace(t.ops_branch) is None:
             raise StageFailed(f"`fr isolation up --branch {t.ops_branch}` exited {code}")
         gate.state.set_cut(base)
@@ -1072,7 +1371,7 @@ def stage_2(gate: Gate) -> None:
             f"nothing released: {gate.redo_stage_1()}",
             code=2,
         )
-    pre = _ops(tree, t.plan_rel, "pre-merge")
+    pre = _ops(gate, tree, "pre-merge")
     gate.trust(tree)
     rows = _status_rows(gate, "pre-merge")  # live, never the PR-controlled journal (p4-r2)
     left = _unclosed(gate, tree, pre, rows)
@@ -1112,6 +1411,49 @@ def stage_2(gate: Gate) -> None:
     )
 
 
+def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str, merged: str) -> bool:
+    """R9: the stage-3 rebase is the one rewrite of the ops branch, made before its first
+    push. A recorded push that is the tree's head and already holds the verified merged PR
+    head *merged* (the window between stage 3's push and its mark; the default branch may
+    have moved since) needs none: False. No push: rebase, True. Any other recorded push is
+    refused, never rewritten."""
+    t = gate.target
+    pushed = gate.state.pushed()
+    if pushed is None:
+        try:
+            tree.rebase_onto(f"origin/{gate.default}", upstream)
+        except Exception as exc:  # noqa: BLE001 — git's own words
+            raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
+        return True
+    try:
+        settled = pushed == tree.head() and tree.is_ancestor(merged)
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"cannot read whether {t.ops_branch} holds the merged PR head {merged}: {exc}", code=2
+        ) from exc
+    if not settled:
+        raise StageFailed(
+            f"{t.ops_branch} was pushed at {pushed}, which is not its head holding the merged "
+            f"PR head {merged}, and stage 3 never rewrites a pushed branch; nothing rebased. "
+            f"Inspect the pushed branch, and if it holds nothing to keep, remove the workspace "
+            f"(`fr isolation down --repo {t.primary} --branch {t.ops_branch}`) and re-run "
+            f"`fr ops gate --run {t.run.run}`",
+            code=2,
+        )
+    return False
+
+
+def _reset_to_default(gate: Gate, tree: OpsTree) -> str:
+    """Stage 3 under quiet and stealth (R14): the ops branch holds no evidence and is never
+    pushed, so it is reset to the default branch, never rebased."""
+    t = gate.target
+    try:
+        tree.reset_to(f"origin/{gate.default}")
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(f"cannot reset {t.ops_branch} to {gate.default}: {exc}") from exc
+    return f"reset to {gate.default}"
+
+
 def stage_3(gate: Gate) -> None:
     """verify-merge, rebase the ops workspace onto the default branch, every `ready:`."""
     t = gate.target
@@ -1130,14 +1472,17 @@ def stage_3(gate: Gate) -> None:
         )
     # Replay only the ops branch's own commits: they sit on the cut, which is the PR
     # head, or the default branch's tip when stage 1 ran after the merge (gh#1266).
-    upstream = gate.pinned_head()
-    try:
-        tree.rebase_onto(f"origin/{gate.default}", upstream)
-    except Exception as exc:  # noqa: BLE001 — git's own words
-        raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
+    if ops_placement.artifact_checkout(gate) is not None:
+        how = _reset_to_default(gate, tree)  # R14: no evidence on it, never pushed
+    else:
+        upstream = gate.pinned_head()
+        rebased = _rebase_unless_pushed(gate, tree, upstream, head)
+        how = f"rebased onto {gate.default}" if rebased else f"already on {gate.default}"
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
-        gate.exec_args("ops", "status", "--plan", t.plan_rel, "--phase", "post-merge", "--ready")
+        gate.exec_args(
+            "ops", "status", "--plan", gate.plan_arg(tree), "--phase", "post-merge", "--ready"
+        )  # fmt: skip
     )
     if out.strip():
         gate.say(out.rstrip())
@@ -1149,7 +1494,7 @@ def stage_3(gate: Gate) -> None:
         )
     if code != 0:
         raise StageFailed("a post-merge op's `ready:` does not pass yet; re-run once it does")
-    gate.finish(tree, 3, f"merge verified; {t.ops_branch} rebased onto {gate.default}; ready")
+    gate.finish(tree, 3, f"merge verified; {t.ops_branch} {how}; ready")
 
 
 def _refresh(gate: Gate, n: int) -> None:
@@ -1164,49 +1509,31 @@ def stage_4(gate: Gate) -> None:
     """Post-merge ops. Their completion lifts the queue's barrier (R26): the label
     `fr-queue:postmerge-done`, which the driver settles into `queue_postmerge_done`."""
     _refresh(gate, 4)
-    apply_phase(gate, "post-merge")
-    view = gate.view(fresh=True)
-    write_postmerge_marker(gate, str(view.get("head_oid") or ""))  # first: label implies marker
-    labels = {str(n) for n in view.get("labels") or ()}
-    if QUEUE_POSTMERGE_DONE.name not in labels:  # added by hand under `forge.labels: off`
-        add_queue_label(gate, QUEUE_POSTMERGE_DONE)
-    elif (untrusted := queue_label_untrusted(gate, QUEUE_POSTMERGE_DONE)) is not None:
-        add_queue_label(gate, QUEUE_POSTMERGE_DONE, readd=untrusted)  # p1-r2
-    gate.finish(gate.tree(), 4, "post-merge ops closed")
-    gate.state.clear_reopened()  # applied again: a later refresh decides afresh (R6)
-
-
-_KEYWORD = re.compile(
-    r"^\s*(ran|n/a|na|owed|retry)(?=$|\s|:|-\s)\s*(?:(?::|-(?=\s))\s*)?(.*?)\s*$", re.I | re.S
-)
-_GRAMMAR = {
-    "ran": "`ran <evidence>`",
-    "na": "`na <reason>`",
-    "owed": "`owed <why>`",
-    "retry": "`retry`",
-}
-MAX_ANSWERS = 3
+    instance = gate.instance_of("devops")
+    apply_phase(gate, "post-merge", instance)
+    if _first_devops(gate):  # the merge is deployed once: one marker, one label (R7)
+        view = gate.view(fresh=True)
+        write_postmerge_marker(gate, str(view.get("head_oid") or ""))  # first: label implies it
+        labels = {str(n) for n in view.get("labels") or ()}
+        if QUEUE_POSTMERGE_DONE.name not in labels:  # added by hand under `forge.labels: off`
+            add_queue_label(gate, QUEUE_POSTMERGE_DONE)
+        elif (untrusted := queue_label_untrusted(gate, QUEUE_POSTMERGE_DONE)) is not None:
+            add_queue_label(gate, QUEUE_POSTMERGE_DONE, readd=untrusted)  # p1-r2
+    gate.finish(gate.tree(), 4, f"post-merge ops of {instance} closed")
+    # applied again: a later refresh decides afresh (R6); only this instance's ops, so
+    # another instance's reopened op still distrusts its pass label (R7)
+    gate.state.clear_reopened(_instance_op_ids(gate, instance))
 
 
 def _ask_outcome(gate: Gate, text: str, allowed: Sequence[str]) -> tuple[str, str]:
-    """Ask until the answer is `<keyword>[:|-] <argument>` for an allowed keyword (R10):
-    `retry` takes no argument and the others need one. A miss is echoed with the grammar
-    and re-asked; the third in a row fails the stage with that same echo."""
-    expected = ", ".join(_GRAMMAR[k] for k in allowed)
-    shown = text
-    for attempt in range(MAX_ANSWERS):
-        answer = gate.prompt.ask(shown) or ""
-        m = _KEYWORD.match(answer)
-        if m is not None:
-            how = "na" if m.group(1).lower() == "n/a" else m.group(1).lower()
-            arg = m.group(2).strip()
-            if how in allowed and bool(arg) == (how != "retry"):
-                return how, arg
-        echo = f"Not understood: {answer!r}. Expected {expected}."
-        if attempt == MAX_ANSWERS - 1:
-            raise StageFailed(f"{echo} Three answers in a row did not match.")
-        shown = f"{echo}\n{text}"
-    raise AssertionError("unreachable")  # pragma: no cover
+    """Ask until the answer is `<keyword>[:|-] <argument>` for an allowed keyword (R10;
+    the grammar is `fr.ops.answers`', shared with the tester walker): `retry` takes no
+    argument and the others need one. A miss is echoed with the grammar and re-asked; the
+    third in a row fails the stage with that same echo."""
+    try:
+        return ask_answer(gate.prompt.ask, text, allowed)
+    except TooManyMisses as exc:
+        raise StageFailed(str(exc)) from exc
 
 
 def _record_outcome(
@@ -1230,7 +1557,7 @@ def _record_outcome(
     if walker is not None:
         argv += ["--harness", walker[0], "--model", walker[1]]
     if how == "ran":  # R12: a walk it writes counts owed harnesses over head-free walks
-        argv += ["--pr-head", gate.pinned_head()]
+        argv += ["--pr-head", gate.pinned_head(), *ops_placement.outcome_pin_args(gate)]
     if kind is not None:  # an outcome the PR carries, or an owed one: record over it
         argv.append("--supersede")
     code, out = tree.fr(argv)
@@ -1238,11 +1565,13 @@ def _record_outcome(
         raise StageFailed(f"`fr closeout outcome --step {step.n}` exited {code}: {out}")
 
 
-def _ask_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None) -> None:
+def _ask_step(
+    gate: Gate, tree: OpsTree, step: Any, kind: str | None, instance: str = "devops"
+) -> None:
     """A step with no pointer: walk it, then answer."""
     how, text = _ask_outcome(
         gate,
-        f"Test Plan step {step.n} (devops): {step.text}\n"
+        f"Test Plan step {step.n} ({instance}): {step.text}\n"
         "Walk it, then answer `ran <evidence>`, `na <reason>` or `owed <why>`:",
         ("ran", "na", "owed"),
     )
@@ -1250,7 +1579,7 @@ def _ask_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None) -> None:
 
 
 def _step_row(gate: Gate, op_id: str) -> Mapping[str, Any]:
-    plan = gate.target.plan_rel
+    plan = gate.plan_arg()
     code, out = gate.host.fr(gate.exec_args("ops", "status", op_id, "--plan", plan, "--json"))
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status {op_id}` in the ops workspace exited {code}: {out}")
@@ -1264,7 +1593,9 @@ def _step_row(gate: Gate, op_id: str) -> Mapping[str, Any]:
     raise StageFailed(f"`fr ops status {op_id}` did not report the op the step points at")
 
 
-def _probe_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None) -> None:
+def _probe_step(
+    gate: Gate, tree: OpsTree, step: Any, kind: str | None, instance: str = "devops"
+) -> None:
     """A step that points at an op (R8): run its probe; a pass is recorded as `ran` with
     no question, anything else asks what to do about it."""
     op_id = step.op
@@ -1281,7 +1612,7 @@ def _probe_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None) -> None:
             _record_outcome(gate, tree, step, kind, "ran", f"{op_id}: check passed — {evidence}",
                             walker=("fr-ops-probe", f"op:{op_id}"))  # fmt: skip
             return
-        head = f"Test Plan step {step.n} (devops): {step.text}\n"
+        head = f"Test Plan step {step.n} ({instance}): {step.text}\n"
         if state in ("OPEN", "UNVERIFIABLE", "CANNOT-VERIFY", "ESCALATE"):
             what, allowed = "`retry`, `na <reason>` or `owed <why>`", ("retry", "na", "owed")
         else:  # N/A, or a DONE that ran no check: no probe ran, so fr records no `ran`
@@ -1295,6 +1626,33 @@ def _probe_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None) -> None:
         return
 
 
+def _instance_op_ids(gate: Gate, instance: str) -> set[str]:
+    """The reopened op ids *instance*'s stage 4 settles: the ops whose `env` is its
+    environment; for the unscoped instance every reopened op no environment owns."""
+    from fr.gates import GateInstance
+    from fr.ops.load import OpsLoadError, load_ops
+
+    reopened = set(gate.state.reopened()[0])
+    env = GateInstance.parse(instance).env
+    try:
+        path = gate.tree().path
+        ops = load_ops(ops_placement.plan_dir(gate.target, path), path).ops
+    except OpsLoadError as exc:
+        raise StageFailed(f"the plan's ops cannot be read: {exc}") from exc
+    if env is None:
+        return reopened - {lo.op.id for lo in ops if lo.op.env is not None}
+    return {lo.op.id for lo in ops if lo.op.env == env}
+
+
+def _first_devops(gate: Gate) -> bool:
+    """Whether the current instance is the walk's first devops instance (or there is no
+    walk: a stage run on its own)."""
+    from fr.gates import gate_of
+
+    first = next((i for i in gate.walk if gate_of(i) == "devops"), None)
+    return first is None or gate.instance_of("devops") == first
+
+
 def stage_5(gate: Gate) -> None:
     """Each Test Plan step whose effective gate is devops: a pointed step is probed (R8),
     any other asked (R10); recorded with `fr closeout outcome` (ran, n/a, or owed — which
@@ -1304,23 +1662,23 @@ def stage_5(gate: Gate) -> None:
     _refresh(gate, 5)
     t = gate.target
     tree = gate.tree()
-    spec_slug = _spec_slug(t.run)
-    at_head = head_entry_ids(tree, gate.pinned_head(), "spec", spec_slug) if spec_slug else set()
-    every = gated_steps(tree.path, t.run, "devops")
-    trusted = gated_steps(tree.path, t.run, "devops", exclude=at_head)
+    at_head = ops_placement.exclusions(gate, tree).entries_spec
+    instance = gate.instance_of("devops")
+    every = gated_steps(tree.path, t.run, instance)
+    trusted = gated_steps(tree.path, t.run, instance, exclude=at_head)
     probed = False
     for (step, kind), (_, mine) in zip(every, trusted, strict=True):
         if mine is not None:
             continue
         if step.op is None:
-            _ask_step(gate, tree, step, kind)
+            _ask_step(gate, tree, step, kind, instance)
             continue
         if not probed:
             gate.trust(tree)
             probed = True
-        _probe_step(gate, tree, step, kind)
-    asked = _ask_rows(gate, tree)
-    body = "devops Test Plan steps recorded"
+        _probe_step(gate, tree, step, kind, instance)
+    asked = _ask_rows(gate, tree, instance)
+    body = f"{instance} Test Plan steps recorded"
     gate.finish(tree, 5, body + (f"; rows {', '.join(asked)} answered" if asked else ""))
 
 
@@ -1337,19 +1695,18 @@ def head_walks(tree: OpsTree, head: str) -> dict[str, set[Walk]]:
     """Row id -> the walks the PR head carries, read from every acceptance fragment there,
     since a row citing the spec may live in another feature's fragment: PR-controlled, so
     none of them walks a row inside the stage (ops-gate-truth R12). An unreadable fragment
-    is a refusal, never an empty exclusion."""
+    is a refusal, never an empty exclusion. The head is a product commit, so its fragments
+    are read where the product keeps them; under quiet and stealth the artifact branch's
+    own are the pin's (`fr.ops.placement.exclusions`, spec 2026-12-01-gate-blockers-shared
+    R7)."""
     from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import artifact_root
 
-    folder = artifact_root(tree.path) / FRAGMENTS_DIR
-    if not folder.is_relative_to(tree.path):  # not in the product: the head cannot carry it
-        return {}
     texts: list[tuple[str, str]] = []
     # the fragments the HEAD's tree holds, never the workspace's listing (l-security-r4): a
     # fragment only the head carries still names walks the head wrote
-    for path in tree.list_files(head, folder.relative_to(tree.path).as_posix()):
+    for path in tree.list_files(head, FRAGMENTS_DIR.as_posix()):
         if not path.endswith(".yaml"):
             continue
         text = tree.show(head, path)
@@ -1386,16 +1743,17 @@ def row_walk_argv(
     walks: Sequence[Walk] | None = None,
     harness: str = "operator",
     model: str = "human",
+    by: str = "the DevOps stage",
 ) -> list[str]:
     """`fr acceptance set-status --walk` recording a walk of *row* on *harness* in the
-    DevOps stage (ops-gate-truth R13): `walked` when no other harness is still owed over
+    DevOps stage, or in *by* (ops-gate-truth R13): `walked` when no other harness is still owed over
     *walks* (the head-free walks, R12), else its current status."""
     from fr.acceptance.walks import owed_harnesses
 
     status = row.status if set(owed_harnesses(row, walks)) - {harness} else "walked"
     return ["acceptance", "set-status", "--id", row.id, "--status", status, "--walk", evidence,
             "--harness", harness, "--model", model, "--strategy", strategy,
-            "--notes", f"walked in the DevOps stage of run {run.run}",
+            "--notes", f"walked in {by} of run {run.run}",
             "--feature", _feature(run) or ""]  # fmt: skip
 
 
@@ -1418,7 +1776,9 @@ def recovery_argvs(
     return out
 
 
-def _ask_rows(gate: Gate, tree: OpsTree) -> list[str]:
+def _ask_rows(
+    gate: Gate, tree: OpsTree, instance: str = "devops", by: str = "the DevOps stage"
+) -> list[str]:
     """R13: each devops row that is not walked, judged head-free (R12), is asked about
     after the steps; a walk this stage's own `fr closeout outcome` wrote has already
     discharged it when it is walked. `ran <evidence>` walks it, `owed <why>` sets
@@ -1427,10 +1787,10 @@ def _ask_rows(gate: Gate, tree: OpsTree) -> list[str]:
     from fr.ops.holds import gated_rows
 
     t = gate.target
-    rows = gated_rows(tree.path, _gate_exit(tree, t.run), "devops")
+    rows = gated_rows(tree.path, _gate_exit(tree, t.run), instance)
     if not rows:
         return []
-    head = head_walks(tree, gate.pinned_head())
+    head = ops_placement.exclusions(gate, tree).walks
     asked: list[str] = []
     for r, strategy in rows:
         skip = head.get(r.id, set())
@@ -1438,13 +1798,13 @@ def _ask_rows(gate: Gate, tree: OpsTree) -> list[str]:
             continue
         how, text = _ask_outcome(
             gate,
-            f"Acceptance row {r.id} (devops): {r.acceptance}\n"
-            "No walk this stage recorded discharges it. Walk it, then answer "
+            f"Acceptance row {r.id} ({instance}): {r.acceptance}\n"
+            "No walk recorded here discharges it. Walk it, then answer "
             "`ran <evidence>` or `owed <why>`:",
             ("ran", "owed"),
         )
         if how == "ran":
-            argv = row_walk_argv(t.run, r, strategy, text, walks=head_free_walks(r, skip))
+            argv = row_walk_argv(t.run, r, strategy, text, walks=head_free_walks(r, skip), by=by)
         else:
             argv = ["acceptance", "set-status", "--id", r.id, "--status", "walk-owed",
                     "--notes", text, "--feature", _feature(t.run) or ""]  # fmt: skip
@@ -1463,43 +1823,55 @@ def _spec_slug(run: RunState) -> str | None:
     return spec_slug_of(Path(spec)) if spec else None
 
 
-def tester_steps(gate: Gate, tree: OpsTree) -> list[TestPlanStep]:
+def tester_steps(gate: Gate, tree: OpsTree, instance: str = "tester") -> list[TestPlanStep]:
     from fr.ops.holds import gated_steps
 
-    return [s for s, kind in gated_steps(tree.path, gate.target.run, "tester") if kind is None]
+    return [s for s, kind in gated_steps(tree.path, gate.target.run, instance) if kind is None]
+
+
+def _paired_tester(devops: str) -> str:
+    """The tester instance of *devops*'s environment (`devops@prod` -> `tester@prod`)."""
+    from fr.gates import GateInstance, env_of
+
+    return str(GateInstance("tester", env_of(devops)))
 
 
 def stage_6(gate: Gate) -> None:
-    """`fr gate pass --gate devops --run <id>` from the ops workspace; the comment lists
-    the steps the Tester gate still owns."""
+    """`fr gate pass --gate <devops instance> --run <id>` from the ops workspace; the
+    comment lists the steps the Tester gate still owns in that environment."""
     _refresh(gate, 6)
     t = gate.target
     tree = gate.tree()
+    instance = gate.instance_of("devops")
     if _pass_labelled(gate.refreshed()):
         _existing_pass(gate, tree)
         return
-    if owed_now := _say_owed(gate, tree, "devops"):  # R14: never a pass on head-only evidence
+    if owed_now := _say_owed(gate, tree, instance):  # R14: never a pass on head-only evidence
         raise StageFailed(
-            f"the devops gate of run {t.run.run} still owes, with the PR head's own walks and "
-            f"outcomes excluded ({'; '.join(i.line for i in owed_now)}); `fr gate pass` was "
-            "not run" + _recovery(gate, tree)
+            f"the {instance} gate of run {t.run.run} still owes, with the PR head's own walks "
+            f"and outcomes excluded ({'; '.join(i.line for i in owed_now)}); `fr gate pass` "
+            "was not run" + _recovery(gate, tree)
         )
-    notes = f"DevOps stage of run {t.run.run}: ops and devops steps recorded on {t.ops_branch}"
-    owed = tester_steps(gate, tree)
+    notes = (
+        f"DevOps stage of run {t.run.run}: ops and devops steps recorded on {gate.evidence_where}"
+    )
+    owed = tester_steps(gate, tree, _paired_tester(instance))
     if owed:
         notes += "; the Tester gate owns: " + "; ".join(f"step {s.n}: {s.text}" for s in owed)
     code, out = tree.fr(["gate", "pass", "--repo", t.repo, "--pr", str(t.pr), "--gate",
-                         "devops", "--run", t.run.run, "--notes", notes, "--yes"])  # fmt: skip
+                         instance, "--run", t.run.run, "--notes", notes, "--yes"])  # fmt: skip
     if out.strip():
         gate.say(out.rstrip())
     if code != 0:
         raise StageFailed(
-            f"`fr gate pass --gate devops --run {t.run.run}` exited {code}" + _recovery(gate, tree)
+            f"`fr gate pass --gate {instance} --run {t.run.run}` exited {code}"
+            + _recovery(gate, tree)
         )
-    gate.finish(tree, 6, "gate:devops passed")
+    gate.passed_here.add(instance)
+    gate.finish(tree, 6, f"gate:{instance} passed")
 
 
-def _owed_items(gate: Gate, tree: OpsTree, gate_name: StepGate) -> list[GateItem]:
+def _owed_items(gate: Gate, tree: OpsTree, gate_name: StepGate | str) -> list[GateItem]:
     """What *gate_name* still owes in the ops workspace (`gate_items`), the PR head's own
     outcomes and walks excluded (R12)."""
     from fr.acceptance.model import AcceptanceError
@@ -1525,15 +1897,15 @@ def _owed_items(gate: Gate, tree: OpsTree, gate_name: StepGate) -> list[GateItem
 
 
 def _head_exclusions(gate: Gate, tree: OpsTree) -> tuple[set[str], dict[str, set[Walk]]]:
-    """The spec-journal entry ids and the walks the pinned PR head carries: PR-controlled,
-    so none of them counts inside the stage (R12)."""
-    head = gate.pinned_head()
-    spec_slug = _spec_slug(gate.target.run)
-    at_head = head_entry_ids(tree, head, "spec", spec_slug) if spec_slug else set()
-    return at_head, head_walks(tree, head)
+    """The spec-journal entry ids and the walks the pinned PR head carries (and, under
+    quiet and stealth, the artifact pin): none of them counts inside the stage (R12)."""
+    ex = ops_placement.exclusions(gate, tree)
+    return ex.entries_spec, ex.walks
 
 
-def head_manual_ticks(tree: OpsTree, head: str, run: RunState, plan_rel: str) -> set[int]:
+def head_manual_ticks(
+    tree: Any, head: str, run: RunState, plan_rel: str, *, where: str = "the PR head's"
+) -> set[int]:
     """The `[manual]` phases whose tick the pinned PR head itself carries (R20): complete in
     a copy of the phase file the head holds, at ANY location `run_plan_dir` can resolve
     (the live plan and the archived one, security review), with the same step and
@@ -1564,12 +1936,12 @@ def head_manual_ticks(tree: OpsTree, head: str, run: RunState, plan_rel: str) ->
             try:
                 at_head = yaml.safe_load(text) or {}
             except yaml.YAMLError as exc:  # never an empty exclusion: a refusal
-                raise StageFailed(f"the PR head's {rel} cannot be read ({exc})", code=2) from exc
+                raise StageFailed(f"{where} {rel} cannot be read ({exc})", code=2) from exc
             phase = at_head.get("phase") if isinstance(at_head, dict) else None
             number = phase.get("number") if isinstance(phase, dict) else None
             if not isinstance(phase, dict) or not isinstance(number, int) or number is True:
                 # fail closed (l-errors-r9): a malformed head copy is never "not ticked"
-                raise StageFailed(f"the PR head's {rel} is not a plan phase file", code=2)
+                raise StageFailed(f"{where} {rel} is not a plan phase file", code=2)
             state = at_head.get("state")
             if phase.get("tag") == "manual" and _ticked(state) and state == here.get("state"):
                 out.add(number)
@@ -1599,20 +1971,24 @@ def _say_done(gate: Gate) -> str | None:
     t = gate.target
     try:
         tree = gate.tree()
-        at_head, excluded = _head_exclusions(gate, tree)
-        head = gate.pinned_head()
+        ex = ops_placement.exclusions(gate, tree)
         dod = definition_of_done(
             tree.path,
             t.run,
-            exclude_walks=excluded,
-            exclude_outcomes=at_head,
-            exclude_entries={"spec": at_head, "plan": head_entry_ids(tree, head, "plan", t.slug)},
-            exclude_manual_ticks=head_manual_ticks(tree, head, t.run, t.plan_rel),
+            exclude_walks=ex.walks,
+            exclude_outcomes=ex.entries_spec,
+            exclude_entries={"spec": ex.entries_spec, "plan": ex.entries_plan},
+            exclude_manual_ticks=ex.manual_ticks,
             exclude_op_entries=_excluded(gate, tree),
         )
-    except (DodError, StageFailed) as exc:
-        why = exc.why if isinstance(exc, StageFailed) else str(exc)
-        why = f"every stage ran; the Definition of Done cannot be read: {why}"
+    except Exception as exc:  # noqa: BLE001 — R10: an unexpected read error is exit 2
+        if isinstance(exc, StageFailed):
+            why = exc.why
+        elif isinstance(exc, DodError):
+            why = str(exc)
+        else:
+            why = f"{type(exc).__name__}: {exc}"
+        why = " ".join(f"every stage ran; the Definition of Done cannot be read: {why}".split())
         gate.say(why)
         return why
     if dod.discharged:
@@ -1624,7 +2000,7 @@ def _say_done(gate: Gate) -> str | None:
     return None
 
 
-def _say_owed(gate: Gate, tree: OpsTree, gate_name: StepGate) -> list[GateItem]:
+def _say_owed(gate: Gate, tree: OpsTree, gate_name: StepGate | str) -> list[GateItem]:
     """R14: before the pass, what the gate still owes by `gate_blockers`, judged
     head-free (R12); the owed items."""
     owed = _owed_items(gate, tree, gate_name)
@@ -1635,20 +2011,31 @@ def _say_owed(gate: Gate, tree: OpsTree, gate_name: StepGate) -> list[GateItem]:
     return owed
 
 
+def _label_age(reopened: bool) -> str:
+    return (
+        "predates the refresh"
+        if reopened
+        else "is on the PR but this host has not recorded stage 6"
+    )
+
+
 def _existing_pass(gate: Gate, tree: OpsTree) -> None:
-    """The PR already carries `gate:devops-passed` from before a refresh (review p1-r1):
-    `fr gate pass` would only re-close trackers, so the blockers are read here, on the
-    refreshed workspace. The label is never removed by fr."""
+    """The PR already carries `gate:<devops instance>-passed` from before a refresh (review
+    p1-r1): `fr gate pass` would only re-close trackers, so the blockers are read here, on
+    the refreshed workspace. The label is never removed by fr."""
+    reopened = bool(gate.state.reopened()[0] or 6 in gate.state.forgotten(gate.instance))
     # judged head-free, as stage 6's own pass is (R12, l-security-r1); `_owed_items` refuses
     # an unreadable plan, exit or Test Plan as stage 6 does (l-errors-r5)
-    blockers = [i.line for i in _owed_items(gate, tree, "devops")]
+    instance = gate.instance_of("devops")
+    blockers = [i.line for i in _owed_items(gate, tree, instance)]
     if blockers:
         raise StageFailed(
-            f"PR #{gate.target.pr}'s gate:devops-passed predates the refresh, and the "
+            f"PR #{gate.target.pr}'s gate:{instance}-passed {_label_age(reopened)}, and the "
             f"refreshed workspace is still held: {'; '.join(blockers)}" + _recovery(gate, tree)
         )
-    gate.say("stage 6: the existing pass still holds after the refresh")
-    gate.finish(tree, 6, "gate:devops-passed still holds after the refresh")
+    after = " after the refresh" if reopened else ""
+    gate.say(f"stage 6: the existing pass still holds{after}")
+    gate.finish(tree, 6, f"gate:{instance}-passed still holds{after}")
 
 
 def _recovery(gate: Gate, tree: OpsTree) -> str:
@@ -1658,14 +2045,15 @@ def _recovery(gate: Gate, tree: OpsTree) -> str:
     from fr.ops.holds import gated_rows, gated_steps
 
     t = gate.target
+    instance = gate.instance_of("devops")
     at_head, head = _head_exclusions(gate, tree)  # head-free, as the refusal it explains
     open_steps = [
         (s, kind)
-        for s, kind in gated_steps(tree.path, t.run, "devops", exclude=at_head)
+        for s, kind in gated_steps(tree.path, t.run, instance, exclude=at_head)
         if kind != "discovery"
     ]
     rows = [(r, k, head_free_walks(r, head.get(r.id, set())))
-            for r, k in gated_rows(tree.path, _gate_exit(tree, t.run), "devops")
+            for r, k in gated_rows(tree.path, _gate_exit(tree, t.run), instance)
             if not row_walked(r, head.get(r.id, set()))]  # fmt: skip
     if not open_steps and not rows:
         return ""
@@ -1685,54 +2073,110 @@ def _recovery(gate: Gate, tree: OpsTree) -> str:
     )
 
 
+def _tester_owes(gate: Gate, tree: OpsTree, instance: str) -> list[str]:
+    """What the tester *instance* still owns: its owed items' lines, and the run itself when
+    the spec declares it as the run gate (a run gate passes explicitly)."""
+    owed = [i.line for i in _owed_items(gate, tree, instance)]
+    if _gate_exit(tree, gate.target.run).run_gate == instance:
+        owed.append(f"the run itself: its spec declares `gate: {instance}`")
+    return owed
+
+
+def handoff_command(gate: Gate) -> str:
+    """The command that walks the run's tester steps (spec 2026-11-29-tester-gate-walker R22)."""
+    from fr.verification.labels import walker_command
+
+    return walker_command("tester", gate.target.run.run)
+
+
 def stage_7(gate: Gate) -> None:
-    """The tester hand-off: gate:tester is kept while the Tester gate owns something (a
-    tester step with no outcome, an unwalked tester row, a declared run gate). A
-    gate:tester that owns nothing is passed with a generated note (gh#1275), as stage 6
-    passes devops, so the PR does not wait on a gate nobody owes."""
+    """The tester hand-off, per tester instance: gate:<instance> is kept while the Tester
+    gate owns something there (a tester step with no outcome, an unwalked tester row, a
+    declared run gate), and `fr tester gate` is named as the way to walk it (R22). One
+    that owns nothing is passed with a generated note (gh#1275), as stage 6 passes devops,
+    so the PR does not wait on a gate nobody owes."""
     from fr.labels import held_gates
 
     _refresh(gate, 7)
     t = gate.target
     tree = gate.tree()
-    owed = _owed_items(gate, tree, "tester")
-    declared = _gate_exit(tree, t.run).run_gate == "tester"  # a run gate passes explicitly
-    if owed or declared:
-        gate.say(f"gate:tester stays on PR #{t.pr}; the Tester gate owns:")
-        for item in owed:
-            gate.say(f"  {item.line}")
-        if declared:
-            gate.say("  the run itself: its spec declares `gate: tester`")
-        body = "tester work handed off: " + ", ".join(
-            [*(i.what for i in owed), *(["the run"] if declared else [])]
-        )
-    elif "tester" in held_gates(
-        str(n) for n in gate.forge.pr_view(t.repo, t.pr).get("labels") or []
-    ):
+    instance = gate.instance_of("tester")
+    owed = _tester_owes(gate, tree, instance)
+    if owed:
+        gate.say(f"gate:{instance} stays on PR #{t.pr}; the Tester gate owns:")
+        for line in owed:
+            gate.say(f"  {line}")
+        gate.say(f"  walk them with `{handoff_command(gate)}`")
+        body = f"{instance} work handed off to `{handoff_command(gate)}`: " + "; ".join(owed)
+    elif instance in held_gates(gate.labels(fresh=True)):
         notes = (
             f"DevOps stage of run {t.run.run}: no Test Plan step or unwalked row belongs to "
-            "the Tester gate"
+            f"the Tester gate's {instance}"
         )
         code, out = tree.fr(["gate", "pass", "--repo", t.repo, "--pr", str(t.pr), "--gate",
-                             "tester", "--run", t.run.run, "--notes", notes,
+                             instance, "--run", t.run.run, "--notes", notes,
                              "--yes"])  # fmt: skip
         if out.strip():
             gate.say(out.rstrip())
         if code != 0:
-            raise StageFailed(f"`fr gate pass --gate tester` exited {code}")
-        body = "gate:tester passed: the Tester gate owns nothing"
+            raise StageFailed(f"`fr gate pass --gate {instance}` exited {code}")
+        gate.passed_here.add(instance)
+        body = f"gate:{instance} passed: the Tester gate owns nothing"
     else:
-        body = "no tester step remains"
+        body = f"no {instance} step remains"
     gate.finish(tree, 7, body)
 
 
-def stage_8(gate: Gate) -> None:
-    """`fr archive --branch <feature>` filing the run's out-of-scope findings as the
-    close-out brief would (p4-r4), then the ops branch as the housekeeping PR."""
+def held_after_last_devops(gate: Gate) -> list[str]:
+    """The tester instances of the walk, after its last devops instance, that the PR still
+    holds: while any is, the tester walker passes the run's last instance and archives
+    (spec 2026-11-29-tester-gate-walker R8)."""
+    walk = gate.walk or walk_instances(gate)
+    from fr.gates import gate_of
+
+    last = max((k for k, i in enumerate(walk) if gate_of(i) == "devops"), default=-1)
+    return [i for i in walk[last + 1 :] if gate.tester_held(i)]
+
+
+def push_branch(gate: Gate, tree: OpsTree) -> None:
+    """`gate.publish`, a refused push (a moved lease, a rejected ref) being the walker's
+    refusal (exit 2) that names the branch."""
+    try:
+        gate.publish(tree)
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"the push of {gate.branch} was refused ({exc}); nothing more was done", code=2
+        ) from exc
+
+
+@dataclass(frozen=True)
+class Housekeeping:
+    """How a walker names itself on the housekeeping PR it opens from `gate.branch`."""
+
+    scope: str  # the commit scope: `chore(<scope>): archive <slug>`
+    title: str
+    who: str  # "The DevOps stage"
+    what: str  # the evidence the branch carries
+    rerun: str  # the command that archives again once a hold clears
+
+
+def archive_and_publish(
+    gate: Gate, tree: OpsTree, hk: Housekeeping, *, open_when_held: bool
+) -> list[str]:
+    """The run's archive and its housekeeping PR, shared by both walkers (R8, R16):
+    `fr archive --branch <feature>` with the close-out's filing flags (p4-r4), committed on
+    `gate.branch`, then the push, then the PR from that branch unless one is open. The
+    archive is skipped when the plan directory is already gone (the other walker ran it).
+    `fr archive` exits 0 on a hold (R15), so the plan directory is checked: returns its
+    `held:` lines, [] when it archived or found nothing to archive. On a hold the PR is
+    opened only with *open_when_held*, and its body never claims the archive."""
     from fr.run.closeout import archive_issue_args
 
     t = gate.target
-    tree = gate.tree()
+    if (co := ops_placement.artifact_checkout(gate)) is not None:
+        return placement_writes.archive_record(gate, tree, co, hk.scope)  # R14: no PR
     held: list[str] = []
     if (tree.path / t.plan_rel).is_dir():
         argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
@@ -1741,28 +2185,75 @@ def stage_8(gate: Gate) -> None:
             gate.say(out.rstrip())
         if code != 0:
             raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
-        tree.commit_paths(["docs"], f"chore(ops): archive {t.slug}")
-        if (tree.path / t.plan_rel).is_dir():  # R15: `fr archive` exits 0 on a hold
-            held = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
-            held = held or ["held: the plan directory is still in place"]
-            gate.say("stage 8: archive held")
+        tree.commit_paths(["docs"], f"chore({hk.scope}): archive {t.slug}")
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("held:")]
+        # "nothing to archive": the branch carries no artifact to move, which is no hold (a
+        # rerun would change nothing)
+        nothing = not lines and "nothing to archive" in out
+        if (tree.path / t.plan_rel).is_dir() and not nothing:
+            held = lines or ["held: the plan directory is still in place"]
+            gate.say("archive held:")
             for line in held:
                 gate.say(f"  {line}")
+    push_branch(gate, tree)
+    if held and not open_when_held:
+        return held
     try:
-        gate.publish(tree)
-        if gate.forge.open_pr_for_head(t.repo, t.ops_branch) is None:
-            title = f"chore: DevOps stage of {t.slug} (run {t.run.run})"
-            body = (
-                f"The DevOps stage's evidence and archive for PR #{t.pr} (run {t.run.run}): "
-                f"the op evidence, the gate-stage audit decisions and `fr archive --branch "
-                f"{t.feature}`."
-            )
-            number = gate.forge.pr_create(t.repo, head=t.ops_branch, base=gate.default,
-                                          title=title, body=body)  # fmt: skip
-            gate.say(f"housekeeping PR #{number} opened from {t.ops_branch}")
-    except Exception as exc:  # noqa: BLE001 — git's or the forge's own words
-        raise StageFailed(f"cannot publish {t.ops_branch}: {exc}") from exc
-    archived = "archive held (" + "; ".join(held) + ")" if held else "archived"
+        if gate.forge.open_pr_for_head(t.repo, gate.branch) is None:
+            if held:
+                body = (
+                    f"{hk.who}'s evidence for PR #{t.pr} (run {t.run.run}): {hk.what}. The "
+                    f"archive is held ({'; '.join(held)}); `{hk.rerun}` archives once it clears."
+                )
+            else:
+                body = (
+                    f"{hk.who}'s evidence and archive for PR #{t.pr} (run {t.run.run}): "
+                    f"{hk.what} and `fr archive --branch {t.feature}`."
+                )
+            gate.approve_remote(RemoteWrite("pr", gate.branch))
+            number = gate.forge.pr_create(t.repo, head=gate.branch, base=gate.default,
+                                          title=hk.title, body=body)  # fmt: skip
+            gate.say(f"housekeeping PR #{number} opened from {gate.branch}")
+    except StageFailed:  # the remote-write gate's refusal, already worded
+        raise
+    except Exception as exc:  # noqa: BLE001 — the forge's own words
+        raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
+    return held
+
+
+def stage_8(gate: Gate) -> None:
+    """`fr archive --branch <feature>` filing the run's out-of-scope findings as the
+    close-out brief would (p4-r4), then the ops branch as the housekeeping PR. While a
+    tester instance is still held after the last devops instance, only the push: the tester
+    walker that passes the last one archives on this branch and opens the PR (R8)."""
+    t = gate.target
+    tree = gate.tree()
+    if waiting := held_after_last_devops(gate):
+        gate.say(
+            f"stage 8: {', '.join(waiting)} still held; {t.ops_branch} is pushed and "
+            f"`{handoff_command(gate)}` archives once it passes the last one"
+        )
+        # left unrecorded (p3-r1): whoever passes the last instance (the tester walker, or
+        # `fr gate pass` by hand), a rerun of this stage archives once nothing is held; an
+        # archive the tester walker already ran is skipped by the plan-directory check
+        gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}", done=False)
+        return
+    hk = Housekeeping(
+        scope="ops",
+        title=f"chore: DevOps stage of {t.slug} (run {t.run.run})",
+        who="The DevOps stage",
+        what="the op evidence and the gate-stage audit decisions",
+        rerun=f"fr ops gate --run {t.run.run} --yes",
+    )
+    # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
+    held = archive_and_publish(gate, tree, hk, open_when_held=True)
+    if ops_placement.artifact_checkout(gate) is not None:
+        gate.finish(tree, 8, "merge recorded by `fr archive --branch`; no housekeeping PR")
+        return
+    if held:
+        archived = "archive held (" + "; ".join(held) + ")"
+    else:
+        archived = "nothing to archive" if (tree.path / t.plan_rel).is_dir() else "archived"
     gate.finish(tree, 8, f"{archived}; housekeeping PR from {t.ops_branch}")
 
 
@@ -1800,18 +2291,14 @@ def _merged(gate: Gate, recorded: set[int]) -> bool:
 
 
 def _passed(gate: Gate, recorded: set[int]) -> bool:
-    """Stage 6 is done by the host state, or by the PR's `gate:devops-passed` label, but
-    the label only while no refresh reopened an op or forgot stage 6 since (review p1-r1):
-    a pass from before the refresh is re-checked by stage 6 itself."""
-    if 6 in recorded:
-        return True
-    if gate.state.reopened()[0] or 6 in gate.state.forgotten():
-        return False
-    return _pass_labelled(gate)
+    """Stage 6 is done by the host state alone (spec 2026-12-01-gate-blockers-shared R6):
+    the PR's `gate:<instance>-passed` label is read by stage 6 itself, which re-checks the
+    blockers before recording it."""
+    return 6 in recorded
 
 
 def _pass_labelled(gate: Gate) -> bool:
-    return "gate:devops-passed" in {str(n) for n in gate.view().get("labels") or []}
+    return f"gate:{gate.instance_of('devops')}-passed" in gate.labels()
 
 
 STAGES: tuple[Stage, ...] = (
@@ -1827,11 +2314,13 @@ STAGES: tuple[Stage, ...] = (
     Stage(4, "post-merge ops", "post-merge status and apply", _recorded(4), stage_4),
     Stage(5, "devops steps", "record each devops Test Plan step with fr closeout outcome",
           _recorded(5), stage_5),
-    Stage(6, "gate pass", "fr gate pass --gate devops --run <id>", _passed, stage_6),
-    Stage(7, "tester hand-off", "keep gate:tester for the steps the Tester gate owns",
-          _recorded(7), stage_7),
+    Stage(6, "gate pass", "fr gate pass --gate <devops instance> --run <id>", _passed,
+          stage_6),
+    Stage(7, "tester hand-off", "keep gate:<tester instance> for the steps the Tester gate "
+          "owns, naming fr tester gate", _recorded(7), stage_7),
     Stage(8, "archive and housekeeping PR", "fr archive --branch <feature>; open the ops "
-          "branch as the housekeeping PR", _recorded(8), stage_8),
+          "branch as the housekeeping PR (only the push while a tester instance is still "
+          "held)", _recorded(8), stage_8),
 )  # fmt: skip
 STAGE_BY_NUMBER = {s.number: s for s in STAGES}
 
@@ -1844,76 +2333,225 @@ class GateResult:
     why: str = ""
     code: int = 0  # the command's exit: 0, 1 (a stage stopped) or 2 (a refusal)
     waiting: bool = False  # stage 2 released the PR to the merge queue, which has not landed it
+    handoff: str | None = None  # the command that walks the held tester instance next (R7)
 
 
 def preview(gate: Gate) -> list[str]:
-    """The eight stages and which are done; changes nothing."""
+    """The stages and which are done, stages 4-7 per gate instance once the ops workspace
+    is up to read them from (R7); changes nothing."""
+    from fr.spec import TestPlanHeadingError
+
     t = gate.target
-    recorded = gate.recorded()
     lines = [f"DevOps stage of run {t.run.run}: PR #{t.pr} of {t.repo}, ops workspace "
              f"{t.ops_branch} on profile {t.profile}"]  # fmt: skip
+    walk: tuple[str, ...] = ("devops", "tester")
+    unreadable: str | None = None
+    if gate.host.workspace(t.ops_branch) is not None:
+        try:
+            walk = walk_instances(gate)
+        except (StageFailed, TestPlanHeadingError) as exc:  # the preview reads on, and says so
+            why = exc.why if isinstance(exc, StageFailed) else str(exc)
+            unreadable = f"gate instances unreadable: {why}; --yes refuses"
+    if unreadable:
+        lines.append(f"  {unreadable} (the stages below are the default walk)")
     nxt = True
-    for s in STAGES:
-        done = s.done(gate, recorded)
+    for s, inst in (*_once(), *_units(walk)):
+        gate.instance = inst
+        done = s.done(gate, gate.state.stages(inst))
         mark = "done" if done else ("next" if nxt else "    ")
         nxt = nxt and done
-        lines.append(f"  [{mark}] {s.number}. {s.name}: {s.what}")
+        of = f" ({inst})" if _scoped(inst) else ""
+        lines.append(f"  [{mark}] {s.number}. {s.name}{of}: {s.what}")
+    gate.instance = None
+    if t.placement != "repo":  # R14: where a quiet or stealth run's writes go
+        lines.append(
+            f"  under placement {t.placement}: evidence is committed on the artifact branch, "
+            f"never on {t.ops_branch}; stage 3 resets {t.ops_branch} to the default branch; "
+            "stage 8 records the merge with `fr archive --branch` and opens no housekeeping PR"
+        )
     lines.append("nothing done; re-run with --yes to act")
     return lines
+
+
+def walk_instances(gate: Gate) -> tuple[str, ...]:
+    """The post-merge gate instances the stage walks, in R3's order (spec
+    2026-11-29-tester-gate-walker R7): each instance the run's exit names, the PR's gate
+    labels name, or a Test Plan step is gated by; plus the unscoped devops and tester
+    instances when no instance of their kind is named, so a run with no environment walks
+    exactly as before (stages 4-6, then 7)."""
+    from fr.gates import gate_of, instance_order, ordered_instances
+    from fr.labels import held_gates, passed_gates
+    from fr.ops.holds import gated_steps
+    from fr.ops.testplan import TestPlanInstanceError
+
+    tree = gate.tree()
+    t = gate.target
+    exit_ = _gate_exit(tree, t.run)
+    labels = gate.labels()
+    named = set(exit_.gates) | held_gates(labels) | passed_gates(labels)
+    walk: list[str] = []
+    try:
+        for inst in map(str, instance_order(exit_.envs)):
+            if inst in named or gated_steps(tree.path, t.run, inst):
+                walk.append(inst)
+    except TestPlanInstanceError as exc:
+        raise StageFailed(str(exc), code=2) from exc
+    for base in ("devops", "tester"):
+        if not any(gate_of(i) == base for i in walk):
+            walk.append(base)
+    return ordered_instances(walk, exit_.envs)
+
+
+def _units(walk: Sequence[str]) -> list[tuple[Stage, str | None]]:
+    """Stages 4-6 per devops instance and stage 7 per tester instance, in *walk*'s order,
+    then stage 8 once."""
+    from fr.gates import gate_of
+
+    by_number = {s.number: s for s in STAGES}
+    out: list[tuple[Stage, str | None]] = []
+    for inst in walk:
+        numbers = (4, 5, 6) if gate_of(inst) == "devops" else (7,)
+        out += [(by_number[n], inst) for n in numbers]
+    return [*out, (by_number[8], None)]
+
+
+def _devops_follows(units: Sequence[tuple[Stage, str | None]], i: int) -> bool:
+    return any(s.number in (4, 5, 6) for s, _ in units[i:])
+
+
+def _handed_off(gate: Gate, ran: list[int]) -> GateResult:
+    """R7: the stage stops, exit 0, naming the tester walker as its last line."""
+    command = handoff_command(gate)
+    gate.say(f"next: {command}")
+    return GateResult(True, tuple(ran), handoff=command)
 
 
 MAX_RESTARTS = 2  # a refresh merges the default branch, so a second one is a moving target
 
 
-def run(gate: Gate) -> GateResult:
-    """Every stage not yet done, in order; stop at the first failure, naming it."""
+def _once() -> list[tuple[Stage, str | None]]:
+    """Stages 1-3: once per run, for no instance."""
+    return [(s, None) for s in STAGES if s.number <= 3]
+
+
+def _act(gate: Gate, s: Stage) -> None:
+    """Run stage *s*: a near-miss Test Plan heading (its steps cannot be read, so no stage may
+    decide them, super-fr#1315) and git's own failure (l-errors-r2) are refusals, never a
+    traceback."""
     from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
 
-    ran: list[int] = []
-    restarts = 0
-    i = 0
-    while i < len(STAGES):
-        s = STAGES[i]
-        i += 1
-        if s.done(gate, gate.recorded()):
-            continue
-        gate.say(f"stage {s.number} ({s.name}) …")
+    try:
+        if (co := ops_placement.artifact_checkout(gate)) is not None:
+            placement_writes.require_clean(co)  # R14: commit nothing the stage did not write
         try:
-            try:
-                s.act(gate)
-            except TestPlanHeadingError as exc:
-                # The spec's Test Plan heading is a near-miss: its steps cannot be read,
-                # so no stage may decide them (super-fr#1315). A refusal, not a traceback.
-                raise StageFailed(str(exc), code=2) from exc
-            except GitError as exc:  # git's own words, never a traceback (l-errors-r2)
-                raise StageFailed(f"git failed: {exc}", code=2) from exc
-            except Restart as exc:
-                restarts += 1
-                if restarts > MAX_RESTARTS:
-                    raise StageFailed(
-                        f"{exc.why}, again: the default branch keeps moving; re-run later"
-                    ) from exc
-                gate.say(f"stage {s.number} ({s.name}): {exc.why}")
-                i = 0  # the first stage the host state does not record (R6)
-                continue
+            s.act(gate)
+        except BaseException:
+            if co is not None:  # what the stage wrote before it stopped stays committed
+                placement_writes.keep_partial(
+                    gate,
+                    f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped",
+                )
+            raise
+    except TestPlanHeadingError as exc:
+        raise StageFailed(str(exc), code=2) from exc
+    except GitError as exc:
+        raise StageFailed(f"git failed: {exc}", code=2) from exc
+
+
+@dataclass
+class _Progress:
+    """What one `run` did so far, across restarts: the stages run and the restarts taken."""
+
+    ran: list[int] = field(default_factory=list)
+    restarts: int = 0
+
+
+def _run_units(
+    gate: Gate, units: Sequence[tuple[Stage, str | None]], progress: _Progress
+) -> GateResult | None:
+    """Each of *units* not yet done, in order. The result that stops the run (a failure,
+    stage 2's wait for the merge, the hand-off to the tester walker), or None when every unit
+    is done. A stage that forgot later stages raises `Restart` after saying so, while the
+    restart budget lasts; past it, that stage fails."""
+    for i, (s, inst) in enumerate(units, 1):
+        gate.instance = inst
+        try:
+            if not s.done(gate, gate.state.stages(inst)):
+                of = f", {inst}" if _scoped(inst) else ""
+                gate.say(f"stage {s.number} ({s.name}{of}) …")
+                try:
+                    _act(gate, s)
+                except Restart as exc:
+                    progress.restarts += 1
+                    if progress.restarts > MAX_RESTARTS:
+                        raise StageFailed(
+                            f"{exc.why}, again: the default branch keeps moving; re-run later"
+                        ) from exc
+                    gate.say(f"stage {s.number} ({s.name}): {exc.why}")
+                    raise
+                progress.ran.append(s.number)
+                # the queue merges it (R26): read the forge afresh, a quick queue may have
+                # landed it
+                if s.number == 2 and not s.done(gate.refreshed(), gate.recorded()):
+                    gate.say(
+                        "stage 2 waits for the PR to be merged (by the merge queue, or by hand "
+                        "where no queue serves the repo); re-run once it has"
+                    )
+                    return GateResult(False, tuple(progress.ran), waiting=True)
+            # R7: a held tester instance before the next devops instance is the tester
+            # walker's; the stage resumes at that devops instance once it passed
+            if s.number == 7 and inst and _devops_follows(units, i) and gate.tester_held(inst):
+                gate.instance = None
+                return _handed_off(gate, progress.ran)
         except StageFailed as exc:
             why = f"stage {s.number} ({s.name}) failed: {exc.why}"
             gate.say(why)
-            return GateResult(False, tuple(ran), s.number, why, exc.code)
-        ran.append(s.number)
-        # the queue merges it (R26): read the forge afresh, a quick queue may have landed it
-        if s.number == 2 and not s.done(gate.refreshed(), gate.recorded()):
-            gate.say(
-                "stage 2 waits for the PR to be merged (by the merge queue, or by hand where no "
-                "queue serves the repo); re-run once it has"
-            )
-            return GateResult(False, tuple(ran), waiting=True)
+            return GateResult(False, tuple(progress.ran), s.number, why, exc.code)
+    return None
+
+
+def run(gate: Gate) -> GateResult:
+    """Every stage not yet done, in order: stages 1-3, then the walk's instances (stages 4-6
+    per devops instance, 7 per tester instance, then 8, R7). Stop at the first failure,
+    naming it, or hand off when a held tester instance comes before the next devops
+    instance. A restart (R6) re-enters from the top, the walk read again."""
+    from fr.spec import TestPlanHeadingError
+
+    progress = _Progress()
+    while True:
+        try:
+            if (stopped := _run_units(gate, _once(), progress)) is not None:
+                return stopped
+            try:  # stages 1-3 done: the ops workspace is up and rebased
+                gate.walk = walk_instances(gate)
+            except (StageFailed, TestPlanHeadingError) as exc:
+                why = exc.why if isinstance(exc, StageFailed) else str(exc)
+                why = f"the gate instances to walk cannot be read: {why}"
+                gate.say(why)
+                return GateResult(False, tuple(progress.ran), 4, why, 2)
+            if (stopped := _run_units(gate, _units(gate.walk), progress)) is not None:
+                return stopped
+            break
+        except Restart:
+            continue  # the first stage the host state does not record (R6)
+    gate.instance = None
+    ran = progress.ran
     if not ran:
         gate.say("every stage is already done; nothing ran")
     if unreadable := _say_done(gate):
         return GateResult(False, tuple(ran), None, unreadable, 2)
-    return GateResult(True, tuple(ran))
+    try:
+        waiting = held_after_last_devops(gate)
+    except Exception as exc:  # noqa: BLE001 — R10: never a traceback after the last stage
+        what = exc.why if isinstance(exc, StageFailed) else f"{type(exc).__name__}: {exc}"
+        why = " ".join(
+            "every stage ran; whether a tester instance is still held after the last devops "
+            f"instance cannot be read: {what}".split()
+        )
+        gate.say(why)
+        return GateResult(False, tuple(ran), None, why, 2)
+    return _handed_off(gate, ran) if waiting else GateResult(True, tuple(ran))
 
 
 def pr_number(ref: str | None) -> int | None:

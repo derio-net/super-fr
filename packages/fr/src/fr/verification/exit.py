@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root
-from fr.gates import POST_MERGE_GATES
+from fr.gates import is_instance
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
 from fr.verification.rows import SpecVerification, run_verification, spec_verification
@@ -24,9 +24,15 @@ if TYPE_CHECKING:
     from fr.acceptance.model import Row
     from fr.run.model import RunState
 
-__all__ = ["Exit", "exit_for_spec", "kind_rank", "run_exit"]
+__all__ = ["Exit", "exit_for_spec", "is_post_merge_gate", "kind_rank", "run_exit"]
 
 IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
+
+
+def is_post_merge_gate(gate: str) -> bool:
+    """Whether `gate` names a post-merge gate instance (`tester`, `devops@prod`): the
+    base gate decides (spec 2026-11-29-tester-gate-walker R2, R5)."""
+    return is_instance(gate)
 
 
 def kind_rank(kind: str, repo_root: Path | None) -> int:
@@ -57,11 +63,19 @@ class Exit:
     remap_problem: str | None = None
     ops_promoted: bool = False
     """`devops` was added because the run's plan carries ops (spec 2026-10-22-fr-ops R13)."""
+    promoted: frozenset[str] = frozenset()
+    """The devops instances the plan's ops promoted (spec 2026-11-29-tester-gate-walker
+    R2a): only these pass by the ops' evidence; any other devops instance passes by rows."""
+    envs: tuple[str, ...] = ()
+    """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R1)."""
+    promotion_unknown: bool = False
+    """The plan's ops carrier cannot be read: which devops instances its ops promote is
+    unknown, so none passes on walked rows alone (fail closed, l-errors-r4)."""
 
     @property
     def is_gated(self) -> bool:
         """R6: gated iff the gates hold a post-merge gate."""
-        return bool(self.gates & POST_MERGE_GATES)
+        return any(is_post_merge_gate(g) for g in self.gates)
 
 
 def _build(verification: SpecVerification, rows: list[Row]) -> Exit:
@@ -82,13 +96,14 @@ def _build(verification: SpecVerification, rows: list[Row]) -> Exit:
         kinds=frozenset(kinds),
         run_gate=run_gate,
         gates=frozenset(gates),
-        gated_rows=tuple(r for r in rows if row_gates[r.id] in POST_MERGE_GATES),
+        gated_rows=tuple(r for r in rows if is_post_merge_gate(row_gates[r.id])),
         rank=max(kind_rank(k, verification.repo_root) for k in kinds),
         rows=tuple(rows),
         row_gates=row_gates,
         row_kinds=row_kinds,
         run_kind=run_kind,
         remap_problem=verification.remap_problem,
+        envs=verification.envs,
     )
 
 
@@ -130,16 +145,27 @@ def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
 
 
 def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
-    """R13: `devops` beside the declared gates whenever the run's plan has any op."""
-    from fr.ops.load import plan_has_ops
+    """R13: a devops instance beside the declared gates whenever the run's plan has any
+    op: `devops@<env>` per op environment, the unscoped `devops` for an op with none
+    (spec 2026-11-29-tester-gate-walker R2a)."""
+    from fr.ops.load import plan_op_promotion
     from fr.settings import disabled
 
     if disabled(repo_root, "gates"):
         return exit_
     plan_dir = run_plan_dir(repo_root, state)
-    if plan_dir is None or not plan_has_ops(repo_root, plan_dir):
+    if plan_dir is None:
         return exit_
-    return replace(exit_, gates=exit_.gates | {"devops"}, ops_promoted=True)
+    instances, unknown = plan_op_promotion(repo_root, plan_dir)
+    if not instances:
+        return exit_
+    return replace(
+        exit_,
+        gates=exit_.gates | instances,
+        ops_promoted=True,
+        promoted=instances,
+        promotion_unknown=unknown,
+    )
 
 
 def run_exit(repo_root: Path, state: RunState) -> Exit:

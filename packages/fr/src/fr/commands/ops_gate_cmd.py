@@ -10,11 +10,16 @@ previews by default and acts with `--yes`. Registered on `fr ops` by `ops_cmd`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
+
+from fr.git_policy.writer import RemoteWriteGate, gate_for
+
+if TYPE_CHECKING:
+    from fr.ops.placement import Located
 
 
 def _refuse(message: str) -> NoReturn:
@@ -42,6 +47,17 @@ def _prompt() -> Any:
     return TtyPrompt()
 
 
+def _remote_gate(root: Path, prompt: Any) -> RemoteWriteGate:
+    """The invocation's git.push/git.pr gate, asking through the gate's own *prompt* (spec
+    2026-11-30-push-settings-gate R7); an unreadable settings file is refused (exit 2)."""
+    from fr.settings import SettingsError
+
+    try:
+        return gate_for(root, prompt=prompt)
+    except SettingsError as exc:
+        _refuse(str(exc))
+
+
 def head_files(cwd: Path, ref: str, folder: str) -> list[str]:
     """The paths of the files directly in *folder* at *ref* (`git ls-tree`), sorted; `[]`
     when *ref* has no such folder. An unknown *ref* is a `GitError`."""
@@ -65,6 +81,13 @@ class OpsWorkspace:
     def head(self) -> str:
         return self._tree.head()
 
+    def branch(self) -> str:
+        """The branch checked out here (`HEAD` when detached): the tester walker records
+        only on its evidence branch (R11)."""
+        from fr.triage.gitseam import git
+
+        return git(["rev-parse", "--abbrev-ref", "HEAD"], self.path).strip()
+
     def show(self, ref: str, path: str) -> str | None:
         return self._tree.show(ref, path)
 
@@ -84,6 +107,14 @@ class OpsWorkspace:
 
         git(["fetch", "--quiet", "origin"], self.path)
         self._tree.rebase_onto(new_base, upstream)
+
+    def reset_to(self, ref: str) -> None:
+        """Stage 3 under quiet and stealth (spec 2026-12-01-gate-blockers-shared R14): the
+        ops branch to *ref*, `--keep` so an uncommitted change is refused, never lost."""
+        from fr.triage.gitseam import git
+
+        git(["fetch", "--quiet", "origin"], self.path)
+        git(["reset", "--quiet", "--keep", ref], self.path)
 
     def is_ancestor(self, sha: str) -> bool:
         from fr.ops.gate import SHA_RE
@@ -306,6 +337,32 @@ def _profile(root: Path, named: str | None) -> str:
     return names[0]
 
 
+def locate(root: Path, run: str, stealth: str | None, refuse: Callable[[str], NoReturn]) -> Located:
+    """The run for `fr ops gate` / `fr tester gate` under any placement (spec
+    2026-12-01-gate-blockers-shared R11, R12), or *refuse* naming why it was not found."""
+    from fr.ops.placement import locate_run
+    from fr.placement.stealth import parse_ref
+    from fr.run.cursors import RunLookupError
+    from fr.settings import SettingsError
+
+    try:
+        return locate_run(root, run, parse_ref(stealth) if stealth else None)
+    except (RunLookupError, SettingsError) as exc:
+        refuse(f"{exc}; run it from a checkout that holds the run")
+
+
+def record_artifact_pin(g: Any, sha: str, refuse: Callable[[str], NoReturn]) -> None:
+    """`--artifact-pin` for both gate commands (spec 2026-12-01-gate-blockers-shared R8): the
+    host state only, never a stage; a refusal is *refuse*'s exit 2."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import record_pin
+
+    try:
+        record_pin(g, sha)
+    except StageFailed as exc:
+        refuse(exc.why)
+
+
 def gate(
     run: Annotated[
         str, typer.Option("--run", help="The delivered run whose DevOps stage this is.")
@@ -314,16 +371,36 @@ def gate(
     profile: Annotated[
         str | None, typer.Option("--profile", help="The ops profile (default: the only one).")
     ] = None,
+    stealth: Annotated[
+        str | None,
+        typer.Option(
+            "--stealth",
+            help="Find the run in this stealth tracking repo, as <repo>@<branch> "
+            "(default: this workspace's own stealth tracking ref).",
+        ),
+    ] = None,
+    artifact_pin: Annotated[
+        str | None,
+        typer.Option(
+            "--artifact-pin",
+            help="Under quiet or stealth, record this commit of the artifact branch as the "
+            "run's artifact pin and exit; for a run whose stage 1 ran before it had one.",
+        ),
+    ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
 
     The stages are pre-merge ops, the release to the merge queue, post-merge ops, the devops
-    Test Plan steps, the gate pass, the tester hand-off and the archive.
+    Test Plan steps, the gate pass, the tester hand-off and the archive. The post-merge ops,
+    the devops steps and the gate pass run once per devops gate instance, the hand-off once
+    per tester instance; a held tester instance before the next devops instance stops the
+    stage with exit 0, naming `fr tester gate --run <id>`.
 
     Runs on the harness host at a terminal; previews without --yes. The release asks its
     own confirmation even with --yes, and the merge queue lands the PR: re-run once it has.
-    A rerun resumes at the first unrecorded stage."""
-    from fr.commands.gate_cmd import RunLookupError, find_run, resolve_target
+    A rerun resumes at the first unrecorded stage. Under quiet or stealth, --artifact-pin
+    <sha> records the artifact pin of a run whose stage 1 already ran, and exits."""
+    from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as engine
     from fr.run.closeout import primary_checkout
@@ -337,18 +414,10 @@ def gate(
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
-    from fr.placement.quiet import refuse_under_quiet
-
-    refuse_under_quiet(
-        root,
-        "fr ops gate",
-        "the DevOps stage commits its evidence and archive under docs/ on an ops branch of "
-        "the product repo",
-    )
-    try:
-        state = find_run(root, run)
-    except RunLookupError as exc:
-        _refuse(f"{exc}; run it from a checkout that holds the run")
+    located = locate(root, run, stealth, _refuse)
+    if artifact_pin is not None and yes:
+        _refuse("--artifact-pin records the pin and exits; it takes no --yes")
+    state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = engine.pr_number(emitted.get("pr"))
     if pr is None:
@@ -364,17 +433,30 @@ def gate(
         plan_rel=plan_rel,
         profile=_profile(root, profile),
         primary=primary_checkout(root),
+        placement=located.placement,
+        owner_branch=located.feature_branch,
+        stealth_ref=located.stealth_ref,
+        feature_root=located.feature_root,
     )
+    prompt = _prompt()
     g = engine.Gate(
         target,
         HostCheckout(target.primary),
         _forge(f"https://{host}/{repo}"),
-        _prompt(),
+        prompt,
         typer.echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
+        remote=_remote_gate(target.primary, prompt),
     )
+    if artifact_pin is not None:
+        record_artifact_pin(g, artifact_pin, _refuse)
+        return
     if not yes:
-        for line in engine.preview(g):
+        try:
+            lines = engine.preview(g)
+        except engine.StageFailed as exc:  # an unread label set, a refused read: named
+            _refuse(exc.why)
+        for line in lines:
             typer.echo(line)
         return
     result = engine.run(g)

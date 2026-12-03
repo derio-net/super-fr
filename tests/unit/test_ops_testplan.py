@@ -110,3 +110,26 @@ def test_step_equality_includes_rows() -> None:
     assert Step(1, "t", rows=("a",)) != Step(1, "t")
     (step,) = _steps("- [tester] (rows: r1) t")
     assert step == Step(1, "t", gate="tester", rows=("r1",))
+
+
+def test_a_passed_tag_is_a_test_plan_instance_error() -> None:
+    """Review p1-r3: `[tester@x-passed]` is refused by name, never a bare ValueError."""
+    import pytest
+    from fr.ops.testplan import TestPlanInstanceError, check_step_instances
+    from fr.spec import test_plan_steps
+
+    steps = test_plan_steps("# S\n\n## Test Plan\n\n1. [tester@x-passed] Walk it.\n")
+    with pytest.raises(TestPlanInstanceError, match="step 1"):
+        check_step_instances(steps, ())
+
+
+def test_an_op_env_ending_in_passed_is_refused() -> None:
+    """Review p1-r3: the op model shares `is_env`."""
+    import pytest
+    from fr.ops.model import Op
+    from pydantic import ValidationError
+
+    base = {"id": "a", "summary": "s", "phase": "post-merge", "check": "x"}
+    assert Op.model_validate({**base, "env": "prod"}).env == "prod"
+    with pytest.raises(ValidationError, match="-passed"):
+        Op.model_validate({**base, "env": "x-passed"})

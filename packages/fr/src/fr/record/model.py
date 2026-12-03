@@ -66,7 +66,7 @@ __all__ = [
     "records_dir",
 ]
 
-RECORD_SCHEMA_VERSION = 12
+RECORD_SCHEMA_VERSION = 13
 """Bumped 1 -> 2 for `questions` (spec
 `2026-09-26-dynamic-brainstorm-question-rounds-design.md` §3.B) — a shape
 change under `.claude/rules/artifact-versioning.md`. Migration:
@@ -101,7 +101,10 @@ Bumped 10 -> 11 for the `acceptance:` section's amendment item (`AmendmentItem`,
 spec `2026-11-04-repo-feature-settings-design.md` R16, R19). Migration:
 `fr.artifacts.record_amendments`, stamp only. Bumped 11 -> 12 for the `lens`
 journal item and `JournalItem.lens` (spec `2026-11-12-review-lenses-design.md`
-§3.B, R4). Migration: `fr.artifacts.record_lens`, stamp only."""
+§3.B, R4). Migration: `fr.artifacts.record_lens`, stamp only. Bumped 12 -> 13 for
+the `answer-reopened-scope` value of `QuestionRounds.trigger` (spec
+`2026-11-29-batch-ci-evidence-truth-design.md` R14, Design E). Migration:
+`fr.artifacts.record_reopened`, stamp only."""
 RECORDS_SUFFIX = ".records"
 RUNS_REL = Path(KIND_DIRS["run"])
 
@@ -356,7 +359,7 @@ class QuestionRounds(_Strict):
     justification)."""
 
     rounds: Literal[1, 2] = 1
-    trigger: Literal["design-risk", "operator-request"] | None = None
+    trigger: Literal["design-risk", "operator-request", "answer-reopened-scope"] | None = None
     reason: StrictStr | None = None
 
     @model_validator(mode="after")

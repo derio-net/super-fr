@@ -26,6 +26,7 @@ from collections.abc import Iterator, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr.gates import GateInstance, is_instance
 from fr.ops.testplan import steps_gated
 from fr.spec import FENCE_RE, Step, test_plan_steps
 
@@ -66,7 +67,9 @@ def _is_path(word: str) -> bool:
     return "/" in word
 
 
-def _span_is_command(span: str) -> bool:
+def span_is_command(span: str) -> bool:
+    """Whether an inline code span reads as a command: a shipped tool or a path first, or a
+    flag or a path among its words (R2; public for `fr.ops.prose`)."""
     words = span.split()
     if len(words) < 2:
         return False
@@ -99,10 +102,10 @@ def step_commands(step: Step) -> tuple[str, ...]:
         else:
             prose.append(line)
     spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(" ".join(prose)))
-    return tuple(out + [s for s in spans if _span_is_command(s)])
+    return tuple(out + [s for s in spans if span_is_command(s)])
 
 
-def _fenced_commands(lines: Sequence[str]) -> list[str]:
+def fenced_commands(lines: Sequence[str]) -> list[str]:
     """Fenced lines as runnable commands (review p3-r2): blank and `#`-comment lines
     dropped, a backslash-continued line joined to the next."""
     out: list[str] = []
@@ -123,7 +126,7 @@ def _fenced_commands(lines: Sequence[str]) -> list[str]:
 
 def step_apply_parts(step: Step) -> tuple[list[str], str]:
     """`(runnable commands, prose)` of a step, for `fr ops stub`: the fenced commands
-    cleaned by `_fenced_commands`, then the inline command spans; the prose is the step
+    cleaned by `fenced_commands`, then the inline command spans; the prose is the step
     text with the fence markup and the fenced lines removed."""
     fenced_lines: list[str] = []
     prose: list[str] = []
@@ -131,13 +134,17 @@ def step_apply_parts(step: Step) -> tuple[list[str], str]:
         (fenced_lines if fenced else prose).append(line)
     joined = " ".join(prose)
     spans = (" ".join(m.group(1).split()) for m in _SPAN_RE.finditer(joined))
-    commands = _fenced_commands(fenced_lines) + [s for s in spans if _span_is_command(s)]
+    commands = fenced_commands(fenced_lines) + [s for s in spans if span_is_command(s)]
     return commands, joined
 
 
 def command_steps(steps: Sequence[Step], exit_gates: Set[str]) -> list[CommandStep]:
-    """The steps the devops gate owns under `exit_gates` that carry a command."""
-    found = ((s, step_commands(s)) for s in steps_gated(steps, exit_gates, "devops"))
+    """The steps a devops instance owns under `exit_gates` that carry a command."""
+    devops = sorted(
+        g for g in exit_gates if is_instance(g) and GateInstance.parse(g).gate == "devops"
+    )
+    owned = [s for g in devops for s in steps_gated(steps, exit_gates, g)]
+    found = ((s, step_commands(s)) for s in sorted(owned, key=lambda s: s.n))
     return [CommandStep(s.n, s.text, cmds) for s, cmds in found if cmds]
 
 
@@ -149,7 +156,7 @@ def ops_gap(
     contradict its `none:` acknowledgement."""
     from fr.ops.load import ops_none, plan_has_ops
 
-    if "devops" not in exit_gates:
+    if not any(is_instance(g) and GateInstance.parse(g).gate == "devops" for g in exit_gates):
         return []
     if plan_dir is not None:
         plan_dir = plan_dir if plan_dir.is_absolute() else root / plan_dir

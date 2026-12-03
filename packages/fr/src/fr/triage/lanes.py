@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
+from fr.gates import GateInstance
 from fr.labels import awaiting_devops, held_gates, pre_merge_held
 from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_approved
 from fr.triage.batch import batch_pr, derive_batch_stage
@@ -65,8 +66,17 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
     return None
 
 
+TESTER_HINT = (
+    "record its Test Plan steps and rows: fr tester gate --run <run> when an fr run "
+    "delivered it; or "
+)
+"""What the Tester lane tells the operator before the pass command: a walk of the rows alone
+passes nothing a recorded step or op still holds (spec 2026-12-01-gate-blockers-shared R5)."""
+
+
 def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | None:
-    """The lane a MERGED PR's held post-merge gate puts it in: Tester first, else DevOps;
+    """The lane a MERGED PR's held post-merge gate puts it in: Tester first, else DevOps
+    (with an environment-scoped instance held, the first instance in the pass order);
     None when no gate is held (none labelled, or each passed) or its labels were never
     read. The ONE held-gate rule: `lane_of`'s landed batches and the board's gate-labelled
     PRs outside batches (gate-backfill R13) both ask it.
@@ -75,16 +85,23 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     names `--no-run-evidence`, as the board has no checkout to find the run in. A BATCH PR
     (*in_batch*) has a run cursor naming its branch, which refuses that escape, so its
     devops command names neither flag and `fr gate pass` resolves the run itself."""
-    held = held_gates(pr.labels or [])
-    gates = [g for g in ("tester", "devops") if g in held]
+    held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
+    if all(i.env is None for i in held):
+        gates = sorted(held, key=lambda i: i.gate != "tester")  # unscoped: tester first
+    else:
+        # Review p2-r4: with an environment in play the pass order is R3's (unscoped devops,
+        # unscoped tester, then devops before tester per environment). The board reads no
+        # spec, so environments are grouped by name: within one environment the lane never
+        # leads with a tester instance its devops instance still blocks.
+        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != "devops"))
     if not gates:
         return None
     owed = "; ".join(
-        f"gate:{g} ({'walk its gated rows, or ' if g == 'tester' else ''}"
-        f"`{pass_command(g, pr.number, resolve_run=in_batch)}`)"
+        f"gate:{g} ({TESTER_HINT if g.gate == 'tester' else ''}"
+        f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
-    lane: Lane = "needs-tester" if gates[0] == "tester" else "needs-devops"
+    lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
     return LaneVerdict(lane, f"merged, held by {owed}")
 
 

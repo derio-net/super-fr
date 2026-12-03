@@ -15,12 +15,14 @@ covers:
   - packages/fr/src/fr/triage/batch_drive_types.py
   - packages/fr/src/fr/triage/batch_drive_export.py
   - packages/fr/src/fr/triage/handback_rules.py
+  - packages/fr/src/fr/triage/handback_plan.py
+  - packages/fr/src/fr/triage/ci_rerun.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-11-29 approved-fr counts only from an account with write permission, never a bot account, and --preapproved checks the login fr acts as (release-app-hardening-2 R1-R3); 2026-11-29 still true after the #1520 driver move into fr/triage (the wave driver, dispatch and adopt moved behind DriverPorts, no behaviour change); covers now names the driver's new modules; 2026-11-28 tester-gate-auto-pass, a whole-scope pass also passes a walked gate on a merged pull request outside every batch (the gate rule is on fr-exit-gates); 2026-11-28 still true after triage-privacy (admissions and the privacy guard are the fr-triage page's to say); 2026-11-27 board-session-state phase 2, the driver's board render is the dwell ledger's one writer (dwell.json, described in fr-triage); queue-followups phase 2, a removed label ends an approval, a label on a head with a real conflict waits and is recorded once the conflict is fixed, and the driver says on the pull request why it removed a label (R1-R3); queue-followups phase 1 review, a gated, held or already closing member and a batch with no wave hold no wave close-out; queue-followups phase 1, a queue-landed batch closes out at once, a wave close-out waits for every member and names them, a close-out deadline wakes a quiet paced pass, and the conflict probe sorts conflicts as the queue does (R4-R7); 2026-11-27 still true, module split only; 2026-11-27 export-drift, the driver never forces an export over a file changed in the repo or a damaged record; it pushes nothing and shows an export-drift Need until a clean export; 2026-11-27 queue-followups phase 2, a removed label ends an approval, a label on a head with a real conflict waits and is recorded once the conflict is fixed, and the driver says on the pull request why it removed a label (R1-R3); queue-followups phase 1 review, a gated, held or already closing member and a batch with no wave hold no wave close-out; queue-followups phase 1, a queue-landed batch closes out at once, a wave close-out waits for every member and names them, a close-out deadline wakes a quiet paced pass, and the conflict probe sorts conflicts as the queue does (R4-R7); 2026-11-27 lens fix, a dependency on a left-scope batch is blocked, not waiting forever; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-26 landing-method, the configured merge_method wins over the forge's default, a push landing holds a squash or rebase method, and a rebase under queue.land merge warns once (R1-R4, R8); 2026-11-25 `generated` joins the guarded `.fr/triage.yaml` keys; under quiet and stealth the driver drops the guarded `.fr/triage.yaml` keys from an unprotected configuration branch; the state lives in the cache repository (S1 R7, R17); 2026-11-25 batch merge-readiness phase 2, each Batches card leads with its readiness verdict and facts (the merge-ready, in-queue and awaiting-approval hints are gone), close-out, archive and export pull requests carry one too; 2026-11-25 batch merge-readiness phase 1, a pull request enters the queue only once its run delivered (every cursor at its head naming its branch at `deliver` done), else it is held as approved, not delivered; 2026-11-25 still true after wave-plan-file-overlap (the driver's board shows plan overlaps; nothing the page describes changed); 2026-11-25 wave-queue-gaps lens review, the carry brief's push is leased on the head it names, every added pull request gets a Need naming queue remove, an unreadable commit becomes a Need after stall_hours, a preapproval re-checks the base, queue add needs a collected PR; wave-queue-gaps phase 3 adds the overlap report (batch suggest, create and edit --wave, the dispatch brief); wave-queue-gaps phase 2 review, the driver reads a repo with no batch, does not stop while an added pull request is unlanded, and records a preapproval before it labels; 2026-11-25 wave-queue-gaps phase 2, `fr triage queue add|remove` puts your own pull request in the queue, it opens or joins a queue, holds the wave's drain until it lands, and `--preapproved` lets the driver approve each green head; 2026-11-24 wave-queue-gaps phase 1, a conflict hand-back names the stack target, is re-issued free when it moves, and a carrying head is held and briefed; 2026-11-24 batch closeout-truth, approved-fr admits a held close-out to the queue, a stale artifact the close-out does not archive delays it, the close-out session closes; 2026-11-24 fix/install-stable-by-default, the cloud driver's self-update and the setup script install the release itself, never main (this repo's post_merge asks for --version main); still true; 2026-11-23 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-23 pr-readiness-wait phase 1, every driver brief gains one sentence (the driver owns the PR's mergeability and CI, so the session runs no `fr pr settle` loop); still true; 2026-11-22 an outside issue is admitted with fr triage admit, not the label alone (triage-hardening); gate names, runner status and timestamp refactors preserve this interface; 2026-11-20 batch train-truth R24 the driver sorts failures into transient and refusal (a push the remote refused is transient, a lost race on the state ref a refusal), keeps a failure ledger, can run under a supervisor (signalled or orphaned it exits 0, else with the driver's code), writes drive.log (drive status, drive log, the board's Activity panel and Driver stopped need) and hands red and conflicting drafts back early, one fetch per repo per pass, the merge queue's base read included; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-19 the driver's page memory (drive-pages.json holds unfinished waves and an owed flag, no measurement) is kept across processes and carried by the state ref; the driver re-renders every page after the board and snapshots at a wave's finish (triage-pages-ux R6, R7). 2026-11-18 the pages have one name each (batches.html, fr triage batches; the Backlog holds Needs you now). 2026-11-17 a batch with a member the intake rule rejects is blocked (batch triage-intake); batch release-truth, cloud-setup.md now says the doctor compares release candidates; 2026-11-21 wave-merge-queue phase 7 fixes, requeue targets, the marker comment's trust and scope, the close-out body written once; 2026-11-21 wave-merge-queue phase 7, the queue line, the marker comment, the wave report, defer, requeue and queue-retry; 2026-11-20 wave-merge-queue phase 6, one close-out per wave that migrates what it archives and a DevOps barrier through labels; wave-merge-queue phase 5, every merge is a queue entry and the train is gone; 2026-11-21 wave-merge-queue lens fixes, a moved block of changes, a hand-edited merge and a rewritten branch void an approval, and a pr-open batch waiting on a later queue takes no slot; wave-merge-queue phase 1 fixes, a moved identical change keeps an approval (stated limit, since replaced); wave-merge-queue phase 1, an approval is pinned to the pull request's diff (its patch-id), not its head; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-17 a batch with a member the intake rule rejects is blocked (batch triage-intake); batch release-truth, cloud-setup.md now says the doctor compares release candidates
+reviewed: 2026-12-02 queue-overlap-authority lens review, an unread plan, unread pull request files and a failed trial are each said once with the reason; 2026-12-02 queue-overlap-authority phase 2, the queue orders a pull request that shares a file with one ahead behind the rest (A, C, B), and a trial merge onto the stack target hands a conflicting batch back before its build (R3-R8); the overlap lines name each side's source and read a plan's files (R1, R2); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-02 post-merge-steps lens review, a failed restore says the state may be partial and a skipped file is named (l-errors-r1, r2); post-merge-steps phase 2, the driver imports the state paths a queue landing changed (R8-R12) (still true after the merged fix/queue-trust-required-checks and restart-fresh-sessions); 2026-12-01 lens l-docs-accuracy-r4, fr settings check reports driven triage scope under git.push ask or git.pr ask and names which; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 under git.push or git.pr ask the driver pushes nothing and opens no pull request in that repo, its queue is held, its close-out waits and its export is a warning, and fr settings check counts queue as driven (push-settings-gate R8); 2026-12-01 still true; push-settings-gate phase 2 gates the operator-typed adopt, closeout, debt sweep and ops and tester gates, and adds a driver port, with no change to what this page says; 2026-12-02 fix/queue-trust-required-checks (gh#1905), under a push landing the merge-ref shortcut is off while the base branch requires a check, and a push refused for a required check not yet reported is retried, not a halt; 2026-12-01 restart-fresh-sessions phase 1 (a close-out PR opened after its close-out ended is adopted or shown as a duplicate; the post-merge restart spares fresh sessions); 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-12-01 queue-followups-2 lens review (the merge-ref witness is opt-in by queue.trust_merge_ref, proven again every pass, and refused when another pull request shares the branch); 2026-12-01 queue-followups-2 phase 3 (a lone queue entry proven by its PR's merge ref lands without waiting for its own CI, its runs started after GitHub last rebuilt the merge; judgements schema 16); 2026-11-30 queue-followups-2 phase 1 (a single-repo drive defaults its clone to the working directory's when its origin is the scope repo; no command or help line changed); 2026-11-30 batch-driver-resilience, the driver restarts on new code after post_merge, stops or restarts on state a newer fr wrote, releases its lease by pushing only its removal, and re-runs cancelled-only CI once before a red hand-back (R1-R16); 2026-11-30 forge-text-redaction (the export guard checks its destination's visibility); 2026-11-30 a held environment instance (`gate:tester@prod`) holds a batch like its gate, and the driver passes instances in their order (tester-gate-walker R5, R6); 2026-11-30 batch-driver-truth lens review, a red head mid-run whose session is gone is handed back and needs you, the owed hand-back Need names the session status, and each retry reason is said once; 2026-11-30 batch-driver-truth phase 3, the queue owes an eject hand-back until it is delivered and shows a Need after 30 minutes (R8-R10a); 2026-11-30 batch-driver-truth phase 2, a done session takes a hand-back like an idle one, and a red hand-back waits for the run's deliver (R3-R5); 2026-11-30 batch-driver-truth phase 1, the in-flight cap has one rule shared by the plan and the executor (step 4 and the cap section); 2026-11-29 approved-fr counts only from an account with write permission, never a bot account, and --preapproved checks the login fr acts as (release-app-hardening-2 R1-R3); 2026-11-29 still true after the #1520 driver move into fr/triage (the wave driver, dispatch and adopt moved behind DriverPorts, no behaviour change); 2026-11-28 tester-gate-auto-pass, a whole-scope pass also passes a walked gate on a merged pull request outside every batch (the gate rule is on fr-exit-gates); 2026-11-28 still true after triage-privacy (admissions and the privacy guard are the fr-triage page's to say); 2026-11-27 board-session-state phase 2, the driver's board render is the dwell ledger's one writer (dwell.json, described in fr-triage); 2026-11-27 still true, module split only; 2026-11-27 export-drift, the driver never forces an export over a file changed in the repo or a damaged record; 2026-11-27 queue-followups phase 2, a removed label ends an approval, a label on a head with a real conflict waits and is recorded once the conflict is fixed, and the driver says on the pull request why it removed a label (R1-R3); 2026-11-27 lens fix, a dependency on a left-scope batch is blocked, not waiting forever; 2026-11-27 still true; 2026-11-26 landing-method, the configured merge_method wins over the forge's default, a push landing holds a squash or rebase method, and a rebase under queue.land merge warns once (R1-R4, R8); 2026-11-25 `generated` joins the guarded `.fr/triage.yaml` keys; 2026-11-25 batch merge-readiness phase 2, each Batches card leads with its readiness verdict and facts (the merge-ready, in-queue and awaiting-approval hints are gone), close-out, archive and export pull requests carry one too; 2026-11-25 batch merge-readiness phase 1, a pull request enters the queue only once its run delivered (every cursor at its head naming its branch at `deliver` done), else it is held as approved, not delivered; 2026-11-25 still true after wave-plan-file-overlap (the driver's board shows plan overlaps; 2026-11-25 wave-queue-gaps lens review, the carry brief's push is leased on the head it names, every added pull request gets a Need naming queue remove, an unreadable commit becomes a Need after stall_hours, a preapproval re-checks the base, queue add needs a collected PR; 2026-11-25 wave-queue-gaps phase 2, `fr triage queue add|remove` puts your own pull request in the queue, it opens or joins a queue, holds the wave's drain until it lands, and `--preapproved` lets the driver approve each green head; 2026-11-24 wave-queue-gaps phase 1, a conflict hand-back names the stack target, is re-issued free when it moves, and a carrying head is held and briefed; 2026-11-24 batch closeout-truth, approved-fr admits a held close-out to the queue, a stale artifact the close-out does not archive delays it, the close-out session closes; 2026-11-24 fix/install-stable-by-default, the cloud driver's self-update and the setup script install the release itself, never main (this repo's post_merge asks for --version main); 2026-11-23 still true; 2026-11-23 pr-readiness-wait phase 1, every driver brief gains one sentence (the driver owns the PR's mergeability and CI, so the session runs no `fr pr settle` loop); 2026-11-22 an outside issue is admitted with fr triage admit, not the label alone (triage-hardening); 2026-11-21 wave-merge-queue phase 7 fixes, requeue targets, the marker comment's trust and scope, the close-out body written once; 2026-11-21 wave-merge-queue phase 7, the queue line, the marker comment, the wave report, defer, requeue and queue-retry; 2026-11-21 wave-merge-queue lens fixes, a moved block of changes, a hand-edited merge and a rewritten branch void an approval, and a pr-open batch waiting on a later queue takes no slot; 2026-11-20 batch train-truth R24 the driver sorts failures into transient and refusal (a push the remote refused is transient, a lost race on the state ref a refusal), keeps a failure ledger, can run under a supervisor (signalled or orphaned it exits 0, else with the driver's code), writes drive.log (drive status, drive log, the board's Activity panel and Driver stopped need) and hands red and conflicting drafts back early, one fetch per repo per pass, the merge queue's base read included; 2026-11-20 wave-merge-queue phase 6, one close-out per wave that migrates what it archives and a DevOps barrier through labels; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); 2026-11-19 the driver's page memory (drive-pages.json holds unfinished waves and an owed flag, no measurement) is kept across processes and carried by the state ref; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); 2026-11-17 a batch with a member the intake rule rejects is blocked (batch triage-intake); covers now names the driver's new modules; queue-followups phase 2, a removed label ends an approval, a label on a head with a real conflict waits and is recorded once the conflict is fixed, and the driver says on the pull request why it removed a label (R1-R3); queue-followups phase 1 review, a gated, held or already closing member and a batch with no wave hold no wave close-out; queue-followups phase 1, a queue-landed batch closes out at once, a wave close-out waits for every member and names them, a close-out deadline wakes a quiet paced pass, and the conflict probe sorts conflicts as the queue does (R4-R7); it pushes nothing and shows an export-drift Need until a clean export; queue-followups phase 1 review, a gated, held or already closing member and a batch with no wave hold no wave close-out; queue-followups phase 1, a queue-landed batch closes out at once, a wave close-out waits for every member and names them, a close-out deadline wakes a quiet paced pass, and the conflict probe sorts conflicts as the queue does (R4-R7); shared-helper refactor (batch arch-shared-helpers), no behaviour change; under quiet and stealth the driver drops the guarded `.fr/triage.yaml` keys from an unprotected configuration branch; the state lives in the cache repository (S1 R7, R17); nothing the page describes changed); wave-queue-gaps phase 3 adds the overlap report (batch suggest, create and edit --wave, the dispatch brief); wave-queue-gaps phase 2 review, the driver reads a repo with no batch, does not stop while an added pull request is unlanded, and records a preapproval before it labels; still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); still true; gate names, runner status and timestamp refactors preserve this interface; still true; the driver re-renders every page after the board and snapshots at a wave's finish (triage-pages-ux R6, R7). 2026-11-18 the pages have one name each (batches.html, fr triage batches; the Backlog holds Needs you now). 2026-11-17 a batch with a member the intake rule rejects is blocked (batch triage-intake); batch release-truth, cloud-setup.md now says the doctor compares release candidates; wave-merge-queue phase 5, every merge is a queue entry and the train is gone; wave-merge-queue phase 1 fixes, a moved identical change keeps an approval (stated limit, since replaced); wave-merge-queue phase 1, an approval is pinned to the pull request's diff (its patch-id), not its head; still true; batch release-truth, cloud-setup.md now says the doctor compares release candidates
 ---
 
 ## Why a loop and not a checklist?
@@ -65,10 +67,22 @@ what that one adds". A batch may have no wave. With no batch ids on the command 
 Two batches of one wave that change the same file may conflict when the second one lands.
 So `fr triage batch suggest`, and `batch create` or `batch edit` of a batch in a wave, print each
 such pair: the wave, the shared files, and two ways out. You can merge the two batches into one, or
-move one to the next wave. fr guesses a batch's files from its pull request, or else from the
-paths its issues name. It leaves out generated files and the version files, because the queue
-settles those itself. The verbs still write the batch, and the later dispatch brief tells the
-session that whichever batch lands second gets the conflict hand-back.
+move one to the next wave. fr guesses a batch's files from its pull request. With no pull
+request yet, it reads the `files:` of each phase of the plan the batch's run wrote on its
+branch, and with no plan it takes the paths its issues name. Each line says which of the
+three it used (`PR`, `plan` or `cited`). When a plan cannot be read, one more line names the batch
+and the reason, and its cited paths are compared instead. It leaves out generated files and the version files,
+because the queue settles those itself. The verbs still write the batch, and the later
+dispatch brief tells the session that whichever batch lands second gets the conflict hand-back.
+
+The merge queue also looks at files to choose its order, but only at each pull request's own
+changed files, never a plan or an issue. A waiting pull request that changes a file a pull
+request ahead of it also changes goes behind the ones that share nothing.
+"Ahead" means already built, or earlier and not itself moved back. So with A, B and C ready in
+that order, where B shares a file with A and C shares a file only with B, the queue takes A, C,
+B. A pull request already built never moves, the wave's close-out stays last, and a pull
+request whose files fr could not read shares nothing; the driver says so once for each pull
+request and head. The order moves nothing between waves.
 
 ## What does one pass do?
 
@@ -112,13 +126,33 @@ is true now, not from what it remembers. In order, a pass:
 
     The queue never changes a pull request's branch. It builds each ready pull request on
     the base branch and on the ones ahead of it, tests that combination on a branch of its
-    own, and lands the longest green run with one atomic push. The collected close-out, an
+    own, and lands the longest green run with one atomic push. In a repo that turns it on,
+    a pull request alone in the queue can skip the wait for its own run. Its combination
+    has the same parents and the same files as the merge GitHub tests for the pull request.
+    The repo turns this on with `trust_merge_ref: true` under `queue:` in its
+    `.fr/triage.yaml`, and only when its pull request CI checks out that merge (the default
+    of `actions/checkout`), not the pull request's own head; it is off by default. If the
+    base branch has not moved since the queue recorded it, and the checks passed on runs of
+    that pull request alone, against the default branch, started after that and after
+    GitHub last rebuilt that merge, and no other pull request uses the same branch, the
+    driver treats the combination as green. GitHub rebuilds the merge a little after the
+    base branch moves, or when the pull request changes its base, so a run started before
+    the rebuild may have tested an older merge. GitHub links a run to every pull request
+    with the same branch, so a second pull request on that branch could stand in for the
+    first. It still pushes and lands it the same way. When the queue lands by push and a
+    rule on the base branch requires a check, the driver does not use this shortcut. That
+    rule checks the exact commit pushed, so the combination waits for its own checks. A
+    green run on the merge does not count there. With `--yes` it records this once as a
+    `queue_trusted` event, a record only: the driver checks the proof again on every pass
+    and never takes the event as proof by itself. If any read fails, the combination waits
+    for its own checks, and the driver says why once. The collected close-out, an
     archive pull request, the state export and a DevOps housekeeping pull request are
     queue entries too. Each enters under its own rule: the close-out and the archive and
     export pull requests under the checks that let the driver merge them unreviewed, and the
     housekeeping one with your label. When the checks of a combination fail twice, or the
     pull request conflicts, it leaves the queue and the driver hands it back to the batch's
-    session if that session is idle, at most twice per dispatch. If the session is gone, or
+    session if that session is idle or done, at most twice per dispatch. A done session has
+    finished a turn and still takes a message. If the session is gone, or
     after those two hand-backs, the pull request shows under **Needs you now**. A cancelled
     check does not count as failed. CI cancels a run when a newer run replaces it, so the
     driver waits for the new run. If no new run comes within `queue.check_wait_minutes`, the
@@ -163,7 +197,10 @@ is true now, not from what it remembers. In order, a pass:
     the queue. It then builds and lands nothing, and **Needs you now** says why. Fix the
     cause and run `fr triage batch queue-retry <owner/repo> --yes`. Without `--yes` the
     command only prints what it would do. The next pass builds again. A refusal that
-    persists halts the queue anew.
+    persists halts the queue anew. One refusal is not a halt: a push refused only because a
+    check the base branch requires has not yet reported on that commit, when no other rule
+    refused it. The driver tries the push again on each pass. If the check still has not
+    reported after `check_wait_minutes`, the queue halts and **Needs you now** says why.
 
     **Adding a pull request of your own.** `fr triage queue add --pr <n>` puts any open pull
     request of the repo into the queue, if it is based on the default branch and comes from
@@ -201,10 +238,30 @@ is true now, not from what it remembers. In order, a pass:
     It never runs them itself.
 
     When a batch pull request's checks fail, the driver hands it back to the batch's session
-    if that session is idle, at most twice per dispatch. This holds for a draft as well as
-    for a ready pull request, approved or not. A pull request with red checks is never shown
+    if that session is idle or done, at most twice per dispatch. This holds for a draft as well as
+    for a ready pull request, approved or not. A red pull request is handed back only once its
+    run has delivered at that head, or has no run cursor. While the run is still at a step, the
+    run's own loop owns the red head: the driver says so once and shows no need for it. If the
+    run is at a step but its session is gone, no loop is left to fix the head: the driver hands
+    it back as before, records that no session can take it, and the pull request shows under
+    **Needs you now** as a red pull request its session cannot fix. While the
+    cursor cannot be read (no clone, a failed read, or a read at an older head), the driver says
+    once that the hand-back waits, and the pull request still shows under **Needs you now** as
+    failing CI. A pull request with red checks is never shown
     as awaiting approval. If the session is gone, or after those two hand-backs, the pull
     request shows under **Needs you now**.
+    Before it hands a pull request back, the driver checks one thing. Sometimes the gate
+    check failed only because a job in the same CI run was cancelled, for example when a job ran
+    out of time or its runner was lost. The session cannot fix that, and a re-run clears it. When every
+    failing check is a gate check, each of those runs is a finished pull-request run of
+    `ci.yml` on its first attempt, at least one job in it was cancelled, and no job in them
+    failed for another reason, the driver
+    re-runs the failed jobs of those runs instead of handing the pull request back. It does
+    this once for each head. While that re-run goes, the driver says once that it waits and
+    hands nothing back. If the forge still does not show the re-run after 30 minutes, the
+    driver hands the pull request back. If the re-run fails again, or the forge refuses to read or to re-run, the
+    driver hands the pull request back as before and says so once. A collected close-out pull
+    request gets the same single re-run. The merge queue's own builds are not changed.
     The driver never approves, and it never waits for CI inside a pass.
 
     **When you upgrade:** the old driver merged a ready pull request in any repo. The queue
@@ -235,7 +292,19 @@ is true now, not from what it remembers. In order, a pass:
     long as it changes only files the archive moves. A migration that rewrites the whole
     repository cannot run per file, and the close-out then stops there as it always did.
 
-    A batch held by an unpassed `gate:tester` or `gate:devops` waits, and the wave's
+    A close-out session can go on working after the driver gave up on it and ended it with
+    no pull request, and open one later. The driver notices that pull request on the
+    close-out's branch. If no other close-out of the same batches is open or merged, it
+    reopens the close-out and does not start a second one, and its line names the command
+    that records the pull request. If another one is open or merged, two pull requests now
+    close out the same batches: the driver shows both under Needs you now and changes
+    neither, and you close one. After a `post_merge` that rebuilds the tools, the driver also
+    leaves alone any session it started in the same pass or in the last ten minutes, so a
+    session that is still loading is not restarted
+    ([herdr control sessions](../herdr-control-sessions.md)).
+
+    A batch held by an unpassed `gate:tester` or `gate:devops` (or an environment instance of
+    either, such as `gate:tester@prod`) waits, and the wave's
     close-out leaves it out. Its own close-out follows once its gate passes, and it queues
     between waves; see [exit gates](fr-exit-gates.md). The driver merges closed-out archive
     pull requests only
@@ -251,12 +320,33 @@ is true now, not from what it remembers. In order, a pass:
     A damaged `exported-files` record, or a file the check cannot read, stops the export the
     same way: the row then names the record or the file and says to mend or remove it, or
     to run the `--force` export, which rewrites a damaged record. The next export that finds
-    no such problem clears the row.
+    no such problem clears the row. Before the export, the driver also checks where the files
+    would go. If that repo is public and the files hold private text, or the forge does not
+    say how visible the repo is, it exports nothing and shows the refusal. It also refuses
+    when the clone's `origin` fetches from or pushes to any repo other than that one. A
+    refusal does not clear by trying again. A forge or network error during the check is
+    different: the export stops for this pass and the next pass tries again.
+
+    After a queue landing, the driver also imports the state files that the landing
+    changed. It reads the paths that the landed pull requests changed under the repo's
+    export path, keeps the ones that are durable state of this scope, and copies them into
+    its state. A file that the landing removed is removed from the state. It skips the
+    export pull request, because the state already holds that content, and it skips the
+    import when the export folder names a different scope as its owner. If the driver
+    cannot tell what the landing changed, or the import fails, it prints a warning and
+    puts back every file it had changed. If it cannot put a file back, the warning says
+    that the state may be partial and names that file. A file that the import leaves out
+    (a symbolic link, for example) is named in a warning too. The drift stop above stays
+    as the backstop for such a failure.
 
 4. **Dispatches what may start.** It counts the batches in flight (dispatched, or with an
    open pull request) over every batch in the state file. A batch whose pull request is open
    but waits for a later queue (its wave has not opened) takes no slot, so later waves'
-   finished work never starves a batch of the open wave. While that count is under the cap,
+   finished work never starves a batch of the open wave. The planning step and the step that
+   starts sessions read that one count: the plan names the batches that hold a slot, and the
+   second step counts from the plan, never from batch stages. If the second step must still
+   refuse a dispatch the plan ordered, it prints a warning with its own running count, the cap
+   and the batches the plan counted, never a plain hold. While that count is under the cap,
    it starts the next batch by wave, then merge order, then id. It skips any batch whose
    `after` batches have not all merged. A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
@@ -289,6 +379,13 @@ A looping driver sorts every failure into one of two kinds.
 
 `--once`, a run without `--yes` and the cloud entry `fr triage drive pass` keep their exit
 codes for every failure.
+
+A pass can also meet state that a newer fr wrote: a `facts.json` or `judgements.yaml` whose
+schema number is higher than this fr reads. Trying again cannot help, so the driver does not
+retry and does not treat it as a transient failure. If a newer fr is already installed on this
+host, the driver ends its loop and restarts on it. If not, it stops with exit 2, names the file
+and the schema, and tells you to install an fr that reads it and start the driver again. The
+failure ledger counts it under the cause `state:newer-schema`.
 
 Every refusal, every transient failure and every crash is counted by cause in a **failure
 ledger**, `driver-failures.yaml`. The ledger and `driver.yaml` live on this host and never
@@ -373,6 +470,17 @@ rebasing, and to regenerate generated files rather than resolve them by hand. A 
 two hand-backs; after that it sits in the board's **Needs you now** until you resolve it. A batch
 with no session to take the conflict, because it has no dispatch and no named runner, goes there at once.
 
+When the queue ejects a batch's pull request for a conflict or a red combination, it writes
+down that the session is owed a hand-back before it writes the eject. If the message then
+fails, for example because herdr is down, the next pass sends it again. It stops once a
+hand-back of the same kind is recorded at that head, whatever it delivered (to the session, to a
+fresh session, held for you, or to no one), or when the head changes. A hand-back
+still owed after 30 minutes shows under **Needs you now** as "Hand-back owed", with the pull
+request and its head, and, when the session's status was read, what the session is doing (for
+example, "its session is working"). While a retry sends nothing, the driver says each reason
+once: the same reason is not repeated on every pass, but a new one (the session is now blocked)
+is said.
+
 In a repo whose queue lands by push and squashes or merges, a conflict the queue meets does
 not send the session to the base branch. The brief names the commit the pull request will sit
 on when it comes back: the last combination still standing in the queue, by its slot branch
@@ -390,6 +498,23 @@ merge. When git cannot answer one of these questions, the driver holds the pull 
 that pass and says so. If git still cannot answer after `queue.stall_hours`, for example
 because the commit is missing from the driver's clone, **Needs you now** names the commit.
 
+In the same kind of queue, the driver does not wait for a batch that shares a file with a
+pull request ahead of it to reach the build before it looks for a conflict. On a pass that
+builds, rebuilds and lands nothing, it tries to merge that batch's head onto the commit a
+hand-back would name now, in a scratch checkout. The try pushes nothing and records nothing,
+and its result lives only in the running driver. So only a driver that keeps running, `fr
+triage batch drive` without `--once` or `fr triage batch merge`, tries at all: `--once` and the
+cloud driver, which start a new process for each pass, would never get to use a result.
+On a later pass, if the head and that commit are still the same and the try left a conflict,
+the queue ejects the pull request and hands it back as it would for a conflict met at build.
+The line says `found by a trial merge onto <commit> ahead of the build`. If either moved, the
+driver tries again. When two pull requests conflict on the same file, only the first in queue
+order is handed back on a pass; the second keeps its place and is judged again on the next
+pass, so their sessions are not told about the same file at once. A clean try changes
+nothing. A try that git could not run is said once, with git's reason, the pull request waits as if it were
+clean, and the driver tries again on the next pass. Only batches are tried, and only when the queue lands by push with `merge` or
+`squash`.
+
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
 default method, because the default is only the default of the person who asks. Without
 either, the driver uses the one method the repo allows. Under the quiet and stealth placements the file is on the configuration branch. There the driver ignores the keys that run commands or decide merges (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`, `export`) unless the forge enforces a pull-request rule on that branch. It says so once per repo. Where a repo allows several and fr
@@ -403,6 +528,19 @@ With `queue.land: merge`, a rebase lands, but the driver warns once. A rebase pu
 branch's own commits on the default branch, and a release that finds pull requests in the
 first-parent log cannot see them.
 
+The driver cannot answer a question, so it does not push to a repo that asks before a push.
+When a repo's settings, read from the driver's clone of it, set `git.push: ask` or
+`git.pr: ask`, the driver pushes no branch and opens no pull request in that repo. It still
+pushes its own lease and state ref, which hold no work of the repo. Its merge
+queue is held, and the queue line names the setting. Its close-out waits, and the close-out
+line says why. Its state export is skipped with a warning. Settings that fr cannot read hold
+the repo too, because they might say `ask`. The other repos of the scope go on as usual.
+`fr triage batch merge` runs the same queue and holds the repo the same way. Under `ask` you
+land those pull requests and run `fr triage batch closeout` yourself, at a terminal.
+`fr settings check` reports the conflict when `.fr/triage.yaml` sets `queue`, `post_merge`,
+`export`, `version` or `post_merge_restart` under `git.push: ask` or `git.pr: ask`, and
+names the setting that asks.
+
 ## Why can you stop it and start it again?
 
 The driver keeps nothing of its own. It reads the dispatch, merge and close-out events
@@ -410,6 +548,24 @@ recorded in the scope's `judgements.yaml`, and the forge. Kill it between any tw
 and run it again: it repeats nothing the files can show. The one thing that can run twice is
 `post_merge`, which is at-least-once; a command that is safe to repeat is a good
 `post_merge`.
+
+A `post_merge` often installs new code, because it runs the repo's install step. The host driver
+notes the code it started with: the fr version, where the package lives and a fingerprint of
+its files. After a `post_merge` that ran, it asks the installed fr for the same three facts.
+If any of them changed, it ends its loop and restarts on the new code, and it says why on one
+line. If none changed, it runs on. If it cannot read the answer (no answer within 30 seconds,
+or an answer it cannot use), it runs on and says once why it could not read it. Driver runs
+that cannot restart themselves, such as the cloud pass and `batch merge`, never do this.
+
+When the driver stops cleanly, or stops to restart, it releases the scope's lease by pushing
+one commit that removes only `lease.yaml` from the state ref. It builds that commit on the ref
+state it last fetched or pushed, and pushes it only if the ref has not moved and its lease is
+this driver's. The release reads no state file except the lease and the file that names the
+state repo, so a state file that a newer fr wrote cannot block it. If it cannot push, the stop
+says that the remote lease was left to expire, and why. A refusal keeps its lease, as above.
+On every stop, a refusal too, the driver checks whether the state directory holds changes its
+last push did not carry. If it does, or if it cannot tell, the stop says so and names
+`fr triage state push`.
 
 In loop mode it waits `--interval` seconds between passes (the flag's default applies when
 you give none), and reads the forge again at the start of each. A lock file in the scope's
@@ -428,8 +584,11 @@ leaves the rest of the wave undone. `--single-pass` says the one pass is deliber
 We built the driver around the few moments that are yours:
 
 - **Approve.** Label a green batch pull request `approved-fr`.
-- **Pass a gate.** A merged pull request holding `gate:tester` or `gate:devops` waits for you
-  to walk it or pass it ([exit gates](fr-exit-gates.md)).
+- **Pass a gate.** A merged pull request holding `gate:tester` or `gate:devops` (or an
+  environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
+  The driver passes it alone only when its rows are walked and its recorded Test Plan steps
+  and operations close it too. Otherwise it reports `gate-held`, once, naming each open item
+  and the walker command.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.
@@ -465,7 +624,7 @@ scope's repo has no usable clone, Architecture renders with no measurement and t
 says so once. It never shows a remembered one.
 
 The driver also stores a snapshot, the record that the Backlog's "Since last report" and the
-History timeline read. It stores one on the first page-writing pass of a scope that has no
+History replay read. It stores one on the first page-writing pass of a scope that has no
 page memory yet, when the board differs from the last stored snapshot. After that it stores
 one each time a wave finishes, and at no other time.
 

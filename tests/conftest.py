@@ -168,6 +168,15 @@ def _fresh_forge_policy_cache() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_default_fetches() -> None:
+    """`fr.run.ci_evidence.fresh_default_ref` fetches a checkout's default ref once per
+    process; a test that moves its origin's default must not meet an earlier test's fetch."""
+    from fr.run.ci_evidence import _FETCHED_DEFAULT
+
+    _FETCHED_DEFAULT.clear()
+
+
+@pytest.fixture(autouse=True)
 def _skip_artifact_migration_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the CLI-entry migration gate out of the rest of the suite.
 

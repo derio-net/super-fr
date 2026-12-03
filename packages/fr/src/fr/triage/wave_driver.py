@@ -20,7 +20,9 @@ from fr.triage.approval import PatchIdOf
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
 from fr.triage.batch_drive_types import Admitted
 from fr.triage.batch_merge import MergeContext
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.claim_sync import SyncResult
+from fr.triage.code_identity import CodeIdentity
 from fr.triage.driver import HOST, Driver
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.ledger import LedgerRead
@@ -31,7 +33,7 @@ from fr.triage.queue_exec import QueueExecutor
 from fr.triage.quota import Pace
 from fr.triage.wave_driver_execute import ExecuteMixin
 from fr.triage.wave_driver_export import ExportMixin
-from fr.triage.wave_driver_ports import DriverPorts, RunnerLike
+from fr.triage.wave_driver_ports import DriverPorts, RestartCause, RunnerLike
 from fr.triage.wave_driver_queue import QueueMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, ReachMixin, SinglePass
 from fr.triage.wave_driver_reads import ReadsMixin
@@ -52,7 +54,7 @@ class WaveDriver(
         target: Path,
         *,
         named: list[str] | None,
-        checkouts: dict[str, Path | None],
+        checkouts: dict[str, Path],
         max_inflight: int,
         yes: bool,
         workspace_prefix: str = DEFAULT_WORKSPACE_PREFIX,
@@ -102,6 +104,7 @@ class WaveDriver(
         # per pass: repo -> the conflicts its queue handed back, (batch, refused paths) in order
         self._conflicts: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
         self._clients: dict[str, GhClient] = {}
+        self._rerun_memo = RerunMemo()  # cancelled-only CI re-runs, for the process (R14)
         self._policies: dict[str, RepoPolicy] = {}  # per pass: repo -> its forge policy (R9)
         self._checkouts: dict[str, Checkout] = {}
         self._runners: dict[str, RunnerLike] = {}
@@ -110,6 +113,7 @@ class WaveDriver(
         # per pass: runner name -> the close-out probe, for every runner whose close-out
         # followed a successful `post_merge` in a repo that opted in (driver-sessions sr-7)
         self._restart: dict[str, Any] = {}
+        self._pass_started: datetime = ports.now()  # reset where each pass begins (R1)
         self._merge: dict[str, MergeContext] = {}
         # The wave merge queue: repo -> its executor (it outlives a pass), and per pass the
         # live PRs the snapshot read and each repo's Needs from its combinations' checks.
@@ -129,6 +133,7 @@ class WaveDriver(
         # per pass (triage-intake R9): repos whose origin this pass checked, and those held
         self._ctx_checked: set[str] = set()
         self._ctx_held: dict[str, DefaultBranchUnknown] = {}
+        self._under_ask: dict[str, str | None] = {}  # per pass: git.push/pr ask (R8)
         # The waves this process's previous pass found unfinished; None before its first
         # pass, so a wave already finished at start is never reported (R10).
         self._unfinished: frozenset[str] | None = None
@@ -136,6 +141,8 @@ class WaveDriver(
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
         self._export_refusals = 0  # per pass: owed exports refused before any write
+        self._cap_refused = False  # a dispatch the plan ordered and the cap refused
+        self._plan_occupants: frozenset[str] = frozenset()  # the plan's in-flight set (R2)
         self._after_lines = []  # output lines owed after the current action's
         self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)
         # per pass: repo -> why collect skipped it, and the unfinished batches of those
@@ -145,7 +152,8 @@ class WaveDriver(
         # per pass, plan mode only: repo -> why its clone could not be read, so the
         # checks that needed it were skipped, never guessed (gh#991)
         self._clone_unread: dict[str, str] = {}
-        self.restart_to: str | None = None  # a newer fr post_merge installed (gh#998)
+        self.restart_to: RestartCause | None = None  # new code post_merge installed (gh#998)
+        self.start_code: CodeIdentity | None = None  # set by the host loop only (R1)
         # per pass: the claim env (this scope's id and config), the batches a claim write
         # found held (the pass stops acting on them), and the claim writes done so far
         self._claims = None

@@ -223,6 +223,7 @@ def test_original_opencode_batch_message_persists_conflict_identity(
     d = managed.load(pane)
     assert d.item == item.id and d.role == "batch"
     assert d.conflict_head == "abc" and d.conflict_brief == brief
+    assert herdr.calls[-1] == ["agent", "prompt", pane, brief]  # R6: the descriptor's pane
 
 
 @pytest.mark.parametrize(
@@ -860,16 +861,56 @@ def test_focus_with_no_matching_tab_is_false_and_focuses_nothing(herdr: _Herdr) 
 # ------------------------------------------------- session messaging (R23)
 
 
-def test_message_prompts_the_items_agent_with_the_text(herdr: _Herdr) -> None:
-    """Spec 2026-10-06-verification-strategies §G: `herdr agent prompt <name> <text>`."""
+def _one_agent(item_id: str, *, name: str | None, tab: str = "w9:t1", pane: str = "w9:p3") -> Any:
+    agent: dict[str, Any] = {"agent": "claude", "pane_id": pane, "tab_id": tab}
+    if name is not None:
+        agent["name"] = name
+    return agent
+
+
+def test_message_prompts_the_pane_of_the_one_agent_in_the_labelled_tab(herdr: _Herdr) -> None:
+    """R6: `agent prompt <pane> <text>`, the pane of the item's one agent, named or not."""
     from fr_dispatch.protocols import SessionMessenger
 
     item = _item()
     runner = HerdrRunner.from_env()
     assert isinstance(runner, SessionMessenger)
+    herdr.listing = _tabs_of((item.id, "idle", "w9:t1", "w9"), ("other", "idle", "w9:t2", "w9"))
+    herdr.agents = {
+        "result": {
+            "agents": [
+                _one_agent(item.id, name=None),
+                _one_agent("x", name="other", tab="w9:t2", pane="w9:p8"),
+            ]
+        }
+    }
     assert runner.message(item, "resolve the conflict") is None
-    assert herdr.calls[-1] == ["agent", "prompt", agent_name(item.id), "resolve the conflict"]
+    assert herdr.calls[-1] == ["agent", "prompt", "w9:p3", "resolve the conflict"]
     assert sum(c[:2] == ["agent", "prompt"] for c in herdr.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "agents,fragment",
+    [
+        ([], "no agent pane in the tabs labelled"),
+        (
+            [_one_agent("a", name=None), _one_agent("a", name="n", pane="w9:p4")],
+            "2 agent panes in the tabs labelled",
+        ),
+    ],
+)
+def test_message_with_zero_or_several_agent_panes_sends_nothing(
+    herdr: _Herdr, agents: list[Any], fragment: str
+) -> None:
+    from fr_herdr._herdr import HerdrError
+
+    item = _item()
+    herdr.listing = _tabs_of((item.id, "idle", "w9:t1", "w9"))
+    herdr.agents = {"result": {"agents": agents}} if agents else {"result": {"agents": []}}
+    with pytest.raises(HerdrError, match=fragment) as err:
+        HerdrRunner.from_env().message(item, "hello")
+    assert item.id in str(err.value)
+    assert not any(c[:2] == ["agent", "prompt"] for c in herdr.calls)
 
 
 # ------------------------------------------------- idle-session restart (driver-sessions §B)
@@ -903,6 +944,53 @@ def test_restart_idle_is_a_session_restarter_and_summarises_the_engine_report(
     summary = runner.restart_idle(exclude=("pX",))
     assert summary == RestartSummary(ok=2, skipped=1, failed=(("p4", "did not exit"),))
     assert seen == [{"yes": True, "exclude": ("pX",)}]
+
+
+def test_r7_the_summary_failure_reason_names_the_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """spec 2026-11-30-herdr-restart-truth R7: a failed pane's reason carries its resume line."""
+    from fr_herdr import restart as restart_mod
+
+    def _engine(*, yes: bool, exclude: object = ()) -> restart_mod.RestartReport:
+        return restart_mod.RestartReport(
+            lines=[
+                restart_mod.PaneLine("p", "t", "fail", "resume-timeout", "claude --resume X"),
+                restart_mod.PaneLine("q", "t", "fail", "exit-background-work; wait"),
+            ],
+            dry_run=False,
+        )
+
+    monkeypatch.setattr(restart_mod, "restart_idle", _engine)
+    summary = HerdrRunner.from_env().restart_idle()
+    assert summary.failed == (
+        ("p", "resume-timeout; recover with: claude --resume X"),
+        ("q", "exit-background-work; wait"),
+    )
+
+
+def test_the_summary_carries_lost_names_and_unreadable_ages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """spec 2026-12-01-restart-fresh-sessions R4: an `ok` line's note is a lost name, and each
+    `age unreadable` skip is counted."""
+    from fr_dispatch.protocols import RestartSummary
+    from fr_herdr import restart as restart_mod
+
+    def _engine(*, yes: bool, exclude: object = ()) -> restart_mod.RestartReport:
+        return restart_mod.RestartReport(
+            lines=[
+                restart_mod.PaneLine("p1", "t", "ok", "", note="name not restored: gone"),
+                restart_mod.PaneLine("p2", "t", "skip", "age unreadable"),
+                restart_mod.PaneLine("p3", "t", "skip", "age unreadable"),
+                restart_mod.PaneLine("p4", "t", "skip", "fresh"),
+            ],
+            dry_run=False,
+        )
+
+    monkeypatch.setattr(restart_mod, "restart_idle", _engine)
+    summary = HerdrRunner.from_env().restart_idle()
+    assert summary == RestartSummary(ok=1, skipped=3, unnamed=(("p1", "gone"),), age_unreadable=2)
 
 
 # ------------------------------------------------- session adoption (spec 2026-10-06 §E)

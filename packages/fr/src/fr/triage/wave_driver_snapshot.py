@@ -58,6 +58,7 @@ from fr.triage.batch_preflight import _find as _find
 from fr.triage.batch_preflight import _replace as _replace
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
+from fr.triage.ci_rerun import batch_handed_back, closeout_handed_back
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
 from fr.triage.dedupe import candidates
@@ -174,20 +175,26 @@ class SnapshotMixin(DriverState):
                     self.trust(facts, repo), e.pr.number, APPROVED_FR.name
                 )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
                     approvals[e.batch.id] = Unlabelled(why)
-                live[e.batch.id] = LivePr(
-                    number=e.pr.number,
-                    state=str(view.get("state")),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    checks=verdict,
-                    failing=failing,
-                    head_ref=e.pr.head_ref,
-                    trusted=True,  # the queue holds `batch_pr`s only (gh#936)
-                    labels=tuple(str(n) for n in view.get("labels") or ()),
-                    base=str(view.get("base_ref") or ""),
-                    mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
-                    merge_state=str(view.get("merge_state") or ""),
-                    url=e.pr.url,
+                live[e.batch.id] = self._cancelled_only(
+                    client,
+                    repo,
+                    LivePr(
+                        number=e.pr.number,
+                        state=str(view.get("state")),
+                        draft=bool(view.get("draft")),
+                        head=str(view.get("head_oid") or ""),
+                        checks=verdict,
+                        failing=failing,
+                        head_ref=e.pr.head_ref,
+                        trusted=True,  # the queue holds `batch_pr`s only (gh#936)
+                        labels=tuple(str(n) for n in view.get("labels") or ()),
+                        base=str(view.get("base_ref") or ""),
+                        mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
+                        merge_state=str(view.get("merge_state") or ""),
+                        url=e.pr.url,
+                        files=tuple(e.pr.files),  # queue-overlap-authority §B: the order
+                    ),
+                    batch_handed_back(e.batch.events, e.pr.number, head),
                 )
             # Every landed batch, selected or not: adopting a finished close-out is
             # bookkeeping (gh#990). Only the selection is read further.
@@ -296,6 +303,7 @@ class SnapshotMixin(DriverState):
             existing |= stale_live
             probed = frozenset(b.id for b in stale if closeout_item_id(repos[b.id], b.id) in asked)
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
+        session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
         reads = self._collected_reads(facts, judgements, repos, due, {*unread, *carried}, now)
         live_items, asked_items = reads.pop("live"), reads.pop("asked")
@@ -319,6 +327,7 @@ class SnapshotMixin(DriverState):
             existing=existing | live_items,
             closeout_probed=probed | asked_items,
             idle=idle,
+            session_status=session_status,
             scope_args=tuple(self.scope_args),
             warned=frozenset(self.warned),
             close_sessions=closing_sessions,
@@ -389,6 +398,12 @@ class SnapshotMixin(DriverState):
                     run_gate=read.run_gate,
                     run_gate_inherited=read.run_gate_inherited,
                     ops_promoted=read.ops_promoted,
+                    promoted=read.promoted,
+                    promotion_unknown=read.promotion_unknown,
+                    run=read.run,
+                    envs=read.envs,
+                    blockers=read.blockers,
+                    blockers_unknown=read.blockers_unknown,
                 )
         return ledgers
 
@@ -399,7 +414,7 @@ class SnapshotMixin(DriverState):
             tip = f"origin/{checkout.default_branch()}"
             key = (repo, checkout.rev_parse(tip), branch)
             if key not in self._ledger_rows:
-                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch)
+                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch, blockers=True)
             return self._ledger_rows[key]
         except TriageError as exc:
             self._report_once(
@@ -433,6 +448,8 @@ class SnapshotMixin(DriverState):
         narrowed: dict[str, frozenset[str] | None] = {}
         pushed: set[str] = set()
         reopened: dict[str, LivePr] = {}
+        revived: dict[str, LivePr] = {}
+        revived_extra: dict[str, tuple[int, ...]] = {}
         approvals: dict[str, ApprovalVerdict] = {}
         asked: set[str] = set()
         probes: dict[str, list[Any]] = {}
@@ -486,6 +503,12 @@ class SnapshotMixin(DriverState):
                                   and p.number == m.pr), None)  # fmt: skip
                     if again is not None:
                         reopened[m.item] = again
+                    late = sorted((p for p in found if p.state == "OPEN" and p.trusted),
+                                  key=lambda p: -p.number)  # fmt: skip
+                    if m.pr is None and late:  # R7: ended with no PR, its session pushed later
+                        revived[m.item] = late[0]
+                        if len(late) > 1:
+                            revived_extra[m.item] = tuple(p.number for p in late[1:])
                     continue
                 mine = [p for p in found if p.trusted]
                 pick = next(
@@ -511,7 +534,7 @@ class SnapshotMixin(DriverState):
                         approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
                                                                     pick.number, view)  # fmt: skip
                     key = (m.repo, pick.number)
-                    fact = next((p for p in facts.prs if (p.repo, p.number) == key), None)
+                    fact = facts.find_pr(*key)
                     # p6b-r2: only results for the head that will merge; none is pending
                     counts = (
                         (fact.checks or {}) if fact is not None and fact.head_oid == head else {}
@@ -525,6 +548,9 @@ class SnapshotMixin(DriverState):
                                    base=str(view.get("base_ref") or ""),
                                    mergeable=str(view.get("mergeable") or ""),
                                    merge_state=str(view.get("merge_state") or ""))  # fmt: skip
+                    pick = self._cancelled_only(client, m.repo, pick, closeout_handed_back(
+                        (ev for b in m.members if b in by_id for ev in by_id[b].events),
+                        m.item, head, m.handed))  # fmt: skip
                 prs[m.item] = pick
             if self.yes:
                 for repo in sorted({repos[b.id] for b in due if b.id in repos} - skip):
@@ -547,6 +573,7 @@ class SnapshotMixin(DriverState):
             "collected_migration": migration,
             "collected_body_closes": body_closes, "collected_narrowed": narrowed,
             "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
+            "collected_revived": revived, "collected_revived_extra": revived_extra,
             "collected_approvals": approvals,
             "live": frozenset(live), "asked": frozenset(asked),
         }  # fmt: skip

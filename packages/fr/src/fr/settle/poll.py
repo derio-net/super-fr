@@ -2,8 +2,11 @@
 
 `settle` reads the PR, evaluates it, and reads again every `POLL_INTERVAL` seconds while
 a concern under `report` or `fix` is `unknown` or `pending`, until the wait ends. A
-concern under `off` is not read. It only ever reads: no push, no PR edit, no ready, no
-merge. The clock, the sleeper and the head's commit time are injected.
+concern under `off` is not read. It never pushes, readies or merges. Its one write is
+*request* (spec 2026-11-29-run-state-ci-cost R9): when a gate is cancelled with no newer
+run, or absent beside a cancelled check (a deferred run), it requests CI once per call,
+and the verdict says what that did. The clock, the sleeper, the head's commit time and
+the request are injected.
 """
 
 from __future__ import annotations
@@ -13,8 +16,15 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final
 
 from fr.ghclient import UnsupportedForgeOperation
-from fr.settle.evaluate import evaluate, unsupported_verdict
-from fr.settle.model import Modes, SettleRefused, Verdict
+from fr.settle.evaluate import (
+    absent_beside_cancelled,
+    evaluate,
+    failed_deferral,
+    request_refused,
+    stranded_cancelled,
+    unsupported_verdict,
+)
+from fr.settle.model import CiRequestNote, Modes, SettleRefused, Verdict
 from fr.settle.target import HeadTime
 
 DEFAULT_WAIT: Final = 300
@@ -47,14 +57,23 @@ def settle(
     sleep: Callable[[float], None],
     committed_at: Callable[[str], HeadTime],
     first_view: dict[str, Any] | None = None,
+    request: Callable[[], CiRequestNote | None] | None = None,
+    deferral_label: Callable[[], str | None] | None = None,
 ) -> Verdict:
     """Poll PR *pr* of *repo* until it settles or *wait* seconds pass. *committed_at*
     gives a head sha's commit time (the no-CI wait reads it); *first_view* is a
-    `pr_view` the caller already read, used for the first round instead of a read."""
+    `pr_view` the caller already read, used for the first round instead of a read.
+    A stranded gate whose request started no re-run refuses under `fix` (`SettleRefused`,
+    exit 2), as the CI witness does (review l-errors-r3). *deferral_label* gives the
+    request label, read once, when a `defer` check failed (review l-errors-r5)."""
     check_wait(wait)
     read_checks = modes.ci.mode != "off" and not ci_none
     deadline = clock() + wait
     pending_view = first_view
+    note: CiRequestNote | None = None
+    asked = request is None
+    label: str | None = None
+    labelled = deferral_label is None
     while True:
         view: dict[str, Any] = {}
         try:
@@ -72,6 +91,15 @@ def settle(
         head = str(view.get("head_oid") or "")
         now = clock()
         head_time = committed_at(head) if head else HeadTime(None)
+        stranded = stranded_cancelled(
+            view, checks, gate_names, ci_none=ci_none
+        ) or absent_beside_cancelled(view, checks, gate_names, ci_none=ci_none)
+        if not asked and stranded:
+            asked = True
+            note = request() if request is not None else None
+        if not labelled and failed_deferral(checks):
+            labelled = True
+            label = deferral_label() if deferral_label is not None else None
         verdict = evaluate(
             view,
             checks,
@@ -81,7 +109,11 @@ def settle(
             head_committed_at=head_time.at,
             head_time_estimated=head_time.estimated,
             now=now,
+            ci_request=note,
+            deferral_label=label,
         )
+        if stranded and modes.ci.mode == "fix" and request_refused(note):
+            raise SettleRefused(verdict.lines[-1])
         left = deadline - now
         if verdict.settled or left <= 0:
             return verdict

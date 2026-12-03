@@ -18,12 +18,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 from fr.triage.components import (
+    BOARD_CSS,
     CHROME_CSS,
+    COLUMN_SCRIPT,
     GUTTER_CSS,
     PAGE_CSS,
     PAGE_SCRIPT,
     SKEW_CSS,
     TOKENS_CSS,
+    board_column,
     page_header,
     stamp_text,
     when,
@@ -45,7 +48,7 @@ from fr.triage.kanban import (
 from fr.triage.readiness import Readiness
 from fr.triage.render import FONTS, _safe_url, esc, issue_title, noun
 from fr.triage.waits import Role, Wait
-from fr.triage.wave_report import span
+from fr.triage.wave_report import WaveReport, span
 
 if TYPE_CHECKING:
     from fr.triage.quota import Budget
@@ -74,10 +77,6 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
 .meta, .hint, .notes { color: var(--muted); font-size: .85rem; }
 .notes { margin: 8px 0; padding-left: 18px; }
 .empty { margin: 32px 0; color: var(--muted); }
-.board { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px;
-  align-items: start; margin-top: 16px; }
-.col { background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 8px;
-  padding: 10px; min-width: 0; }
 .held { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
   border-radius: 8px; padding: 10px; }
 .activity { margin-top: 16px; background: color-mix(in srgb, var(--line) 35%, transparent);
@@ -88,7 +87,6 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
   white-space: pre-wrap; overflow-wrap: anywhere; }
 .held ul { margin: 0; padding-left: 18px; }
 .held li { margin: 4px 0; overflow-wrap: anywhere; }
-.count { color: var(--muted); font-weight: 400; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
   margin: 0 0 8px; overflow-wrap: anywhere; }
 .card.needs-you { border-color: var(--sev-1); box-shadow: inset 4px 0 0 var(--sev-1); }
@@ -139,10 +137,6 @@ button.jump { font: inherit; font-size: .78rem; color: var(--accent); background
 code.cmd { display: block; margin: 4px 0; padding: 4px 6px; background: var(--ground);
   border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap;
   overflow-wrap: break-word; user-select: all; }
-/* A column's header carries its toggle (R10). `.collapsed` is the column's own state: an empty
-   column starts with it, a viewer can set or clear it on any column, and the script keeps it
-   per scope. In the wide layout a collapsed column is a strip with its title turned on its side
-   (gh#1417); in the narrow layouts it only hides its cards. */
 .toolbar { display: flex; gap: 8px; margin-top: 16px; }
 button.chip { font: inherit; font-size: .82rem; color: var(--muted); background: transparent;
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; cursor: pointer; }
@@ -150,32 +144,21 @@ button.chip[aria-pressed="true"] { color: var(--surface); background: var(--acce
   border-color: var(--accent); }
 button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card[hidden] { display: none; }
-button.coltoggle { font: inherit; color: inherit; background: transparent; border: 0; padding: 0;
-  cursor: pointer; text-align: left; font-weight: 600; }
-button.coltoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button.coltoggle::before { content: "\\25BE\\00a0"; color: var(--muted); }
-.col.collapsed button.coltoggle::before { content: "\\25B8\\00a0"; }
-.col.collapsed .col-body, .col.collapsed .owners { display: none; }
-@media (min-width: 1101px) {
-  .board { display: flex; }
-  .col { flex: 1 1 0; }
-  .col.collapsed { flex: 0 0 2.4rem; padding: 10px 6px; }
-  .col.collapsed h2 { writing-mode: vertical-rl; transform: rotate(180deg);
-    margin: 0 auto; gap: 8px; white-space: nowrap; justify-content: flex-start; }
-}
-@media (max-width: 1100px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
 """
+    + BOARD_CSS
     + CHROME_CSS
     + PAGE_CSS
     + GUTTER_CSS
     + SKEW_CSS
 )
 
-# One constant script: copy buttons, the reload timer, and the expanded cards and scroll
-# position kept across a reload. Nothing from the facts reaches it; the interval is read
-# from `<body data-refresh>`. Every storage access is guarded (it throws in private modes).
-SCRIPT = """
+# One constant script: the shared column toggles, copy buttons, the reload timer, and the
+# expanded cards and scroll position kept across a reload. Nothing from the facts reaches it;
+# the interval is read from `<body data-refresh>`. Every storage access is guarded (it throws
+# in private modes).
+SCRIPT = (
+    COLUMN_SCRIPT
+    + """
 (function () {
   var KEY = "fr-board:" + location.pathname;
   function read() {
@@ -190,32 +173,6 @@ SCRIPT = """
     write({ open: open, y: window.scrollY });
   }
   var scope = document.body.dataset.scope || "";
-  function colKey(col) { return "fr-triage:" + scope + ":col:" + col.dataset.column; }
-  function remembered(col) {
-    try { return localStorage.getItem(colKey(col)); } catch (e) { return null; }
-  }
-  function remember(col, collapsed) {
-    try {
-      localStorage.setItem(colKey(col), collapsed ? "1" : "0");
-    } catch (e) { /* unavailable */ }
-  }
-  function setCollapsed(col, collapsed) {
-    col.classList.toggle("collapsed", collapsed);
-    var toggle = col.querySelector("button.coltoggle");
-    if (toggle) { toggle.setAttribute("aria-expanded", collapsed ? "false" : "true"); }
-  }
-  Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
-    var was = remembered(col);
-    if (was === "1" || was === "0") { setCollapsed(col, was === "1"); }
-    var toggle = col.querySelector("button.coltoggle");
-    if (toggle) {
-      toggle.addEventListener("click", function () {
-        var collapsed = !col.classList.contains("collapsed");
-        setCollapsed(col, collapsed);
-        remember(col, collapsed);
-      });
-    }
-  });
   // The wave cutoff (R18). The server decides which cards the cutoff hides, from the render
   // time (`kanban.cutoff_hidden_waves`), and marks each with `data-cutoff-hidden`; this
   // script only applies the marker or clears it.
@@ -233,8 +190,11 @@ SCRIPT = """
     Array.prototype.forEach.call(document.querySelectorAll("details.wave-time-block"),
       function (b) { b.hidden = on && b.hasAttribute("data-cutoff-hidden"); });
     Array.prototype.forEach.call(document.querySelectorAll("section.col"), function (col) {
-      var count = col.querySelector(".count");
-      if (count) { count.textContent = String(col.querySelectorAll(".card:not([hidden])").length); }
+      var issues = 0;
+      Array.prototype.forEach.call(col.querySelectorAll(".card:not([hidden])"), function (c) {
+        issues += Number(c.dataset.issues || 0);
+      });
+      frColumns.count(col, issues, false);
     });
     if (cutoff) { cutoff.textContent = on ? "last 30 days" : "all waves"; }
   }
@@ -304,6 +264,7 @@ SCRIPT = """
   }
 })();
 """
+)
 
 
 _when = when
@@ -583,6 +544,7 @@ def _card(
     )
     return (
         f'<details class="{classes}" id="card-{esc(bid)}" data-batch="{esc(bid)}" '
+        f'data-issues="{len(card.members)}" '
         f'data-wave="{"" if card.wave is None else card.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
         f"{summary}{_body(card, scope_args, collected_at)}</details>"
@@ -613,26 +575,60 @@ def _held(held: Sequence[HeldIssue]) -> str:
     )
 
 
+def report_table(report: WaveReport) -> str:
+    """One queue report: its PRs with outcome, CI cycles, wall time and approvals, and the
+    release the drain asked for. The Batches page and the History page print the same bytes."""
+    which = "between waves" if report.wave is None else f"wave {report.wave}"
+    rows = "".join(
+        f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
+        f"<td>{p.cycles}</td><td>{esc(span(p.wall))}</td><td>{p.approvals}</td>"
+        f"<td>{esc(p.detail)}</td></tr>"
+        for p in report.prs
+    )
+    return (
+        f'<div class="wave-report"><h3>{esc(report.repo)}, {which}</h3>'
+        "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
+        f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
+        f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
+    )
+
+
+def newest_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """Per repo, the last `wave is None` report in record order, in the order those repos
+    first appear."""
+    last: dict[str, WaveReport] = {}
+    for report in reports:
+        if report.wave is None:
+            last[report.repo] = report
+    return list(last.values())
+
+
+def older_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """The `wave is None` reports the Batches page drops (history-page-ux R1, R3): every one
+    but each repo's newest, in record order. The History page folds these."""
+    newest = {id(r) for r in newest_between_waves(reports)}
+    return [r for r in reports if r.wave is None and id(r) not in newest]
+
+
+def _unfinished_reports(board: Board) -> list[WaveReport]:
+    """The reports the Batches page keeps (history-page-ux R1): none of a finished wave's,
+    and per repo only the newest between-waves one, each at its place in record order."""
+    keep = {id(r) for r in newest_between_waves(board.wave_reports)}
+    return [
+        r
+        for r in board.wave_reports
+        if (id(r) in keep if r.wave is None else str(r.wave) not in board.finished)
+    ]
+
+
 def _queue_section(board: Board) -> str:
-    """The merge queue's line per repo (R25) and the report of each wave it ran (R28)."""
-    if not board.queue_lines and not board.wave_reports and not board.others:
+    """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
+    ran (R28; history-page-ux R1)."""
+    reports_kept = _unfinished_reports(board)
+    if not board.queue_lines and not reports_kept and not board.others:
         return ""
     lines = "".join(f'<li class="queue-line mono">{esc(line)}</li>' for line in board.queue_lines)
-    reports = ""
-    for report in board.wave_reports:
-        which = "between waves" if report.wave is None else f"wave {report.wave}"
-        rows = "".join(
-            f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
-            f"<td>{p.cycles}</td><td>{esc(span(p.wall))}</td><td>{p.approvals}</td>"
-            f"<td>{esc(p.detail)}</td></tr>"
-            for p in report.prs
-        )
-        reports += (
-            f'<div class="wave-report"><h3>{esc(report.repo)}, {which}</h3>'
-            "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
-            f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
-            f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
-        )
+    reports = "".join(report_table(r) for r in reports_kept)
     others = "".join(_other_pr(r, board.collected_at) for r in board.others)
     return (
         '<section class="queue"><h2>Merge queue</h2>'
@@ -660,7 +656,7 @@ def _time_row(label: str, row: TimeRow) -> str:
     )
 
 
-def _wave_block(w: WaveTime, hidden: bool) -> str:
+def wave_block(w: WaveTime, hidden: bool) -> str:
     which = "no wave" if w.wave is None else f"wave {w.wave}"
     rows = "".join(_time_row(COLUMN_TITLES[r.key], r) for r in w.columns)  # type: ignore[index]
     rows += "".join(_time_row(f"waits for {r.key}", r) for r in w.parties)
@@ -685,11 +681,17 @@ def _wave_time_section(
     with no wave last; a wave the cutoff hides carries the same `data-cutoff-hidden`."""
     if ledger is None:
         return ""
-    waves = wave_time(ledger, board, rendered_at)
+    waves = [
+        w
+        for w in wave_time(
+            ledger, {c.batch.id: c.wave for col in board.columns for c in col.cards}, rendered_at
+        )
+        if w.wave is None or str(w.wave) not in board.finished
+    ]
     if not waves:
         return ""
     blocks = "".join(
-        _wave_block(w, w.wave is not None and str(w.wave) in hidden_waves) for w in waves
+        wave_block(w, w.wave is not None and str(w.wave) in hidden_waves) for w in waves
     )
     return (
         '<section class="wave-time"><h2>Time per wave</h2>'
@@ -725,16 +727,12 @@ def _column(
         for c in column.cards
     )  # fmt: skip
     cards += "".join(_gated_card(g, column) for g in column.gated)
-    count = len(column.cards) + len(column.gated)
-    collapsed = count == 0
-    key = esc(column.key)
-    return (
-        f'<section class="col{" collapsed" if collapsed else ""}" data-column="{key}">'
-        f'<h2><button type="button" class="coltoggle" '
-        f'aria-expanded="{"false" if collapsed else "true"}" aria-controls="col-{key}">'
-        f'{esc(column.title)}</button> <span class="count">{count}</span></h2>'
-        f"{_owners(column)}"
-        f'<div class="col-body" id="col-{key}">{cards}</div></section>'
+    # The header counts issues (gh#1842); a gated card is a merged PR, so it adds none, but a
+    # column holding one is not empty.
+    issues = sum(len(c.members) for c in column.cards)
+    empty = not column.cards and not column.gated
+    return board_column(
+        column.key, column.title, issues, cards, empty=empty, header_extra=_owners(column)
     )
 
 

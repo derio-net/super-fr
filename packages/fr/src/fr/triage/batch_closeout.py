@@ -34,6 +34,7 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from fr.git_policy.writer import RemoteWrite, RemoteWriteGate
 from fr.labels import held_gates
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.batch import derive_batch_stage
@@ -425,11 +426,14 @@ def execute(
     unreadable: Sequence[tuple[str, str]] = (),
     transient: Sequence[tuple[str, str]] = (),
     report: str = "",
+    gate: RemoteWriteGate | None = None,
 ) -> CloseoutResult:
     """Run every batch's steps in *tree* (on *branch*, cut from *default*), then one
     commit, one push and one PR. *hold*(batch id, why) each batch held (the *unreadable*
     ones first); *record*(batch id, branch) each batch the PR carries, only once it is
-    open."""
+    open. A *gate* (from the operator-typed verb, the one caller; the driver never calls
+    this) approves the push and the PR first (push-settings-gate R5); its refusal raises
+    before either."""
     base = _migrate_first(
         members, tree, say, default
     )  # R16: its own commit; the archive builds on it
@@ -473,6 +477,8 @@ def execute(
     if head is None:
         say("nothing to commit: no PR opened")
         return CloseoutResult(branch, (), tuple(held), skipped=tuple(skipped))
+    if gate is not None:
+        gate.approve([RemoteWrite("push", branch), RemoteWrite("pr", branch)])
     tree.push(branch)
     pr = forge.pr_create(repo, head=branch, base=default, title=title,
                          body=pr_body(done, [*held, *skipped], repo, report))  # fmt: skip

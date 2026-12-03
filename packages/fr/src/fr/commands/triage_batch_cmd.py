@@ -35,7 +35,6 @@ backend declares unsupported).
 from __future__ import annotations
 
 import importlib
-import importlib.metadata
 import json
 import os
 import re
@@ -55,6 +54,7 @@ import typer
 from pydantic import ValidationError
 
 from fr.acceptance.ci import CI_CONFIG_PATHS
+from fr.binary_identity import installed_identity as installed_identity
 from fr.commands import triage_cmd, triage_kanban_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -107,6 +107,7 @@ from fr.commands.triage_kanban_cmd import try_load as try_load
 from fr.config.space import LEGACY_PROFILES, PROFILES
 from fr.config.space import rel as space_rel
 from fr.ghclient import MERGE_METHODS, GhClient, UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused, gate_for
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.isolation.adopt import (
     session_worktree,
@@ -117,6 +118,7 @@ from fr.labels import (
     passed_gates,
 )
 from fr.services.resolve import resolve_services
+from fr.settings import SettingsError
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     EventWriter,
@@ -175,7 +177,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.checkouts import checkout_map
+from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -219,10 +221,12 @@ from fr.triage.model import (
     load_judgements,
     load_scope_facts,
 )
-from fr.triage.operation_lock import replacement_scope_lock
+from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
+from fr.triage.plan_overlap import cwd_plans
 from fr.triage.privacy import VisibilityUnreadable, guard_write
+from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_exec import (
     QueueWriter,
 )
@@ -762,7 +766,8 @@ def batch_create_command(
     console.print(f"created batch {new.id} ({plural(len(new.ids), 'issue')})", markup=False)
     _say_takes(new.id, admitted)
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id))
+    _print_overlaps(overlap_lines([*judgements.batches, new], judgements, facts, only=new.id,
+                                  plans=cwd_plans(judgements, facts)))  # fmt: skip
     if new.wave is not None:  # a wave makes claims owed from now (R3)
         free = [k for k in new.ids if k not in dict(admitted)]
         _settle_claims(env, _claim_ops(new, free, facts, env.me), yes=yes)
@@ -853,9 +858,8 @@ def batch_edit_command(
     console.print(f"edited batch {new.id}", markup=False)
     _say_takes(new.id, [(k, h) for k, h in admitted.items() if k in added])
     _warn_mixed_themes(new, judgements)
-    _print_overlaps(
-        overlap_lines(_replace(judgements.batches, new), judgements, facts, only=new.id)
-    )
+    _print_overlaps(overlap_lines(_replace(judgements.batches, new), judgements, facts,
+                                  only=new.id, plans=cwd_plans(judgements, facts)))  # fmt: skip
     owed_before = batch.wave is not None or stage != "proposed"
     owed_after = new.wave is not None or stage != "proposed"
     dropped = [k for k in batch.ids if k not in new.ids]
@@ -1164,7 +1168,9 @@ def batch_suggest_command(
     """Print candidate groupings and the overlaps within one wave. Writes nothing."""
     _, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
     found = suggest(judgements, facts)
-    overlaps = overlap_lines(judgements.batches, judgements, facts)
+    overlaps = overlap_lines(
+        judgements.batches, judgements, facts, plans=cwd_plans(judgements, facts)
+    )
     if not found and not overlaps:
         console.print("no suggestions")
         return
@@ -1197,6 +1203,14 @@ def _checkout_refusal(checkout_path: Path | None, owner_repo: str) -> str | None
             f"not the batch's repo {owner_repo}"
         )
     return None
+
+
+def _remote_gate(root: Path) -> RemoteWriteGate:
+    """The clone's git.push/git.pr gate, asking on the terminal (push-settings-gate R5)."""
+    try:
+        return gate_for(Path(root))
+    except SettingsError as exc:
+        _fail(str(exc))
 
 
 def _open_checkout(path: Path | None, owner_repo: str) -> Checkout:
@@ -1945,7 +1959,7 @@ def batch_merge_command(
     if method is not None and method not in MERGE_METHODS:
         _fail(f"--method must be one of {', '.join(sorted(MERGE_METHODS))}, got {method!r}")
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, locked=yes)
     queue = pr_open_queue(judgements.batches, facts, judgements.issues)
     if batch_ids:
         wanted = {b.lower() for b in batch_ids}
@@ -1983,11 +1997,11 @@ def batch_merge_command(
     with drive_lock(drive_lock_dir(scope, dir_override)) if yes else nullcontext():
         waited = 0.0
         while True:
-            try:
-                acted, _, _ = driver.run_pass()
+            try:  # one_pass: under --yes each pass holds the state-write lock (R12, p4-r1)
+                acted, _, _ = one_pass(driver)
             except ForgeReadError as exc:
                 _fail(str(exc), code=exc.code)
-            except (DriverRefusal, TransientPassFailure) as exc:  # the pass's own boundary
+            except (DriverRefusal, TransientPassFailure) as exc:  # a held lock too: exit 2
                 _fail(exc.message, code=exc.code)
             plan = driver.last_pass
             if batch_ids and plan is not None and (refused := merge_refusal(names, plan)):
@@ -2283,6 +2297,12 @@ def batch_closeout_command(
         resumed = _resume_or_refuse(client, checkout, owner_repo, branch, allowed)
     except FORGE_ERRORS as exc:
         _fail(f"a forge read failed: {exc}", code=1)
+    gate = _remote_gate(checkout.path)
+    try:  # push-settings-gate R5: asked before the marker and the worktree
+        if resumed is None:
+            gate.approve([RemoteWrite("push", branch), RemoteWrite("pr", branch)])
+    except RemoteWriteRefused as exc:
+        _fail(f"close-out wrote nothing: {exc}")
     marker = CollectedCloseout(repo=owner_repo, item=item, branch=branch, at=_now(),
                                planned=[b.id for b in owed])  # fmt: skip
     _save_marker(target, branch, create=marker)
@@ -2306,7 +2326,7 @@ def batch_closeout_command(
                 members, tree=tree, forge=client, repo=owner_repo, default=default,
                 branch=branch, record=lambda bid, br: None,
                 hold=lambda bid, why: _record_hold(target, facts, bid, item, why),
-                say=_say, unreadable=unreadable, transient=transient,
+                say=_say, unreadable=unreadable, transient=transient, gate=gate,
                 report=_wave_report_text(
                     judgements, owner_repo, members, scope=scope_id(_scope(repo, org))
                 ),
@@ -2402,11 +2422,8 @@ def _names_repo(checkout: list[str] | None, repo: str) -> bool:
 
 def _default_toplevel() -> Path | None:
     """The clone a single-repo scope's defaulted `--checkout` names: the working
-    directory's git toplevel, None when it is in none."""
-    try:
-        return make_checkout(None).path
-    except TriageError:
-        return None
+    directory's git toplevel, None when it is in none; git's refusal raises."""
+    return cwd_toplevel(make_checkout)
 
 
 def single_pass_notice(command: list[str]) -> str:
@@ -2533,17 +2550,6 @@ def make_pacer(
 
 _SUPERVISOR: int | None = None
 """The pid of the supervisor this driver runs under (`--supervised-by`), else None (R12)."""
-
-
-def _installed_version() -> str | None:
-    """The `fr` version installed now, read afresh from its metadata; None when it
-    cannot be read. A `post_merge` that reinstalls `fr` changes it under the running
-    driver, whose own code stays what it imported (gh#998)."""
-    importlib.invalidate_caches()
-    try:
-        return importlib.metadata.version("fr")
-    except importlib.metadata.PackageNotFoundError:
-        return None
 
 
 def _exec(argv: list[str]) -> None:
@@ -2717,6 +2723,7 @@ def command_ports() -> DriverPorts:
         make_checkout=_late("make_checkout"),
         open_checkout=_late("_open_checkout"),
         checkout_refusal=_late("_checkout_refusal"),
+        remote_gate=_late("_remote_gate"),
         fresh_config=_late("_fresh_config"),
         load_runner=_late("load_runner"),
         work_item=_late("work_item"),
@@ -2735,13 +2742,16 @@ def command_ports() -> DriverPorts:
         load_state=_late("_load_state"),
         fetch_now=_late("fetch_now"),
         push_now=_late("push_now"),
+        release_now=_late("triage_cmd", "release_now"),
         queue_writer=_late("queue_writer"),
         event_writer=_late("event_writer"),
         save_marker=_late("_save_marker"),
         recollect=_late("recollect"),
-        installed_version=_late("_installed_version"),
+        installed_code=_late("installed_identity"),
         claim_env=_late("claim_env"),
         ci_none_at=_late("ci_none_at"),
+        visibility_client=_late("triage_cmd", "make_visibility_client"),
+        authority=ForgeLoginAuthority(no_requester),  # the driver only judges (p3-r1)
         drive_pass=_late("drive_pass"),
         plan_paced_pass=_late("plan_paced_pass"),
         act_loose=_late("act_loose"),
@@ -2798,6 +2808,11 @@ def build_driver(
         checkouts = checkout_map(checkout, scope, names)
     except TriageError as exc:
         _fail(str(exc))
+    if why := default_clone(
+        scope, checkouts, names, yes=yes, toplevel=_default_toplevel,
+        origin_of=lambda top: make_checkout(top).origin_repo(),
+    ):  # fmt: skip
+        _fail(why)
     return WaveDriver(
         scope,
         target,
@@ -2820,12 +2835,15 @@ def one_pass(driver: WaveDriver, *, lease_taken: bool = False) -> tuple[bool, Su
     """THE pass, the host loop's body and the cloud driver's every wake alike (cloud-triage
     R12, R13): with --yes, fetch the state ref and renew the lease (pushed), run the pass
     (`WaveDriver.run_pass`: collect, plan with `batch_drive.drive_pass`, act), then record the
-    pass on the lease and push the state. Whether it acted, the summary, the blocked ids."""
-    if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
-        driver.take_lease()
-    result = driver.run_pass()
-    if driver.yes:
-        driver.save_pass()
+    pass on the lease and push the state. Whether it acted, the summary, the blocked ids.
+    With --yes, all of it holds the state-write lock (queue-followups-2 R12); the cloud
+    pass, which took the lease itself, already holds it (`lease_taken`)."""
+    with pass_state_lock(driver.target, yes=driver.yes and not lease_taken, say=driver.ports.say):
+        if driver.yes and not lease_taken:  # the cloud pass took it before its self-update
+            driver.take_lease()
+        result = driver.run_pass()
+        if driver.yes:
+            driver.save_pass()
     return result
 
 
@@ -2910,7 +2928,7 @@ def batch_drive_command(
     if supervise and supervised_by is not None:
         _fail("--supervise and --supervised-by are exclusive: the second is the child's")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, locked=yes)  # R12
     if supervise:
         _supervise_drive(scope, target, repo=repo, org=org, dir_override=dir_override,
                          workspace=workspace, batch_ids=batch_ids, max_inflight=max_inflight,
@@ -2929,7 +2947,7 @@ def batch_drive_command(
             workspace_prefix=workspace_prefix,
             keep_sessions=keep_sessions,
             checkout=checkout,
-            toplevel=_default_toplevel()
+            toplevel=quiet_toplevel(_default_toplevel)
             if scope.kind == "repo" and not _names_repo(checkout, scope.target)
             else None,
         )

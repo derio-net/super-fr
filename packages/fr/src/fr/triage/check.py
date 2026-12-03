@@ -227,6 +227,8 @@ class CheckResult:
     # than the one its `scope-durable.yaml` records (spec 2026-11-19 R20); fr keeps the
     # recorded one.
     state_repo_mismatch: list[tuple[str, str, str]] = field(default_factory=list)
+    # Repos whose `queue:` block leaves `release:` out (spec 2026-11-30-queue-followups-2 R7).
+    release_unstated: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         def row(i: Issue) -> dict[str, Any]:
@@ -248,6 +250,7 @@ class CheckResult:
                 {"repo": r, "declared": d, "recorded": rec}
                 for r, d, rec in self.state_repo_mismatch
             ],
+            "release_unstated": list(self.release_unstated),
             "unranked": [row(i) for i in self.unranked],
             "unranked_prs": [pr_row(pr) for pr in self.unranked_prs],
             "settled": [row(i) for i in self.settled],
@@ -365,12 +368,7 @@ def _missing_reason(key: str, facts: Facts) -> str:
     Not `_unreachable_reason`: its "judged after the last collect" wording would be
     false here, because a target is named, not judged.
     """
-    prs = [
-        *facts.prs,
-        *facts.batch_prs,
-        *facts.judged_prs,
-        *(p for i in facts.issues for p in i.prs),
-    ]
+    prs = facts.collected_prs()
     if any(issue_key(p.repo, p.number) == key for p in prs):
         return "a pull request, not an issue"
     for u in facts.unviewed:
@@ -509,6 +507,16 @@ def unplaced_issues(facts: Facts, judgements: Judgements) -> list[Issue]:
     ]
 
 
+def release_unstated_repos(facts: Facts) -> list[str]:
+    """The collected repos whose `queue:` block leaves `release:` out (spec
+    2026-11-30-queue-followups-2 R7): their drained hold waits for a release workflow."""
+    return sorted(
+        repo
+        for repo, cfg in facts.config.items()
+        if cfg.queue is not None and cfg.queue.release is None
+    )
+
+
 def state_repo_mismatches(facts: Facts, recorded: str | None) -> list[tuple[str, str, str]]:
     """`(repo, declared, recorded)` for each repo whose declared `triage.state_repo` is not
     the state repo the scope records (spec 2026-11-19 R20). Nothing while none is recorded:
@@ -548,12 +556,7 @@ def classify(
     unreachable: list[Unreachable] = []
     # A judgement may name a PR (open PRs are ranked under the same key); one the
     # facts carry is found, never orphaned or unreachable (gh#902).
-    prs = [
-        *facts.prs,
-        *facts.batch_prs,
-        *facts.judged_prs,
-        *(p for i in facts.issues for p in i.prs),
-    ]
+    prs = facts.collected_prs()
     found_prs = {issue_key(p.repo, p.number) for p in prs}
     settled_prs = sorted(
         (
@@ -572,6 +575,7 @@ def classify(
     ignored_keys, skipped_repos = skew_entries(facts)
     return CheckResult(
         state_repo_mismatch=state_repo_mismatches(facts, recorded_state_repo),
+        release_unstated=release_unstated_repos(facts),
         skipped=skipped_repos,
         config_ignored=ignored_keys,
         unranked=unranked,

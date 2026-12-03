@@ -104,6 +104,14 @@ MIGRATIONS.register(rerender_migration(6, 7))
 """6 -> 7: `fr-spec-reviewer` checks the spec's `## Design shape` against the codebase and
 the spec's own Design (spec 2026-11-24-show-me-visuals R13)."""
 
+MIGRATIONS.register(rerender_migration(7, 8))
+"""7 -> 8: `fr-spec-reviewer` ends its return with a fenced `review-findings` block of its
+`s<k>` ids, which fr checks at resolve (spec 2026-11-29-batch-ci-evidence-truth R10)."""
+
+MIGRATIONS.register(rerender_migration(8, 9))
+"""8 -> 9: `fr-spec-reviewer` reports a post-merge operator step written as spec prose as an
+in-scope finding naming `ops.yaml` (spec 2026-12-01-post-merge-steps R6)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
@@ -49,7 +49,6 @@ from fr.triage.batch_drive import (
     AWAITING_LIVE_HOLD,
     CLOSEOUT_FALLBACK,
     DEFAULT_MAX_INFLIGHT,
-    IN_FLIGHT,
     LANDED,
     Snapshot,
     checks_verdict,
@@ -67,7 +66,13 @@ from fr.triage.batch_drive_types import LivePr
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
-from fr.triage.handback_rules import conflict_at, held_archive_conflict, held_conflict
+from fr.triage.handback_plan import run_owns_red
+from fr.triage.handback_rules import (
+    conflict_at,
+    held_archive_conflict,
+    held_conflict,
+    owed_handback,
+)
 from fr.triage.intake import rejected_by_batch
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
 from fr.triage.merge_stops import MergeStop
@@ -151,12 +156,14 @@ def drive_snapshot(
     max_inflight: int = DEFAULT_MAX_INFLIGHT,
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
+    sessions: Mapping[str, str] | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts alone: each
     open batch PR as the facts show it (no forge read), every stage derived, the
     release commit unknown (so a close-out falls back to the ten-minute rule). A PR of
     a repo in *ci_none* (its default branch declares `ci none`, known only from a
-    clone) is green on its checks as the driver judges it (R4, p1-r2)."""
+    clone) is green on its checks as the driver judges it (R4, p1-r2). *sessions* are the
+    batch sessions' statuses by batch id where the caller read them (none by default)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -178,6 +185,7 @@ def drive_snapshot(
             url=entry.pr.url,
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
+            files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -190,7 +198,7 @@ def drive_snapshot(
     # config the facts carry (R25, R28): no hold, base or check is read, so what it says is
     # what the events say, and the board shows the queue's line and its Needs.
     queue_cfg = {
-        r: queue_config(block) for r in sorted(set(repos.values()))
+        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()))
         if (block := facts.config_for(r).queue) is not None and block.ci is not None
     }  # fmt: skip
     try:
@@ -222,6 +230,7 @@ def drive_snapshot(
             r for r in set(repos.values()) if facts.config_for(r).post_merge
         ),
         closeouts=tuple(judgements.closeouts),  # the driver's and the board's one source
+        session_status=dict(sessions or {}),
     )
 
 
@@ -245,6 +254,10 @@ def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
 # ------------------------------------------------------------------ needs you now
 
 
+HANDBACK_OWED_AFTER = timedelta(minutes=30)
+"""How long an eject hand-back may stay owed before it is a Need (batch-driver-truth R10a)."""
+
+
 @dataclass(frozen=True)
 class Need:
     # approve-pr | failing-ci | foreign-pr | blocked-batch | post-merge | stale-dispatch
@@ -254,10 +267,12 @@ class Need:
     # | closeout-held (a landed batch the close-out verb held, exit-gates R15)
     # | closeout-pr-closed | closeout-needs-review | closeout-unrecorded | closeout-reopened
     #   (a collected close-out PR the driver will not merge unasked, R15)
+    # | closeout-duplicate (two close-outs of the same batches, one revived late: #1843)
     # | closeout-stuck (a collected close-out PR whose one hand-back is spent, R27)
     # | unplaced | merge-conflict | session-blocked | red-pr
     # | archive-conflict | driver-stopped (a looping driver stopped on a refusal, R8)
     # | queue-unconfigured (a repo with open batch PRs and no `queue.ci`: nothing merges)
+    # | handback-owed (an eject hand-back the queue owes its session for over 30 minutes)
     # | queue-need (the wave merge queue's own: a halt, a hold, a stall, a barrier, R28)
     # | cursor-unread (a batch PR's run cursor: no clone, or a read failed with a cause)
     # | export-drift (the driver's state export refused a file changed in the repo, R4 of
@@ -275,6 +290,7 @@ NEED_LABELS = {
     "queue-unconfigured": "Repo has no merge queue config",
     "red-pr": "Red PR its session cannot fix",
     "failing-ci": "Failing CI",
+    "handback-owed": "Hand-back owed",
     "foreign-pr": "Foreign PR on a batch branch",
     "blocked-batch": "Blocked batch",
     "post-merge": "post_merge not done",
@@ -293,6 +309,7 @@ NEED_LABELS = {
     "closeout-needs-review": "Close-out PR needs review",
     "closeout-unrecorded": "Close-out pushed with nothing recorded",
     "closeout-reopened": "Close-out PR reopened",
+    "closeout-duplicate": "Duplicate close-out PRs",
     "needs-developer": "Needs you · Developer",
     "needs-reviewer": "Needs you · Reviewer",
     "needs-tester": "Needs you · Tester",
@@ -331,6 +348,7 @@ def needs_you(
     stops: Mapping[str, MergeStop] | None = None,
     driver: DriverRecord | None = None,
     last_pass: datetime | None = None,
+    sessions: Mapping[str, str] | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -338,8 +356,10 @@ def needs_you(
     *stops* are the driver's recorded merge stops (`merge_stops.load_stops`): a
     conflicting export PR's, keyed `export:<repo>`, is a row (merge-truth R12). *driver*
     is the scope's `driver.yaml` and *last_pass* the lease's: a refusal newer than the last
-    pass is a stopped driver, the first row (batch-train-truth R8)."""
-    snap = drive_snapshot(facts, judgements, ci_none=ci_none)
+    pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
+    sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
+    its session's (l-errors-r2)."""
+    snap = drive_snapshot(facts, judgements, ci_none=ci_none, sessions=sessions)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     foreign = {
@@ -395,6 +415,8 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
+            if run_owns_red(action.head):
+                continue  # batch-driver-truth R5: a red head mid-run is the run's own loop's
             failing_pr = batch_pr(by_id[action.batch], facts)
             url = failing_pr.url if failing_pr else None
             # R11: a red hand-back delivered at this head means its session has it in hand,
@@ -427,7 +449,8 @@ def needs_you(
             out.append(Need("closeout-held", action.batch, f"batch {action.batch}: "
                             f"{action.detail}", f"#batch-{action.batch}"))  # fmt: skip
         elif action.kind in ("closeout-pr-closed", "closeout-needs-review",
-                             "closeout-unrecorded", "closeout-reopened"):  # fmt: skip
+                             "closeout-unrecorded", "closeout-reopened",
+                             "closeout-duplicate"):  # fmt: skip
             out.append(Need(action.kind, action.batch, action.detail, f"#batch-{action.batch}"))
         elif action.kind == "closeout-stuck" and action.key not in stuck:
             stuck.add(action.key)
@@ -487,6 +510,18 @@ def needs_you(
                  "hand-backs are spent: resolve it, or dispatch or cancel the batch",
                  f"#batch-{b.id}")
         )  # fmt: skip
+
+    for b in judgements.batches:  # batch-driver-truth R10a: an eject hand-back owed too long
+        live_pr = snap.live.get(b.id)
+        owed = owed_handback(b, live_pr.head) if live_pr and live_pr.state == "OPEN" else None
+        if owed is not None and snap.now - owed.at > HANDBACK_OWED_AFTER:
+            status = snap.session_status.get(b.id)  # what is in the way, when known
+            out.append(
+                Need("handback-owed", b.id,
+                     f"hand-back owed since {owed.at.isoformat()}: PR #{owed.pr} at "
+                     f"{owed.head[:12]} ({owed.reason})"
+                     + (f"; its session is {status}" if status else ""), f"#batch-{b.id}")
+            )  # fmt: skip
 
     out.extend(archive_conflict_needs(facts, judgements, snap.repos, stops or {}))
     out.extend(export_drift_needs(stops or {}))
@@ -567,7 +602,7 @@ def archive_conflict_needs(
     event whose head is still the PR's, as far as the facts show it), and an export PR
     the driver stopped on for a conflict. Never a `failing-ci` or `merge-conflict` row."""
     out: list[Need] = []
-    known = {(p.repo, p.number): p for p in (*facts.prs, *(q for i in facts.issues for q in i.prs))}
+    known = {(p.repo, p.number): p for p in facts.collected_prs()}
     for b in judgements.batches:
         held = held_archive_conflict(b)
         repo = repos.get(b.id)
@@ -691,7 +726,9 @@ def next_up(
         for a in plan.actions
         if a.kind == "blocked" or (a.kind == "held" and a.detail == AWAITING_LIVE_HOLD)
     }
-    in_flight = sum(1 for b in judgements.batches if snap.stages.get(b.id) in IN_FLIGHT)
+    # The driver's own count (batch-driver-truth R1): its occupants, R36 included, plus what
+    # this pass starts, never a second tally of the in-flight stages.
+    in_flight = len(plan.occupants) + len(started)
     for b in sorted(judgements.batches, key=dispatch_key):
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue

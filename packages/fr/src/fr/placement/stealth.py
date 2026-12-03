@@ -380,7 +380,8 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     `create=False` (`fr settings paths --no-create`, the hooks' read, review p6-r4)
     only computes the space: no reachability check, no sync, and no refusal for a
     tracking worktree that is gone (its path is still the answer)."""
-    from fr.placement.quiet import branch_of, check_feature_id, check_owner
+    from fr.isolation.marker import marker_at
+    from fr.placement.quiet import acts_for_holds, branch_of, check_feature_id, check_owner
 
     root = Path(root)
     found = marker_tracking(root)
@@ -405,6 +406,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
             f"placement stealth: {root} has a detached HEAD and no marker branch; a stealth "
             "feature is named by its branch"
         )
+    branch = acts_for_holds(root, marker_at(root), STEALTH, wt / target) or branch  # R13
     fid = check_feature_id(root, branch, STEALTH)
     check_owner(wt / target, fid, branch, STEALTH)
     return paths.ArtifactSpace(STEALTH, wt / target, fid)

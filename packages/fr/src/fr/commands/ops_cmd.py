@@ -110,26 +110,34 @@ def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
 
 
 def _current_fingerprint(
-    verb: str, ops: Sequence[LoadedOp], config: OpsConfig, root: Path
+    verb: str, ops: Sequence[LoadedOp], config: OpsConfig, root: Path, plan_dir: Path
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The op set's fingerprint with HEAD's committed tree (minus fr's evidence files),
     and that tree. Refuses (exit 2) while any other path is uncommitted: a probe runs
-    only against what a commit pins, so a grant names exactly what it trusted."""
+    only against what a commit pins, so a grant names exactly what it trusted. Under quiet
+    and stealth the tree also holds the plan directory's files and the configuration
+    space's `.fr/ops.yaml` by blob (spec 2026-12-01-gate-blockers-shared R16)."""
     from fr.git import GitUnavailableError
-    from fr.ops.trust import dirty_paths, fingerprint, head_tree, tree_digest
+    from fr.ops import trust
+    from fr.ops.load import OpsLoadError
+    from fr.settings import SettingsError
 
     try:
-        dirty = dirty_paths(root)
-        tree = head_tree(root)
+        dirty = trust.dirty_paths(root)
+        tree = trust.head_tree(root)
     except GitUnavailableError as e:
         _refuse(f"cannot read the committed tree: {e}", verb)
+    try:
+        tree = dict(sorted({**tree, **trust.artifact_tree(root, plan_dir)}.items()))
+    except (GitUnavailableError, OpsLoadError, SettingsError, OSError, ValueError) as e:
+        _refuse(f"cannot read the plan's ops as the stage reads them: {e}", verb)
     if dirty:
         _refuse(
             "paths have uncommitted changes; probes run only against committed "
             "code: " + ", ".join(dirty),
             verb,
         )
-    return fingerprint(ops, config, root, code_tree=tree_digest(tree)), tree
+    return trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree)), tree
 
 
 @dataclass
@@ -217,7 +225,7 @@ def _select(
         _refuse(str(e), verb)
     for warning in opset.warnings:
         typer.echo(f"fr ops {verb}: warning: {warning}", err=True)
-    fp, tree = _current_fingerprint(verb, opset.ops, config, root)
+    fp, tree = _current_fingerprint(verb, opset.ops, config, root, plan_dir)
     return Selection(root, plan_dir, opset, ordered, config, fp, tree)
 
 
@@ -486,7 +494,7 @@ def trust(
         config = load_ops_config(root)
     except OpsLoadError as e:
         _refuse(str(e), "trust")
-    fp, tree = _current_fingerprint("trust", opset.ops, config, root)
+    fp, tree = _current_fingerprint("trust", opset.ops, config, root, plan_dir)
     trusted = load_trust(root, plan_dir.name)
     if trusted is not None and trusted.sha256 == set_hash(fp):
         typer.echo(f"already trusted (granted {trusted.granted}); nothing written")
@@ -629,8 +637,8 @@ def stub(
     """Propose an op stub per devops command step of the plan's spec (R11).
 
     Prints the stubs and the `(op: step-<n>)` pointers and writes nothing; `--yes`
-    writes `ops.yaml` (schema_version 2) and the spec. Each stub's `check:` is `TODO`:
-    replace it with a real probe."""
+    writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
+    stub's `check:` is `TODO`: replace it with a real probe."""
     import yaml
 
     from fr.ops.load import OPS_FILE, OpsLoadError, load_ops, ops_none

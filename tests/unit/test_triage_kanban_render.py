@@ -16,6 +16,7 @@ from fr.triage import kanban_render
 from fr.triage.components import GUTTER_CSS, PAGE_SCRIPT, TOKENS_CSS
 from fr.triage.kanban import Board, Card, EventRow, build_board, cutoff_hidden_waves
 from fr.triage.kanban_render import CSS, SCRIPT, render_board
+from fr.triage.wave_report import WaveReport
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
 from tests.unit.triage_fixtures import forbidden_imports
@@ -62,12 +63,13 @@ def test_seven_columns_with_their_counts_in_order() -> None:
     heads = re.findall(
         r'<h2><button[^>]*>(\w[\w ·]*)</button> <span class="count">(\d+)</span></h2>', page
     )
-    # The fixture's partial batch is owed its close-out: Partial, not Done (gh#985).
+    # The fixture's partial batch is owed its close-out: Partial, not Done (gh#985). Each
+    # count is the column's issues (gh#1842): r-run holds 2, o-ready 3 and c-session 2.
     assert heads == [
-        ("Proposed", "2"), ("Waiting", "2"), ("Running", "3"),
-        ("Needs you · Developer", "0"), ("PR open", "3"), ("Needs you · Reviewer", "0"),
+        ("Proposed", "2"), ("Waiting", "2"), ("Running", "4"),
+        ("Needs you · Developer", "0"), ("PR open", "5"), ("Needs you · Reviewer", "0"),
         ("Needs you · Tester", "0"), ("Needs you · DevOps", "0"),
-        ("Closing out", "3"), ("Partial", "1"), ("Obsolete", "0"), ("Done", "3"),
+        ("Closing out", "4"), ("Partial", "1"), ("Obsolete", "0"), ("Done", "3"),
     ]  # fmt: skip
 
 
@@ -78,20 +80,35 @@ def test_the_wide_grid_has_one_track_per_column() -> None:
     assert f".board {{ display: grid; grid-template-columns: repeat({len(COLUMNS)}," in CSS
 
 
-def test_a_column_holds_a_card_element_exactly_when_its_count_is_not_zero() -> None:
-    # The wide layout collapses a column by `.col:not(:has(.card))`, so "no .card inside"
-    # must mean "count 0" for every column, batch cards and gated cards alike.
+def test_a_column_counts_the_issues_its_batch_cards_hold() -> None:
+    # The header count is issues, not cards (gh#1842): the sum of each batch card's members.
+    # A gated card is a merged PR, not an issue, so it adds none; a column starts collapsed
+    # exactly when it holds no card at all.
     page = _page()
     cols = re.findall(
-        r'<section class="col[^"]*" data-column="([^"]+)"><h2><button[^>]*>[^<]*</button> '
+        r'<section class="col([^"]*)" data-column="([^"]+)"><h2><button[^>]*>[^<]*</button> '
         r'<span class="count">(\d+)</span></h2>(.*?)</section>',
         page,
         re.S,
     )
     assert len(cols) == 12
-    for key, count, body in cols:
-        assert (re.search(r'class="card[ "]', body) is None) == (count == "0"), key
-    assert {count == "0" for _, count, _ in cols} == {True, False}
+    for classes, key, count, body in cols:
+        issues = sum(
+            int(n) for n in re.findall(r'<details class="card[^"]*"[^>]*data-issues="(\d+)"', body)
+        )
+        assert int(count) == issues, key
+        assert ("collapsed" in classes.split()) == (re.search(r'class="card[ "]', body) is None), (
+            key
+        )
+    assert any(int(c) > 1 for _, _, c, _ in cols), "a batch of several issues counts each"
+
+
+def test_every_card_names_how_many_issues_it_holds() -> None:
+    page = _page()
+    for m in re.finditer(r'<details class="card[^"]*"([^>]*)>', page):
+        assert re.search(r'data-issues="\d+"', m.group(1)), m.group(0)
+    # The cutoff recounts the issues of the cards it leaves visible.
+    assert "issues += Number(c.dataset.issues || 0);" in SCRIPT
 
 
 def test_the_wide_layout_collapses_a_collapsed_column_to_a_rotated_strip() -> None:
@@ -151,7 +168,10 @@ def test_the_body_names_the_scope_the_column_state_is_kept_under() -> None:
 
 
 def test_the_script_remembers_each_column_under_a_scope_key_and_guards_every_access() -> None:
-    assert '"fr-triage:" + ' in SCRIPT and '":col:"' in SCRIPT
+    # The key is "fr-triage:<scope>:col:<column>": the Batches board names no data-columns,
+    # so its kind is the default "col" and the keys it kept before gh#1842 still apply.
+    assert '"fr-triage:" + scope + ":" + kind + ":" + col.dataset.column' in SCRIPT
+    assert '|| "col"' in SCRIPT and "data-columns" not in _page()
     # Every localStorage read or write sits inside a try block.
     for m in re.finditer(r"localStorage\.(getItem|setItem)", SCRIPT):
         before = SCRIPT[: m.start()]
@@ -907,3 +927,62 @@ def test_the_batches_with_no_wave_come_last() -> None:
 
 def test_the_cutoff_script_hides_the_marked_wave_blocks_too() -> None:
     assert ".wave-time-block" in SCRIPT
+
+
+# ------------------------------- finished waves leave the page (history-page-ux R1)
+
+
+def _report(repo: str, wave: int | None, key: str) -> WaveReport:
+    from fr.triage.wave_report import PrReport
+
+    return WaveReport(repo, wave, (PrReport(key, "landed", cycles=1),))
+
+
+def _queue_html(page: str) -> str:
+    return page[page.index('<section class="queue">') :].split("</section>")[0]
+
+
+def test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo() -> None:  # noqa: E501  # fmt: skip
+    from fr.triage.kanban import ColumnView
+
+    board = Board(
+        scope="example-org--widgets",
+        collected_at="2026-10-05T00:00:00Z",
+        columns=(ColumnView(key="done", title="Done", cards=()),),
+        wave_reports=(
+            _report("a/one", 1, "w1-pr"),
+            _report("a/one", 2, "w2-pr"),
+            _report("a/one", None, "a-early"),
+            _report("b/two", None, "b-only"),
+            _report("a/one", None, "a-late"),
+        ),
+        finished=frozenset({"1"}),
+    )
+    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    queue = _queue_html(page)
+    assert "w2-pr" in queue and "a-late" in queue and "b-only" in queue
+    assert "w1-pr" not in queue and "a-early" not in queue
+
+
+def test_time_per_wave_omits_finished_waves() -> None:
+    cards, ledger = _two_waves()
+    board = _board_of(cards)
+    board = replace(board, finished=frozenset({"1"}))
+    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], dwell=ledger)
+    section = page[page.index('<section class="wave-time">') :].split("</section>")[0]
+    assert 'data-wave="2"' in section and 'data-wave="1"' not in section
+
+
+def test_build_board_fills_finished() -> None:
+    from tests.unit.triage_board_fixtures import dispatch
+
+    cancel = {"kind": "cancel", "at": "2026-10-02T10:00:00Z", "reason": "no"}
+    f = facts([issue(1), issue(2)])
+    jd = judgements(
+        {"widgets#1": j(), "widgets#2": j()},
+        [
+            batch("a", [1], wave=1, events=[dispatch("a"), cancel]),
+            batch("b", [2], wave=2, events=[dispatch("b")]),
+        ],
+    )
+    assert build_board(f, jd, {}).finished == frozenset({"1"})

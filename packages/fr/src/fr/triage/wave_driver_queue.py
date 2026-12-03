@@ -56,6 +56,7 @@ from fr.triage.model import (
     CloseoutHandbackEvent,
     CollectedCloseout,
     Facts,
+    HandbackOwedEvent,
     Judgements,
     QueueBlock,
     QueueEntryRef,
@@ -77,17 +78,20 @@ from fr.triage.queue_exec import (
     held_plan,
     landing_refusal,
     merge_read_hold,
+    merge_ref_trust_allowed,
     queue_config,
     queue_refusal,
     read_hold,
-    read_slots,
+    read_proven_slots,
+    record_trusted,
     required_names,
 )
 from fr.triage.queue_handback import handback_onto
+from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_items import _closeout_item, _collected_item, _cursors
-from fr.triage.wave_driver_ports import DriverState
+from fr.triage.wave_driver_landed import LandedImportMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
 from fr.triage.wave_queue import (
@@ -100,7 +104,7 @@ from fr.triage.wave_queue import (
 )
 
 
-class QueueMixin(DriverState):
+class QueueMixin(LandedImportMixin):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None:
@@ -124,8 +128,12 @@ class QueueMixin(DriverState):
             post_merge=(lambda keys: self._queue_post_merge(facts, repo, keys))
             if runs_post_merge else None,
             hand_back=lambda action: self._queue_hand_back(action, facts, repo),
+            owe=lambda action: self._owe(action, facts, repo),
             landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
+            trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
+                             mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
+            if self.single_pass is None and self.adapter.kind == "host" else None,  # p2-r3
         )  # fmt: skip
         executor = self._queue_execs.get(repo)
         if executor is None:
@@ -285,19 +293,45 @@ class QueueMixin(DriverState):
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
+        self._import_landed(facts, repo, landings)  # R8: the landing's state paths, R12: last
+
+    def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
+        """R8: record that the eject of *action*'s batch owes its session a hand-back, before
+        `queue_eject` is written, so a message that fails is retried by the next pass (R9). A
+        non-batch entry (a close-out, an archive PR) and a batch with no live PR owe none."""
+        judgements = load_judgements(self.target / "judgements.yaml")
+        batch = next((b for b in judgements.batches if b.id == action.batch), None)
+        live = self._queue_live.get(action.batch)
+        if batch is None or live is None or action.reason not in ("conflict", "red"):
+            return
+        event = HandbackOwedEvent(
+            kind="handback_owed", at=self.ports.now_after(batch), pr=live.number,
+            head=action.head, reason=action.reason, detail=action.detail,  # type: ignore[arg-type]
+            checks=list(action.checks), paths=list(action.paths), base=action.base,
+            slots=list(action.slots), decision=action.decision,
+        )  # fmt: skip
+        self._append(judgements, facts, batch, event)
 
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back
         rules: `conflict_decision` (R6) or `red_decision` (R13), budgets included."""
+        line, _ = self._queue_hand_back_did(action, facts, repo)
+        return line or "handed to the red recovery"
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]:
+        """`_queue_hand_back` with whether it acted, and "" when it has nothing new to say:
+        the owed retry (batch-driver-truth R10) reports only what it really did."""
         judgements = load_judgements(self.target / "judgements.yaml")
         batch = next((b for b in judgements.batches if b.id == action.batch), None)
         live = self._queue_live.get(action.batch)
         if batch is None and live is not None:
-            return self._queue_hand_back_other(action, facts, judgements, repo, live)
+            return self._queue_hand_back_other(action, facts, judgements, repo, live), True
         if batch is None or live is None:
-            return "no batch session to hand it back to"
+            return "no batch session to hand it back to", False
         if action.kind == "queue-carry":  # wave-queue-gaps R4
-            return carry_hand_back(self, action, facts, judgements, batch, live, repo)
+            return carry_hand_back(self, action, facts, judgements, batch, live, repo), True
         if action.reason == "conflict":
             why = action.detail.removeprefix(f"eject {batch.id}: ")
             said = why if why.startswith("PR #") else f"PR #{live.number} (batch {batch.id}): {why}"
@@ -314,12 +348,10 @@ class QueueMixin(DriverState):
                 reissue=action.decision == "reissue",
             )
             merge = Action("warn", batch.id, action.detail, pr=live.number, head=action.head)
-            line, _ = self._conflict(exc, merge, facts, judgements, batch, repo)
-            return line
+            return self._conflict(exc, merge, facts, judgements, batch, repo)
         red = Action("warn", batch.id, action.detail, pr=live.number, head=action.head,
                      red=True, checks=action.checks)  # fmt: skip
-        line, _ = self._recover(red, facts)
-        return line or "handed to the red recovery"
+        return self._recover(red, facts)
 
     def _queue_hand_back_other(
         self, action: QueueAction, facts: Facts, judgements: Judgements, repo: str, live: LivePr
@@ -405,7 +437,7 @@ class QueueMixin(DriverState):
         return queue_refusal(
             self._queue_block(facts, repo), ci_none=self._ci_none(repo),
             versioned=facts.config_for(repo).version is not None,
-        )  # fmt: skip
+        ) or self.unattended_hold(repo)  # push-settings-gate R8  # fmt: skip
 
     def _landing_hold(self, facts: Facts, repo: str) -> str | None:
         """Why *repo*'s queue may not plan builds and landings (spec 2026-11-26-landing-method
@@ -464,9 +496,10 @@ class QueueMixin(DriverState):
         slots: dict[str, Any] = {}
         holds: dict[str, Hold | None] = {}
         releases: dict[str, tuple[str, ...]] = {}
+        trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
-            queues[repo] = queue_config(block)
+            queues[repo] = queue_config(block, facts.config_for(repo))
             if self._queue_refusal(facts, repo) is not None:
                 continue
             try:
@@ -502,18 +535,27 @@ class QueueMixin(DriverState):
                 self._report_once(f"checks-unread\0{repo}\0{exc}",
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
                 continue
-            read, needs = read_slots(
-                client, repo, record, required,
+            read, needs, events = read_proven_slots(
+                client, checkout, repo, record, required, default_now=bases[repo],
+                default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
-            )  # fmt: skip
+                trust_merge_ref=block.trust_merge_ref and merge_ref_trust_allowed(
+                    client, repo, default, queues[repo].land, self._report_once),
+                report=self._report_once)  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
+            trusted += [(repo, e) for e in events]
+        sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
+        record_trusted(trusted, yes=self.yes, say=self.ports.say,
+                       writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
         conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
+        trials = {k: v for ex in self._queue_execs.values() for k, v in ex.trials.items()}  # R6
         return {
             "wave_queues": queues,
             "queue_records": tuple(judgements.queues),
             "queue_slots": slots,
             "queue_conflicts": conflicts,
+            "queue_trials": trials,
             "queue_holds": holds,
             "queue_releases": releases,
             "bases": bases,
@@ -674,6 +716,8 @@ class QueueMixin(DriverState):
         archive = housekeeping_branch(branch, run, plan_slug)
         item_id = closeout_item_id(repo, batch.id)
         launch = self._launch(facts, batch, repo)
+        if not action.recorded and (why := self.unattended_hold(repo)) is not None:  # R8
+            return f"close-out held: {why}", False
         if action.recorded:
             self._append(
                 judgements, facts, batch,
@@ -761,6 +805,8 @@ class QueueMixin(DriverState):
             return "; ".join([f"close-out held: {'; '.join(skipped)}", *foreign]), False
         if not members:  # cloud-triage §E, p4-r10: a foreign batch is not a hold
             return "; ".join(foreign), False
+        if (why := self.unattended_hold(repo)) is not None:  # push-settings-gate R8: owed
+            return "; ".join([f"close-out held: {why}", *foreign]), False
         checkout = self.checkout(repo)
         try:
             checkout.fast_forward(switch=self.adapter.owns_checkout)

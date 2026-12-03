@@ -6,11 +6,15 @@ file they copied and every file they skipped. Neither reads or writes a register
 artifact, so `triage` stays in `READ_ONLY_COMMANDS`. Exit codes: 0 success; 2 usage, a
 repo-side root that is a symlink or leaves the given directory, an export over a file changed
 in the repo since the last export or over a bad record (spec 2026-11-27-export-drift R3), or
-an `--only` path that is not plain or names no durable file (R5): nothing is read or written.
+an `--only` path that is not plain or names no durable file (R5), or an import whose state-write
+lock stayed held for `--wait` seconds or is not enforced (spec 2026-11-30-queue-followups-2 R13):
+nothing is read or written.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -29,8 +33,15 @@ from fr.commands.triage_cmd import (
     triage_app,
 )
 from fr.triage.errors import TriageError
+from fr.triage.export_remotes import remote_slug
 from fr.triage.model import Scope
-from fr.triage.privacy import durable_files, guard_state
+from fr.triage.operation_lock import state_write_lock
+from fr.triage.privacy import (
+    EXPORT_DESTINATION,
+    VisibilityUnreadable,
+    durable_files,
+    guard_state,
+)
 from fr.triage.scope_config import load_durable, scope_id
 from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
 from fr.triage.state_sync import (
@@ -71,6 +82,97 @@ def _print(report: SyncReport) -> None:
     )
 
 
+def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    # The C locale keeps git's "not a git repository" in English, the one message that lets
+    # an export go ahead unchecked; a translated git would refuse a plain directory (p3-r2).
+    env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, env=env
+    )
+
+
+def _destination_toplevel(write_root: Path) -> Path | None:
+    """The git toplevel of *write_root*, or of its nearest existing ancestor. None only when
+    git ran and said the directory is in no repository; any other git failure is a refusal,
+    so a broken git never reads as "no checkout"."""
+    start = write_root.resolve()
+    while not start.exists() and start != start.parent:
+        start = start.parent
+    try:
+        done = _git(start, "rev-parse", "--show-toplevel")
+    except OSError as exc:
+        raise VisibilityUnreadable(
+            f"cannot run git to find the checkout of the {EXPORT_DESTINATION} {write_root}: "
+            f"{exc}; refusing to export (cloud-triage R8)"
+        ) from exc
+    if done.returncode == 0 and done.stdout.strip():
+        return Path(done.stdout.strip())
+    if "not a git repository" in done.stderr.lower():
+        return None
+    raise VisibilityUnreadable(
+        f"git could not read the checkout of the {EXPORT_DESTINATION} {write_root} "
+        f"({done.stderr.strip() or 'no output'}); refusing to export (cloud-triage R8)"
+    )
+
+
+def _git_lines(top: Path, what: str, *args: str) -> list[str]:
+    done = _git(top, *args)
+    if done.returncode != 0:
+        raise VisibilityUnreadable(
+            f"git could not read the {what} of the {EXPORT_DESTINATION} checkout {top} "
+            f"({done.stderr.strip() or 'no output'}); refusing to export (cloud-triage R8)"
+        )
+    return [line.strip() for line in done.stdout.splitlines() if line.strip()]
+
+
+def _remote_slugs(top: Path, remotes: list[str]) -> list[str]:
+    """The `owner/repo` each URL a write could reach names: for every remote, its fetch URLs
+    and every push URL. Each must be on github.com and name a repo, else the visibility
+    cannot be read and the export is refused."""
+    slugs: list[str] = []
+    for remote in remotes:
+        urls = [
+            *_git_lines(top, "fetch URL", "remote", "get-url", "--all", remote),
+            *_git_lines(top, "push URL", "remote", "get-url", "--push", "--all", remote),
+        ]
+        for url in urls:
+            slug = remote_slug(remote, url)
+            if slug not in slugs:
+                slugs.append(slug)
+    return slugs
+
+
+def _guard_destination(target: Path, to: Path, scope: Scope) -> None:
+    """Refuse an export into a destination the guard cannot show is not public while the
+    state names a private repo (spec 2026-11-30-forge-text-redaction R6).
+
+    The checkout judged is the one holding the real write root, `<to>/<scope name>` (or its
+    nearest existing ancestor). Every remote of it is checked, its fetch URL and every push
+    URL, each against the visibility read live. Only a destination in no checkout, or in
+    a checkout with no remote at all, is allowed unchecked, and says so; any other failure to
+    read git or a remote refuses."""
+    write_root = to / check_scope_name(scope.name)
+    top = _destination_toplevel(write_root)
+    remotes = _git_lines(top, "remotes", "remote") if top is not None else []
+    if top is None or not remotes:
+        console.print(
+            f"{to} has no origin remote: its visibility was not checked",
+            markup=False,
+            soft_wrap=True,
+        )
+        return
+    client = triage_cmd.make_visibility_client()
+    for slug in _remote_slugs(top, remotes):
+        guard_state(
+            target,
+            scope=scope,
+            state_repo=slug,
+            client_for=lambda _r: client,
+            carried=durable_files(target),
+            target_kind=EXPORT_DESTINATION,
+        )
+
+
 @state_app.command("export")
 def export_command(
     to: Annotated[
@@ -97,23 +199,15 @@ def export_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Copy the scope's durable state to <dir>/<scope>/. Facts and pages never travel.
-    With a state repo, the privacy guard runs first (cloud-triage R8). Refused when
+    The privacy guard runs first, on the repo the destination checkout's origin names
+    (cloud-triage R8, forge-text-redaction R6). Refused when
     another scope id exported that directory, unless --take-over (gh#1101), and when a
     file there changed in the repo since the last export (its record, exported-files),
     unless --force: import that file first to keep the repo's edit."""
     scope = triage_cmd._scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)
     try:
-        state_repo = load_durable(target).state_repo
-        if state_repo is not None:
-            client = triage_cmd.make_visibility_client()
-            guard_state(
-                target,
-                scope=scope,
-                state_repo=state_repo,
-                client_for=lambda _r: client,
-                carried=durable_files(target),
-            )
+        _guard_destination(target, to, scope)
         report = export_state(
             target,
             to,
@@ -247,6 +341,12 @@ def import_command(
             "when the repo lacks it.",
         ),
     ] = None,
+    wait: Annotated[
+        float,
+        typer.Option(
+            "--wait", min=0, help="Seconds to wait for a driver pass that holds the state."
+        ),
+    ] = 600,
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -257,16 +357,24 @@ def import_command(
     Git keeps no mtime: after a fresh checkout or pull the repo copy looks newer, so a
     state file edited before it is overwritten. Export first if you edited one.
     With --only, only the named paths move: this is how a direct edit in the repo reaches
-    the state before the next export, which would otherwise refuse it."""
+    the state before the next export, which would otherwise refuse it.
+    It holds the scope's state-write lock throughout: the state-ref fetch, the import
+    and the push. A driver pass holding it is named, then waited for up to --wait
+    seconds; a timeout changes nothing (exit 2)."""
     scope = triage_cmd._scope(repo, org)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False)
     try:
-        report = import_state(
-            from_,
-            check_scope_name(scope.name),
-            resolve_state_dir(scope, dir_override, workspace),
-            force=force,
-            only=only or None,
-        )
+        with state_write_lock(target, wait=wait, say=_say, what="state import"):
+            push = triage_cmd._sync_with_ref(scope, target, defer_push=False)
+            report = import_state(
+                from_, check_scope_name(scope.name), target, force=force, only=only or None
+            )
+            _print(report)
+            if push is not None:
+                push()
     except TriageError as exc:
         _refuse(exc)
-    _print(report)
+
+
+def _say(line: str) -> None:
+    err_console.print(line, markup=False, soft_wrap=True)

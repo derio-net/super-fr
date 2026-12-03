@@ -123,6 +123,15 @@ The moments:
   head, and its base is no longer the CI sha's (`base_sha` "", witness
   `unknown`).
 
+- `deferred-head/` — `8a5d0c74`, PR 1807's head, captured 2026-11-30 from commit
+  8a5d0c746's check-runs (and its status and Actions runs, the same three routes) for
+  the run-state-ci-cost journal finding `p3-absent-ci-ok-not-requested`. Its `CI` run
+  46358251278 took the `deferred` lane: `classify` success, `defer` **cancelled**,
+  every other `ci.yml` job skipped, the run itself concluded `cancelled`, and **no
+  `ci-ok` check run at all** (the force-cancel ends the run before `ci-ok` starts). So
+  on a deferred head the gate is absent, not cancelled. Its `acceptance-report` run
+  failed, which is that branch's own state and plays no part in the deferral.
+
 Also captured for phase 2's review (p2-r7), in the root index:
 `pulls?head=derio-net:feat/cloud-triage&state=open&per_page=100&page=1`, the
 open-PR lookup `GhClient.open_pr_for_head` makes (PR 1088, no file list).

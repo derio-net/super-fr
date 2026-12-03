@@ -1,0 +1,284 @@
+---
+title: "fr tester gate: walk a merged run's tester steps"
+tldr: |
+  After a run merges, its Tester gate holds the release until someone walks the tester steps.
+  fr tester gate asks you each step, records your answer, passes the gate and archives the run.
+  Probes can show you evidence, but you decide every answer.
+standalone_style: broadsheet
+covers:
+  - packages/fr/src/fr/tester/**
+  - packages/fr/src/fr/commands/tester_cmd.py
+  - packages/fr/src/fr/gates.py
+reviewed: 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+---
+
+# `fr tester gate`: walk a merged run's tester steps
+
+A merged run can still owe work. Its spec may name Test Plan steps that only a tester can
+do, after the merge. The merged PR then carries a `gate:tester` label. While that label has
+no `gate:tester-passed` beside it, the Tester gate is held, and the final release waits.
+[Exit gates](explainers/fr-exit-gates.md) explains why.
+
+`fr tester gate --run <id>` is the command that walks those steps. It runs on your
+machine, at your terminal, from a checkout that holds the run. It is the counterpart of
+`fr ops gate`, which walks the DevOps stage (see [the DevOps gate](explainers/fr-devops-gate.md)).
+
+## How do you run it?
+
+Start with a preview. It changes nothing:
+
+```bash
+fr tester gate --run 2026-11-11-add-webhook-limiter
+```
+
+The preview lists the gate instances on the PR, the next tester instance and each of its
+steps. It also says what `--yes` would do. When that looks right, act:
+
+```bash
+fr tester gate --run 2026-11-11-add-webhook-limiter --yes
+```
+
+The command refuses to run without a terminal, so an agent cannot run it for you. It
+refuses a PR that is not merged. Under the quiet and stealth placements, it finds the run in
+the feature's artifact space. For a stealth run, name the tracking repo with
+`--stealth <repo>@<branch>`.
+
+### Under quiet and stealth
+
+The walker records its evidence on the artifact branch, not on a product branch. Its
+workspace can be a devcontainer or a host worktree under quiet. In both, it reads the `fr`
+worktree at its host path, which a devcontainer mounts. Under stealth, it must be a host
+worktree (`FR_ISOLATION_TARGET=worktree`) or an external workspace. The fr worktree lock does
+not stop a host process across the boundary of a container's virtual machine. The lock files
+of git still guard each git operation. It records
+the artifact pin before it reads evidence, as DevOps stage 1 does (on the ops branch, stage 1
+records it). Evidence that the pin holds counts for nothing in the walk. On the ops branch,
+record a missing pin with `fr tester gate --run <id> --artifact-pin <sha>`. A run with no
+devops gate records its pin when the walk starts with nothing recorded, and it does not take
+`--artifact-pin`. If such a walk started before the pin existed, remove the walk's host state
+that the refusal names, then run `fr tester gate --run <id> --yes` again. The artifact branch has no author
+separation: the pin does not stop a writer of that branch who forges a stage ledger entry.
+The walk starts only when the files of the feature have no uncommitted changes. It commits
+only the journals of the run and the acceptance fragments of the feature, and pushes the
+artifact branch. The last walker runs `fr archive --branch <feature>` and opens no
+housekeeping PR.
+
+The exit code tells you what happened:
+
+| Exit | Meaning |
+|---|---|
+| 0 | The walk finished, or it handed off to the next walker |
+| 1 | The walk stopped before its end. You stopped it, something is still owed, you did not confirm the pass, the archive held, or a command failed (`fr gate pass`, `fr archive`, a record, or the housekeeping PR). A rerun resumes |
+| 2 | A refusal. The walk does nothing more. What it recorded before the refusal stays recorded. For example, a refused push or a refused `fr gate pass` comes after the outcomes are recorded |
+
+A PR label set that the forge does not return is a refusal. fr never reads it as no
+labels. A forge error is a refusal that names the error.
+
+## What are the stages?
+
+The walker takes the next held tester instance and runs seven stages:
+
+| Stage | What happens |
+|---|---|
+| 1. merged | Runs `fr isolation verify-merge`. The PR's labels pick the instance |
+| 2. workspace | Reuses or brings up the run's one evidence branch |
+| 3. trust | Only when a step names a probe: asks for your trust grant |
+| 4. steps | Asks each step that has no recorded outcome, and records your answer |
+| 5. rows | Asks about each acceptance row of the instance that is not walked yet |
+| 6. pass | Shows `fr gate pass --gate <instance>`, asks you to confirm, and runs it |
+| 7. publish | Commits, pushes the evidence branch, and opens the housekeeping PR when this is the last instance |
+
+When this is the last instance, `fr archive` runs before the push. `fr archive` exits 0 when
+it holds the plan, for example over an unticked manual phase. Then the walker pushes the
+evidence but opens no housekeeping PR. It lists each `held:` reason and exits with 1. The
+instance stays passed but not published. Clear the hold, then run the walker again. The
+rerun archives and opens the PR.
+
+When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once. It asks
+before its first write whose setting is `ask`, and names the push and the housekeeping PR. Under
+`git.push: ask` that write is its first push of the evidence branch. Under `git.pr: ask`
+alone it is the housekeeping PR, after the walker pushes the evidence branch. A declined
+question stops the walk before that write.
+
+The walker records each answer with `fr closeout outcome`, and each row walk with
+`fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head
+carries. The PR controls its own head, so those records prove nothing.
+
+A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
+again. fr keeps each step's start time in your own state directory. A rerun keeps the first
+one.
+
+## What can you answer?
+
+For each step, the walker shows the step and asks for one answer:
+
+| Answer | What it records |
+|---|---|
+| `ran <evidence>` | The step ran, with your evidence |
+| `dev <deviation>` | The step ran, and the evidence is your deviation |
+| `fail <what>` | The step is owed, with the reason `FAILED: <what>` |
+| `owed <why>` | The step is owed, with your reason |
+| `na <reason>` | The step does not apply |
+| `retry` | Runs the step's probes again, then asks again |
+| `stop` | Records nothing and ends the walk with exit 1 |
+
+An answer that does not match is shown with the grammar, and the walker asks again. The
+third miss in a row ends the walk.
+
+A step can name acceptance rows with `(rows: <id>, …)`. When you answer `ran`, fr records a
+passing walk on each of those rows, as harness `operator` and model `human`.
+
+The pass happens only when nothing is owed. When a step or row is owed, the walker lists it
+and exits with 1. Record the outcome later with `fr closeout outcome`, then run the walker
+again.
+
+## What are probes?
+
+A probe is a command that shows you evidence for a step. A probe is never the verdict. Exit
+code 0 reads "supports". Any other result reads "does not confirm", and the walker shows the
+probe's masked, clipped output. You still decide the answer.
+
+You declare probes in `probes.yaml`, in the plan folder, and a Test Plan step names them
+after its tag:
+
+```markdown
+2. [tester@staging] (probe: deployed, printed) print a 30252 label, landscape
+```
+
+```yaml
+# docs/superpowers/plans/<slug>/probes.yaml
+schema_version: 1
+probes:
+  - id: deployed
+    run: curl -fsS http://print-server.example:5000/v2/health
+  - id: printed
+    since: true
+    run: ./scripts/check-printed --since "$FR_STEP_SINCE" --size 30252
+  - id: history
+    snapshot: curl -fsS http://print-server.example:5000/labels
+    compare: ./scripts/check-history --before "$FR_SNAPSHOT"
+```
+
+A probe has an `id`, and one of three forms:
+
+- **`run`**: a command that runs after you say the step is done.
+- **`since: true`** with `run`: the command gets `FR_STEP_SINCE`, the time the step started, as
+  an ISO-8601 UTC timestamp. Use it to look only at what happened since you began.
+- **`snapshot` and `compare`**: the `snapshot` command runs when the step starts, before you
+  act. Its standard output is saved with mode 0600 in your state directory. The `compare`
+  command runs after you say the step is done, and it gets `FR_SNAPSHOT`, the saved file.
+
+A snapshot command that fails shows its masked, clipped standard error. The walker marks a
+failed snapshot, and a snapshot that is too large. A later walk does not take a marked
+snapshot again, because you can have acted since. Only `--reset-step <n>` takes it again.
+
+For a step with granted probes, the walker takes the snapshots, then asks "Do step N now.
+Confirm when it is done (its probes run then)". If you answer no, the walk stops with exit 1
+and records nothing.
+
+A probe may also set `timeout`, in seconds. The default is 60. A probe that runs longer is
+killed and reads "does not confirm: timed out after <n> s".
+
+`fr plan self-review` refuses a pointer that names a probe the plan does not declare. It
+also refuses a probe pointer on a devops step. A `probes.yaml` with an unknown key is
+refused by name. A `run`, `snapshot` or `compare` command that holds a control character or
+a bidirectional override is refused too. Tab and newline are allowed. The trust prompt then
+shows each command as it runs, and the walker strips the same characters from each step it
+shows you.
+
+### What does the evidence say?
+
+Each probe runs in the evidence workspace. It has the same limits as an op's probes in the
+DevOps stage. Bash runs it with `-euo pipefail` and standard input closed. Its environment
+holds only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TERM`, `TMPDIR` and `USER`. The output on your screen is
+the last 40 lines, clipped to 200 characters each. What the walker records is only the last
+three plain status lines, so a JSON body or a token never reaches a commit.
+
+The recorded evidence names each probe and its result. When you answer `ran` or `dev` over a
+probe that did not confirm, the evidence ends with "operator judged ran".
+
+### Why must you grant trust?
+
+A probe is a command from the repo. To run it is to run repo code on your machine. So
+before the first probe of a walk, the walker shows every probe command and the files they
+name, and asks for your trust grant. The grant covers that exact set of probes and the
+committed code tree, with the same fingerprint as `fr ops trust` for ops.
+
+- Uncommitted paths in the workspace refuse the grant. Commit them first.
+- fr stores the grant outside the repo, in `~/.local/state/fr/tester-trust/`. The variable
+  `FR_TESTER_TRUST_DIR` changes the directory. It is never the ops trust directory, so an
+  ops grant never grants a probe.
+- A probe set that changed since your grant is shown as the change, and the walker asks again.
+- A standing grant over the same probe set and code tree asks nothing.
+- fr keys the grant by plan slug. It covers the probes that the instance's unwalked steps
+  name, so each instance asks again when its set differs.
+- If you decline, no probe runs, and you walk the steps without probes.
+- fr checks the grant again before every probe run, `retry` included. If the workspace or the
+  probe set changed since the grant, no probe runs for the rest of the walk. The walker says
+  why: uncommitted paths, a new commit, a changed probe set, or no grant. Run the walker
+  again to be asked.
+- A stored grant file that fr cannot read grants nothing. The walker names the file and asks
+  again.
+
+## What changes with environments?
+
+A spec can declare environments in order, in its `## Verification` section:
+`environments: staging, prod`. Each post-merge gate then exists once per environment, as an
+instance such as `devops@staging` or `tester@prod`. A Test Plan step names its instance with
+a tag: `[devops@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
+no environments keeps the plain `devops` and `tester` gates.
+
+The instances pass in one fixed order. The unscoped instances come first. Then each
+environment follows in the order the spec declares it. Its devops instance comes before its
+tester instance.
+`fr gate pass --gate <instance>` refuses an instance while an earlier one is still held. It
+names the command that walks the earlier one.
+
+Here is the four-gate example:
+
+```markdown
+## Verification
+strategy: live
+environments: staging, prod
+gate: tester@prod
+
+## Test Plan
+1. [devops@staging] (op: deploy-staging) the staging deploy is live
+2. [tester@staging] (probe: deployed, printed) print a 30252 label, landscape
+3. [devops@prod] (op: deploy-prod) the production deploy is live
+4. [tester@prod] (probe: printed) print the same label on production
+```
+
+You walk it with the two walkers in turn:
+
+1. `fr ops gate --run <id> --yes` runs stages 1, 2 and 3, then 4 to 6 for `devops@staging`.
+   Then it runs stage 7 for `tester@staging`, which keeps `gate:tester@staging` because step 2
+   is not walked. It stops and prints `next: fr tester gate --run <id>`.
+2. `fr tester gate --run <id> --yes` walks step 2 and passes `tester@staging`. It prints
+   `next: fr ops gate --run <id>`.
+3. `fr ops gate --run <id> --yes` walks `devops@prod` and runs stage 7 for `tester@prod`. At
+   stage 8 it only pushes the ops branch. Then it hands off again.
+4. `fr tester gate --run <id> --yes` walks step 4 and passes `tester@prod`. It is the last held
+   instance, so it archives the run and opens the housekeeping PR.
+
+A hand-off is not a failure: both commands exit 0 when they hand off.
+
+## Where do the records go?
+
+All evidence goes on one **evidence branch** for the run, never on the PR head and never on
+the default branch:
+
+- When the run has a devops instance, the branch is the DevOps stage's ops branch,
+  `chore/ops-<slug>`. The tester walker needs that workspace up: run `fr ops gate` first.
+- Otherwise, the branch is `chore/archive-<plan-slug>`. The walker brings it up from the
+  default branch.
+
+Both walkers push the branch with one shared lease. The walker that passes the last held
+instance runs `fr archive --branch <feature>` and opens the housekeeping PR. A walker that
+is not last opens no PR and names the next walker.
+
+The walker keeps its own state in `~/.local/state/fr/tester-gate/`, outside every checkout.
+It holds each step's start time, each step's saved snapshots, and the instances the walker
+passed and published. The variable `FR_TESTER_GATE_DIR` changes the directory. If a step's saved
+snapshot file is gone, the walk refuses. Forget the step with
+`fr tester gate --run <id> --reset-step <n> --yes`, then walk it again.

@@ -23,6 +23,8 @@ import json
 import os
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn
@@ -60,6 +62,7 @@ from fr.triage.lease import (
     lease_duration,
     load_lease,
 )
+from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.quota import is_rate_limited
 from fr.triage.scope_config import host_id, scope_id
 from fr.triage.state_ref import local_tree, ref_name
@@ -493,7 +496,8 @@ def drive_pass_command(
     target = resolve_state_dir(scope, dir_override, workspace, sync=False)
     held = _state_tree(target)
     try:  # 1. restore: the brief's state repo finds the ref before any local state exists
-        sha = triage_cmd.fetch_now(scope, target, state_repo=state_repo)
+        with driver_state_lock(target, say=_say_lock, what="state fetch"):  # R12
+            sha = triage_cmd.fetch_now(scope, target, state_repo=state_repo)
     except TriageError as exc:
         _fail(str(exc))
     if sha is not None and _state_tree(target) != held:  # a restore reads as one (gh#1100)
@@ -502,7 +506,8 @@ def drive_pass_command(
             markup=False,
             soft_wrap=True,
         )
-    target = resolve_state_dir(scope, dir_override, workspace)  # and push when it ends
+    # and push when it ends; the fetch and that push each hold the state-write lock (R12)
+    target = resolve_state_dir(scope, dir_override, workspace, locked=True)
     identity = identity_for("cloud")
     duration = lease_duration(interval, routine)
     now, sid = _now(), scope_id(scope)
@@ -519,9 +524,10 @@ def drive_pass_command(
         if current is not None and current.holder == holder_of(sid, identity):
             if current.expires - LEASE_MARGIN < now + timedelta(minutes=interval):
                 try:
-                    acquire(target, identity, now, scope_id=sid, duration=duration,
-                            generation=generation,
-                            push=lambda: triage_cmd.push_now(scope, target))  # fmt: skip
+                    with driver_state_lock(target, say=_say_lock, what="lease renewal"):
+                        acquire(target, identity, now, scope_id=sid, duration=duration,
+                                generation=generation,
+                                push=lambda: triage_cmd.push_now(scope, target))  # fmt: skip
                 except TriageError as exc:  # the same limit may block the renewal's read (p1-r3)
                     err_console.print(
                         f"[yellow]warning:[/yellow] cannot renew the lease while waiting: "
@@ -540,9 +546,10 @@ def drive_pass_command(
     if recent:  # a wake within half an interval of the last pass: renew, nothing else (p4-r2)
         assert current is not None and current.last_pass is not None
         try:
-            acquire(target, identity, now, scope_id=sid, duration=duration,
-                    generation=generation,
-                    push=lambda: triage_cmd.push_now(scope, target))  # fmt: skip
+            with driver_state_lock(target, say=_say_lock, what="lease renewal"):  # R12
+                acquire(target, identity, now, scope_id=sid, duration=duration,
+                        generation=generation,
+                        push=lambda: triage_cmd.push_now(scope, target))  # fmt: skip
         except TriageError as exc:
             _fail(str(exc))
         _write_outbox(outbox, [])
@@ -585,7 +592,10 @@ def drive_pass_command(
     reexec = False
     newer = None
     try:  # drive.lock: the fast same-host check, before the lease (§D)
-        with batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)):
+        with (
+            batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)),
+            pass_state_lock(target, yes=True, say=driver.ports.say),  # R12: lease to save
+        ):
             driver.take_lease()  # §E step 1, before the self-update (step 2)
             # the lease just fetched may name a session that replaced this one meanwhile
             newer = _superseded_by(target, holder_of(sid, identity), generation)
@@ -701,8 +711,44 @@ def drive_record_command(
     from fr.commands import triage_batch_cmd as batch
 
     scope = triage_cmd._scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False)
     holder = holder_of(scope_id(scope), identity_for("cloud"))
+    # §D, p4-r5: the same-host drive.lock, then the state-write lock (R12) over the ref's
+    # fetch, the lease checks, the record and the push, as an import holds it.
+    with (
+        batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)),
+        _state_lock(target, "drive record"),
+    ):
+        push = triage_cmd._sync_with_ref(scope, target, defer_push=False)
+        try:
+            _check_record_lease(target, holder)
+            newer = _superseded_by(target, holder, generation)
+            if newer is not None:
+                _stop_superseded(None, newer, generation, "nothing recorded")
+            _record(target, outbox, result)
+        finally:
+            if push is not None:  # what was recorded is pushed, even past a refusal
+                push()
+
+
+@contextmanager
+def _state_lock(target: Path, what: str) -> Iterator[None]:
+    """A cloud command's short hold of the state-write lock (R12); exit 2 when it cannot be
+    taken (held past the wait, unenforced, or unconfirmed), naming why."""
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(driver_state_lock(target, say=_say_lock, what=what))
+        except TriageError as exc:
+            _fail(str(exc))
+        yield
+
+
+def _say_lock(line: str) -> None:
+    err_console.print(line, markup=False, soft_wrap=True)
+
+
+def _check_record_lease(target: Path, holder: str) -> None:
+    """`drive record`'s refusals: only the current, unexpired holder of the lease records."""
     try:
         current = load_lease(target)
     except TriageError as exc:
@@ -718,11 +764,6 @@ def drive_record_command(
     if current.expired(_now()):
         _fail(f"this driver's drive lease expired at {current.expires.isoformat()}: nothing "
               "recorded; run `fr triage drive pass` to renew it first")  # fmt: skip
-    with batch.drive_lock(triage_cmd.drive_lock_dir(scope, dir_override)):  # §D, p4-r5
-        newer = _superseded_by(target, holder, generation)
-        if newer is not None:
-            _stop_superseded(None, newer, generation, "nothing recorded")
-        _record(target, outbox, result)
 
 
 def _record(target: Path, outbox: Path, result: Path) -> None:

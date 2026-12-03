@@ -47,6 +47,7 @@ __all__ = [
     "DURABLE_PR_BODY_SUFFIX",
     "HEADING_OWED_DISCHARGED",
     "HEADING_SHAPE",
+    "HEADING_TESTS",
     "OWED_NOT_APPLICABLE",
     "DischargedOwed",
     "UnreadableDischargeError",
@@ -61,6 +62,7 @@ __all__ = [
     "discharged_owed",
     "durable_pr_body_path",
     "fr_markers",
+    "handwritten_after_merge",
     "held_issues",
     "holds_open_for_run",
     "issue_refs",
@@ -84,6 +86,9 @@ __all__ = [
 PR_BODY_NAME = "pr-body.md"
 
 HEADING_SHAPE = "## Shape of the change"
+
+HEADING_TESTS = "## Tests"
+"""Rendered when the run recorded suite evidence; never required."""
 
 REQUIRED_SECTIONS = (
     "## Findings",
@@ -186,6 +191,48 @@ def fr_markers(body: str) -> list[str]:
     """The lines of *body* that carry an fr marker, stripped, in order."""
     lines = body.splitlines()
     return [line.strip() for line in lines if any(p in line for p in FR_MARKER_PREFIXES)]
+
+
+_HEADING_LINE = re.compile(r"^#{1,6}\s")
+_BOLD_LEAD = re.compile(r"^\s*\*\*([^*]+)\*\*")
+
+
+def _rendered_headings() -> frozenset[str]:
+    """Every heading fr renders into a PR body, from fr's own constants (R4)."""
+    from fr.run.historical import HISTORICAL_HEADING
+
+    return frozenset(
+        (
+            *REQUIRED_SECTIONS,
+            HEADING_REVIEW_LENSES,
+            HEADING_OWED_DISCHARGED,
+            HISTORICAL_HEADING,
+            HEADING_TESTS,
+        )
+    )
+
+
+def handwritten_after_merge(body: str, *, minimal: bool) -> list[str]:
+    """The lines of a live PR body that open a hand-written after-merge section (spec
+    2026-12-01-post-merge-steps R4): a Markdown heading, or a line led by a bold label,
+    whose text names an after-merge step (`fr.ops.prose.PR_BODY_STEP_WORDS`). fr's own
+    rendered headings are allowed; fenced text is not searched; under `forge.pr_body:
+    full` only the part above fr's render marker is, under `minimal` the whole body."""
+    from fr.ops.prose import PR_BODY_STEP_WORDS, names_step
+
+    allowed = _rendered_headings()
+    found: list[str] = []
+    for item in _prose_lines(body, as_github=minimal):
+        if item is None:
+            continue
+        line = item[0].strip()
+        if line in allowed:
+            continue
+        bold = _BOLD_LEAD.match(line)
+        text = line if _HEADING_LINE.match(line) else (bold.group(1) if bold else None)
+        if text is not None and names_step(text, PR_BODY_STEP_WORDS):
+            found.append(line)
+    return found
 
 
 def _one_ref_per_link(match: re.Match[str]) -> str:
@@ -465,12 +512,12 @@ def _held_sets(
     spelling) -> the rows, decisions and owed rows that hold it open — the one
     reading `premature_closes` and `held_issues` share."""
     from fr.acceptance.walks import walk_verified
-    from fr.gates import POST_MERGE_GATES
+    from fr.verification.exit import is_post_merge_gate
 
     def gated(row: Row) -> bool:
         return (
             exit is not None
-            and exit.row_gates.get(row.id) in POST_MERGE_GATES
+            and is_post_merge_gate(exit.row_gates.get(row.id, "none"))
             and not walk_verified(row)
         )
 
@@ -852,9 +899,9 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
     2026-11-14-acceptance-local-status).
     `exit` is `None` when it cannot be read; no row is then judged here (the
     label sync refuses an unreadable exit)."""
-    from fr.gates import POST_MERGE_GATES
     from fr.journal.file import narrowing_accounted, narrowing_decisions
     from fr.journal.model import open_owed_ids, owed_filed_as
+    from fr.verification.exit import is_post_merge_gate
 
     tracker = _has_tracker(repo_root)
     owed_fileable = tracker and _forge_lists_issues(repo_root)  # R13: else it stays recorded
@@ -886,7 +933,7 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
     for row in exit.rows if exit is not None else ():
         if row.status not in OWED_ROW_STATUSES:
             continue
-        if exit is not None and exit.row_gates.get(row.id) in POST_MERGE_GATES:
+        if exit is not None and is_post_merge_gate(exit.row_gates.get(row.id, "none")):
             continue
         if tracker and row.issues:
             continue
@@ -1630,7 +1677,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
     ]
     tests = _tests(repo_root, state)
     if tests is not None:
-        parts += ["## Tests", tests]
+        parts += [HEADING_TESTS, tests]
     if "## Proportionality" in required:
         parts += ["## Proportionality", _proportionality(repo_root, state)]
     if "## Cost" in required:

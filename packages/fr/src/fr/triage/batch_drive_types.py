@@ -7,7 +7,8 @@ Standard library only.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -34,18 +35,34 @@ ActionKind = Literal[
     "export-conflict",
     "awaiting-live",
     "gate-pass",
+    "gate-held",
     "ledger-unread",
     "post-merge",
     "closeout-held",
+    "eject-handback",
     "closeout-handback",
     "closeout-stuck",
     "closeout-unrecorded",
     "closeout-reopened",
+    "closeout-adopt",
+    "closeout-duplicate",
     "closeout-merged",
     "closeout-pr-closed",
     "closeout-needs-review",
     "closeout-abandoned",
+    "ci-rerun",
 ]
+
+
+@dataclass(frozen=True)
+class RerunVerdict:
+    """What a failing head's CI asks (batch-driver-resilience R11-R13): `rerun` the failed jobs
+    of *runs*, `wait` for a re-run under way, or `red` (hand the PR back). Decided by
+    `fr.triage.ci_rerun.rerun_verdict`; the type lives here so a live PR can carry it."""
+
+    kind: Literal["rerun", "wait", "red"]
+    runs: tuple[int, ...] = ()
+
 
 CONFLICTING = "CONFLICTING"
 """The forge's `mergeable` for a PR that cannot merge cleanly (merge-truth R12)."""
@@ -78,6 +95,9 @@ class LivePr:
     mergeable: str = ""
     merge_state: str = ""
     url: str = ""  # the PR's page; "" when not read (batch-merge-readiness R6's links)
+    # What its failing CI asks (batch-driver-resilience R12): re-run, wait, or hand back red;
+    # None when not read, which is red.
+    rerun: RerunVerdict | None = None
 
 
 @dataclass(frozen=True)
@@ -122,10 +142,13 @@ class Action:
     key: str = ""
     red: bool = False  # warn: a failing batch PR, which the driver tries to recover (§C)
     checks: tuple[str, ...] = ()  # warn (red): the failing check names
-    gate: str = ""  # gate-pass: the post-merge gate whose rows all read walked
+    gate: str = ""  # gate-pass: the post-merge gate instance whose rows all read walked
+    envs: tuple[str, ...] | None = None  # gate-pass: the run's environment order (R6a)
+    run: str | None = None  # gate-pass: the run, named in a refusal's walker command
     # awaiting-live, gate-pass of a merged PR outside every batch (`batch` is ""): its repo
     repo: str = ""
     branch: str = ""  # archive-conflict: the archive PR's head branch (merge-truth R12)
+    runs: tuple[int, ...] = ()  # ci-rerun: the Actions runs whose failed jobs are re-run
 
 
 def _wrong_base(live: LivePr, default: str) -> str:
@@ -163,6 +186,18 @@ class GateLedger:
     run_gate_inherited: bool = False
     # fr-ops R13: `devops` holds because the run's plan has ops, so walked rows never pass it.
     ops_promoted: bool = False
+    # The devops instances the ops promote (tester-gate-walker R2a): never passed by rows.
+    promoted: frozenset[str] = frozenset()
+    # The plan's ops could not be read (l-errors-r4): no devops instance passes by rows.
+    promotion_unknown: bool = False
+    run: str | None = None  # the run id, for a refused pass's walker command
+    # The run's spec's environment order (tester-gate-walker R6a); None: no run read.
+    envs: tuple[str, ...] | None = None
+    # What holds each post-merge instance, by `gate_blockers` (gate-blockers-shared R1): the
+    # lines per instance (empty: nothing holds it) and, per instance it could not be computed
+    # for, why. A pass is planned only from a known, empty entry.
+    blockers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    blockers_unknown: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import fnmatch
 import tempfile
+import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import yaml
 
@@ -58,13 +59,18 @@ from fr.triage.model import (
     QueueOpenEvent,
     QueueRecord,
     QueueSlotLostEvent,
+    QueueTrustedEvent,
+    TriageConfig,
     VersionBlock,
 )
+from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
+from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
     HOLD_HALT,
     HOLD_REF,
     BuildConflict,
+    Combo,
     Hold,
     QueueAction,
     QueueConfig,
@@ -73,10 +79,14 @@ from fr.triage.wave_queue import (
     entry_key,
     hold_halt_live,
     hold_message,
+    is_check_pending,
     parse_hold,
     replay,
     slot_leases,
 )
+
+if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
+    from fr.triage.queue_trust import Proof
 
 Method = Literal["merge", "squash", "rebase"]
 
@@ -589,9 +599,11 @@ class LandResult:
     """What a landing did: `landed` (main is *main*), `lease` (a lease failed, nothing
     moved: rebuilt next pass), `held` (the repo cannot land this way, R22, R34) or
     `stopped` (a forge merge refused or left an untested tree, R11) or `transient` (the push
-    failed in transport and the remote holds none of it: a skipped pass, no halt)."""
+    failed in transport and the remote holds none of it: a skipped pass, no halt) or `wait`
+    (the default branch refused it only because a check it requires has not reported on the
+    pushed commit yet: no halt, tried again next pass, gh#1905)."""
 
-    outcome: Literal["landed", "lease", "held", "stopped", "transient"]
+    outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
     detail: str = ""
 
@@ -743,6 +755,13 @@ def land_push(
     except TransientPushError as exc:
         return LandResult("transient", detail=f"the landing push did not complete: {exc}")
     except (AtomicUnsupportedError, PushRefusedError) as exc:
+        if isinstance(exc, PushRefusedError) and is_check_pending(str(exc)):
+            # gh#1905: the rule wants a check on this very commit, and that check has not
+            # reported yet. It clears by itself, so it is a wait, never a halt.
+            return LandResult(
+                "wait",
+                detail=f"{default} requires a check that has not reported on {tip[:12]} yet",
+            )
         return LandResult("held", detail=refusal_reason(exc))
     if record is not None:
         record(land_event(landings, tip, (now or _utcnow)()))
@@ -819,6 +838,34 @@ def read_back_split(
     return tuple(unmerged), unread
 
 
+def read_back_pause(seconds: float) -> None:
+    """The real pause between a landing's read-backs (R4); a module name so a test can
+    replace it before a driver builds its ports."""
+    time.sleep(seconds)
+
+
+def settled_read_back(
+    client: ViewingForge,
+    repo: str,
+    prs: Iterable[int],
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    reads: int = 3,
+    gap: float = 2.0,
+) -> tuple[tuple[int, ...], dict[int, str]]:
+    """`read_back_split`, read again for a forge that marks a merge a moment late (spec
+    2026-11-30-queue-followups-2 R4): up to *reads* reads in all, *gap* seconds apart, each
+    after the first for the PRs still unmerged only. A PR unread on any read stays unread."""
+    unmerged, unread = read_back_split(client, repo, prs)
+    for _ in range(reads - 1):
+        if not unmerged:
+            break
+        sleep(gap)
+        unmerged, more = read_back_split(client, repo, unmerged)
+        unread = {**unread, **more}
+    return unmerged, unread
+
+
 def read_back(client: ViewingForge, repo: str, prs: Iterable[int]) -> tuple[int, ...]:
     """R35: the landed PRs the forge does not read `MERGED` yet (an unreadable one
     included: unknown is not merged)."""
@@ -841,13 +888,20 @@ def forge_refusal(client: object) -> str | None:
 # ------------------------------------------------------------------ config and refusals (R7)
 
 
-def queue_config(block: QueueBlock) -> QueueConfig:
-    """`.fr/triage.yaml`'s `queue:` block as the planner reads it."""
+def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueConfig:
+    """`.fr/triage.yaml`'s `queue:` block as the planner reads it; with the whole *repo*
+    config, its `generated:` globs and `version.files` too, which the order ignores
+    (queue-overlap-authority R3)."""
+    version = repo.version if repo is not None else None
     return QueueConfig(
+        generated=tuple(repo.generated) if repo is not None else (),
+        versioned=tuple(version.files) if version is not None else (),
         ci=block.ci, depth=block.depth, land=block.land,
-        check_wait_minutes=block.check_wait_minutes, release=block.release,
+        check_wait_minutes=block.check_wait_minutes,
+        release="workflow" if block.release is None else block.release,
+        release_stated=block.release is not None,
         release_workflow=block.release_workflow, release_wait_hours=block.release_wait_hours,
-        stall_hours=block.stall_hours,
+        stall_hours=block.stall_hours, trust_merge_ref=block.trust_merge_ref,
     )  # fmt: skip
 
 
@@ -1062,19 +1116,36 @@ def read_slots(
     *,
     now: datetime,
     wait_minutes: int,
-) -> tuple[dict[str, SlotCheck], list[str]]:
+    prove: Callable[[Combo], Proof | None] | None = None,
+) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
-    cancelled there that no newer run replaced in time (spec 2026-11-24-ci-economy R4)."""
+    cancelled there that no newer run replaced in time (spec 2026-11-24-ci-economy R4).
+
+    A combination whose own verdict is pending is green when *prove* proves it, this pass
+    (spec 2026-11-30-queue-followups-2 R9): a `queue_trusted` event in *record* never makes a
+    slot green by itself (the state branch is unprotected, so an event may be planted;
+    l-security-r2), it only marks a proof already recorded. The proofs not yet recorded come
+    back beside the verdicts, keyed by sha, for the caller to record once. Its own checks
+    failing still read failing; *prove* returning None, or no *prove*, leaves it pending. A
+    slot read green that way does not wait on its own checks, so it raises no late-check Need
+    (review p3-r5)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
+    recorded = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
+    proofs: dict[str, Proof] = {}
     for combo in replay(record).combos.values():
         checks = client.commit_checks(repo, combo.sha)
         verdict, late = slot_check(
             checks, required,
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
+        if verdict.verdict == "pending" and prove is not None:
+            if (proof := prove(combo)) is not None:
+                verdict, late = SlotCheck("green"), ()
+                if combo.sha not in recorded:  # the audit event is written once (R10)
+                    proofs[combo.sha] = proof
         out[combo.sha] = verdict
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
@@ -1094,7 +1165,210 @@ def read_slots(
                 f"run replaced {'them' if many else 'it'} within {wait_minutes} min: re-run "
                 f"the cancelled workflow on {combo.sha[:12]}"
             )
-    return out, needs
+    return out, needs, proofs
+
+
+class ProvingForge(ChecksForge, Protocol):
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]: ...
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]: ...
+
+
+_PEER_CAP = 100
+"""`gh pr list --limit`: a peer list this long may be cut short, so it proves nothing."""
+
+
+def head_peers(records: object, *, cap: int = _PEER_CAP) -> list[int] | None:
+    """The numbers of the PRs in *records* (`list_prs_by_head`) whose head is in this
+    repository (a fork's PR is no peer: GitHub never matches its run to this repo's head),
+    sorted; None when the list cannot be trusted whole (not a list, a record without an int
+    number, or as long as the read's cap)."""
+    if not isinstance(records, list) or len(records) >= cap:
+        return None
+    out: set[int] = set()
+    for r in records:
+        number = r.get("number") if isinstance(r, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool):
+            return None
+        if not r.get("isCrossRepository"):
+            out.add(number)
+    return sorted(out)
+
+
+def merge_ref_prover(
+    client: ProvingForge,
+    checkout: Checkout,
+    repo: str,
+    record: QueueRecord,
+    required: Sequence[str],
+    *,
+    default_now: str,
+    default_branch: str,
+    pr_of: PrOf,
+    report: Callable[[str, str], Any] | None = None,
+) -> Callable[[Combo], Proof | None]:
+    """`read_slots`' *prove* for *repo* (spec 2026-11-30-queue-followups-2 R8): reads what
+    `queue_trust.merge_ref_proof` judges, for a combination that is its queue's lone entry
+    on *default_now* (`origin/<default>` fetched now) with a T in *record*, and nothing
+    otherwise. The PR's head (`pr_view`), its merge ref (`refs/pull/<n>/merge`, fetched now:
+    parents, tree and committer date: a run created before GitHub wrote that commit may have
+    checked out a stale merge), the combination's tree, the checks on the entry head and
+    every PR with the entry PR's head branch (`list_prs_by_head`, any state; l-security-r1).
+    A read that fails proves nothing (fail closed): the slot waits for its own checks, and
+    the cause goes to *report(key, line)* under a key of the repo and cause, so a driver that
+    says each key once says a failure that repeats every pass once (l-errors-r4)."""
+    from fr.triage.errors import TriageError
+    from fr.triage.queue_trust import merge_ref_proof, trust_since
+
+    failures: tuple[type[Exception], ...] = (
+        GitError, TriageError, UnsupportedForgeOperation, *FORGE_ERRORS,
+    )  # fmt: skip
+
+    def prove(combo: Combo) -> Proof | None:
+        if len(combo.chain) != 1 or combo.parent != combo.base or combo.parent != default_now:
+            return None
+        since = trust_since(record, combo.parent)
+        if since is None:
+            return None
+        try:
+            known = pr_of(combo.chain[0])
+            if known is None:
+                return None
+            view = client.pr_view(repo, known[0])
+            head = str(view.get("head_oid") or "")
+            branch = str(view.get("head_ref") or "")
+            peers = head_peers(client.list_prs_by_head(repo, branch)) if branch else None
+            source = checkout.fetch_remote_ref(f"refs/pull/{known[0]}/merge")
+            ref = None if source is None else (
+                source, checkout.parents(source), checkout.tree_of(source),
+                parse_aware(checkout.committed_at(source)),
+            )  # fmt: skip
+            tree = checkout.tree_of(combo.sha)
+            checks = client.commit_checks(repo, combo.heads[0])
+        except failures as exc:
+            if report is not None:
+                cause = " ".join(str(exc).split()) or type(exc).__name__
+                report(
+                    f"merge-ref\0{repo}\0{cause}",
+                    f"{repo}: the merge-ref witness could not read what it needs ({cause}); "
+                    "its slot waits for its own checks",
+                )
+            return None
+        return merge_ref_proof(combo, known[0], head, default_now, since, ref, tree, checks,
+                               required, default_branch, peers)  # fmt: skip
+
+    return prove
+
+
+def trust_events(
+    record: QueueRecord, proofs: Mapping[str, Proof], at: datetime
+) -> list[QueueTrustedEvent]:
+    """The `queue_trusted` event of each combination of *record* proven in *proofs* (R10)."""
+    combos = {c.sha: c for c in replay(record).combos.values()}
+    return [
+        QueueTrustedEvent(
+            kind="queue_trusted",
+            at=at,
+            slot=c.slot,
+            sha=c.sha,
+            tree=p.tree,
+            source=p.source,
+            head=c.heads[-1],
+            base=c.parent,
+            since=p.since,
+            checks=list(p.checks),
+        )  # fmt: skip
+        for sha, p in sorted(proofs.items())
+        if (c := combos.get(sha)) is not None
+    ]
+
+
+def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
+    """The one line a proven combination is said with (R10)."""
+    what = "recorded queue_trusted" if recorded else "not recorded without --yes"
+    return (
+        f"{repo}: slot {event.slot} combination {event.sha[:12]} (tree {event.tree[:12]}) is "
+        f"proven by merge ref {event.source[:12]}, its PR's pull_request CI since "
+        f"{event.since.isoformat()}: it lands without waiting for its own CI ({what})"
+    )
+
+
+def merge_ref_trust_allowed(
+    client: Any,
+    repo: str,
+    default: str,
+    land: str,
+    report: Callable[[str, str], Any] | None = None,
+) -> bool:
+    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks (gh#1905). Under
+    `queue.land: merge` the forge judges the PR's head, so yes. Under `queue.land: push` the
+    default branch's rules judge the pushed commit itself: when they require any check
+    (`required_check_names`: classic protection and rulesets), a combination proven only by its
+    PR's merge ref is refused until its own run of that check reports, so the shortcut is off
+    and the slot waits for its own checks. A read that fails turns it off too (fail closed),
+    said once through *report*."""
+    if land != "push":
+        return True
+    failures: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    try:
+        names = client.required_check_names(repo, default)
+    except failures as exc:
+        cause = " ".join(str(exc).split()) or type(exc).__name__
+        if report is not None:
+            report(
+                f"merge-ref-rules\0{repo}\0{cause}",
+                f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
+                f"not be read ({cause}); each slot waits for its own checks",
+            )
+        return False
+    if names and report is not None:
+        report(
+            f"merge-ref-required\0{repo}",
+            f"{repo}: merge-ref trust is off: {default} requires {', '.join(sorted(names))} on "
+            "the pushed commit under `queue.land: push`, so each slot waits for its own checks",
+        )
+    return not names
+
+
+def read_proven_slots(
+    client: ProvingForge,
+    checkout: Checkout,
+    repo: str,
+    record: QueueRecord,
+    required: Sequence[str],
+    *,
+    default_now: str,
+    default_branch: str,
+    pr_of: PrOf,
+    now: datetime,
+    wait_minutes: int,
+    trust_merge_ref: bool,
+    report: Callable[[str, str], Any] | None = None,
+) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
+    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9) when the
+    repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the verdicts, the
+    Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    prove = merge_ref_prover(client, checkout, repo, record, required,
+                             default_now=default_now, default_branch=default_branch,
+                             pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
+    read, needs, proofs = read_slots(client, repo, record, required, now=now,
+                                     wait_minutes=wait_minutes, prove=prove)  # fmt: skip
+    return read, needs, trust_events(record, proofs, now)
+
+
+def record_trusted(
+    trusted: Iterable[tuple[str, QueueTrustedEvent]],
+    *,
+    yes: bool,
+    writer_of: Callable[[str], Callable[[QueueTrustedEvent], Any]],
+    say: Callable[[str], Any],
+) -> None:
+    """Record each `(repo, queue_trusted event)` through *writer_of(repo)* under *yes* only,
+    then say its line either way (R10): the driver's step after the snapshot read."""
+    for repo, event in trusted:
+        if yes:
+            writer_of(repo)(event)
+        say(trust_line(repo, event, recorded=yes))
 
 
 # ------------------------------------------------------------------ post_merge (R33)
@@ -1181,6 +1455,10 @@ class QueuePorts:
     pr_of: PrOf
     post_merge: Callable[[tuple[str, ...]], str | None] | None = None
     hand_back: Callable[[QueueAction], str] | None = None
+    # Called with a conflict or red eject whose decision is not `skip`, BEFORE `queue_eject`
+    # is recorded: the command writes `handback_owed`, so a hand-back that fails is retried
+    # each pass (spec 2026-11-30-batch-driver-truth R8).
+    owe: Callable[[QueueAction], None] | None = None
     # Called with each landing that succeeded, before the read-back (R32): the command
     # records what a landed non-batch entry owes (an archive PR's `archived`), since a PR
     # attributed by its files alone is not found again once it is no open PR.
@@ -1190,6 +1468,13 @@ class QueuePorts:
     # combination's generated-file conflicts are regenerated rather than handed back.
     mirrors: tuple[tuple[str, ...], ...] = ()
     generated: tuple[str, ...] = ()
+    # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
+    # `read_back_pause` for a driver they cannot reach.
+    sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
+    # queue-overlap-authority R5, R8: a `queue-trial`'s merge of its head onto its target in a
+    # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
+    # naming the cause when git failed. None (no port): no trial runs.
+    trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
 
 
 class QueueExecutor:
@@ -1200,7 +1485,19 @@ class QueueExecutor:
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
         self.conflicts: dict[str, BuildConflict] = {}
+        # queue-overlap-authority R5, R6: (batch, head, target) -> a trial's conflicted paths,
+        # the next pass's `QueueSnapshot.trials`; each (head, target) is tried once (R5)
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
+        self._tried: set[tuple[str, str]] = set()
+        self._trial_warned: set[tuple[str, str]] = set()
+        # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
+        # make a pass count as having acted
+        self.quiet: set[str] = set()
+        # gh#1905 review d-r2: when this process first waited on each tip's required check
+        self._waits: dict[str, datetime] = {}
         self._leases: dict[int, str | None] = {}
+        # The landings whose PRs all read merged: never read back again (l-errors-r3).
+        self._merged_landings: set[tuple[datetime, str]] = set()
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -1486,36 +1783,45 @@ class QueueExecutor:
     ) -> QueuePlan:
         """Before any landing: the last landing's `post_merge`, run once if it is owed
         (R33), and its PRs read back from the forge (R35). Either one unfinished pauses
-        the landings with a Need."""
-        if record is None or plan.phase != "open":
+        the landings with a Need. The read-back runs every pass, whatever the phase and
+        whether anything lands, until the landing's PRs all read merged (l-errors-r3): after
+        a wave's last landing nothing waits on it, so a PR still unmerged is a Need that
+        names the forge-side remedy without pausing anything."""
+        if record is None:
             return plan
         p = self.ports
-        owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
-        if owed and p.post_merge is not None:
-            failed = p.post_merge(owed)
-            if failed is not None:
-                return pause_landings(
-                    plan,
-                    f"post_merge failed after the landing of "
-                    f"{', '.join(owed)}: {failed}; it runs again next pass",
-                )
-        if not any(a.kind == "queue-land" for a in plan.actions):
-            return plan
+        lands = plan.phase == "open" and any(a.kind == "queue-land" for a in plan.actions)
+        if plan.phase == "open":
+            owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
+            if owed and p.post_merge is not None:
+                failed = p.post_merge(owed)
+                if failed is not None:
+                    return pause_landings(
+                        plan,
+                        f"post_merge failed after the landing of "
+                        f"{', '.join(owed)}: {failed}; it runs again next pass",
+                    )
         land = last_landing(record)
-        if land is None:
+        if land is None or (land.at, land.main) in self._merged_landings:
             return plan
         numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
+        reason: str | None = None
         if unread:  # l-errors-r7: a failed read is no verdict on the merge
             why = "; ".join(f"#{n}: {w}" for n, w in sorted(unread.items()))
-            return pause_landings(plan, f"cannot read whether the queue's last landing merged "
-                                  f"({why}); read again next pass")  # fmt: skip
-        if unmerged:
+            reason = (f"cannot read whether the queue's last landing merged ({why}); read "
+                      "again next pass")  # fmt: skip
+        elif unmerged:
             prs = ", ".join(f"#{n}" for n in unmerged)
-            return pause_landings(plan, f"the forge did not mark {prs} merged after the "
-                                  "queue landed it; check the PR (on Gitea, enable "
-                                  "\"autodetect manual merge\")")  # fmt: skip
-        return plan
+            reason = (f"the forge did not mark {prs} merged after the queue landed it; check "
+                      "the PR (on Gitea, enable \"autodetect manual merge\")")  # fmt: skip
+        else:
+            self._merged_landings.add((land.at, land.main))
+            return plan
+        if lands:
+            return pause_landings(plan, reason)
+        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}", wave=plan.wave)
+        return replace(plan, actions=(*plan.actions, need))
 
     # ---------------------------------------------------------- executing (§C, §D)
 
@@ -1526,6 +1832,7 @@ class QueueExecutor:
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
         self._leases = slot_leases(list(history) or ([record] if record else []))
+        self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -1562,6 +1869,10 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject" and record is not None:
                 lines.append(f"{line}: {self._eject(action, record)}")
+            elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
+                if said := self._trial(action):
+                    lines.append(f"{line}: {said}")
+                    self.quiet.add(lines[-1])
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
@@ -1580,6 +1891,24 @@ class QueueExecutor:
             else:  # queue-hold, queue-cleared: the hold handshake
                 lines.append(f"{line}: {self._hold_action(action, record)}")
         return lines
+
+    def _trial(self, action: QueueAction) -> str:
+        """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
+        git could not run keeps nothing and holds nothing: said once per (entry, head)."""
+        if self.ports.trial is None or (action.head, action.base) in self._tried:
+            return ""
+        paths = self.ports.trial(action)
+        if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
+            self._tried.add((action.head, action.base))
+            self.trials[(action.batch, action.head, action.base)] = paths
+            return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
+                    "and target hold" if paths
+                    else "clean: it waits for its build")  # fmt: skip
+        if (action.batch, action.head) in self._trial_warned:
+            return ""
+        self._trial_warned.add((action.batch, action.head))
+        return (f"the trial could not run ({paths.reason}): {action.batch} "
+                "waits as if it were clean")  # fmt: skip
 
     def _build(self, action: QueueAction, queue_base: str) -> str:
         p = self.ports
@@ -1642,6 +1971,20 @@ class QueueExecutor:
             return result, "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
+        if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
+            since = self._waits.setdefault(action.sha, p.now())
+            limit = p.config.check_wait_minutes
+            if p.now() - since < timedelta(minutes=limit):
+                return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+            # review d-r2: a check that never reports on the pushed commit is the operator's
+            self._waits.pop(action.sha, None)
+            detail = (
+                f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
+                f"the check {p.default} requires never reported on the commit the queue pushes"
+            )
+            self._halt("held", detail)
+            return result, f"held: {detail}"
+        self._waits.pop(action.sha, None)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
             self._halt(result.outcome, result.detail, result.main)
@@ -1653,9 +1996,14 @@ class QueueExecutor:
         if p.post_merge is not None and keys:  # R33: once per landing, right after it
             failed = p.post_merge(keys)
             said += "; post_merge ran" if failed is None else f"; post_merge failed: {failed}"
-        unmerged, unread = read_back_split(p.client, p.repo, [x.pr for x in landings])
+        unmerged, unread = settled_read_back(
+            p.client, p.repo, [x.pr for x in landings], sleep=p.sleep
+        )
         if unmerged:
-            said += "; the forge did not mark " + ", ".join(f"#{n}" for n in unmerged) + " merged"
+            said += (
+                "; " + ", ".join(f"#{n}" for n in unmerged)
+                + " not yet marked merged (read again next pass)"
+            )  # fmt: skip
         if unread:
             said += (
                 "; could not read " + ", ".join(f"#{n}" for n in sorted(unread)) + " (read "
@@ -1670,6 +2018,8 @@ class QueueExecutor:
         reason: Literal["conflict", "red", "operator"] = (
             "conflict" if action.reason == "conflict"
             else "operator" if action.reason == "operator" else "red")  # fmt: skip
+        if p.owe is not None and reason != "operator" and action.decision != "skip":
+            p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
                                  detail=action.detail, head=action.head or None))  # fmt: skip
         self.conflicts.pop(key, None)

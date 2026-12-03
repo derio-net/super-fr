@@ -28,13 +28,16 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, over
 
 if TYPE_CHECKING:
     from fr.ghclient import BaseRules, GhClient
+    from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
+    from fr.triage.ci_rerun import RerunMemo
     from fr.triage.claim_sync import ClaimEnv, SyncResult
+    from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
@@ -52,11 +55,12 @@ if TYPE_CHECKING:
     )
     from fr.triage.pacing import Pacer
     from fr.triage.probe import PassPlan
+    from fr.triage.queue_authority import QueueAuthority
     from fr.triage.queue_comment import CommentBook
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
-    from fr.triage.wave_queue import QueuePlan
+    from fr.triage.wave_queue import QueueAction, QueuePlan
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -131,12 +135,14 @@ class DriverState(Protocol):
     reported: set[str]
     _export_failures: int
     _export_refusals: int
+    _cap_refused: bool
+    _plan_occupants: frozenset[str]
     named: list[str] | None
     yes: bool
     max_inflight: int
     workspace_prefix: str
     keep_sessions: bool
-    checkout_paths: dict[str, Path | None]
+    checkout_paths: dict[str, Path]
     single_pass: SinglePass | None
     planned_dispatch: bool
     statuses: Any
@@ -148,6 +154,7 @@ class DriverState(Protocol):
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
     _clients: dict[str, GhClient]
+    _rerun_memo: RerunMemo
     _policies: dict[str, RepoPolicy]
     _checkouts: dict[str, Checkout]
     _runners: dict[str, RunnerLike]
@@ -158,6 +165,7 @@ class DriverState(Protocol):
     _method_source: dict[str, str]
     _ctx_checked: set[str]
     _ctx_held: dict[str, DefaultBranchUnknown]
+    _under_ask: dict[str, str | None]  # per pass: repo -> why it is held under ask (R8)
     _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
@@ -186,6 +194,7 @@ class DriverState(Protocol):
     _held: int
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
+    _pass_started: datetime
     _queue_execs: dict[str, QueueExecutor]
     queue_only: bool
     _queue_admitted: dict[str, Admitted]
@@ -200,7 +209,8 @@ class DriverState(Protocol):
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
-    restart_to: str | None = None
+    restart_to: RestartCause | None = None
+    start_code: CodeIdentity | None = None
     _claims: ClaimEnv | None
     _held_now: dict[str, str]
     publish_failures: set[str]
@@ -212,6 +222,12 @@ class DriverState(Protocol):
     _probed: dict[tuple[str, int, str, str, tuple[str, ...], bool], list[str]]
 
     def _append(self, judgements: Judgements, facts: Facts, batch: Batch, event: Any) -> Batch: ...
+
+    def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str: ...
+
+    def _queue_hand_back_did(
+        self, action: QueueAction, facts: Facts, repo: str
+    ) -> tuple[str, bool]: ...
 
     def _launch(self, facts: Facts, batch: Batch, repo: str) -> Launch: ...
 
@@ -226,6 +242,8 @@ class DriverState(Protocol):
     def _start_fresh(self, name: str, item: Any) -> tuple[str, bool]: ...
 
     def checkout(self, repo: str) -> Checkout: ...
+
+    def unattended_hold(self, repo: str) -> str | None: ...
 
     def client(self, facts: Facts, repo: str) -> GhClient: ...
 
@@ -255,6 +273,8 @@ class DriverState(Protocol):
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
     def _fetched_reader(self, repo: str) -> Checkout: ...
+
+    def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...
 
     def _fetch_once(self, repo: str, checkout: Checkout) -> None: ...
 
@@ -297,6 +317,12 @@ class DriverState(Protocol):
         archives: dict[str, tuple[LivePr, ...]],
         now: datetime,
     ) -> tuple[IdleSession, ...]: ...
+
+    def _batch_sessions(
+        self, facts: Facts, chosen: list[Batch], repos: dict[str, str], live: Mapping[str, LivePr]
+    ) -> dict[str, str]: ...
+
+    def _session_target(self, facts: Facts, batch: Batch, repo: str) -> tuple[str | None, Any]: ...
 
     def _report_once(self, key: str, message: str) -> bool: ...
 
@@ -417,6 +443,15 @@ class DriverState(Protocol):
 
 
 @dataclass(frozen=True)
+class RestartCause:
+    """Why a host driver ends its loop to restart (spec 2026-11-30-batch-driver-resilience
+    R3): *what* is the changed code, as `code_identity.changed` names it."""
+
+    kind: Literal["post_merge", "newer-state"]
+    what: str
+
+
+@dataclass(frozen=True)
 class DriverPorts:
     """The command-layer effects one wave driver run reads, in R1's five groups."""
 
@@ -436,6 +471,7 @@ class DriverPorts:
     pr_branches: Callable[[Facts, str], dict[int, str]]
     patch_id_reader: Callable[[Checkout, Mapping[int, str]], PatchIdOf]
     read_repo: Callable[[Action, Mapping[str, str], ClaimEnv | None], str | None]
+    remote_gate: Callable[[Path], RemoteWriteGate]  # a checkout's git.push/git.pr gate (R5)
 
     # -- the clock
     now: Callable[[], datetime]
@@ -447,13 +483,16 @@ class DriverPorts:
     load_state: Callable[..., tuple[Path, Facts, Judgements]]
     fetch_now: Callable[..., str | None]
     push_now: Callable[..., str | None]
+    release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
     event_writer: Callable[..., EventWriter]
     save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
-    installed_version: Callable[[], str | None]
+    installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]
     ci_none_at: Callable[[Checkout], bool]
+    visibility_client: Callable[[], Any]  # the forge client that reads a repo's visibility (R6)
+    authority: QueueAuthority  # who a queue request is from, and whether that is an operator
 
     # -- work the driver starts
     drive_pass: Callable[[Snapshot], Pass]

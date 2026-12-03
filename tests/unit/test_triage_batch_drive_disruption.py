@@ -23,6 +23,7 @@ import yaml
 from fr.commands import triage_batch_cmd
 from fr.gh import GhError
 from fr.triage import gitseam
+from fr.triage.code_identity import running
 from fr.triage.collect import read_config_lenient
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
@@ -53,6 +54,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     sleeps_fixture,
     world_fixture,
 )
+from tests.unit.triage_driver_helpers import installed_as, make_driver
 
 CLOSEOUT_ITEM = f"{REPO}/run/closeout-b1"  # a per-batch close-out, recorded before R15
 COLLECTED_ITEM = f"{REPO}/run/closeout-2026-10-02-1"
@@ -519,7 +521,7 @@ def test_a_post_merge_that_installs_a_newer_fr_restarts_the_driver_on_it(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "_installed_version", lambda: "99.0.0")
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
     lock = tmp_path / "drive.lock"
     held: list[bool] = []
     real_exec = triage_batch_cmd._exec
@@ -544,16 +546,85 @@ def test_no_restart_when_post_merge_installed_the_same_fr(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch, execs: list[list[str]],
 ) -> None:  # fmt: skip
-    from fr import __version__
-
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "_installed_version", lambda: __version__)
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", running)
     _naps_until(monkeypatch, 1)
     result = _drive_named(tmp_path, "--yes")
     assert isinstance(result.exception, _StopError), result.output
     assert execs == []
+
+
+def test_a_post_merge_that_changed_only_the_code_restarts(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, execs: list[list[str]], sleeps: list[float],
+) -> None:  # fmt: skip
+    from fr import __version__
+    from fr.triage.code_identity import CodeIdentity
+
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    now = running()
+    other = CodeIdentity(now.version, now.package_dir, "0" * 64)
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: other)
+    result = _drive_named(tmp_path, "--yes")
+    assert isinstance(result.exception, _StopError), result.output
+    assert len(execs) == 1
+    assert f"restart: post_merge installed new code at fr {__version__}" in result.output
+
+
+def test_a_post_merge_that_changed_nothing_never_restarts(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, execs: list[list[str]],
+) -> None:  # fmt: skip
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", running)
+    _naps_until(monkeypatch, 1)
+    result = _drive_named(tmp_path, "--yes")
+    assert isinstance(result.exception, _StopError), result.output
+    assert execs == []
+
+
+def test_an_unreadable_installed_identity_never_restarts(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, execs: list[list[str]],
+) -> None:  # fmt: skip
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: None)
+    _naps_until(monkeypatch, 1)
+    result = _drive_named(tmp_path, "--yes")
+    assert isinstance(result.exception, _StopError), result.output
+    assert execs == []
+
+
+def test_a_driver_without_start_code_never_restarts(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    asked: list[int] = []
+
+    def installed() -> object:
+        asked.append(1)
+        return installed_as("99.0.0")
+
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", installed)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
+        max_inflight=4, yes=True,
+    )  # fmt: skip
+    assert driver.start_code is None
+    driver.run_pass()
+    assert driver.restart_to is None
+    assert asked == []  # no child process for a driver that cannot restart (p1-r2)
 
 
 def test_once_never_restarts(
@@ -563,7 +634,7 @@ def test_once_never_restarts(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "_installed_version", lambda: "99.0.0")
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert execs == []
@@ -577,7 +648,7 @@ def test_a_restart_that_cannot_exec_says_why_and_how_to_resume(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
-    monkeypatch.setattr(triage_batch_cmd, "_installed_version", lambda: "99.0.0")
+    monkeypatch.setattr(triage_batch_cmd, "installed_identity", lambda: installed_as("99.0.0"))
 
     def _execve(path: str, argv: list[str], env: dict[str, str]) -> None:
         raise FileNotFoundError(2, "No such file or directory", path)
@@ -739,3 +810,28 @@ def test_a_failed_remote_branch_read_for_a_dispatch_does_not_end_the_loop(
     assert isinstance(result.exception, _StopError), result.output
     assert result.output.count("Could not resolve host") == 1
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b1"]
+
+
+def test_an_unread_installed_identity_after_post_merge_is_said(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """lens l-errors-r1: a driver that cannot read what post_merge installed says so, and
+    does not restart."""
+    from fr.triage.code_identity import IdentityUnread, running
+
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    _merged(world, tmp_path)
+    checkout.released = True
+    monkeypatch.setattr(
+        triage_batch_cmd, "installed_identity", lambda: IdentityUnread("`fr --identity` exited 1")
+    )
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
+        max_inflight=4, yes=True,
+    )  # fmt: skip
+    driver.start_code = running()
+    driver.run_pass()
+    assert driver.restart_to is None
+    err = " ".join(capsys.readouterr().err.split())
+    assert "could not read the installed fr's identity" in err and "exited 1" in err

@@ -27,16 +27,17 @@ def _repo(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def test_the_ops_chain_is_one_hop_to_two() -> None:
+def test_the_ops_chain_starts_with_the_hop_to_two() -> None:
+    # 2 -> 3 is the tester-gate-walker hop (`tests/unit/test_migration_ops_env.py`).
     chain = MIGRATIONS.chain("ops", PRE_FRAMEWORK_VERSION)
-    assert [s.to_version for s in chain] == [2]
+    assert [s.to_version for s in chain] == [2, 3]
 
 
 def test_a_v1_ops_yaml_migrates_stamp_only(tmp_path: Path) -> None:
     path = _repo(tmp_path, V1)
     report = run_migrations(path.parents[4], dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == V1.replace("schema_version: 1", "schema_version: 2", 1)
+    assert path.read_text() == V1.replace("schema_version: 1", "schema_version: 3", 1)
 
 
 def test_a_v1_file_carrying_none_is_refused_byte_identical(tmp_path: Path) -> None:

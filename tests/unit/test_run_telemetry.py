@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -1222,3 +1223,28 @@ def test_a_backgrounded_suite_passes_the_deliver_gate_end_to_end(
     _touch("2026-09-21T16:20:00+00:00")
     with pytest.raises((typer.Exit, click.exceptions.Exit)):
         run_cmd._witness(verify_tests_log("deliver", str(log), tmp_path, opened=opened))
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [
+        ("2026-09-21T16:05:00.123Z", "2026-09-21T16:05:00.123000+00:00"),
+        ("2026-09-21T16:05:00+00:00", "2026-09-21T16:05:00+00:00"),
+        ("2026-09-21T18:05:00+02:00", "2026-09-21T16:05:00+00:00"),
+        ("2026-09-21T16:05:00", "2026-09-21T16:05:00+00:00"),
+        ("", None),
+        (None, None),
+        (5, None),
+        ("nope", None),
+    ],
+)
+def test_parse_timestamp_contract(value: object, want: str | None) -> None:
+    from fr.run.telemetry import parse_timestamp
+
+    got = parse_timestamp(value)
+    if want is None:
+        assert got is None
+    else:
+        assert got is not None
+        assert got.isoformat() == want
+        assert got.utcoffset() == timedelta(0)

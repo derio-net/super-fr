@@ -61,10 +61,10 @@ from fr.plan_validator_wrapper import (
     validator_wrapper_path,
 )
 from fr.spec_table import (
-    _SPEC_TABLE_HEADER_RE,
-    _append_spec_row,
-    _ensure_section_text,
-    _validate_spec_section,
+    SPEC_TABLE_HEADER_RE,
+    append_spec_row,
+    ensure_section_text,
+    validate_spec_section,
 )
 from fr.types import PHASE_TIERS
 from fr.version_floor import admits
@@ -282,7 +282,7 @@ def create(
 
             candidate = emitted_path(repo_root, spec_str).resolve()
         if candidate.exists():
-            _validate_spec_section(candidate)
+            validate_spec_section(candidate)
             spec_path = candidate
         # If the spec file doesn't exist yet, we skip the row — the operator
         # can add it by hand when they create the spec file.
@@ -360,9 +360,9 @@ def create(
 
     if spec_path is not None:
         spec_text = spec_path.read_text()
-        if not _SPEC_TABLE_HEADER_RE.search(spec_text):
-            write_text_atomic(spec_path, _ensure_section_text(spec_text))
-        _append_spec_row(
+        if not SPEC_TABLE_HEADER_RE.search(spec_text):
+            write_text_atomic(spec_path, ensure_section_text(spec_text))
+        append_spec_row(
             spec_path,
             plan_name=slug,
             repo=target_repo,
@@ -504,92 +504,6 @@ def _build_phase_doc(ps: PhaseSpec) -> dict[str, Any]:
             "completion": {"at": None, "note": None, "observed_prs": []},
         },
     }
-
-
-# ---------------------------------------------------------------------------
-# fr.plan.tick / fr.plan.complete_phase
-
-
-def tick(
-    plan_dir: Path,
-    step_id: str,
-    *,
-    state: Literal["x", "-"] = "x",
-    note: str | None = None,
-) -> None:
-    """Mark a step ticked or skipped. Idempotent on re-tick.
-
-    Writes to whichever phase yaml contains the step. Stages but does
-    not commit. Validates the result by re-parsing.
-    """
-    if state == "-" and not note:
-        raise PlanEditError("--state - (skipped) requires --note")
-
-    plan = parse(plan_dir)
-    repo_root = plan.repo_root
-
-    # Find the phase yaml that owns this step id
-    target_phase_n: int | None = None
-    for phase in plan.phases:
-        for task in phase.tasks:
-            for step in task.steps:
-                if step.id == step_id:
-                    target_phase_n = phase.phase.number
-                    break
-            if target_phase_n is not None:
-                break
-        if target_phase_n is not None:
-            break
-    if target_phase_n is None:
-        raise PlanEditError(f"step id {step_id!r} not found in any phase")
-
-    phase_path = plan_dir / f"{target_phase_n:02d}.yaml"
-    text = phase_path.read_text()
-    raw = yaml.safe_load(text)
-
-    current = raw["state"]["steps"][step_id]
-    if current.get("state") == state and (note is None or current.get("note") == note):
-        return  # idempotent
-
-    raw["state"]["steps"][step_id] = {
-        "state": state,
-        "ticked_at": _now_iso(),
-        "note": note,
-    }
-    write_text_atomic(phase_path, rewrite_phase_text(text, raw, "state"))
-
-    # Re-parse to validate schema still holds
-    parse(plan_dir)
-    _stage(repo_root, [phase_path])
-
-
-def complete_phase(plan_dir: Path, phase_n: int, *, note: str | None = None) -> None:
-    """Mark a phase complete via state.completion.at + (required for manual) note."""
-    plan = parse(plan_dir)
-    matched = next((p for p in plan.phases if p.phase.number == phase_n), None)
-    if matched is None:
-        raise PlanEditError(f"phase {phase_n} not found in plan")
-
-    if matched.phase.tag == "manual" and not note:
-        raise PlanEditError(f"phase {phase_n} is manual; --note is required")
-
-    if matched.phase.tag == "agentic":
-        unticked = [sid for sid, s in matched.state.steps.items() if s.state == " "]
-        if unticked:
-            raise PlanEditError(
-                f"phase {phase_n} (agentic) has unticked steps: {sorted(unticked)}. "
-                f"tick them first OR open a rework plan if they're being deferred."
-            )
-
-    phase_path = plan_dir / f"{phase_n:02d}.yaml"
-    text = phase_path.read_text()
-    raw = yaml.safe_load(text)
-    raw["state"]["completion"]["at"] = _now_iso()
-    if note is not None:
-        raw["state"]["completion"]["note"] = note
-    write_text_atomic(phase_path, rewrite_phase_text(text, raw, "state"))
-    parse(plan_dir)
-    _stage(plan.repo_root, [phase_path])
 
 
 def set_tracking_issue(plan_dir: Path, phase_n: int, url: str) -> None:

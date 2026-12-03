@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from fr.artifacts.atomic import write_text_atomic
 from fr.labels import FR_AWAITING_LIVE
 from fr.triage.errors import TriageError
+from fr.triage.logins import matches
 from fr.triage.model import (
     JUDGEMENTS_READS,
     JUDGEMENTS_SCHEMA,
@@ -286,7 +287,7 @@ def distrust(author: str | None, cross_repo: bool | None, allowed: frozenset[str
         return "its author and origin were never read; re-collect"
     if cross_repo:
         return "opened from a fork"
-    if author.lower() not in allowed:
+    if not matches(author, None, allowed):
         return f"by {author}, not an allowed author"
     return None
 
@@ -314,7 +315,7 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     if event is None or repo is None:
         return []
     pool = [p for issue in _members(batch, facts) for p in issue.prs]
-    pool += [*facts.prs, *facts.batch_prs]
+    pool += facts.collected_prs()
     seen: set[int] = set()
     out: list[PullRequest] = []
     for p in pool:

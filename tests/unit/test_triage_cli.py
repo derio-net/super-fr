@@ -49,6 +49,9 @@ class _Forge:
     ) -> list[dict[str, Any]]:
         return []
 
+    def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
+        return []
+
     def issue_associations(self, *, repo: str, state: str, limit: int) -> dict[int, str]:
         return {}
 
@@ -154,8 +157,9 @@ def test_pr_limit_widens_the_window_and_a_full_list_warns(
     assert result.exit_code == 0, result.output
     assert forge.pr_limits == [n]
     assert (
-        f"the PR list for derio-net/super-fr returned exactly its limit ({n}), so it may be "
-        "cut short; raise it with --pr-limit"
+        f"the PR history (open and closed PRs) for derio-net/super-fr returned exactly its limit "
+        f"({n}), so older PRs' issue links may be missing; open PRs are listed separately; "
+        "raise it with --pr-limit"
     ) in result.output
     facts = json.loads((tmp_path / "facts.json").read_text(encoding="utf-8"))
     assert facts["warnings"] == [{"source": "prs", "target": "derio-net/super-fr", "limit": n}]

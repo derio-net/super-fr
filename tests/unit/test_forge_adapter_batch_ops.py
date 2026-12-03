@@ -54,18 +54,28 @@ def _fake(monkeypatch: pytest.MonkeyPatch, returns: dict[tuple[str, ...], Any]) 
 def test_list_issue_comments_returns_body_author_and_created_at(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    nodes = [
+        {
+            "author": {"__typename": "User", "login": "a"},
+            "authorAssociation": "MEMBER",
+            "body": "first",
+            "createdAt": "2026-09-25T10:00:00Z",
+        },
+        {"author": {"login": "b"}, "body": "second", "createdAt": "2026-09-26T10:00:00Z"},
+    ]
     raw = {
-        "comments": [
-            {
-                "author": {"login": "a"},
-                "authorAssociation": "MEMBER",
-                "body": "first",
-                "createdAt": "2026-09-25T10:00:00Z",
-            },
-            {"author": {"login": "b"}, "body": "second", "createdAt": "2026-09-26T10:00:00Z"},
-        ]
+        "data": {
+            "repository": {
+                "issueOrPullRequest": {
+                    "comments": {
+                        "nodes": nodes,
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                }
+            }
+        }
     }
-    fake = _fake(monkeypatch, {("issue", "view"): json.dumps(raw)})
+    fake = _fake(monkeypatch, {("api", "graphql"): json.dumps(raw)})
 
     comments = RealGhClient().list_issue_comments(REPO, 577)
 
@@ -76,6 +86,7 @@ def test_list_issue_comments_returns_body_author_and_created_at(
             "body": "first",
             "created_at": "2026-09-25T10:00:00Z",
             "id": None,
+            "is_bot": False,
         },
         {
             "association": "",
@@ -83,9 +94,15 @@ def test_list_issue_comments_returns_body_author_and_created_at(
             "body": "second",
             "created_at": "2026-09-26T10:00:00Z",
             "id": None,
+            "is_bot": None,
         },
     ]
-    assert fake.calls == [["issue", "view", "577", "--repo", REPO, "--json", "comments"]]
+    owner, name = REPO.split("/")
+    (call,) = fake.calls
+    assert call[:2] == ["api", "graphql"]
+    assert [f"owner={owner}", f"name={name}", "number=577"] == [
+        a for a in call if a.split("=", 1)[0] in {"owner", "name", "number"}
+    ]
 
 
 def test_list_prs_by_head_lists_every_state_for_the_branch(
@@ -134,6 +151,8 @@ def test_pr_view_shapes_state_draft_head_oid_and_mergeable(
         "baseRefName": "main",
         "mergeable": "MERGEABLE",
         "mergeStateStatus": "BEHIND",
+        "headRepository": {"name": "super-fr"},
+        "headRepositoryOwner": {"login": "derio-net"},
     }
     fake = _fake(monkeypatch, {("pr", "view"): json.dumps(raw)})
 
@@ -152,6 +171,7 @@ def test_pr_view_shapes_state_draft_head_oid_and_mergeable(
         "title": "",
         "body": "",
         "labels": None,  # no `labels` key in the payload: unread, never "none" (l-errors-r2)
+        "head_repo": "derio-net/super-fr",  # run-state-ci-cost l-security-r2
     }
 
 

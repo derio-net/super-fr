@@ -14,7 +14,6 @@ from typing import Any
 
 from rich.markup import escape
 
-from fr import __version__
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -26,6 +25,7 @@ from fr.triage.batch import (
 from fr.triage.batch_dispatch import conflict_brief, red_brief
 from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
+from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
@@ -36,6 +36,7 @@ from fr.triage.handback_rules import (
     conflict_item_id,
     fresh_conflicts,
     red_decision,
+    takes_message,
 )
 from fr.triage.model import (
     Batch,
@@ -47,7 +48,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
-from fr.triage.wave_driver_ports import DriverState
+from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
 
@@ -171,12 +172,12 @@ class RecoveryMixin(DriverState):
                 "failed",
                 f"{said}; hand-back to {target.id} failed, retried next pass: {failure}",
             ), False
-        if status == "idle":
+        if takes_message(status):
             event = event.model_copy(update={"delivered": "session", "handle": target.id})
             self._append(judgements, facts, batch, event)
             pending = " (pending)" if isinstance(self.runner(name), Mailbox) else ""
             return f"{said}; handed back{pending} to its session {target.id}", True
-        if status not in (None, "absent", "done"):
+        if status not in (None, "absent"):
             return self._probe_said(
                 batch,
                 action,
@@ -357,9 +358,9 @@ class RecoveryMixin(DriverState):
         repo: str,
         brief: str = "",
     ) -> tuple[str, bool]:
-        """Deliver the brief (*brief*, else the conflict brief): to the target's idle session,
-        else nothing while it is working or blocked, else to a fresh conflict session (R20,
-        R23)."""
+        """Deliver the brief (*brief*, else the conflict brief): to the target's session when
+        it takes a message (idle or done, R3), else nothing while it is working or blocked,
+        else to a fresh conflict session (R20, R23)."""
         last = last_dispatch(batch)
         name, target, launch = self._hand_back_target(facts, batch, repo)
         branch = last.branch if last else batch_branch(batch)
@@ -383,13 +384,13 @@ class RecoveryMixin(DriverState):
                 f"{stopped}; hand-back to {target.id} failed, retried next pass: {failure}",
                 False,
             )
-        if status == "idle":
+        if takes_message(status):
             event = self._conflict_event(exc, batch, "session", target.id)
             self._append(judgements, facts, batch, event)
             if isinstance(self.runner(name), Mailbox):  # sent once the agent records it (§F)
                 return f"{stopped}; handed-back (pending) to its session {target.id}", True
             return f"{stopped}; handed back to its session {target.id}", True
-        if status not in (None, "absent", "done"):
+        if status not in (None, "absent"):
             return f"{stopped}; its session is {status}: nothing sent, retried next pass", False
         return self._fresh_conflict(
             exc, stopped, judgements, facts, batch, repo, brief=brief, name=name, launch=launch,
@@ -439,8 +440,8 @@ class RecoveryMixin(DriverState):
 
     def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]:
         """The hand-back's session step, shared by batch-PR and archive conflicts: the
-        target's status, messaging it the brief when it is idle. None: the runner can
-        neither tell nor take a message (a fresh session follows, as on `absent`);
+        target's status, messaging it the brief when it takes one (`idle`, `done`). None: the
+        runner can neither tell nor take a message (a fresh session follows, as on `absent`);
         `failed` with the error: retried next pass, never the drive's end."""
         runner = self.runner(name)
         if not (
@@ -450,7 +451,7 @@ class RecoveryMixin(DriverState):
             return None, ""
         try:
             status = runner.session_statuses([target]).get(target.id, "unknown")
-            if status == "idle":
+            if takes_message(status):
                 runner.message(target, brief)
         except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
             return "failed", str(exc)
@@ -528,9 +529,19 @@ class RecoveryMixin(DriverState):
             write = self.ports.event_writer(self.target, facts, read_errors=True)
             for other in also:
                 write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
-        installed = self.ports.installed_version()
-        if installed is not None and installed != __version__:
-            self.restart_to = installed  # after this pass: see `batch_drive_command`
+        # a driver with no start identity never restarts: read nothing for it (p1-r2)
+        what = None
+        if self.start_code is not None:
+            now = self.ports.installed_code()
+            what = changed(self.start_code, now)
+            if isinstance(now, IdentityUnread):  # never silent on old code (l-errors-r1)
+                self._report_once(
+                    f"identity\0{now.reason}",
+                    f"could not read the installed fr's identity ({now.reason}); this driver "
+                    "keeps its code and does not restart on what post_merge installed",
+                )
+        if what is not None:
+            self.restart_to = RestartCause("post_merge", what)  # after this pass (gh#998)
         if facts.config_for(repo).post_merge_restart == "idle":
             name = str(self._launch(facts, batch, repo).runner)  # restarted at the pass's end
             self._restart.setdefault(

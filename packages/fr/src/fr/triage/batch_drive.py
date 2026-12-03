@@ -75,6 +75,8 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
+from fr.triage.closeout_revive import revived_actions
+from fr.triage.handback_plan import owed_actions, red_actions, red_session, rerun_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
     CLOSEOUT_HANDBACKS,
@@ -373,6 +375,10 @@ class Snapshot:
     collected_narrowed: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
     collected_pushed: frozenset[str] = frozenset()
     collected_reopened: Mapping[str, LivePr] = field(default_factory=dict)
+    # a closed marker with no recorded PR: an open trusted PR on its branch (R7, #1843)
+    collected_revived: Mapping[str, LivePr] = field(default_factory=dict)
+    # the other open trusted PR numbers on a revived marker's branch (newest first)
+    collected_revived_extra: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     # The wave merge queue (spec 2026-11-19-wave-merge-queue §A): repo -> its `queue:`
     # config for every repo the queue drives (all of them: the one merge path, R22), the
     # queue records,
@@ -389,6 +395,7 @@ class Snapshot:
     # Each queue repo's default branch name: an entry based on any other is refused.
     queue_defaults: Mapping[str, str] = field(default_factory=dict)
     queue_conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)
+    queue_trials: Mapping[tuple[str, str, str], tuple[str, ...]] = field(default_factory=dict)
     queue_closeouts: Mapping[str, bool] = field(default_factory=dict)
     # repo -> its open housekeeping PRs (a DevOps stage's ops branch) whose `approved-fr` is
     # recorded and valid on the queue's events, with the time it was recorded (R32).
@@ -503,6 +510,9 @@ class Pass:
     # One plan per repo the wave merge queue drives (spec 2026-11-19-wave-merge-queue §A):
     # its report actions are in `actions`, the rest are the queue executor's.
     queues: tuple[QueuePlan, ...] = ()
+    # The batches that held an in-flight slot when this pass planned its dispatches (before
+    # them): the executor counts the cap from this set, never from the stages (R2).
+    occupants: frozenset[str] = frozenset()
 
 
 # ------------------------------------------------------- idle sessions (R7, R8)
@@ -959,6 +969,12 @@ def _collected_step(
         return Action("blocked", first, f"close-out PR #{pr.number} ({pr.head_ref}) {wrong}; it "
                       "is never merged", pr=pr.number, items=members), "blocked"  # fmt: skip
     conflict = conflicting(pr.mergeable, pr.merge_state)
+    if (
+        pr.checks == "failing"
+        and not conflict
+        and (planned := rerun_actions(first, pr, snap.warned)) is not None
+    ):  # batch-driver-resilience R12: cancelled-only CI is re-run once first
+        return (planned[0] if planned else None), "closing"
     if pr.checks == "failing" or conflict:
         what = (
             "conflicts with its base"
@@ -1115,14 +1131,6 @@ def _probe_action(bid: str, pr: LivePr) -> Action:
                   pr=pr.number, head=pr.head)  # fmt: skip
 
 
-def _red_action(bid: str, pr: LivePr) -> Action:
-    # Said on every pass: the command's recovery (§C) decides whether this pass has
-    # anything new to report, from the recorded events, not from memory.
-    return Action("warn", bid, f"PR #{pr.number} CI failing at {pr.head[:12]}: "
-                  f"{', '.join(pr.failing)}", pr=pr.number, head=pr.head, red=True,
-                  checks=pr.failing)  # fmt: skip
-
-
 def _member_reports(
     entries: Sequence[QueueEntry], snap: Snapshot, repo: str
 ) -> tuple[list[Action], list[str], list[str]]:
@@ -1130,7 +1138,7 @@ def _member_reports(
     the queue's own snapshot (R4): failing is a red `warn` wherever it sits; unapproved is
     *awaiting* (an unapproved draft is no member); approved but not delivered (readiness R2)
     or gated (fr-ops R14) is *awaiting* and `held`. Only what the queue admits is ready."""
-    from fr.triage.readiness import batch_readiness, gated
+    from fr.triage.readiness import batch_readiness, delivered, gated
 
     qs = queue_snapshot(snap, repo)
     actions: list[Action] = []
@@ -1142,7 +1150,10 @@ def _member_reports(
         if pr is None or pr.state != "OPEN":
             continue
         if pr.checks == "failing":  # wherever it sits: reported now, not when it leads
-            actions.append(_red_action(bid, pr))
+            session = red_session(entry.batch, pr, snap.session_status)
+            actions.extend(
+                red_actions(bid, pr, delivered(entry.batch, pr, qs), snap.warned, session)
+            )
             continue
         r = batch_readiness(entry.batch, qs)
         if r.admits:
@@ -1317,7 +1328,8 @@ def queue_snapshot(
         hold=snap.queue_holds.get(repo), hold_read=repo in snap.queue_holds,
         releases=snap.queue_releases.get(repo, ()), base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
-        conflicts=snap.queue_conflicts, eligible=eligible, sessions=snap.session_status,
+        conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
+        sessions=snap.session_status,
         head_changed=snap.head_changed, closeout_landed=closeout,
         others=tuple(OtherEntry(a.key, a.kind, a.pr.number, a.wave, a.at, a.batch) for a in mine),
         refused={r.key: r.reason for r in refused},
@@ -1360,6 +1372,22 @@ def _queue_plans(
     held = tuple(held)
     return [plan_queue(queue_snapshot(snap, repo, held, admitted, refused))
             for repo in sorted(snap.wave_queues)]  # fmt: skip
+
+
+def cap_occupants(
+    snap: Snapshot, stages: Mapping[str, BatchStage], open_waves: Mapping[str, int | None]
+) -> frozenset[str]:
+    """The batches holding an in-flight slot: the ONE rule the planner's dispatch cap and
+    the executor's both read (spec 2026-11-30-batch-driver-truth R1)."""
+    from fr.triage.wave_queue import waits_on_queue
+
+    return frozenset(
+        b.id for b in snap.batches
+        if stages.get(b.id) in IN_FLIGHT
+        # R36: a delivered PR waiting on a later queue than the open one takes no slot
+        and not ((repo := snap.repos.get(b.id, "")) in open_waves
+                 and waits_on_queue(b, stages.get(b.id), open_wave=open_waves[repo]))
+    )  # fmt: skip
 
 
 def drive_pass(snap: Snapshot) -> Pass:
@@ -1532,7 +1560,10 @@ def drive_pass(snap: Snapshot) -> Pass:
         )
     # R15: one collected close-out per wave, at most one per repo, none while one is under way.
     started: set[str] = set()
+    revived, adopting = revived_actions(snap)  # #1843: a late PR is adopted, never doubled
     for repo, group in sorted(collecting, key=lambda k: (k[0], k[1] is None, k[1] or 0)):
+        if repo in adopting:
+            continue
         if blockers := blocking.get((repo, group)):
             said = ", ".join(f"{bid} ({why})" for bid, why in blockers)
             actions.append(Action("held", blockers[0][0], f"the wave's close-out waits for {said}"))
@@ -1564,6 +1595,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         )  # fmt: skip
 
     # 3. Archive.
+    actions.extend(revived)
     archives_blocked = 0
     for marker in snap.closeouts:  # R15: one step per collected close-out, never per member
         reopened = snap.collected_reopened.get(marker.item)
@@ -1687,21 +1719,22 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 4. Dispatch.
     # The cap counts every batch in flight, selected or not (review rg-3); the
     # summary's own figure is the selection's, which is what this drive waits on.
-    from fr.triage.wave_queue import operator_work, waits_on_queue
+    from fr.triage.wave_queue import operator_work
 
-    occupants = {
-        b.id for b in snap.batches
-        if stages.get(b.id) in IN_FLIGHT
-        # R36: a delivered PR waiting on a later queue than the open one takes no slot
-        and not ((repo := snap.repos.get(b.id, "")) in open_waves
-                 and waits_on_queue(b, stages.get(b.id), open_wave=open_waves[repo]))
-    }  # fmt: skip
+    occupants = set(cap_occupants(snap, stages, open_waves))
+    before = frozenset(occupants)
     driven = {b.id for b in chosen}
     in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, exports_blocked + archives_blocked + closeouts_held + queue_needs
     pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
+    owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
+    actions.extend(owing)
+    pending += len(owing)
+    # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
+    # from done and stalled; counting the re-run too keeps that true if either ever changes
+    pending += sum(a.kind == "ci-rerun" for a in actions)
     for batch in sorted(chosen, key=_dispatch_key):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue
@@ -1801,6 +1834,7 @@ def drive_pass(snap: Snapshot) -> Pass:
             held=len(held_by),
             gated=gated,
         ),
+        occupants=before,
         awaiting=frozenset(awaiting),
         ready=frozenset(ready_members),
         admitted={a.key: a for a in admitted},

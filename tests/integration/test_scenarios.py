@@ -230,12 +230,14 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
+        "push-settings-gate",
         "opencode-store-v2",
         "opencode-plugin-v2",
         "closeout-owed",
         "triage-closed-in-progress",
         "triage-config-skew",
         "triage-nav-pages",
+        "history-page-ux",
         "triage-cancelled-terminal",
         "prerelease-command-shape",
         "triage-claims-held",
@@ -266,6 +268,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-ops-status-apply",
         "fr-ops-seal",
         "fr-ops-gate-stage",
+        "tester-gate-walk",
         "gate-backfill-dry-run",
         "gate-backfill-apply",
         "printed-commands-run",
@@ -292,6 +295,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "wave-queue-release-hold",
         "config-homes",
         "spec-requirements-table",
+        "ops-gate-quiet",
     }
     assert on_disk == here
 
@@ -416,6 +420,10 @@ def test_placement_move_and_drift(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-move-and-drift", installed, tmp_path)
 
 
+def test_push_settings_gate(installed: Path, tmp_path: Path) -> None:
+    _scenario("push-settings-gate", installed, tmp_path)
+
+
 def test_repo_settings_git_policy(installed: Path, tmp_path: Path) -> None:
     _scenario("repo-settings-git-policy", installed, tmp_path)
 
@@ -478,6 +486,10 @@ def test_triage_config_skew(installed: Path, tmp_path: Path) -> None:
 
 def test_triage_nav_pages(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-nav-pages", installed, tmp_path)
+
+
+def test_history_page_ux(installed: Path, tmp_path: Path) -> None:
+    _scenario("history-page-ux", installed, tmp_path)
 
 
 def test_prerelease_command_shape(installed: Path, tmp_path: Path) -> None:
@@ -578,6 +590,14 @@ def test_fr_ops_seal(installed: Path, tmp_path: Path) -> None:
 
 def test_fr_ops_gate_stage(installed: Path, tmp_path: Path) -> None:
     _scenario("fr-ops-gate-stage", installed, tmp_path)
+
+
+def test_ops_gate_quiet(installed: Path, tmp_path: Path) -> None:
+    _scenario("ops-gate-quiet", installed, tmp_path)
+
+
+def test_tester_gate_walk(installed: Path, tmp_path: Path) -> None:
+    _scenario("tester-gate-walk", installed, tmp_path)
 
 
 def test_fr_ops_gate_probes(installed: Path, tmp_path: Path) -> None:

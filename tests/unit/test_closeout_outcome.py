@@ -648,3 +648,57 @@ def test_l_errors_r10_a_close_command_failure_is_reported_never_a_traceback(
     assert res.exit_code == 2, res.output
     assert "the outcome is recorded, but its close commands cannot be read" in res.output
     assert "Traceback" not in res.output
+
+
+# --- review p4-r4: under quiet and stealth the artifact pin's walks are excluded too ----
+
+
+def test_p4_r4_a_walk_the_artifact_pin_carries_does_not_discharge_a_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--artifact-pin <sha>` (with `--pr-head`) unions the walks the pin carries
+    (`fr.ops.placement.pin_walks`, which reads every feature's fragments at the pin) into
+    the head-free exclusion."""
+    from fr.acceptance.model import Walk
+    from fr.ops import placement
+
+    root = _walk_repo(tmp_path)
+    pin_walk = {"strategy": "live", "harness": "b", "model": "m", "outcome": "pass",
+                "at": "2026-11-27T08:00:00Z", "evidence": "pin"}  # fmt: skip
+    rows = [_w_row("r1", issues=["acme/gizmo#7"]),
+            _w_row("r2", harnesses=["a", "b"], walks=[pin_walk]), _w_row("r3")]  # fmt: skip
+    (root / W_FRAGMENT).write_text(_w_fragment(rows))
+    _git(root, "commit", "-qam", "the artifact branch carries a walk on b")
+    head = _git(root, "rev-parse", "HEAD~1").strip()  # the PR head: no walk
+    seen: list[tuple[Path, str]] = []
+
+    def pin_walks(at: Path, sha: str) -> dict[str, set[Walk]]:
+        seen.append((at, sha))
+        return {"r2": {Walk.model_validate(pin_walk)}}
+
+    monkeypatch.setattr(placement, "pin_walks", pin_walks)
+    res = _w(root, monkeypatch, "--step", "2", "--ran", "--evidence", "E", "--harness", "a",
+             "--pr-head", head, "--artifact-pin", "f" * 40)  # fmt: skip
+
+    assert res.exit_code == 0, res.output
+    assert seen and seen[0][1] == "f" * 40
+    assert _w_rows(root)["r2"].status == "walk-owed"  # type: ignore[attr-defined]
+    assert "still owed: b" in res.output
+
+
+def test_p4_r4_an_unreadable_artifact_pin_refuses_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _walk_repo(tmp_path)
+    head = _git(root, "rev-parse", "HEAD").strip()
+    before = _commits(root)
+    # repo placement has no artifact pin: the real read refuses
+    res = _w(root, monkeypatch, "--step", "2", "--ran", "--evidence", "E", "--pr-head", head,
+             "--artifact-pin", "f" * 40)  # fmt: skip
+    assert res.exit_code == 2, res.output
+    assert _commits(root) == before
+    res = _w(root, monkeypatch, "--step", "2", "--ran", "--evidence", "E",
+             "--artifact-pin", "f" * 40)  # fmt: skip
+    assert res.exit_code == 2, res.output
+    assert "--pr-head" in res.output
+    assert _commits(root) == before

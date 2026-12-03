@@ -67,6 +67,12 @@
 // A failed lookup falls back to the plugin's directory. Unbind alone stays in the
 // plugin's directory (consumer-delivery R7): a deleted session has nothing to ask.
 //
+// A CHILD session (an OpenCode subagent) has no sentinel of its own: the shell
+// gate and the push guard judge it with its nearest armed ancestor's sentinel
+// (./sentinel `gatingSession`, ./session `createSessionAncestry`), and a child's
+// completed pipeline skill arms its ROOT session, as on Claude Code, where a
+// subagent shares the root's session id (spec 2026-12-01-opencode-child-guard).
+//
 // EXPORT DISCIPLINE: this module's only export is the default definition.
 // Helpers live in ./marker, ./idle, ./claim, ./pin, ./sentinel, ./guard,
 // ./push, ./nag, ./bind, ./rules and ./spawn.
@@ -84,8 +90,13 @@ import { createNagHandler, sharedServed } from "./nag";
 import { createPinHandler, type ShellCreateEvent } from "./pin";
 import { decidePush } from "./push";
 import { createRulesHandler } from "./rules";
-import { writePipelineSentinel } from "./sentinel";
-import { createSessionDirectoryResolver, sharedSessionDirectories } from "./session";
+import { announceWalkStop, gatingSession, isPipelineSkillCall, writePipelineSentinel } from "./sentinel";
+import {
+  createSessionAncestry,
+  createSessionDirectoryResolver,
+  sharedSessionDirectories,
+  sharedSessionParents,
+} from "./session";
 
 // This is intentionally a short exclusion list, not a writer allowlist: new
 // path-carrying tools fail closed. The shell tool (`shell` in OpenCode 2,
@@ -296,7 +307,9 @@ const plugin: Plugin.Plugin = {
       session: ctx.session,
       fallback: directory,
       cache: sharedSessionDirectories(),
+      parents: sharedSessionParents(),
     });
+    const ancestry = createSessionAncestry({ session: ctx.session, cache: sharedSessionParents() });
 
     await ctx.tool.hook("execute.before", async (event) => {
       // Before the gate, and whatever the tool: a child's first call of ANY
@@ -312,9 +325,11 @@ const plugin: Plugin.Plugin = {
         const input = (event.input ?? {}) as { command?: unknown; workdir?: unknown };
         const command = typeof input.command === "string" ? input.command : "";
         const cwd = shellCwd(here, input.workdir);
-        const refusal = decideShell(command, cwd, event.sessionID);
+        // A child session is judged with the nearest armed ancestor's sentinel.
+        const gateID = await gatingSession(event.sessionID, ancestry);
+        const refusal = decideShell(command, cwd, gateID);
         if (refusal) throw new Error(refusal);
-        const pushRefusal = await decidePush(command, cwd, event.sessionID);
+        const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal) throw new Error(pushRefusal);
       }
       await gate(here, event);
@@ -324,7 +339,15 @@ const plugin: Plugin.Plugin = {
       // Only a completed skill call can arm the sentinel; any other call skips
       // the session lookup (p1-r1).
       if (event.tool === "skill" && event.status === "completed") {
-        writePipelineSentinel(event, await sessionDir(event.sessionID));
+        const cwd = await sessionDir(event.sessionID);
+        // A child arms its ROOT session (R7); an incomplete walk arms the child itself.
+        // Only a pipeline skill can arm, so only it pays the walk (p1-r1).
+        const walked = isPipelineSkillCall(event) ? await ancestry(event.sessionID) : { ancestors: [], complete: false };
+        const key = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
+        if (isPipelineSkillCall(event) && !walked.complete && typeof event.sessionID === "string") {
+          announceWalkStop(event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
+        }
+        writePipelineSentinel(event, cwd, key);
       }
       await bind(event);
     });

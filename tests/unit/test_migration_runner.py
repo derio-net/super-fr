@@ -460,7 +460,7 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
     # The spec moved 1 -> 2 (spec 2026-11-26-spec-requirements-table R4): a spec
     # with no `## Requirements` section is only stamped, its body untouched.
     assert (
-        paths["spec"].read_text() == "---\nfr_schema: 2\n---\n# A spec\n\n## Implementation Plans\n"
+        paths["spec"].read_text() == "---\nfr_schema: 3\n---\n# A spec\n\n## Implementation Plans\n"
     )
     # The journal moved 1 -> 2 (spec 2026-10-11-debt-engine §E) and 2 -> 3
     # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B)

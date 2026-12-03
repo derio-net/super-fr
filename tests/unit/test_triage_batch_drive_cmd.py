@@ -177,8 +177,10 @@ class World(TrustAnswers):
             author=p["author"],
             cross_repo=p["cross_repo"],
             labels=list(p["labels"]) if p["state"] == "OPEN" else None,
-            cursor=DELIVERED if p["state"] == "OPEN" and p.get("delivered", True) else None,
-            cursor_read="read" if p["state"] == "OPEN" else None,
+            cursor=p.get("cursor", DELIVERED)
+            if p["state"] == "OPEN" and p.get("delivered", True)
+            else None,
+            cursor_read=p.get("cursor_read", "read") if p["state"] == "OPEN" else None,
         )
 
     # -- the GhClient adapter
@@ -539,6 +541,24 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WaveDriver, "_closeout_waits", lambda self, due, repos: {})
 
 
+class _Visibility:
+    """The forge client the export guard reads visibility with: every repo public unless
+    named; `None` is a read that fails."""
+
+    def __init__(self, by_repo: dict[str, str | None] | None = None) -> None:
+        self.by_repo = by_repo or {}
+        self.read: list[str] = []
+
+    def repo_visibility(self, repo: str) -> str | None:
+        self.read.append(repo)
+        if repo in self.by_repo:
+            value = self.by_repo[repo]
+            if value is None:
+                raise ForgeError("HTTP 502")
+            return value
+        return "public"
+
+
 @pytest.fixture(name="world")
 def world_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> World:
     w = World()
@@ -550,6 +570,7 @@ def world_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> World:
 
     monkeypatch.setattr(triage_batch_cmd, "recollect", _recollect)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: w)
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: _Visibility())
     w.passes = passes  # type: ignore[attr-defined]
     RecordingQueue.world = w  # the pass's queue plans are read off the world
     return w
@@ -569,6 +590,8 @@ class RecordingQueue:
     def __init__(self, ports: Any) -> None:
         self.ports = ports
         self.conflicts: dict[str, Any] = {}
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
+        self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
 
     def main_now(self) -> str:
         return "m0" * 20
@@ -864,6 +887,29 @@ def test_nothing_to_do_while_work_remains_exits_3(
     assert code == 3, out
     assert world.merged == []
     assert "in flight 1" in out
+
+
+def test_a_pass_whose_only_queue_output_is_a_quiet_trial_line_has_not_acted(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review l-tests-r1 (p2-r3): a trial moves nothing, so a pass whose executor said only
+    a trial's (quiet) line still has nothing to do: exit 3, as with no line at all."""
+    said: list[str] = []
+
+    def execute(self: RecordingQueue, plan: Any, record: Any, history: Any = ()) -> list[str]:
+        line = "queue-trial derio-net/super-fr: clean: it waits for its build"
+        self.quiet = {line}
+        said.append(line)
+        return [line]
+
+    monkeypatch.setattr(RecordingQueue, "execute", execute)
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # an unapproved draft
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert said, out  # the executor ran and said its trial line
+    assert code == 3, out
 
 
 def test_everything_done_exits_0(
@@ -1710,7 +1756,9 @@ def test_the_board_copies_the_drives_repo_and_dir_only_when_given(
         return target / "batches.html", 0
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", _spy)
-    monkeypatch.setattr(triage_batch_cmd, "resolve_state_dir", lambda scope, override, ws: tmp_path)
+    monkeypatch.setattr(
+        triage_batch_cmd, "resolve_state_dir", lambda scope, override, ws, **kw: tmp_path
+    )
     outside = tmp_path / "outside"
     outside.mkdir()
     monkeypatch.chdir(outside)  # no clone here: no --workspace to carry either
@@ -2261,6 +2309,51 @@ def test_the_driver_and_the_board_fill_rejected_alike(tmp_path: Path, world: Wor
     assert live == board
     assert set(live) == {"b1", "b4"}  # b2 (pr_authors), b3 (ready-fr), b5 (OWNER) are admitted
     assert "author eve" in live["b1"] and "not collected" in live["b4"]
+
+
+def test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    """Spec 2026-11-29-queue-overlap-authority R3, §B: the queue orders by the files each
+    entry's PR changes, read from the collected PR alike by the driver and the board."""
+    from fr.triage.views import drive_snapshot
+
+    _pr_open(world, tmp_path, files=["a.py", "pkg/b.py"])
+    facts = world.facts()
+    jd = load_judgements(tmp_path / "judgements.yaml")
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
+    )  # fmt: skip
+    snap = driver.snapshot(facts, jd, NOW)
+    assert snap.live["b1"].files == ("a.py", "pkg/b.py")
+    assert drive_snapshot(facts, jd).live["b1"].files == ("a.py", "pkg/b.py")
+
+
+def test_the_board_ignores_the_generated_and_version_files_the_driver_ignores(
+    tmp_path: Path, world: World, checkout: DriveCheckout
+) -> None:
+    """Review l-tests-r2 (R3, §B): the board plans the queue's order with the repo's own
+    `generated:` globs and `version.files`, as the driver does, so two entries that share
+    only a lockfile or the version file are ordered alike on both."""
+    from fr.triage.views import drive_snapshot
+
+    world.config = {
+        "queue": {"ci": "push"},
+        "generated": ["*.lock"],
+        "version": {"source": {"file": "pyproject.toml", "key": "version"},
+                    "files": ["pyproject.toml"], "set": "true"},
+    }  # fmt: skip
+    _pr_open(world, tmp_path, files=["uv.lock", "pyproject.toml", "a.py"])
+    facts = world.facts()
+    jd = load_judgements(tmp_path / "judgements.yaml")
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
+    )  # fmt: skip
+    for snap in (driver.snapshot(facts, jd, NOW), drive_snapshot(facts, jd)):
+        got = snap.wave_queues[REPO]
+        assert (got.generated, got.versioned) == (("*.lock",), ("pyproject.toml",))
 
 
 def _blocked_state(world: World, tmp_path: Path) -> None:
@@ -3474,6 +3567,15 @@ class GitDriveCheckout(Checkout):
     def origin_repo(self) -> str | None:
         return REPO
 
+    remote_url_list: list[str] | None = None
+
+    def remote_urls(self, remote: str) -> list[str]:
+        """The clone's origin is a local bare repo; it reads as REPO on github.com, as
+        `origin_repo` does, unless a test names other URLs."""
+        if self.remote_url_list is not None:
+            return self.remote_url_list
+        return [f"https://github.com/{REPO}.git"] * 2
+
 
 @pytest.fixture(name="git_checkout")
 def git_checkout_fixture(
@@ -3577,6 +3679,131 @@ def _export_pr(
 
 def _export_drive(state: Path, *args: str) -> tuple[int, str]:
     return _drive(state, "--keep-sessions", *args)
+
+
+def _spy_worktrees(git_checkout: GitDriveCheckout) -> list[str]:
+    added: list[str] = []
+    real = git_checkout.add_worktree
+
+    def spy(path: Path, ref: str) -> Any:
+        added.append(ref)
+        return real(path, ref)
+
+    git_checkout.add_worktree = spy  # type: ignore[method-assign]
+    return added
+
+
+def _with_private_key(state: Path) -> None:
+    """A hand-edited key naming a repo of the scope's owner that the scope does not hold."""
+    path = state / "judgements.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("issues:\n", "  issues:\n"[2:] + "  secret#7: {tier: 1}\n", 1))
+
+
+def test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_write(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """forge-text-redaction R6: the guard runs on the repo the export lands in, before the
+    worktree exists, and a refusal is an export refusal (owed, blocked), not a failure."""
+    monkeypatch.setattr(
+        triage_cmd, "make_visibility_client", lambda: _Visibility({"derio-net/secret": "private"})
+    )
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    _with_private_key(state)
+
+    code, out = _export_drive(state, "--once", "--yes")
+    again_code, again = _export_drive(state, "--once", "--yes")
+
+    assert "refused, nothing committed or pushed" in out and "export destination" in out
+    assert "secret#7" in out and REPO in out
+    assert "refused" in again
+    assert added == []  # no worktree, so nothing was written, and no pass retries it
+    assert _exports(state) == []
+    assert not any(c.startswith("pr_create") for c in world.calls)
+    assert "stopped:" not in out  # a refusal, not `_export_failed`
+
+
+def test_an_export_whose_origin_is_another_repo_than_the_guarded_one_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    """The guard judged the collected repo; the push goes to the checkout's origin, so a
+    fetch or push URL naming another repo, or another host, refuses before any write."""
+    added = _spy_worktrees(git_checkout)
+    for urls, named in (
+        (["https://github.com/example-org/elsewhere.git"] * 2, "example-org/elsewhere"),
+        ([f"https://github.com/{REPO}.git", "https://github.com/example-org/pub.git"], "pub"),
+        ([f"https://github.com/{REPO}.git", "git@gitlab.example.com:acme/x.git"], "gitlab"),
+    ):
+        git_checkout.remote_url_list = urls
+        root = tmp_path / named.replace("/", "_")
+        root.mkdir()
+        state = _finished_wave(root, world)
+        code, out = _export_drive(state, "--once", "--yes")
+        assert "refused, nothing committed or pushed" in out and named in out, out
+        assert _exports(state) == []
+    assert added == []
+    assert not any(c.startswith("pr_create") for c in world.calls)
+
+
+def test_an_export_whose_visibility_client_cannot_be_built_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p3-r3, l-errors-r1: a client that fails to build is a failed write this pass (tried
+    again later), never a crashed pass and never an operator-only refusal."""
+
+    def no_client() -> object:
+        raise OSError("gh: not found")
+
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", no_client)
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "stopped:" in out and "gh: not found" in out
+    assert "refused, nothing committed or pushed" not in out
+    assert code == 1  # a failed write: `--once` says so
+    assert added == []
+    assert _exports(state) == []
+
+
+def test_an_export_whose_origin_urls_cannot_be_read_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
+) -> None:
+    def broken(remote: str) -> list[str]:
+        raise GitError("no such remote")
+
+    git_checkout.remote_urls = broken  # type: ignore[method-assign]
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "cannot read the export destination's remote URLs" in out
+    assert added == []
+
+
+def test_an_export_into_a_private_repo_goes_ahead(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        triage_cmd,
+        "make_visibility_client",
+        lambda: _Visibility({"derio-net/secret": "private", REPO: "private"}),
+    )
+    state = _finished_wave(tmp_path, world)
+    _with_private_key(state)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert code == 0, out
+    assert any(c.startswith("pr_create") for c in world.calls)
+
+
+def test_an_export_whose_destination_visibility_cannot_be_read_is_refused(
+    tmp_path: Path, world: World, git_checkout: GitDriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: _Visibility({REPO: None}))
+    added = _spy_worktrees(git_checkout)
+    state = _finished_wave(tmp_path, world)
+    code, out = _export_drive(state, "--once", "--yes")
+    assert "cannot read the visibility of the export destination" in out
+    assert added == [] and _exports(state) == []
 
 
 def test_plan_mode_prints_the_export_and_writes_nothing(
@@ -4099,7 +4326,9 @@ def test_files_the_target_repo_ignores_are_reported_never_force_added(
     _git(clone, "push", "--quiet", "origin", "main")
     state = _finished_wave(tmp_path, world)
     (state / "snapshots").mkdir()
-    (state / "snapshots" / "s.json").write_text("{}\n", encoding="utf-8")
+    (state / "snapshots" / "s.json").write_text(
+        '{"batches": {}, "issues": {}, "prs": {}, "figures": {}}\n', encoding="utf-8"
+    )
     bodies: list[str] = []
     real_create = world.pr_create
 
@@ -4391,7 +4620,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 14
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -4411,7 +4640,8 @@ def test_a_conflict_the_pass_handles_is_no_failed_write(
     assert "ejected; stopped: PR #101" in _lines(out, "queue-eject")[0]
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_live_session_starts_a_fresh_one(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     train: type[RecordingQueue], status: str,
@@ -5312,7 +5542,8 @@ def test_a_red_pr_whose_session_is_working_waits_and_records_nothing(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_pr_with_no_session_to_take_it_needs_you_once(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5338,6 +5569,72 @@ def test_a_delivered_hand_back_suppresses_failing_ci_on_the_board(
     world.prs[101]["head_oid"] = "sha-newer"  # a new red head is not covered
     (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
     assert _red_needs(tmp_path) == ["failing-ci"]
+
+
+def test_a_red_pr_mid_run_is_no_need_and_no_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """batch-driver-truth R5 (review p2-r3): a red head whose run is still at a step is the
+    run's own loop's: no hand-back, no event, and no `failing-ci` Need on the board."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == []
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    assert _red_events(tmp_path) == []
+    assert "its own loop owns it" in out
+
+
+def test_a_red_pr_mid_run_whose_session_is_gone_is_handed_back_and_needs_you(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    """Lens review l-errors-r1: a run at a step owns its red head only while its session is
+    there. With the session `absent` nobody will fix it: the red hand-back runs as before,
+    records `delivered: none`, and the board shows a `red-pr` Need, not silence."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path)
+    world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.checks[101] = [{"name": "lint", "bucket": "fail"}]
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    messenger.status[BATCH_ITEM_B1] = "absent"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert messenger.messages == [], out
+    (event,) = _red_events(tmp_path)
+    assert (event.pr, event.head, event.delivered) == (101, "sha-101", "none"), out
+    assert "its own loop owns it" not in out
+    assert _red_needs(tmp_path) == ["red-pr"]
+
+
+@pytest.mark.parametrize(
+    ("read", "cursor"),
+    [
+        ("unread", None),
+        ("no-clone", None),
+        ("read", "at-step"),  # the run's own loop owns it: the one red the board drops
+    ],
+)
+def test_only_a_red_pr_mid_run_leaves_the_board_without_a_failing_ci_need(
+    tmp_path: Path, world: World, read: str, cursor: str | None
+) -> None:
+    """Lens review l-tests-r3: the board drops a red PR's `failing-ci` Need only while its
+    run is at a step (its own loop owns it). A cursor nobody could read (no clone, a failed
+    read) owns nothing: that red PR stays a `failing-ci` Need."""
+    from fr.triage.model import CursorPosition
+
+    _pr_open(world, tmp_path, cursor_read=read)
+    if cursor is not None:
+        world.prs[101]["cursor"] = CursorPosition(run="r-mid", step="implement", kind="none")
+    world.all_checks[101] = {"pass": 0, "fail": 1, "pending": 0}
+    (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
+    assert _red_needs(tmp_path) == ([] if cursor else ["failing-ci"])
 
 
 def test_a_red_pr_at_an_fr_made_head_with_a_moved_base_is_handed_back_never_updated(
@@ -5417,7 +5714,8 @@ def test_a_red_unapproved_draft_whose_session_is_working_waits(
     assert "its session is working: nothing sent, retried next pass" in line
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_red_unapproved_draft_with_no_session_needs_you(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5532,7 +5830,8 @@ def test_a_new_base_or_head_between_passes_is_trial_merged_again(
     assert trials == [1, 2, 2]  # a second trial for the new key, none for the same one again
 
 
-@pytest.mark.parametrize("status", ["absent", "done"])
+# `done` is a finished turn that still takes a message (R3), so it is no longer here.
+@pytest.mark.parametrize("status", ["absent"])
 def test_a_conflict_with_no_session_to_take_it_is_held(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner, status: str
 ) -> None:
@@ -5906,7 +6205,8 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
     assert "nothing sent, retried next pass" in out
 
 
-@pytest.mark.parametrize("status", ["done", "absent"])
+# `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.
+@pytest.mark.parametrize("status", ["absent"])
 def test_archive_conflict_starts_a_fresh_item_when_the_closeout_is_done(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     status: str,
@@ -6539,6 +6839,194 @@ def _built_other(slot: int = 1, sha: str = DEAD_SHA) -> Any:
                            base=FETCHED_MAIN, parent=FETCHED_MAIN)  # fmt: skip
 
 
+MERGE_REF = "7" * 40
+
+
+def _provable_b1(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    *, trust: bool = True, required: bool = False,
+) -> None:  # fmt: skip
+    """b1 alone in its queue, built on `main` (which has not moved since the queue opened),
+    its combination SLOT_SHA still pending, and PR #101's merge ref the same tree over
+    (main, sha-101), its gate green on a `pull_request` run of PR #101 against `main`
+    created after the open (spec 2026-11-30-queue-followups-2 R8). *trust*: the repo's
+    `queue.trust_merge_ref` (R8e). *required*: `main` requires its gate on the pushed commit
+    (gh#1905); without it `main` requires no check, so a push lands on the merge ref's proof."""
+    from fr.triage.model import QueueBuiltEvent, QueueEntryRef
+
+    if not required:
+        monkeypatch.setattr(world, "required_check_names", lambda repo, base: [], raising=False)
+
+    _queued_b1(tmp_path, world, QueueBuiltEvent(
+        kind="queue_built", at=NOW, slot=1, sha=SLOT_SHA, entry=QueueEntryRef(batch="b1"),
+        head="sha-101", patch_id="p", base=FETCHED_MAIN, parent=FETCHED_MAIN))  # fmt: skip
+    if trust:
+        world.config = {"queue": {**world.config["queue"], "trust_merge_ref": True}}
+        _at_14(tmp_path)  # re-collect: the repo's config is read from facts
+    real_fetch = checkout.fetch_remote_ref
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: MERGE_REF
+                        if ref == "refs/pull/101/merge" else real_fetch(ref))  # fmt: skip
+    monkeypatch.setattr(checkout, "parents", lambda sha: (FETCHED_MAIN, "sha-101")
+                        if sha == MERGE_REF else (), raising=False)  # fmt: skip
+    monkeypatch.setattr(checkout, "tree_of", lambda rev: "t" * 40, raising=False)
+    monkeypatch.setattr(checkout, "committed_at", lambda sha: NOW.isoformat(), raising=False)
+    gate = {"name": "test", "workflow": "CI", "status": "completed", "conclusion": "success",
+            "run_id": 9, "run_event": "pull_request", "run_prs": [101],
+            "run_pr_bases": {101: "main"},
+            "run_created_at": (NOW + timedelta(minutes=1)).isoformat()}  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [gate]
+                        if sha == "sha-101" else [])  # fmt: skip
+
+
+def _trusted_events(tmp_path: Path) -> list[Any]:
+    return [e for q in load_judgements(tmp_path / "judgements.yaml").queues
+            for e in q.events if e.kind == "queue_trusted"]  # fmt: skip
+
+
+def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+    before = (tmp_path / "judgements.yaml").read_bytes()
+
+    code, out = _drive(tmp_path, "--once")  # plan mode: says the proof, writes nothing
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    assert f"merge ref {MERGE_REF[:12]}" in out and "slot 1" in out, out
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    (event,) = _trusted_events(tmp_path)
+    assert (event.slot, event.sha, event.source, event.head, event.base) == (
+        1, SLOT_SHA, MERGE_REF, "sha-101", FETCHED_MAIN)  # fmt: skip
+    assert (event.tree, event.since, event.checks) == ("t" * 40, NOW, ["test"])
+    assert f"merge ref {MERGE_REF[:12]}" in out
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+
+    # a later pass proves the slot again: still green, and the event is not written twice
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "green", out
+    assert len(_trusted_events(tmp_path)) == 1
+    assert f"merge ref {MERGE_REF[:12]}" not in out
+
+    # the recorded event alone never makes the slot green (l-security-r2): a pass whose
+    # proof fails reads it pending
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: None)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert len(_trusted_events(tmp_path)) == 1
+
+
+def test_the_witness_is_off_unless_the_repo_trusts_its_merge_ref(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """R8e (l-security-r3): without `queue.trust_merge_ref: true` the driver never reads a
+    merge ref and never trusts: the slot waits for its own checks."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, trust=False)
+    snaps = _snapshots(monkeypatch)
+    asked: list[str] = []
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: asked.append(ref))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
+
+
+def test_the_witness_is_off_when_main_requires_checks_on_the_pushed_commit(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """gh#1905: under `queue.land: push` a branch rule requiring a check judges the exact
+    pushed commit, so a merge ref's proof can only end in a refused push. The driver never
+    trusts there: it reads no merge ref, the slot waits for its own checks, and it says why."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, required=True)
+    snaps = _snapshots(monkeypatch)
+    asked: list[str] = []
+    monkeypatch.setattr(checkout, "fetch_remote_ref", lambda ref: asked.append(ref))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
+    assert "merge-ref trust is off" in out and "test" in out, out
+
+
+def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-security-r2: an event written into the unprotected state branch for a slot whose
+    proof fails leaves the slot pending."""
+    from fr.triage.model import QueueTrustedEvent, Scope
+    from fr.triage.scope_config import scope_id
+
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    write = triage_batch_cmd.queue_writer(tmp_path, REPO, scope_id(Scope(kind="repo",
+                                                                        target=REPO)))  # fmt: skip
+    write(QueueTrustedEvent(kind="queue_trusted", at=NOW, slot=1, sha=SLOT_SHA, tree="t" * 40,
+                            source=MERGE_REF, head="sha-101", base=FETCHED_MAIN, since=NOW,
+                            checks=["test"]))  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: [])  # no green PR run
+    snaps = _snapshots(monkeypatch)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert len(_trusted_events(tmp_path)) == 1
+
+
+def test_the_driver_proves_nothing_when_main_moved_since_the_queue_opened(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+    monkeypatch.setattr(checkout, "rev_parse", lambda ref: "moved" * 8)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
+
+
+def test_a_failed_merge_ref_read_proves_nothing_and_the_pass_goes_on(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage.gitseam import GitError
+
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    snaps = _snapshots(monkeypatch)
+
+    def broken(rev: str) -> str:
+        raise GitError("bad object")
+
+    monkeypatch.setattr(checkout, "tree_of", broken, raising=False)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
+    flat = " ".join(out.split())
+    assert flat.count("merge-ref witness could not read what it needs (bad object)") == 1, out
+
+
+def test_the_driver_proves_nothing_when_another_pr_shares_the_head_branch(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-security-r1: a closed PR on b1's head branch against another base could have
+    triggered the run GitHub lists as #101's."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    real = world.list_prs_by_head
+    monkeypatch.setattr(
+        world,
+        "list_prs_by_head",
+        lambda repo, branch: [
+            *real(repo, branch),
+            {"number": 555, "state": "CLOSED", "isCrossRepository": False},
+        ],
+    )
+    snaps = _snapshots(monkeypatch)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == []
+
+
 def test_the_planner_holds_a_carrying_head_with_one_queue_carry(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
 ) -> None:  # fmt: skip
@@ -6837,3 +7325,91 @@ def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
     assert live.number == 300
     (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
     assert (opened.wave, opened.entries) == (None, ("operator#300",))
+
+
+# ------------------------------------- `done` takes a message (batch-driver-truth R3)
+
+
+def test_a_done_session_takes_the_merge_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    train: type[RecordingQueue],
+) -> None:  # fmt: skip
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    train.script[101] = _conflict_error()
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", BATCH_ITEM_B1)
+    assert "no session can take it" not in out
+
+
+def test_a_done_session_takes_the_probe_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _dirty_draft(world, tmp_path, checkout)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1]
+    assert messenger.dispatched == []
+    (event,) = _conflicts(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_red_hand_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _red(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [BATCH_ITEM_B1], out
+    (event,) = _red_events(tmp_path)
+    assert event.delivered == "session"
+
+
+def test_a_done_session_takes_the_archive_conflict(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner
+) -> None:
+    _conflicting_archive(world, tmp_path)
+    messenger.status[CLOSEOUT_B1] = "done"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert [t for t, _ in messenger.messages] == [CLOSEOUT_B1], out
+    assert messenger.dispatched == []
+    (event,) = _archive_conflicts(tmp_path)
+    assert (event.delivered, event.handle) == ("session", CLOSEOUT_B1)
+
+
+def clone_policy_from_forge(monkeypatch: pytest.MonkeyPatch, forge: Any, repo: str) -> None:
+    """A defaulted driver reads its policy from its clone (spec 2026-11-30-queue-followups-2
+    R1), at the clone's default ref, which holds what the forge's default branch holds. A
+    fake clone is no git repo, so its policy read goes to *forge*'s files instead."""
+    from fr.settings import remote
+
+    monkeypatch.setattr(remote, "local_policy", lambda path, **_: remote.remote_policy(forge, repo))
+
+
+def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """batch-driver-resilience p3-r5: the executor hands `ci-rerun` to `ci_rerun.execute`,
+    which re-runs each run through the repo's client."""
+    from fr.triage.batch_drive import Action
+
+    _proposed(world, tmp_path)
+    driver = make_driver(
+        triage_batch_cmd.Scope(kind="repo", target=REPO), tmp_path, named=None,
+        checkouts={}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    reruns: list[tuple[str, int]] = []
+
+    class Client:
+        def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+            reruns.append((repo, run_id))
+
+    driver._clients[REPO] = Client()  # type: ignore[assignment]
+    line, did, _ = driver._act(
+        Action("ci-rerun", "b1", "re-run", pr=7, head="h" * 40, runs=(11, 12)), world.facts(), 0
+    )
+    assert did and line == "re-ran"
+    assert reruns == [(REPO, 11), (REPO, 12)]

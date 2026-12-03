@@ -649,16 +649,15 @@ def _verified_evidence(
         assert review_journal is not None and target is not None
         slug, entries = review_journal
         findings_target = target
-        # A historical review has no dispatch in this cursor, so no return to read.
-        returned_phase = target.phase if "reviewer" in step.evidence and not historical else None
+        # Every dispatched reviewer owes its block (batch-ci-evidence-truth R8); a historical
+        # one has no return, and `_lenses_witness` checks the lens review's.
+        checks_return = "reviewer" in step.evidence and not historical and not target.feature
 
         def findings_witness() -> str | None:
-            if returned_phase is not None:
-                # R7: only a step that names a dispatched reviewer has a return
-                # that could owe a review-findings block.
+            if checks_return:
                 with _refusals():
                     _check_returned_findings(
-                        key, entries, returned_phase, since, offered.get("reviewer"), warn=_say
+                        key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
             return _settle(_closed_findings_witness(key, slug, entries, findings_target))
 
@@ -1186,9 +1185,11 @@ def _refuse_spec_policy(
 def _refuse_spec_shape(step_id: str, spec_rel: str, spec: Path) -> None:
     """Spec 2026-11-24-show-me-visuals R8: the same steps refuse a spec with no valid
     `## Design shape`, naming it and the two forms, before anything is written."""
+    from fr.ops.prose import spec_prose_refusal  # post-merge-steps R2
     from fr.shape import spec_shape_refusal
 
-    if (refusal := spec_shape_refusal(step_id, spec_rel, spec)) is not None:
+    refusal = spec_shape_refusal(step_id, spec_rel, spec) or spec_prose_refusal(spec_rel, spec)
+    if refusal is not None:
         err_console.print(f"[red]{escape(refusal)}[/red]", soft_wrap=True)
         raise typer.Exit(2)
 
@@ -2602,8 +2603,9 @@ def resolve_cmd(
     round_two_trigger: str | None = typer.Option(
         None,
         "--round-two-trigger",
-        help="design-risk | operator-request — why a second round was asked "
-        "(with --question-rounds 2). A design-risk round 1 must announce `a 2nd round may follow`.",
+        help="design-risk | operator-request | answer-reopened-scope — why round 2 was asked "
+        "(with --question-rounds 2): design-risk is announced in round 1; answer-reopened-scope "
+        "needs a free-text round-1 answer its reason names as `question <i>`.",
     ),
     round_two_reason: str | None = typer.Option(
         None,

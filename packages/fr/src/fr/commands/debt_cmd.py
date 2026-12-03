@@ -22,7 +22,7 @@ import typer
 from fr.artifacts.paths import KIND_DIRS
 from fr.commands.common import resolve_repo_root
 from fr.debt.render import BOT_LOGINS  # the one definition, shared with `fr triage`
-from fr.forge_body import CONTROL as _CONTROL  # one class, shared with `read_failure`
+from fr.forge_body import replace_hidden  # one predicate, shared with `read_failure`
 
 if TYPE_CHECKING:
     from fr.debt.engine import DebtForge
@@ -239,7 +239,7 @@ def _clean(value: object, limit: int = 120) -> str:
     """A forge-returned string made safe to echo: no control characters."""
     from fr.debt.render import redact
 
-    return _CONTROL.sub("?", redact(str(value)))[:limit]
+    return replace_hidden(redact(str(value)), "?")[:limit]
 
 
 def _login(issue: dict[str, Any]) -> str:
@@ -568,12 +568,23 @@ def archive_pr_cmd(
             typer.echo("Nothing was archived; no branch pushed.")
             return
         _commit(root)
+        try:  # R6 (push-settings-gate): whether a PR exists decides what may ask
+            existing = client.open_pr_in_repo(slug, sw.BRANCH)
+        except FORGE_ERRORS as e:
+            _warn(f"cannot read {slug}'s PRs: {_clean(e, 300)}; nothing pushed")
+            return
+        if not _approve_sweep(root, open_pr=existing is None):
+            return
         try:
             _push(root)
         except RuntimeError as e:
             _warn(f"could not push {sw.BRANCH}: {_clean(e, 300)}. {PUSH_REMEDY}")
             return
-        _open_or_refresh(root, client, slug, base, result, report.stale_days, bool(token))
+        _open_or_refresh(
+            root, client, slug, base, result, report.stale_days, bool(token), existing=existing
+        )
+    except typer.Exit:  # a click Exit is a RuntimeError: the gate's exit 2 stays 2
+        raise
     except RuntimeError as e:
         typer.echo(f"error: {_clean(e, 300)}", err=True)
         raise typer.Exit(1) from e
@@ -628,6 +639,34 @@ def _commit(root: Path) -> None:
     _git(root, *ident, "commit", "-q", "-m", message)
 
 
+def _approve_sweep(root: Path, *, open_pr: bool) -> bool:
+    """Whether the sweep may push its branch and, when *open_pr*, open its PR (spec
+    2026-11-30-push-settings-gate R6). Under `ask` it asks on the terminal; with none it
+    says why and returns False, so the scheduled job stays green (exit 0). A declined
+    question or an unreadable settings file exits 2."""
+    from fr.debt import sweep as sw
+    from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused, gate_for
+    from fr.settings import SettingsError
+
+    writes = [RemoteWrite("push", sw.BRANCH)]
+    if open_pr:
+        writes.append(RemoteWrite("pr", sw.BRANCH))
+    try:
+        gate = gate_for(root, on_no_terminal="skip")
+        skipped = gate.approve(writes)
+    except (RemoteWriteRefused, SettingsError) as e:
+        typer.echo(f"error: {_clean(e, 300)}", err=True)
+        raise typer.Exit(2) from e
+    if skipped is None:
+        return True
+    asking = " (or ".join(dict.fromkeys(f"{w.setting}: ask" for w in writes if gate.asks(w)))
+    typer.echo(
+        f"fr debt: {asking}{')' if ' (or ' in asking else ''}: the sweep pushes and opens "
+        "nothing unattended; run fr debt archive-pr --yes at a terminal"
+    )
+    return False
+
+
 def _push(root: Path) -> None:
     """Force-push the bot-owned branch, leased on what the remote holds NOW."""
     from fr.debt import sweep as sw
@@ -647,6 +686,22 @@ def _push(root: Path) -> None:
     )
 
 
+def _request_ci(root: Path, client: GhClient, number: object) -> None:
+    """R8 (spec 2026-11-29-run-state-ci-cost): the sweep's PR, opened outside any run, is
+    labelled at creation, and asked again at each refresh, so its CI runs. A failed request
+    warns, naming `fr pr request-ci`: no CI witness follows (review p3-r6). The PR stays open."""
+    from fr.ci_request import request_at_call_site
+
+    if isinstance(number, int) and not isinstance(number, bool):
+        request_at_call_site(
+            root,
+            lambda line: typer.echo(f"fr debt: {line}", err=True),
+            pr=number,
+            client=client,
+            witness=False,
+        )
+
+
 def _open_or_refresh(
     root: Path,
     client: GhClient,
@@ -655,18 +710,20 @@ def _open_or_refresh(
     result: Any,
     stale_days: int,
     own_token: bool,
+    *,
+    existing: dict[str, Any] | None,
 ) -> None:
     from fr.debt import sweep as sw
 
     body = sw.pr_body(result, stale_days=stale_days, own_token=own_token)
-    # Only an open PR whose head is in THIS repo is ever refreshed; a fork's PR on
-    # the same head name is never pushed to or edited.
-    existing = client.open_pr_in_repo(slug, sw.BRANCH)
+    # *existing* is the open PR whose head is in THIS repo (`open_pr_in_repo`, read before
+    # the push): only it is ever refreshed; a fork's PR on the same head name never is.
     if existing is None:
         made = client.create_pr(
             slug, head=sw.BRANCH, base=base, title=sw.PR_TITLE, body=body, draft=True
         )
         typer.echo(f"opened draft PR: {_clean(made.get('url') or made.get('number'), 300)}")
+        _request_ci(root, client, made.get("number"))
         return
     number = existing.get("number")
     text = str(number)
@@ -674,3 +731,4 @@ def _open_or_refresh(
         raise RuntimeError(f"the forge returned an unusable PR number {_clean(text)!r}")
     client.edit_pr(slug, int(text), body=body)
     typer.echo(f"refreshed draft PR #{int(text)}")
+    _request_ci(root, client, int(text))

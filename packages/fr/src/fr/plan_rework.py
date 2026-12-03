@@ -18,7 +18,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import KIND_DIRS, feature_roots, kind_dir, space_for
 from fr.parser import Plan, PlanSchemaError, _find_repo_root, parse
 from fr.plan_errors import PlanEditError
-from fr.spec_table import _append_spec_row
+from fr.spec_table import append_spec_row
 from fr.version_floor import CEILING_VERSION
 
 _REWORK_SUFFIX_RE = re.compile(r"-rework-(\d+)$")
@@ -162,7 +162,7 @@ def rework_create(parent_plan_dir: Path) -> Plan:
     ):
         spec_res = refs.resolve_spec_ref(parent_plan.meta.spec, repo_root)
         if spec_res.path is not None:
-            _append_spec_row(
+            append_spec_row(
                 spec_res.path,
                 plan_name=rework_slug,
                 repo=parent_plan.meta.target_repo,

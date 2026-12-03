@@ -53,6 +53,11 @@ class Forge:
         self._op("open_pr_for_head")
         return {"number": 1, "url": PR}
 
+    def open_pr_in_repo(self, repo: str, branch: str) -> dict[str, Any] | None:
+        """The CI witness's lookup: only a PR whose head is in this repo (l-security-r2)."""
+        self._op("open_pr_in_repo")
+        return {"number": 1, "url": PR}
+
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         self._op("pr_view")
         return self.view

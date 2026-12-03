@@ -210,3 +210,19 @@ def test_an_empty_none_is_refused() -> None:
 
     with pytest.raises(ValidationError):
         OpsFile.model_validate({"schema_version": 2, "none": ""})
+
+
+# --- environments (spec 2026-11-29-tester-gate-walker R2) -------------------------------
+
+
+def test_a_post_merge_op_takes_env() -> None:
+    op = Op.model_validate({"id": "a", "summary": "s", "phase": "post-merge", "env": "staging"})
+    assert op.env == "staging"
+    assert Op.model_validate({"id": "a", "summary": "s", "phase": "post-merge"}).env is None
+    with pytest.raises(ValidationError, match="env"):
+        Op.model_validate({"id": "a", "summary": "s", "phase": "post-merge", "env": "Prod"})
+
+
+def test_a_pre_merge_op_with_env_is_refused() -> None:
+    with pytest.raises(ValidationError, match="pre-merge op .* env"):
+        Op.model_validate({"id": "a", "summary": "s", "phase": "pre-merge", "env": "staging"})

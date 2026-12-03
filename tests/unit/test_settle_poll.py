@@ -74,6 +74,7 @@ def _settle(
     modes: Modes,
     wait: float = 300,
     committed: float | None = None,
+    request: Any = None,
 ) -> Any:
     return settle(
         forge,
@@ -86,6 +87,7 @@ def _settle(
         clock=clock.now,
         sleep=clock.sleep,
         committed_at=lambda _sha: HeadTime(clock.t - 10 if committed is None else committed),
+        request=request,
     )
 
 

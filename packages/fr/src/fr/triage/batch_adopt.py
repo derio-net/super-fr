@@ -12,12 +12,13 @@ Nothing here imports `fr.commands`, `fr_dispatch` or `typer`, or runs a process
 from __future__ import annotations
 
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.ghclient import GhClient, UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
 from fr.hostclient import FORGE_ERRORS
 from fr.isolation.adopt import (
     bind_session,
@@ -56,6 +57,7 @@ from fr.triage.batch_preflight import (
 from fr.triage.driver import HOST, Driver
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
+from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import Batch, DispatchEvent, Facts, Judgements
 from fr.triage.timestamps import parse_aware
 
@@ -134,6 +136,18 @@ def _untrusted(record: Mapping[str, Any], allowed: frozenset[str]) -> str | None
     cross = record.get("isCrossRepository")
     return distrust(
         str(login) if login else None, cross if isinstance(cross, bool) else None, allowed
+    )
+
+
+def _supersede_noted(
+    comments: Iterable[Mapping[str, Any]], new_number: int, allowed: frozenset[str]
+) -> bool:
+    """Whether an allowed author already commented that the old PR is superseded by
+    PR *new_number* (spec 2026-11-30-forge-text-redaction R3)."""
+    return any(
+        matches(str(c.get("author") or ""), record_is_bot(c), allowed)
+        and str(c.get("body", "")).startswith(f"Superseded by #{new_number}")
+        for c in comments
     )
 
 
@@ -279,10 +293,10 @@ def adopt_batch(
         commented = bool(
             old_pr
             and new_pr
-            and any(
-                str(c.get("author") or "").lower() in allowed
-                and str(c.get("body", "")).startswith(f"Superseded by #{new_pr['number']}")
-                for c in client.list_issue_comments(owner_repo, int(old_pr["number"]))
+            and _supersede_noted(
+                client.list_issue_comments(owner_repo, int(old_pr["number"])),
+                int(new_pr["number"]),
+                allowed,
             )
         )
     except UnsupportedForgeOperation as exc:
@@ -326,6 +340,12 @@ def adopt_batch(
             ports.say(f"  forge: supersede PR #{old_pr['number']} by the open #{new_pr['number']}")
     if remote_old:
         ports.say(f"  forge: delete remote branch {old}")
+    writes = [RemoteWrite("push", new)] if publish else []
+    if old_pr is not None and new_pr is None:
+        writes.append(RemoteWrite("pr", new))
+    gate = ports.remote_gate(checkout.path)  # an unreadable settings file refuses there
+    for write in (w for w in writes if gate.asks(w)):  # R5: the plan names what asks
+        ports.say(f"  asks first: {write.setting}: ask ({write.describe()})")
     shown_pr = _pr_ref()
     if shown_pr is None and old_pr is not None and new_pr is None:
         shown_pr = "#<new PR>"
@@ -335,6 +355,11 @@ def adopt_batch(
     if not yes:
         ports.say("nothing written; re-run with --yes to act")
         return
+
+    try:  # push-settings-gate R5: one question, before any write, naming both
+        gate.approve(writes)
+    except RemoteWriteRefused as exc:
+        ports.fail(f"adopt wrote nothing: {exc}")
 
     # 7. Each step not done yet, in §A.7's order (R10).
     def _not_default(*names: str) -> None:  # refused above; held again at each write

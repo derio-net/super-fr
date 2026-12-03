@@ -116,17 +116,24 @@ _SCHEMA_KEY = re.compile(r"^schema_version:.*$")
 
 def append_ops(existing: str | None, new_ops: list[dict[str, object]]) -> str:
     """`ops.yaml`'s text with `new_ops` appended as text (review p3-r3): every existing
-    byte, comment and layout kept; `schema_version: 2` stamped; created when `existing`
-    is `None`. `StubError` for an `ops:` written in flow style with members."""
+    byte, comment and layout kept; stamped at the ops kind's current version, never
+    below the stamp it already carries; created when `existing` is `None`. `StubError`
+    for an `ops:` written in flow style with members."""
     import yaml
 
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    version = ARTIFACT_KINDS["ops"].current_version
     if not existing or not existing.strip():
-        return "schema_version: 2\nops:\n" + _block(new_ops, "", "\n")
+        return f"schema_version: {version}\nops:\n" + _block(new_ops, "", "\n")
     eol = "\r\n" if "\r\n" in existing else "\n"
     lines = existing.splitlines(keepends=True)
     if lines and not lines[-1].endswith(("\n", "\r")):
         lines[-1] += eol
     before = yaml.safe_load(existing) or {}
+    had = before.get("schema_version") if isinstance(before, dict) else None
+    if isinstance(had, int) and not isinstance(had, bool) and had > version:
+        version = had
     count = len(before.get("ops") or [])
     ops_at = next((i for i, ln in enumerate(lines) if _OPS_KEY.match(ln.rstrip("\r\n"))), None)
     if ops_at is None:
@@ -156,10 +163,10 @@ def append_ops(existing: str | None, new_ops: list[dict[str, object]]) -> str:
         (i for i, ln in enumerate(text.splitlines(keepends=True)) if _SCHEMA_KEY.match(ln)), None
     )
     if stamp is None:
-        text = "schema_version: 2" + eol + text
+        text = f"schema_version: {version}" + eol + text
     else:
         parts = text.splitlines(keepends=True)
-        parts[stamp] = "schema_version: 2" + eol
+        parts[stamp] = f"schema_version: {version}" + eol
         text = "".join(parts)
     after = yaml.safe_load(text)
     if not isinstance(after, dict) or len(after.get("ops") or []) != count + len(new_ops):

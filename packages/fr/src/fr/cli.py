@@ -60,6 +60,7 @@ from fr.commands.settings_cmd import settings_app
 from fr.commands.skills_cmd import skills as skills_command
 from fr.commands.spec_cmd import spec_app
 from fr.commands.status_cmd import status_command
+from fr.commands.tester_cmd import tester_app
 from fr.commands.triage_cmd import triage_app
 from fr.commands.undispatch_cmd import undispatch_command
 from fr.commands.usage_cmd import usage_app
@@ -134,6 +135,7 @@ app.add_typer(lenses_app, name="lenses")
 app.add_typer(epic_app, name="epic")
 app.add_typer(gate_app, name="gate")
 app.add_typer(ops_app, name="ops")
+app.add_typer(tester_app, name="tester")
 app.add_typer(release_app, name="release")
 app.add_typer(closeout_app, name="closeout")
 app.add_typer(pr_app, name="pr")
