@@ -1,0 +1,146 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The leftovers gate — one definition, reviewer-return reverse check, journal-check,
+    deliver, filing (R1–R5)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - run-leftovers-gate
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/journal/model.py
+  - packages/fr/src/fr/journal/*.py
+  - packages/fr/src/fr/run/review_return.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/commands/journal_cmd.py
+  - packages/fr/src/fr/commands/run_cmd.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/run/deliver.py
+  - tests/unit/test_run_leftovers_gate.py
+  - tests/unit/*.py
+  - .changes/feat-run-leftovers-phase.yaml
+  - .test_durations
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: Smoke — CI green on a trivial test, and the change fragment
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Create tests/unit/test_run_leftovers_gate.py with one trivial test that imports `fr.journal.model` and asserts `effective_finding_states([]) == {}`, and add `.changes/feat-run-leftovers-phase.yaml` with `bump: minor` and `summary: A run's own leftovers (reclassified in-scope findings and its own out-of-scope notes) are fixed in a generated leftovers phase or need the operator's answer; they are no longer filed silently.` Run `uv run pytest tests/unit/test_run_leftovers_gate.py -q --no-cov` (green) and `uv run --no-project python scripts/check-change-fragment.py origin/main` (passes).
+- number: 2
+  title: leftover_ids — the one definition (R1)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in tests/unit/test_run_leftovers_gate.py build journals with `JournalEntry`/`resolution_entry` and assert `leftover_ids(entries)` returns, in first-appearance order: (a) a `p1-r2` finding tagged `review_scope=in` resolved out-of-scope with no answered_by → leftover; (b) the same with `answered_by=operator` on the out-of-scope record → not; (c) a `p1-r3` tagged `out` resolved out-of-scope → not; (d) a run-authored `followup-x` (any tag, or none) resolved out-of-scope → leftover; (e) `d-r1`, `s2`, `l-tests-r1` tagged out and out-of-scope → not; (f) any of the above later resolved `fixed`, `refuted` or `deferred` → not; (g) an `open` finding → not (it is `open_finding_ids`' business). Confirm they fail (ImportError).
+  - id: P1.T2.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/journal/model.py add `leftover_ids(entries) -> list[str]` beside `unauthorized_fixes`, computed from the same walk as `_fold_full`: remember each finding entry's `review_scope`, and for each finding whose effective state is `out-of-scope`, whether the LAST record that set out-of-scope carries `answered_by == "operator"`. A finding is reviewer-returned when its id matches `FINDING_ID_RE`, `DEBUG_FINDING_ID_RE`, `SPEC_FINDING_ID_RE` (fr.run.review_return) or `LENS_FINDING_ID_RE` (fr.lenses.review); import them inside the function if a module-level import would cycle (check with `uv run python -c "import fr.journal.model"`). Export it wherever the fold's other readers are exported. Tests green.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: make `_fold_full` the only place out-of-scope state is tracked; if `leftover_ids` needed a second walk, fold the answered-by bookkeeping into `_fold_full`'s internal return instead. `uv run ruff check packages/fr/src/fr/journal && uv run mypy packages/fr/src/fr/journal`.
+- number: 3
+  title: R2 pinned — out-of-scope operator claims are verified on every write path
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      In tests/unit/test_run_leftovers_gate.py add tests through `fr.record.apply`'s `_verify` path (reuse the fixtures the existing operator-claim tests use; grep tests/unit for `verify_operator_claim`): an out-of-scope `resolves:` entry with `answered_by: operator` is refused when the injected transcript shows no operator answer since the finding's last out-of-scope record (else the finding), accepted when it shows one, and recorded with the advisory line when unobservable. These pin existing behaviour, so they pass on first run; if one fails, record it in the step record as a discovery naming the failing case instead of changing the window.
+- number: 4
+  title: Reverse reviewer-return check (R1a)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: find the reviewer-return checks (packages/fr/src/fr/run/evidence/review.py around `_journaled_findings` and the returned→journaled check; run/evidence/lenses.py for lens returns). Add tests (in tests/unit/test_run_leftovers_gate.py, using the fixtures the existing review-return tests use — grep tests/unit for `review-findings`) that a phase review whose observed block names `p2-r1` only, while the plan journal holds a `p2-r2` finding created since the unit opened, is refused naming `p2-r2` and saying the orchestrator's own notes take ids outside the reviewer grammars; that a `p2-r2` created BEFORE the unit opened is not refused; that the same holds for a debug review (`d-r<k>`), a spec review (`s<k>`) and a lens review (`l-<lens>-r<k>`, its own lens's grammar only); and that an unreadable return records `unobserved=reviewer-return` and passes. Confirm they fail.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: add the reverse direction in the functions that run the forward check: journaled-since-open ∩ step grammar ∖ union of observed blocks → refusal, one message builder in fr/run/review_return.py reused by every caller. Run the new tests and the existing review-return suites (`uv run pytest tests/unit -q --no-cov -n 2 -k "review_return or review_findings or lens"`); an existing fixture that journaled a reviewer-grammar id no block named modelled an orchestrator note, so rename that fixture id outside the grammar.
+- number: 5
+  title: journal-check, deliver and the unaccounted gate (R3, R4)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests that `fr journal check --scope plan --plan-dir <dir> --require-reviews` (CliRunner over a tmp repo with a plan whose `_meta.yaml` names a spec, as the existing journal-check tests build one) exits non-zero and prints `<scope>/<slug>/<id>` plus both ways out for a leftover in the plan journal AND one in the spec journal, and exits 0 when each is fixed or carries the operator; and that without `--require-reviews` the leftover rule does not fire. Then tests that the deliver leftover gate (for fr-goal, fr-goal-light and fr-debugging, whose debug journal is read) refuses with the same lines, and that `fr.record.pr_body.unaccounted` and the PR body's out-of-scope section exclude a leftover (so no `fr journal file` line is printed for it). Confirm they fail.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: one formatter `leftover_lines(scope, slug, entries)` in fr.journal (not in a command module) returns the refusal lines. Call it from journal_cmd.py's check when `require_reviews` (the plan journal and the journal of the spec named in the plan's `_meta.yaml`, via `spec_journal_slug`), from run/deliver.py beside `deliver_leftovers_gate` for every journal the run owns (wired where run_cmd.py calls that gate), and filter leftovers out of `pr_body.unaccounted` and the out-of-scope render. Tests green.
+  - id: P1.T5.S3
+    text: |-
+      REFACTOR: confirm `leftover_ids` is called only through the formatter and the filters (`grep -rn leftover_ids packages/fr/src`), no command module re-derives it, and `tests/unit/test_tripwire_module_budget.py` still passes. `uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`.
+- number: 6
+  title: Filing (R5)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED: tests that `fr journal file --scope plan --slug <s> --id <leftover>` exits 2 naming the id and both ways out, files nothing (a fake GhClient records no call), and still files a reviewer-out out-of-scope finding; and that `archive_followups.file_open_ends` files a leftover with an issue body whose first line says it is an unauthorized leftover of the run (a reviewer-out end's body unchanged). Confirm they fail.
+  - id: P1.T6.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/journal/file.py `plan_filing` (or the command calling it) refuse ids in `leftover_ids`; in packages/fr/src/fr/archive_followups.py add a `leftover: bool = False` field to `OpenEnd`, set it in `_ends_in` from `leftover_ids` once per journal, and have `_issue_body` add the leftover line. Tests green; `uv run pytest tests/unit -q --no-cov -n 2 -k "archive or journal_file or followup"`.
+- number: 7
+  title: Phase close — fast tier
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      Run `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the mypy command from AGENTS.md, commit, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`, base origin/main) LAST and report its pass/fail line.
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T2.S3:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T4.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T4.S2:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T5.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T5.S2:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T5.S3:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T6.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T6.S2:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+    P1.T7.S1:
+      state: x
+      ticked_at: '2026-12-01T22:39:30+00:00'
+      note: null
+  completion:
+    at: '2026-12-01T22:39:30+00:00'
+    note: null
+    observed_prs: []

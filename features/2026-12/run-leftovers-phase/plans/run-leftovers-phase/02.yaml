@@ -1,0 +1,136 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The generated leftovers phase — budget, ask, generation, carried findings
+    (R6–R9, R11–R13)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - run-leftovers-phase
+  - run-leftovers-budget-ask
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/leftovers.py
+  - packages/fr/src/fr/run/steps.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/run/adopt.py
+  - packages/fr/src/fr/commands/run_cmd.py
+  - packages/fr/src/fr/proportionality.py
+  - packages/fr/src/fr/git_policy/ask.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/plan_ops.py
+  - tests/unit/test_run_leftovers_phase.py
+  - tests/unit/*.py
+  - .test_durations
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: Shared size figures (R11)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: in tests/unit/test_run_leftovers_phase.py, over a tmp git repo with a remote-tracking default ref (copy the fixture the proportionality tests use), assert `size_figures(repo_root, plan, base)` returns `(changed_lines, estimate)` for a branch diff and a plan with summed `estimate_lines`, `estimate=None` when no phase has one, and a distinct unreadable result when the merge-base cannot be read; and that `fr plan proportionality`'s size section output is byte-identical before and after (golden from the current `_size`). Confirm they fail.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/proportionality.py extract the numeric part `_size` uses into a public `size_figures(...)` (same merge-base, same exemptions, no fetch) and make `_size` render from it. Tests green, plus `uv run pytest tests/unit -q --no-cov -n 2 -k proportionality`.
+- number: 2
+  title: The two-answer ask (R12)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: tests for packages/fr/src/fr/git_policy/ask.py: `RequestKind` accepts `leftovers`; `request_id("leftovers", branch, head)` follows the existing form; a new `chose(question_answers, request_id, label) -> bool` is true only when every answer equals exactly `f"{label} {request_id}"` after strip (`Grow <id>` for title `Grow`, `Hand off <id>` for `Hand off`), false for the other label, extra text or no answer. Existing approval tests stay green. Confirm the new ones fail.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: add the kind and `chose`, and make `approves` call `chose(..., "Approve")` so there is one comparison. Tests green.
+- number: 3
+  title: run/leftovers.py — collect, decide, generate, reopen, hand off (R6–R9, R11–R13)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: tests in tests/unit/test_run_leftovers_phase.py over a tmp run (reuse the run_cmd test fixture that builds a cursor and plan folder): `decide(repo_root, state, kind="phase")` returns Complete with no leftovers or with the `leftovers-phase` marker present; Generate below budget; Ask (request id, question, options, record line) above budget or with an unreadable size or estimate; with a recorded `Grow` decision (operator, verified by an injected transcript) Generate; with `Hand off` HandOff. `generate(...)` writes `NN.yaml` (next number, tag agentic, depends_on every earlier agentic phase, highest tier, files = union of earlier agentic phases' files, estimate_lines 0, one task per carried finding: title `<qid> — <title>`, body the finding's body, steps S1 red, S2 green, S3 refactor) that `fr plan self-review` accepts; appends the plan-journal decision `leftovers-phase` whose body lists the phase number and the qualified ids; appends an `open` resolution record in each finding's own journal naming the phase. `hand_off(...)` files ONE issue through a fake GhClient (archive filer labels and marker; body lists each qid, title and body) and records each `deferred` with tracked_by and answered_by operator; under tracking none, forge.issues off or forge.labels off it files nothing and records out-of-scope with answered_by operator. Confirm they fail.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: create packages/fr/src/fr/run/leftovers.py (docstring citing spec 2026-12-01-run-leftovers-phase R6–R13). It imports no typer, no console and no fr.commands (`tests/unit/test_run_writes_layering.py` stays green): it returns plain decision values and raises `RunRefusal` with `Say` lines (fr/run/verdict.py) for the ask. Reuse the archive filer helpers for the hand-off issue, `append_journal_entry`/`resolution_entry` for the records, the phase writer `fr plan create` uses (grep plan_ops.py for the phase dump), `size_figures` for the budget and `fr.git_policy.ask` for the request. Every write is registered with the caller's run writes so it commits with the resolve. Tests green.
+  - id: P2.T3.S3
+    text: |-
+      REFACTOR: keep the module under 600 lines, with no id grammar or size logic of its own (`grep -n "re.compile" packages/fr/src/fr/run/leftovers.py` is empty). `uv run ruff check packages/ && uv run mypy packages/fr/src`.
+- number: 4
+  title: Wire every group-completion path (R6)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED: CLI-level tests (CliRunner over `fr run`, as the existing grouped-step tests do): with a one-agentic-phase plan, the last review-phase resolve, while the plan journal holds a leftover, does NOT move the cursor to journal-check; it prints the implement-phase brief for `phase/2`, the plan folder holds 02.yaml, and one commit holds the phase file, the marker, the reopen records and the cursor. The same through `_advance_group`'s nothing-pending branch and a whole-group `resolve --step implement`. With the marker already present the group completes and journal-check runs (and refuses the leftover, R3). Above budget the review-phase resolve exits 2 printing the request id, the question, both options and the record line, and leaves every byte unchanged (`git status --porcelain` empty, the record file still present); after the decision is recorded, re-running the same resolve generates (Grow) or completes (Hand off). Confirm they fail.
+  - id: P2.T4.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/commands/run_cmd.py add one helper, `_leftovers_before_group_completes(repo_root, state, manifest, step)`, called at `_advance_group`'s `pending is None` branch, in `_resolve_member` where the last unit completes the group, and in the whole-group resolve. On Generate it calls `leftovers.generate`, registers the writes, saves the cursor unmoved and lets the advance chain dispatch the new unit; on Ask it raises the refusal before anything is saved; on HandOff it calls `hand_off` and lets completion proceed. Keep run_cmd.py inside its module budget (helpers go to run/leftovers.py or run/steps.py). Tests green.
+- number: 5
+  title: Carried findings gate the leftovers review, and adopt (R9)
+  steps:
+  - id: P2.T5.S1
+    text: |-
+      RED: tests that the leftovers phase's review-phase `done` is refused while a carried finding (a spec `s1` and a plan `p1-r2` named by the marker) is open, printing each one's `fr journal resolve --scope <its scope> --slug <its slug> --id <id> --state fixed` line, and passes once both are fixed (from open: no operator needed, no unauthorized-fix flag); that a non-leftovers phase's gate is unchanged; and that `fr run adopt` does not infer the leftovers phase reviewed while a carried finding is open. Confirm they fail.
+  - id: P2.T5.S2
+    text: |-
+      GREEN: expose `carried_states(repo_root, plan_rel, phase)` from run/leftovers.py (the marker's qids for that phase, each folded in its own journal); add them in packages/fr/src/fr/run/evidence/journals.py's findings witness for that phase, and use the same helper in packages/fr/src/fr/run/adopt.py. Tests green; `uv run pytest tests/unit -q --no-cov -n 2 -k "adopt or findings or review_phase"`.
+- number: 6
+  title: Phase close — fast tier
+  steps:
+  - id: P2.T6.S1
+    text: |-
+      `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, mypy per AGENTS.md, commit, then the `.fr/ci.yaml` fast tier LAST; report its pass/fail line.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T3.S2:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T3.S3:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T4.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T4.S2:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T5.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T5.S2:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+    P2.T6.S1:
+      state: x
+      ticked_at: '2026-12-02T01:52:23+00:00'
+      note: null
+  completion:
+    at: '2026-12-02T01:52:23+00:00'
+    note: null
+    observed_prs: []
