@@ -86,6 +86,7 @@ one artifact kind.
   - `fr acceptance amend`: Append an amendment of a row to this feature's fragment.
   - `fr acceptance add`: Insert a schema-validated row into the fragment of the feature that owns it.
   - `fr acceptance init`: Scaffold matrix + CI workflow + backfill rule + gitignore (idempotent).
+  - `fr acceptance repin`: Move the consumer pipeline's fr pin to this fr's release.
   - `fr acceptance backfill`: Emit the agent backfill protocol + deterministic inventory (markdown).
   - `fr acceptance digest`: Markdown for the upserted "Acceptance debt" issue (idempotence marker included; zero debt prints a closable body).
 - `fr plan`: Create, edit, review and rework plans.
