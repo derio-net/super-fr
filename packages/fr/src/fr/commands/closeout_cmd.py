@@ -99,6 +99,13 @@ def outcome(
         hidden=True,
         help="--ran: the PR head whose own walks count toward no harness (the DevOps stage).",
     ),
+    artifact_pin: str | None = typer.Option(
+        None,
+        "--artifact-pin",
+        hidden=True,
+        help="--ran with --pr-head, under quiet or stealth: the artifact pin whose walks "
+        "count toward no harness either.",
+    ),
 ) -> None:
     """Record one outcome for each Test Plan step in --step (R18).
 
@@ -131,6 +138,8 @@ def outcome(
         raise _refuse(f"--{kind} needs {flags[kind]} <text>")
     if (run is None) == (spec is None):
         raise _refuse("give exactly one of --run or --spec")
+    if artifact_pin is not None and pr_head is None:
+        raise _refuse("--artifact-pin goes with --pr-head: both name evidence the stage excludes")
 
     root = resolve_repo_root()
     if run is not None:
@@ -192,7 +201,9 @@ def outcome(
                 )
             )
     walks = (
-        _row_walks(root, run, spec_path, steps, numbers, text, harness, model, pr_head)
+        _row_walks(
+            root, run, spec_path, steps, numbers, text, harness, model, pr_head, artifact_pin
+        )
         if kind == "ran"
         else None
     )
@@ -262,6 +273,7 @@ def _row_walks(
     harness: str,
     model: str,
     pr_head: str | None = None,
+    artifact_pin: str | None = None,
 ) -> _RowWalks | None:
     """A passing walk on each row the steps in *numbers* name (R9), or `None` when they
     name none or acceptance is off (R8). Refuses, before anything is written, a named id
@@ -295,6 +307,8 @@ def _row_walks(
         raise _refuse(str(e)) from e
     citing = {r.id: r for r in rows_citing(matrix, spec_ref)}
     head = _head_walks(root, pr_head) if pr_head else {}
+    for rid, walks in _pin_walks(root, artifact_pin).items():  # review p4-r4
+        head.setdefault(rid, set()).update(walks)
     at = _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     items, before, lines = [], [], []
     for rid, n in sorted(named.items(), key=lambda kv: (kv[1], kv[0])):
@@ -319,6 +333,20 @@ def _row_walks(
         items.append(AcceptanceItem(id=rid, status=status, notes=notes, walk=walk))
         before.append(row)
     return _RowWalks(tuple(items), fragment_slug_for_spec(spec_rel), tuple(before), tuple(lines))
+
+
+def _pin_walks(root: Path, sha: str | None) -> dict[str, set[Any]]:
+    """Row id -> the walks artifact pin *sha* carries (`fr.ops.placement.pin_walks`), none
+    without one; an unreadable pin refuses."""
+    if sha is None:
+        return {}
+    from fr.ops import placement
+    from fr.ops.gate import StageFailed
+
+    try:
+        return placement.pin_walks(root, sha)
+    except StageFailed as exc:
+        raise _refuse(exc.why) from exc
 
 
 def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:

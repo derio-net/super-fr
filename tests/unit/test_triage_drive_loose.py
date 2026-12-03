@@ -31,6 +31,7 @@ from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - the gworld
     GatedWorld,
     gworld_fixture,
 )
+from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 LOOSE = 55
 BRANCH = "feat/solo"
@@ -91,7 +92,10 @@ def _loose(
         seen.append((ref, branch, pr))
         if isinstance(rows, Exception):
             raise rows
-        return LedgerRead(rows, **{"run_gate": "none", "run_gate_inherited": False, **read})
+        return LedgerRead(
+            rows,
+            **{"run_gate": "none", "run_gate_inherited": False, "blockers": NO_BLOCKERS, **read},
+        )
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
     monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])
@@ -369,7 +373,7 @@ def _batch_gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     def _rows(checkout: Any, ref: str, branch: str, **kw: Any) -> LedgerRead:
         seen.append((branch, kw.get("pr")))
-        return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False)
+        return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
     monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])

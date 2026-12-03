@@ -27,7 +27,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -1027,6 +1027,99 @@ def branch_of(root: Path) -> str | None:
     return branch
 
 
+ACTS_FOR_BRANCH: Final = re.compile(r"chore/(?:ops|archive)-([A-Za-z0-9._-]+)")
+"""The workspace branches that may act for a feature (R13): the DevOps stage's ops
+workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
+
+
+def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
+    """The plan slugs of the runs of *branch* that the feature root holds, live or archived
+    (R13). A cursor that cannot be read lends no slug: the check fails closed."""
+    return read_run_plan_slugs(feature_root, branch)[0]
+
+
+def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list[str]]:
+    """`run_plan_slugs`, and each cursor that could not be read, with why (lens
+    l-errors-r3: named in the refusal, never read as "no slug")."""
+    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunStateError, parse_run_state
+
+    slugs: set[str] = set()
+    unreadable: list[str] = []
+    for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL):
+        directory = feature_root / rel
+        for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
+            try:
+                state = parse_run_state(path.read_text())
+            except (RunStateError, OSError, ValueError) as exc:
+                first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+                unreadable.append(f"{path} ({first})")
+                continue
+            if state.branch != branch:
+                continue
+            for record in state.steps.values():
+                plan = (record.emitted or {}).get("plan")
+                if isinstance(plan, str) and plan.strip("/"):
+                    slugs.add(Path(plan).name)
+    return slugs, unreadable
+
+
+def acts_for_problem(
+    placement: str | None, workspace_branch: str | None, acted: str, space_root: Path
+) -> str | None:
+    """Why a workspace on *workspace_branch* may not act for *acted* (R13), or None when all
+    three conditions hold: placement quiet or stealth, a `chore/ops-<slug>` or
+    `chore/archive-<slug>` workspace whose `<slug>` is the plan slug of a run of *acted* that
+    the feature holds, and the feature's OWNER (below *space_root*) naming *acted*."""
+    if placement not in (paths.QUIET, paths.STEALTH):
+        return f"the placement is {placement or 'repo'}, not quiet or stealth"
+    match = ACTS_FOR_BRANCH.fullmatch(workspace_branch or "")
+    if match is None:
+        return (
+            f"the workspace branch {workspace_branch!r} is neither chore/ops-<slug> nor "
+            "chore/archive-<slug>"
+        )
+    try:
+        fid = paths.checked_feature_id(acted)
+    except SettingsError as e:
+        return str(e)
+    owner = owner_of(space_root, fid)
+    if owner != acted:
+        where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
+        return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
+    slugs, unreadable = read_run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
+    if match.group(1) not in slugs:
+        held = ", ".join(sorted(slugs)) or "none"
+        bad = f"; these cursors cannot be read: {'; '.join(unreadable)}" if unreadable else ""
+        return (
+            f"{match.group(1)!r} is not the plan slug of a run of {acted!r} in "
+            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held}{bad})"
+        )
+    return None
+
+
+def acts_for_holds(
+    root: Path, marker: Mapping[str, Any] | None, placement: str, space_root: Path
+) -> str | None:
+    """The branch the workspace at *root* acts for, None when its marker names none; a
+    `SettingsError` when the marker's `acts_for` fails R13's conditions (never a fallback
+    to the workspace's own feature)."""
+    if not marker or marker.get("acts_for") is None:
+        return None
+    acted = marker["acts_for"]
+    if not isinstance(acted, str):
+        raise SettingsError(
+            f"{Path(root) / '.fr-isolation'}: `acts_for` is not a branch name ({acted!r}); "
+            "fr will not fall back to this workspace's own feature"
+        )
+    problem = acts_for_problem(placement, branch_of(root), acted, space_root)
+    if problem is not None:
+        raise SettingsError(
+            f"placement {placement}: the workspace {root} acts for {acted!r}, but {problem}; "
+            "fr will not fall back to this workspace's own feature (R13)"
+        )
+    return acted
+
+
 def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     """The quiet `ArtifactSpace` of the checkout at *root*: the fr worktree, and the
     feature its branch names (none in the fr worktree itself). `create=False` (`fr
@@ -1042,8 +1135,20 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
             f"placement quiet: {root} has a detached HEAD and no workspace marker naming "
             "its branch; a quiet feature is named by its branch"
         )
+    from fr.isolation.marker import marker_at
+    from fr.placement.recorded import check_quiet, recorded_checkout
+
+    marker = marker_at(root)
+    recorded = recorded_checkout(root, marker, path)  # R13a: a devcontainer reads its mount
+    if recorded is not None:
+        check_quiet(root, recorded)
+        path = recorded
+    if marker and marker.get("acts_for") is not None:  # R13: the gate stage's workspace
+        if create and recorded is None:
+            ensure_worktree(root)
+        branch = acts_for_holds(root, marker, paths.QUIET, path) or branch
     fid = check_feature_id(root, branch)
-    if create:
+    if create and recorded is None:  # never a worktree created at a recorded path
         ensure_worktree(root)
     check_owner(path, fid, branch)
     return paths.ArtifactSpace(paths.QUIET, path, fid)

@@ -33,7 +33,6 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_export import EXPORT_PREFIX
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.errors import TriageError
-from fr.triage.logins import matches
 from fr.triage.model import (
     ConflictEvent,
     Facts,
@@ -79,8 +78,8 @@ def housekeeping_reads(
     for repo in sorted(set(repos.values()) - set(skip)):
         allowed = allowed_authors(repo, facts)
         mine = [
-            p for p in facts.prs
-            if p.repo == repo and p.state == "OPEN"
+            p for p in facts.collected_prs(repo)
+            if p.state == "OPEN"
             and p.head_ref.startswith(HOUSEKEEPING_PREFIX)
             and distrust(p.author, p.cross_repo, allowed) is None
         ]  # fmt: skip
@@ -116,7 +115,7 @@ def housekeeping_reads(
             found.append((LivePr(
                 number=pr.number, state="OPEN", draft=bool(view.get("draft")), head=head,
                 checks=checks, failing=failing, head_ref=pr.head_ref, trusted=True,
-                base=str(view.get("base_ref") or ""),
+                base=str(view.get("base_ref") or ""), files=tuple(pr.files),
                 labels=tuple(str(n) for n in view.get("labels") or ()),
             ), at))  # fmt: skip
         if found:
@@ -204,7 +203,7 @@ def lineage_reads(
         # p1-r4: a non-batch entry (close-out, archive, export, housekeeping) is admitted
         # only in the pure pass, so its carry is read per open head of the repo's other PRs
         batch_prs = {pr.number for bid, pr in live.items() if repos.get(bid) == repo}
-        collected = [p.head_oid for p in facts.prs if p.repo == repo and p.state == "OPEN"
+        collected = [p.head_oid for p in facts.collected_prs(repo) if p.state == "OPEN"
                      and p.head_oid and p.number not in batch_prs]  # fmt: skip
         admitted = [pr.head for key in ("queue_operator", "queue_housekeeping")
                     for pr, _ in (reads or {}).get(key, {}).get(repo, ()) if pr.head]  # fmt: skip
@@ -307,7 +306,7 @@ def _queue_conflict_at(records: Iterable[Any], key: str, head: str) -> bool:
 
 def _preapprove(
     driver: Any, facts: Facts, repo: str, n: int, view: dict[str, Any], *, by: str,
-    allowed: frozenset[str], conflicted: bool, checks: str,
+    conflicted: bool, checks: str,
     record: Callable[[str, str], None],
 ) -> dict[str, Any]:  # fmt: skip
     """R13: add `approved-fr` to preapproved PR *n* at its head, with the audit comment, when
@@ -334,7 +333,7 @@ def _preapprove(
     why = (
         f"its base {base!r} is not the default branch {default!r}" if base != default
         else f"{by} who added it is not an allowed author of {repo}"
-        if not matches(by, None, allowed)
+        if not driver.ports.authority.is_operator(by, repo, facts)
         else "its own checks are not green" if checks != "green"
         else "the forge reads it as conflicting"
         if view.get("mergeable") == "CONFLICTING" or view.get("merge_state") == "DIRTY"
@@ -457,7 +456,7 @@ def operator_reads(
             batch, key = batches.get(n), f"{OPERATOR_KIND}#{n}"
             if view.get("state") != "OPEN" or not head or key in landed:
                 continue
-            known = next((p for p in facts.prs if p.repo == repo and p.number == n), None)
+            known = facts.find_pr(repo, n)
             if batch is None:
                 pending.setdefault(repo, {})[key] = request.at
                 own = reserved_entry(repo, n, str(view.get("head_ref") or ""), judgements)
@@ -487,7 +486,7 @@ def operator_reads(
                     batch is not None and any(isinstance(e, ConflictEvent) and e.head == head
                                               for e in batch.events))  # fmt: skip
                 approve = _approver(driver, facts, n, batch, record)
-                view = _preapprove(driver, facts, repo, n, view, by=request.by, allowed=allowed,
+                view = _preapprove(driver, facts, repo, n, view, by=request.by,
                                    conflicted=conflicted, checks=checks,
                                    record=approve)  # fmt: skip
             if batch is not None or known is None:
@@ -502,7 +501,7 @@ def operator_reads(
                 found.append((LivePr(
                     number=n, state="OPEN", draft=bool(view.get("draft")), head=head,
                     checks=checks, failing=failing, head_ref=known.head_ref, trusted=True,
-                    base=str(view.get("base_ref") or ""),
+                    base=str(view.get("base_ref") or ""), files=tuple(known.files),
                     labels=tuple(str(x) for x in view.get("labels") or ()),
                 ), at))  # fmt: skip
         if found:
@@ -523,7 +522,7 @@ def skipped_pending(
     landed = landed_keys([q for q in judgements.queues if q.repo == repo and q.scope == sid])
     batch_prs = {p.number for b in judgements.batches if batch_repo(b, facts) == repo
                  and (p := batch_pr(b, facts)) is not None}  # fmt: skip
-    closed = {p.number for p in facts.prs if p.repo == repo and p.state != "OPEN"}
+    closed = {p.number for p in facts.collected_prs(repo) if p.state != "OPEN"}
     adds = added(judgements.queue_requests, repo, sid)
     return {f"{OPERATOR_KIND}#{n}": r.at for n, r in sorted(adds.items())
             if n not in batch_prs | closed and f"{OPERATOR_KIND}#{n}" not in landed}  # fmt: skip

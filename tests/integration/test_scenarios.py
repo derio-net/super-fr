@@ -229,6 +229,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
+        "push-settings-gate",
         "opencode-store-v2",
         "opencode-plugin-v2",
         "closeout-owed",
@@ -293,6 +294,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "wave-queue-release-hold",
         "config-homes",
         "spec-requirements-table",
+        "ops-gate-quiet",
     }
     assert on_disk == here
 
@@ -411,6 +413,10 @@ def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_move_and_drift(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-move-and-drift", installed, tmp_path)
+
+
+def test_push_settings_gate(installed: Path, tmp_path: Path) -> None:
+    _scenario("push-settings-gate", installed, tmp_path)
 
 
 def test_repo_settings_git_policy(installed: Path, tmp_path: Path) -> None:
@@ -579,6 +585,10 @@ def test_fr_ops_seal(installed: Path, tmp_path: Path) -> None:
 
 def test_fr_ops_gate_stage(installed: Path, tmp_path: Path) -> None:
     _scenario("fr-ops-gate-stage", installed, tmp_path)
+
+
+def test_ops_gate_quiet(installed: Path, tmp_path: Path) -> None:
+    _scenario("ops-gate-quiet", installed, tmp_path)
 
 
 def test_tester_gate_walk(installed: Path, tmp_path: Path) -> None:

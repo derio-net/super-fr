@@ -1,2 +1,0 @@
-bump: minor
-summary: Forge text stays private — Gitea tokens and Authorization values are redacted, hidden characters are decided by Unicode category, Origins withholds outsiders' titles, state export guards its destination, and fr triage issue show reads an issue with outsiders' text withheld.

@@ -589,7 +589,7 @@ def test_the_dispatch_brief_names_an_overlapping_batch_of_its_wave(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     text = " ".join(out.split())
-    assert "Batch `other` of this wave also expects to change" in text
+    assert "Batch `other` (cited) of this wave also expects to change" in text
     assert "isolation/local.py" in text
     assert "Whichever of the two lands second gets the queue's conflict hand-back" in text
 
@@ -606,6 +606,53 @@ def test_the_dispatch_brief_of_a_batch_with_no_overlap_says_nothing_of_one(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     assert "lands second" not in out
+
+
+def test_dispatch_reads_the_plans_through_its_own_clone_into_the_brief(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review l-tests-r4 (R1): `dispatch_batch` reads each batch's plan through the clone it
+    dispatches from, and the brief's overlap line names the plan's side."""
+    from fr.triage import batch_dispatch
+
+    sources: list[Any] = []
+
+    def batch_plans(judgements: Any, facts: Any, source_for: Any) -> dict[str, Any]:
+        sources.extend([source_for(REPO), source_for("elsewhere/repo")])
+        return {"other": frozenset({"**/isolation/*.py"})}
+
+    monkeypatch.setattr(batch_dispatch, "batch_plans", batch_plans)
+    _state(tmp_path, judgements=_OVERLAP_JUDGEMENTS)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0, out
+    assert "Batch `other` (plan) of this wave also expects to change" in " ".join(out.split())
+    assert sources == [checkout, "no clone of elsewhere/repo here"]
+
+
+def test_the_brief_names_a_plan_side_and_an_unread_plan_falls_back_to_cited() -> None:
+    import yaml
+    from fr.triage.model import Judgements
+    from fr.triage.path_match import Unread
+
+    j = Judgements.model_validate(yaml.safe_load(_OVERLAP_JUDGEMENTS))
+
+    def brief(plans: Any) -> str:
+        return render_brief(
+            j.batches[0],
+            j,
+            _facts(),
+            repo=REPO,
+            closing_refs=[],
+            reserved_version=None,
+            plans=plans,
+        )
+
+    other = j.batches[1].id
+    got = brief({other: frozenset({"**/isolation/*.py"})})
+    assert f"Batch `{other}` (plan) of this wave" in got
+    assert f"Batch `{other}` (cited) of this wave" in brief({other: Unread("not fetched")})
+    assert f"Batch `{other}` (cited) of this wave" in brief(None)
 
 
 # ------------------------------------------------------------- brief (§3.C.3)

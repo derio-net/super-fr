@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -39,8 +39,29 @@ fr tester gate --run 2026-11-11-add-webhook-limiter --yes
 ```
 
 The command refuses to run without a terminal, so an agent cannot run it for you. It
-refuses a PR that is not merged. It refuses a repo with the quiet placement, because it
-commits its evidence under `docs/` in the product repo.
+refuses a PR that is not merged. Under the quiet and stealth placements, it finds the run in
+the feature's artifact space. For a stealth run, name the tracking repo with
+`--stealth <repo>@<branch>`.
+
+### Under quiet and stealth
+
+The walker records its evidence on the artifact branch, not on a product branch. Its
+workspace can be a devcontainer or a host worktree under quiet. In both, it reads the `fr`
+worktree at its host path, which a devcontainer mounts. Under stealth, it must be a host
+worktree (`FR_ISOLATION_TARGET=worktree`) or an external workspace. The fr worktree lock does
+not stop a host process across the boundary of a container's virtual machine. The lock files
+of git still guard each git operation. It records
+the artifact pin before it reads evidence, as DevOps stage 1 does (on the ops branch, stage 1
+records it). Evidence that the pin holds counts for nothing in the walk. On the ops branch,
+record a missing pin with `fr tester gate --run <id> --artifact-pin <sha>`. A run with no
+devops gate records its pin when the walk starts with nothing recorded, and it does not take
+`--artifact-pin`. If such a walk started before the pin existed, remove the walk's host state
+that the refusal names, then run `fr tester gate --run <id> --yes` again. The artifact branch has no author
+separation: the pin does not stop a writer of that branch who forges a stage ledger entry.
+The walk starts only when the files of the feature have no uncommitted changes. It commits
+only the journals of the run and the acceptance fragments of the feature, and pushes the
+artifact branch. The last walker runs `fr archive --branch <feature>` and opens no
+housekeeping PR.
 
 The exit code tells you what happened:
 
@@ -72,6 +93,12 @@ it holds the plan, for example over an unticked manual phase. Then the walker pu
 evidence but opens no housekeeping PR. It lists each `held:` reason and exits with 1. The
 instance stays passed but not published. Clear the hold, then run the walker again. The
 rerun archives and opens the PR.
+
+When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once. It asks
+before its first write whose setting is `ask`, and names the push and the housekeeping PR. Under
+`git.push: ask` that write is its first push of the evidence branch. Under `git.pr: ask`
+alone it is the housekeeping PR, after the walker pushes the evidence branch. A declined
+question stops the walk before that write.
 
 The walker records each answer with `fr closeout outcome`, and each row walk with
 `fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head

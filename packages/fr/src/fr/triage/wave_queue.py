@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.labels import pre_merge_held
 from fr.triage.approval import ApprovalVerdict
-from fr.triage.batch import BatchStage
+from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import (
     HANDBACKS_PER_DISPATCH,
@@ -56,6 +56,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     RequeuedEvent,
 )
+from fr.triage.path_match import Expected, shared_paths
 from fr.triage.queue_handback import (
     aimed,
     brief_mode,
@@ -63,7 +64,11 @@ from fr.triage.queue_handback import (
     lineage_actions,
     merge_clause,
     reissue_actions,
+    trial_actions,
+    trial_ejects,
+    unread_files_warns,
 )
+from fr.triage.regen import is_generated
 
 if TYPE_CHECKING:
     from fr.triage.readiness import Readiness
@@ -85,6 +90,7 @@ QueueActionKind = Literal[
     "queue-warn",
     "queue-reissue",  # wave-queue-gaps R2: a hand-back re-issued on the new stack target
     "queue-carry",  # R4: a head carrying a dead combination, held and briefed
+    "queue-trial",  # queue-overlap-authority R5: merge a waiting head onto the stack target
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -113,6 +119,10 @@ class QueueConfig:
     stall_hours: int = 4
     # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
     trust_merge_ref: bool = False
+    # queue-overlap-authority R3: the repo's `generated:` globs and `version.files`, which no
+    # two entries "share" when the planner orders by the files their PRs change
+    generated: tuple[str, ...] = ()
+    versioned: tuple[str, ...] = ()
 
 
 HOLD_REF = "refs/heads/fr-hold/queue"
@@ -129,6 +139,27 @@ HOLD_HALT = "hold write refused"
 """A `queue_halt` whose detail starts so is the hold's: a hold write the remote still refused
 (R17). It stops landing until a hold write succeeds, not until `queue.land` or the default
 branch changes."""
+
+_VIOLATIONS = re.compile(
+    r"rule violations found for \S+(.*?)(?:!\s*\[remote rejected\]|$)", re.I | re.S
+)
+_ONE_PENDING = re.compile(r"required status checks? .+ (?:is|are) expected\.?", re.I | re.S)
+
+
+def is_check_pending(detail: str) -> bool:
+    """Whether *detail* is a GH013 refusal whose every violation is a check the branch requires
+    that has not reported on the pushed commit yet (gh#1905): a cause that clears by itself
+    once that check is green, so it is a wait the driver retries, never a halt. A refusal that
+    also names any other rule (a pull request required, say) is not: that rule never clears
+    by itself (review d-r1)."""
+    found = _VIOLATIONS.search(detail)
+    if found is None:
+        return False
+    body = re.sub(r"\bremote:", " ", found.group(1))
+    body = re.sub(r"Review all repository rules at \S+", " ", body)
+    body = re.sub(r"\bTo \S+\s*$", "", body.strip())
+    bullets = [b.strip() for b in re.split(r"(?:^|\s)-\s+", body) if b.strip(" .")]
+    return bool(bullets) and all(_ONE_PENDING.fullmatch(b) for b in bullets)
 
 
 @dataclass(frozen=True)
@@ -246,6 +277,9 @@ class QueueSnapshot:
     base: str = ""  # the default branch's sha now; "" when unread
     slots: Mapping[str, SlotCheck] = field(default_factory=dict)  # combination sha -> checks
     conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)  # entry key ->
+    # queue-overlap-authority R5, R6: (batch, head, target sha) -> the paths a trial merge of
+    # that head onto that target left conflicted (() clean), from earlier passes
+    trials: Mapping[tuple[str, str, str], tuple[str, ...]] = field(default_factory=dict)
     # The batches that may be entries (the drive's selection, minus those another scope's
     # claim holds); None: every batch.
     eligible: frozenset[str] | None = None
@@ -520,17 +554,22 @@ def _cands(qs: QueueSnapshot, open_wave: int | None = None) -> list[_Cand]:
 
 
 def _by_readiness(
-    cands: Sequence[_Cand], since: Mapping[str, datetime] | None = None
+    cands: Sequence[_Cand],
+    since: Mapping[str, datetime] | None = None,
+    behind: frozenset[str] = frozenset(),
 ) -> list[_Cand]:
     """*cands* in the order they became ready (R3): the latest approval, or a later
-    ejection (*since*) it re-entered after; unknown last, then by wave order."""
+    ejection (*since*) it re-entered after; unknown last, then by wave order. Those
+    *behind* (queue-overlap-authority R3: sharing a file with an entry ahead) come after the
+    rest, the close-out last of all."""
 
-    def key(c: _Cand) -> tuple[bool, bool, datetime | str, int, int, str]:
+    def key(c: _Cand) -> tuple[bool, bool, bool, datetime | str, int, int, str]:
         at = c.at
         floor = (since or {}).get(c.key)
         if floor is not None and (at is None or floor > at):
             at = floor
-        return (c.last, at is None, at or "", c.order is None, c.order or 0, c.key)
+        return (c.last, c.key in behind, at is None, at or "", c.order is None, c.order or 0,
+                c.key)  # fmt: skip
 
     return sorted(cands, key=key)
 
@@ -781,11 +820,15 @@ def is_hold_halt(event: QueueHaltEvent) -> bool:
 
 def _last_halt(record: QueueRecord, *, hold: bool) -> QueueHaltEvent | None:
     """The last `queue_halt` of *record* of the hold-write kind (*hold*) or the other, unless
-    the operator's `queue_retry` came after it (R28): a retry lifts every halt before it."""
+    the operator's `queue_retry` came after it (R28): a retry lifts every halt before it. A
+    halt an older fr wrote for a required check still expected (`is_check_pending`) stops
+    nothing: its cause clears by itself, so the landing is tried again (gh#1905)."""
     for event in reversed(record.events):
         if isinstance(event, QueueRetryEvent):
             return None
         if isinstance(event, QueueHaltEvent) and is_hold_halt(event) is hold:
+            if not hold and is_check_pending(event.detail):
+                continue
             return event
     return None
 
@@ -914,14 +957,45 @@ def _entries(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> tuple[list[
     queued = [k for k in rep.order if k in keep]
     out = {c.key for c in ready if c.wave == record.wave
            and _ejected_head(c.key, rep, by_id) == _head(c.key, qs)}  # fmt: skip
+    unbuilt = [c for c in mine if c.key not in queued]
+    behind = _behind(queued, [c.key for c in _by_readiness(unbuilt, rep.ejected_at)
+                              if c.key not in rep.landed and c.key not in out], qs)  # fmt: skip
     fresh = [
-        c.key for c in _by_readiness([c for c in mine if c.key not in queued], rep.ejected_at)
+        c.key for c in _by_readiness(unbuilt, rep.ejected_at, behind)
         if c.key not in rep.landed and c.key not in out
     ]  # fmt: skip
     entries = [*queued, *fresh]
     waiting = [c.key for c in _by_readiness(ready) if c.key not in entries
                and c.key not in rep.landed and c.key not in out]  # fmt: skip
     return entries, waiting
+
+
+def entry_files(key: str, qs: QueueSnapshot) -> Expected | None:
+    """The files *key*'s PR changes, without the repo's generated and version files
+    (queue-overlap-authority R3); None when unread (no PR read, or a PR listing none)."""
+    pr = qs.live.get(key)
+    if pr is None or not pr.files:
+        return None
+    gen, versioned = qs.config.generated, qs.config.versioned
+    return Expected(frozenset(p for p in pr.files if not is_generated(p, gen)
+                              and not any(same_file(p, v) for v in versioned)), "pr")  # fmt: skip
+
+
+def _behind(queued: Sequence[str], fresh: Sequence[str], qs: QueueSnapshot) -> frozenset[str]:
+    """R3: the *fresh* entries (in readiness order) sharing a file with one ahead: a
+    *queued* (built) entry, or an earlier fresh one not itself behind. Unread overlaps
+    nothing."""
+    ahead = [e for k in queued if (e := entry_files(k, qs)) is not None]
+    out: set[str] = set()
+    for key in fresh:
+        mine = entry_files(key, qs)
+        if mine is None:
+            continue
+        if any(shared_paths(mine, other) for other in ahead):
+            out.add(key)
+        else:
+            ahead.append(mine)
+    return frozenset(out)
 
 
 def _is_barrier(key: str, qs: QueueSnapshot) -> bool:
@@ -942,6 +1016,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     actions: list[QueueAction] = []
     wave = record.wave
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
+    actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
     if qs.base and qs.base != rep.base:  # R14: a move of `main` the queue did not make
         key = f"queue-base\0{qs.repo}\0{qs.base}"
         if key not in qs.warned:
@@ -982,6 +1057,8 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             batch=key if batch is not None else "", head=met.head))  # fmt: skip
     valid = _valid(entries, rep.base, rep.combos, qs)
     target = aimed(qs, rep, valid)  # R1: computed after this pass's ejections
+    # queue-overlap-authority R6, R7: outside the window, so `valid` and `target` stand
+    actions += trial_ejects(qs, entries, target, wave, earlier, len(valid))
     actions[ejects:] = [replace(a, base=target[0], slots=target[1]) for a in actions[ejects:]]
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
@@ -1034,6 +1111,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}"
             + (f" ({fresh} rebuilt fresh, same tree)" if fresh else ""), wave=wave,
             entries=todo, slots=slots[: len(todo)], base=on, fresh_entry=fresh))  # fmt: skip
+    actions += trial_actions(qs, entries, target, wave, actions)
     return _tail(record, rep, qs, actions, entries, waiting)
 
 

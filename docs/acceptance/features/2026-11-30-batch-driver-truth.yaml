@@ -108,3 +108,57 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+amendments:
+  - row: herdr-handback-live
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: with the rc.12 restart-idle evidence from earlier.'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T14:54:58Z'
+      evidence: 'Test Plan step 1: with the rc.12 restart-idle evidence from earlier.'
+    why: 'walked by Test Plan step 1: with the rc.12 restart-idle evidence from earlier.'
+  - row: herdr-handback-live
+    op: set-status
+    base: 1
+    status: walked
+    notes: 'walked by Test Plan step 1: live driver 2026-12-01 on fr 9.1.0rc12: (1)
+      restart: after the rc.12 install, fr-herdr restart-idle --yes restarted the idle
+      batch sessions and herdr agent list showed each under its b-… name; (2) red after
+      deliver with the name cleared: batch gate-blockers-shared (#1856) delivered and
+      green at 9182f188b, w45:p4 cleared with herdr agent rename --clear, a staged failing
+      test pushed as 32194cfb2 at 13:58:20Z; at 14:11:02Z the driver logged "PR #1856
+      CI failing at 32194cfb2215: ci-ok; handed back to its session", recorded red_handback
+      delivered=session, and the nameless pane went working at 14:11:18Z on the red-CI
+      brief (removed the staged test, no force-push). Corrected: the walk first recorded
+      only part (1).'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T14:57:14Z'
+      evidence: 'live driver 2026-12-01 on fr 9.1.0rc12: (1) restart: after the rc.12
+        install, fr-herdr restart-idle --yes restarted the idle batch sessions and herdr
+        agent list showed each under its b-… name; (2) red after deliver with the name
+        cleared: batch gate-blockers-shared (#1856) delivered and green at 9182f188b,
+        w45:p4 cleared with herdr agent rename --clear, a staged failing test pushed
+        as 32194cfb2 at 13:58:20Z; at 14:11:02Z the driver logged "PR #1856 CI failing
+        at 32194cfb2215: ci-ok; handed back to its session", recorded red_handback delivered=session,
+        and the nameless pane went working at 14:11:18Z on the red-CI brief (removed
+        the staged test, no force-push). Corrected: the walk first recorded only part
+        (1).'
+    why: 'walked by Test Plan step 1: live driver 2026-12-01 on fr 9.1.0rc12: (1) restart:
+      after the rc.12 install, fr-herdr restart-idle --yes restarted the idle batch
+      sessions and herdr agent list showed each under its b-… name; (2) red after deliver
+      with the name cleared: batch gate-blockers-shared (#1856) delivered and green
+      at 9182f188b, w45:p4 cleared with herdr agent rename --clear, a staged failing
+      test pushed as 32194cfb2 at 13:58:20Z; at 14:11:02Z the driver logged "PR #1856
+      CI failing at 32194cfb2215: ci-ok; handed back to its session", recorded red_handback
+      delivered=session, and the nameless pane went working at 14:11:18Z on the red-CI
+      brief (removed the staged test, no force-push). Corrected: the walk first recorded
+      only part (1).'

@@ -776,7 +776,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 7: fr-spec-reviewer checks the spec's `## Design shape` (show-me-visuals R13).
             # 8: fr-spec-reviewer ends its return with a `review-findings` block of its
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
-            current_version=8,
+            # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
+            current_version=9,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

@@ -75,6 +75,7 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
+from fr.triage.closeout_revive import revived_actions
 from fr.triage.handback_plan import owed_actions, red_actions, red_session, rerun_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
@@ -374,6 +375,10 @@ class Snapshot:
     collected_narrowed: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
     collected_pushed: frozenset[str] = frozenset()
     collected_reopened: Mapping[str, LivePr] = field(default_factory=dict)
+    # a closed marker with no recorded PR: an open trusted PR on its branch (R7, #1843)
+    collected_revived: Mapping[str, LivePr] = field(default_factory=dict)
+    # the other open trusted PR numbers on a revived marker's branch (newest first)
+    collected_revived_extra: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     # The wave merge queue (spec 2026-11-19-wave-merge-queue §A): repo -> its `queue:`
     # config for every repo the queue drives (all of them: the one merge path, R22), the
     # queue records,
@@ -390,6 +395,7 @@ class Snapshot:
     # Each queue repo's default branch name: an entry based on any other is refused.
     queue_defaults: Mapping[str, str] = field(default_factory=dict)
     queue_conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)
+    queue_trials: Mapping[tuple[str, str, str], tuple[str, ...]] = field(default_factory=dict)
     queue_closeouts: Mapping[str, bool] = field(default_factory=dict)
     # repo -> its open housekeeping PRs (a DevOps stage's ops branch) whose `approved-fr` is
     # recorded and valid on the queue's events, with the time it was recorded (R32).
@@ -1322,7 +1328,8 @@ def queue_snapshot(
         hold=snap.queue_holds.get(repo), hold_read=repo in snap.queue_holds,
         releases=snap.queue_releases.get(repo, ()), base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
-        conflicts=snap.queue_conflicts, eligible=eligible, sessions=snap.session_status,
+        conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
+        sessions=snap.session_status,
         head_changed=snap.head_changed, closeout_landed=closeout,
         others=tuple(OtherEntry(a.key, a.kind, a.pr.number, a.wave, a.at, a.batch) for a in mine),
         refused={r.key: r.reason for r in refused},
@@ -1553,7 +1560,10 @@ def drive_pass(snap: Snapshot) -> Pass:
         )
     # R15: one collected close-out per wave, at most one per repo, none while one is under way.
     started: set[str] = set()
+    revived, adopting = revived_actions(snap)  # #1843: a late PR is adopted, never doubled
     for repo, group in sorted(collecting, key=lambda k: (k[0], k[1] is None, k[1] or 0)):
+        if repo in adopting:
+            continue
         if blockers := blocking.get((repo, group)):
             said = ", ".join(f"{bid} ({why})" for bid, why in blockers)
             actions.append(Action("held", blockers[0][0], f"the wave's close-out waits for {said}"))
@@ -1585,6 +1595,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         )  # fmt: skip
 
     # 3. Archive.
+    actions.extend(revived)
     archives_blocked = 0
     for marker in snap.closeouts:  # R15: one step per collected close-out, never per member
         reopened = snap.collected_reopened.get(marker.item)

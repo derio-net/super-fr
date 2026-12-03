@@ -4,9 +4,12 @@
 A post-merge gate (`tester`, `devops`) passes in one of two ways, and both do the same
 thing: comment what passed it on the PR, then swap its `gate:<g>` label for
 `gate:<g>-passed`. The driver does it when every row the gate gates reads `walked` on
-the default branch; `fr gate pass` is the route for a gate with no row (a run-level
-`gate: devops`) or a pass the operator records by hand. The merged PR's labels are the
-ledger, so a pass needs no commit: this group touches no registered artifact and is in
+the default branch and nothing recorded still holds it; `fr gate pass` is the route for a
+gate with no row (a run-level `gate: devops`) or a pass the operator records by hand. Both
+routes share one blocker check, `fr.ops.holds.gate_blockers`: the driver plans the pass only
+when it finds nothing holding the instance, and otherwise reports `gate-held` (spec
+2026-12-01-gate-blockers-shared R2). The merged PR's labels are the ledger, so a pass needs
+no commit: this group touches no registered artifact and is in
 `fr.artifacts.trigger.READ_ONLY_COMMANDS`. Dry-run without `--yes`.
 
 `--gate devops` also folds the run's recorded op evidence (spec 2026-10-22-fr-ops R14):
@@ -30,7 +33,18 @@ from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import gate_label, held_gates
-from fr.run.cursors import all_cursors
+from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
+    RunLookupError as RunLookupError,
+)
+from fr.run.cursors import (
+    RunNotFoundError as RunNotFoundError,
+)
+from fr.run.cursors import (
+    all_cursors,
+)
+from fr.run.cursors import (
+    find_run as find_run,
+)
 from fr.verification.labels import (
     GATE_PASS_MARKER,
     CloseReport,
@@ -56,24 +70,6 @@ _FORGE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeO
 
 
 NO_RUN_EVIDENCE = "--no-run-evidence"
-
-
-class RunLookupError(Exception):
-    """A named run this checkout does not hold, or cannot read."""
-
-
-def find_run(root: Path, run: str) -> RunState:
-    """Run *run*'s cursor, live or archived (R14: archived runs count); `RunLookupError`
-    naming why when it is absent or unreadable. `fr ops gate` reads it too."""
-    from fr.run.model import RunStateError, parse_run_state
-
-    for path in all_cursors(root):
-        if path.stem == run:
-            try:
-                return parse_run_state(path.read_text())
-            except (RunStateError, OSError) as exc:
-                raise RunLookupError(f"cannot read run {run!r} ({path}): {exc}") from exc
-    raise RunLookupError(f"no run {run!r} in this checkout (live or archived)")
 
 
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:

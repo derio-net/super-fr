@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/ops/**
   - packages/fr/src/fr/commands/ops_cmd.py
-reviewed: 2026-11-30 lens review - unread labels refuse, a refused stage-8 push exits 2, the preview names unreadable instances, a held archive's PR says so; 2026-11-30 stages 4-6 run once per devops gate instance and stage 7 once per tester instance, recorded per instance in the host state; 2026-11-29 stage 2 edits only its own marker comment and says why another one does not count (lens review); 2026-11-29 stages 2 and 4 remove a queue label that an account without write permission added and add it again (review p1-r2); 2026-11-29 the release and post-merge labels and their marker comments count only from an account with write, maintain or admin permission, never a bot account, and the remedy is to remove the label and add it again (release-app-hardening-2 R1-R3); 2026-11-28 still true; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 the stage judges rows without the PR head's walks and statuses, reads every head fragment, stops stage 6 before the pass while anything is owed, prints one walk command per owed harness (phase 2 review); 2026-11-28 the rows pointer and its walk identity, a row counts as walked only when its latest walk passed, stage 5 asks about unwalked devops rows, stage 6 lists what the gate owes and prints row commands, stage 7 reads the tester gate's items, stage 8 reports a held archive (ops-gate-truth R7-R16); 2026-11-28 a Test Plan change at stage 6 or 7 goes back to stage 5, merged-in entries never close a reopened op, an existing pass is re-checked after a restart, a no-op merge that still differs stops (phase 1 review); 2026-11-27 stages 4 to 7 compare the ops workspace with the default branch first and merge it after a confirmation, never a rebase; 2026-11-25 under quiet and stealth `.fr/ops.yaml` is read from the protected configuration branch's fetched tip or refused, and the ops gate's first stage also stops on `.fr/profiles.yaml` (S1 R7, R9); 2026-11-24 still true after ci-economy phase 1 (a cancelled check now reads as pending, never failing, in every check reader; 2026-11-24 still true; 2026-11-23 still true; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-21 gh#1614 a print-only apply is refused and never counted applied; 2026-11-21 stage 4 posts a marker comment beside the postmerge-done label, and the queue needs both; 2026-11-20 stage 2 adds `fr-queue:release` and merges nothing, stage 4 adds `fr-queue:postmerge-done`, `--method` removed (wave merge queue R26); 2026-11-19 a failed forge read of the default branch is an exit-2 refusal that names the error (batch consumer-followups, gh#1554); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); 2026-11-15 stage 4 records a live-DONE op; a held tester instance before the next devops instance stops the stage with exit 0 naming `fr tester gate --run <id>`; stage 8 only pushes while a tester instance is still held, the last walker archives, and both walkers share the ops branch's push lease (tester-gate-walker R7, R8, R8a, R22); stage 1 stops on both profiles paths at every version, so this page names the older one with no end date (S1 follow-ups); changed ops are trusted again and reopened, and a refresh after stage 4 goes back to stage 4 (ops-gate-truth R1-R6, gh#1617); the trust tree also leaves out a run shape file as fr bookkeeping, which this page does not list (show-me-visuals R12); no claim here names how a cancelled check is read); the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); a done entry says if the apply ran; still true; stage 7 passes a gate:tester nothing owns; pickup reports a finished stage (batch gate-truth)
+reviewed: 2026-12-02 still true after the hygiene sweep (internal readers, guards and one supervisor log line; no behaviour this page states); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 new section on where a post-merge step goes, the spec and PR-body prose refusals and the driver's landed import (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 both walkers ask once before their first push under git.push or git.pr ask (push-settings-gate R7); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 the update fast-forwards to the commit it compared, earlier evidence can reach the remote sooner and holds only fr evidence (review p5-r3, p5-r4); 2026-12-01 under quiet and stealth `fr ops gate` acts - evidence on the artifact branch, stage 3 resets, no housekeeping PR, refresh against the artifact branch, trust covers the plan, and the pin's limit stated (gate-blockers-shared R8, R14-R16); 2026-12-01 still true; under quiet and stealth `fr ops gate` finds the run in the feature's artifact space and previews only, `--yes` refusing until R14 (gate-blockers-shared R11-R13); 2026-12-01 stage 3 push-window clause, a label stage 6 has not recorded is re-checked (gate-blockers-shared review p2-r1, p2-r6); 2026-12-01 stage 3 refuses once a push is recorded and a pass label alone no longer marks stage 6 done (gate-blockers-shared R6, R9); 2026-12-01 still true after gate-blockers-shared, gate_blockers gained an optional exit_ argument, so the check is unchanged; 2026-11-30 lens review - unread labels refuse, a refused stage-8 push exits 2, the preview names unreadable instances, a held archive's PR says so; 2026-11-30 stages 4-6 run once per devops gate instance and stage 7 once per tester instance, recorded per instance in the host state; 2026-11-29 stage 2 edits only its own marker comment and says why another one does not count (lens review); 2026-11-29 stages 2 and 4 remove a queue label that an account without write permission added and add it again (review p1-r2); 2026-11-29 the release and post-merge labels and their marker comments count only from an account with write, maintain or admin permission, never a bot account, and the remedy is to remove the label and add it again (release-app-hardening-2 R1-R3); 2026-11-28 still true; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 the stage judges rows without the PR head's walks and statuses, reads every head fragment, stops stage 6 before the pass while anything is owed, prints one walk command per owed harness (phase 2 review); 2026-11-28 the rows pointer and its walk identity, a row counts as walked only when its latest walk passed, stage 5 asks about unwalked devops rows, stage 6 lists what the gate owes and prints row commands, stage 7 reads the tester gate's items, stage 8 reports a held archive (ops-gate-truth R7-R16); 2026-11-28 a Test Plan change at stage 6 or 7 goes back to stage 5, merged-in entries never close a reopened op, an existing pass is re-checked after a restart, a no-op merge that still differs stops (phase 1 review); 2026-11-27 stages 4 to 7 compare the ops workspace with the default branch first and merge it after a confirmation, never a rebase; 2026-11-25 under quiet and stealth `.fr/ops.yaml` is read from the protected configuration branch's fetched tip or refused, and the ops gate's first stage also stops on `.fr/profiles.yaml` (S1 R7, R9); 2026-11-24 still true after ci-economy phase 1 (a cancelled check now reads as pending, never failing, in every check reader; 2026-11-24 still true; 2026-11-23 still true; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-21 gh#1614 a print-only apply is refused and never counted applied; 2026-11-21 stage 4 posts a marker comment beside the postmerge-done label, and the queue needs both; 2026-11-20 stage 2 adds `fr-queue:release` and merges nothing, stage 4 adds `fr-queue:postmerge-done`, `--method` removed (wave merge queue R26); 2026-11-19 a failed forge read of the default branch is an exit-2 refusal that names the error (batch consumer-followups, gh#1554); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); 2026-11-15 stage 4 records a live-DONE op; a held tester instance before the next devops instance stops the stage with exit 0 naming `fr tester gate --run <id>`; stage 8 only pushes while a tester instance is still held, the last walker archives, and both walkers share the ops branch's push lease (tester-gate-walker R7, R8, R8a, R22); stage 1 stops on both profiles paths at every version, so this page names the older one with no end date (S1 follow-ups); changed ops are trusted again and reopened, and a refresh after stage 4 goes back to stage 4 (ops-gate-truth R1-R6, gh#1617); the trust tree also leaves out a run shape file as fr bookkeeping, which this page does not list (show-me-visuals R12); no claim here names how a cancelled check is read); the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); a done entry says if the apply ran; still true; stage 7 passes a gate:tester nothing owns; pickup reports a finished stage (batch gate-truth)
 ---
 
 # fr ops — manual operations you can check and run
@@ -84,6 +84,28 @@ op id defined in both carriers is an error.
 `.fr/ops.yaml` may name a repo-wide runbook (`runbook: <path>`) in the same legacy
 shape. Its ops are read only into an explicit selection (`--runbook`, or an id a plan
 op names in `needs`), never into a plan's default set.
+
+## Where a post-merge step goes
+
+A step that someone must do after a PR merges has one tracked place: an op in the plan's
+`ops.yaml`. Give it `phase: post-merge`. The op adds a devops gate, and the PR body shows
+it under `## Manual operations`.
+
+Some steps change only the wave driver's own triage state. The driver does these steps
+itself. After a queue landing, it reads the paths that the landing changed under its
+export path. It then does an import of those paths into its state.
+
+Do not write a post-merge step as prose. fr refuses it in two places:
+
+- The `brainstorm`, spec-review and `deliver` steps refuse a spec that has a command in a
+  section whose heading names a post-merge step. Such headings contain words like
+  `rollout`, `after merge`, `post-merge` or `deploy`. The `## Test Plan` and
+  `## Verification` sections are not searched.
+- The `deliver` step refuses a live PR body that has a hand-written after-merge heading
+  or bold label. The headings that fr writes itself are permitted.
+
+There is no flag that skips these checks. Move the step into `ops.yaml`, or remove the
+command from that section.
 
 ## Identities and the probe environment
 
@@ -248,12 +270,69 @@ The skill `fr-devops-gate` holds the judgement it needs from you.
 |---|---|
 | 1 | Before anything comes up, stop on a PR that changes the ops profile itself. That is a PR whose own diff, from the merge base, touches `.devcontainer/<ops>/**`, `.fr/profiles.yaml` or the older `.devcontainer/fr-profiles.yaml`. That change must merge in its own PR first. Bring up or reuse the ops workspace `chore/ops-<slug>` on the ops profile. Cut it from exactly the PR head, or from the default branch's tip once the PR has merged (a merged head can never be rebased). Stop on a cut whose profile is not the same as the default branch's, because the workspace runs the cut's copy with the ops credentials. Rebase an open PR onto the default branch; a merged PR's stale workspace is cut again. Grant trust on the host if the op set changed. Then show the pre-merge status, then each open op. Each op is confirmed on the host terminal and run as `fr isolation exec --branch chore/ops-<slug> -- fr ops apply <id> --yes [--yes-mutating]`. Records the head it cut from. |
 | 2 | Release the PR to the merge queue, only when all of these are true: no pre-merge op is open; the PR's required checks are green on that head; the head is unchanged since stage 1; the operator confirms a terminal prompt that names the PR, its head and the pre-merge state (asked even under `--yes`). It then posts a marker comment that names the head and diff it verified, adds the label `fr-queue:release` and merges nothing. The driver records the release only at that diff: a push after stage 2 is no release, and a label with no marker is none. The label and the marker count only when an account with write, maintain or admin permission on the repo added the label and wrote the marker. A label that a bot account adds never counts. If the label does not count, the driver names the account and its permission: an account with write permission removes the label and adds it again. When stage 2 finds the label on the PR from such an account, it does not treat the PR as released: it asks, then removes the label and adds it again itself. The stage never edits a marker comment that such an account wrote. It says why that marker does not count and posts its own. It lands the PR as the last entry of its push. A repo with no `queue:` in `.fr/triage.yaml` has no queue: stage 2 says so, and you merge the PR by hand. The run stops until the forge reads the PR as merged. Then a Needs-you entry names `fr ops gate --run <id>`, which resumes at stage 3. If fr cannot add the label, the stage stops and names it. |
-| 3 | `fr isolation verify-merge`. Then rebase the ops branch onto the default branch (it then carries only its own evidence commits). Then every `ready:`. |
+| 3 | `fr isolation verify-merge`. Then rebase the ops branch onto the default branch (it then carries only its own evidence commits). This is the one rewrite of the ops branch, made before its first push: stage 3 refuses once a push is recorded, unless the recorded push is the branch's head and already holds the merged PR head, which stage 3 then finishes without a rebase. Then every `ready:`. |
 | 4 | Post-merge status and apply, for the ops of the gate instance being walked (below). An op that a check already shows DONE still goes through `fr ops apply --yes`. That runs nothing and records the closure, so stage 6 can fold it. Then, for the first devops instance only, it posts a marker comment and adds the label `fr-queue:postmerge-done`. Both together lift the queue's barrier: until then nothing lands behind the PR. As in stage 2, the label and the marker count only from an account with write, maintain or admin permission, never from a bot account. If the label does not count, an account with write permission removes it and adds it again. When stage 4 finds the label from such an account, it removes the label and adds it again itself. |
 | 5 | Each Test Plan step whose effective gate is the devops instance being walked. A pointed step's probe runs (see Test Plan probes), and the stage asks about the others. Each answer is recorded with `fr closeout outcome`: `ran`, `na`, or `owed` (stage 6 then stops on it; see below). Then each row of that instance that is still not walked is asked about: `ran <evidence>` walks it, `owed <why>` sets it to `walk-owed` (see Rows a gate owns). |
-| 6 | Lists what the devops instance still owes (its ops, steps and rows), with the PR head's own walks and outcomes left out. While anything is owed, the stage stops without running `fr gate pass` and prints the command that records each open step and one walk command for each harness a row still owes. Otherwise it runs `fr gate pass --gate <instance> --run <id>` from the ops workspace. The stage is done when the host state records it, or when the PR carries `gate:<instance>-passed`. An unreadable fragment, section or setting stops the stage with its message. |
+| 6 | Lists what the devops instance still owes (its ops, steps and rows), with the PR head's own walks and outcomes left out. While anything is owed, the stage stops without running `fr gate pass` and prints the command that records each open step and one walk command for each harness a row still owes. Otherwise it runs `fr gate pass --gate <instance> --run <id>` from the ops workspace. The stage is done only when the host state records it. A `gate:<instance>-passed` label that stage 6 has not recorded is re-checked by stage 6 itself. An unreadable fragment, section or setting stops the stage with its message. |
 | 7 | For each tester instance: the Tester gate's work there is listed, `gate:<instance>` stays, and the stage names `fr tester gate --run <id>` as the command that walks it. That work is its steps with no outcome, its rows that are not walked (each with the reason), and a spec that declares it as the run's gate. When the instance owns nothing, the stage passes `gate:<instance>` with a generated note. |
 | 8 | While a tester instance after the last devops instance is still held, the stage only pushes the ops branch: the tester walker passes the last instance, archives on that branch and opens the housekeeping PR. Otherwise: `fr archive --branch <feature>`, with `--issues` to file the run's out-of-scope findings, as the close-out brief would. Under `tracking: none`, use `--no-issues`. Then open the ops branch as the housekeeping PR. `fr archive` exits 0 when it holds the plan, so the stage checks that the plan directory moved: if it did not, the stage says `archive held` with each `held:` reason, writes the same in its audit record, and still opens the housekeeping PR. |
+
+### Under quiet and stealth
+
+Under the quiet and stealth placements, fr keeps its artifacts on an artifact branch. Under
+quiet, this is the `fr` branch. Under stealth, it is the branch of the tracking repo. No
+product branch holds them. The stage then works as follows:
+
+- **Find the run.** `fr ops gate --run <id>` reads the run cursors of every feature on the
+  `fr` branch, live and archived. Exactly one feature must hold the run. For a stealth run,
+  give the tracking repo with `--stealth <repo>@<branch>`, or run the command from a stealth
+  workspace.
+- **The ops workspace acts for the feature.** Stage 1 brings up `chore/ops-<slug>` with
+  `--acts-for <feature branch>`, and with `--stealth` under stealth. The `fr` commands in the
+  workspace then read and write the artifacts of that feature. A reused workspace that does
+  not act for the feature stops the stage. Under quiet, the workspace can be a devcontainer
+  or a host worktree. In both, it reads the `fr` worktree at its host path. A devcontainer
+  records that path and mounts the `fr` worktree there. Sometimes a devcontainer acts for a
+  feature but records no path. Then the stage stops in the container. Remove the workspace
+  with `fr isolation down --branch <branch>`, then run the stage again. Under stealth, the
+  workspace must be a host worktree (`FR_ISOLATION_TARGET=worktree`) or an external
+  workspace, because each stealth commit pushes to the tracking repo at once. The stage stops
+  a stealth devcontainer before it does anything. The fr worktree lock does not stop a host
+  process across the boundary of a container's virtual machine. The lock files of git still
+  guard each git operation.
+- **The artifact pin.** Before stage 1 reads evidence, it fetches the artifact branch,
+  fast-forwards the artifact checkout and records its tip as the artifact pin. Evidence that
+  the pin holds counts for nothing in the stage, as evidence on the PR head does. A rerun
+  never moves the pin. Stage 1 can have run before the pin existed. Then
+  record the pin with `fr ops gate --run <id> --artifact-pin <sha>`. fr accepts one sha only: the commit before
+  the first ledger entry of the stage. The refusal gives that sha.
+- **The limit of the pin.** The artifact branch has no author separation. The pin keeps the
+  evidence of the feature run from counting in the stage. It does not stop a writer of the
+  artifact branch who forges a stage ledger entry.
+- **Evidence.** Each stage commits its evidence on the artifact branch, through the commit of
+  the placement. A stage starts only when the files of the feature on the artifact checkout
+  have no uncommitted changes. It commits only the journals of the run and the acceptance
+  fragments of the feature, and stops on any other uncommitted file. From stage 3, it also
+  pushes the artifact branch. Under stealth, the commit pushes to the tracking repo, and a
+  push failure stops the stage. Earlier evidence can thus reach the remote sooner. Under
+  quiet, any other push of the shared `fr` branch carries the commits of stages 1 and 2.
+  Under stealth, each commit pushes at once. These commits hold only fr evidence, never PR
+  code. The ops branch holds no evidence, and fr never pushes it.
+  Stage 3 resets the ops branch to the default branch. It does not rebase it.
+- **No housekeeping PR.** Stage 8 runs `fr archive --branch <feature>`. That command records
+  the merge in the `merged.yaml` of the feature. The stage opens no PR.
+- **Refresh.** Stages 4 to 7 compare the ops and the Test Plan of the run with the fetched
+  tip of the artifact branch. They compare the version that the stage saw last. The stage saw the pin first, then
+  each update that you confirmed. When you confirm a change, fr fast-forwards the artifact
+  checkout to the commit that it compared, and records that commit. Another fr command can
+  have moved the checkout past that commit already. Then fr compares the newer commit. It
+  asks again when more changed, and records the newer commit. It merges nothing into the ops branch. The pin
+  does not move. Other fr commands can move the shared checkout between two refreshes. The
+  trust check below asks again when a moved plan or ops config changed what runs.
+- **Trust.** Each `fr ops` call of the stage gives the full path of the plan directory on the
+  artifact checkout. The trust grant also covers each file of that plan directory and the
+  `.fr/ops.yaml` of the configuration branch, by blob. A change to one of them asks for trust
+  again. If the ops workspace also holds the plan path, the stage stops.
 
 ### Gate instances: one walk per environment
 
@@ -281,6 +360,13 @@ that passes the run's last held instance runs `fr archive` on that branch and op
 housekeeping PR. When `fr archive` holds the plan, the PR description says that the archive
 is held and names the command that archives it. When that is the tester walker, the DevOps stage's stage 8 only pushes,
 and the stage ends with the same `next:` line.
+
+Under `git.push: ask` or `git.pr: ask` each walker asks once per run of the command, on the
+terminal. It asks before its first write whose setting is `ask`. Under `git.push: ask` that
+write is its first push of the evidence branch. Under `git.pr: ask` alone it is the
+housekeeping PR, after the walker pushes the evidence branch. The question names the push
+and the housekeeping PR. A declined question stops the stage
+before that write.
 
 ### What the stage trusts
 
@@ -356,7 +442,11 @@ If you confirm, the stage does these steps in order:
 4. It pushes the ops branch, leased on the sha that fr last pushed.
 5. It asks for trust again, on the merged content, before a probe or an apply runs.
 
-The stage uses a merge, not a rebase, because the ops branch is already pushed. A merge
+The stage-3 rebase is the one rewrite of the ops branch. It occurs before the first push of
+the branch. When the host state records a push, stage 3 does not accept a rebase. There is
+one exception. The recorded push can be the head of the branch and already hold the merged
+PR head. Then stage 3 finishes without a rebase. Every later update merges. The stage uses a merge, not a
+rebase, because the ops branch is already pushed. A merge
 only adds a commit, so the pushed branch moves forward only and the lease stays correct.
 
 A merge that conflicts is aborted. The workspace stays at the records commit, and the stage
@@ -378,8 +468,9 @@ again. If only the Test Plan changed, the update reopens no op. At stage 6 or 7 
 forgets stage 5 and the stages after it. The run goes back to stage 5, which records the
 Test Plan steps again.
 
-After such a restart, a `gate:devops-passed` label that is already on the PR counts only when
-the devops blockers on the updated workspace are empty. Stage 6 reads them itself. If one
+A `gate:devops-passed` label can be on the PR when stage 6 has not recorded it. This can
+occur after a restart, or without one. Such a label counts only when the devops blockers on
+the updated workspace are empty. Stage 6 reads them itself. If one
 remains, stage 6 stops and names it. fr never removes the label.
 
 If the ops branch already holds the pinned commit and the comparison still differs, a merge

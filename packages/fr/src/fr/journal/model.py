@@ -362,6 +362,16 @@ def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> 
     return journal_path(repo_root, scope, slug), archived_journal_path(repo_root, scope, slug)
 
 
+def journal_read_rels(scope: JournalScope, slug: str) -> tuple[Path, Path]:
+    """`journal_read_candidates` relative to the artifact root, read from no checkout: what
+    a reader of a commit (a PR head, the artifact pin) looks up below the root it reads."""
+    name = f"{slug}.md"
+    return (
+        JOURNALS_REL / SCOPE_DIRS[scope] / name,
+        IMPLEMENTED_JOURNALS_REL / SCOPE_DIRS[scope] / name,
+    )
+
+
 def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
     """Path to read a journal from: the active location if present, else the
     archived one.
@@ -378,6 +388,26 @@ def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -
     if archived.exists():
         return archived
     return active
+
+
+def entries_at(path: Path) -> list[JournalEntry]:
+    """The entries of the journal file at *path*, read leniently: a path that is not a
+    file, one that cannot be read and one that does not parse all hold no entries (the
+    journal's own `fr journal check` and `fr validate artifacts` report a malformed
+    file). A reader that must fail closed uses `resolve_journal_read_path` and
+    `parse_journal` itself."""
+    if not path.is_file():
+        return []
+    try:
+        return parse_journal(path.read_text())
+    except JournalParseError, OSError:
+        return []
+
+
+def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[JournalEntry]:
+    """The entries of the *scope* journal *slug*, read-resolved (active else archived,
+    like `render`/`check`), read leniently as `entries_at` says."""
+    return entries_at(resolve_journal_read_path(repo_root, scope, slug))
 
 
 # --- serialization -------------------------------------------------------

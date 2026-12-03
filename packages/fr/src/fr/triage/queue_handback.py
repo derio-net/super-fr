@@ -176,6 +176,28 @@ def _unread(
                        f"{what}", wave=wave, key=k)  # fmt: skip
 
 
+def unread_files_warns(
+    qs: QueueSnapshot, entries: Sequence[str], wave: int | None
+) -> list[QueueAction]:
+    """Review l-errors-r3: each entry whose PR's changed files were not read, while another
+    entry's were, is ordered as sharing nothing (R3) and trialled never (R5): said once per
+    (entry, head). With no entry's files read there is no overlap order to speak of."""
+    from fr.triage.wave_queue import QueueAction, entry_files
+
+    unread = [k for k in entries if entry_files(k, qs) is None]
+    if len(unread) == len(entries):
+        return []
+    out: list[QueueAction] = []
+    for key in unread:
+        pr = qs.live.get(key)
+        said = f"queue-files\0{qs.repo}\0{key}\0{pr.head if pr is not None else ''}"
+        if said not in qs.warned:
+            out.append(QueueAction("queue-warn", qs.repo, f"{key}: its PR's changed files were "
+                                   "not read; it is ordered as sharing nothing", wave=wave,
+                                   key=said))  # fmt: skip
+    return out
+
+
 def hold_lineage(qs: QueueSnapshot, entries: list[str]) -> list[tuple[str, tuple[str, ...] | None]]:
     """R4, R5: take out of *entries* each one whose head carries a combination the queue
     built that no longer leads to `main` (its carried shas), and each one git could not
@@ -275,6 +297,82 @@ def reissue_actions(
                 f"longer leads to `main`; merge {sha[:12]} instead", wave=wave, entries=(key,),
                 batch=key, head=pr.head, base=sha, slots=slots, paths=tuple(met.paths),
                 reason="conflict", decision="reissue"))  # fmt: skip
+    return out
+
+
+TRIAL_MOVES: frozenset[str] = frozenset({"queue-build", "queue-rebuild", "queue-land"})
+"""queue-overlap-authority R5: a pass with one of these moves its stack target before the
+next pass could use a trial's result, so it requests none."""
+
+
+def trial_actions(
+    qs: QueueSnapshot,
+    entries: Sequence[str],
+    target: tuple[str, tuple[int, ...]],
+    wave: int | None,
+    actions: Sequence[QueueAction],
+) -> list[QueueAction]:
+    """queue-overlap-authority R5, R8: one `queue-trial` onto *target* for each batch entry
+    outside the build window that shares a file with an entry ahead of it, unless R1's mode
+    is off, the pass moves the target (*actions*), or a result for its head and *target*
+    is known already."""
+    from fr.triage.path_match import shared_paths
+    from fr.triage.wave_queue import QueueAction, entry_files
+
+    if brief_mode(qs.config, qs.method) != "slot" or any(a.kind in TRIAL_MOVES for a in actions):
+        return []
+    sha, slots = target
+    batches = {b.id for b in qs.batches}
+    out: list[QueueAction] = []
+    for i, key in enumerate(entries):
+        pr, mine = qs.live.get(key), entry_files(key, qs)
+        if i < qs.config.depth or key not in batches or pr is None or mine is None:
+            continue
+        if (key, pr.head, sha) in qs.trials:
+            continue
+        ahead = [e for k in entries[:i] if (e := entry_files(k, qs)) is not None]
+        if not any(shared_paths(mine, other) for other in ahead):
+            continue
+        out.append(QueueAction(
+            "queue-trial", qs.repo, f"trial-merge {key} at {pr.head[:12]} onto {sha[:12]} ahead "
+            "of its build", wave=wave, entries=(key,), batch=key, head=pr.head, base=sha,
+            slots=slots))  # fmt: skip
+    return out
+
+
+def trial_ejects(
+    qs: QueueSnapshot,
+    entries: list[str],
+    target: tuple[str, tuple[int, ...]],
+    wave: int | None,
+    earlier: list[tuple[str, Sequence[str]]],
+    standing: int,
+) -> list[QueueAction]:
+    """queue-overlap-authority R6, R7: each entry behind the *standing* combinations whose
+    trial, at its live head onto *target*, left paths conflicted is ejected for a conflict
+    and taken out of *entries*, in entry order, unless a path is shared with a conflict met
+    earlier in the pass (*earlier*, which it extends): that one keeps its place this pass."""
+    from fr.triage.handback_rules import conflict_decision
+    from fr.triage.wave_queue import QueueAction
+
+    sha, slots = target
+    by_id = {b.id: b for b in qs.batches}
+    out: list[QueueAction] = []
+    for key in list(entries[standing:]):
+        pr, batch = qs.live.get(key), by_id.get(key)
+        paths = qs.trials.get((key, pr.head, sha), ()) if pr is not None else ()
+        if batch is None or pr is None or not paths:
+            continue
+        if any(set(paths) & set(theirs) for _, theirs in earlier):
+            continue  # R7: handed back on a later pass, after the one met first
+        decided = conflict_decision(batch.events, pr.head, paths, earlier, qs.leads.get(key))
+        earlier.append((key, paths))
+        entries.remove(key)
+        out.append(QueueAction(
+            "queue-eject", qs.repo, f"eject {key}: it conflicts in {', '.join(paths)} (found by "
+            f"a trial merge onto {sha[:12]} ahead of the build)", wave=wave, entries=(key,),
+            reason="conflict", paths=tuple(paths), decision=decided.kind, batch=key,
+            head=pr.head, base=sha, slots=slots))  # fmt: skip
     return out
 
 

@@ -185,6 +185,7 @@ def drive_snapshot(
             url=entry.pr.url,
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
+            files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -197,7 +198,7 @@ def drive_snapshot(
     # config the facts carry (R25, R28): no hold, base or check is read, so what it says is
     # what the events say, and the board shows the queue's line and its Needs.
     queue_cfg = {
-        r: queue_config(block) for r in sorted(set(repos.values()))
+        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()))
         if (block := facts.config_for(r).queue) is not None and block.ci is not None
     }  # fmt: skip
     try:
@@ -266,6 +267,7 @@ class Need:
     # | closeout-held (a landed batch the close-out verb held, exit-gates R15)
     # | closeout-pr-closed | closeout-needs-review | closeout-unrecorded | closeout-reopened
     #   (a collected close-out PR the driver will not merge unasked, R15)
+    # | closeout-duplicate (two close-outs of the same batches, one revived late: #1843)
     # | closeout-stuck (a collected close-out PR whose one hand-back is spent, R27)
     # | unplaced | merge-conflict | session-blocked | red-pr
     # | archive-conflict | driver-stopped (a looping driver stopped on a refusal, R8)
@@ -307,6 +309,7 @@ NEED_LABELS = {
     "closeout-needs-review": "Close-out PR needs review",
     "closeout-unrecorded": "Close-out pushed with nothing recorded",
     "closeout-reopened": "Close-out PR reopened",
+    "closeout-duplicate": "Duplicate close-out PRs",
     "needs-developer": "Needs you · Developer",
     "needs-reviewer": "Needs you · Reviewer",
     "needs-tester": "Needs you · Tester",
@@ -446,7 +449,8 @@ def needs_you(
             out.append(Need("closeout-held", action.batch, f"batch {action.batch}: "
                             f"{action.detail}", f"#batch-{action.batch}"))  # fmt: skip
         elif action.kind in ("closeout-pr-closed", "closeout-needs-review",
-                             "closeout-unrecorded", "closeout-reopened"):  # fmt: skip
+                             "closeout-unrecorded", "closeout-reopened",
+                             "closeout-duplicate"):  # fmt: skip
             out.append(Need(action.kind, action.batch, action.detail, f"#batch-{action.batch}"))
         elif action.kind == "closeout-stuck" and action.key not in stuck:
             stuck.add(action.key)
@@ -598,7 +602,7 @@ def archive_conflict_needs(
     event whose head is still the PR's, as far as the facts show it), and an export PR
     the driver stopped on for a conflict. Never a `failing-ci` or `merge-conflict` row."""
     out: list[Need] = []
-    known = {(p.repo, p.number): p for p in (*facts.prs, *(q for i in facts.issues for q in i.prs))}
+    known = {(p.repo, p.number): p for p in facts.collected_prs()}
     for b in judgements.batches:
         held = held_archive_conflict(b)
         repo = repos.get(b.id)

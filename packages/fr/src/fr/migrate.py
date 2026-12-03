@@ -753,18 +753,18 @@ def _ensure_spec_plan_row(
     outweighs the benefit — see the design spec).
 
     Returns a warning string on failure (defensive — the header we just
-    wrote is always canonical, so `_append_spec_row` shouldn't reject it),
+    wrote is always canonical, so `append_spec_row` shouldn't reject it),
     else None.
     """
     text = spec_path.read_text()
-    if spec_table._SPEC_TABLE_HEADER_RE.search(text):
+    if spec_table.SPEC_TABLE_HEADER_RE.search(text):
         return None
 
-    text = spec_table._ensure_section_text(text)
+    text = spec_table.ensure_section_text(text)
     spec_path.write_text(text)
 
     try:
-        spec_table._append_spec_row(
+        spec_table.append_spec_row(
             spec_path, plan_name=slug, repo=target_repo, file=slug, depends_on="—"
         )
     except PlanEditError as e:  # pragma: no cover - defensive
