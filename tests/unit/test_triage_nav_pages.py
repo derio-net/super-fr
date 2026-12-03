@@ -136,6 +136,7 @@ def test_the_skew_banner_sits_under_the_nav(
 # ---------------------------------------------------- navs agree after any render
 
 
+@pytest.mark.reads_records
 def test_rendering_the_board_updates_the_other_pages_navs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -159,6 +160,7 @@ def test_rendering_the_board_updates_the_other_pages_navs(
         assert "origins.html" not in page and "architecture.html" not in page
 
 
+@pytest.mark.reads_records
 def test_rendering_a_page_adds_it_to_the_pages_already_there(tmp_path: Path) -> None:
     _state_dir(tmp_path)
     assert _cli(tmp_path, "history", "render")[0] == 0
@@ -216,6 +218,7 @@ def test_a_page_without_a_nav_block_is_left_byte_identical_and_named(tmp_path: P
     assert len(seen) == 1 and "history.html" in seen[0]
 
 
+@pytest.mark.reads_records
 def test_the_command_warns_for_a_page_without_a_nav_block(tmp_path: Path) -> None:
     _state_dir(tmp_path)
     (tmp_path / "history.html").write_text("<html>old</html>\n", encoding="utf-8")
@@ -227,6 +230,7 @@ def test_the_command_warns_for_a_page_without_a_nav_block(tmp_path: Path) -> Non
 # --------------------------------------------------------------------- the publish copy
 
 
+@pytest.mark.reads_records
 def test_the_publish_command_gets_a_copy_without_the_nav_and_the_local_board_keeps_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -286,6 +290,7 @@ def _spy(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     return written
 
 
+@pytest.mark.reads_records
 @pytest.mark.parametrize(
     ("words", "page"),
     [(("backlog",), "backlog.html"), (("history", "render"), "history.html")],
@@ -338,6 +343,7 @@ def test_a_failed_nav_write_warns_naming_the_page_and_never_raises(
     assert len(seen) == 1 and "history.html" in seen[0] and "read-only" in seen[0]
 
 
+@pytest.mark.reads_records
 def test_a_render_still_stores_its_snapshot_when_a_nav_cannot_be_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

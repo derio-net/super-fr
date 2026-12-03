@@ -104,7 +104,62 @@ def run_report(repo_root: Path, plan: Plan, base: str | None) -> Report:
         )
 
 
-def _run(repo_root: Path, plan: Plan, base: str | None) -> Report:
+@dataclass(frozen=True)
+class SizeFigures:
+    """The feature's size against its plan (spec 2026-12-01-run-leftovers-phase R11): the
+    numbers the report's size section prints and the leftovers budget compares."""
+
+    added: int
+    deleted: int
+    estimate: int | None
+    """The plan's summed `estimate_lines` at HEAD; None when no phase declares one."""
+
+    @property
+    def changed(self) -> int:
+        return self.added + self.deleted
+
+
+@dataclass(frozen=True)
+class SizeUnreadable:
+    """No size could be read: no base, no merge-base, no plan at HEAD, or git failed."""
+
+    reason: str
+
+
+def size_figures(repo_root: Path, plan: Plan, base: str | None) -> SizeFigures | SizeUnreadable:
+    """The diff from the merge-base with *base* (the remote-tracking default ref when
+    None; never fetched) against the plan's summed estimate, fr's artifacts excluded:
+    THE one size function the report's size section and the leftovers budget read."""
+    try:
+        found = _merge_base_or_why(repo_root, base)
+        if not isinstance(found, str):
+            return SizeUnreadable(found.text.removeprefix("proportionality: ").strip())
+        phases = _phases_at_head(repo_root, plan)
+        if phases is None:
+            return SizeUnreadable("the plan is not committed at HEAD")
+        return _figures(feature_diff(repo_root, found), phases)
+    except GitUnavailableError as e:
+        return SizeUnreadable(f"git could not answer ({e})")
+
+
+def over_budget(figures: SizeFigures) -> bool:
+    """Above `SIZE_FLAG_RATIO`× the estimate: THE one comparison the size section's FLAG
+    and the leftovers budget (spec 2026-12-01-run-leftovers-phase R11) read. False with no
+    estimate: there is nothing to compare, and each caller says what that means."""
+    return figures.estimate is not None and figures.changed > SIZE_FLAG_RATIO * figures.estimate
+
+
+def _figures(changes: list[_Change], phases: list[PhaseHeader]) -> SizeFigures:
+    estimates = [ph.estimate_lines for ph in phases if ph.estimate_lines is not None]
+    return SizeFigures(
+        added=sum(c.added for c in changes),
+        deleted=sum(c.deleted for c in changes),
+        estimate=sum(estimates) if estimates else None,
+    )
+
+
+def _merge_base_or_why(repo_root: Path, base: str | None) -> str | Report:
+    """The merge-base SHA, or the one-line report naming `--base`."""
     if base is None:
         found = remote_default_ref(repo_root)
         if found is None or isinstance(found, GitRefusal):
@@ -120,6 +175,13 @@ def _run(repo_root: Path, plan: Plan, base: str | None) -> Report:
             None,
             f"proportionality: no merge-base between HEAD and {base!r}; pass --base <ref>.\n",
         )
+    return merge_base
+
+
+def _run(repo_root: Path, plan: Plan, base: str | None) -> Report:
+    merge_base = _merge_base_or_why(repo_root, base)
+    if isinstance(merge_base, Report):
+        return merge_base
 
     phases = _phases_at_head(repo_root, plan)
     if phases is None:
@@ -130,7 +192,6 @@ def _run(repo_root: Path, plan: Plan, base: str | None) -> Report:
         )
     changes = feature_diff(repo_root, merge_base)
     globs = [g for ph in phases for g in ph.files]
-    estimates = [ph.estimate_lines for ph in phases if ph.estimate_lines is not None]
 
     # Only the SHA, never the base's name: `origin/main` in one clone is
     # `upstream/main` in another, and deliver hashes these bytes.
@@ -143,7 +204,7 @@ def _run(repo_root: Path, plan: Plan, base: str | None) -> Report:
     else:
         lines += _bullets(_out_of_plan(changes, globs, _justifiers(repo_root, plan)))
     lines += ["", "## Size", ""]
-    lines += _size(changes, sum(estimates) if estimates else None)
+    lines += _size(_figures(changes, phases))
     lines += ["", "## Phases", ""]
     lines += _phases(repo_root, plan, phases)
     return Report(merge_base, "\n".join(lines) + "\n")
@@ -479,10 +540,9 @@ def _show_artifact_at_head(repo_root: Path, path: Path) -> str | None:
     return _show_head(git_root, rel)
 
 
-def _size(changes: list[_Change], estimate: int | None) -> list[str]:
-    added = sum(c.added for c in changes)
-    deleted = sum(c.deleted for c in changes)
-    total = added + deleted
+def _size(figures: SizeFigures) -> list[str]:
+    added, deleted, estimate = figures.added, figures.deleted, figures.estimate
+    total = figures.changed
     counted = f"{total} lines changed (+{added} -{deleted}; fr artifacts excluded)"
     if estimate is None:
         return [f"{counted}; no phase declares `estimate_lines`."]
@@ -492,7 +552,7 @@ def _size(changes: list[_Change], estimate: int | None) -> list[str]:
     else:
         head = f"{counted} against an estimate of {estimate} ({total / estimate:.1f}×)."
     out = [head]
-    if total > SIZE_FLAG_RATIO * estimate:
+    if over_budget(figures):
         out.append(
             f"FLAG: above {SIZE_FLAG_RATIO}× the estimate — add a justification line "
             f"to the PR body."

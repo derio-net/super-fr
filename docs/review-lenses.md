@@ -12,7 +12,7 @@ covers:
   - packages/fr/src/fr/lenses/**
   - plugins/super-fr/defaults/lenses/**
   - packages/fr/src/fr/commands/lenses_cmd.py
-reviewed: 2026-11-28 still true; the per-kind lens variable is refused from fr 9.2 (S1 follow-ups R6) and this page names only `$FR_SHIPPED_DEFAULTS_DIR`; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 the shipped texts move to `plugins/super-fr/defaults/lenses/` (wheel `fr/defaults/lenses/`), `FR_SHIPPED_DEFAULTS_DIR` points at another tree, and `.fr/lenses.yaml` is read from the configuration space (S1 R1, R15, R16); 2026-11-24 the brief gains a `shape` key and the return rule a sentence on it (show-me-visuals R16); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; explicit run merge targets and fail-closed target alignment
+reviewed: 2026-12-02 lens ids continue after the plan journal's highest, and a lens leftover returns the run once (run-leftovers-phase R10, R10a); 2026-11-28 still true; the per-kind lens variable is refused from fr 9.2 (S1 follow-ups R6) and this page names only `$FR_SHIPPED_DEFAULTS_DIR`; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 the shipped texts move to `plugins/super-fr/defaults/lenses/` (wheel `fr/defaults/lenses/`), `FR_SHIPPED_DEFAULTS_DIR` points at another tree, and `.fr/lenses.yaml` is read from the configuration space (S1 R1, R15, R16); 2026-11-24 the brief gains a `shape` key and the return rule a sentence on it (show-me-visuals R16); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; explicit run merge targets and fail-closed target alignment
 ---
 
 ## What a lens is
@@ -141,6 +141,15 @@ files it examined. Its findings carry the lens in their id (`l-security-r1`).
 
 Findings are handled as a phase review's findings are. They are fixed with a test, refuted
 with reasons, or filed as out of scope.
+
+A reviewer numbers its findings after the highest `l-<lens>-r<k>` in the plan journal. Thus
+a second lens review does not use an id again.
+
+A lens finding with the `in` tag that the run files as out of scope without your answer is a
+leftover. One time in each run, fr then adds a lens leftovers phase to the plan. The run goes
+back to its phase step, and the steps after it, up to `lens-review`, go back to `pending`.
+After the new phase, `journal-check` and `lens-review` run again with new reviewers. If the
+second lens review has leftovers, `deliver` refuses them.
 
 The step does not close when:
 

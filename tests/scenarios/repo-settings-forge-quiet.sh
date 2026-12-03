@@ -26,14 +26,14 @@ git push -q -u origin main || fail "seed push"
 git remote set-head origin main >/dev/null
 
 git checkout -qb feat/quiet
-run_fr out journal add --scope debug --slug quiet --kind finding --id f1 \
+run_fr out journal add --scope debug --slug quiet --kind finding --id d-r1 \
   --title "old debt" --body "predates this change" --state open --review-scope out
 require_exit 0 "$out"
-run_fr out journal resolve --scope debug --slug quiet --id f1 --state out-of-scope \
+run_fr out journal resolve --scope debug --slug quiet --id d-r1 --state out-of-scope \
   --note "not this change's"
 require_exit 0 "$out"
 
-run_fr out journal file --scope debug --slug quiet --id f1
+run_fr out journal file --scope debug --slug quiet --id d-r1
 require_exit 2 "$out"
 expect_grep 'refused, nothing filed' "$out" "journal file refuses"
 expect_grep 'forge\.issues: off' "$out" "journal file names the setting"

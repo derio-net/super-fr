@@ -810,6 +810,7 @@ class TestMarketplaceRsyncSkipsLocalState:
 
     STRAYS = (".coverage", ".coverage.host.1234.XyZ", ".venv-container/bin/python")
 
+    @pytest.mark.reads_records
     def test_local_state_never_reaches_the_marketplace(
         self, fake_home: Path, tmp_path: Path
     ) -> None:

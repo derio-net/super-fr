@@ -65,10 +65,14 @@ def _leftovers(root: Path):
     return unaccounted(root, state, run_exit(root, state))
 
 
-def _out_of_scope(fid: str = "f1") -> tuple[JournalEntry, JournalEntry]:
+def _out_of_scope(fid: str = "s1") -> tuple[JournalEntry, JournalEntry]:
+    # A spec reviewer's finding it tagged `out`: truly out of scope, so it is filed. A
+    # run-authored id, or a reviewer's `in`, would be a leftover (spec
+    # 2026-12-01-run-leftovers-phase R1), which is fixed or answered, never filed.
     return (
         JournalEntry(
-            kind="finding", scope="spec", id=fid, created=STAMP, title="old bug", state="open"
+            kind="finding", scope="spec", id=fid, created=STAMP, title="old bug", state="open",
+            review_scope="out",
         ),
         JournalEntry(
             kind="finding", scope="spec", id=f"{fid}-resolved", created=STAMP,
@@ -103,12 +107,12 @@ def test_each_kind_of_leftover_is_listed_with_its_fix(tmp_path: Path) -> None:
     found = {(left.kind, left.id): left for left in _leftovers(root)}
 
     assert set(found) == {
-        ("finding", "f1"),
+        ("finding", "s1"),
         ("owed", "o1"),
         ("row", "owed-row"),
         ("narrowing", "d1"),
     }
-    for key in [("finding", "f1"), ("owed", "o1"), ("narrowing", "d1")]:
+    for key in [("finding", "s1"), ("owed", "o1"), ("narrowing", "d1")]:
         assert f"fr journal file --scope spec --slug s --id {key[1]}" in found[key].fix
     row_fix = found[("row", "owed-row")].fix
     assert "fr verification set --run w1 --row owed-row --gate tester" in row_fix
@@ -134,7 +138,7 @@ def test_an_open_owed_entry_counts_as_recorded_when_the_forge_cannot_list_issues
     _commit(root)
     kinds = {(left.kind, left.id) for left in _leftovers(root)}
     assert ("owed", "o1") not in kinds
-    assert ("finding", "f1") in kinds  # only the owed entry is let off
+    assert ("finding", "s1") in kinds  # only the owed entry is let off
 
 
 @pytest.mark.parametrize(
@@ -169,17 +173,17 @@ def test_accounted_leftovers_are_not_listed(tmp_path: Path) -> None:
             {"id": "walked", "status": "ci"},
         ],
     )
-    f1, oos = _out_of_scope()
+    s1, oos = _out_of_scope()
     deferred = JournalEntry(
-        kind="finding", scope="spec", id="f1-resolved-2", created=STAMP, title="resolves f1",
-        state="open", resolves="f1", tracked_by="o/proj#10",
+        kind="finding", scope="spec", id="s1-resolved-2", created=STAMP, title="resolves s1",
+        state="open", resolves="s1", tracked_by="o/proj#10",
     )  # fmt: skip
     filed = JournalEntry(
         kind="finding", scope="spec", id="o1-resolved", created=STAMP, title="resolves o1",
         state="open", resolves="o1", filed_as="o/proj#11",
     )  # fmt: skip
     files = _narrowing("d1-filed", remainder_tracked_by="o/proj#12")
-    _journal(root, f1, oos, deferred, _owed(), filed, _narrowing(), files)
+    _journal(root, s1, oos, deferred, _owed(), filed, _narrowing(), files)
     _commit(root)
 
     assert _leftovers(root) == []
@@ -260,7 +264,7 @@ def test_the_deliver_gate_refuses_printing_every_leftover_and_its_fix(
 
     assert exc.value.exit_code == 2
     err = capsys.readouterr().err.replace("\n", " ")
-    assert "f1" in err and "fr journal file --scope spec --slug s --id f1" in err
+    assert "s1" in err and "fr journal file --scope spec --slug s --id s1" in err
 
 
 # --- R11: premature_closes ---------------------------------------------------------

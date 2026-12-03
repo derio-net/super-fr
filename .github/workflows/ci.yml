@@ -52,11 +52,19 @@ jobs:
   #   run of this PR recorded on its successful ci-ok, and whose PR head's code tree equals
   #   that run's PR head's (GitHub's head_sha, so the notice came from this same ci.yml and
   #   ci_lane.py). Only validate-artifacts, docs-check,
-  #   site-build and artifact-tests run; every other job reads only the code tree, which
-  #   the trusted run already tested. ci-ok names that run.
+  #   site-build and artifact-tests (the reads_records tests) run; every other job reads
+  #   only the code tree, which the trusted run already tested. ci-ok names that run.
+  # - reused (run-state-ci-cost R23): a pull request that is not deferred, whose PR head
+  #   sha and full merge tree (records included) equal those a trusted full or light run
+  #   of this PR recorded, when the newest completed run on those inputs is that green
+  #   run (a newer red one is never masked). Every job but classify and ci-ok is skipped,
+  #   validate-artifacts included; ci-ok names the run it reuses. Tried before
+  #   bookkeeping; on any failed read (git, the forge, a ci-ok record) neither is chosen.
+  #   A re-run (GITHUB_RUN_ATTEMPT above 1) never reuses, and a cancelled or skipped
+  #   candidate is passed over only on its first attempt.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
   #   answer the script cannot read for sure. A merge group and a push to main or
-  #   fr-queue/** never take deferred or bookkeeping (R16).
+  #   fr-queue/** never take deferred, bookkeeping or reused (R16).
   # Full history: the merge base of a pull request must be reachable.
   classify:
     runs-on: ubuntu-latest
@@ -140,7 +148,7 @@ jobs:
 
   lint:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -152,7 +160,7 @@ jobs:
 
   typecheck:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -357,11 +365,12 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: uv run pytest --fr-scope "origin/$BASE_REF" -q --no-cov -n auto
 
-  # Runs in every lane but deferred, the landed one included: on main it is the strict
-  # check (ci-economy R5), which an fr-queue/** run does not make.
+  # Runs in every lane but deferred and reused, the landed one included: on main it is the
+  # strict check (ci-economy R5), which an fr-queue/** run does not make. A reused run tests
+  # the same head on the same full merge tree a green run already validated (R23).
   validate-artifacts:
     needs: classify
-    if: needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -400,16 +409,21 @@ jobs:
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')
         run: fr validate artifacts --allow-migratable
 
-  # The bookkeeping lane's tests (run-state-ci-cost R13): every test marked own_artifacts,
-  # the ones that read this checkout (ci-economy R19, R20). addopts is replaced: its
-  # coverage floor does not apply to a subset. Full history: some read origin/main.
+  # The bookkeeping lane's tests (run-state-ci-cost R13, R19-R22): every test marked
+  # reads_records, the ones that read this checkout's docs/superpowers/ or docs/acceptance/,
+  # the only paths a bookkeeping push changes. tests/records_audit.py's runtime audit fails
+  # an unmarked reader in every session; a reader it cannot see (a subprocess, a stat) is
+  # marked by hand. addopts is replaced: its coverage floor does not apply to a subset.
+  # --timeout=120 names a hung test instead of the job being cancelled unnamed; a reader
+  # whose recorded time x 4 passes it asks for more in its marker, reads_records(timeout=N),
+  # which test_records_budget.py checks. Ten
+  # minutes, held by tests/unit/test_records_budget.py to twice the selection's recorded
+  # cost. Full history: some read origin/main.
   artifact-tests:
     needs: classify
     if: needs.classify.outputs.lane == 'bookkeeping'
     runs-on: ubuntu-latest
-    # 30, not 20: the own_artifacts tier (~7,700 tests on 4 workers) ends on plan
-    # self-review over every plan, which runs ~18,000 git subprocesses (#1868).
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -420,11 +434,11 @@ jobs:
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
       - run: uv sync
       - name: The tests that read this checkout's artifacts
-        run: uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto
+        run: uv run pytest -o addopts="--strict-markers" -m reads_records --no-cov -n 4 --timeout=120
 
   opencode-plugin-test:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -461,7 +475,7 @@ jobs:
 
   version-sync:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -474,7 +488,7 @@ jobs:
     needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping'
+    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -492,7 +506,7 @@ jobs:
   # against the default branch (R6). No `.fr/docs.yaml`: nothing to check.
   docs-check:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -513,7 +527,7 @@ jobs:
   # here, before merge, not on the deploy after it (docs-currency R15).
   site-build:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -543,10 +557,11 @@ jobs:
   # every lane; full needs the shards, light needs scoped-tests and may skip only the
   # shard jobs, landed needs validate-artifacts and names the run it trusts, bookkeeping
   # needs validate-artifacts, docs-check, site-build and artifact-tests and names the run
-  # it trusts, and deferred never passes (run-state-ci-cost R4, R14): it waits on defer,
-  # whose force-cancel should end the run before this job starts.
-  # Before the verdict, a pull request run that is not deferred records `<lane> <code
-  # tree>` as a ci-lane notice on this check run (R12). It is a workflow command, so this
+  # it trusts, reused needs only classify and names the run it reuses (R23), and deferred
+  # never passes (run-state-ci-cost R4, R14): it waits on defer, whose force-cancel should
+  # end the run before this job starts.
+  # Before the verdict, a pull request run that is not deferred, reused included, records
+  # `<lane> <code tree> <merge tree>` as a ci-lane notice on this check run (R12). It is a workflow command, so this
   # job needs no write scope (R17); a later run's classify reads it, with `checks: read`,
   # to trust this one.
   ci-ok:

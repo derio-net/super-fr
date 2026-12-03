@@ -316,6 +316,35 @@ def test_deliver_is_refused_end_to_end_while_an_out_of_scope_finding_is_open(
     assert "fr journal file --scope debug" in text
 
 
+def test_a_plain_deliver_resolve_is_refused_over_a_leftover_in_a_shape_with_no_lens_step(
+    tmp_path: Path,
+) -> None:
+    # l-tests-r6 (spec 2026-12-01-run-leftovers-phase R4): the reviewer's `in` finding
+    # moved out of scope without the operator is a leftover, and `deliver` refuses it
+    # on a plain `--state done` resolve in fr-debugging, which has no lens step.
+    root = _started(tmp_path)
+    _debug_done(root)
+    _fr(root, ["run", "advance", RUN])
+    fields = _review_record_fields(
+        resolves=[{"id": "d-r1", "state": "out-of-scope", "body": "later"}]
+    )
+    assert _resolve(root, _record(root, "review", **fields), "review").exit_code == 0
+    _fr(root, ["run", "advance", RUN])
+    (root / "suite.log").write_text("n passed\n")
+    out = _fr(
+        root,
+        [
+            "run", "resolve", RUN, "--step", "deliver", "--state", "done",
+            "--emitted", "pr=https://example.com/o/r/pull/1",
+            "--evidence", "tests=suite.log",
+        ],
+    )  # fmt: skip
+    text = " ".join(out.output.split())
+    assert out.exit_code == 2, out.output
+    assert "the run leaves its own leftovers" in text
+    assert f"debug/{SLUG}/d-r1" in text
+
+
 def test_a_debug_run_records_a_substitution_in_its_debug_journal(tmp_path: Path) -> None:
     from fr.commands.run_cmd import _run_journal
 

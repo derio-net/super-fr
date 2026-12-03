@@ -84,12 +84,23 @@ class Plan:
     refusals: tuple[str, ...] = ()
 
 
-def plan_filing(entries: list[JournalEntry], ids: list[str]) -> Plan:
+def plan_filing(
+    entries: list[JournalEntry],
+    ids: list[str],
+    *,
+    scope: str = "<scope>",
+    slug: str = "<slug>",
+) -> Plan:
     """Resolve `ids` against a journal's entries. An id is fileable when it names
     a finding whose effective state is out-of-scope (review p3-r6: an in-scope
-    open finding is this change's to fix, never to file), an `owed` entry still
-    owed and not yet filed, or a narrowing decision not yet filed; anything else
-    is refused with the reason."""
+    open finding is this change's to fix, never to file) and that is no leftover
+    of the run (spec 2026-12-01-run-leftovers-phase R5: a reclassified in-scope
+    finding or the run's own note is fixed or answered, never filed), an `owed`
+    entry still owed and not yet filed, or a narrowing decision not yet filed;
+    anything else is refused with the reason. `scope` and `slug` name the journal
+    in a leftover's ways out."""
+    from fr.journal.leftovers import LEFTOVER_RULE, leftover_lines
+
     states = effective_finding_states(entries)
     owed_open = set(open_owed_ids(entries))
     filed = owed_filed_as(entries)
@@ -104,7 +115,13 @@ def plan_filing(entries: list[JournalEntry], ids: list[str]) -> Plan:
             refusals.append(f"{eid}: no entry with that id in this journal")
         elif entry.kind == "finding" and entry.resolves is None:
             state = states.get(eid, entry.state or "open")
-            if state == "out-of-scope":
+            ways = leftover_lines(scope, slug, entries, only={eid})
+            if state == "out-of-scope" and ways:
+                refusals.append(
+                    f"{eid}: a leftover of this run, never filed ({LEFTOVER_RULE}): "
+                    + " ".join(line.strip() for line in ways[1:])
+                )
+            elif state == "out-of-scope":
                 findings.append(entry)
             elif state == "open":
                 refusals.append(

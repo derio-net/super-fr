@@ -75,6 +75,12 @@ steps:
     for_each: phase
     tier: from_phase
     emits: [journal:plan]
+    # Leftovers (spec 2026-12-01-run-leftovers-phase R6-R9): before this group
+    # completes, fr reads the run's journals for leftovers -- an `in` finding, or
+    # the run's own note, resolved out of scope without the operator. With some,
+    # it appends one generated phase carrying them (the `leftovers-phase` marker),
+    # reopens each, and the group dispatches that phase like a planned one. Above
+    # 2x the plan's estimate it asks the operator once (`Grow` or `Hand off`).
     steps:
       - id: implement-phase
         kind: agent
@@ -102,6 +108,8 @@ steps:
     kind: cli
     needs: [plan, journal:plan]
     run: fr journal check --scope plan --plan-dir {{ artifacts.plan }} --require-reviews
+    # It also fails while the plan journal or its spec's journal holds a
+    # leftover (spec 2026-12-01-run-leftovers-phase R3).
 
   - id: lens-review
     kind: agent
@@ -119,6 +127,12 @@ steps:
     needs: [spec, plan]
     emits: [journal:plan]
     evidence: [lenses, review, reviewer, findings]
+    # Lens leftovers (spec 2026-12-01-run-leftovers-phase R10, R10a): lens ids
+    # continue after the plan journal's highest. When the resolve's lens findings
+    # hold a leftover, fr generates a lens leftovers phase (`leftovers-lens`)
+    # and returns the run ONCE: `implement` goes back to running, and every step
+    # after it up to this one back to pending (closed attempts kept, evidence
+    # dropped). A second lens review's leftovers are refused at `deliver`.
 
   - id: deliver
     kind: agent

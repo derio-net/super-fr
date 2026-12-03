@@ -127,9 +127,11 @@ def test_ci_builds_the_site_on_every_pull_request() -> None:
     ci = yaml.safe_load(CI.read_text())
     job = ci["jobs"]["site-build"]
     # Every lane but `landed` (ci-economy R5), which only a push to main takes, and
-    # `deferred` (run-state-ci-cost R4), a draft whose CI was not requested.
+    # `deferred` (run-state-ci-cost R4), a draft whose CI was not requested, and `reused`
+    # (R23), a head a green run already tested on the same full merge tree.
     assert job["if"] == (
         "needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred'"
+        " && needs.classify.outputs.lane != 'reused'"
     )
     _pin_wiring(job["steps"])
     runs = [s["run"] for s in job["steps"] if "run" in s]

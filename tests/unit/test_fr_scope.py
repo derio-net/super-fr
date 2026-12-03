@@ -439,7 +439,13 @@ SESSION_TESTS = {
     "docs/page.md": "a page\n",
 }
 
-COPIED = ("tests/__init__.py", "tests/unit/__init__.py", "tests/conftest.py", "tests/fr_scope.py")
+COPIED = (
+    "tests/__init__.py",
+    "tests/unit/__init__.py",
+    "tests/conftest.py",
+    "tests/fr_scope.py",
+    "tests/records_audit.py",
+)
 
 
 def _pytest_ini_section() -> str:

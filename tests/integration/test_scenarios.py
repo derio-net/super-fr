@@ -203,6 +203,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "triage-closed-recovery",
+        "run-leftovers",
         "s1-followups",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
@@ -639,6 +640,12 @@ def test_review_lenses_reviewer_return_checked(installed: Path, tmp_path: Path) 
 
 def test_review_lenses_shown_on_pr(installed: Path, tmp_path: Path) -> None:
     _scenario("review-lenses-shown-on-pr", installed, tmp_path)
+
+
+def test_run_leftovers(installed: Path, tmp_path: Path) -> None:
+    """Rows run-leftovers-phase and run-leftovers-lens-return (spec
+    2026-12-01-run-leftovers-phase R6–R10)."""
+    _scenario("run-leftovers", installed, tmp_path)
 
 
 def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> None:

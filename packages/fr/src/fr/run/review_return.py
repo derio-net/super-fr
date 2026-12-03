@@ -35,6 +35,15 @@ SPEC_FINDING_ID_RE = re.compile(r"^s[1-9][0-9]*$")
 """A spec review's id: `s<k>`, filed in the spec journal — the ids
 `fr-spec-reviewer` already gives its findings (spec 2026-11-29 R8, R10)."""
 
+LEGACY_SPEC_FINDING_ID_RE = re.compile(r"^s-r[1-9][0-9]*(-[1-9][0-9]*)?$")
+"""FROZEN: the spelling `fr-spec-reviewer` returned before `s<k>` — `s-r<k>` and
+`s-r<k>-<n>` — still standing in live spec journals (spec
+2026-12-01-run-leftovers-phase R1, review p1-r3). Read as reviewer-returned, owned by
+the spec review alone; never offered to a reviewer again."""
+
+REVIEWER_GRAMMARS = "p<N>-r<k>, d-r<k>, s<k>, l-<lens>-r<k>"
+"""The reviewer grammars, as a reader is told them (spec 2026-12-01-run-leftovers-phase R1a)."""
+
 _DEBUG_ID_HINT = "the brief's d-r<k>"
 _SPEC_ID_HINT = "the brief's s<k>"
 
@@ -52,6 +61,19 @@ def last_block(text: str, fence: str) -> str | None:
     """The body of the LAST ```<fence> block in `text`, or None when there is none."""
     blocks = list(fence_re(fence).finditer(text))
     return blocks[-1].group(1) if blocks else None
+
+
+def unreturned_problem(ids: list[str], who: str) -> str:
+    """THE reverse reviewer-return problem (spec 2026-12-01-run-leftovers-phase R1a):
+    findings journaled since the step opened, in its reviewers' grammar, that no
+    observed review-findings block names. One builder, for every review step."""
+    return (
+        f"journaled finding(s) in the id grammar of {who} that no review-findings block "
+        f"returned: {', '.join(ids)} — a reviewer-grammar id is a reviewer's; the "
+        "orchestrator's own notes take ids outside the reviewer grammars "
+        f"({REVIEWER_GRAMMARS}). Resolve each `refuted` (no reviewer returned it) and "
+        "journal your note again under an id of your own"
+    )
 
 
 class ReviewFindingsBlockError(ValueError):
@@ -153,4 +175,56 @@ def review_findings_rule_for(target: EvidenceTarget) -> str:
         f"{target.scope} journal as a finding with no phase created since this step "
         "opened, or carries another scope there:\n"
         f"```{FENCE}\n{first} | in | <one-line summary>\n```"
+    )
+
+
+def reviewer_id_grammars() -> tuple[re.Pattern[str], ...]:
+    """Every reviewer grammar (spec 2026-12-01-run-leftovers-phase R1): the phase,
+    debug, spec (and its frozen legacy spelling) and lens reviews'. The ONE list:
+    the leftover rule and the write-time ownership check read it."""
+    from fr.lenses.review import LENS_FINDING_ID_RE  # lenses.review imports this module
+
+    return (
+        FINDING_ID_RE,
+        DEBUG_FINDING_ID_RE,
+        SPEC_FINDING_ID_RE,
+        LEGACY_SPEC_FINDING_ID_RE,
+        LENS_FINDING_ID_RE,
+    )
+
+
+def owned_id_grammars(target: EvidenceTarget | None) -> tuple[re.Pattern[str], ...]:
+    """The reviewer grammars a review of `target` may journal (review p1-r2): the
+    lens review's for the feature target, else `id_grammar_for`'s, plus the frozen
+    legacy spelling for a spec review. `()` for no target."""
+    if target is None:
+        return ()
+    if target.feature:
+        from fr.lenses.review import LENS_FINDING_ID_RE
+
+        return (LENS_FINDING_ID_RE,)
+    id_re, _hint = id_grammar_for(target)
+    if id_re is SPEC_FINDING_ID_RE:
+        return (SPEC_FINDING_ID_RE, LEGACY_SPEC_FINDING_ID_RE)
+    return (id_re,)
+
+
+def unowned_reviewer_ids(ids: list[str], owned: tuple[re.Pattern[str], ...]) -> list[str]:
+    """The ids in `ids` that match a reviewer grammar no pattern in `owned` covers."""
+    return [
+        fid
+        for fid in ids
+        if any(rx.match(fid) for rx in reviewer_id_grammars())
+        and not any(rx.match(fid) for rx in owned)
+    ]
+
+
+def reviewer_id_refusal(ids: list[str], who: str) -> str:
+    """THE write-time refusal (review p1-r2): a reviewer-grammar finding id journaled
+    by a record that does not review in that grammar."""
+    return (
+        f"{who} may not journal finding(s) under a reviewer's id: {', '.join(ids)} — a "
+        "reviewer-grammar id is written only by the review step that owns it; the "
+        "orchestrator's own notes take ids outside the reviewer grammars "
+        f"({REVIEWER_GRAMMARS})"
     )
