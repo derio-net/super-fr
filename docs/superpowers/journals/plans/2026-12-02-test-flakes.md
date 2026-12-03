@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-02-test-flakes
 
 <!-- fr:journal kind=discovery scope=plan id=p1-d1 created=2026-12-02T05:58:25+00:00 phase=1 -->

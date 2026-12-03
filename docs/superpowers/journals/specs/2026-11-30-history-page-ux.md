@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-history-page-ux
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-30T09:43:42+00:00 input=true -->

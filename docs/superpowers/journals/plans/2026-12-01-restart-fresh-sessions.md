@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-restart-fresh-sessions
 
 <!-- fr:journal kind=decision scope=plan id=p1-revive-called-before-the-start-step created=2026-12-01T19:20:44+00:00 phase=1 -->

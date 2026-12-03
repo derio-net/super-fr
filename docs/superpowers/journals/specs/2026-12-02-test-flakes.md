@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-02-test-flakes
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-12-02T05:30:28+00:00 input=true -->

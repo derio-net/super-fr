@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-02-queue-trust-required-checks
 
 <!-- fr:journal kind=repro scope=debug id=17768e6e9ab9 created=2026-12-02T06:13:55+00:00 -->

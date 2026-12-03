@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-post-merge-steps
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-12-01T15:21:20+00:00 input=true -->

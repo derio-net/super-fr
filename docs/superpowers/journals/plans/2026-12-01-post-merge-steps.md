@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-post-merge-steps
 
 <!-- fr:journal kind=discovery scope=plan id=p1-live-spec-history-page-ux created=2026-12-01T19:53:56+00:00 phase=1 -->
