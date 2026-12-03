@@ -657,6 +657,35 @@ def deliver_acceptance_gate(repo_root: Path, warn: Warn) -> None:
     )
 
 
+def deliver_run_leftovers_gate(repo_root: Path, state: RunState) -> None:
+    """Spec 2026-12-01-run-leftovers-phase R4: `deliver` refuses while any journal of the
+    run (spec, plan, or fr-debugging's debug journal) holds a leftover, printing each by
+    qualified id with its two ways out — the lines `fr journal check --require-reviews`
+    prints. Every shipped shape; a journal that does not parse refuses, naming it."""
+    from fr.journal.leftovers import LEFTOVER_RULE, leftover_lines
+    from fr.record.pr_body import run_journals
+
+    lines = [
+        line
+        for scope, slug, entries in gate_journals(lambda: run_journals(repo_root, state))
+        for line in leftover_lines(scope, slug, entries)
+    ]
+    if not lines:
+        return
+    body = "\n".join(f"  {line}" for line in lines)
+    raise RunRefusal(
+        (
+            Say(
+                f"refused: the run leaves its own leftovers — {LEFTOVER_RULE}. Account for "
+                f"each, then resolve again:\n{body}",
+                markup=False,
+                soft_wrap=True,
+            ),
+        ),
+        2,
+    )
+
+
 def deliver_leftovers_gate(repo_root: Path, state: RunState) -> None:
     """Exit-gates R9: `deliver` refuses while the run leaves anything unaccounted
     — an out-of-scope finding, an owed entry, an owed row citing the spec, a

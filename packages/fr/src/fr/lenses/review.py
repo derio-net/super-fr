@@ -86,15 +86,18 @@ def parse_review_lens(text: str) -> tuple[str, tuple[str, ...]] | None:
 
 def lens_review_rule(lens: str) -> str:
     """What a lens reviewer is told to end its return with (R9): the two blocks
-    fr reads, its lens and its finding-id prefix prescribed. The orchestrator
+    fr reads, its lens and its finding-id prefix prescribed. Ids continue after the
+    plan journal's highest one, so a second lens review never reuses an id (spec
+    2026-12-01-run-leftovers-phase R10a). The orchestrator
     puts this text into the reviewer's prompt verbatim."""
     return (
         f"Review the feature's whole diff through the {lens} lens only. End your return "
         f"with a fenced {FENCE} block naming your lens and the files the feature changed "
         f"that you examined, then a fenced {FINDINGS_FENCE} block, one line per finding, "
-        f"`<id> | in|out | <one-line summary>`, ids l-{lens}-r<k> (k from 1), or the single "
-        "line `none` when you raised nothing. `in` = this change is wrong, incomplete or "
-        "worse than it needs to be; `out` = true, but not caused by this change. fr "
+        f"`<id> | in|out | <one-line summary>`, ids l-{lens}-r<k> with k continuing after the "
+        f"highest l-{lens}-r<k> already in the plan journal (k from 1 when it has none), or "
+        "the single line `none` when you raised nothing. `in` = this change is wrong, "
+        "incomplete or worse than it needs to be; `out` = true, but not caused by this change. fr "
         "refuses the lens-review resolve while your block names another lens, names no "
         "file the feature changed or a file it did not change, or a returned id is "
         "missing from the plan journal or carries another scope there. When the brief "

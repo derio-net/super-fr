@@ -41,12 +41,12 @@ def _entries() -> list[JournalEntry]:
     stamp = "2026-10-14T00:00:00+00:00"
     return [
         JournalEntry(
-            kind="finding", scope="spec", id="f1", created=stamp, title="pre-existing bug",
-            state="open", body="It was broken before.",
+            kind="finding", scope="spec", id="s1", created=stamp, title="pre-existing bug",
+            state="open", body="It was broken before.", review_scope="out",
         ),
         JournalEntry(
-            kind="finding", scope="spec", id="f1-resolved", created=stamp, title="resolves f1",
-            state="open", resolves="f1", out_of_scope=True,
+            kind="finding", scope="spec", id="s1-resolved", created=stamp, title="resolves s1",
+            state="open", resolves="s1", out_of_scope=True,
         ),
         JournalEntry(
             kind="owed", scope="spec", id="o1", created=stamp, title="walk it live",
@@ -112,15 +112,15 @@ def test_an_out_of_scope_finding_is_filed_with_follow_up_and_deferred(
 ) -> None:
     gh = ListingGh()
     root = _repo(tmp_path, monkeypatch, gh)
-    res = _file("f1")
+    res = _file("s1")
     assert res.exit_code == 0, res.output
     (created,) = _created(gh)
     assert created["labels"] == frozenset({"follow-up"})
     assert created["title"] == "pre-existing bug"
     entries = _journal(root)
-    assert effective_finding_states(entries)["f1"] == "deferred"
+    assert effective_finding_states(entries)["s1"] == "deferred"
     record = entries[-1]
-    assert record.resolves == "f1" and record.tracked_by == f"https://github.com/{OWN}/issues/1"
+    assert record.resolves == "s1" and record.tracked_by == f"https://github.com/{OWN}/issues/1"
 
 
 def test_an_owed_entry_is_filed_with_fr_owed_and_records_filed_as(
@@ -178,7 +178,7 @@ def test_a_narrowing_decision_is_filed_and_records_tracked_by(
 def test_all_three_in_one_call_commit_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gh = ListingGh()
     root = _repo(tmp_path, monkeypatch, gh)
-    res = _file("f1", "o1", "d1")
+    res = _file("s1", "o1", "d1")
     assert res.exit_code == 0, res.output
     assert len(_created(gh)) == 3
     log = subprocess.run(
@@ -193,7 +193,7 @@ def test_all_three_in_one_call_commit_once(tmp_path: Path, monkeypatch: pytest.M
         (["nope"], "no entry"),
         (["x1"], "only a finding"),
         (["f2"], "nothing to file"),
-        (["f1", "nope"], "no entry"),
+        (["s1", "nope"], "no entry"),
         # review p3-r6: an in-scope open finding is fixed, never filed
         (["f3"], "fix it, or record it out of scope"),
     ],
@@ -222,7 +222,7 @@ def test_tracking_none_refuses_with_a_clear_message(
         "schema_version: 2\nprofiles:\n  dev:\n    purpose: x\ntracking: {type: none}\n"
     )
     before = journal_path(root, "spec", SLUG).read_text()
-    res = _file("f1")
+    res = _file("s1")
     assert res.exit_code == 2, res.output
     assert "tracking" in res.output and "none" in res.output
     assert _created(gh) == []

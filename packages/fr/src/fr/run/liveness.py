@@ -333,3 +333,25 @@ def render_age(minutes: int) -> str:
         return f"{hours}h{mins:02d}m"
     days, hours = divmod(hours, 24)
     return f"{days}d{hours:02d}h"
+
+
+def stalled_payload(stalled: list[StalledAttempt]) -> list[dict[str, object]]:
+    """`fr run check --idle --format json`'s `stalled` list."""
+    return [
+        {
+            "step": s.step,
+            "unit": s.unit,
+            "dispatched": s.attempt.dispatched,
+            "age_minutes": s.age_minutes,
+        }
+        for s in stalled
+    ]
+
+
+def stalled_line(s: StalledAttempt) -> str:
+    """The one line a stalled attempt is reported by."""
+    return (
+        f"{s.step}: {s.unit} has been held for {render_age(s.age_minutes)} "
+        f"(dispatched {s.attempt.dispatched}) — reported, never failed: fr cannot "
+        "tell a long phase from a dead agent"
+    )

@@ -342,6 +342,7 @@ def build_run_state(
     visual_phases: Collection[int] = (),
     notes: list[str] | None = None,
     prior: RunState | None = None,
+    carried: Callable[[int], list[str]] | None = None,
 ) -> RunState:
     """An adopted `RunState`: the cursor, everything before it `done`, the
     cursor and everything after it `pending`.
@@ -476,6 +477,7 @@ def build_run_state(
             visual_phases=frozenset(visual_phases),
             notes=notes,
             prior=prior,
+            carried=carried,
         )
     return state
 
@@ -497,6 +499,19 @@ def _owed_before(
     return None
 
 
+def _open_carried(repo_root: Path, plan_rel: str, phase: int) -> list[str]:
+    """Qualified ids of the open findings a leftovers marker carries into *phase*; a
+    marker fr cannot read refuses the adoption (review l-errors-r2)."""
+    from fr.run.leftovers import carried_states
+    from fr.run.verdict import RunRefusal
+
+    try:
+        carried = carried_states(repo_root, plan_rel, phase)
+    except RunRefusal as r:
+        raise AdoptError("\n".join(line.text for line in r.lines)) from r
+    return [c.qid for c in carried if c.state == "open"]
+
+
 def _infer_historical_reviews(
     state: RunState,
     manifest: WorkflowManifest,
@@ -507,6 +522,7 @@ def _infer_historical_reviews(
     visual_phases: frozenset[int],
     notes: list[str] | None,
     prior: RunState | None = None,
+    carried: Callable[[int], list[str]] | None = None,
 ) -> RunState:
     """R8 (spec 2026-10-05-run-upgrade-midflight §D): a complete phase whose
     plan journal holds a review satisfying the historical bound, with no
@@ -551,6 +567,9 @@ def _infer_historical_reviews(
             continue
         states = phase_finding_states(entries, n)
         still_open = [fid for fid, st in states.items() if st == "open"]
+        # A generated leftovers phase also counts what its marker carries (spec
+        # 2026-12-01-run-leftovers-phase R9), each finding folded in its own journal.
+        still_open += carried(n) if carried is not None else []
         if still_open:
             said.append(f"phase {n} has open findings: {', '.join(still_open)}.")
             continue
@@ -1015,6 +1034,7 @@ def adopt_run(
         visual_phases=visual_phases,
         notes=notes,
         prior=old_state,
+        carried=lambda n: _open_carried(repo_root, plan_rel, n) if plan_rel else [],
     )
     if old_id is None or old_state is None:
         save_run_state(repo_root, state)
