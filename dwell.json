@@ -1,16 +1,6 @@
 {
   "schema": 1,
   "batches": {
-    "gate-truth-2": {
-      "column": "proposed",
-      "column_since": "2026-12-03T17:08:00.276198Z",
-      "column_first_seen": true,
-      "wait": "queue",
-      "wait_since": "2026-12-03T17:08:00.276198Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "closeout-stale-migrate": {
       "column": "waiting",
       "column_since": "2026-11-30T09:12:06.480746Z",
@@ -19,6 +9,24 @@
       "wait_since": "2026-11-30T09:12:06.480746Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "gate-truth-2": {
+      "column": "running",
+      "column_since": "2026-12-03T17:15:08.961973Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-03T17:15:08.961973Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-03T17:08:00.276198Z",
+          "end": "2026-12-03T17:15:08.961973Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "closeout-across-release": {
