@@ -237,3 +237,9 @@ amendments:
     ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
     why: the test was renamed when the reused lane (run-state-ci-cost R23) began skipping
       validate-artifacts too
+  - row: ci-landed-skip
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused
+    why: the renamed test (run-state-ci-cost R23)
