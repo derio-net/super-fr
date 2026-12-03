@@ -767,6 +767,27 @@ def validate_profiles(path: Path) -> list[str]:
     return problems
 
 
+def validate_consumer_pipeline(path: Path) -> list[str]:
+    """A version-2 consumer pipeline (spec 2026-12-02-consumer-ci-pin R3): every super-fr
+    install line is the pinned line `fr.acceptance.pin.PIN_RE` reads, naming a `v` tag.
+    A version-1 file is reported stale before this runs (`fr.artifacts.validate`)."""
+    from fr.acceptance.pin import PIN_RE
+    from fr.artifacts.pipeline_text import facts_of_file
+
+    facts = facts_of_file(path)
+    if facts is None:
+        return [f"{path.name} is not at a consumer pipeline's scaffold path"]
+    problems: list[str] = []
+    for install in facts.installs:
+        m = PIN_RE.search(facts.lines[install.index])
+        if m is None:
+            problems.append(
+                f"line {install.index + 1}: the fr install is not pinned to a release commit "
+                "— run `fr migrate artifacts --yes`"
+            )
+    return problems
+
+
 def validate_agents(path: Path) -> list[str]:
     """`.claude/agents/<name>.md` for each agent fr ships (spec
     `2026-10-07-cloud-triage-design` §H, R19; the kind's `owns` leaves a repo's own
