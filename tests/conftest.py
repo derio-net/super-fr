@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import records_audit
 from tests.unit.fixture_templates import (
     FixtureTemplates,
     build_paths,
@@ -18,6 +19,8 @@ from tests.unit.fixture_templates import (
 from tests.unit.fixture_templates import install as install_templates
 
 REPO_ROOT = Path(__file__).parent.parent
+records_audit.install(REPO_ROOT)
+"""Every session audits reads of this checkout's records (spec run-state-ci-cost R20)."""
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 OPERATOR_HOME = Path(os.environ.get("HOME") or Path.home())
 """The home the suite started with: the operator's own, which no test may write
@@ -874,6 +877,10 @@ def _fr_release_pin_never_hits_the_network(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 # -- the fast advisory tier and its advisory line (spec 2026-11-19-local-suite-cost R6, R7)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    records_audit.register(config)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

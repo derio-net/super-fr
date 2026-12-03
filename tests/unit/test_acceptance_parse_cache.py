@@ -75,6 +75,7 @@ def test_duplicate_ids_raise_every_time():
             parse_matrix(text)
 
 
+@pytest.mark.reads_records
 def test_real_fragments_equal_plain_pyyaml_builds():
     """Every fragment of this repo parses (through the cache) to what a plain PyYAML
     build validates to (spec 2026-11-04 R16: the rows moved out of matrix.yaml)."""
