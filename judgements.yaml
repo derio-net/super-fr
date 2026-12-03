@@ -1,5 +1,5 @@
 schema: 16
-ranked_at: 2026-12-02
+ranked_at: 2026-12-03
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,637 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#1923":
+    tier: 3
+    theme: release-gate
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1916"]
+    detail: "Live: the queue writes the `open` hold the moment it opens (`queue_exec.py:1854`, `_hold_write(\"open\", ...)` right after `QueueOpenEvent`), before any landing, and `scripts/release.py` cuts nothing at all, `--version` included, while an `open` hold is fresh (`release.py:24-40`, `_run_hold_decide` :431). Back-to-back waves therefore leave only the minutes between a drain and the next queue open for a final, and a post-merge gate cannot pass inside that window because its walk needs the RC the drain produced. No merged fix."
+    note: "Batch with super-fr#1916 (same hold/drain lifecycle in `wave_queue.py`/`queue_exec.py`); the 'release at the last drained base' option touches `scripts/release.py` and `fr.release_status.hold_verdict`."
+  "super-fr#1916":
+    tier: 1
+    theme: wave-queue
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1923"]
+    detail: "Live drain deadlock: a waved queue drains only once `qs.closeout_landed is not False` (`wave_queue.py:1300`, `_drained`), the wave's close-out is skipped silently while another collected close-out is under way (`batch_drive.py:1577`, `_collected_under_way` -> bare `continue`, no Need), and that earlier close-out's PR is listed only as `waiting` for a later queue (`wave_queue.py:968`, `_entries`). The only report is the generic `_closeout_need` after `stall_hours` (`wave_queue.py:1228-1250`), which never names the blocking PR. Hit twice on 2026-12-02 (waves 28 and 29, the second via #1925's archive), both broken by hand."
+    note: "Batch with super-fr#1923 (queue hold and drain); touches `wave_queue.py` and `batch_drive.py`'s R15 close-out selection."
+  "super-fr#1913":
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live and harmless: `triage_queue_cmd.py:181` builds `ForgeLoginAuthority(client_for=lambda _repo: client)`, ignoring the repo argument (the sibling at :248 passes it). Every verb holds one client per command, so nothing reads the wrong forge today; the journal (`queue-overlap-authority` p3-r4) defers it to #1798, which replaces this implementation behind the port."
+    note: "Batch with super-fr#1798 (QueueAuthority) or as hygiene with super-fr#1864, #1801."
+  "super-fr#1912":
+    tier: 4
+    theme: wave-queue
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Live: trial results live on `QueueExecutor.trials` (`queue_exec.py:1490`), and build conflicts on the executor's `conflicts` and the driver's `_conflicts` (`wave_driver.py:105`), all in process memory, gathered per pass at `wave_driver_queue.py:551-552`. A one-process-per-pass driver (`--once`, the cloud `drive pass`) re-runs trials every wake and never ejects a build conflict. The spec chose the in-process store (R5); persisting it is a triage-state change of its own."
+    note: "Wave-queue state work; pairs with any judgements-schema change in `fr/triage/`."
+  "super-fr#1911":
+    tier: 4
+    theme: wave-queue
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `path_match.shared_paths` (`path_match.py:47-62`) pairs every literal of one side with every literal of the other through `same_file` when either side is PR or cited paths, O(n*m), as the old `wave_overlap._shared` did. The inputs are one batch's files, so no cost has been seen; performance only."
+  "super-fr#1905":
+    tier: 1
+    theme: wave-queue
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: "**already fixed by #1906** (merged 2026-12-02T07:25Z, `7b38eecf1`): `queue_exec.merge_ref_trust_allowed` (`queue_exec.py:1295-1331`) turns merge-ref trust off under `queue.land: push` when the default branch requires any check (or its rules cannot be read), wired at `wave_driver_queue.py:542`; a push refused for a pending required check is now a wait, not a halt (`queue_exec.py:758`, `is_check_pending`), with a capped wait (d-r2). The issue is still open and can be closed."
+  "super-fr#1898":
+    tier: 4
+    theme: alacarte-settings
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1769"]
+    detail: "Live: `batch_adopt.py:343-360` builds the git-policy gate only from the `push` and `pr` writes, while the steps at :402-415 also comment on and close the old PR and `client.delete_branch` the old remote branch (`_delete_old`, :395-397) with no `git.push`/`git.pr` (or labels/comments policy) check; only `--yes` guards them. #1769 (closed by #1891) covered push and PR creation only."
+  "super-fr#1864":
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live, harmless: `triage_batch_cmd.py:2950` (was :2937) passes `quiet_toplevel(_default_toplevel)` to `loop_command`, resolving the toplevel again after `build_driver`'s `default_clone(..., toplevel=_default_toplevel)` at :2812. Redundant git call only."
+    note: "Hygiene batch with super-fr#1801, #1802, #1913."
+  "super-fr#1863":
+    tier: 4
+    theme: security
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `file_lock.exclusive_file_lock` (`file_lock.py:31-33`) does `mkdir(parents=True, exist_ok=True)` with the default umask and `path.open(\"a\")`, which follows a symlink, with no owner or mode check. Exposure needs `FR_TRIAGE_LOCK_DIR` (`operation_lock.py:44`, `state_home.py:247`) pointed at a shared directory; the default `~/.cache/fr/triage-locks` is private. Predates queue-followups-2."
+  "super-fr#1862":
+    tier: 4
+    theme: triage-drive
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: the claim gate `claim_writes.quiet_block` (`claim_writes.py:54-65`) always reads the policy through the forge (`client_policy`), while the driver's `WaveDriver.policy` (`wave_driver_reach.py:194-212`) reads the checkout's `.fr/settings.yaml` (`local_policy`) when it has one, so with an explicit `--checkout` whose settings differ from the default branch the two can disagree on whether labels/comments may be written."
+  "super-fr#1827":
+    tier: 4
+    theme: wave-driver
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `drift.plan_drift` re-homes a run only when `rv.status == \"idle\"` (`drift.py:210-211`), so a session reported `done` is never re-homed onto a new major, although the driver elsewhere treats `done` as idle (`batch_drive.py:554`, `status not in (\"idle\", \"done\")`, batch-driver-truth #1825)."
+  "super-fr#1816":
+    tier: 3
+    theme: wave-queue
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1837"]
+    detail: "Live: the queue judges a combination's checks by conclusion alone (`queue_exec.py:1010-1019`, `_state`/`_cancelled`, was `_superseded` :886), so a `ci-ok` that concludes `failure` because its run's jobs were cancelled reads as a failed combination. #1837 (fixed by `04369ee19`) re-runs cancelled-only CI for batch PRs (`handback_plan.py:73`, `wave_driver_reads._cancelled_only`) but the queue path does not use it."
+    note: "Batch with other `queue_exec.py` check-reading work (super-fr#1912)."
+  "super-fr#1815":
+    tier: 2
+    theme: merge-gate
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Live: on a `First` verdict `settle_entry_approval` records the approval at the PR's live `head_oid` read this pass (`approval.py:484, 497-501`), after checking only that the label's adder has write permission; nothing ties the label to the head it was added at, so a push between the label and the next pass gets an unreviewed head approved. Predates release-app-hardening-2."
+    note: "Merge-gate trust; consider with super-fr#1798."
+  "super-fr#1813":
+    tier: 4
+    theme: ci
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    duplicate_of: "super-fr#1673"
+    detail: "Same defect as #1673: `gitseam.mirror_env` (`gitseam.py:565-578`, was :506-524) passes the operator's `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` (resolved by `_uv_dirs`, :551-562) to every mirror and contained command, so PR code run there can poison the driver's uv cache and Python installs. Still live."
+  "super-fr#1802":
+    tier: 4
+    theme: arch-sweep
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `test_tripwire_drive_pass_boundary.py:22-26` `SOURCES` names `triage_batch_cmd.py`, `triage_drive_loop.py` and `wave_driver*.py` but not `triage/operator_entries.py`, whose functions take the driver as `driver` (e.g. :77-113, :236-266), and `_is_ports_fail` (:71-84) matches only `ports.fail` and `self.ports.fail`, never `driver.ports.fail`. No `fail` call sits in `operator_entries.py` today, so it is a guard gap, not a live breach."
+    note: "Hygiene batch with super-fr#1801, #1864."
+  "super-fr#1801":
+    tier: 4
+    theme: code-hygiene
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live, moved: the also-branch of `_post_merge` now sits at `wave_driver_recovery.py:531` (was `triage_batch_cmd.py:~6876`) and writes `PostMergeEvent(at=datetime.now(UTC))` instead of `self.ports.now()`. Siblings that also bypass the clock port: `wave_driver_execute.py:960`, `wave_driver_export.py:76, 167`."
+    note: "Hygiene batch with super-fr#1802, #1864."
+  "super-fr#1932":
+    tier: 2
+    theme: closeout
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Live: `batch_closeout.member_steps` (packages/fr/src/fr/triage/batch_closeout.py:221-240) emits `fr closeout outcome --ran --evidence <gate-pass comment>` for every missing step whenever `m.passed`, never reading how the gate passed; `fr gate pass` has only free-text `--notes` and `--keep` (gate_cmd.py:408-414), so a walk-owed pass becomes a `walked` row and the debt vanishes from `fr acceptance status`/`fr debt`. Needs a structured walk-owed field on the gate-pass record that the close-out reads."
+    note: "Batch with super-fr#1925 and super-fr#1899 (batch_closeout.py), and with super-fr#1869/#1880 (gate_cmd.py) for the gate-pass record field."
+  "super-fr#1925":
+    tier: 2
+    theme: closeout
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Live: `fr archive` prints `held:` lines and exits 0 by design (archive_cmd.py:12, :497), so `batch_closeout.execute` (batch_closeout.py:447-466) sees code 0, says `<batch>: closed out on <branch>`, then `nothing to commit: no PR opened` with no `closeout_hold` event; the driver reads the batch as still owed and starts a second close-out. The step loop needs to treat an archive that moved nothing for the member (held lines) as a durable hold."
+    note: "Batch with super-fr#1932 (same module). Related to super-fr#1812 (another archive-hold misreading in close-out)."
+  "super-fr#1900":
+    tier: 4
+    theme: triage-board
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `wave_queue.queue_held_reason` (packages/fr/src/fr/triage/wave_queue.py:464-475) reads only `queue.ci`, another scope's hold and a halt, not the driver's `git.push`/`git.pr` ask hold (commit 384d3fcdb), so the board shows a held repo's batches as merging next; the driver's own pass output is truthful."
+    note: "Batch with super-fr#1814 and super-fr#1847 (board readiness from facts, views.py)."
+  "super-fr#1899":
+    tier: 4
+    theme: closeout
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `batch_closeout.execute(gate: RemoteWriteGate | None = None)` approves only `if gate is not None` (batch_closeout.py ~:480), and `ops.gate.Gate.remote` defaults to None (packages/fr/src/fr/ops/gate.py:609, checked at :708). Both fail open for a caller passing none; today's callers pass one (cfeae22ad only fixed the docstring). Defence-in-depth: make the gate required."
+    note: "Batch with super-fr#1932/#1925 (batch_closeout.py)."
+  "super-fr#1879":
+    tier: 3
+    theme: archive-workflow
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Live: `operator_entries.reserved_entry` (packages/fr/src/fr/triage/operator_entries.py:47-65) refuses every `chore/archive-*` head as fr's own archive entry, while `batch_drive.attributed` (batch_drive.py:1026) attributes an archive PR only via a `CloseoutEvent` the tester walker never writes, so walker archive PRs have no owner, are re-archived by the next collected close-out, and `archive_cmd._refresh_usage` (archive_cmd.py:685-710) re-prices other runs' archived usage files, making archive PRs conflict pairwise."
+    note: "Operator currently hand-merges walker archive PRs until this lands. The usage re-pricing bullet also covers super-fr#1860's side note. Archive-side fix may batch with super-fr#1753 (open PR #1817)."
+  "super-fr#1847":
+    tier: 4
+    theme: triage-board
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `views.needs_you` builds `failing-ci` Needs from the facts-only plan (views.py:414-439); the cancelled-only check needs live check runs (`wave_driver_reads._cancelled_only`, ci_rerun.py) and `batch_drive` only re-runs it at :976 with the driver's reads, so the board shows a Need for a PR the driver will re-run."
+    note: "Batch with super-fr#1900 and super-fr#1814 (board vs driver readiness)."
+  "super-fr#1845":
+    tier: 4
+    theme: triage-board
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `kanban_render.report_table` (packages/fr/src/fr/triage/kanban_render.py:578-593) emits a bare `<table>` inside `div.wave-report` with no scroll wrapper; the only CSS is history.py:78-79 (`border-collapse`, padding), so the six-column table widens the Batches page at 390px. Same bytes land on the History page."
+    note: "Phone-width hygiene; batch with other board/rendering fixes (super-fr#1900, #1847)."
+  "super-fr#1826":
+    tier: 4
+    theme: wave-driver
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: step 5's close list is `[batch_item_id, closeout_item_id]` plus the collected carrier (batch_drive.py:1800, was the cited `close` actions); the conflict (`{repo}/run/conflict-{batch}-{n}`, handback_rules.py:200, was :172) and archive-conflict (handback_rules.py:249, was :221) sessions are never named, so they outlive their finished batch."
+  "super-fr#1814":
+    tier: 4
+    theme: triage-board
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live by design: `views.fact_approvals` (views.py:237-251) computes `approval_verdict` from collected labels and events with no forge trust check, so an unrecorded First shows approved on the board; the driver admits and merges nothing on it. Display-only gap, predates #1810."
+    note: "Batch with super-fr#1900, #1847 (facts-only board readings disagree with the driver)."
+  "super-fr#1886":
+    tier: 4
+    theme: tester-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `journal.model.entries_at` (packages/fr/src/fr/journal/model.py:393-404) returns `[]` on `JournalParseError`, and both `ops/holds._step_outcomes` (holds.py:70-76, was :78) and `ops/evidence.JournalEvidence` (evidence.py:~134, was :121) read through it, so a malformed journal reads as no outcomes. It fails closed (the gate stays held), but the reason says `no recorded outcome` instead of `journal unreadable`."
+    note: "Batch with super-fr#1885/#1880 (gate_blockers callers)."
+  "super-fr#1885":
+    tier: 2
+    theme: tester-gate
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Live: `triage/ledger._blockers` (packages/fr/src/fr/triage/ledger.py:294-324) calls `gate_blockers(root, state, instance, exit_=exit_)` with no `exclude_walks`/`exclude_outcomes`, over the default-branch snapshot, so walks and step outcomes the merged PR head itself carried still discharge the driver's automated gate pass; `fr gate pass --run` (gate_cmd.py:146) has the same gap. The stage commands exclude head evidence; these two do not."
+    note: "Original of super-fr#1830's remaining half. Batch with super-fr#1880 (gate_cmd._refuse_on_blockers) and super-fr#1869."
+  "super-fr#1830":
+    tier: 2
+    theme: tester-gate
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Half already fixed by #1856 (merged 2026-12-01): the driver's rows-walked auto-pass now reads `gate_blockers` per instance, Test Plan steps included (ledger.py:294-324). The remaining half, walks the merged PR head carried still counting, is exactly super-fr#1885."
+    duplicate_of: "super-fr#1885"
+  "super-fr#1869":
+    tier: 3
+    theme: tester-gate
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Not fixed (no merged PR names it). `gate_cmd._run_for` (packages/fr/src/fr/commands/gate_cmd.py:73-97, was :79) loops `run.cursors.all_cursors` (live and `implemented/runs/`) and parses each with live `parse_run_state`; archived `implemented/runs/2026-09-09-feat-issue-464.yaml` still fails it at origin/main (`steps.implement.items` extra_forbidden, reproduced), so every run-less `fr gate pass` inside this repo refuses. Workaround: `--run <id>`."
+    note: "Batch with super-fr#1880 (same file). Fix: read `branch:` alone or parse archived cursors with `fr.run.legacy`."
+  "super-fr#1880":
+    tier: 4
+    theme: tester-gate
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Live: `gate_cmd._refuse_on_blockers` (gate_cmd.py:129-150) catches `OpsLoadError`, `TestPlanHeadingError`, `SectionError`, `AcceptanceError`, `SettingsError`, `OSError` but not `fr.ops.testplan.TestPlanInstanceError`, which `triage/ledger._blockers` (ledger.py:304, :317) does catch, so `fr gate pass` can end in a traceback."
+    note: "Batch with super-fr#1869 (gate_cmd.py)."
+  "super-fr#1833":
+    tier: 4
+    theme: tester-gate
+    cx: XS
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Live: `labels._gate_instances` (packages/fr/src/fr/labels.py:244-265) skips any `gate:` label whose remainder fails `GateInstance.parse` with a bare `continue`, so a malformed `gate:devops@Prod` is neither held nor passed; `pre_merge_held` and `held_gates` then fail open (a hand-written malformed devops label does not hold the merge). Should warn or refuse."
+    note: "Batch with super-fr#1885/#1880 (gate surfaces)."
+  "super-fr#1860":
+    tier: 3
+    theme: closeout
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Not fixed on origin/main; same predicate as super-fr#1753 (`fr archive --branch` holds a debug run's cursor and usage file, only `--all` moves them), which open PR #1817 (batch closeout-across-release) addresses. Its usage re-pricing side note (`archive_cmd._refresh_usage`, archive_cmd.py:685-710) is carried by super-fr#1879's third bullet."
+    duplicate_of: "super-fr#1753"
+  "super-fr#1922":
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `docs/triage/README.md:4` places the state directory at `.fr/triage-state/<scope>/` (falling back to `~/.cache/fr/triage/<scope>/` only outside a clone) and the recipe at `:77` runs `python3 .fr/triage-state/derio-net--super-fr/authored-src/build.py`; since S1 R17 the state home is always `~/.cache/fr/triage/<scope>/` (`fr/triage/state_home.py`). #1914 (hygiene sweep) touched the file's neighbours but not these lines."
+    note: "Batch with super-fr#1919, #1920, #1921: one stale-wording sweep after S1."
+  "super-fr#1921":
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1919"]
+    detail: "Still live: `placement/quiet.py:560-564` `read_switch` docstring says the settings are what `origin/fr` carries (root `settings.yaml`), and `unreachable()` at `:1253-1263` (was :1257) says fr reads the quiet switch at `origin/{QUIET_BRANCH}` = `origin/fr`; the switch is `origin/fr-config:.fr/settings.yaml` first (`_read` docstring `:193`). Shares the `read_switch` docstring site with #1919 but adds the `unreachable()` refusal text, which #1919 does not name; same one-PR fix."
+    note: "Batch with super-fr#1919 (same file, same fix class); overlapping docstring site, so land them in one PR."
+  "super-fr#1920":
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `commands/settings_cmd.py:126-131` (was :127-128) `init_quiet` docstring says it refuses when origin already has either branch, but `:149-152` (was :149-153) builds `fr-config` from the old switch when origin has only `fr` (`_create_from_old_switch`), and an origin with only the new switch goes to the half-written finish path."
+    note: "Batch with super-fr#1919, #1921, #1922."
+  "super-fr#1919":
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1921"]
+    detail: "Still live: `placement/move.py:1377` and `:1396` (was :1275, :1294) print `switched: origin/fr says placement: quiet|repo` although the switch is `origin/fr-config:.fr/settings.yaml`; `placement/quiet.py:560-564` `read_switch` docstring says the same (shared with #1921). Operator-visible output, same stale class as closed #1767."
+    note: "Batch with super-fr#1921, #1920, #1922 (S1 wording sweep, quiet.py/move.py/settings_cmd.py)."
+  "super-fr#1887":
+    tier: 4
+    theme: placement
+    cx: L
+    severity: low
+    kind: feature
+    verified: true
+    detail: "Deliberate refusal, still in place: `isolation/local.py:160-165` refuses `--acts-for` with stealth in devcontainer mode, and `ops/placement.py:199-224` `stealth_devcontainer_refusal` (called from `ops/gate.py:1098`, `tester/gate.py:610`) names `FR_ISOLATION_TARGET=worktree`. Supporting it needs the tracking and config clones mounted, credentials in the container and the in-container sync skipped; a worktree workaround exists."
+  "super-fr#1884":
+    tier: 4
+    theme: security
+    cx: L
+    severity: med
+    kind: parked
+    verified: true
+    detail: "Still true: `isolation/local.py:270` bind-mounts the git common dir read-write (`--mount=type=bind,source={git_dir},target={git_dir}`), so code in a devcontainer can set `core.hooksPath`/`core.fsmonitor` that host git later runs, and can rewrite the `fr` ref; marker checks are defence in depth only. Needs a design decision (read-only common dir plus a narrow writable worktree dir, or documenting the container as no host boundary)."
+  "super-fr#1883":
+    tier: 2
+    theme: ops-gate
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Still live: under quiet/stealth `ops/placement_writes.py:175-196` `archive_record` runs bare `fr archive --branch <feature>`, and `commands/archive_cmd.py:1228-1230` routes any placement to `_record_merged` (`:260`) and returns before the follow-up filing the repo path does (`:837`), so stage 8 reports done while the run's out-of-scope findings are never filed as issues (`stage_8` at `ops/gate.py:2224` promises the filing). Affects every quiet/stealth `fr archive --branch`, not only stage 8."
+    note: "Batch with super-fr#1882, #1881 (gate under quiet/stealth); related to open #1753 (archive --branch for debug runs) in archive_cmd.py."
+  "super-fr#1882":
+    tier: 3
+    theme: placement
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `placement/stealth.py:1329-1340` `find_run` globs only `features/*/<runs dir>/<id>.stealth.json` (live runs), while quiet's `_quiet` in `ops/placement.py:70-90` also tries `IMPLEMENTED_RUNS_REL` (R11). A gate or tester stage re-run for an archived stealth run refuses `nothing to resume`."
+    note: "Batch with super-fr#1883, #1881."
+  "super-fr#1881":
+    tier: 4
+    theme: ops-gate
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `ops/gate.py:690-702` `Gate.publish` pushes with `lease=self.state.pushed()` then calls `set_pushed(tree.head())` (`:377`) afterwards; a crash between the two leaves the old lease, so the next stage 3 rebase's leased push is refused. Fails closed (nothing lost), recovery is manual; fix by recording the intended sha before the push or re-reading the remote tip when it equals the local head."
+    note: "Batch with super-fr#1882, #1883."
+  "super-fr#1866":
+    tier: 4
+    theme: ops-gate
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "Still live: `commands/ops_gate_cmd.py:427` and `commands/tester_cmd.py:109` refuse `run ... recorded no plan`, and the `fr-debugging` shape emits no plan, so a debug fix cannot carry checkable ops (workaround: retro-fit a plan and `fr run adopt`). Side findings also live: `fr run adopt` help `run_cmd.py:1517` says dry-run by default but that applies to `--supersede` only; preview without TTY refused."
+  "super-fr#1865":
+    tier: 4
+    theme: security
+    cx: L
+    severity: med
+    kind: feature
+    verified: false
+    detail: "Proposal for a `security` exit gate modelled on the DevOps gate: a tool-output credential scanner hook, fingerprint-only journal findings, and containment/revocation/purge ops that hold the gate. Nothing like it exists; `debt/render.py:73` `redact` only masks what fr itself echoes. Brainstorm input from a real leak incident in another repo."
+    note: "Shares credential patterns with super-fr#1852 (redact)."
+  "super-fr#1855":
+    tier: 4
+    theme: redaction
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `commands/triage_issue_cmd.py:47-49` `_fail` prints `escape(redact(message))` with forge error text, stripping no control characters (no `visible()`), and admit's `_fail` at `commands/triage_admit_cmd.py:63-65` prints `escape(message)` with neither redaction nor control stripping for forge errors (`:123`, `:139`, `:184`)."
+    note: "Batch with super-fr#1854, #1852, #1853, #1851 (forge-text redaction follow-ups)."
+  "super-fr#1854":
+    tier: 4
+    theme: forge-trust
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live in admit: `commands/triage_admit_cmd.py:48-52` `_KEY_RE`/`_URL_RE` accept word chars, dots and dashes in both repo segments and any host, so `../..` passes as a repo and can walk the forge's API routes; `fr triage issue show` adds `_checked`/`_REPO_RE` (`triage_issue_cmd.py:52-60`) refusing `.`/`..` segments, but imports the loose regexes and admit does not use the guard."
+    note: "Batch with super-fr#1855 (same two command files)."
+  "super-fr#1853":
+    tier: 4
+    theme: forge-trust
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `debt/render.py:20` `BOT_LOGINS` keeps bare `github-actions` beside `github-actions[bot]`; readers `commands/debt_cmd.py:254`, `commands/acceptance_cmd.py:292-301`, `triage/debt.py:79`, `triage/intake.py:29` trust that login by name with no account-type check, which matters on a forge where a user can register that name. Needs every reader checked before the bare entry goes."
+    note: "Batch with super-fr#1851 (exact-login trust) and closed #1788 (account type in comment adapters)."
+  "super-fr#1852":
+    tier: 4
+    theme: redaction
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `debt/render.py:55-58` `_TOKEN_PARAM` matches only a bare `token` or a `<name>_token` parameter, so `refreshToken=`, `apiToken:` and `accessToken` values are not masked by `redact` (`:73`)."
+    note: "Batch with super-fr#1855, #1854."
+  "super-fr#1851":
+    tier: 4
+    theme: forge-trust
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `commands/debt_cmd.py:250-280` `_trusted` allows only `BOT_LOGINS` plus the viewer by exact lowercased login, and `gatebackfill/apply.py:168-169` `_authored` keeps comments whose `author == self.me` (exact, case-sensitive); neither reads `pr_authors`, so a second host running as another forge user does not recognise the first one's debt issue or backfill comments."
+    note: "Batch with super-fr#1853."
+  "super-fr#1832":
+    tier: 4
+    theme: security
+    cx: XS
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Still live: `ops/trust.py:506-534` `describe` concatenates op summaries, probe texts, commands and verify lines verbatim, with no control-character stripping; it is what the operator reads before granting trust, so an escape sequence in a plan's ops can hide what will run."
+    note: "Batch with super-fr#1828, #1829 (ops trust / tester probes)."
+  "super-fr#1829":
+    tier: 4
+    theme: security
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `commands/tester_cmd.py:107-115` takes `plan_rel` from the run cursor's `emitted.plan` with no check that it stays inside the workspace (same in `ops_gate_cmd.py` near `:427`); `tester/probes_model.py:102` then reads `plan_dir / probes.yaml`. Under quiet/stealth the cursor comes from the artifact or tracking branch."
+    note: "Batch with super-fr#1828, #1832."
+  "super-fr#1828":
+    tier: 4
+    theme: security
+    cx: XS
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Still live: `ops/trust.py:105-120` `referenced_files` resolves each token and keeps it only when `is_relative_to(root)`, so a symlinked probe file whose target leaves the workspace is dropped silently from the fingerprint; the target can then change without voiding the trust grant. Should refuse (or hash the target) rather than drop."
+    note: "Batch with super-fr#1829, #1832."
+  "super-fr#1808":
+    tier: 3
+    theme: isolation-lifecycle
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Still live: `isolation/local.py:570-577` (was :542) `_status_pr` catches only `IsolationError`, so the `FileNotFoundError` from running the PR lookup with `cwd=` a stale stored `repo_root` (`isolation/types.py:50`) escapes as a traceback over every `fr isolation status`/`verify-merge` row after the main clone is moved. No merged fix found; fr also does not suggest `git worktree repair` for a broken `.git` link."
+  "super-fr#1931":
+    tier: 4
+    theme: consumer-delivery
+    cx: S
+    severity: low
+    kind: defect
+    verified: false
+    detail: "Code exists only on open draft PR #1915 (`feat/batch-consumer-ci-pin`, not on origin/main): `pipeline_text.py` `_gitlab_jobs`/`_variables` (~:262-326 on the branch) read `GIT_DEPTH` only from top-level `variables:` and a job's own `variables:`, never through `extends:` or YAML anchors/merge keys. Effect per the run's own resolution: a redundant job-level `GIT_DEPTH: \"0\"` is added; fr's scaffold never uses extends/anchors, so harmless."
+    note: "Lands with #1915 (implements #1910); batch with super-fr#1930, same files `artifacts/pipeline_text.py` + `consumer_pipeline.py`."
+  "super-fr#1930":
+    tier: 4
+    theme: consumer-delivery
+    cx: S
+    severity: low
+    kind: defect
+    verified: false
+    detail: "Only on open draft PR #1915: `pipeline_text.py` `UNPINNED_INSTALL` (:36-38 on the branch) anchors on `#subdirectory=packages/fr\"` plus an optional comment to end of line, so `uv tool install --force \"git+…\"` or a line with `&& …` after it is refused by `consumer_pipeline.py` (~:156-164) with the block-form / `--refresh-ci` ways out. fr never scaffolded such a line; a hand-written consumer pipeline needs a manual edit."
+    note: "Lands with #1915; batch with super-fr#1931."
+  "super-fr#1908":
+    tier: 4
+    theme: gate-provenance
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`fr/journal/operator.py` `verify_operator_answer` (:56-110): when the transcript is not observable it returns an advisory and the `answered_by: operator` claim is recorded as stated (Claude Code with no readable transcript, Hermes always, OpenCode without the plugin export); `record/apply.py` `_verify` (:425-460) only prints it. Pre-existing posture; PR #1907 (leftovers gate, open) leans on this same claim to let an in-scope finding end out-of-scope, which raises its weight."
+    note: "Distinct from super-fr#1768 (transcript itself spoofable via FR_TRANSCRIPT_ROOT) and super-fr#1901 (tty spoofable); same operator-presence trust family. Raised from open PR #1907's run."
+  "super-fr#1904":
+    tier: 4
+    theme: test-isolation
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`tests/unit/test_isolation_decision_core.py` still narrows PATH to `/usr/bin:/bin` and runs bare `[\"bash\", \"-c\", …]` at :81/:200/:217/:264/:416 with envs from :271, :338, :359, :377, :392, :412, :430; a host with bash only in `/usr/local/bin` or a Nix profile fails them. #1636 fixed only the :663 call (now `shutil.which(\"bash\")` at :668-681); apply the same pattern to the rest."
+    note: "Follow-up of closed super-fr#1636 (test-flakes batch)."
+  "super-fr#1903":
+    tier: 4
+    theme: test-flake
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`tests/scenarios/placement-move-and-drift.sh` :57-70 merges feat/old and then `git pull --ff-only origin main` while a background gc may reap feat/old via `gc.py` `_merged_by_content` (:142-143) whose hazard check runs `git fetch origin <default>` in the reaped worktree (`isolation/local.py` :860, was :860), so two processes can update `refs/remotes/origin/main` concurrently (ref-lock race). Not observed or reproduced; pre-existing."
+    note: "Sibling of closed super-fr#1719 (same scenario, background gc index lock); fix shape the same: wait for or disable the background gc in the scenario."
+  "super-fr#1901":
+    tier: 4
+    theme: security
+    cx: M
+    severity: low
+    kind: parked
+    verified: true
+    detail: "`fr/ops/apply.py` `TtyPrompt` (:65-100) asks on `/dev/tty` and `has_terminal` is `artifacts.trigger.is_interactive`; any process that allocates a pty (e.g. `script`, `expect`) can answer it. Used by `git_policy/writer.py` `gate_for` (:146-160), `fr ops`, the DevOps gate and tester verbs. A known design limit (stops careless agents, not determined ones); a real fix needs an out-of-band operator channel."
+    note: "Same trust family as super-fr#1768 and super-fr#1908; distinct predicates."
+  "super-fr#1897":
+    tier: 4
+    theme: wave-driver
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Partly addressed: `tests/unit/test_triage_landed_import.py::test_a_failed_restore_says_the_state_may_be_partial` (:367) now covers a partial restore failure. Still untested: an `OSError` (not `TriageError`) from `import_state` (`triage/wave_driver_landed.py` :150-157) and symlinks: `_back_up` (:37-43) skips a symlinked state file and `_restore` (:46-63) then unlinks it, so a failed import deletes a symlink the state held."
+    note: "Batch with super-fr#1896, same module `wave_driver_landed.py`."
+  "super-fr#1896":
+    tier: 4
+    theme: code-hygiene
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`triage/wave_driver_landed.py` `LandedImportMixin._import_landed` (:91-177) is one ~85-line function with six early returns and a nested try/except for all-or-nothing restore; reviewer judged it followable. Pure refactor: split computing the path set from apply-with-rollback."
+    note: "Batch with super-fr#1897."
+  "super-fr#1895":
+    tier: 4
+    theme: run-evidence-gates
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`ops/prose.py` `spec_prose_refusal` (:141-150) returns None on `OSError`/`UnicodeDecodeError`, so `run/deliver.py` `deliver_prose_gate` (:248-260) passes a run whose spec cannot be read. Deliberate, mirroring `fr.shape.spec_shape_problem`, relying on other validators to refuse an unreadable spec; fail-open defence-in-depth gap."
+  "super-fr#1894":
+    tier: 4
+    theme: code-hygiene
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `commands/triage_batch_cmd.py` `pr_branches` (:416-420, was :415-416) and `commands/triage_queue_cmd.py` `_known_pr` (:111-121, was :116-117) build PR pools from issue PRs + `facts.prs` + `facts.batch_prs` by hand, skipping `judged_prs`/`gated_prs` and the R10 accessors (`Facts.collected_prs`/`find_pr`); the R12 tripwire scans only `fr/triage/`. Those two lists hold judged and gate-labelled merged PRs, so no live queue failure is known."
+    note: "Fix: switch both to `facts.find_pr`/`collected_prs` and extend the tripwire to `fr/commands/`."
+  "super-fr#1893":
+    tier: 4
+    theme: process
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "No leftovers gate or generated leftovers phase on origin/main (`journal_cmd.py` :609 files leftovers at deliver; `archive_followups.py` files open/out-of-scope findings). Implementation is open draft PR #1907 (`feat/run-leftovers-phase`, ci-ok green). Evidence in the issue: 40% of lens-era pipeline-found issues are the run's own change, and 7 \"predates this change\" claims were false."
+    note: "Tracked by PR #1907; super-fr#1908 came from that run."
+  "super-fr#1876":
+    tier: 4
+    theme: ci-security
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`.github/workflows/ci.yml` `classify` (:61-99) and `ci-ok` (:552-577) run `scripts/ci_lane.py` from the PR's merge-commit checkout, so a same-repo PR that edits `ci_lane.py` picks its own lane (light/bookkeeping today; `reused` once open PR #1874 merges) and `ci-ok` passes with the tests skipped. The usual `pull_request` trust model (a writer could equally edit `ci.yml`); mitigated only by review. A fix would read the lane script from the base ref."
+    note: "Lens finding from open PR #1874 (bookkeeping-lane-cost); batch with super-fr#1824 and super-fr#1748 in ci.yml/ci_lane.py. Related to super-fr#1580 (require ci-ok)."
+  "super-fr#1875":
+    tier: 4
+    theme: docs-staleness
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Already fixed by #1807 (commit feec536e5, merged 2026-11-30): AGENTS.md :594-614 names all five lanes (light, landed, deferred, bookkeeping, full). The issue was filed at archive on 2026-12-01, after the fix. Close."
+  "super-fr#1868":
+    tier: 4
+    theme: ci-economy
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Still live: `settings/load.py` `load_settings` (:451) and `acceptance/fold.py` `load_effective` (:443) have no per-process memo; `git.py` `remote_name`/`remote_default_ref` (:243, :282) cache only inside a `fr.git_cache.scope()`, which the in-process corpus test does not open. `artifact-tests` timeout is 30 min (ci.yml ~:412). Open PR #1874 narrows that selection but keeps the corpus test at `timeout=300`."
+    note: "Batch with super-fr#1824 / PR #1874 (artifact-tests job). Memoise settings and fold per (root, HEAD)."
+  "super-fr#1861":
+    tier: 4
+    theme: merge-queue
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`triage/queue_trust.py` docstring (:1-12) and `merge_ref_proof` (:95-160) assume `main` only moves forward: an A to B to A force-push rewind inside the window would pass the witness although a PR run could have tested against B, and a lone entry would land on trust. Needs a default branch that allows force-push (this repo forbids it); `fr.config.protection` can read the no-force-push rule, so the queue could refuse trust without it."
+    note: "Shared assumption with the queue leases; batch with other `queue_trust.py`/merge-queue follow-ups."
+  "super-fr#1834":
+    tier: 4
+    theme: triage-board
+    cx: M
+    severity: low
+    kind: parked
+    verified: true
+    detail: "`tests/scenarios/history-page-ux.sh` checks only the replay JSON; spec `2026-11-30-history-page-ux-design.md` :280 and :303 put a headless-browser test out of scope by operator choice (candidate-only verification). Parked until a browser test harness exists."
+  "super-fr#1824":
+    tier: 4
+    theme: ci-economy
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Still live: `acceptance-report.yml` runs on every `pull_request: {}` with no draft defer, `pinned-clis.yml` on path-filtered PRs including drafts, and `ci.yml`'s `pull_request` (:11-14) has no branch filter, so config-change PRs into `fr-config` also run it; only `ci.yml` has the deferred lane (`scripts/ci_lane.py` :12, :154-159, :629)."
+    note: "Batch with super-fr#1876, super-fr#1748, super-fr#1868 (CI lanes)."
+  "super-fr#1819":
+    tier: 4
+    theme: journal
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`journal/model.py` `open_owed_ids` (:796-809, was :766-779) lists every `owed` entry with no closing record. `fr closeout --supersede` (`commands/closeout_cmd.py` :85-166) adds a new owed entry for the same step, and only the effective one is discharged, so earlier ones stay owed. Their readers (`debt/engine.py` :231-237, `archive_followups.py` :357-364, `gatebackfill/trackers.py` :200-215, `journal/file.py` :94) then report owed debt that was discharged."
+    note: "Raised from open PR #1817 (closeout-across-release); fix there or right after it."
+  "super-fr#1818":
+    tier: 4
+    theme: isolation-reap
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`isolation/landing.py` `_fork_point` (~:378-428) consults `start` only when `_landing_fork` (:432-465) ends at the tip. In the shape ff-landing, merge base, then `--no-ff` relanding, the walk ends at B (not the tip), so `B..C` misses A's change and a later revert of A reads present. Exotic corner of the #757 fix; worst case a false landed verdict for gc/verify-merge (the branch commits survive a worktree remove)."
+    note: "Follow-up in the closed super-fr#757/#741 family; PR #1817 touches the same `start` fallback."
   "super-fr#1910":
     tier: 3
     theme: consumer-delivery
@@ -27636,5 +28267,12 @@ queue_requests:
   repo: derio-net/super-fr
   scope: s-f7ea4061
   pr: 1915
+  by: YiannisDermitzakis
+  preapproved: true
+- kind: queue_add
+  at: '2026-12-03T08:51:58.569460Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 1874
   by: YiannisDermitzakis
   preapproved: true
