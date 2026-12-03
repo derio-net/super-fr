@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-bookkeeping-lane-cost
 
 <!-- fr:journal kind=decision scope=plan id=p1-reused-no-head-tree created=2026-12-01T09:47:22+00:00 phase=1 -->

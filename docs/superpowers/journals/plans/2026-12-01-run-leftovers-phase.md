@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-run-leftovers-phase
 
 <!-- fr:journal kind=decision scope=plan id=leftover-fix-reopens-first created=2026-12-01T22:39:30+00:00 phase=1 -->
