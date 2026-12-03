@@ -18,7 +18,19 @@
   (`record`), and whose PR head's code tree equals that run's PR head's (the sha GitHub
   reports for it), so the notice was written by this same ci.yml and ci_lane.py. Only
   the jobs an artifact change can break run.
+- `reused` (spec 2026-11-29-run-state-ci-cost R23): a pull request run, tried before
+  `bookkeeping`, whose PR head sha and merge commit's full git tree (records included)
+  equal those of an earlier run that `bookkeeping` would trust, the newest completed run
+  on those inputs being that green one (a newer red run is never masked). Only `classify`
+  and `ci-ok` run. A re-run (`GITHUB_RUN_ATTEMPT` above 1) never reuses, and a cancelled
+  or skipped candidate is passed over only on its first attempt. On any failed read
+  (git, the forge, a record) neither `reused` nor `bookkeeping` is chosen.
 - `full`: everything else, and every answer this script cannot reach for sure.
+
+`ci-ok` records its lane first (`record`, R12): a `ci-lane` notice annotation holding
+three tokens, `<lane> <code tree> <merge tree>`, the merge tree being git's own tree id of
+the tested commit (`git rev-parse <sha>^{tree}`). A two-token notice written before the
+2026-11-30 amendment is still trusted for `bookkeeping`, never for `reused`.
 
 `ci-ok` then asks `verdict` whether the needed jobs' results satisfy the lane (R17).
 
@@ -58,7 +70,8 @@ LIGHT = "light"
 LANDED = "landed"
 DEFERRED = "deferred"
 BOOKKEEPING = "bookkeeping"
-LANES = (FULL, LIGHT, LANDED, DEFERRED, BOOKKEEPING)
+REUSED = "reused"
+LANES = (FULL, LIGHT, LANDED, DEFERRED, BOOKKEEPING, REUSED)
 
 # Paths outside the installable set that still change what the suite tests or how
 # CI runs it (R15): a light lane over them would skip the very tests they change.
@@ -245,7 +258,10 @@ def code_tree(rev: str, cwd: Path | None) -> str | None:
 # R12. What `record` writes on ci-ok and a later classify reads back.
 NOTICE_TITLE = "ci-lane"
 _TREE = re.compile(r"[0-9a-f]{64}")
-# R11. A trusted run tested the code itself; a bookkeeping or landed run trusted another.
+# R12 (amendment 2026-11-30): git's own tree id of the merge commit, sha-1 or sha-256.
+_GIT_TREE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# R11, R23. A trusted run tested the code itself; a bookkeeping, reused or landed run
+# trusted another.
 TRUSTED_LANES = frozenset({FULL, LIGHT})
 MAX_CANDIDATES = 50
 CI_OK = "ci-ok"
@@ -253,18 +269,24 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 NO_TREE = "a path in the tree is not UTF-8 or holds a carriage return"
 
 
-def parse_notice(text: object) -> tuple[str, str] | None:
-    """`(lane, tree)` from a `<lane> <tree>` notice, or None for anything else: exactly
-    two tokens split by one space, a known lane and a lowercase sha256 hex tree."""
+def parse_notice(text: object) -> tuple[str, str, str | None] | None:
+    """`(lane, code tree, merge tree | None)` from a `<lane> <code tree> [<merge tree>]`
+    notice, or None for anything else: two or three tokens split by one space, a known
+    lane, a lowercase sha256 hex code tree and, when there, git's lowercase hex tree id of
+    the merge commit. A two-token notice was written before the 2026-11-30 amendment: it
+    is still trusted for `bookkeeping` (R11) and never for `reused` (R23)."""
     if not isinstance(text, str):
         return None
     parts = text.split(" ")
-    if len(parts) != 2:
+    if len(parts) not in (2, 3):
         return None
-    lane, tree = parts
+    lane, tree = parts[0], parts[1]
+    merge_tree = parts[2] if len(parts) == 3 else None
     if lane not in LANES or not _TREE.fullmatch(tree):
         return None
-    return lane, tree
+    if merge_tree is not None and not _GIT_TREE.fullmatch(merge_tree):
+        return None
+    return lane, tree, merge_tree
 
 
 def bookkeeping_run(
@@ -294,9 +316,26 @@ def bookkeeping_run(
     so its notice can be believed. *head_tree_of* is called only for a candidate whose
     notice already matched, and returns None for a head it cannot read.
     """
+    for run_id, run in _candidates(runs_json, pr, base_repo, this_run):
+        if run.get("conclusion") != "success":
+            continue
+        parsed = _trusted_notice(notices, run_id, tree)
+        sha = run.get("head_sha")
+        if parsed and isinstance(sha, str) and _SHA.fullmatch(sha):
+            if head_tree_of(sha) == head_tree:
+                return run_id
+    return None
+
+
+def _candidates(
+    runs_json: object, pr: int | str, base_repo: str, this_run: int | str
+) -> Iterator[tuple[int, dict[str, Any]]]:
+    """`(id, run)` of each of the first `MAX_CANDIDATES` runs, newest first, that is this
+    CI workflow's run (`path`) of *pr* (`pull_requests`) from *base_repo*
+    (`head_repository`) and is not *this_run*. Any other payload shape yields nothing."""
     runs = runs_json.get("workflow_runs") if isinstance(runs_json, dict) else None
     if not isinstance(runs, list):
-        return None
+        return
     for run in runs[:MAX_CANDIDATES]:
         if not isinstance(run, dict):
             continue
@@ -310,26 +349,102 @@ def bookkeeping_run(
             else set()
         )
         head = run.get("head_repository")
-        if not (
+        if (
             str(run.get("path") or "").split("@", 1)[0] == CI_WORKFLOW
             and str(pr) in numbers
             and isinstance(head, dict)
             and head.get("full_name") == base_repo
-            and run.get("conclusion") == "success"
             and str(run_id) != str(this_run)
         ):
+            yield run_id, run
+
+
+def _notice_of(
+    notices: Mapping[int, tuple[str | None, str | None]], run_id: int
+) -> tuple[tuple[str, str, str | None] | None, str | None]:
+    """`(parsed notice | None, ci-ok conclusion | None)` of one run's record."""
+    record = notices.get(run_id)
+    if not isinstance(record, tuple) or len(record) != 2:
+        return None, None
+    text, conclusion = record
+    return parse_notice(text), conclusion if isinstance(conclusion, str) else None
+
+
+def _trusted_notice(
+    notices: Mapping[int, tuple[str | None, str | None]], run_id: int, tree: str
+) -> tuple[str, str, str | None] | None:
+    """The run's notice when its ci-ok succeeded and it names a trusted lane and *tree*."""
+    parsed, conclusion = _notice_of(notices, run_id)
+    if conclusion == "success" and parsed and parsed[0] in TRUSTED_LANES and parsed[1] == tree:
+        return parsed
+    return None
+
+
+# R23. A completed run's conclusion that says nothing about its inputs: passed over.
+_NO_VERDICT = frozenset({"cancelled", "skipped"})
+# R23 (review p1-r1). A green run on identical inputs that itself rested on an older
+# trusted run: it proves nothing new, so the walk goes on to the run it trusted.
+_RESTED = frozenset({BOOKKEEPING, REUSED})
+
+
+class RecordUnreadableError(Exception):
+    """A candidate run's ci-ok record could not be read (R23, review p1-r2): neither
+    `reused` nor `bookkeeping` may be chosen, since the unread run might be a red one."""
+
+
+def reused_run(
+    runs_json: object,
+    notices: Mapping[int, tuple[str | None, str | None]],
+    pr: int | str,
+    tree: str,
+    merge_tree: str,
+    base_repo: str,
+    this_run: int | str,
+    head_sha: str,
+) -> int | None:
+    """The id of the earlier run this one may reuse (R23), or None.
+
+    Candidates are `bookkeeping_run`'s (this CI workflow, *pr*, *base_repo*, not *this_run*,
+    the first `MAX_CANDIDATES`, newest first) that ran on *head_sha* and completed. Walking
+    them newest first, a cancelled or skipped run is passed over when its `run_attempt` is 1
+    and blocks reuse otherwise (a re-run's conclusion hides its earlier attempt, which may
+    have been red); any other is read from *notices* (which must hold a red run's notice
+    too). The first whose notice records *merge_tree* decides: it is reused when it
+    succeeded and is trusted as `bookkeeping_run` trusts (a `full` or `light` lane, *tree*,
+    a successful ci-ok), and otherwise nothing is reused, so a newer red run on identical
+    inputs is never masked by an older green one. A green `bookkeeping` or `reused` run on
+    identical inputs is passed over: it rested on an older trusted run, which the walk then
+    reaches. A green run whose notice names another merge tree, or none (a two-token
+    notice), is passed over; a red run only when its notice names another merge tree. A run
+    whose record cannot be read raises `RecordUnreadableError`, naming the cause when
+    *notices* keeps one (`causes`, by run id): the caller then chooses neither `reused` nor
+    `bookkeeping`.
+
+    The head sha is GitHub's and equal to this run's, so the head-code-tree check of
+    `bookkeeping_run` holds by identity and is not repeated."""
+    for run_id, run in _candidates(runs_json, pr, base_repo, this_run):
+        if run.get("head_sha") != head_sha or run.get("status") != "completed":
             continue
-        record = notices.get(run_id)
-        if not isinstance(record, tuple) or len(record) != 2:
+        conclusion = run.get("conclusion")
+        if conclusion in _NO_VERDICT:
+            # Lens l-security-r1: a re-run's conclusion hides its earlier attempt, which
+            # may have been red, so only a first attempt's says nothing about its inputs.
+            if run.get("run_attempt") == 1:
+                continue
+            return None
+        parsed, _ = _notice_of(notices, run_id)
+        if parsed is None:
+            causes = getattr(notices, "causes", None)
+            cause = causes.get(run_id) if isinstance(causes, dict) else None
+            raise RecordUnreadableError(f"run {run_id}: {cause or 'no readable ci-lane notice'}")
+        if conclusion != "success":
+            if parsed[2] is None or parsed[2] == merge_tree:
+                return None
             continue
-        text, conclusion = record
-        parsed = parse_notice(text)
-        if not (conclusion == "success" and parsed and parsed[0] in TRUSTED_LANES):
-            continue
-        sha = run.get("head_sha")
-        if parsed[1] == tree and isinstance(sha, str) and _SHA.fullmatch(sha):
-            if head_tree_of(sha) == head_tree:
-                return run_id
+        if parsed[2] == merge_tree:
+            if parsed[0] in _RESTED and parsed[1] == tree:
+                continue
+            return run_id if _trusted_notice(notices, run_id, tree) else None
     return None
 
 
@@ -357,25 +472,48 @@ def _gh_json(runner: Runner, path: str) -> object | None:
         return None
 
 
-def _ci_ok_record(runner: Runner, repo: str, run_id: int) -> tuple[str | None, str | None]:
+def _ci_ok_record(
+    runner: Runner,
+    repo: str,
+    run_id: int,
+    *,
+    any_conclusion: bool = False,
+    causes: dict[int, str] | None = None,
+) -> tuple[str | None, str | None]:
     """`(notice text | None, ci-ok conclusion | None)` of one run's latest attempt. A read
     that fails, a ci-ok that is missing or twice there, and an annotation list holding no
-    `ci-lane` notice or more than one, all read None: that candidate is not trusted."""
+    `ci-lane` notice or more than one, all read None: that candidate is not trusted. Each
+    of those, and a notice that does not parse, is said on stderr (lens l-errors-r3) and
+    kept in *causes* under *run_id*, so a refusal can name it.
+
+    The notice of a ci-ok that did not succeed is read only with *any_conclusion*: the
+    reused lane must know a red run's inputs to tell whether it masks one (R23)."""
+
+    def unread(cause: str, conclusion: str | None = None) -> tuple[None, str | None]:
+        print(f"ci_lane: run {run_id}: {cause}", file=sys.stderr)
+        if causes is not None:
+            causes[run_id] = cause
+        return None, conclusion
+
     jobs = _gh_json(runner, f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     listed = jobs.get("jobs") if isinstance(jobs, dict) else None
     if not isinstance(listed, list):
-        return None, None
+        return unread("the jobs read failed")
     ci_oks = [j for j in listed if isinstance(j, dict) and j.get("name") == CI_OK]
+    if not ci_oks:
+        return unread("no ci-ok job")
     if len(ci_oks) != 1:
-        return None, None
+        return unread(f"{len(ci_oks)} ci-ok jobs")
     conclusion = ci_oks[0].get("conclusion")
     conclusion = conclusion if isinstance(conclusion, str) else None
     check_run = str(ci_oks[0].get("check_run_url") or "").rsplit("/", 1)[-1]
-    if conclusion != "success" or not check_run.isdigit():
+    if conclusion != "success" and not any_conclusion:
         return None, conclusion
+    if not check_run.isdigit():
+        return unread("ci-ok names no check run", conclusion)
     annotations = _gh_json(runner, f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100")
     if not isinstance(annotations, list):
-        return None, conclusion
+        return unread("the annotations read failed", conclusion)
     texts = [
         a.get("message")
         for a in annotations
@@ -383,21 +521,28 @@ def _ci_ok_record(runner: Runner, repo: str, run_id: int) -> tuple[str | None, s
         and a.get("annotation_level") == "notice"
         and a.get("title") == NOTICE_TITLE
     ]
-    if len(texts) != 1 or not isinstance(texts[0], str):
-        return None, conclusion
+    if len(texts) != 1:
+        return unread(f"{len(texts)} ci-lane notices", conclusion)
+    if not isinstance(texts[0], str) or parse_notice(texts[0]) is None:
+        unread(f"a ci-lane notice that does not parse: {texts[0]!r}", conclusion)
+        return (texts[0] if isinstance(texts[0], str) else None), conclusion
     return texts[0], conclusion
 
 
 class _LazyRecords(Mapping[int, "tuple[str | None, str | None]"]):
     """Each run's ci-ok record, read from the forge the first time it is asked for."""
 
-    def __init__(self, runner: Runner, repo: str) -> None:
-        self._runner, self._repo = runner, repo
+    def __init__(self, runner: Runner, repo: str, *, any_conclusion: bool = False) -> None:
+        self._runner, self._repo, self._any = runner, repo, any_conclusion
         self._read: dict[int, tuple[str | None, str | None]] = {}
+        self.causes: dict[int, str] = {}
+        """Why a run's notice reads None or does not parse, by run id (lens l-errors-r3)."""
 
     def __getitem__(self, run_id: int) -> tuple[str | None, str | None]:
         if run_id not in self._read:
-            self._read[run_id] = _ci_ok_record(self._runner, self._repo, run_id)
+            self._read[run_id] = _ci_ok_record(
+                self._runner, self._repo, run_id, any_conclusion=self._any, causes=self.causes
+            )
         return self._read[run_id]
 
     def __iter__(self) -> Iterator[int]:
@@ -472,9 +617,13 @@ def bookkeeping_lane(
     runner: Runner,
     cwd: Path | None,
     head_sha: str | None = None,
+    reuse: bool = False,
+    run_attempt: int = 1,
 ) -> dict[str, str]:
     """`lane=bookkeeping` and the run it trusts, or `{}` when no run qualifies or anything
-    cannot be read (R11): the caller then takes the lane the diff gives.
+    cannot be read (R11): the caller then takes the lane the diff gives. With *reuse*,
+    `lane=reused` and the run it reuses is tried first, over the same list of runs (R23);
+    a *run_attempt* above 1 (a re-run) reuses nothing.
 
     *head_sha* is this run's PR head (the event's `pull_request.head.sha`); without it, the
     merge commit's second parent. A merge commit with one parent and no *head_sha* gives
@@ -482,7 +631,8 @@ def bookkeeping_lane(
     tree = _tree_for_lane(merge_sha, "merge commit", cwd)
     if tree is None:
         return {}
-    head_tree = _tree_for_lane(head_sha or f"{merge_sha}^2", "PR head", cwd)
+    head = head_sha or f"{merge_sha}^2"
+    head_tree = _tree_for_lane(head, "PR head", cwd)
     if head_tree is None:
         return {}
     # R11 (review p2-r3, p2-r4): ci.yml's own runs, so the 50 are ci.yml's 50 newest; the
@@ -498,6 +648,16 @@ def bookkeeping_lane(
             "ci_lane: the PR's earlier runs could not be read; no bookkeeping lane", file=sys.stderr
         )
         return {}
+    if reuse:
+        try:
+            found = _reused_lane(
+                runs, repo, pr, tree, merge_sha, head, this_run, runner, cwd, run_attempt
+            )
+        except RecordUnreadableError as exc:
+            print(f"ci_lane: {exc}; neither reused nor bookkeeping lane (R23)", file=sys.stderr)
+            return {}
+        if found:
+            return found
     trusted = bookkeeping_run(
         runs, _LazyRecords(runner, repo), pr, tree, repo, this_run, head_tree, _HeadTrees(cwd)
     )
@@ -510,25 +670,70 @@ def bookkeeping_lane(
     return {"lane": BOOKKEEPING, "trusted_run": str(trusted)}
 
 
+def _git_tree(rev: str, cwd: Path | None) -> str:
+    """git's own tree id of *rev* (`git rev-parse <rev>^{tree}`): every path, records too."""
+    return _git(["rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}"], cwd, None).decode().strip()
+
+
+def _reused_lane(
+    runs: object,
+    repo: str,
+    pr: str,
+    tree: str,
+    merge_sha: str,
+    head: str,
+    this_run: str,
+    runner: Runner,
+    cwd: Path | None,
+    run_attempt: int = 1,
+) -> dict[str, str]:
+    """`lane=reused` and the run it reuses, or `{}` (R23). A *run_attempt* above 1 is `{}`:
+    "Re-run all jobs" keeps the run's id, so the walk would pass over this red run and reach
+    an older green one (lens l-security-r1). A failed git read, like an unreadable candidate
+    record, raises `RecordUnreadableError` (the caller then picks neither, lens
+    l-docs-accuracy-r1)."""
+    if run_attempt != 1:
+        print(f"ci_lane: run attempt {run_attempt} is a re-run; no reused lane", file=sys.stderr)
+        return {}
+    try:
+        merge_tree = _git_tree(merge_sha, cwd)
+        head_sha = _git(["rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"], cwd, None)
+    except subprocess.CalledProcessError as exc:
+        raise RecordUnreadableError(
+            f"git {' '.join(map(str, exc.cmd[1:]))} failed (exit {exc.returncode})"
+        ) from exc
+    except OSError as exc:
+        raise RecordUnreadableError(f"git could not run: {exc}") from exc
+    records = _LazyRecords(runner, repo, any_conclusion=True)
+    reused = reused_run(
+        runs, records, pr, tree, merge_tree, repo, this_run, head_sha.decode().strip()
+    )
+    if reused is None:
+        return {}
+    return {"lane": REUSED, "trusted_run": str(reused)}
+
+
 def record(lane: str, rev: str, cwd: Path | None) -> str:
     """The workflow command `ci-ok` prints before its verdict (R12): a `ci-lane` notice
-    holding `<lane> <code tree of rev>`, which GitHub attaches to the ci-ok check run. A
-    lane it does not know, or a commit git cannot read, gives a warning instead: a run that
-    recorded nothing is never trusted, so the next run takes its diff lane."""
+    holding `<lane> <code tree of rev> <git tree of rev>`, which GitHub attaches to the
+    ci-ok check run. A lane it does not know, or a commit git cannot read, gives a warning
+    instead: a run that recorded nothing is never trusted, so the next run takes its diff
+    lane."""
     if lane not in LANES:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: unknown lane {lane!r}\n"
     try:
         tree = code_tree(rev, cwd)
+        merge_tree = _git_tree(rev, cwd) if tree is not None else ""
     except subprocess.CalledProcessError as exc:
         return (
             f"::warning title={NOTICE_TITLE}::no lane recorded: "
-            f"git ls-tree {rev} failed (exit {exc.returncode})\n"
+            f"git {' '.join(map(str, exc.cmd[1:2]))} {rev} failed (exit {exc.returncode})\n"
         )
     except OSError as exc:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: git could not run: {exc}\n"
     if tree is None:
         return f"::warning title={NOTICE_TITLE}::no lane recorded: {NO_TREE}\n"
-    return f"::notice title={NOTICE_TITLE}::{lane} {tree}\n"
+    return f"::notice title={NOTICE_TITLE}::{lane} {tree} {merge_tree}\n"
 
 
 def landed_run(runs_json: object, this_run: int | str, sha: str) -> int | None:
@@ -602,6 +807,8 @@ LIGHT_REQUIRED = ("scoped-tests",)
 LANDED_REQUIRED = ("validate-artifacts",)
 # R14. Every job the bookkeeping lane runs, the classifier aside.
 BOOKKEEPING_REQUIRED = ("validate-artifacts", "docs-check", "site-build", "artifact-tests")
+# R23. The reused lane runs no job but the classifier: ci-ok passes on classify's proof.
+REUSED_REQUIRED: tuple[str, ...] = ()
 CLASSIFIER = "classify"
 
 # One row per lane that can pass: the jobs that must have succeeded, and the jobs that may
@@ -611,6 +818,7 @@ LANE_RULES: dict[str, tuple[tuple[str, ...], frozenset[str] | None]] = {
     LIGHT: (LIGHT_REQUIRED, LIGHT_SKIPPABLE),
     LANDED: (LANDED_REQUIRED, None),
     BOOKKEEPING: (BOOKKEEPING_REQUIRED, None),
+    REUSED: (REUSED_REQUIRED, None),
 }
 
 
@@ -620,7 +828,7 @@ def verdict(lane: str | None, needs: Mapping[str, Any]) -> tuple[bool, str]:
     *needs* is `toJSON(needs)`: `{job: {"result": ..., "outputs": {...}}}`. A failed or
     cancelled job fails every lane, and so does any result but success and skipped.
     Then `LANE_RULES` names, per lane, the jobs that must have succeeded and the jobs that
-    may be skipped: `full`, `landed` and `bookkeeping` any job by its own condition,
+    may be skipped: `full`, `landed`, `bookkeeping` and `reused` any job by its own condition,
     `light` only `LIGHT_SKIPPABLE`. `deferred` never passes: its run is cancelled, and
     reaching this verdict means the cancel did not take (R4).
     """
@@ -654,10 +862,11 @@ def _verdict_from_env(env: Mapping[str, str]) -> tuple[bool, str]:
         return False, "NEEDS is not JSON"
     if not isinstance(needs, dict):
         return False, "NEEDS is not a mapping of job results"
-    ok, reason = verdict(env.get("LANE"), needs)
+    lane = env.get("LANE")
+    ok, reason = verdict(lane, needs)
     trusted = env.get("TRUSTED_RUN")
-    if ok and env.get("LANE") in (LANDED, BOOKKEEPING) and trusted:
-        reason += f"; trusts run {trusted}"
+    if ok and trusted and lane in (LANDED, BOOKKEEPING, REUSED):
+        reason += f"; {'reuses' if lane == REUSED else 'trusts'} run {trusted}"
     return ok, reason
 
 
@@ -668,6 +877,16 @@ def _emit(pairs: Mapping[str, str], env: Mapping[str, str]) -> None:
         with open(target, "a", encoding="utf-8") as fh:
             fh.write(lines)
     sys.stdout.write(lines)
+
+
+def _run_attempt(environ: Mapping[str, Any]) -> int:
+    """`$GITHUB_RUN_ATTEMPT` (1 when unset). A value that is no positive number reads 0,
+    said on stderr: an attempt this script cannot read is not a first attempt."""
+    raw = str(environ.get("GITHUB_RUN_ATTEMPT") or "1").strip()
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    print(f"ci_lane: GITHUB_RUN_ATTEMPT {raw!r} is no attempt number", file=sys.stderr)
+    return 0
 
 
 def main(
@@ -718,6 +937,8 @@ def main(
                 runner=runner,
                 cwd=cwd,
                 head_sha=args.head_sha,
+                reuse=True,
+                run_attempt=_run_attempt(environ),
             )
             if found:
                 _emit(found, environ)

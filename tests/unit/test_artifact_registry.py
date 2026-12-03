@@ -56,12 +56,16 @@ MOVED_KINDS = {
 version is where they are, so they are covered by `test_migration_relocate.py` and
 `test_migration_config_kinds.py`, not by the stamp fixtures here."""
 
+CONTENT_KINDS = {"consumer-pipeline"}
+"""Kinds whose version is read from their content, not a stamp (spec
+2026-12-02-consumer-ci-pin R3): covered by `test_consumer_pipeline_kind.py`."""
+
 
 # --- Task 1: the registry ------------------------------------------------
 
 
 def test_registry_covers_every_stamped_kind() -> None:
-    assert set(ARTIFACT_KINDS) == EXPECTED_KINDS | MOVED_KINDS
+    assert set(ARTIFACT_KINDS) == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS
 
 
 def test_each_entry_carries_version_locator_and_callables() -> None:
@@ -768,11 +772,12 @@ _PRE_RESOLVER_LOCATORS = {
     "ops": "docs/superpowers/plans/*/ops.yaml",
     "probes": "docs/superpowers/plans/*/probes.yaml",
     "agents": ".claude/agents/fr-*.md",
+    "consumer-pipeline": ".gitlab-ci.yml",  # born after the resolver; one of three paths
 }
 
 
 # Repo configuration rather than placement-moved artifacts: always on the product branch.
-_REPO_CONFIG_KINDS = {"profiles", "agents"}
+_REPO_CONFIG_KINDS = {"profiles", "agents", "consumer-pipeline"}
 
 
 @pytest.mark.parametrize("name", sorted(set(ARTIFACT_KINDS) - _REPO_CONFIG_KINDS - MOVED_KINDS))
@@ -795,6 +800,7 @@ def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
     assert ARTIFACT_KINDS["profiles"].locators[0] == ".devcontainer/fr-profiles.yaml"
 
 
+@pytest.mark.reads_records
 @pytest.mark.parametrize("name", ["plan", "journal", "run", "spec", "usage", "acceptance-fragment"])
 def test_iter_paths_of_yields_the_same_files_on_this_repo(name: str) -> None:
     kind = ARTIFACT_KINDS[name]

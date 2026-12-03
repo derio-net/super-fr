@@ -33,6 +33,9 @@ def test_tracked_matching_clean() -> None:
     assert tracked_matching(["a.py", "b.md"], ".fr-isolation") == []
 
 
+# Every tracked path, the records trees' too, through `git ls-files` (a subprocess the records
+# audit cannot see, R20): marked by hand.
+@pytest.mark.reads_records
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_marker_never_tracked() -> None:
     out = subprocess.run(

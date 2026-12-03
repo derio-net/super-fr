@@ -38,6 +38,8 @@ ANNOTATIONS: list[dict[str, Any]] = json.loads(
 TREE = "a" * 64
 OTHER_TREE = "b" * 64
 HEAD_TREE = "d" * 64
+MERGE_TREE = "e" * 40
+OTHER_MERGE_TREE = "f" * 40
 # The captured CI runs of PR 1811, newest first: 46318842489 and 46317733446 succeeded,
 # 46315444041 failed. The acceptance-report runs between them are another workflow.
 NEWEST_CI = 46318842489
@@ -205,7 +207,14 @@ def test_code_tree_has_no_tree_for_a_path_fr_reads_differently(repo: Path, path:
 
 @pytest.mark.parametrize("lane", ["full", "light", "landed", "bookkeeping", "deferred"])
 def test_parse_notice_reads_a_lane_and_a_tree(lane: str) -> None:
-    assert ci_lane.parse_notice(f"{lane} {TREE}") == (lane, TREE)
+    assert ci_lane.parse_notice(f"{lane} {TREE}") == (lane, TREE, None)
+
+
+# R12 (amendment 2026-11-30): a third token, the merge commit's full tree, for R23.
+@pytest.mark.parametrize("merge_tree", [MERGE_TREE, "c" * 64], ids=["sha1", "sha256"])
+@pytest.mark.parametrize("lane", ["full", "light", "bookkeeping", "reused"])
+def test_parse_notice_reads_the_merge_tree(lane: str, merge_tree: str) -> None:
+    assert ci_lane.parse_notice(f"{lane} {TREE} {merge_tree}") == (lane, TREE, merge_tree)
 
 
 @pytest.mark.parametrize(
@@ -215,6 +224,10 @@ def test_parse_notice_reads_a_lane_and_a_tree(lane: str) -> None:
         "full",
         TREE,
         f"full {TREE} extra",
+        f"full {TREE} {MERGE_TREE} {MERGE_TREE}",
+        f"full {TREE} {MERGE_TREE[:-1]}",
+        f"full {TREE} {MERGE_TREE.upper()}",
+        f"full {TREE}  {MERGE_TREE}",
         f"fast {TREE}",
         "full xyz",
         f"full {TREE[:-1]}",
@@ -481,11 +494,16 @@ def _runs_headed(head: str, **edits: dict[str, Any]) -> dict[str, Any]:
 
 def _hit_replies(tree: str, head: str, **override: Any) -> dict[str, Any]:
     """The forge for a hit: every candidate's head is *head*, a commit of the test's repo."""
+    runs = _runs_headed(head)
     replies: dict[str, Any] = {
-        RUNS_PATH: _runs_headed(head),
+        RUNS_PATH: runs,
         _jobs_path(NEWEST_CI): JOBS_PAYLOAD,
         _annotations_path(_ci_ok_check_run()): [*ANNOTATIONS, _notice_annotation(f"full {tree}")],
     }
+    # Every candidate's ci-ok record is readable, as on a real forge: the reused walk reads
+    # older runs on this head too, and an unreadable one blocks both lanes (review p1-r2).
+    for run in runs["workflow_runs"]:
+        replies.setdefault(_jobs_path(run["id"]), JOBS_PAYLOAD)
     replies.update(override)
     return replies
 
@@ -738,13 +756,15 @@ def test_gh_that_cannot_run_gives_no_lane(repo: Path) -> None:
 # ── classify wires it in after deferred, before the diff lane (R11, R16) ──
 
 
-def _classify(clone: Path, forge: Any, *extra: str) -> dict[str, str]:
+def _classify(
+    clone: Path, forge: Any, *extra: str, env: dict[str, str] | None = None
+) -> dict[str, str]:
     out = clone.parent / "github_output"
     out.write_text("")
     code = ci_lane.main(
         ["classify", "--base", "main", *extra],
         cwd=clone,
-        env={"GITHUB_OUTPUT": str(out), "GITHUB_RUN_ID": str(THIS_RUN)},
+        env={"GITHUB_OUTPUT": str(out), "GITHUB_RUN_ID": str(THIS_RUN), **(env or {})},
         runner=forge,
     )
     assert code == 0
@@ -836,7 +856,7 @@ def test_classify_without_a_head_ref_looks_for_no_trusted_run(pr_clone: Path) ->
 # ── record (R12) ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("lane", ["full", "light", "bookkeeping"])
+@pytest.mark.parametrize("lane", ["full", "light", "bookkeeping", "reused"])
 def test_record_prints_the_notice_ci_ok_carries(
     repo: Path, lane: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -844,8 +864,9 @@ def test_record_prints_the_notice_ci_ok_carries(
     assert ci_lane.main(["record", "--lane", lane, "--rev", head], cwd=repo, env={}) == 0
     out = capsys.readouterr().out
     tree = fr_code_tree.code_tree(repo, head)
-    assert out == f"::notice title=ci-lane::{lane} {tree}\n"
-    assert ci_lane.parse_notice(out.split("::", 2)[2].strip()) == (lane, tree)
+    merge_tree = _git(repo, "rev-parse", f"{head}^{{tree}}")
+    assert out == f"::notice title=ci-lane::{lane} {tree} {merge_tree}\n"
+    assert ci_lane.parse_notice(out.split("::", 2)[2].strip()) == (lane, tree, merge_tree)
 
 
 @pytest.mark.parametrize(
@@ -990,6 +1011,453 @@ def test_the_live_ci_lane_notice_reads_as_the_lane_and_tree() -> None:
     assert conclusion == "success"
     parsed = ci_lane.parse_notice(text)
     assert parsed is not None
-    lane, tree = parsed
+    lane, tree, merge_tree = parsed
+    assert merge_tree is None  # captured before the amendment: a two-token notice
     assert lane == "full"
     assert len(tree) == 64 and all(c in "0123456789abcdef" for c in tree)
+
+
+# ── reused_run: the sixth lane (R23) ──────────────────────────────────────
+
+# The captured newest CI run's head: the sha a reused run must equal.
+HEAD_SHA = next(r["head_sha"] for r in RUNS["workflow_runs"] if r["id"] == NEWEST_CI)
+GREEN = (f"full {TREE} {MERGE_TREE}", "success")
+
+
+def _reuse(
+    runs: object,
+    records: dict[int, Any],
+    *,
+    this_run: int = THIS_RUN,
+    head_sha: str = HEAD_SHA,
+    merge_tree: str = MERGE_TREE,
+) -> int | None:
+    return ci_lane.reused_run(runs, records, PR, TREE, merge_tree, BASE_REPO, this_run, head_sha)
+
+
+def _older_on_this_head(**newest: Any) -> dict[str, Any]:
+    """The captured list with the older CI run moved onto the newest one's head and *newest*
+    applied to the newest CI run."""
+    return _runs(**{f"r{OLDER_CI}": {"head_sha": HEAD_SHA}, f"r{NEWEST_CI}": newest})
+
+
+@pytest.mark.parametrize("lane", ["full", "light"])
+def test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree(lane: str) -> None:
+    notice = (f"{lane} {TREE} {MERGE_TREE}", "success")
+    assert _reuse(RUNS, _notices(**{f"r{NEWEST_CI}": notice})) == NEWEST_CI
+
+
+def test_does_not_reuse_a_run_of_another_head_sha() -> None:
+    assert _reuse(RUNS, _notices(**{f"r{NEWEST_CI}": GREEN}), head_sha="0" * 40) is None
+
+
+def test_does_not_reuse_when_only_the_code_tree_is_equal() -> None:
+    # The base moved by records alone: the code tree is equal, the merge tree is not.
+    records = _notices(**{f"r{NEWEST_CI}": GREEN})
+    assert _reuse(RUNS, records, merge_tree=OTHER_MERGE_TREE) is None
+
+
+def test_a_two_token_notice_is_never_reused_but_still_trusted_for_bookkeeping() -> None:
+    records = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
+    assert _reuse(RUNS, records) is None
+    assert _find(RUNS, records) == NEWEST_CI
+
+
+def test_a_newer_red_run_on_identical_inputs_blocks_reuse() -> None:
+    runs = _older_on_this_head(conclusion="failure")
+    records = _notices(
+        **{
+            f"r{NEWEST_CI}": (f"full {TREE} {MERGE_TREE}", "failure"),
+            f"r{OLDER_CI}": GREEN,
+        }
+    )
+    assert _reuse(runs, records) is None
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "action_required"])
+def test_a_newer_red_run_whose_inputs_cannot_be_read_blocks_reuse(conclusion: str) -> None:
+    runs = _older_on_this_head(conclusion=conclusion)
+    records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
+    with pytest.raises(ci_lane.RecordUnreadableError):
+        _reuse(runs, records)
+
+
+def test_a_newer_red_run_on_another_merge_tree_does_not_block() -> None:
+    runs = _older_on_this_head(conclusion="failure")
+    records = _notices(
+        **{
+            f"r{NEWEST_CI}": (f"full {TREE} {OTHER_MERGE_TREE}", "failure"),
+            f"r{OLDER_CI}": GREEN,
+        }
+    )
+    assert _reuse(runs, records) == OLDER_CI
+
+
+@pytest.mark.parametrize(
+    "newest",
+    [
+        {"conclusion": "cancelled"},
+        {"conclusion": "skipped"},
+        {"status": "in_progress", "conclusion": None},
+    ],
+    ids=["cancelled", "skipped", "in progress"],
+)
+def test_a_newer_cancelled_skipped_or_unfinished_run_is_passed_over(newest: dict) -> None:
+    runs = _older_on_this_head(**newest)
+    assert _reuse(runs, _notices(**{f"r{OLDER_CI}": GREEN})) == OLDER_CI
+
+
+@pytest.mark.parametrize("lane", ["bookkeeping", "reused", "landed", "deferred"])
+def test_never_reuses_a_run_that_trusted_another(lane: str) -> None:
+    records = _notices(**{f"r{NEWEST_CI}": (f"{lane} {TREE} {MERGE_TREE}", "success")})
+    assert _reuse(RUNS, records) is None
+
+
+def test_never_reuses_a_notice_of_another_code_tree() -> None:
+    records = _notices(**{f"r{NEWEST_CI}": (f"full {OTHER_TREE} {MERGE_TREE}", "success")})
+    assert _reuse(RUNS, records) is None
+
+
+def test_never_reuses_a_run_whose_ci_ok_did_not_succeed() -> None:
+    records = _notices(**{f"r{NEWEST_CI}": (f"full {TREE} {MERGE_TREE}", "failure")})
+    assert _reuse(RUNS, records) is None
+
+
+@pytest.mark.parametrize(
+    ("edit", "why"),
+    [
+        ({"path": ".github/workflows/acceptance-report.yml"}, "another workflow"),
+        ({"pull_requests": [{"number": PR + 1}]}, "another PR"),
+        ({"head_repository": {"full_name": "fork/super-fr"}}, "a fork"),
+    ],
+)
+def test_never_reuses_a_run_that_does_not_qualify(edit: dict[str, Any], why: str) -> None:
+    runs = _runs(**{f"r{NEWEST_CI}": edit})
+    assert _reuse(runs, _notices(**{f"r{NEWEST_CI}": GREEN})) is None, why
+
+
+def test_never_reuses_this_run() -> None:
+    assert _reuse(RUNS, _notices(**{f"r{NEWEST_CI}": GREEN}), this_run=NEWEST_CI) is None
+
+
+@pytest.mark.parametrize("payload", [None, [], {"workflow_runs": "x"}])
+def test_a_runs_payload_of_another_shape_reuses_nothing(payload: object) -> None:
+    assert _reuse(payload, _notices(**{f"r{NEWEST_CI}": GREEN})) is None
+
+
+def test_an_unreadable_green_record_on_this_head_reuses_nothing() -> None:
+    runs = _older_on_this_head()
+    records = _notices(**{f"r{NEWEST_CI}": (None, None), f"r{OLDER_CI}": GREEN})
+    with pytest.raises(ci_lane.RecordUnreadableError):
+        _reuse(runs, records)
+
+
+@pytest.mark.parametrize("lane", ["bookkeeping", "reused"])
+def test_a_newer_green_run_that_rested_on_another_is_passed_over(lane: str) -> None:
+    # Review p1-r1: marked ready (reused), then reopened: the reopened run still reuses
+    # the full run the reused one rested on.
+    runs = _older_on_this_head()
+    records = _notices(
+        **{f"r{NEWEST_CI}": (f"{lane} {TREE} {MERGE_TREE}", "success"), f"r{OLDER_CI}": GREEN}
+    )
+    assert _reuse(runs, records) == OLDER_CI
+
+
+@pytest.mark.parametrize("how", ["no jobs reply", "no ci-lane annotation"])
+def test_an_unreadable_candidate_gives_neither_reused_nor_bookkeeping(
+    pr_clone: Path, how: str
+) -> None:
+    # Review p1-r2, lens l-tests-r3: R23, "on any failed read neither is chosen", even when
+    # an older green run would qualify for bookkeeping. A real forge, no mocked lane: the
+    # newest candidate's record cannot be read while the older one is a green full run.
+    merge, forge = _clone_reuse(pr_clone)
+    runs = forge.replies[RUNS_PATH]
+    older = [r["id"] for r in runs["workflow_runs"] if r["id"] == OLDER_CI]
+    assert older, "the fixture's older green CI run is a candidate"
+    if how == "no jobs reply":
+        del forge.replies[_jobs_path(NEWEST_CI)]
+    else:
+        jobs, check_run = _jobs_with_ci_ok("success", 900000000001)
+        forge.replies[_jobs_path(NEWEST_CI)] = jobs
+        forge.replies[_annotations_path(check_run)] = list(ANNOTATIONS)
+    # Without the newest run's record, bookkeeping alone would trust the older run.
+    assert (
+        ci_lane.bookkeeping_run(
+            runs,
+            ci_lane._LazyRecords(forge, BASE_REPO),
+            PR,
+            str(ci_lane.code_tree(merge, pr_clone)),
+            BASE_REPO,
+            THIS_RUN,
+            str(ci_lane.code_tree(merge, pr_clone)),
+            ci_lane._HeadTrees(pr_clone),
+        )
+        == OLDER_CI
+    )
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane == {"lane": "light"}
+
+
+def _jobs_with_ci_ok(conclusion: str, check_run: int) -> tuple[dict[str, Any], int]:
+    """The captured jobs payload with ci-ok's conclusion and check run replaced."""
+    jobs = copy.deepcopy(JOBS_PAYLOAD)
+    for job in jobs["jobs"]:
+        if job["name"] == "ci-ok":
+            job["conclusion"] = conclusion
+            job["check_run_url"] = (
+                f"https://api.github.com/repos/{BASE_REPO}/check-runs/{check_run}"
+            )
+    return jobs, check_run
+
+
+# ── classify: reused before bookkeeping (R23) ─────────────────────────────
+
+
+def _merge_tree(root: Path, rev: str) -> str:
+    return _git(root, "rev-parse", f"{rev}^{{tree}}")
+
+
+def _clone_reuse(clone: Path, merge_tree: str | None = None) -> tuple[str, _ForgeWithPr]:
+    """A forge whose newest candidate ran on the clone's HEAD and recorded its code tree and
+    *merge_tree* (default: the HEAD's own)."""
+    merge = _git(clone, "rev-parse", "HEAD")
+    own = ci_lane.code_tree(merge, clone)
+    assert own is not None
+    notice = f"full {own} {merge_tree or _merge_tree(clone, merge)}"
+    forge = _ForgeWithPr(
+        _hit_replies(
+            own,
+            merge,
+            **{_annotations_path(_ci_ok_check_run()): [*ANNOTATIONS, _notice_annotation(notice)]},
+        )
+    )
+    return merge, forge
+
+
+def test_classify_emits_reused_and_the_run_it_reuses(pr_clone: Path) -> None:
+    merge, forge = _clone_reuse(pr_clone)
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane == {"lane": "reused", "trusted_run": str(NEWEST_CI)}
+    assert forge.calls.count(RUNS_PATH) == 1
+
+
+def test_classify_takes_bookkeeping_when_the_base_moved_by_records(pr_clone: Path) -> None:
+    merge, forge = _clone_reuse(pr_clone, OTHER_MERGE_TREE)
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
+    assert forge.calls.count(RUNS_PATH) == 1
+
+
+def test_classify_reuses_with_the_head_read_from_the_merge_commit(pr_clone: Path) -> None:
+    head = _git(pr_clone, "rev-parse", "HEAD")
+    _git(pr_clone, "checkout", "-q", "-b", "merge", "HEAD~1")
+    _git(pr_clone, "merge", "-q", "--no-ff", "-m", "merge", head)
+    merge = _git(pr_clone, "rev-parse", "HEAD")
+    own = ci_lane.code_tree(merge, pr_clone)
+    notice = f"full {own} {_merge_tree(pr_clone, merge)}"
+    forge = _ForgeWithPr(
+        _hit_replies(
+            str(own),
+            head,
+            **{_annotations_path(_ci_ok_check_run()): [*ANNOTATIONS, _notice_annotation(notice)]},
+        )
+    )
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge)
+    assert lane == {"lane": "reused", "trusted_run": str(NEWEST_CI)}
+
+
+def test_classify_defers_before_reuse(pr_clone: Path) -> None:
+    merge, forge = _clone_reuse(pr_clone)
+    forge.replies[f"repos/{BASE_REPO}/pulls/{PR}"]["draft"] = True
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane == {"lane": "deferred"}
+
+
+def test_a_failed_runs_read_gives_neither_reused_nor_bookkeeping(pr_clone: Path) -> None:
+    merge, forge = _clone_reuse(pr_clone)
+    del forge.replies[RUNS_PATH]
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane == {"lane": "light"}
+
+
+# ── verdict: the reused lane (R14, R23) ───────────────────────────────────
+
+
+def _reused(**results: str) -> dict[str, dict[str, object]]:
+    needs = {
+        job: {"result": "success" if job == "classify" else "skipped", "outputs": {}}
+        for job in _ci_ok_needs()
+    }
+    for job, result in results.items():
+        needs[job.replace("_", "-")]["result"] = result
+    return needs
+
+
+def test_reused_passes_on_classify_alone() -> None:
+    ok, reason = ci_lane.verdict("reused", _reused())
+    assert ok, reason
+    assert "reused" in ci_lane.LANES and "reused" not in ci_lane.TRUSTED_LANES
+
+
+@pytest.mark.parametrize("bad", ["skipped", "failure", "cancelled"])
+def test_reused_needs_classify(bad: str) -> None:
+    ok, reason = ci_lane.verdict("reused", _reused(classify=bad))
+    assert not ok
+    assert "classify" in reason
+
+
+@pytest.mark.parametrize("job", ["validate-artifacts", "lint", "test"])
+@pytest.mark.parametrize("bad", ["failure", "cancelled"])
+def test_reused_fails_on_any_failed_or_cancelled_job(job: str, bad: str) -> None:
+    ok, reason = ci_lane.verdict("reused", _reused(**{job: bad}))
+    assert not ok
+    assert job in reason
+
+
+def test_the_verdict_names_the_run_reused(capsys: pytest.CaptureFixture[str]) -> None:
+    env = {"LANE": "reused", "NEEDS": json.dumps(_reused()), "TRUSTED_RUN": "46318842489"}
+    assert ci_lane.main(["verdict"], env=env) == 0
+    line = capsys.readouterr().out.strip()
+    assert len(line.splitlines()) == 1
+    assert "reused" in line and "reuses run 46318842489" in line
+
+
+# ── lens review: the reused lane's reads and re-runs (R23) ────────────────
+
+
+def test_a_head_git_cannot_read_as_a_commit_gives_neither_lane(
+    pr_clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Lens l-docs-accuracy-r1: a failed git read in the reused walk is a failed read, so
+    # bookkeeping is not chosen either. The head given is the commit's TREE: its code tree
+    # reads (ls-tree takes a tree), its `^{commit}` does not.
+    merge, forge = _clone_reuse(pr_clone)
+    tree_id = _merge_tree(pr_clone, merge)
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", tree_id)
+    assert lane == {"lane": "light"}
+    err = capsys.readouterr().err
+    assert "git rev-parse" in err and "neither reused nor bookkeeping" in err
+
+
+def test_ci_ok_record_reads_a_red_runs_notice_with_any_conclusion() -> None:
+    # Lens l-tests-r2.
+    notice = f"full {TREE} {MERGE_TREE}"
+    jobs, check_run = _jobs_with_ci_ok("failure", 900000000002)
+    forge = _Forge(
+        {
+            _jobs_path(NEWEST_CI): jobs,
+            _annotations_path(check_run): [*ANNOTATIONS, _notice_annotation(notice)],
+        }
+    )
+    assert ci_lane._ci_ok_record(forge, BASE_REPO, NEWEST_CI, any_conclusion=True) == (
+        notice,
+        "failure",
+    )
+    assert ci_lane._ci_ok_record(forge, BASE_REPO, NEWEST_CI) == (None, "failure")
+
+
+def test_classify_does_not_reuse_past_a_newer_red_run_of_this_merge_tree(
+    pr_clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Lens l-tests-r2: the newest run on this head is red and its readable notice names
+    # this merge tree; an older green full run on the same inputs exists. No reused, and
+    # no error: the red run's record was read.
+    merge, forge = _clone_reuse(pr_clone)
+    own = ci_lane.code_tree(merge, pr_clone)
+    notice = f"full {own} {_merge_tree(pr_clone, merge)}"
+    for run in forge.replies[RUNS_PATH]["workflow_runs"]:
+        if run["id"] == NEWEST_CI:
+            run["conclusion"] = "failure"
+    jobs, check_run = _jobs_with_ci_ok("failure", 900000000003)
+    forge.replies[_jobs_path(NEWEST_CI)] = jobs
+    forge.replies[_annotations_path(check_run)] = [*ANNOTATIONS, _notice_annotation(notice)]
+    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
+    assert lane.get("lane") != "reused"
+    assert lane == {"lane": "bookkeeping", "trusted_run": str(OLDER_CI)}
+    assert "neither reused nor bookkeeping" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("replies", "cause"),
+    [
+        ({}, "the jobs read failed"),
+        ({"jobs": []}, "no ci-ok job"),
+        ("two", "2 ci-ok jobs"),
+        ("no-notice", "0 ci-lane notices"),
+        ("two-notices", "2 ci-lane notices"),
+        ("garbage", "a ci-lane notice that does not parse"),
+    ],
+    ids=["read failed", "no ci-ok", "two ci-oks", "no notice", "two notices", "garbage"],
+)
+def test_an_unreadable_record_says_its_cause(
+    replies: Any, cause: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Lens l-errors-r3: each unreadable case is named on stderr and in the refusal.
+    jobs, check_run = _jobs_with_ci_ok("success", 900000000004)
+    forge_replies: dict[str, Any] = {}
+    if replies == "two":
+        jobs["jobs"].append(next(j for j in jobs["jobs"] if j["name"] == "ci-ok"))
+        forge_replies[_jobs_path(NEWEST_CI)] = jobs
+    elif replies == "no-notice":
+        forge_replies[_jobs_path(NEWEST_CI)] = jobs
+        forge_replies[_annotations_path(check_run)] = list(ANNOTATIONS)
+    elif replies == "two-notices":
+        forge_replies[_jobs_path(NEWEST_CI)] = jobs
+        forge_replies[_annotations_path(check_run)] = [
+            _notice_annotation(f"full {TREE} {MERGE_TREE}"),
+            _notice_annotation(f"full {TREE} {MERGE_TREE}"),
+        ]
+    elif replies == "garbage":
+        forge_replies[_jobs_path(NEWEST_CI)] = jobs
+        forge_replies[_annotations_path(check_run)] = [_notice_annotation("not a notice")]
+    elif replies:
+        forge_replies[_jobs_path(NEWEST_CI)] = replies
+    records = ci_lane._LazyRecords(_Forge(forge_replies), BASE_REPO, any_conclusion=True)
+    with pytest.raises(ci_lane.RecordUnreadableError) as caught:
+        _reuse(RUNS, records)
+    assert f"run {NEWEST_CI}: {cause}" in str(caught.value)
+    assert f"run {NEWEST_CI}: {cause}" in capsys.readouterr().err
+
+
+def test_a_re_run_attempt_never_reuses(pr_clone: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Lens l-security-r1: "Re-run all jobs" on a red run keeps its id, so the walk drops it
+    # and would reach an older green run on the same inputs. A run attempt above 1 reuses
+    # nothing; bookkeeping still applies.
+    merge, forge = _clone_reuse(pr_clone)
+    lane = _classify(
+        pr_clone,
+        forge,
+        *PR_ARGS,
+        "--merge-sha",
+        merge,
+        "--head-sha",
+        merge,
+        env={"GITHUB_RUN_ATTEMPT": "2"},
+    )
+    assert lane == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
+    assert "attempt 2" in capsys.readouterr().err
+
+
+def test_the_first_attempt_still_reuses(pr_clone: Path) -> None:
+    merge, forge = _clone_reuse(pr_clone)
+    lane = _classify(
+        pr_clone,
+        forge,
+        *PR_ARGS,
+        "--merge-sha",
+        merge,
+        "--head-sha",
+        merge,
+        env={"GITHUB_RUN_ATTEMPT": "1"},
+    )
+    assert lane == {"lane": "reused", "trusted_run": str(NEWEST_CI)}
+
+
+@pytest.mark.parametrize("conclusion", ["cancelled", "skipped"])
+def test_a_cancelled_re_run_blocks_reuse(conclusion: str) -> None:
+    # Lens l-security-r1: a re-run that was cancelled hides its earlier attempt, which may
+    # have been red; only a first attempt's cancelled or skipped conclusion is passed over.
+    runs = _older_on_this_head(conclusion=conclusion, run_attempt=2)
+    assert _reuse(runs, _notices(**{f"r{OLDER_CI}": GREEN})) is None
+    runs = _older_on_this_head(conclusion=conclusion, run_attempt=1)
+    assert _reuse(runs, _notices(**{f"r{OLDER_CI}": GREEN})) == OLDER_CI

@@ -21,7 +21,10 @@ from typing import NamedTuple
 import pytest
 from fr.parser import Plan, PlanSchemaError, parse
 
-pytestmark = pytest.mark.own_artifacts
+# Every test here reads this checkout's plans through the module's lru_cache, which the
+# records audit charges only to the first test that fills it in a worker (R20's cache
+# limit), so the whole module is marked reads_records.
+pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LIVE_PLANS = REPO_ROOT / "docs" / "superpowers" / "plans"
@@ -215,6 +218,7 @@ def dispatch_gate_hits() -> list[tuple[str, str]]:
     ]
 
 
+@pytest.mark.reads_records(timeout=300)
 def test_the_dispatch_gate_scores_zero_on_this_repos_own_plans():
     """Zero VERDICTS over every plan folder this repo has ever written.
 

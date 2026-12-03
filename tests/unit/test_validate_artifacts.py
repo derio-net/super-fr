@@ -235,6 +235,22 @@ GOOD_STRATEGY = (
 ).read_text()
 
 
+GOOD_PIPELINE = (
+    "name: acceptance-report\n"
+    "jobs:\n"
+    "  matrix:\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@v7\n"
+    "        with:\n"
+    "          fetch-depth: 0\n"
+    "      - name: Install fr\n"
+    '        run: uv tool install "git+https://github.com/derio-net/super-fr@'
+    + "0" * 40
+    + '#subdirectory=packages/fr"  # v9.0.0\n'
+)
+"""A consumer's pinned, full-history acceptance pipeline (spec 2026-12-02-consumer-ci-pin)."""
+
+
 def seed_good_repo(root: Path) -> dict[str, Path]:
     """One structurally valid live artifact per registered kind."""
     plan_dir = root / "docs" / "superpowers" / "plans" / PLAN_SLUG
@@ -262,6 +278,7 @@ def seed_good_repo(root: Path) -> dict[str, Path]:
         "trackers-config": _w(root, ".fr/trackers.yaml", "github: {}\n"),
         "plan-config": _w(root, ".fr/plan-config.yaml", "plan: {}\n"),
         "isolation-allow": _w(root, ".fr/isolation-allow", "data/**\n"),
+        "consumer-pipeline": _w(root, ".github/workflows/acceptance-report.yml", GOOD_PIPELINE),
     }
 
 
@@ -388,6 +405,12 @@ MISSING_FIELD_CASES = {
         ".devcontainer/fr-profiles.yaml",
         GOOD_PROFILES.replace("  type: none\n", "  host: ci.example.com\n"),
         "type",
+    ),
+    # Its version is its content: an `@main` install is stale, and says how to move it.
+    "consumer-pipeline": (
+        ".github/workflows/acceptance-report.yml",
+        GOOD_PIPELINE.replace("0" * 40, "main").replace("  # v9.0.0", ""),
+        "fr migrate artifacts --yes",
     ),
     "agents": (
         ".claude/agents/fr-spec-reviewer.md",
@@ -852,6 +875,7 @@ def test_cli_rejects_an_unknown_kind(tmp_path: Path) -> None:
 # --- this repo's own artifacts -------------------------------------------
 
 
+@pytest.mark.reads_records(timeout=300)
 def test_this_repos_own_artifacts_are_structurally_valid() -> None:
     """What `.github/workflows/ci.yml` runs, run here too: the gate fails in
     the test suite (fast, local) before it fails in CI."""

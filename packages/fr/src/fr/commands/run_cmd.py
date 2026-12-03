@@ -72,6 +72,7 @@ from fr.models import (
 )
 from fr.run import deliver, units
 from fr.run import liveness as _liveness
+from fr.run import repin as run_repin
 from fr.run.adopt import MANUAL_ITEM, AdoptError, Superseded, adopt_run
 from fr.run.brief import (
     PHASE_TIER_SENTINEL,
@@ -1276,6 +1277,15 @@ def _fetch_switch_or_refuse(
         raise typer.Exit(2) from e
 
 
+def _repin_or_exit(step: Callable[..., Any], *args: Any) -> Any:
+    """`step(*args)`, or exit 2 naming the tag (spec 2026-12-02-consumer-ci-pin R7)."""
+    try:
+        return step(*args)
+    except run_repin.FrPinError as e:
+        err_console.print(f"[red]{escape(run_repin.refusal(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
+
+
 @run_app.command("start")
 @_commits_run_writes("start")
 def start_cmd(
@@ -1373,6 +1383,7 @@ def start_cmd(
         # A disabled shape provisions nothing (alacarte R2).
         _refuse_disabled_shape(workflow, repo_root)
 
+    pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(
             repo_root,
@@ -1465,6 +1476,7 @@ def start_cmd(
         )
         raise typer.Exit(2)
 
+    _repin_or_exit(run_repin.apply, workspace, pin)  # its own commit, before the run's
     steps = {
         s.id: StepRecord(state="pending", members=[m.id for m in s.steps] or None)
         for s in manifest.steps

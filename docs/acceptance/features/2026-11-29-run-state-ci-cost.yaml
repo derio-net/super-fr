@@ -88,6 +88,72 @@ rows:
       (head-tree binding) and classify. The post-merge tester walk (a bookkeeping-only
       push on a labelled draft) is owed.'
     verify: live
+  - id: records-marker-audit
+    capability: CI cost of run state
+    acceptance: A test that reads this checkout's docs/superpowers or docs/acceptance
+      files carries reads_records, and a test that does so without it fails in CI naming
+      the path.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R19
+    - spec:2026-11-29-run-state-ci-cost#R20
+    levels:
+      unit:
+      - super-fr:tests/unit/test_records_audit.py#test_an_unmarked_test_that_opens_a_record_fails_naming_it
+      - super-fr:tests/unit/test_records_audit.py#test_a_module_level_read_fails_every_item_of_that_module
+    status: ci
+    notes: 'R19/R20: the runtime audit in tests/records_audit.py errors an unmarked
+      reader (CI, every full-lane shard runs it); fixture sessions prove marked/unmarked,
+      listdir/scandir, symlinked root, collection-time reads, chdir, class marks, xdist,
+      teardown errors, threads, and pin the stat and subprocess limits'
+    verify: none
+  - id: bookkeeping-lane-budget
+    capability: CI cost of run state
+    acceptance: The bookkeeping lane's selected tests stay within half of its job time
+      limit on four workers by their recorded durations, or CI fails naming the sum
+      and the slowest tests.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R21
+    levels:
+      unit:
+      - super-fr:tests/unit/test_records_budget.py#test_the_bookkeeping_lane_fits_its_budget
+      - super-fr:tests/unit/test_records_budget.py#test_a_lane_over_budget_fails_naming_the_sum_the_budget_and_the_slowest
+    status: ci
+    notes: 'R21: test_records_budget.py reads artifact-tests'' timeout-minutes from
+      ci.yml, sums the reads_records lane from .test_durations (53 tests, about 136
+      worker-seconds against 1,200) and fails naming the sum, budget and five slowest'
+    verify: none
+  - id: bookkeeping-test-timeout
+    capability: CI cost of run state
+    acceptance: A test that hangs in the bookkeeping lane fails with its own name within
+      its per-test limit instead of the job being cancelled unnamed.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R22
+    levels:
+      unit:
+      - super-fr:tests/unit/test_records_timeout.py#test_a_test_past_the_timeout_fails_naming_itself
+      - super-fr:tests/unit/test_records_budget.py#test_every_slow_reader_asks_for_a_timeout_that_covers_it
+    status: ci
+    notes: 'R22: artifact-tests passes --timeout=120 in a 10-minute job; a hang fails
+      naming itself; reads_records(timeout=N) becomes a timeout mark only under --timeout;
+      slow readers must ask for a covering timeout'
+    verify: none
+  - id: ci-ready-reuse
+    capability: CI cost of run state
+    acceptance: Marking a PR ready (or reopening it) whose head and merge tree already
+      passed a full or light run reuses that run, ci-ok green and naming it, with no
+      other job run.
+    origin:
+    - spec:2026-11-29-run-state-ci-cost#R23
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
+      - super-fr:tests/unit/test_ci_lanes_workflow.py#test_every_job_but_classify_and_ci_ok_skips_in_the_reused_lane
+    status: walk-owed
+    notes: 'R23: classify''s reused choice, its refusals (another head, records-only
+      base move, newer red run, re-run attempt, unreadable record), the verdict and
+      every job''s if are unit-tested; only a real PR marked ready after a green full
+      run shows the lane live (post-merge tester walk)'
+    verify: live
 amendments:
   - row: ci-landed-skip
     op: add-level
@@ -143,3 +209,37 @@ amendments:
         green trusting full run 46521789737'
     why: 'walked by Test Plan step 7: PR #1844 run 46529902339: bookkeeping lane, ci-ok
       green trusting full run 46521789737'
+  - row: ci-bookkeeping-lane
+    op: reword
+    base: 1
+    acceptance: A PR push whose tested code tree equals the one a green full or light
+      run of the same PR tested runs only the artifact checks and the tests that read
+      this checkout's records, and its green ci-ok is valid tests ci evidence.
+    why: 'amendment 2026-11-30 (R13, R19): the lane runs the narrow reads_records selection,
+      not every own_artifacts test'
+  - row: ci-deferred-drafts
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    why: the test was renamed when the reused lane (run-state-ci-cost R23) began skipping
+      validate-artifacts too
+  - row: ci-deferred-drafts
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused
+    why: the renamed test (run-state-ci-cost R23)
+  - row: ci-landed-skip
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred
+    why: the test was renamed when the reused lane (run-state-ci-cost R23) began skipping
+      validate-artifacts too
+  - row: ci-landed-skip
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lanes_workflow.py#test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused
+    why: the renamed test (run-state-ci-cost R23)
