@@ -1,0 +1,8 @@
+fr_schema: 1
+base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+heads:
+- b998136312165b4c280abe218b987cb7db27f839
+formerly:
+  features:
+  - moved__triage-open-prs
+  spec: triage-open-prs
