@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-02-consumer-ci-pin
 
 <!-- fr:journal kind=discovery scope=spec id=brief-1910 created=2026-12-02T12:22:20+00:00 input=true -->

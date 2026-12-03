@@ -228,6 +228,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-quiet",
         "placement-stealth",
         "alacarte-settings",
+        "epics",
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
@@ -403,6 +404,10 @@ def test_placement_stealth(installed: Path, tmp_path: Path) -> None:
 
 def test_alacarte_settings(installed: Path, tmp_path: Path) -> None:
     _scenario("alacarte-settings", installed, tmp_path)
+
+
+def test_epics(installed: Path, tmp_path: Path) -> None:
+    _scenario("epics", installed, tmp_path)
 
 
 def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:

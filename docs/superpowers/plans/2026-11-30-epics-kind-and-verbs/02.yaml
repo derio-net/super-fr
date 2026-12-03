@@ -95,7 +95,7 @@ tasks:
       RED: add tests/scenarios/epics.sh on the pattern of tests/scenarios/alacarte-settings.sh (source `_common.sh`; fixture repo; the installed candidate `fr`): create an epic, give it two decisions backed by journal entries carrying `decided_by=operator` (write the entries with the documented header tokens if the CLI would verify the claim against a transcript the fixture lacks), fill the tables, run `fr epic check <slug> --offline` (exit 0), break a decision link and see exit 1 naming the row, add a spec with `epic: <slug>#S2` and see `fr epic check <slug> --ready S2 --offline` refuse while S1 is undelivered, archive S1's spec and see it pass, see `fr validate artifacts` accept the tree, then see `fr epic close <slug> --yes` refuse while S2 is undelivered. Add its test to tests/integration/test_scenarios.py in the form the others use (the tripwire `test_every_scenario_script_has_a_test_here` fails without it). Run `uv run pytest -m "" tests/integration/test_scenarios.py -q --no-cov -k epics`; fix the product, not the scenario, for any real failure.
   - id: P2.T6.S2
     text: |-
-      Set the scenario on the three rows this plan completes: `uv run fr acceptance set-status --id <row> --status ci --notes "<what pins it>" --scenario tests/scenarios/epics.sh --level unit=super-fr:tests/unit/<file>#<test>` for `epic-decisions-journal` (test_epic_check.py, test_journal_epic_scope.py) and `epic-spec-link` (test_epic_logical.py, test_epic_speclink.py, test_epic_ready.py); for `epic-artifact-kind` add the scenario in a `set-status` that keeps `ci` and says so in its note. Rows `epic-issue-index` and `epic-close-invariant` stay `not-implemented`: record the level refs this phase pins (status, close) with a note saying the forge half is the next plan.
+      Set the scenario on the three rows this plan completes: `uv run fr acceptance set-status --id <row> --status ci --notes "<what pins it>" --scenario tests/scenarios/epics.sh --level unit=super-fr:tests/unit/<file>#<test>` for `epic-decisions-journal` (test_epic_check.py, test_journal_epic_scope.py) and `epic-spec-link` (test_epic_logical.py, test_epic_speclink.py, test_epic_ready.py); move `epic-artifact-kind` to `ci` in the same way, adding the placement refusal test of tests/unit/test_epic_cmd.py as a level ref (phase 1 left it `not-implemented` because R1's refusal of every verb and this scenario did not exist yet). Rows `epic-issue-index` and `epic-close-invariant` stay `not-implemented`: record the level refs this phase pins (status, close) with a note saying the forge half is the next plan.
 - number: 7
   title: Docs, then REFACTOR and quality gate
   steps:
@@ -108,70 +108,70 @@ tasks:
 state:
   steps:
     P2.T1.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T1.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T2.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T2.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T3.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T3.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T3.S3:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T4.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T4.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T4.S3:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T5.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T5.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T6.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T6.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T7.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
     P2.T7.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-11-30T04:52:13+00:00'
       note: null
   completion:
-    at: null
+    at: '2026-11-30T04:52:13+00:00'
     note: null
     observed_prs: []

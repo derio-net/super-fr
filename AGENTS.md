@@ -16,8 +16,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
   observe → diff → apply, single mutation path in `apply.py`, dry-run by
   default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`.
   - **`fr journal`** (`fr/journal/`, `commands/journal_cmd.py`) — scope-keyed
-    (`spec|plan|debug`) durable run-state under
-    `docs/superpowers/journals/{specs,plans,debug}/` (one subdir per scope so
+    (`spec|plan|debug|epic`) durable run-state under
+    `docs/superpowers/journals/{specs,plans,debug,epics}/` (one subdir per scope so
     the tree is glanceable; archived to `implemented/journals/<scope>/`).
     `add` (create-only on `--id` — re-adding an existing id fails loudly and
     directs the caller to `resolve`) / `resolve` (appends a
@@ -30,12 +30,36 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 4: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 5: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
     reason, id `lens-<id>-<n>` assigned by fr) adds a review lens to the feature; it
-    is append-only and nothing resolves it.
+    is append-only and nothing resolves it. Version 5 (spec `2026-11-29-epics-architect`
+    R5) adds the `epic` scope (an epic's decision log, `journals/epics/<slug>.md`) and
+    two header tokens valid only on an epic-scope `decision`: `supersedes=<entry id>`
+    (the decision it replaces) and `imported=<scope>:<slug>#<entry id>` (the entry it
+    was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
+    entry, or one carrying either token, stamps the journal 5 on write.
+  - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
+    (`docs/superpowers/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
+    at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
+    structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
+    (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
+    rules, R9, one function per rule group; `check_spec_links`, the repo-wide spec keys,
+    read once per command; `Problem`), `ready.py` (`IssueStates`, the
+    one port through which an issue's state enters, `OfflineIssues`, `delivered`,
+    `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
+    `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
+    spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
+    group (`create`, `check`, `status`, `close`; `render` and `publish` come with the forge
+    plan) and adapts the forge client to `IssueStates`; every verb refuses outside the
+    `repo` placement first (R1), and `close --yes` reads `default_branch_answer`, where
+    "cannot tell" refuses. `epic` is a logical reference kind
+    (`fr.acceptance.logical`, `epic:<slug>#D<n>|#S<n>`, the anchor checked, R8). Pure:
+    `fr.epic` imports no `typer`, no `rich.console`, no `fr.commands`
+    (`tests/unit/test_epic_layering.py`). Not in `READ_ONLY_COMMANDS`: the artifact
+    trigger gates it. Author doc: `docs/epics.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.

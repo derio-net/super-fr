@@ -179,6 +179,9 @@ _ACCEPTANCE = frozenset(
 _FRAGMENT_PARTS = KIND_DIRS["acceptance-fragment"].split("/")
 _ARCHIVE_PARTS = KIND_DIRS["archive"].split("/")
 _SUPERPOWERS_PARTS = KIND_DIRS["superpowers"].split("/")
+# Not `epics` (spec 2026-11-29-epics-architect R5): an epic journal holds operator decisions,
+# not evidence fr writes as a run goes, so it stays in the trusted tree and an edit to it
+# re-opens the grant.
 _JOURNAL_SCOPES = frozenset({"specs", "plans", "debug"})
 _RISKY_MODES = frozenset({"120000", "100755"})
 

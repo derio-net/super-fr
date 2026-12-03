@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-queue-overlap-authority
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-29T01:11:18+00:00 input=true -->

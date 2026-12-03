@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-02-consumer-ci-pin
 
 <!-- fr:journal kind=decision scope=plan id=p1-pipeline-text-module created=2026-12-02T14:43:46+00:00 phase=1 -->

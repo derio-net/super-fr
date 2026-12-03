@@ -146,3 +146,238 @@ amendments:
     acceptance: 'An epic is a stamped, validated file in the repo: fr refuses a malformed
       one and treats it like every other artifact kind.'
     why: 'review s9: the feature serves the repo placement only'
+  - row: epic-artifact-kind
+    op: set-status
+    base: 1
+    status: ci
+    notes: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_every_verb_refuses_outside_the_repo_placement
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_create_writes_a_valid_empty_epic_and_its_journal
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-decisions-journal
+    op: set-status
+    base: 0
+    status: ci
+    notes: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported,
+      orphan, superseded and withdrawn entries); the scenario breaks a decision link
+      and sees the row named.
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_row_naming_no_entry
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_decision_no_row_names_is_an_orphan
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_withdrawn_row_needs_a_superseding_entry
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-decisions-journal
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_journal_epic_scope.py#test_an_epic_decision_round_trips_with_its_token
+    why: fr epic check pins R6 and R7 (missing, wrong-kind, unanswered, imported, orphan,
+      superseded and withdrawn entries); the scenario breaks a decision link and sees
+      the row named.
+  - row: epic-spec-link
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_logical.py#test_an_anchor_the_epic_does_not_hold_does_not_resolve
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_speclink.py#test_the_three_spec_readers_accept_the_key
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-spec-link
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_epic_ready.py#test_a_sub_feature_with_an_undelivered_need_is_not_ready
+    why: 'epic: refs resolve with checked anchors, the spec key is read by the three
+      spec readers, check refuses dangling and duplicate links, and --ready refuses
+      an undelivered need; the scenario walks the ready check offline.'
+  - row: epic-issue-index
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-issue-index
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_status.py#test_the_four_facts_per_sub_feature
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-issue-index
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_status_offline_prints_a_dash_for_the_issue_state
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-close-invariant
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-close-invariant
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_epic_close.py#test_it_refuses_while_a_sub_feature_is_undelivered
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-close-invariant
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_close_refuses_while_a_sub_feature_is_undelivered
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-artifact-kind
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_epic_validate.py#test_a_valid_epic_has_no_problems
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-artifact-kind
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_epic_paths.py#test_the_paths_table_names_the_epic_directories
+    why: Kind, paths, validator and the placement refusal of every verb are unit-pinned;
+      tests/scenarios/epics.sh walks create, check, validate and close on the installed
+      candidate.
+  - row: epic-spec-link
+    op: set-status
+    base: 4
+    status: ci
+    notes: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+    why: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+  - row: epic-spec-link
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_epic_check.py#test_a_live_spec_naming_no_epic_is_refused
+    why: 'ci: the spec key, its anchor check and the refusal of a key that names no
+      epic (unit and the epics scenario); review p2-r1 added the unresolved-key refusal'
+  - row: epic-issue-index
+    op: set-status
+    base: 3
+    status: not-implemented
+    notes: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+    issues:
+    - derio-net/super-fr#1658
+    why: status is built and unit-pinned (R11, offline prints a dash); the forge half
+      (publish, the index, R12 and R13) is the next plan.
+  - row: epic-sub-issues
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet
+  - row: epic-close-invariant
+    op: set-status
+    base: 3
+    status: not-implemented
+    notes: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+    issues:
+    - derio-net/super-fr#1658
+    why: 'fr epic close is built and unit-pinned (R19, offline half); the forge half
+      (R16, R17: no close over open sub-issues, no epic as a deliverable) is the next
+      plan.'
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet
+  - row: epic-forge-live
+    op: set-status
+    base: 0
+    status: not-implemented
+    notes: ''
+    issues:
+    - derio-net/super-fr#1658
+    why: set-status not-implemented
+  - row: epic-triage
+    op: set-status
+    base: 1
+    status: not-implemented
+    notes: scenario named at plan time; nothing built yet
+    issues:
+    - derio-net/super-fr#1658
+    why: scenario named at plan time; nothing built yet

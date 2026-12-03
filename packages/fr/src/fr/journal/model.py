@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
@@ -52,7 +52,8 @@ JournalKind = Literal[
     # the title is the reason. Nothing resolves it. Journal kind 4.
     "lens",
 ]
-JournalScope = Literal["spec", "plan", "debug"]
+# `epic` (journal kind 5, spec 2026-11-29-epics-architect R5): an epic's decisions log.
+JournalScope = Literal["spec", "plan", "debug", "epic"]
 FindingState = Literal["fixed", "refuted", "open"]
 # The reviewer's classification of a finding it raised (spec 2026-09-24 §A).
 ReviewScope = Literal["in", "out"]
@@ -94,13 +95,25 @@ OP_RESULTS = ("done", "na", "open", "failed", "attested", "proof")
 # that appends one stamps the journal in the same write (`_at_current_stamp`).
 _STAMPING_KINDS = frozenset({"owed", "op", "lens"})
 
+
+def is_epic_material(entry: JournalEntry) -> bool:
+    """Whether *entry* needs journal schema 5 (spec 2026-11-29-epics-architect R5): an
+    epic-scope entry, or one carrying `supersedes=` or `imported=`. The one test the
+    4 -> 5 hop, the structure validator and the stamping writer share."""
+    return entry.scope == "epic" or entry.supersedes is not None or entry.imported is not None
+
+
 JOURNALS_REL = Path(KIND_DIRS["journal"])
 IMPLEMENTED_JOURNALS_REL = Path(KIND_DIRS["journal-archived"])
 
 # Each scope gets its own subdirectory so a bare `ls journals/` tells you which
 # journal is which at a glance (a debug-slug and a plan-slug can otherwise look
 # identical). Mirrors the `specs/` + `plans/` split of the parent tree.
-SCOPE_DIRS: dict[str, str] = {"spec": "specs", "plan": "plans", "debug": "debug"}
+# Derived from `JournalScope` (a type-level vocabulary), so the scopes are listed once
+# and no runtime literal re-enumerates artifact kinds (test_tripwire_artifact_kinds.py).
+SCOPE_DIRS: dict[str, str] = {
+    scope: scope if scope == "debug" else f"{scope}s" for scope in get_args(JournalScope)
+}
 
 # Specs are written `<YYYY-MM-DD-slug>-design.md`, but the spec-scope journal is
 # keyed by the bare feature slug (`journals/specs/<slug>.md`). Own the suffix in
@@ -192,15 +205,41 @@ class JournalEntry(BaseModel):
     # tokens `lens=` and `step=`, appended last, serialized only when set.
     lens: str | None = None
     step: str | None = None
+    # An EPIC decision's provenance (journal kind 5, spec 2026-11-29-epics-architect
+    # R5, R7): `supersedes=<entry id>` names the decision this one replaces, and
+    # `imported=<scope>:<slug>#<entry id>` the entry in another journal it was copied
+    # from (a copied decision was not answered here, so it may not claim
+    # `decided_by=operator`). Header tokens, appended last, serialized only when set.
+    supersedes: str | None = None
+    imported: str | None = None
 
     @model_validator(mode="after")
     def _one_kind_tokens(self) -> JournalEntry:
         """Tokens valid on one entry kind only (`input`, `lens`, `step`), from one table."""
-        for token, (kind, scope, why) in _ONE_KIND_TOKENS.items():
+        for token, (kind, scopes, why) in _ONE_KIND_TOKENS.items():
             if getattr(self, token) in (None, False):
                 continue
-            if self.kind != kind or (scope is not None and self.scope != scope):
+            if self.kind != kind or (scopes is not None and self.scope not in scopes):
                 raise ValueError(f"`{token}` is only valid on {why}")
+        if self.supersedes is not None and (
+            not self.supersedes
+            or any(c.isspace() for c in self.supersedes)
+            or self.supersedes == self.id
+        ):
+            raise ValueError(
+                "`supersedes` must name another entry of this journal by its "
+                f"whitespace-free id, got {self.supersedes!r}"
+            )
+        if self.imported is not None and not IMPORTED_RE.match(self.imported):
+            raise ValueError(
+                "`imported` must be <scope>:<slug>#<entry id> with a scope of "
+                f"{', '.join(get_args(JournalScope))}, got {self.imported!r}"
+            )
+        if self.imported is not None and self.decided_by is not None:
+            raise ValueError(
+                "`imported` and `decided_by` are exclusive: a decision copied from another "
+                "journal was not answered here, so it says where it came from instead"
+            )
         if self.kind == "lens":
             from fr.lenses.model import LENS_ID_RE
 
@@ -330,17 +369,32 @@ class JournalEntry(BaseModel):
         return self
 
 
-_ONE_KIND_TOKENS: dict[str, tuple[str, str | None, str]] = {
+_ONE_KIND_TOKENS: dict[str, tuple[str, tuple[str, ...] | None, str]] = {
     "input": (
         "discovery",
-        "spec",
-        "a spec-scope `discovery` entry: it holds the operator's input, which only a "
-        "spec journal carries",
+        ("spec", "epic"),
+        "a spec- or epic-scope `discovery` entry: it holds the operator's input, which only "
+        "a spec or an epic journal carries",
     ),
     "lens": ("lens", None, "a `lens` entry: it names the lens the entry adds"),
     "step": ("lens", None, "a `lens` entry: it names the step that added the lens"),
+    "supersedes": (
+        "decision",
+        ("epic",),
+        "an epic-scope `decision` entry: it names the epic decision this one replaces",
+    ),
+    "imported": (
+        "decision",
+        ("epic",),
+        "an epic-scope `decision` entry: it names the journal entry the decision was copied from",
+    ),
 }
-"""Token → (the one kind it is valid on, the one scope or `None` for any, the reason)."""
+"""Token → (the one kind it is valid on, the scopes or `None` for any, the reason)."""
+
+IMPORTED_RE = re.compile(
+    rf"^({'|'.join(map(re.escape, get_args(JournalScope)))}):[\w.][\w.-]*#[^\s#]+$"
+)
+"""`imported=<scope>:<slug>#<entry id>` (spec 2026-11-29-epics-architect R5)."""
 
 
 def journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
@@ -441,6 +495,8 @@ _HEADER_FIELDS = (
     "remainder_tracked_by",
     "lens",
     "step",
+    "supersedes",
+    "imported",
 )
 
 
@@ -554,6 +610,8 @@ def parse_journal(text: str) -> list[JournalEntry]:
                 remainder_tracked_by=fields.get("remainder_tracked_by"),
                 lens=fields.get("lens"),
                 step=fields.get("step"),
+                supersedes=fields.get("supersedes"),
+                imported=fields.get("imported"),
             )
             if entry.id in entry_ids:
                 raise JournalParseError(f"duplicate journal entry id: {entry.id!r}")
@@ -979,7 +1037,7 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
     block = serialize_entry(entry)
     if prior is None:
         return f"{journal_header(slug)}\n{block}"
-    if entry.kind in _STAMPING_KINDS:
+    if entry.kind in _STAMPING_KINDS or is_epic_material(entry):
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block

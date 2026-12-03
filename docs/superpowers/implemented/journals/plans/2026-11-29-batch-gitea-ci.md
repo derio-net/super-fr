@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-batch-gitea-ci
 
 <!-- fr:journal kind=discovery scope=plan id=p1-trigger-reexport created=2026-11-28T23:56:13+00:00 phase=1 -->

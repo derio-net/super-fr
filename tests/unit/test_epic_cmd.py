@@ -1,0 +1,317 @@
+"""`fr epic create|check|status|close` through the root app (spec 2026-11-29-epics-architect
+R1, R10, R11, R19, R26)."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fr.artifacts.structure import validate_epic
+from fr.cli import app
+from fr.git import pinned_head_on_default_branch
+from typer.testing import CliRunner
+
+from tests.unit.epic_helpers import (
+    EPIC,
+    add_entries,
+    decision,
+    git_repo,
+    write_epic,
+    write_spec,
+)
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    git_repo(tmp_path)
+    (tmp_path / "README.md").write_text("x\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "init"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "switch", "-qc", "feat/x"], check=True)
+    monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))
+    return tmp_path
+
+
+def _invoke(*args: str):  # type: ignore[no-untyped-def]
+    return runner.invoke(app, ["epic", *args])
+
+
+def _full(root: Path) -> None:
+    write_epic(root)
+    add_entries(root, "demo", decision("d1"), decision("d2"))
+
+
+def test_the_group_has_exactly_the_four_verbs() -> None:
+    import typer
+    from fr.commands.epic_cmd import epic_app
+
+    commands = typer.main.get_command(epic_app).commands  # type: ignore[attr-defined]
+    assert sorted(commands) == ["check", "close", "create", "status"]
+    assert _invoke("--help").exit_code == 0
+
+
+def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
+    result = _invoke("create", "demo", "--title", "Demo")
+    assert result.exit_code == 0, result.output
+    epic = repo / "docs/superpowers/epics/demo.md"
+    text = epic.read_text()
+    assert text.startswith("---\nfr_schema: 1\n---\n# Demo\n")
+    assert [h for h in text.splitlines() if h.startswith("## ")] == [
+        "## Brief",
+        "## Vocabulary",
+        "## Decisions",
+        "## Sub-features",
+        "## Open questions",
+        "## Non-goals",
+    ]
+    assert validate_epic(epic) == []
+    journal = (repo / "docs/superpowers/journals/epics/demo.md").read_text()
+    assert journal.startswith("<!-- fr:journal-schema=5 -->\n# Journal: demo\n")
+    assert _invoke("check", "demo", "--offline").exit_code == 0
+
+
+@pytest.mark.parametrize("slug", ["2026-11-30-demo", "a/b", "Demo", "..", "a b"])
+def test_create_refuses_a_bad_slug(repo: Path, slug: str) -> None:
+    result = _invoke("create", slug)
+    assert result.exit_code == 2
+    assert not (repo / "docs/superpowers/epics").exists()
+
+
+def test_create_refuses_an_existing_slug_live_or_archived(repo: Path) -> None:
+    assert _invoke("create", "demo").exit_code == 0
+    assert _invoke("create", "demo").exit_code == 2
+    write_epic(repo, "old", archived=True)
+    assert _invoke("create", "old").exit_code == 2
+
+
+def test_check_passes_a_clean_epic_and_prints_one_line_per_problem(repo: Path) -> None:
+    _full(repo)
+    clean = _invoke("check", "demo", "--offline")
+    assert clean.exit_code == 0 and "demo" in clean.output
+    write_epic(repo, text=EPIC.replace("| d2 |", "| nope |"))
+    broken = _invoke("check", "demo", "--offline")
+    assert broken.exit_code == 1
+    lines = [ln for ln in broken.output.splitlines() if ln.strip()]
+    assert len(lines) == 2 and lines[0].startswith("demo: decision-entry-missing")
+
+
+def test_check_with_no_slug_checks_every_live_epic(repo: Path) -> None:
+    _full(repo)
+    write_epic(repo, "other", text=EPIC.replace("## Non-goals\nNone.\n", ""))
+    add_entries(repo, "other", decision("d1"), decision("d2"))
+    result = _invoke("check", "--offline")
+    assert result.exit_code == 1
+    assert "other: structure" in result.output and "demo:" not in result.output
+
+
+def test_check_refuses_a_spec_key_naming_no_epic_once(repo: Path) -> None:
+    _full(repo)
+    write_epic(repo, "other")
+    add_entries(repo, "other", decision("d1"), decision("d2"))
+    write_spec(repo, "2026-11-30-a", "nosuch#S1")
+    result = _invoke("check", "--offline")
+    assert result.exit_code == 1, result.output
+    assert result.output.count("spec-link-unresolved") == 1
+    assert "specs: spec-link-unresolved: 2026-11-30-a-design.md names epic nosuch" in result.output
+    assert "demo:" not in result.output and "other:" not in result.output
+
+
+def test_check_reports_a_bad_spec_key_with_no_live_epic(repo: Path) -> None:
+    write_spec(repo, "2026-11-30-a", "'bad'")
+    result = _invoke("check", "--offline")
+    assert result.exit_code == 1 and "specs: spec-link-malformed" in result.output
+
+
+def test_create_never_replaces_an_existing_journal(repo: Path) -> None:
+    journal = add_entries(repo, "demo", decision("d1"))
+    before = journal.read_text()
+    result = _invoke("create", "demo")
+    assert result.exit_code == 2 and "journal" in result.output
+    assert journal.read_text() == before
+    assert not (repo / "docs/superpowers/epics/demo.md").exists()
+
+
+def test_create_refuses_a_title_of_more_than_one_line(repo: Path) -> None:
+    result = _invoke("create", "demo", "--title", "T\n## Non-goals")
+    assert result.exit_code == 2 and "one line" in result.output
+    assert not (repo / "docs/superpowers/epics/demo.md").exists()
+    assert not (repo / "docs/superpowers/journals/epics/demo.md").exists()
+
+
+def test_check_ready_refuses_with_the_reasons(repo: Path) -> None:
+    _full(repo)
+    result = _invoke("check", "demo", "--ready", "S2", "--offline")
+    assert result.exit_code == 1 and "S2 needs S1 (first) is not delivered" in result.output
+    write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
+    assert _invoke("check", "demo", "--ready", "S2", "--offline").exit_code == 0
+
+
+def test_check_ready_needs_a_slug(repo: Path) -> None:
+    assert _invoke("check", "--ready", "S1", "--offline").exit_code == 2
+
+
+def test_an_unknown_epic_is_a_usage_error(repo: Path) -> None:
+    assert _invoke("check", "absent").exit_code == 2
+    assert _invoke("status", "absent", "--offline").exit_code == 2
+
+
+def test_status_offline_prints_a_dash_for_the_issue_state(repo: Path) -> None:
+    write_epic(repo, text=EPIC.replace("| S1 | first | |", "| S1 | first | #11 |"))
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    rows = [ln.split() for ln in result.output.splitlines() if ln.startswith("S")]
+    assert [r[:3] for r in rows] == [["S1", "first", "—"], ["S2", "second", "no"]]
+
+
+def test_status_reads_the_forge_through_the_client(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.commands.epic_cmd as epic_cmd
+
+    write_epic(repo, text=EPIC.replace("| S1 | first | |", "| S1 | first | #11 |"))
+    seen: list[tuple[str, int]] = []
+
+    class Client:
+        def view_issue(self, repo_slug: str, number: int) -> dict[str, str]:
+            seen.append((repo_slug, number))
+            return {"state": "CLOSED"}
+
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: Client())
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: "acme/widgets")
+    result = _invoke("status", "demo")
+    assert result.exit_code == 0 and "closed" in result.output
+    assert seen == [("acme/widgets", 11)]
+
+
+def test_close_previews_then_moves_and_commits(repo: Path) -> None:
+    _full(repo)
+    write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
+    write_spec(repo, "2026-10-02-b", "demo#S2", archived=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "epic"], check=True)
+
+    preview = _invoke("close", "demo", "--offline")
+    assert preview.exit_code == 0 and "--yes" in preview.output
+    assert (repo / "docs/superpowers/epics/demo.md").exists()
+
+    with pinned_head_on_default_branch(repo, False):
+        done = _invoke("close", "demo", "--offline", "--yes")
+    assert done.exit_code == 0, done.output
+    assert (repo / "docs/superpowers/implemented/epics/demo.md").exists()
+    assert (repo / "docs/superpowers/implemented/journals/epics/demo.md").exists()
+    assert not (repo / "docs/superpowers/epics/demo.md").exists()
+    last = subprocess.run(
+        ["git", "-C", str(repo), "log", "-1", "--format=%s", "--name-status"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert last.splitlines()[0].startswith("chore(epic): close demo")
+    assert (
+        subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True
+        ).stdout.strip()
+        == ""
+    )
+
+
+def _delivered_and_committed(repo: Path, *, journal: bool = True) -> None:
+    _full(repo)
+    write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
+    write_spec(repo, "2026-10-02-b", "demo#S2", archived=True)
+    paths = ["docs/superpowers/epics", "docs/superpowers/implemented"]
+    if journal:
+        paths.append("docs/superpowers/journals")
+    subprocess.run(["git", "-C", str(repo), "add", "--", *paths], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "epic"], check=True)
+
+
+def _git_state(repo: Path) -> tuple[str, str]:
+    def out(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+        ).stdout
+
+    return out("rev-parse", "HEAD"), out("status", "--porcelain")
+
+
+@pytest.mark.parametrize("answer", [True, None])
+def test_close_refuses_on_the_default_branch_and_when_it_cannot_tell(
+    repo: Path, answer: bool | None
+) -> None:
+    _delivered_and_committed(repo)
+    before = _git_state(repo)
+    with pinned_head_on_default_branch(repo, answer):
+        result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "default branch" in result.output
+    assert _git_state(repo) == before
+
+
+def test_close_with_no_remote_cannot_tell_and_moves_nothing(repo: Path) -> None:
+    _delivered_and_committed(repo)
+    before = _git_state(repo)
+    result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "cannot tell" in result.output
+    assert _git_state(repo) == before
+
+
+def test_close_refuses_an_uncommitted_journal_before_any_move(repo: Path) -> None:
+    _delivered_and_committed(repo, journal=False)
+    before = _git_state(repo)
+    with pinned_head_on_default_branch(repo, False):
+        result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "is not committed" in result.output
+    assert _git_state(repo) == before
+    assert (repo / "docs/superpowers/epics/demo.md").exists()
+
+
+def test_close_refuses_an_epic_with_uncommitted_changes(repo: Path) -> None:
+    _delivered_and_committed(repo)
+    epic = repo / "docs/superpowers/epics/demo.md"
+    epic.write_text(epic.read_text() + "\nA late note.\n")
+    before = _git_state(repo)
+    with pinned_head_on_default_branch(repo, False):
+        result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "uncommitted changes" in result.output
+    assert _git_state(repo) == before
+
+
+def test_close_undoes_its_moves_when_the_commit_fails(repo: Path) -> None:
+    _delivered_and_committed(repo)
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    before = _git_state(repo)
+    with pinned_head_on_default_branch(repo, False):
+        result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "git commit failed" in result.output
+    assert _git_state(repo) == before
+    assert (repo / "docs/superpowers/epics/demo.md").exists()
+    assert not (repo / "docs/superpowers/implemented/epics/demo.md").exists()
+
+
+def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
+    _full(repo)
+    result = _invoke("close", "demo", "--offline", "--yes")
+    assert result.exit_code == 2 and "S1" in result.output
+    assert (repo / "docs/superpowers/epics/demo.md").exists()
+
+
+@pytest.mark.parametrize("verb", [["create", "x"], ["check"], ["status", "x"], ["close", "x"]])
+@pytest.mark.parametrize("placement", ["quiet", "stealth"])
+def test_every_verb_refuses_outside_the_repo_placement(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, verb: list[str], placement: str
+) -> None:
+    import fr.commands.epic_cmd as epic_cmd
+
+    monkeypatch.setattr(
+        epic_cmd, "space_for", lambda root, **kw: SimpleNamespace(placement=placement)
+    )
+    result = _invoke(*verb)
+    assert result.exit_code == 2
+    assert placement in result.output
+    assert not (repo / "docs/superpowers/epics").exists()

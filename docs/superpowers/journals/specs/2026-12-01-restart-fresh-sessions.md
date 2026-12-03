@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-restart-fresh-sessions
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-12-01T18:33:36+00:00 input=true -->

@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-run-leftovers-phase
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-12-01T20:38:58+00:00 input=true -->

@@ -1,0 +1,289 @@
+"""The epic file: front matter, sections and three tables (spec 2026-11-29-epics-architect
+R2, Design A).
+
+`parse_epic` records what the file holds and refuses only what its grammar cannot read
+(no front matter, a front matter that is not a mapping, a table whose header is not the
+fixed one, a row with the wrong number of cells). Every refusal that needs more than the
+grammar (an id, a reference, a cycle, the order of sections) is the structure validator's,
+`fr.artifacts.structure.validate_epic`, which reads the line numbers kept here.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Final
+
+import yaml
+
+SECTIONS: Final = (
+    "Brief",
+    "Vocabulary",
+    "Decisions",
+    "Sub-features",
+    "Open questions",
+    "Non-goals",
+)
+"""The six `## ` sections of an epic, in the order R2 fixes."""
+
+DECISION_HEADERS: Final = ("ID", "Decision", "Journal")
+SUB_FEATURE_HEADERS: Final = ("ID", "Slug", "Issue", "Needs", "Builds")
+OPEN_QUESTION_HEADERS: Final = ("ID", "Question", "Blocks")
+
+# The same shape as `fr.artifacts.registry._FRONT_MATTER_RE`, defined here because the
+# registry imports `fr.artifacts.structure` at load, which imports this module.
+_FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+_DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
+
+
+class EpicError(ValueError):
+    """The file cannot be read as an epic. The message names the line where one is known."""
+
+
+@dataclass(frozen=True)
+class Decision:
+    id: str
+    text: str
+    journal: str
+    line: int = field(default=0, compare=False)
+
+
+@dataclass(frozen=True)
+class SubFeature:
+    id: str
+    slug: str
+    issue: str | None
+    needs: tuple[str, ...]
+    builds: str
+    line: int = field(default=0, compare=False)
+
+
+@dataclass(frozen=True)
+class OpenQuestion:
+    id: str
+    question: str
+    blocks: tuple[str, ...]
+    line: int = field(default=0, compare=False)
+
+
+@dataclass(frozen=True)
+class Epic:
+    schema: int | None
+    issue: str | None
+    title: str | None
+    decisions: tuple[Decision, ...]
+    sub_features: tuple[SubFeature, ...]
+    open_questions: tuple[OpenQuestion, ...]
+    sections: Mapping[str, str]
+    """Each section's raw body, keyed by its heading (the first one, when repeated)."""
+    section_order: tuple[str, ...]
+    """Every `## ` heading, in file order, repeats included."""
+    front_matter: Mapping[str, Any] = field(default_factory=dict, compare=False)
+    title_line: int | None = field(default=None, compare=False)
+    section_lines: Mapping[str, int] = field(default_factory=dict, compare=False)
+    """The line of each section's heading (the first one, when repeated)."""
+    heading_lines: tuple[int, ...] = field(default=(), compare=False)
+    """The line of every `## ` heading, parallel to `section_order`."""
+
+
+def _is_fence(line: str) -> bool:
+    return _FENCE_RE.match(line) is not None
+
+
+def _cells(line: str) -> list[str]:
+    body = line.strip()
+    if body.startswith("|"):
+        body = body[1:]
+    if body.endswith("|") and not body.endswith("\\|"):
+        body = body[:-1]
+    return [c.strip().replace("\\|", "|") for c in _CELL_SPLIT_RE.split(body)]
+
+
+def _table(
+    body: str, headers: tuple[str, ...], first_line: int, section: str
+) -> list[tuple[list[str], int]]:
+    """The rows of the first table in a section body, each with its file line number.
+
+    *first_line* is the file line of the body's first line. A section with no table has
+    no rows; a header other than *headers*, a missing delimiter line, one whose cell count
+    is not the header's, a row with the wrong number of cells, or a table line after the
+    table ended (a row split off by a blank line, a second table) is an `EpicError` naming
+    the line: a row a reader sees and fr does not is never dropped silently.
+    """
+    lines = body.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("|")), None)
+    if start is None:
+        return []
+    head_no = first_line + start
+    got = _cells(lines[start])
+    if tuple(got) != headers:
+        raise EpicError(
+            f"line {head_no}: the {section} table's header must be "
+            f"| {' | '.join(headers)} |, found | {' | '.join(got)} |"
+        )
+    delimiter = _cells(lines[start + 1]) if start + 1 < len(lines) else []
+    if len(delimiter) != len(headers) or not all(_DELIMITER_CELL_RE.match(c) for c in delimiter):
+        raise EpicError(
+            f"line {head_no + 1}: the {section} table needs a delimiter line of "
+            f"{len(headers)} cells"
+        )
+    rows: list[tuple[list[str], int]] = []
+    ended = False
+    in_fence = False
+    for offset, line in enumerate(lines[start + 2 :], start=start + 2):
+        number = first_line + offset
+        if _is_fence(line):
+            in_fence = not in_fence
+            ended = True
+            continue
+        if not line.lstrip().startswith("|"):
+            ended = True
+            continue
+        if in_fence:
+            continue
+        if ended:
+            raise EpicError(
+                f"line {number}: a table line after the {section} table ended "
+                "(a section holds one table, its rows unbroken)"
+            )
+        cells = _cells(line)
+        if len(cells) != len(headers):
+            raise EpicError(
+                f"line {number}: a {section} row needs {len(headers)} cells, found {len(cells)}"
+            )
+        rows.append((cells, number))
+    return rows
+
+
+def _refs(cell: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in cell.split(",") if part.strip())
+
+
+def _front_matter(text: str) -> tuple[dict[str, Any], int]:
+    """The front matter mapping and the number of lines it spans."""
+    m = _FRONT_MATTER_RE.match(text)
+    if m is None:
+        raise EpicError("line 1: an epic starts with a `---` front matter block")
+    try:
+        data = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as e:
+        raise EpicError(f"line 1: the front matter is not valid YAML: {e}") from e
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise EpicError("line 1: the front matter must be a mapping")
+    return data, m.group(0).count("\n")
+
+
+def parse_epic(text: str) -> Epic:
+    """Parse an epic file's text. Raises `EpicError` on what the grammar cannot read."""
+    data, skip = _front_matter(text)
+    lines = text.splitlines()
+    title: str | None = None
+    title_line: int | None = None
+    order: list[str] = []
+    bodies: dict[str, list[str]] = {}
+    starts: dict[str, int] = {}
+    heading_lines: dict[str, int] = {}
+    every_heading: list[int] = []
+    current: list[str] | None = None
+    in_fence = False
+    for index in range(skip, len(lines)):
+        line = lines[index]
+        number = index + 1
+        if _is_fence(line):
+            in_fence = not in_fence
+        elif not in_fence and line.startswith("## "):
+            name = line[3:].strip()
+            order.append(name)
+            every_heading.append(number)
+            if name in bodies:
+                current = []  # a repeat: recorded in the order, its body dropped
+            else:
+                current = bodies.setdefault(name, [])
+                starts[name] = number + 1
+                heading_lines[name] = number
+            continue
+        elif not in_fence and line.startswith("# ") and title is None and not order:
+            title, title_line = line[2:].strip(), number
+            continue
+        if current is not None:
+            current.append(line)
+    sections = {name: "\n".join(body) for name, body in bodies.items()}
+
+    def rows(section: str, headers: tuple[str, ...]) -> list[tuple[list[str], int]]:
+        if section not in sections:
+            return []
+        return _table(sections[section], headers, starts[section], section)
+
+    decisions = tuple(Decision(c[0], c[1], c[2], n) for c, n in rows("Decisions", DECISION_HEADERS))
+    sub_features = tuple(
+        SubFeature(c[0], c[1], c[2] or None, _refs(c[3]), c[4], n)
+        for c, n in rows("Sub-features", SUB_FEATURE_HEADERS)
+    )
+    questions = tuple(
+        OpenQuestion(c[0], c[1], _refs(c[2]), n)
+        for c, n in rows("Open questions", OPEN_QUESTION_HEADERS)
+    )
+
+    schema = data.get("fr_schema")
+    issue = data.get("issue")
+    return Epic(
+        schema=schema if isinstance(schema, int) and not isinstance(schema, bool) else None,
+        issue=str(issue) if issue is not None else None,
+        title=title,
+        decisions=decisions,
+        sub_features=sub_features,
+        open_questions=questions,
+        sections=MappingProxyType(sections),
+        section_order=tuple(order),
+        front_matter=MappingProxyType(data),
+        title_line=title_line,
+        section_lines=MappingProxyType(heading_lines),
+        heading_lines=tuple(every_heading),
+    )
+
+
+def needs_cycle(sub_features: Iterable[SubFeature]) -> tuple[str, ...] | None:
+    """The first `Needs` cycle among *sub_features*, as the ids walked with the first one
+    repeated at the end (`("S1", "S2", "S1")`); `None` when there is none. A `Needs` entry
+    naming no sub-feature here is ignored (the validator reports it on its own)."""
+    needs = {sub.id: sub.needs for sub in sub_features}
+    done: set[str] = set()
+    for root in needs:
+        if root in done:
+            continue
+        path: list[str] = [root]
+        on_path = {root}
+        frames = [iter(needs[root])]
+        while frames:
+            nxt = next(frames[-1], None)
+            if nxt is None:
+                frames.pop()
+                finished = path.pop()
+                on_path.discard(finished)
+                done.add(finished)
+                continue
+            if nxt not in needs or nxt in done:
+                continue
+            if nxt in on_path:
+                return (*path[path.index(nxt) :], nxt)
+            path.append(nxt)
+            on_path.add(nxt)
+            frames.append(iter(needs[nxt]))
+    return None
+
+
+def brief_first_paragraph(epic: Epic) -> str:
+    """The first paragraph under `## Brief`, its lines joined by newlines; `""` for none."""
+    paragraph: list[str] = []
+    for line in epic.sections.get("Brief", "").splitlines():
+        if line.strip():
+            paragraph.append(line.rstrip())
+        elif paragraph:
+            break
+    return "\n".join(paragraph)

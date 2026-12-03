@@ -1418,3 +1418,9 @@ def test_the_commit_notice_counts_artifacts_as_the_commit_subject_does() -> None
         "fr: migrated and committed 7 artifact(s): "
         "chore(fr): migrate 7 artifacts to fr 9.1.0 (abc1234)"
     )
+
+
+def test_epic_writes_a_registered_kind_so_the_artifact_trigger_gates_it() -> None:
+    """Spec 2026-11-29-epics-architect R26: `fr epic` is not a read-only command."""
+    assert "epic" not in trigger.READ_ONLY_COMMANDS
+    assert "epic" not in trigger.EXEMPT_COMMANDS

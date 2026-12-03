@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-gate-blockers-shared
 
 <!-- fr:journal kind=discovery scope=plan id=gate-held-only-when-rows-walked created=2026-12-01T00:24:17+00:00 phase=1 -->

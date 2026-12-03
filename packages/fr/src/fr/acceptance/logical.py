@@ -1,9 +1,11 @@
 """Logical references to fr artifacts (spec 2026-11-04-repo-feature-settings R18).
 
 A row cites fr's own artifacts logically — `spec:<slug>[#<anchor>]` (R18 names
-`spec:<slug>#R<n>`) and `plan:<slug>` — so a placement move or an archive never
-rewrites a row. Only those two kinds are logical (spec journal decision
-`logical-ref-forms`): journal and code refs keep their `<repo>:<path>[#frag]` form.
+`spec:<slug>#R<n>`), `plan:<slug>` and `epic:<slug>[#D<n>|#S<n>]` (spec
+2026-11-29-epics-architect R8) — so a placement move or an archive never rewrites a
+row. Only those kinds are logical (spec journal decision `logical-ref-forms`): journal
+and code refs keep their `<repo>:<path>[#frag]` form. A spec's anchor is not checked;
+an epic's is, because its ids are a closed set fr parses.
 
 A logical ref's `<slug>` never contains `/`, which a code ref's path almost always
 does; `is_logical` decides on the prefix alone.
@@ -15,11 +17,15 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
 
-LOGICAL_KINDS: tuple[str, ...] = ("spec", "plan")
+# A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
+# (tests/unit/test_tripwire_artifact_kinds.py).
+LogicalKind = Literal["spec", "plan", "epic"]
+LOGICAL_KINDS: tuple[str, ...] = get_args(LogicalKind)
 
 
 def spec_dirs() -> tuple[str, ...]:
@@ -30,6 +36,11 @@ def spec_dirs() -> tuple[str, ...]:
 def plan_dirs() -> tuple[str, ...]:
     """The plan directories, live then archived, from R1's resolver (`/`-terminated)."""
     return (f"{paths.KIND_DIRS['plan']}/", f"{paths.KIND_DIRS['plan-archived']}/")
+
+
+def epic_dirs() -> tuple[str, ...]:
+    """The epic directories, live then archived, from R1's resolver (`/`-terminated)."""
+    return (f"{paths.KIND_DIRS['epic']}/", f"{paths.KIND_DIRS['epic-archived']}/")
 
 
 SPEC_DIRS: tuple[str, ...] = spec_dirs()
@@ -126,6 +137,8 @@ def candidates(ref: LogicalRef) -> tuple[str, ...]:
         return tuple(
             f"{base}{ref.slug}{suffix}" for base in spec_dirs() for suffix in ("-design.md", ".md")
         )
+    if ref.kind == "epic":
+        return tuple(f"{base}{ref.slug}.md" for base in epic_dirs())
     return tuple(f"{base}{ref.slug}" for base in plan_dirs())
 
 
@@ -150,6 +163,24 @@ def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
     return tuple(paths.feature_roots(paths.space_for(Path(repo_root))))
 
 
+_EPIC_ANCHOR_RE = re.compile(r"^[DS][1-9]\d*$")
+
+
+def _epic_anchor_problem(ref: str, anchor: str, target: Path) -> str | None:
+    """Why *anchor* is not an id the epic at *target* holds (a decision `D<n>` or a
+    sub-feature `S<n>`), or None when it is."""
+    from fr.epic.model import EpicError, parse_epic
+
+    try:
+        epic = parse_epic(target.read_text())
+    except (EpicError, OSError) as e:
+        return f"{ref}: {target.name} cannot be read as an epic ({e})"
+    held = {d.id for d in epic.decisions} | {s.id for s in epic.sub_features}
+    if _EPIC_ANCHOR_RE.match(anchor) and anchor in held:
+        return None
+    return f"{ref}: the epic holds no decision or sub-feature {anchor!r}"
+
+
 def _resolve(
     ref: str, repo_root: Path, roots: Sequence[Path] | None = None
 ) -> tuple[Resolved | None, str | None]:
@@ -161,6 +192,10 @@ def _resolve(
         for rel in candidates(logical):
             target = feature_root / rel
             if target.is_dir() if logical.kind == "plan" else target.is_file():
+                if logical.kind == "epic" and logical.anchor:
+                    problem = _epic_anchor_problem(ref, logical.anchor, target)
+                    if problem is not None:
+                        return None, problem
                 return Resolved(feature_root, PurePosixPath(rel)), None
     tried = ", ".join(candidates(logical))
     return None, f"{ref}: no {logical.kind} {logical.slug!r} in this repo (looked for {tried})"

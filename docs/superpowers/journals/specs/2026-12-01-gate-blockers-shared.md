@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-12-01-gate-blockers-shared
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-30T23:16:14+00:00 input=true -->

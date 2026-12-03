@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-epics-architect
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-29T01:17:14+00:00 input=true -->

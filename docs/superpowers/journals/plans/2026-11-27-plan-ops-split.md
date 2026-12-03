@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-27-plan-ops-split
 
 <!-- fr:journal kind=discovery scope=plan id=plan-ops-split-review-modules created=2026-11-27T11:18:22+00:00 phase=1 -->

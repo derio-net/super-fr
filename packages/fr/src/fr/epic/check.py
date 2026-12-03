@@ -1,0 +1,245 @@
+"""`fr epic check`: what one epic's checks read beyond its own file (spec
+2026-11-29-epics-architect R3, R6, R7, R9, R10).
+
+`check_epic` returns a list of `Problem`s, one group of rules at a time: the structure
+validator's (`_structure`), the decisions and the journal that backs them (`_decisions`),
+the rules that read other files (`_cross_file`), and, when asked, the ready check
+(`_readiness`). `check_spec_links` is the one repo-wide group: the spec keys that belong to
+no epic. No forge access lives here: the issue states a ready check needs come in
+through the `IssueStates` port (`fr.epic.ready`). A group of the forge plan is one more
+function in the concatenation, never an edit to these.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from fr.acceptance.logical import (
+    epic_dirs,
+    feature_roots_of,
+    resolve_logical_at,
+)
+from fr.acceptance.model import AcceptanceError
+from fr.epic.model import Epic, EpicError, parse_epic
+from fr.epic.ready import IssueStates, OfflineIssues, ready
+from fr.epic.speclink import SpecLink, malformed_keys, spec_links, specs_naming
+from fr.journal.model import (
+    JournalEntry,
+    JournalParseError,
+    parse_journal,
+    resolve_journal_read_path,
+)
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One thing `fr epic check` refuses: a stable *code* and a human *message*."""
+
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class LoadedEpic:
+    epic: Epic
+    path: Path
+    archived: bool
+
+
+def epic_files(root: Path, slug: str) -> list[tuple[Path, bool]]:
+    """Every file holding epic *slug*, live then archived, each with whether it is archived."""
+    live, archived = epic_dirs()
+    found: list[tuple[Path, bool]] = []
+    for feature_root in feature_roots_of(root):
+        for base, is_archived in ((live, False), (archived, True)):
+            path = feature_root / base / f"{slug}.md"
+            if path.is_file():
+                found.append((path, is_archived))
+    return found
+
+
+def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
+    """The file epic *slug* resolves to, live then archived; `EpicError` when there is none."""
+    try:
+        found = resolve_logical_at(f"epic:{slug}", root)
+    except AcceptanceError as e:
+        raise EpicError(str(e)) from e
+    if found is None:
+        raise EpicError(f"no epic {slug!r}: neither a live nor an archived epic file")
+    archived_dir = epic_dirs()[1]
+    return found.path, found.rel.as_posix().startswith(archived_dir)
+
+
+def load_epic(root: Path, slug: str) -> LoadedEpic:
+    """Epic *slug*, parsed. `EpicError` when it is missing or its grammar cannot be read."""
+    path, archived = locate_epic(root, slug)
+    return LoadedEpic(parse_epic(path.read_text()), path, archived)
+
+
+def check_epic(
+    root: Path,
+    slug: str,
+    *,
+    ready_for: str | None = None,
+    issues: IssueStates | None = None,
+) -> list[Problem]:
+    """Every problem with epic *slug*, in the order of the groups. *ready_for* adds the
+    ready check for that sub-feature, read through *issues* (default: offline)."""
+    path, _ = locate_epic(root, slug)
+    problems = _structure(path)
+    try:
+        epic = parse_epic(path.read_text())
+    except EpicError:
+        return problems  # the structure problem is the parse error; nothing else can be read
+    problems += _decisions(root, slug, epic)
+    problems += _cross_file(root, slug, epic)
+    if ready_for is not None:
+        problems += _readiness(root, slug, epic, ready_for, issues or OfflineIssues())
+    return problems
+
+
+def _structure(path: Path) -> list[Problem]:
+    from fr.artifacts.structure import validate_epic
+
+    return [Problem("structure", m) for m in validate_epic(path)]
+
+
+def _journal(root: Path, scope: str, slug: str) -> list[JournalEntry] | None:
+    """The entries of a journal, `[]` for one that does not exist, `None` when unreadable."""
+    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
+    if not path.exists():
+        return []
+    try:
+        return parse_journal(path.read_text())
+    except JournalParseError:
+        return None
+
+
+def _decisions(root: Path, slug: str, epic: Epic) -> list[Problem]:
+    entries = _journal(root, "epic", slug)
+    if entries is None:
+        return [Problem("journal-unreadable", f"the journal of epic {slug} cannot be parsed")]
+    by_id = {e.id: e for e in entries}
+    problems: list[Problem] = []
+    named: set[str] = set()
+    for row in epic.decisions:
+        named.add(row.journal)
+        entry = by_id.get(row.journal)
+        where = f"line {row.line}: {row.id}'s Journal `{row.journal}`"
+        if entry is None:
+            problems.append(
+                Problem("decision-entry-missing", f"{where} names no entry of the epic's journal")
+            )
+        elif entry.kind != "decision":
+            problems.append(
+                Problem("decision-entry-kind", f"{where} names a {entry.kind}, not a decision")
+            )
+        else:
+            problems += _answered(root, where, entry)
+            if row.text.strip().lower() == "withdrawn" and entry.supersedes is None:
+                problems.append(
+                    Problem(
+                        "decision-withdrawn-unbacked",
+                        f"{where}: {row.id} is withdrawn, but its entry supersedes none "
+                        "(append a decision entry with `supersedes=` that withdraws it)",
+                    )
+                )
+    superseded = {e.supersedes for e in entries if e.supersedes is not None}
+    for entry in entries:
+        if entry.kind == "decision" and entry.id not in named and entry.id not in superseded:
+            problems.append(
+                Problem(
+                    "decision-orphan",
+                    f"decision entry `{entry.id}` is named by no row of ## Decisions "
+                    "and superseded by no later entry",
+                )
+            )
+    return problems
+
+
+def _answered(root: Path, where: str, entry: JournalEntry) -> list[Problem]:
+    """A decision is the operator's, or imported from an entry that exists."""
+    if entry.imported is not None:
+        scope, _, rest = entry.imported.partition(":")
+        target_slug, _, target_id = rest.partition("#")
+        target = _journal(root, scope, target_slug)
+        if target is None or not any(e.id == target_id for e in target):
+            return [
+                Problem(
+                    "decision-import-dangling",
+                    f"{where}: `{entry.id}` imports {entry.imported}, which does not exist",
+                )
+            ]
+        return []
+    if entry.decided_by != "operator":
+        return [
+            Problem(
+                "decision-unanswered",
+                f"{where}: `{entry.id}` carries neither `decided_by=operator` nor `imported=`",
+            )
+        ]
+    return []
+
+
+def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
+    problems: list[Problem] = []
+    files = epic_files(root, slug)
+    if any(a for _, a in files) and any(not a for _, a in files):
+        problems.append(
+            Problem(
+                "slug-duplicate", f"epic {slug} exists both live and archived: one file per slug"
+            )
+        )
+    links = specs_naming(root, slug)
+    held = {s.id for s in epic.sub_features}
+    live_by_sub: dict[str, list[SpecLink]] = {}
+    for link in links:
+        if link.sub_feature not in held:
+            problems.append(
+                Problem(
+                    "spec-link-dangling",
+                    f"{link.path.name} names {slug}#{link.sub_feature}, "
+                    "which is no sub-feature of this epic",
+                )
+            )
+        if not link.archived:
+            live_by_sub.setdefault(link.sub_feature, []).append(link)
+    for sub, specs in sorted(live_by_sub.items()):
+        if len(specs) > 1:
+            problems.append(
+                Problem(
+                    "spec-link-duplicate",
+                    f"{sub} is named by {len(specs)} live specs: "
+                    + ", ".join(s.path.name for s in specs),
+                )
+            )
+    return problems
+
+
+def check_spec_links(root: Path) -> list[Problem]:
+    """The spec-link problems that belong to no one epic (R9): a spec whose `epic:` key is
+    malformed, and a live spec whose key names an epic that does not exist, live or
+    archived. Read once per `fr epic check`, never once per epic. An archived spec is
+    frozen, so only its grammar is read."""
+    problems = [Problem("spec-link-malformed", why) for _, why in malformed_keys(root)]
+    for link in spec_links(root):
+        if not link.archived and not epic_files(root, link.epic):
+            problems.append(
+                Problem(
+                    "spec-link-unresolved",
+                    f"{link.path.name} names epic {link.epic}, "
+                    "and there is no such epic, live or archived",
+                )
+            )
+    return problems
+
+
+def _readiness(
+    root: Path, slug: str, epic: Epic, sub_feature: str, issues: IssueStates
+) -> list[Problem]:
+    try:
+        reasons = ready(epic, sub_feature, specs_naming(root, slug), issues)
+    except EpicError as e:
+        return [Problem("not-ready", str(e))]
+    return [Problem("not-ready", reason) for reason in reasons]
