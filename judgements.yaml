@@ -25357,6 +25357,9 @@ batches:
     paths:
     - tests/unit/test_migration_trigger.py
     delivered: held
+  - kind: deferred
+    at: '2026-12-03T17:06:58.998434Z'
+    wave: 30
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
