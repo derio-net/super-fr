@@ -22767,6 +22767,10 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: claims_released
+    at: '2026-12-04T03:51:40.596947Z'
+    keys:
+    - super-fr#1375
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
