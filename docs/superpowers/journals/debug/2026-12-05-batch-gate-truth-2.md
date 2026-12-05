@@ -33,3 +33,8 @@ Spec 2026-11-29-tester-gate-walker R5 ends 'A label whose remainder does not par
 ### fix-1869 · finding [fixed] · #1869 fixed: _run_for matches the raw branch key before the live model reads a cursor
 
 Only a cursor naming the head ref is parsed; one naming it that the live model refuses, or one whose branch cannot be read, still refuses. Tests: test_ops_gate_pass.py#test_gh1869_an_archived_cursor_of_an_older_shape_does_not_block_a_run_less_pass (failed first with the reported extra_forbidden refusal), #test_gh1869_an_unreadable_cursor_naming_the_head_ref_still_refuses, #test_gh1869_a_cursor_whose_branch_cannot_be_read_still_refuses.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1880 created=2026-12-05T07:18:31+00:00 state=fixed -->
+### fix-1880 · finding [fixed] · #1880 fixed: _refuse_on_blockers refuses on TestPlanInstanceError
+
+Exit 2 naming the run and the step, as for TestPlanHeadingError. Test: test_ops_gate_pass.py#test_gh1880_a_step_naming_an_undeclared_environment_is_a_refusal_not_a_traceback (failed first: exit 1, a TestPlanInstanceError traceback).
