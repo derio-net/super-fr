@@ -18,3 +18,8 @@ These are five separate causes with one theme (a gate surface that misreports or
 ### bb450147a7e4 · decision · operator: fix #1869, #1880, #1886, #1833 here; #1885 leaves the batch
 
 Asked at the batch's one-root-cause stop (five separate causes found). The operator chose to fix the four contained defects in this PR, each with its own failing test, and to take #1885 out: it needs a design (the driver's ledger read has no PR head, a squash merge leaves the head off main, and under quiet/stealth the excluded evidence is at an artifact pin) and gets its own fr-goal run. The PR body carries no Closes line for #1885.
+
+<!-- fr:journal kind=decision scope=debug id=cc82f19e6f9d created=2026-12-05T06:59:49+00:00 -->
+### cc82f19e6f9d · decision · #1833 supersedes tester-gate-walker R5's last sentence: a malformed gate label of a known gate holds
+
+Spec 2026-11-29-tester-gate-walker R5 ends 'A label whose remainder does not parse as an instance is not a gate label, as today.' #1833 (that run's own lens finding l-errors-r10, filed by the operator) asks to warn or refuse instead, and the operator approved fixing it here. The change: a gate: label whose base (the text before '@' or '-passed') is a post-merge gate but whose remainder does not parse holds that base gate. held_gates and pre_merge_held fail closed, and a malformed '-passed' label never passes anything. labels.malformed_gate_labels names such labels, and the board's lane reason shows them. A gate: label naming no post-merge gate (gate:owner, gate:qa) stays not a gate label.
