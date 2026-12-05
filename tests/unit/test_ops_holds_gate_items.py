@@ -136,3 +136,36 @@ def test_under_acceptance_off_no_row_is_an_item(
     monkeypatch.setattr("fr.settings.disabled", lambda r, f: f == "acceptance")
     items = _by_what(gate_items(root, STATE, "devops"))
     assert not any(w.startswith("row ") for w in items)
+
+
+def _break(path: Path) -> None:
+    """Append an entry whose header token has no `=`: `parse_journal` refuses the file."""
+    path.write_text(path.read_text() + "\n<!-- fr:journal kind=finding broken -->\n### x\n")
+
+
+def test_gh1886_a_malformed_spec_journal_reads_unreadable_not_no_outcome(tmp_path: Path) -> None:
+    """super-fr#1886: a journal that does not parse holds the step (as before), and the
+    reason says the journal is unreadable, naming it, never `no recorded outcome`."""
+    root = _repo(tmp_path)
+    _outcome(root, 1)
+    _break(journal_path(root, "spec", "2026-11-27-g"))
+    step = _by_what(gate_items(root, STATE, "devops"))["Test Plan step 1 (devops)"]
+    assert not step.discharged
+    assert "journal unreadable" in step.why and "2026-11-27-g.md" in step.why, step.why
+    assert "no recorded outcome" not in step.why
+    assert any("journal unreadable" in b for b in gate_blockers(root, STATE, "devops"))
+
+
+def test_gh1886_a_malformed_plan_journal_reads_unreadable_for_an_op(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    record_op(root, "p", op="k", result="attested", phase="post-merge", attested_by="operator")
+    _break(journal_path(root, "plan", "p"))
+    op = _by_what(gate_items(root, STATE, "devops"))["op k [post-merge]"]
+    assert not op.discharged
+    assert "journal unreadable" in op.why and "never checked" not in op.why, op.why
+
+
+def test_gh1886_an_absent_journal_still_reads_as_no_outcome(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    step = _by_what(gate_items(root, STATE, "devops"))["Test Plan step 1 (devops)"]
+    assert "no recorded outcome" in step.why

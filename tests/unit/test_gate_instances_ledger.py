@@ -448,3 +448,13 @@ def test_an_unreadable_ops_carrier_passes_no_devops_instance_on_rows() -> None:
                        promoted=frozenset({"devops"}), blockers=NO_BLOCKERS)  # fmt: skip
     passes = [a.gate for a in gate_actions("b1", REPO, known, (), set()) if a.kind == "gate-pass"]
     assert passes == ["devops@prod", "tester@prod"]  # read: only the unscoped one is the ops'
+
+
+def test_gh1833_the_lane_names_a_malformed_gate_label() -> None:
+    from fr.triage.lanes import gated_pr_lane
+
+    from tests.unit.test_triage_board_lanes import _gated_pr_of
+
+    verdict = gated_pr_lane(_gated_pr_of(4, ["gate:devops@Prod"]))
+    assert verdict is not None and verdict.lane == "needs-devops"
+    assert "malformed" in verdict.reason and "gate:devops@Prod" in verdict.reason
