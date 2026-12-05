@@ -21,7 +21,7 @@ from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.paths import emitted_path
 from fr.gates import GateInstance
 from fr.journal import journal_entries
-from fr.journal.model import JournalEntry
+from fr.journal.model import JournalEntry, journal_read_problem
 from fr.ops.testplan import steps_gated
 from fr.spec import Step
 
@@ -74,6 +74,23 @@ def _step_outcomes(repo_root: Path, spec: Path, exclude: Set[str] = frozenset())
     return fold_step_outcomes(
         journal_entries(repo_root, "spec", spec_slug_of(spec)), exclude=exclude
     )
+
+
+def _spec_journal_problem(repo_root: Path, state: RunState) -> str | None:
+    """`journal_read_problem` for the run's spec journal, the one `_step_outcomes` reads;
+    None when the run names no spec or none is found."""
+    from fr.archive import spec_slug_of
+    from fr.requirements import run_spec
+
+    spec_rel = run_spec(state)
+    spec = _spec_file(repo_root, spec_rel) if spec_rel else None
+    return journal_read_problem(repo_root, "spec", spec_slug_of(spec)) if spec else None
+
+
+def _unreadable(problem: str) -> str:
+    """The reason an item holds when the journal recording it cannot be read: it stays
+    held (no entry of an unreadable journal closes anything), and says why."""
+    return f"journal unreadable, so nothing it records counts ({problem})"
 
 
 @dataclass(frozen=True)
@@ -140,6 +157,7 @@ def gate_items(
     plan_dir = run_plan_dir(repo_root, state) if instance.gate == "devops" else None
     if plan_dir is not None:
         journal = JournalEvidence(repo_root, plan_dir.name)
+        plan_problem = journal_read_problem(repo_root, "plan", plan_dir.name)
         for lo in load_ops(plan_dir, repo_root).ops:
             if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
                 continue
@@ -153,13 +171,19 @@ def gate_items(
                 out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", False, why))
                 continue
             closed = recorded_close(lo, ev) is not None
-            out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, recorded_state(lo, ev)))
+            state_why = recorded_state(lo, ev)
+            if not closed and plan_problem:  # #1886: unreadable, never "never checked"
+                state_why = _unreadable(plan_problem)
+            out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
+    spec_problem = _spec_journal_problem(repo_root, state)
     for step, kind in _gated_steps(
         repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
     ):
         if kind == "discovery":  # `ran` or `n/a` (fr-ops R14); `owed` does not close it
             why = "recorded ran or n/a"
+        elif kind is None and spec_problem:  # #1886: unreadable, never "no recorded outcome"
+            why = _unreadable(spec_problem)
         else:
             why = "recorded owed, which does not close it" if kind else "no recorded outcome"
         out.append(

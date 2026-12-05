@@ -75,7 +75,14 @@ NO_RUN_EVIDENCE = "--no-run-evidence"
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
     """The run whose devops evidence the pass folds: `--run` (live or archived), else the
     one run whose `branch` is the PR's head ref; `None` when none is. Several matches, or
-    a cursor that cannot be read, are refusals: an unreadable cursor may be the run."""
+    a cursor that cannot be read, are refusals: an unreadable cursor may be the run.
+
+    A cursor is matched on its raw `branch` key before the live model reads it (super-fr
+    #1869): archived cursors are frozen in older shapes the live model refuses, so only one
+    naming the head ref is parsed, and only one naming it, or one whose `branch` cannot be
+    read at all, is refused."""
+    import yaml
+
     from fr.run.model import RunStateError, parse_run_state
 
     if run is not None:
@@ -83,17 +90,30 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
             return find_run(root, run)
         except RunLookupError as exc:
             _refuse(str(exc))
+
+    def unreadable(path: Path, exc: object) -> NoReturn:
+        _refuse(
+            f"cannot read run cursor {path}: {exc}; it may be this PR's "
+            "run, so no run is assumed: fix it, or pass --run <id>"
+        )
+
     found = []
     for path in all_cursors(root):
         try:
-            state = parse_run_state(path.read_text())
-        except (RunStateError, OSError) as exc:
-            _refuse(
-                f"cannot read run cursor {path}: {exc}; it may be this PR's "
-                "run, so no run is assumed: fix it, or pass --run <id>"
-            )
-        if head_ref and state.branch == head_ref:
-            found.append(state)
+            text = path.read_text()
+            doc = yaml.safe_load(text)
+        except (OSError, yaml.YAMLError) as exc:
+            unreadable(path, exc)
+        branch = doc.get("branch") if isinstance(doc, dict) else None
+        if not isinstance(branch, str):
+            unreadable(path, "no readable `branch`")
+        if not head_ref or branch != head_ref:
+            continue
+        try:
+            state = parse_run_state(text)
+        except RunStateError as exc:
+            unreadable(path, exc)
+        found.append(state)
     if len(found) > 1:
         _refuse(f"runs {', '.join(s.run for s in found)} all name branch {head_ref!r}: pass --run")
     return found[0] if found else None
@@ -138,6 +158,7 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
     from fr.acceptance.model import AcceptanceError
     from fr.ops.holds import gate_blockers
     from fr.ops.load import OpsLoadError
+    from fr.ops.testplan import TestPlanInstanceError
     from fr.settings import SettingsError
     from fr.spec import TestPlanHeadingError
     from fr.verification.spec_section import SectionError
@@ -146,7 +167,8 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
         blockers = gate_blockers(root, state, gate)
     except OpsLoadError as exc:
         _refuse(f"run {state.run}: the plan's ops cannot be read: {exc}")
-    except TestPlanHeadingError as exc:  # never a traceback, never "nothing held" (#1315)
+    # never a traceback, never "nothing held" (#1315; #1880: the driver's read catches both)
+    except (TestPlanHeadingError, TestPlanInstanceError) as exc:
         _refuse(f"run {state.run}: {exc}")
     except (SectionError, AcceptanceError, SettingsError, OSError) as exc:  # l-errors-r6
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")

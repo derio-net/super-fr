@@ -15,7 +15,7 @@ from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
 from fr.gates import GateInstance
-from fr.labels import awaiting_devops, held_gates, pre_merge_held
+from fr.labels import awaiting_devops, held_gates, malformed_gate_labels, pre_merge_held
 from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_approved
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
@@ -52,7 +52,7 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
         if pre_merge_held(pr.labels):  # fr-ops R14: the DevOps stage owns the merge
-            return LaneVerdict("needs-devops", awaiting_devops(pr.number))
+            return LaneVerdict("needs-devops", awaiting_devops(pr.number) + malformed_note(pr))
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
             verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)
@@ -102,7 +102,19 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         for g in gates
     )
     lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
-    return LaneVerdict(lane, f"merged, held by {owed}")
+    return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}")
+
+
+def malformed_note(pr: PullRequest) -> str:
+    """What the lane adds for a gate label that names a gate but does not parse (super-fr
+    #1833): it holds its base gate, and only relabelling it releases it; empty when none."""
+    bad = malformed_gate_labels(pr.labels)
+    if not bad:
+        return ""
+    return (
+        f"; malformed gate label {', '.join(bad)} holds its gate until it is relabelled "
+        "`gate:<gate>` or `gate:<gate>@<env>`"
+    )
 
 
 def unlisted_gated_prs(
