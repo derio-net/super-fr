@@ -38,3 +38,8 @@ Only a cursor naming the head ref is parsed; one naming it that the live model r
 ### fix-1880 · finding [fixed] · #1880 fixed: _refuse_on_blockers refuses on TestPlanInstanceError
 
 Exit 2 naming the run and the step, as for TestPlanHeadingError. Test: test_ops_gate_pass.py#test_gh1880_a_step_naming_an_undeclared_environment_is_a_refusal_not_a_traceback (failed first: exit 1, a TestPlanInstanceError traceback).
+
+<!-- fr:journal kind=finding scope=debug id=fix-1886 created=2026-12-05T07:18:34+00:00 state=fixed -->
+### fix-1886 · finding [fixed] · #1886 fixed: gate_items says journal unreadable for an item whose journal does not parse
+
+fr.journal.model.journal_read_problem probes the read-resolved journal strictly. gate_items uses it for the spec journal (steps without an outcome) and the plan journal (ops not closed). The item stays held, and the lenient readers and their other callers are unchanged. Tests: test_ops_holds_gate_items.py#test_gh1886_a_malformed_spec_journal_reads_unreadable_not_no_outcome, #test_gh1886_a_malformed_plan_journal_reads_unreadable_for_an_op, #test_gh1886_an_absent_journal_still_reads_as_no_outcome.
