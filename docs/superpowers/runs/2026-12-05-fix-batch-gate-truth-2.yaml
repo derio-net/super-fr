@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-05-fix-batch-gate-truth-2
+workflow: fr-debugging@1
+branch: fix/batch-gate-truth-2
+started: '2026-12-05T00:02:04+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.1.0
