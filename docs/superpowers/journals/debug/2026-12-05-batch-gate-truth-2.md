@@ -88,3 +88,8 @@ With held_gates well-formed only, every instance-acting caller (order_refusal, s
 ### d-r3-resolved · finding [fixed] · resolves d-r3: a case variant (gate:Devops) still failed open: the base gate matched with case
 
 gate_of(rest).lower(). Test: test_labels.py#test_gh1833_d_r3_a_case_variant_of_the_gate_name_is_malformed_not_ignored.
+
+<!-- fr:journal kind=decision scope=debug id=d-1833-order created=2026-12-05T07:28:35+00:00 -->
+### d-1833-order · decision · #1833: no gate instance passes while a mistyped hold is on the PR
+
+An automated security review of the pushed branch noted that order_refusal ignored a mistyped hold, so gate:devops@Prod (meant as devops@prod) would not stop tester@prod from passing first. That was the behaviour before this branch too, but the fix's intent is fail-closed. order_refusal now refuses any pass while a mistyped hold is on the PR, and pr_gates.gate_actions plans no gate-pass on such a PR (only the gate-held report), so the driver does not retry a refused pass. Tests: test_gate_instances_ledger.py#test_gh1833_the_order_check_refuses_every_pass_beside_a_mistyped_hold, #test_gh1833_d_r1_the_driver_never_passes_a_gate_for_a_mistyped_hold.
