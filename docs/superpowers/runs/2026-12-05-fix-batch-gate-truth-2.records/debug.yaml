@@ -1,9 +1,0 @@
-schema_version: 13
-run: 2026-12-05-fix-batch-gate-truth-2
-step: debug
-outcome: done
-journal: []
-resolves: []
-emitted:
-  debug: docs/superpowers/journals/debug/2026-12-05-batch-gate-truth-2.md
-evidence: {}
