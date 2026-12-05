@@ -23,3 +23,8 @@ Asked at the batch's one-root-cause stop (five separate causes found). The opera
 ### cc82f19e6f9d · decision · #1833 supersedes tester-gate-walker R5's last sentence: a malformed gate label of a known gate holds
 
 Spec 2026-11-29-tester-gate-walker R5 ends 'A label whose remainder does not parse as an instance is not a gate label, as today.' #1833 (that run's own lens finding l-errors-r10, filed by the operator) asks to warn or refuse instead, and the operator approved fixing it here. The change: a gate: label whose base (the text before '@' or '-passed') is a post-merge gate but whose remainder does not parse holds that base gate. held_gates and pre_merge_held fail closed, and a malformed '-passed' label never passes anything. labels.malformed_gate_labels names such labels, and the board's lane reason shows them. A gate: label naming no post-merge gate (gate:owner, gate:qa) stays not a gate label.
+
+<!-- fr:journal kind=root-cause scope=debug id=48d9bd16b275 created=2026-12-05T07:18:25+00:00 -->
+### 48d9bd16b275 · root-cause · four gate readers trusted an input they could not read, or read too much of it
+
+#1869: gate_cmd._run_for parsed every cursor, archived included, with the live closed-world model before checking its branch. #1880: _refuse_on_blockers' exception set lagged the one triage/ledger._blockers grew (TestPlanInstanceError). #1886: entries_at reads leniently, and gate_items took its [] as 'nothing recorded'. #1833: labels._gate_instances dropped any gate: remainder GateInstance.parse refused, so held_gates and pre_merge_held failed open.
