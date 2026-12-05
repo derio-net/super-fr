@@ -13,3 +13,8 @@ Read at origin/main b99813631; each defect is still present.
 - #1833: `labels._gate_instances` skips a `gate:` label whose remainder fails `GateInstance.parse` (bare `continue`), so `held_gates`/`pre_merge_held` drop a malformed `gate:devops@<Env>`.
 
 These are five separate causes with one theme (a gate surface that misreports or fails open), not one root cause.
+
+<!-- fr:journal kind=decision scope=debug id=bb450147a7e4 created=2026-12-05T06:58:00+00:00 decided_by=operator -->
+### bb450147a7e4 · decision · operator: fix #1869, #1880, #1886, #1833 here; #1885 leaves the batch
+
+Asked at the batch's one-root-cause stop (five separate causes found). The operator chose to fix the four contained defects in this PR, each with its own failing test, and to take #1885 out: it needs a design (the driver's ledger read has no PR head, a squash merge leaves the head off main, and under quiet/stealth the excluded evidence is at an artifact pin) and gets its own fr-goal run. The PR body carries no Closes line for #1885.
