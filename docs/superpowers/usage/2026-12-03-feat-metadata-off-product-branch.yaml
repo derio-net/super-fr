@@ -1,0 +1,83 @@
+schema_version: 2
+run: 2026-12-03-feat-metadata-off-product-branch
+captures:
+- host: h-b1554fc3
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-05T19:04:56+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c76b7ba8-a647-4817-8aac-b59ad27a1c4d
+    role: main
+    models:
+      claude-fable-5-2:
+        input: 240
+        cache_write: 2502165
+        cache_read: 19379293
+        output: 120557
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 65
+      other:
+        usd: null
+        turns: 29
+      paperwork:
+        usd: null
+        turns: 29
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 100760
+        cache_read: 262892
+        output: 1475
+      brainstorm:
+        usd: null
+        turns: 112
+        input: 232
+        cache_write: 2401405
+        cache_read: 19116401
+        output: 119082
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 100760
+          cache_read: 262892
+          output: 1475
+        brainstorm:
+          usd: null
+          turns: 24
+          input: 56
+          cache_write: 585261
+          cache_read: 3369043
+          output: 47037
+      subagent:
+        brainstorm:
+          usd: null
+          turns: 88
+          input: 176
+          cache_write: 1816144
+          cache_read: 15747358
+          output: 72045
+    units:
+      (unattributed):
+        subagent:
+          usd: null
+          turns: 88
+          input: 176
+          cache_write: 1816144
+          cache_read: 15747358
+          output: 72045
+    briefs:
+      abe84d78f506d4e50: 3185
+      a022ea31d62823817: 3347
+      a249d9f638f0d5741: 4095
+      ad53eeea6d0520248: 3706

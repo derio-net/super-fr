@@ -66,3 +66,53 @@ The design must answer: (1) an audit of every reader of fr artifacts or of the d
 2. Rehearse on a clone (`fr settings init --quiet`, `fr migrate artifacts --yes`, suite, a toy driven run).
 3. Cut over super-fr between waves.
 4. Make quiet the default for consumers after real waves.
+
+<!-- fr:journal kind=decision scope=spec id=d-queue-engine created=2026-12-05T19:04:53+00:00 decided_by=operator -->
+### d-queue-engine · decision · Queue engine: keep fr's own queue as the only engine, slimmed
+
+Asked which engine lands code PRs given GitLab must be supported (merge trains exist
+but only on paid tiers) and Gitea need not be. The operator chose "Keep fr's queue
+only, slimmed": one engine everywhere, continuous, no waves and no hold; it needs the
+full GitLab port and keeps polling and a driver process. A native forge queue
+(GitHub merge queue, GitLab merge trains) was rejected.
+
+<!-- fr:journal kind=decision scope=spec id=d-config-home created=2026-12-05T19:04:53+00:00 decided_by=operator -->
+### d-config-home · decision · Configuration home: .fr/ moves to the fr-config branch, as quiet does today
+
+Asked where a repo's .fr/ configuration lives under the new default. The operator
+chose the second option: the new default is today's quiet, configuration on
+fr-config, after asking why the forge must enforce a PR rule there (answer: part of
+that configuration is code fr executes on the host).
+
+<!-- fr:journal kind=decision scope=spec id=d-config-rule created=2026-12-05T19:04:53+00:00 decided_by=operator -->
+### d-config-rule · decision · Configuration rule: an app opens fr-config PRs and the operator approves them
+
+Told that a configuration change needs an approving review the operator cannot give
+on a PR of their own, the operator chose "An app opens config PRs, I approve" over
+keeping configuration on the product branch and over an unprotected, degraded
+fr-config.
+
+<!-- fr:journal kind=decision scope=spec id=d-review-view created=2026-12-05T19:04:53+00:00 decided_by=operator -->
+### d-review-view · decision · Review view: the spec's requirements and Test Plan are rendered into the PR body
+
+Asked how a reviewer of the code PR sees the spec, plan and Test Plan once they are
+not in the diff. The operator chose "Rendered into the PR body": collapsed sections
+plus links pinned at the fr commit deliver pushed. The fr branch stays unreviewed. A
+review PR against the fr branch was rejected.
+
+<!-- fr:journal kind=decision scope=spec id=d-verification created=2026-12-05T19:04:53+00:00 gate=devops decided_by=operator -->
+### d-verification · decision · Verification: candidate plus a clone rehearsal; the devops gate holds the cut-over
+
+The standing verification question. The operator chose "Candidate + rehearsal,
+devops gate": the candidate strategy pre-merge, including a scripted rehearsal of
+the move on a throwaway clone; the real cut-over is an op held by the devops gate;
+a real wave on the migrated repo and a real landing are the post-merge live rows.
+
+<!-- fr:journal kind=decision scope=spec id=d-settled-by-brief created=2026-12-05T19:04:53+00:00 decided_by=operator -->
+### d-settled-by-brief · decision · Taken from the brief, not asked: no hold, hard cut-over between waves, #1887 out of scope
+
+The brief already says releases are decoupled from waves and that super-fr is cut
+over between waves, so the spec removes the hold entirely and accepts no period in
+which both artifact forms are read. #1887 (stealth gate workspaces in a
+devcontainer) is a stealth-only capability and is left out of scope; #1881, #1882
+and #1883 are requirements.

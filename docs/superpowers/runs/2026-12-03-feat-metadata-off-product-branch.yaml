@@ -3,11 +3,14 @@ run: 2026-12-03-feat-metadata-off-product-branch
 workflow: fr-goal@1
 branch: feat/metadata-off-product-branch
 started: '2026-12-03T17:05:26+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-03T17:05:41+00:00'
+    state: done
+    at: '2026-12-05T19:04:55+00:00'
+    answered_by: operator
+    emitted:
+      spec: docs/superpowers/specs/2026-12-03-metadata-off-product-branch-design.md
   spec-review:
     state: pending
   plan:
