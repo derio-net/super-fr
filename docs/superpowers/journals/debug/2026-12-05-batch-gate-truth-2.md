@@ -43,3 +43,8 @@ Exit 2 naming the run and the step, as for TestPlanHeadingError. Test: test_ops_
 ### fix-1886 · finding [fixed] · #1886 fixed: gate_items says journal unreadable for an item whose journal does not parse
 
 fr.journal.model.journal_read_problem probes the read-resolved journal strictly. gate_items uses it for the spec journal (steps without an outcome) and the plan journal (ops not closed). The item stays held, and the lenient readers and their other callers are unchanged. Tests: test_ops_holds_gate_items.py#test_gh1886_a_malformed_spec_journal_reads_unreadable_not_no_outcome, #test_gh1886_a_malformed_plan_journal_reads_unreadable_for_an_op, #test_gh1886_an_absent_journal_still_reads_as_no_outcome.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1833 created=2026-12-05T07:18:37+00:00 state=fixed -->
+### fix-1833 · finding [fixed] · #1833 fixed: a malformed gate label of a post-merge gate holds its gate and is named
+
+labels._gate_instances returns _GateLabels. A malformed hold adds its base gate to held_gates and pre_merge_held, and no pass releases it. A malformed -passed label passes nothing. labels.malformed_gate_labels lists them, and the board lanes (triage/lanes.malformed_note) name them. Tests: test_labels.py#test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate, #test_gh1833_a_malformed_hold_is_released_by_no_pass, #test_a_gate_label_naming_no_post_merge_gate_is_not_a_gate_label, test_gate_instances_ledger.py#test_gh1833_the_lane_names_a_malformed_gate_label.
