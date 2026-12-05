@@ -466,23 +466,29 @@ def test_gh1833_the_lane_names_a_malformed_gate_label() -> None:
 
 def test_gh1833_d_r1_the_driver_never_passes_a_gate_for_a_mistyped_hold() -> None:
     """Review d-r1: a mistyped hold is no instance, so the driver plans no `gate-pass` for
-    it (a pass would add `gate:devops-passed`, close trackers and repeat every pass): it
-    plans a `gate-held` report naming the label, and the well-formed instance beside it
-    passes on its own evidence, once."""
+    it (a pass would add `gate:devops-passed`, close trackers and repeat every pass), nor
+    for any instance beside it, whose order check it refuses: one `gate-held` report names
+    the label until it is relabelled."""
     from fr.triage.batch_drive_types import GatedRow, GateLedger
     from fr.triage.pr_gates import gate_actions
 
     rows = (GatedRow("rd", "devops", walked=True),)
-    both = frozenset({"gate:devops", "gate:devops@Prod"})
-    acts = gate_actions("b1", REPO, GateLedger(pr=7, labels=both, rows=rows,
-                                               blockers=NO_BLOCKERS), (), set())  # fmt: skip
-    assert [a.gate for a in acts if a.kind == "gate-pass"] == ["devops"]
-    held = [a for a in acts if a.kind == "gate-held"]
-    assert len(held) == 1 and "gate:devops@Prod" in held[0].detail
-    passed = frozenset({"gate:devops-passed", *both})
-    again = gate_actions("b1", REPO, GateLedger(pr=7, labels=passed, rows=rows,
-                                                blockers=NO_BLOCKERS), (), set())  # fmt: skip
-    assert [a.kind for a in again] == ["gate-held"]
+    for labels in ({"gate:devops@Prod"}, {"gate:devops", "gate:devops@Prod"}):
+        ledger = GateLedger(pr=7, labels=frozenset(labels), rows=rows, blockers=NO_BLOCKERS)
+        acts = gate_actions("b1", REPO, ledger, (), set())
+        assert [a.kind for a in acts] == ["gate-held"], acts
+        assert "gate:devops@Prod" in acts[0].detail
+
+
+def test_gh1833_the_order_check_refuses_every_pass_beside_a_mistyped_hold() -> None:
+    """Security review: a mistyped hold may be an earlier instance (`gate:devops@Prod` for
+    devops@prod), so no instance passes while it is on the PR."""
+    from fr.verification.labels import order_refusal
+
+    labels = {"gate:tester@prod", "gate:devops@Prod"}
+    refused = order_refusal(labels, ("prod",), "tester@prod")
+    assert refused is not None and "gate:devops@Prod" in refused
+    assert order_refusal({"gate:tester@prod"}, ("prod",), "tester@prod") is None
 
 
 def test_gh1833_release_status_holds_a_release_on_a_mistyped_hold() -> None:

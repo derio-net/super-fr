@@ -48,7 +48,9 @@ def gate_actions(
                               pr=ledger.pr, key=ref, repo=where))  # fmt: skip
     # R3's order (review p2-r3): an earlier instance is tried first, so a pass the order
     # check would refuse is not planned ahead of the one that unblocks it.
-    for gate in ordered_instances(held, ledger.envs or ()):
+    mistyped = malformed_holds(ledger.labels)
+    for gate in ordered_instances(held, ledger.envs or ()) if not mistyped else ():
+        # a mistyped hold refuses every pass's order check (super-fr#1833): plan none
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
         devops = GateInstance.parse(gate).gate == "devops"
@@ -74,7 +76,7 @@ def gate_actions(
                 Action("gate-pass", owner, f"PR #{ledger.pr}: {why}", pr=ledger.pr, gate=gate,
                        repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
-    for label, base in malformed_holds(ledger.labels).items():
+    for label, base in mistyped.items():
         # super-fr#1833: a mistyped hold is no instance, so nothing passes it; it is reported
         # (once per cause) until it is relabelled, and the PR stays held meanwhile
         out.append(
