@@ -48,3 +48,43 @@ fr.journal.model.journal_read_problem probes the read-resolved journal strictly.
 ### fix-1833 · finding [fixed] · #1833 fixed: a malformed gate label of a post-merge gate holds its gate and is named
 
 labels._gate_instances returns _GateLabels. A malformed hold adds its base gate to held_gates and pre_merge_held, and no pass releases it. A malformed -passed label passes nothing. labels.malformed_gate_labels lists them, and the board lanes (triage/lanes.malformed_note) name them. Tests: test_labels.py#test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate, #test_gh1833_a_malformed_hold_is_released_by_no_pass, #test_a_gate_label_naming_no_post_merge_gate_is_not_a_gate_label, test_gate_instances_ledger.py#test_gh1833_the_lane_names_a_malformed_gate_label.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-05T07:26:03+00:00 -->
+### review-1 · review · review: 3 findings (3 in, 0 out), all in the #1833 fix
+
+One independent reviewer read the diff against origin/main and every caller of held_gates, pre_merge_held and passed_gates. #1869, #1880 and #1886 hold and break no caller. The #1833 fix failed closed by adding the base gate to held_gates, which callers act on (d-r1, d-r2), and matched the gate name with case (d-r3). All three are fixed in dbc8b386d.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-05T07:26:03+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · held_gates added the base gate for a mistyped hold, so the driver planned and repeated a false gate-pass
+
+pr_gates.gate_actions plans a gate-pass per held_gates instance; with gate:devops@Prod held_gates held devops, so pass_gate added gate:devops-passed, commented and closed trackers while the mistyped label still held the PR, and repeated every pass.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-05T07:26:03+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · callers acting on held_gates instances named or passed a gate:<base> label the PR does not carry
+
+order_refusal, ops stage_7, tester held_instances and gate_cmd's still-holds line named gate:devops / gate:tester from a mistyped label: wrong remedies and a StageFailed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-05T07:26:03+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · a case variant (gate:Devops) still failed open: the base gate matched with case
+
+GitHub compares label names without case.
+
+<!-- fr:journal kind=decision scope=debug id=d-1833-shape created=2026-12-05T07:26:03+00:00 -->
+### d-1833-shape · decision · #1833 reshaped: a mistyped hold keeps the PR held but is no gate instance
+
+Supersedes decision cc82f19e6f9d's mechanism (fix-1833's body describes the first shape). held_gates and passed_gates return well-formed instances only, the set a caller acts on. gate_held() and pre_merge_held count a mistyped hold too (fail closed), the driver plans a gate-held report naming it, release status lists the label, the lane names it even when it is the only hold, and the base gate matches without case.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-05T07:26:03+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: held_gates added the base gate for a mistyped hold, so the driver planned and repeated a false gate-pass
+
+held_gates is well-formed only; gate_actions reports a mistyped hold as gate-held. Test: test_gate_instances_ledger.py#test_gh1833_d_r1_the_driver_never_passes_a_gate_for_a_mistyped_hold.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-05T07:26:03+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: callers acting on held_gates instances named or passed a gate:<base> label the PR does not carry
+
+With held_gates well-formed only, every instance-acting caller (order_refusal, stage_7, tester held_instances, gate_cmd) sees only labels the PR carries; the yes/no readers use gate_held. Tests: test_labels.py#test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate (held_gates is empty for it), test_gate_instances_ledger.py#test_gh1833_the_lane_names_a_malformed_gate_label.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-05T07:26:03+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: a case variant (gate:Devops) still failed open: the base gate matched with case
+
+gate_of(rest).lower(). Test: test_labels.py#test_gh1833_d_r3_a_case_variant_of_the_gate_name_is_malformed_not_ignored.
