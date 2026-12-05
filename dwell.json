@@ -12,8 +12,8 @@
       "truncated": false
     },
     "gate-truth-2": {
-      "column": "running",
-      "column_since": "2026-12-03T17:15:08.961973Z",
+      "column": "pr-open",
+      "column_since": "2026-12-05T07:09:25.413427Z",
       "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-05T07:03:34.657211Z",
@@ -59,6 +59,13 @@
           "wait": "you",
           "start": "2026-12-05T00:04:53.686119Z",
           "end": "2026-12-05T07:03:34.657211Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-05T07:03:34.657211Z",
+          "end": "2026-12-05T07:09:25.413427Z",
           "first_seen": false
         }
       ],
