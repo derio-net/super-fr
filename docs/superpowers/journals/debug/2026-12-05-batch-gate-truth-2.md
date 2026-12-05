@@ -28,3 +28,8 @@ Spec 2026-11-29-tester-gate-walker R5 ends 'A label whose remainder does not par
 ### 48d9bd16b275 · root-cause · four gate readers trusted an input they could not read, or read too much of it
 
 #1869: gate_cmd._run_for parsed every cursor, archived included, with the live closed-world model before checking its branch. #1880: _refuse_on_blockers' exception set lagged the one triage/ledger._blockers grew (TestPlanInstanceError). #1886: entries_at reads leniently, and gate_items took its [] as 'nothing recorded'. #1833: labels._gate_instances dropped any gate: remainder GateInstance.parse refused, so held_gates and pre_merge_held failed open.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1869 created=2026-12-05T07:18:28+00:00 state=fixed -->
+### fix-1869 · finding [fixed] · #1869 fixed: _run_for matches the raw branch key before the live model reads a cursor
+
+Only a cursor naming the head ref is parsed; one naming it that the live model refuses, or one whose branch cannot be read, still refuses. Tests: test_ops_gate_pass.py#test_gh1869_an_archived_cursor_of_an_older_shape_does_not_block_a_run_less_pass (failed first with the reported extra_forbidden refusal), #test_gh1869_an_unreadable_cursor_naming_the_head_ref_still_refuses, #test_gh1869_a_cursor_whose_branch_cannot_be_read_still_refuses.
