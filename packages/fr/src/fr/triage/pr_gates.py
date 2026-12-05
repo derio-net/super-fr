@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from fr.gates import GateInstance, ordered_instances
-from fr.labels import held_gates
+from fr.labels import held_gates, malformed_holds
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
 from fr.triage.model import Batch, CloseoutEvent, Facts
@@ -74,6 +74,14 @@ def gate_actions(
                 Action("gate-pass", owner, f"PR #{ledger.pr}: {why}", pr=ledger.pr, gate=gate,
                        repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
+    for label, base in malformed_holds(ledger.labels).items():
+        # super-fr#1833: a mistyped hold is no instance, so nothing passes it; it is reported
+        # (once per cause) until it is relabelled, and the PR stays held meanwhile
+        out.append(
+            Action("gate-held", owner, f"PR #{ledger.pr}: {label} is not a gate instance and "
+                   f"holds the {base} gate until it is relabelled `gate:{base}` or "
+                   f"`gate:{base}@<env>`", pr=ledger.pr, gate=base, repo=where, run=ledger.run)
+        )  # fmt: skip
     return out
 
 

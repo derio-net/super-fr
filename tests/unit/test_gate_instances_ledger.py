@@ -455,6 +455,48 @@ def test_gh1833_the_lane_names_a_malformed_gate_label() -> None:
 
     from tests.unit.test_triage_board_lanes import _gated_pr_of
 
-    verdict = gated_pr_lane(_gated_pr_of(4, ["gate:devops@Prod"]))
-    assert verdict is not None and verdict.lane == "needs-devops"
-    assert "malformed" in verdict.reason and "gate:devops@Prod" in verdict.reason
+    alone = gated_pr_lane(_gated_pr_of(4, ["gate:devops@Prod"]))
+    assert alone is not None and alone.lane == "needs-devops"
+    assert "malformed" in alone.reason and "gate:devops@Prod" in alone.reason
+    assert "--gate" not in alone.reason  # no pass command for a label that is no instance
+    beside = gated_pr_lane(_gated_pr_of(5, [PROD, "gate:devops@Prod"]))
+    assert beside is not None and "gate:tester@prod" in beside.reason
+    assert "gate:devops@Prod" in beside.reason
+
+
+def test_gh1833_d_r1_the_driver_never_passes_a_gate_for_a_mistyped_hold() -> None:
+    """Review d-r1: a mistyped hold is no instance, so the driver plans no `gate-pass` for
+    it (a pass would add `gate:devops-passed`, close trackers and repeat every pass): it
+    plans a `gate-held` report naming the label, and the well-formed instance beside it
+    passes on its own evidence, once."""
+    from fr.triage.batch_drive_types import GatedRow, GateLedger
+    from fr.triage.pr_gates import gate_actions
+
+    rows = (GatedRow("rd", "devops", walked=True),)
+    both = frozenset({"gate:devops", "gate:devops@Prod"})
+    acts = gate_actions("b1", REPO, GateLedger(pr=7, labels=both, rows=rows,
+                                               blockers=NO_BLOCKERS), (), set())  # fmt: skip
+    assert [a.gate for a in acts if a.kind == "gate-pass"] == ["devops"]
+    held = [a for a in acts if a.kind == "gate-held"]
+    assert len(held) == 1 and "gate:devops@Prod" in held[0].detail
+    passed = frozenset({"gate:devops-passed", *both})
+    again = gate_actions("b1", REPO, GateLedger(pr=7, labels=passed, rows=rows,
+                                                blockers=NO_BLOCKERS), (), set())  # fmt: skip
+    assert [a.kind for a in again] == ["gate-held"]
+
+
+def test_gh1833_release_status_holds_a_release_on_a_mistyped_hold() -> None:
+    from fr.release_status import release_status
+
+    from tests.unit.test_release_status import FakeForge, _pr
+
+    forge = FakeForge([_pr(9, "2026-10-03T00:00:00Z")], {9: ["gate:tester@Prod"]})
+    status = release_status(
+        repo=REPO,
+        last_final="v5.26.0",
+        since="2026-10-02T00:00:00+00:00",
+        forge=forge,
+        owed_rows=lambda branch: {},
+    )
+    (waiting,) = status.waiting
+    assert waiting.gates == ("tester@Prod",)
