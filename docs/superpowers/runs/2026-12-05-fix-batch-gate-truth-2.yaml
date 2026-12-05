@@ -36,6 +36,14 @@ steps:
           reviewer: ad2cf2374a2667051
           findings: fix-1869,fix-1880,fix-1886,fix-1833,d-r1,d-r2,d-r3
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-05T07:26:04+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-05T07:26:04+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: ebd09634-1513-4ee8-adee-d8af6f60949e
 fr_version: 9.1.0
 pr: https://github.com/derio-net/super-fr/pull/1935
