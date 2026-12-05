@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import APPROVED_FR, held_gates
+from fr.labels import APPROVED_FR, gate_held
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     ApprovalVerdict,
@@ -387,7 +387,7 @@ class SnapshotMixin(DriverState):
                 or repo in unread
                 or batch.id not in selected
                 or closeout_event(batch) is not None
-                or not held_gates(ledger.labels)
+                or not gate_held(ledger.labels)
             ):
                 continue
             read = self._gated_rows(repo, recorded_branch(batch), batch.id)

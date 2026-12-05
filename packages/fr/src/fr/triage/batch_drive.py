@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
-from fr.labels import awaiting_devops, held_gates
+from fr.labels import awaiting_devops, gate_held
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.approval import ApprovalVerdict, Approved
 from fr.triage.batch import (
@@ -177,11 +177,7 @@ def is_gated(batch: Batch, snap: Snapshot) -> bool:
     predicate the driver's step 2 and the board's views read; labels never read are no
     evidence, so such a batch is not gated."""
     ledger = snap.ledgers.get(batch.id)
-    return (
-        snap.stages.get(batch.id) in LANDED
-        and ledger is not None
-        and bool(held_gates(ledger.labels))
-    )
+    return snap.stages.get(batch.id) in LANDED and ledger is not None and gate_held(ledger.labels)
 
 
 def fact_ledgers(

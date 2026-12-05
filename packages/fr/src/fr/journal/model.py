@@ -466,6 +466,22 @@ def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[Jou
     return entries_at(resolve_journal_read_path(repo_root, scope, slug))
 
 
+def journal_read_problem(repo_root: Path, scope: JournalScope, slug: str) -> str | None:
+    """Why the *scope* journal *slug*, read-resolved as `journal_entries` reads it, holds
+    no entries because it cannot be read (`<path>: <reason>`, the path relative to
+    *repo_root*); None when it is absent or parses. Lets a lenient reader's caller say
+    "journal unreadable" instead of "nothing recorded" (super-fr#1886)."""
+    path = resolve_journal_read_path(repo_root, scope, slug)
+    if not path.is_file():
+        return None
+    try:
+        parse_journal(path.read_text())
+    except (JournalParseError, OSError) as exc:
+        shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+        return f"{shown}: {exc}"
+    return None
+
+
 # --- serialization -------------------------------------------------------
 
 _DELIM_PREFIX = "<!-- fr:journal "
