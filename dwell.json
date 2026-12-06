@@ -216,11 +216,11 @@
       "truncated": false
     },
     "consumer-ci-pin": {
-      "column": "closing-out",
-      "column_since": "2026-12-06T07:22:05.646197Z",
+      "column": "needs-tester",
+      "column_since": "2026-12-06T07:39:35.640789Z",
       "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-06T07:22:05.646197Z",
+      "wait": "you",
+      "wait_since": "2026-12-06T07:39:35.640789Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -326,6 +326,13 @@
           "wait": "you",
           "start": "2026-12-03T21:05:07.917446Z",
           "end": "2026-12-06T07:22:05.646197Z",
+          "first_seen": false
+        },
+        {
+          "column": "closing-out",
+          "wait": "queue",
+          "start": "2026-12-06T07:22:05.646197Z",
+          "end": "2026-12-06T07:39:35.640789Z",
           "first_seen": false
         }
       ],
