@@ -759,3 +759,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p4 created=2026-12-07T16:59:07+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p4 · decision · ask: R33, the approval at the labelled head
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p5 created=2026-12-07T16:59:09+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p5 · decision · ask: R34, R34a and R34b, durable state, one lease, convergence
