@@ -89,6 +89,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
   approve their own configuration PR; `fr init` never asks for it.
 - `d-final-per-wave`: fr tries to cut one final per wave. A change with no post-merge gate
   may land from any wave; a gated change waits for the gates of the waves before it.
+- `d-trains`: nothing lands while a release runs, and a release is cut only after the queue
+  has drained into `main` in one push. No PR is built or tested twice because `main` moved.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -135,7 +137,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R34a | The queue runs only under the scope's drive lease, and every queue write (slot push, landing push, state push) is conditional on the value the runner read. A second runner on another host is refused with the holder's name; a runner that resumes after its lease was taken changes nothing on the forge. |
 | R35 | `release.py` reads no hold, and the `fr-hold/queue` ref, the `hold-relay` job and the hold writer are removed. A release run starts on every push to `main` and daily, as before the queue. |
 | R35a | A release run started by a push to `main` cuts a release candidate or nothing, never a final. A final is cut only when no merged PR since the last final waits on a gate instance, and only by a run started by one of: a gate pass, a wave completing (the driver starts it when the wave's last batch lands or is cancelled), the daily schedule, or the operator. No trigger cuts a final while a gate waits; the explicit `version` dispatch stays the one override. |
-| R35b | While a release run that may cut a final is in progress, the queue lands nothing; it keeps building and testing. The pause ends when that run ends, whatever its result, and the queue line says `paused: final release <run>`. A run that failed to cut a due final becomes a Need. |
+| R35b | The queue works in trains. A train is the set of admitted PRs that are ready when `main` is free; fr closes it, builds one combination, tests it and lands its green prefix in one push. A PR that becomes ready later joins the next train, for which nothing is built until `main` is free again. So a combination is built only on a `main` that will not move before it lands. A train holds at most the configured number of slots. |
+| R35d | `main` is free when no train is being tested or landed and no release run is in progress for the last landing. In a repo that declares a release workflow, the driver lands nothing from its landing until the release run for that commit has ended, whatever its result, and the queue line says `paused: release <run>`. At most one release is cut per train. A release run that failed becomes a Need and does not keep `main` locked. |
 | R35c | A run that would have cut a final and finds that `main` moved starts itself again, at most twice, since the push that moved `main` cuts only a candidate. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when (a) every merged PR that still waits on a gate belongs to its own wave, and (b) no lower wave has a batch that is open and gated; a batch whose gates are not yet known counts as gated. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
@@ -331,7 +334,15 @@ conflicts low, and a final is not tied to a wave boundary.
 
 Ungated PRs could otherwise starve a final: each landing moves `main` under the release run
 (which then pushes nothing), and the run the landing starts cuts only a candidate. R35b
-stops landings for the length of that run, and R35c covers the landing that got in first.
+and R35d remove the cause: the queue lands a whole train in one push and then waits for the
+release run of that push, so `main` moves once per train and once per release. R35c stays
+for a merge made by hand outside the queue.
+
+What fills a train is "everything admitted and ready when `main` is free", up to the slot
+count. No size has to be reached and no wave has to finish, so a lone PR lands at once on an
+idle repo, and under load the trains grow by themselves while the release of the one before
+runs. A train that must reach a size, or hold a whole wave, waits on its slowest member:
+that was the drain deadlock (#1916).
 
 A gate at an environment holds a final like any other instance (spec
 `2026-11-29-tester-gate-walker` R5). A repo whose production takes only finals cannot pass
@@ -425,7 +436,7 @@ Queue, before and after:
 
 ```
 before   wave N opens ─ hold open ─ batch PRs ─ export PR ─ close-out PR ─ drain ─ hold drained ─ release ─ hold cleared ─ wave N+1
-after    ready code PR ─ combination ─ CI ─ land ─ (close-out: one write to fr)        landing: RC at most    final: gate pass, daily or operator, when no gate waits
+after    train of ready code PRs ─ one combination ─ CI ─ one push ─ release run (queue paused) ─ next train    (close-out: one write to fr)        landing: RC at most    final: gate pass, daily or operator, when no gate waits
 ```
 
 ## Verification
