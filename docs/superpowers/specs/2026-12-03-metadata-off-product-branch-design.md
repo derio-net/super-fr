@@ -101,8 +101,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-recoveries-are-designed`: every way a train can fail has a stated recovery, and the
   driver is tested against being stopped at every step.
 - `d-fragments-on-fr`: change fragments move to the `fr` branch.
-- `d-final-gates-by-environment`: a repo names the environments whose gates hold a final;
-  mostly `staging`. A gate with no environment holds one.
+- `d-final-gates-by-environment`: a repo lists its environments and which of them hold a
+  final. fr asks; it assumes no name. A gate with no environment holds one.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -154,7 +154,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R35d | Only a train moves `main`, in one push that is refused unless `main` is still the tip the train was built on. The release workflow pushes tags only, and the release app is no bypass actor of any rule on `main`. |
 | R36 | A gate pass on a merged PR makes a release owed at once (R52), so a final follows its last gate on the driver's next pass, not on a daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
-| R36b | A repo names the environments whose gate instances hold a final, as `release.final_gates: [<env>, …]` in its configuration; the default is `[staging]`. The unscoped instances (`tester`, `devops`), which a spec with no environment has, always hold a final. An instance at an environment the list does not name (`tester@prod`) holds the feature's close-out but no final, and R36a does not count it. `fr release status` shows each waiting instance as holding the final or not. |
+| R36b | A repo's configuration lists its environments and says for each whether its gate instances hold a final (`environments:` with `holds_final: true \| false` per name). The unscoped instances (`tester`, `devops`), which a spec with no environment has, always hold a final. An instance at an environment that does not hold one (`tester@prod`) holds the feature's close-out only, and R36a does not count it. fr has no default: a spec that names an environment the repo does not list is refused at the `brainstorm` resolve, naming the setting; `fr settings init` asks for the environments at a terminal; and until the list exists every instance holds a final, which `fr release status` says. `fr release status` shows each waiting instance as holding the final or not. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
@@ -171,7 +171,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R50 | With `--yes` the script runs, for each repo the operator selects, the setup of R23, `fr settings init`, the configuration move and `fr placement move`, and opens the removal PR. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its plan and its log are written outside every repo, and no org or repo name reaches a committed file. The rollout is an op of the last plan: `fr ops apply` runs the script with the terminal attached, and the script asks for the org names there. |
 | R51 | After a landing the release workflow checks `main`'s tip and runs no suite. When the tip is a release commit that changes only version files against its parent, and its number is the one the workflow computes itself from the tags, the fragments and the gate labels, the workflow tags it and publishes the release. The check also runs daily and on a gate pass, and tagging an already tagged commit changes nothing. The `change-fragment` and `version-sync` jobs accept a release commit as the last commit of a queue branch and nowhere else. |
 | R52 | When a release is owed and no PR is ready, the driver forms a train that holds only the release commit. A release is owed when a final is possible and a release candidate or a pending fragment is newer than the last final, or when an installable change is on `main` with no tag after it. So a gate pass, and a change that reached `main` outside a train, are each released by the next train. |
-| R53 | When the first red slot of a train is red, fr tests that slot once more without its release commit. Red again: the PR is handed back, as today. Green: the release is at fault. The slots before it land with their release; the release is recorded as blocked at that number with the failing checks, and a Need is shown. While a release is blocked a train carries no release commit, so PRs keep landing, the fix among them. `fr triage queue release --retry` lifts the block. |
+| R53 | When the first red slot of a train is red, fr tests that slot once more without its release commit. Red again: the PR is handed back, as today. Green: the release is at fault. The slots before it land with their release, and the next train carries a release commit once more. When that one is at fault too, the release is recorded as blocked at that number with the failing checks, and a Need is shown. While a release is blocked a train carries no release commit, so PRs keep landing, the fix among them. `fr triage queue release --retry` lifts the block. |
 | R53a | Just before the landing push the driver computes the release of the landing slot again. When it differs from the one that was tested (a gate passed, a gate label was added, a tag appeared), the train does not land and is built again. |
 | R53b | A release commit on `main` that the workflow does not tag (R51's check disagrees, or the tag push failed) is reported by the workflow with the reason, in one issue it keeps current. A later run of the check tags it when the check agrees. Otherwise the next train's release commit takes its number from the tags, so an untagged number is never installed and never blocks the next release. |
 | R53c | The daily run of the release workflow files, and later closes, one issue when a release has been owed (R52) for longer than a configured time: the driver is not running, or cannot land. |
@@ -513,7 +513,7 @@ failure has a recovery that needs no person, or a Need that says what to do:
 | Failure | Avoided? | Recovery |
 |---|---|---|
 | A PR breaks the combination | no | the green prefix lands, the PR is handed back (as today) |
-| The new number breaks the suite (as 5.0.0 did) | no | R53: the first red slot is tested once without its release; green means the release is at fault, PRs land without one, a Need names the checks, the fix lands like any PR, `--retry` lifts the block |
+| The new number breaks the suite (as 5.0.0 did) | no | R53: the first red slot is tested once without its release; green means the release is at fault; the next train tries it once more, then PRs land without one, a Need names the checks, the fix lands like any PR, `--retry` lifts the block |
 | A gate changes while the train is in CI | yes | R53a: the release is computed again before the push; a difference builds the train again |
 | A final is owed and no PR is ready | yes | R52: a train that holds only the release commit |
 | `main` moved under the train (a hand merge) | no | R35d: the push is refused, the train is built again; R52 releases the hand-merged change |
@@ -529,7 +529,7 @@ flowchart TD
   B -- none --> L
   B -- slot k --> C[test slot k once without its release commit]
   C -- red --> H[hand PR k back, land slots before k]
-  C -- green --> X[release blocked at this number, Need, land slots before k]
+  C -- green --> X[release at fault, second time in a row it is blocked with a Need, land slots before k]
   H --> L{release of the landing slot still the same?}
   X --> L
   L -- no --> RB[build the train again]
@@ -541,7 +541,8 @@ flowchart TD
 Two limits are stated, not solved. A release commit that is on `main` but untagged makes a
 checkout of `main` report a number that was never released, until the next train. And
 releases now need a running driver. R53c reports a stopped one; running the driver's pass
-as a scheduled job on the forge would remove the dependency, and is left out of this spec.
+as a scheduled job on the forge would remove the dependency, and is left out of this spec
+(#1937): such a driver must change its own fr whenever the repo's `main` moves to a new one.
 
 **Fragments on the `fr` branch (R54, R55).** The pending fragments were "the files in
 `.changes/`", emptied by each release. On the `fr` branch a fragment belongs to its
@@ -559,7 +560,9 @@ never pass `tester@prod`: the final it needs waits for that gate. The repo names
 environments that are walked before a final:
 
 ```text
-release.final_gates: [staging]          the default
+environments:                           in the repo's configuration, no default
+  staging: {holds_final: true}
+  prod:    {holds_final: false}
 
 tester, devops        no environment    hold the final      hold the close-out
 tester@staging        listed            holds the final     holds the close-out
