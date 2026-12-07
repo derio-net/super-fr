@@ -1151,7 +1151,7 @@ class Checkout:
         # mode is kept: an executable at *ref* (a repo's `.fr/candidate-install`) is
         # executable in the copy, so a reader that asks whether it can run it is answered
         # as on the branch (p4-r7).
-        listed = git_bytes(["ls-tree", "-r", "-z", ref, "--", *paths], self.path)
+        listed = git_bytes(["ls-tree", "-r", "-z", ref, "--", *paths], self.path) if paths else b""
         for record in (r for r in listed.split(b"\0") if r):
             meta, _, raw = record.partition(b"\t")
             name = os.fsdecode(raw)

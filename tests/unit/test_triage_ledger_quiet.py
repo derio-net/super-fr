@@ -39,7 +39,9 @@ def _put(product: Product, name: str, rel: str, text: str) -> None:
     path.write_text(text)
 
 
-def quiet_feature(product: Product, name: str = "a", *, run: bool = True) -> Checkout:
+def quiet_feature(
+    product: Product, name: str = "a", *, run: bool = True, spec: str = SPEC, plan: str = PLAN
+) -> Checkout:
     """Feature *name* on `feat/<name>` holding a run cursor, its spec, a plan, a spec
     journal and a fragment with one gated row, all on `origin/fr` and none on `main`."""
     product.feature(name)
@@ -58,8 +60,8 @@ def quiet_feature(product: Product, name: str = "a", *, run: bool = True) -> Che
     write_fragments(froot, [live], repo="t/t", feature="s")
     if run:
         steps = {
-            "brainstorm": StepRecord(state="done", emitted={"spec": SPEC}),
-            "plan": StepRecord(state="done", emitted={"plan": PLAN}),
+            "brainstorm": StepRecord(state="done", emitted={"spec": spec}),
+            "plan": StepRecord(state="done", emitted={"plan": plan}),
         }
         state = RunState(
             run="r1", workflow="fr-goal@1", branch=f"feat/{name}",
@@ -191,3 +193,56 @@ def test_the_closeout_cursor_lookup_reads_every_feature_of_the_fr_branch(quiet: 
     docs = _cursors(checkout.view())
 
     assert [d["run"] for d in docs if isinstance(d, dict)] == ["r1"]
+
+
+# --- review p2-r1: the exit's configuration is the config space's, not the product's -----
+
+
+@pytest.fixture
+def quiet_gates_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Product:
+    """A quiet repo whose `fr-config` branch (not the product, which holds no `.fr/`) says
+    `artifacts.gates: off`."""
+    from fr.artifacts.paths import space_for
+
+    from tests.unit.settings_repo import git, make_repo
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, QUIET + "artifacts:\n  gates: off\n")
+    git(repo, "checkout", "-q", "-b", "feat/view")
+    monkeypatch.chdir(repo)
+    return Product(repo, space_for(repo))
+
+
+def test_the_exit_reads_the_configuration_of_the_config_space(
+    quiet_gates_off: Product,
+) -> None:
+    checkout = quiet_feature(quiet_gates_off)
+
+    read = ledger.gated_rows_at(checkout, "origin/main", BRANCH)
+
+    assert read.run == "r1"
+    assert read.rows == () and read.run_gate == "none"  # `gates: off` on fr-config holds
+
+
+# --- review p2-r2: a cursor names artifacts, never configuration ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("spec", "plan", "what"),
+    [
+        (".fr/settings.yaml", PLAN, "spec"),
+        ("docs/superpowers/specs/../../../.fr/settings.yaml", PLAN, "spec"),
+        (SPEC, ".fr/verifications", "plan"),
+        (SPEC, "docs/superpowers/plans/../../../.fr", "plan"),
+    ],
+)
+def test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused(
+    quiet: Product, spec: str, plan: str, what: str
+) -> None:
+    checkout = quiet_feature(quiet, spec=spec, plan=plan)
+
+    with pytest.raises(TriageError, match=rf"{what} .*outside"):
+        ledger.gated_rows_at(checkout, "origin/main", BRANCH)
+    with pytest.raises(TriageError, match=rf"{what} .*outside"):
+        ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")

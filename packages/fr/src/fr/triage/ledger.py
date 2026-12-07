@@ -88,6 +88,21 @@ class LedgerRead:
 NO_RUN = LedgerRead((), "none", False, envs=None)
 
 
+def _within(path: str, kinds: tuple[str, ...], what: str) -> str:
+    """*path* when it sits below one of *kinds*' directories (no `..`): a cursor on the
+    unreviewed fr branch names artifacts, never a configuration path the exit would then read
+    as the reviewed tier's (review p2-r2). Else a `TriageError`."""
+    from pathlib import PurePosixPath
+
+    dirs = [KIND_DIRS[k] for k in kinds]
+    if ".." in PurePosixPath(path).parts or not any(path.startswith(f"{d}/") for d in dirs):
+        raise TriageError(
+            f"the run's {what} {path!r} is outside {' and '.join(dirs)}: a cursor names "
+            "artifacts, never configuration, so it is not read"
+        )
+    return path
+
+
 def _plan_paths(state: object) -> tuple[str, ...]:
     """The run's emitted plan dir and its archived twin, as snapshot paths."""
     from fr.verification.exit import IMPLEMENTED_PLANS_REL
@@ -98,6 +113,7 @@ def _plan_paths(state: object) -> tuple[str, ...]:
     )
     if not plan:
         return ()
+    _within(plan, ("plan", "plan-archived"), "plan")
     return (plan.rstrip("/"), (IMPLEMENTED_PLANS_REL / Path(plan).name).as_posix())
 
 
@@ -201,16 +217,23 @@ def _snapshot(
     view: ArtifactView,
     branch: str,
     artifacts: tuple[str, ...],
-    config: tuple[str, ...],
+    runbook: tuple[str, ...],
     root: Path,
 ) -> None:
-    """One directory laid out as under `repo`: the run's *artifacts* from the view, then the
-    *config* paths from the product *ref* (the snapshot's own git repository is made last,
-    so it holds both). A view that cannot read its ref is a `TriageError`."""
+    """One directory laid out as under `repo`: the run's *artifacts* from the view, the
+    repo's configuration from where its placement keeps it (the product *ref* under `repo`,
+    the configuration branch's tip under quiet and stealth, review p2-r1), and the *runbook*
+    files from the product *ref*; the snapshot's own git repository is made last, so it holds
+    all of them. A view or space that cannot be read is a `TriageError`."""
+    from fr.config.space import config_space
+
     with triage_errors():
         view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref))
-    if config:
-        checkout.snapshot_paths(ref, config, root)
+        space = config_space(checkout.path)
+        if space.ref is not None:
+            space.snapshot(root)
+    product = runbook if space.ref is not None else (*EXIT_INPUTS, *runbook)
+    checkout.snapshot_paths(ref, product, root)
 
 
 def gated_rows_at(
@@ -246,14 +269,16 @@ def gated_rows_at(
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
+        if spec:
+            _within(spec, ("spec", "spec-archived"), "spec")
         twin = archive_twin(spec) if spec else None
         artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
         if blockers:
             artifacts += _journal_paths(state, spec)
-        config = (*EXIT_INPUTS, *(_runbook_paths(checkout, ref) if blockers else ()))
+        runbook = _runbook_paths(checkout, ref) if blockers else ()
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
-            _snapshot(checkout, ref, view, branch, artifacts, config, root)
+            _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
             exit_ = run_exit(root, state)
             section = spec_section_at(root, spec)
             held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
@@ -315,7 +340,15 @@ def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
     op may `needs:`; none when there is no such config or it does not say."""
     from fr.ops.load import CONFIG_REL
 
-    text = checkout.show(ref, CONFIG_REL.as_posix())
+    from fr.config.space import config_space
+
+    with triage_errors():
+        space = config_space(checkout.path)
+        text = (
+            space.at_default(CONFIG_REL.as_posix())
+            if space.ref is not None
+            else checkout.show(ref, CONFIG_REL.as_posix())
+        )
     if text is None:
         return ()
     try:
