@@ -302,13 +302,14 @@ rows:
     notes: ''
   - id: release-without-hold
     capability: release
-    acceptance: A merge to the default branch cuts a release candidate at most, whatever
-      the queue is doing; a final is cut only when no merged change waits on a gate,
-      by a gate pass, the daily run or the operator, and an operator who asks for a
-      final gets one while ungated work keeps landing.
+    acceptance: 'A release is cut once per landed train: a final when no merged change
+      waits on a gate, otherwise a release candidate. Nothing lands while a release
+      runs. A gated change lands only when the changes still waiting on a gate are of
+      its own wave, and says what it waits on.'
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R35
     - spec:2026-12-03-metadata-off-product-branch#R35a
+    - spec:2026-12-03-metadata-off-product-branch#R35d
     - spec:2026-12-03-metadata-off-product-branch#R36
     - spec:2026-12-03-metadata-off-product-branch#R36a
     levels: {}
