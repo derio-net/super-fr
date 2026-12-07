@@ -850,3 +850,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t8 created=2026-12-07T18:15:30+00:00 state=fixed review_scope=in -->
 ### rev3-t8 · finding [fixed] (reviewer: in scope) · section H omitted copying the docs/triage inputs to the state branch
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t9 created=2026-12-07T18:15:33+00:00 state=fixed review_scope=in -->
+### rev3-t9 · finding [fixed] (reviewer: in scope) · R8a named plan 3's gate instances in plan 1; R29b's carriers lacked ledger-root records
