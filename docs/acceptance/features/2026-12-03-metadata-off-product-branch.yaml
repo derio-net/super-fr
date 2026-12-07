@@ -303,10 +303,12 @@ rows:
   - id: train-failures-recover
     capability: merge queue
     acceptance: 'Each way a train can fail has a recovery: a version number that breaks
-      the tests does not stop changes from landing, a gate that changes while a train
-      is tested never yields a wrong release, an untagged release is tagged later or
-      replaced, and a release owed too long is reported.'
+      the tests does not stop changes from landing, a gate or change note that changes
+      while a train is tested never yields a wrong release, a push the forge refuses
+      for a rule halts the queue with the reason instead of building again, an untagged
+      release is tagged later or replaced, and a release owed too long is reported.'
     origin:
+    - spec:2026-12-03-metadata-off-product-branch#R35d
     - spec:2026-12-03-metadata-off-product-branch#R53
     - spec:2026-12-03-metadata-off-product-branch#R53a
     - spec:2026-12-03-metadata-off-product-branch#R53b
