@@ -816,3 +816,8 @@ Read on 2026-12-07 against derio-net/super-fr: timeline committed events carry t
 ### d-r35e-observed · decision · a train's push needs no bypass actor
 
 Read on 2026-12-07: ruleset require ci-ok is active on main since 2026-11-22 with an Integration as its only bypass actor, and the activity log shows a user identity pushing queue landings to main since. The prove-train-push op is dropped.
+
+<!-- fr:journal kind=decision scope=spec id=d-row-level-gates created=2026-12-07T18:13:37+00:00 decided_by=agent -->
+### d-row-level-gates · decision · the gate sits on the four live rows, not on the whole run
+
+The run-level gate line put 21 CI-proven rows under a gate no Test Plan step walks. The close-out is still held: a plan with ops adds the gate. Told to the operator on 2026-12-07; revert by restoring the line.
