@@ -12,8 +12,7 @@ flowchart LR
   P2 --> P3[3 quiet by default, the notice behind a constant]
   P3 --> P4[4 the org rollout script]
   P4 --> RO{{op: run the rollout with the org names}}
-  P2 -.-> N[a later PR sets the notice constant, when R41 holds]
-  P3 -.-> N
+  P3 -.-> N[a later PR sets the notice constant, when R41 holds]
 ```
 
 ```diff
@@ -27,6 +26,8 @@ flowchart LR
 + placement/notice.py   # SHIPS = False until R41 holds
 ~ commands/settings_cmd.py   # init: quiet unless --repo
 ~ workflow/reachability.py   # the ref and prefix come from the view
+~ commands/apply_cmd.py      # dispatch is refused under stealth only
+~ triage/batch_dispatch.py   # the brief says the artifacts are on the fr branch
 ```
 
 ## Rules every phase keeps
@@ -42,4 +43,5 @@ flowchart LR
 ## Operations
 
 `ops.yaml`, post-merge: the rollout. `fr ops apply` runs the script with the terminal
-attached; the script asks for the org names there.
+attached; the script asks for the org names there, and with `--yes` asks repo by repo. The
+only output that may be recorded is the script's own `--redacted` listing.
