@@ -871,3 +871,8 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t15 created=2026-12-07T18:15:47+00:00 state=fixed review_scope=in -->
 ### rev3-t15 · finding [fixed] (reviewer: in scope) · between plan 3's release and the switch the old release path raced trains; the switch runs idle, right after the install
+
+<!-- fr:journal kind=decision scope=spec id=d-config-app-org-secret created=2026-12-07T18:15:49+00:00 decided_by=agent -->
+### d-config-app-org-secret · decision · the configuration app's key is an org secret
+
+The operator wrote '1. org secret' in the session on 2026-12-07, answering the open point. Recorded by the agent: no question tool was used. The single-approver limit (rev3-t5) is stated in R23 and guarded by a flag.
