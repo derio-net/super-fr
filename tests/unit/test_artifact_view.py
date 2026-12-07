@@ -185,3 +185,56 @@ def test_commit_reads_that_commit_not_the_refs_tip(quiet: Product) -> None:
     assert view.show("run", "r-a.yaml", branch="feat/a", commit=first) == "first\n"
     assert view.files("run", branch="feat/a", commit=first) == {"r-a.yaml": "first\n"}
     assert view.every("run", commit=first) == {"feat__a": {"r-a.yaml": "first\n"}}
+
+
+# --- a reader that cannot reach its artifacts refuses (R3) -----------------------------
+
+READS = {
+    "show": lambda v, tmp: v.show("run", "r-a.yaml", branch="feat/a"),
+    "files": lambda v, tmp: v.files("run", branch="feat/a"),
+    "features": lambda v, tmp: v.features(),
+    "every": lambda v, tmp: v.every("run"),
+    "snapshot": lambda v, tmp: v.snapshot((KIND_DIRS["run"],), tmp / "snap", branch="feat/a"),
+}
+
+
+@pytest.mark.parametrize("read", sorted(READS))
+def test_every_read_refuses_when_the_ref_is_not_fetched(
+    quiet: Product, tmp_path: Path, read: str
+) -> None:
+    quiet.feature("a")
+    git(quiet.root, "update-ref", "-d", "refs/remotes/origin/fr")
+
+    with pytest.raises(view_mod.ViewUnreachable) as caught:
+        READS[read](view_mod.view_for(quiet.root), tmp_path)
+
+    message = str(caught.value)
+    assert "quiet" in message
+    assert "refs/remotes/origin/fr" in message
+    assert "git fetch origin fr" in message
+
+
+def test_a_feature_the_ref_does_not_hold_is_an_answer_never_the_error(quiet: Product) -> None:
+    quiet.feature("a")
+    view = view_mod.view_for(quiet.root)
+
+    assert view.show("run", "r-a.yaml", branch="feat/nobody") is None
+    assert view.files("run", branch="feat/nobody") == {}
+
+
+def test_a_git_failure_other_than_a_missing_ref_refuses_too(quiet: Product) -> None:
+    from dataclasses import replace
+
+    quiet.feature("a")
+    view = view_mod.view_for(quiet.root)
+    broken = replace(view, repo=quiet.root.parent / "no-such-repo")
+    broken.repo.mkdir()
+
+    with pytest.raises(view_mod.ViewUnreachable):
+        broken.files("run", branch="feat/a", commit="0" * 40)
+
+
+def test_the_refusal_is_a_settings_error(quiet: Product) -> None:
+    from fr.settings import SettingsError
+
+    assert issubclass(view_mod.ViewUnreachable, SettingsError)

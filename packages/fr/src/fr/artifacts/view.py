@@ -21,12 +21,19 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
 from fr.artifacts import paths
 from fr.settings import SettingsError
+
+
+class ViewUnreachable(SettingsError):  # noqa: N818 - reads as the state it names
+    """The view could not read its ref (R3): never an empty answer that reads as "none
+    exist". The message names the placement, the ref and the fetch that fixes it."""
 
 
 @dataclass(frozen=True)
@@ -40,7 +47,7 @@ class FeatureRef:
 
 def _git(repo: Path, args: list[str], stdin: bytes | None = None) -> bytes:
     """`git <args>` in *repo*, raw stdout; a run git could not make or a non-zero exit
-    raises `SettingsError` with git's own words."""
+    raises `ViewUnreachable` with git's own words."""
     from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv
 
     try:
@@ -53,10 +60,10 @@ def _git(repo: Path, args: list[str], stdin: bytes | None = None) -> bytes:
             input=stdin,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise SettingsError(f"cannot run `git {' '.join(args[:2])}` in {repo}: {e}") from e
+        raise ViewUnreachable(f"cannot run `git {' '.join(args[:2])}` in {repo}: {e}") from e
     if done.returncode != 0:
         why = done.stderr.decode("utf-8", "replace").strip()
-        raise SettingsError(f"`git {' '.join(args[:2])}` failed in {repo}: {why}")
+        raise ViewUnreachable(f"`git {' '.join(args[:2])}` failed in {repo}: {why}")
     return done.stdout
 
 
@@ -108,19 +115,45 @@ class ArtifactView:
 
     @cached_property
     def _tip(self) -> str | None:
+        """The ref's commit, resolved once per view; None when it names none."""
         if self.ref is None:
             return None
         try:
             out = _git(self.repo, ["rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}"])
-        except SettingsError:
+        except ViewUnreachable:
             return None
         return out.decode().strip() or None
+
+    def _fetch(self) -> str:
+        """The command that brings the ref back."""
+        branch = self._default_branch()
+        if self.placement == paths.QUIET:
+            return "git fetch origin fr"
+        if self.placement == paths.STEALTH:
+            return f"git -C {self.repo} fetch origin {branch or '<branch>'}"
+        return f"git fetch origin {branch or '<default branch>'}"
+
+    def _refusal(self, why: str) -> ViewUnreachable:
+        ref = self.ref or "the default ref (none is named: no remote, or none fetched)"
+        return ViewUnreachable(
+            f"placement {self.placement}: cannot read fr's artifacts at {ref} in {self.repo}: "
+            f"{why}. Fetch it (`{self._fetch()}`) and run the command again; fr will not "
+            "answer as if no artifact existed (R3)"
+        )
 
     def _commit(self, commit: str | None) -> str:
         sha = commit or self._tip
         if sha is None:
-            raise SettingsError(f"placement {self.placement}: {self.ref} cannot be read")
+            raise self._refusal("the ref names no commit here")
         return sha
+
+    @contextmanager
+    def _reading(self) -> Iterator[None]:
+        """Any git failure of a read is this view's refusal, naming its ref."""
+        try:
+            yield
+        except ViewUnreachable as e:
+            raise self._refusal(str(e)) from e
 
     def _root(self, branch: str) -> str:
         """*branch*'s feature root below the ref's tree, `/`-terminated (empty under
@@ -132,14 +165,17 @@ class ArtifactView:
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
         rel = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/{name}"
-        return _cat(self.repo, self._commit(commit), [rel]).get(rel)
+        sha = self._commit(commit)
+        with self._reading():
+            return _cat(self.repo, sha, [rel]).get(rel)
 
     def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
         """Every file of *kind* for *branch*'s feature, keyed relative to the kind's
         directory."""
         sha = self._commit(commit)
         base = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/"
-        texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+        with self._reading():
+            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
         return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
 
     def _default_branch(self) -> str | None:
@@ -152,10 +188,11 @@ class ArtifactView:
         sha = self._commit(commit)
         if not self.prefix:
             return [FeatureRef("", self._default_branch())]
-        ids = sorted(n.removeprefix(f"{self.prefix}/") for n in _ls(self.repo, sha, self.prefix,
-                                                                     recursive=False))  # fmt: skip
-        owners = {f"{self.prefix}/{i}/{paths.FEATURE_OWNER}": i for i in ids}
-        texts = _cat(self.repo, sha, list(owners))
+        with self._reading():
+            listed = _ls(self.repo, sha, self.prefix, recursive=False)
+            ids = sorted(n.removeprefix(f"{self.prefix}/") for n in listed)
+            owners = {f"{self.prefix}/{i}/{paths.FEATURE_OWNER}": i for i in ids}
+            texts = _cat(self.repo, sha, list(owners))
         found = {owners[rel]: text for rel, text in texts.items()}
         return [
             FeatureRef(i, (found[i].strip().splitlines() or [None])[0] if i in found else None)
@@ -168,17 +205,20 @@ class ArtifactView:
         sha = self._commit(commit)
         rel = paths.KIND_DIRS[kind]
         if not self.prefix:
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
+            with self._reading():
+                texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
             got = {name.removeprefix(f"{rel}/"): t for name, t in sorted(texts.items())}
             return {"": got} if got else {}
         out: dict[str, dict[str, str]] = {}
-        names = _ls(self.repo, sha, self.prefix)
+        with self._reading():
+            names = _ls(self.repo, sha, self.prefix)
         mine = []
         for name in names:
             fid, _, below = name.removeprefix(f"{self.prefix}/").partition("/")
             if below.startswith(f"{rel}/"):
                 mine.append((fid, below.removeprefix(f"{rel}/"), name))
-        texts = _cat(self.repo, sha, [name for _, _, name in mine])
+        with self._reading():
+            texts = _cat(self.repo, sha, [name for _, _, name in mine])
         for fid, key, name in mine:
             if name in texts:
                 out.setdefault(fid, {})[key] = texts[name]
@@ -197,11 +237,13 @@ class ArtifactView:
         dest.mkdir(parents=True, exist_ok=True)
         top = dest.resolve()
         names: list[str] = []
-        for rel in rels:
-            base = f"{root}{rel.strip('/')}"
-            names += [n for n in _ls(self.repo, sha, base) if n.startswith(f"{base}/")]
-            names.append(base)  # *rel* may be a file: `_cat` leaves it out when it is not
-        for name, text in _cat(self.repo, sha, names).items():
+        with self._reading():
+            for rel in rels:
+                base = f"{root}{rel.strip('/')}"
+                names += _ls(self.repo, sha, base)
+                names.append(base)  # *rel* may be a file: `_cat` leaves it out when it is not
+            texts = _cat(self.repo, sha, names)
+        for name, text in texts.items():
             target = (top / name.removeprefix(root)).resolve()
             if not target.is_relative_to(top):
                 raise SettingsError(f"{name!r} would land outside {dest}")
