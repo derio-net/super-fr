@@ -27,10 +27,10 @@ import yaml
 
 from fr.acceptance.walks import row_walked
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
-from fr.config.space import SPACE_DIR
-from fr.triage.batch_drive import RUNS_DIR, find_run
-from fr.triage.batch_drive_types import GatedRow
 from fr.artifacts.view import ArtifactView
+from fr.config.space import SPACE_DIR
+from fr.triage.batch_drive import find_run
+from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.runview import commit_for, triage_errors, view_of

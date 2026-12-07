@@ -9,7 +9,6 @@ is a local sandbox with a bare origin; nothing reaches a network.
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 
 import pytest
 from fr.artifacts.paths import KIND_DIRS
