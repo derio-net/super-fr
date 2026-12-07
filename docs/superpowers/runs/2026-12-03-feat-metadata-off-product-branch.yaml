@@ -3,7 +3,7 @@ run: 2026-12-03-feat-metadata-off-product-branch
 workflow: fr-goal@1
 branch: feat/metadata-off-product-branch
 started: '2026-12-03T17:05:26+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -40,8 +40,10 @@ steps:
           reviewer: a8fc0a196ee25eeda
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20,s21,s22,s23,s24
   plan:
-    state: running
-    at: '2026-12-07T13:10:31+00:00'
+    state: done
+    at: '2026-12-07T17:02:29+00:00'
+    emitted:
+      plan: docs/superpowers/plans/2026-12-07-readers-and-closeout
     units:
       step/plan:
         attempts:
@@ -49,6 +51,8 @@ steps:
           harness: claude-code
           model: claude-fable-5-2
           session: c76b7ba8-a647-4817-8aac-b59ad27a1c4d
+          returned: '2026-12-07T17:02:29+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
