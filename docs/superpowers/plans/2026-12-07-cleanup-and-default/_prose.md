@@ -9,8 +9,8 @@ waves on this repo under `queue.release: train`.
 ```mermaid
 flowchart LR
   P1[1 old release path and the hold's readers removed] --> P2[2 dispatch under quiet]
-  P1 --> P3[3 quiet by default, the notice behind a constant]
-  P1 --> P4[4 the org rollout script]
+  P2 --> P3[3 quiet by default, the notice behind a constant]
+  P3 --> P4[4 the org rollout script]
   P4 --> RO{{op: run the rollout with the org names}}
   P2 -.-> N[a later PR sets the notice constant, when R41 holds]
   P3 -.-> N
