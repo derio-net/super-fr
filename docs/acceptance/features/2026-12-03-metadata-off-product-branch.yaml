@@ -223,7 +223,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R27
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-readers.sh
   - id: queue-continuous
     capability: merge queue
     acceptance: The merge queue admits any ready code PR at any time, with one admission
