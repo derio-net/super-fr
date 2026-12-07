@@ -614,3 +614,8 @@ R29a covers both
 ### rev2-s33 · finding [open] (reviewer: in scope) · Design shape and the new diagrams did not match the gate split
 
 Raised by the second independent spec review, 2026-12-07, as s33.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s33-resolved created=2026-12-07T15:31:39+00:00 state=fixed resolves=rev2-s33 -->
+### rev2-s33-resolved · finding [fixed] · resolves rev2-s33: Design shape and the new diagrams did not match the gate split
+
+file list, sequence diagram, tester line, ledger position and the stage 8 mention corrected
