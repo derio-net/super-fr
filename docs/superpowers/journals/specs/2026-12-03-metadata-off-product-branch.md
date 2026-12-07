@@ -844,3 +844,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t6 created=2026-12-07T18:15:25+00:00 state=fixed review_scope=in -->
 ### rev3-t6 · finding [fixed] (reviewer: in scope) · R23's setup command was unnamed; it is scripts/setup-config-app.sh and adds the workflow by a PR
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t7 created=2026-12-07T18:15:28+00:00 state=fixed review_scope=in -->
+### rev3-t7 · finding [fixed] (reviewer: in scope) · R54, R55 and section G disagreed on where a fragment is read; one fr commit, recorded in the release commit
