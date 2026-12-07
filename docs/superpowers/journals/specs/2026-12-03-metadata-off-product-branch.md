@@ -554,3 +554,8 @@ R29c moved to plan 5, R29g split out, section I step 5 defines the interim barri
 ### rev2-s27 · finding [open] (reviewer: in scope) · R28 said after is met at landing, R29e at the gate pass
 
 Raised by the second independent spec review, 2026-12-07, as s27.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s27-resolved created=2026-12-07T15:31:10+00:00 state=fixed resolves=rev2-s27 -->
+### rev2-s27-resolved · finding [fixed] · resolves rev2-s27: R28 said after is met at landing, R29e at the gate pass
+
+R28 points to R29e, which now waits for every instance
