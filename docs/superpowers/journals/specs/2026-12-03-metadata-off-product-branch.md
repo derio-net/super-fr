@@ -624,3 +624,8 @@ file list, sequence diagram, tester line, ledger position and the stage 8 mentio
 ### rev2-s34 · finding [open] (reviewer: in scope) · four requirements were in two plans; section I omitted a plan and placed R42 early
 
 Raised by the second independent spec review, 2026-12-07, as s34.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s34-resolved created=2026-12-07T15:31:44+00:00 state=fixed resolves=rev2-s34 -->
+### rev2-s34-resolved · finding [fixed] · resolves rev2-s34: four requirements were in two plans; section I omitted a plan and placed R42 early
+
+plan list written id by id; section I has a step per plan
