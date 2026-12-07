@@ -753,3 +753,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p2 created=2026-12-07T16:59:02+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p2 · decision · ask: R29c to R29g, each gate as a unit, landing order, no barrier
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p3 created=2026-12-07T16:59:04+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p3 · decision · ask: R28 to R32, the continuous queue, one entry kind and its states
