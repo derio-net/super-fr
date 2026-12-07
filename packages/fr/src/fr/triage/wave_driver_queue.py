@@ -651,8 +651,7 @@ class QueueMixin(LandedImportMixin):
                     ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
-                clone_view = self.checkout(repo).view() if self.path_of(repo) else None
-                found, why = _batch_run(clone_view, batch)
+                found, why = _batch_run(partial(self.view_of_repo, repo), batch)
                 if why:
                     self._report_once(f"cursors\0{repo}\0{why}", f"{repo}: {why}")
                     continue
@@ -711,7 +710,7 @@ class QueueMixin(LandedImportMixin):
             return f"close-out held: {exc}", False
         last = last_dispatch(batch)
         branch = last.branch if last else batch_branch(batch)
-        found, why = _run_found(checkout.view(), branch)
+        found, why = _run_found(checkout.view, branch)
         if why:
             return f"close-out held: {why}", False
         run, plan_slug = found if found else (None, None)

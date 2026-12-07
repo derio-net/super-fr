@@ -44,24 +44,27 @@ def _cursors(view: ArtifactView) -> list[object]:
     return out
 
 
-def _run_found(view: ArtifactView, branch: str) -> tuple[tuple[str, str | None] | None, str | None]:
-    """`(find_run over the view's cursors, None)`, or `(None, why)` when it cannot read."""
+def _run_found(
+    get_view: Callable[[], ArtifactView | None], branch: str
+) -> tuple[tuple[str, str | None] | None, str | None]:
+    """`(find_run over the cursors of the view *get_view* gives, None)`, `(None, None)` with
+    no clone to read, or `(None, why)` when the view cannot be made or cannot read."""
+    from fr.settings import SettingsError
     from fr.triage.batch_drive import find_run
 
     try:
-        return find_run(_cursors(view), branch), None
-    except TriageError as exc:
+        view = get_view()
+        return (None, None) if view is None else (find_run(_cursors(view), branch), None)
+    except (TriageError, SettingsError) as exc:
         return None, str(exc)
 
 
 def _batch_run(
-    view: ArtifactView | None, batch: Batch
+    get_view: Callable[[], ArtifactView | None], batch: Batch
 ) -> tuple[tuple[str, str | None] | None, str | None]:
-    """`_run_found` for *batch*'s branch; `(None, None)` with no clone to read."""
+    """`_run_found` for *batch*'s branch."""
     last = last_dispatch(batch)
-    if view is None:
-        return None, None
-    return _run_found(view, last.branch if last else batch_branch(batch))
+    return _run_found(get_view, last.branch if last else batch_branch(batch))
 
 
 def _closeout_item(

@@ -17,17 +17,23 @@ class FakeView:
     def __init__(self, trees: dict[str, dict[str, str]], boom: str | None = None) -> None:
         self.trees = trees
         self.boom = boom  # a message: every read raises `ViewUnreachable` with it
-        self.asked: list[tuple[str, str | None]] = []
+        self.asked: list[tuple[str, str, str | None]] = []  # (kind, branch, commit) of each read
 
-    def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
-        self.asked.append((kind, commit))
+    def files(
+        self, kind: str, *, branch: str, commit: str | None = None, below: str = ""
+    ) -> dict[str, str]:
+        self.asked.append((kind, branch, commit))
         if self.boom:
             raise ViewUnreachable(self.boom)
         tree = self.trees.get(commit or "")
         if tree is None:
             raise ViewUnreachable(f"commit {commit} is not a commit this repository has")
         base = f"{KIND_DIRS[kind]}/"
-        return {p.removeprefix(base): t for p, t in sorted(tree.items()) if p.startswith(base)}
+        return {
+            p.removeprefix(base): t
+            for p, t in sorted(tree.items())
+            if p.startswith(base + (f"{below.strip('/')}/" if below else ""))
+        }
 
 
 class DriveView:
@@ -40,9 +46,12 @@ class DriveView:
     def __init__(self, clone: Any) -> None:
         self.clone = clone
 
-    def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
+    def files(
+        self, kind: str, *, branch: str, commit: str | None = None, below: str = ""
+    ) -> dict[str, str]:
         base = KIND_DIRS[kind]
         names = self.clone.list_dir(commit, base)
+        names = [n for n in names if n.startswith(below.strip("/"))]
         texts = {n: self.clone.show(commit, f"{base}/{n}") for n in names}
         return {n: t for n, t in texts.items() if t is not None}
 

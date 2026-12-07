@@ -235,11 +235,10 @@ def _drifting(
     cursors: dict[int, str | None],
     release: str | None = "v6.0.0",
     session_state: str = "completed",
-) -> list[tuple[str, str, str]]:
+) -> None:
     """Batches b3.. dispatched through claude-cloud, each with an open PR whose files
     carry its run cursor (recording `cursors[n]`) and a recorded idle session."""
     world.config = CONFIG
-    reads: list[tuple[str, str, str]] = []
     batches, sessions = [], []
     for n, version in cursors.items():
         world.issues[n] = "open"
@@ -259,15 +258,14 @@ def _drifting(
     for n in cursors:  # each PR's head holds its own run cursor (read through the view)
         sha = f"sha-{100 + n}"
         VIEW_TREES[sha] = {f"{RUNS_DIR}/r-b{n}.yaml": texts[sha]}
-        reads.append((REPO, f"{RUNS_DIR}/r-b{n}.yaml", sha))
     world.latest_release = lambda repo: release  # type: ignore[attr-defined]
     state.mkdir(parents=True, exist_ok=True)
     _state(state, world, *batches)
     (state / "sessions.yaml").write_text(yaml.safe_dump({"sessions": sessions}))
-    return reads
 
 
 VIEW_TREES: dict[str, dict[str, str]] = {}
+VIEW = FakeView(VIEW_TREES)  # records every read the drive makes (`asked`)
 """Each PR head's files, as the drive's view of the clone reads them (`_drifting` fills it)."""
 
 
@@ -275,9 +273,8 @@ VIEW_TREES: dict[str, dict[str, str]] = {}
 def _views(monkeypatch: pytest.MonkeyPatch) -> None:
     """The drive reads a run cursor through its clone's artifact view: a fake one, by head."""
     VIEW_TREES.clear()
-    monkeypatch.setattr(
-        "fr.triage.wave_driver.WaveDriver.view_of_repo", lambda self, repo: FakeView(VIEW_TREES)
-    )
+    VIEW.asked.clear()
+    monkeypatch.setattr("fr.triage.wave_driver.WaveDriver.view_of_repo", lambda self, repo: VIEW)
 
 
 @pytest.fixture
@@ -318,16 +315,21 @@ def test_a_pass_rehomes_only_the_run_on_another_major_once(
     tmp_path: Path, world: World, drive: list[Any]
 ) -> None:
     ws, state = _workspace(tmp_path, "ws")
-    reads = _drifting(world, state, cursors={3: "5.17.1", 4: "6.0.2", 5: None})
+    _drifting(world, state, cursors={3: "5.17.1", 4: "6.0.2", 5: None})
     outbox = tmp_path / "outbox.json"
 
     first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
 
     assert first.exit_code in (0, 3), first.output
-    assert {(p, ref) for _, p, ref in reads} >= {
-        ("docs/superpowers/runs/r-b3.yaml", "sha-103"),
-        ("docs/superpowers/runs/r-b4.yaml", "sha-104"),
+    # the cursors are read from the clone's view, each at its own PR's head, by its branch
+    assert {(b, c) for k, b, c in VIEW.asked if k == "run"} >= {
+        ("feat/batch-b3", "sha-103"),
+        ("feat/batch-b4", "sha-104"),
     }
+    # review p2-r7: one listing of a batch's run cursors per pass, not three
+    assert [b for k, b, c in VIEW.asked if k == "run" and c == "sha-103"].count(
+        "feat/batch-b3"
+    ) == 1
     rehomes = _requests(outbox, "rehome")
     assert [(r["item"], r["session"]) for r in rehomes] == [(ITEM, "s-b3")]
     assert "fr pickup --run r-b3" in rehomes[0]["prompt"]
@@ -347,6 +349,27 @@ def test_a_pass_rehomes_only_the_run_on_another_major_once(
     assert second.exit_code in (0, 3), second.output
     assert _requests(outbox, "rehome") == []
     assert "r-b5" not in second.output, "an unknown version is reported once"
+
+
+def test_a_view_that_cannot_be_made_is_said_with_its_reason_not_as_no_clone(
+    tmp_path: Path, world: World, drive: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r8: a placement fr cannot tell is a refusal naming why; drift is retried next pass."""
+    from fr.triage.errors import TriageError
+
+    def refuse(self: Any, repo: str) -> Any:
+        raise TriageError(f"the artifacts of {repo} cannot be located: marker unreadable")
+
+    monkeypatch.setattr("fr.triage.wave_driver.WaveDriver.view_of_repo", refuse)
+    ws, state = _workspace(tmp_path, "ws")
+    _drifting(world, state, cursors={3: "5.17.1"})
+    outbox = tmp_path / "outbox.json"
+
+    result = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+
+    assert result.exit_code in (0, 3), result.output
+    assert "marker unreadable" in result.output and "no clone" not in result.output
+    assert _requests(outbox, "rehome") == []
 
 
 def test_a_working_session_is_not_rehomed_until_it_is_idle(

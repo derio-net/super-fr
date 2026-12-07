@@ -338,9 +338,8 @@ def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
 def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
     """The runbook file `.fr/ops.yaml` names at *ref* (relative to the repo root), which a plan
     op may `needs:`; none when there is no such config or it does not say."""
-    from fr.ops.load import CONFIG_REL
-
     from fr.config.space import config_space
+    from fr.ops.load import CONFIG_REL
 
     with triage_errors():
         space = config_space(checkout.path)

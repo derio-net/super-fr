@@ -9,6 +9,7 @@ is a local sandbox with a bare origin; nothing reaches a network.
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
@@ -91,18 +92,25 @@ def test_the_closeout_read_names_a_quiet_run(quiet: Product) -> None:
     assert got.rows == (GatedRow("r-live", "tester", walked=False, issues=(ISSUE,)),)
 
 
-def test_with_blockers_the_spec_and_plan_journals_are_read_from_the_fr_branch(
+def test_with_blockers_the_plan_and_its_ops_are_read_from_the_fr_branch(
     quiet: Product,
 ) -> None:
+    """The fr branch's plan holds an op and its row is unwalked: the exact blockers are those
+    two lines, and a read without `blockers=True` computes none."""
     checkout = quiet_feature(quiet)
-    _put(quiet, "a", f"{KIND_DIRS['journal-specs']}/s.md", "")
-    quiet.fr_commit("a", "chore(fr): journals", push=True)
+    ops = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+    _put(quiet, "a", f"{PLAN}/ops.yaml", ops)
+    quiet.fr_commit("a", "chore(fr): an op", push=True)
     subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
 
-    read = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    held = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
 
-    assert read.run == "r1"
-    assert read.blockers_unknown == {} or all(read.blockers_unknown.values())
+    assert held.blockers_unknown == {}
+    assert dict(held.blockers) == {
+        "devops": ("op k [post-merge]: never checked",),
+        "tester": ("row r-live (tester): no walk (status walk-owed)",),
+    }
+    assert ledger.gated_rows_at(checkout, "origin/main", BRANCH).blockers == {}
 
 
 def test_a_branch_no_run_names_reads_no_run_only_when_the_fr_branch_was_read(
@@ -182,7 +190,7 @@ def test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none(quiet: Product)
 
     assert (got.anchor, got.anchor_path) == ("spec", SPEC)
     assert "## Verification" in (got.anchor_body or "")
-    assert none.anchor_reason == "no matching intent file"
+    assert none.anchor_reason == "no clone of t/t: intent not read"  # asked, no clone: unread
 
 
 def test_the_closeout_cursor_lookup_reads_every_feature_of_the_fr_branch(quiet: Product) -> None:

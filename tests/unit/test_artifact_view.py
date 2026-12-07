@@ -305,3 +305,20 @@ def test_the_ops_artifact_checkout_turns_a_git_failure_of_show_into_git_error(
         co.show("HEAD", "features/feat__a/OWNER")
     with pytest.raises(GitError):
         co.list_files("HEAD", "features")
+
+
+def test_files_below_reads_only_that_folder_of_the_kind(quiet: Product) -> None:
+    """p2-r9: a reader of one plan folder reads one plan, not every plan of the feature."""
+    quiet.feature("a")
+    _push(
+        quiet,
+        "a",
+        {f"{KIND_DIRS['plan']}/p1/01.yaml": "1\n", f"{KIND_DIRS['plan']}/p2/01.yaml": "2\n"},
+    )
+
+    view = view_mod.view_for(quiet.root)
+
+    assert view.files("plan", branch="feat/a", below="p1") == {"p1/01.yaml": "1\n"}
+    assert set(view.files("plan", branch="feat/a")) == {"p1/01.yaml", "p2/01.yaml"}
+    with pytest.raises(view_mod.ViewUnreachable):
+        view.files("plan", branch="feat/a", below="../run")

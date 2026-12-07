@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
 from fr.settings.remote import RepoPolicy
 from fr.triage.approval import PatchIdOf
@@ -175,6 +176,7 @@ class WaveDriver(
         # (repo, default-branch tip, batch branch) -> its gated rows there (R13, R14): they
         # move only when the default branch does
         self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
+        self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader
         # per pass: a repo's failed fetch, re-raised by every later read (R19)

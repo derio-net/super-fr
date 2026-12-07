@@ -6,7 +6,7 @@ scope's state directory (it travels in the state ref, `fr.triage.state_ref.REF_F
 so a driver restored on a fresh container never re-homes a run twice):
 
 - `plan_drift`: each active batch's run cursor (read by the pass from the batch branch's
-  head: the cursor whose `branch` is the batch's, `pick_cursor`, p6-r3) against the
+  head: the cursor whose `branch` is the batch's, `cursor_for`, p6-r3) against the
   latest fr release. Equal major → nothing; another major → one re-home per (run,
   release MAJOR, p6-r2), asked only once the run's session is idle (R17's "next
   idle moment", the same rule the conflict hand-back keeps); no recorded version →
@@ -74,11 +74,17 @@ def cursor_branch(text: str) -> str | None:
     return branch if isinstance(branch, str) and branch else None
 
 
-def branch_cursors(view: ArtifactView, branch: str, commit: str | None = None) -> dict[str, str]:
+def branch_cursors(
+    view: ArtifactView,
+    branch: str,
+    commit: str | None = None,
+    files: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """Path -> text of the run cursors the view holds for *branch*'s feature whose `branch`
     is *branch* (a feature root under `repo` is the whole tree, so another run's cursor may
-    sit beside it: it is never lent, p6-r3). *commit*: the PR's head under `repo`."""
-    files = view.files("run", branch=branch, commit=commit)
+    sit beside it: it is never lent, p6-r3). *commit*: the PR's head under `repo`. *files*:
+    the view's run files when the caller already read them."""
+    files = files if files is not None else view.files("run", branch=branch, commit=commit)
     return {
         f"{RUNS_DIR}/{name}": text
         for name, text in files.items()
@@ -87,12 +93,15 @@ def branch_cursors(view: ArtifactView, branch: str, commit: str | None = None) -
 
 
 def cursor_for(
-    view: ArtifactView, branch: str, commit: str | None = None
+    view: ArtifactView,
+    branch: str,
+    commit: str | None = None,
+    files: Mapping[str, str] | None = None,
 ) -> tuple[str | None, str | None] | None:
     """`(run, fr_version)` of the one run cursor the view holds for *branch*; None when none
     or several name it (p6-r3: a cursor of another run is never lent). The run falls back to
     the cursor file's stem. A view that cannot read its ref raises `ViewUnreachable`."""
-    mine = branch_cursors(view, branch, commit)
+    mine = branch_cursors(view, branch, commit, files)
     if len(mine) != 1:
         return None
     ((path, text),) = mine.items()

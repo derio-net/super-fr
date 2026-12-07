@@ -455,13 +455,17 @@ def _anchor_off_branch(pr: PullRequest, views: ViewLookup | None) -> PullRequest
         return none
     try:
         view = views(pr.repo)
-        if view is None or view.placement == PLACEMENT_REPO:
+        if view is None:  # a lookup that was asked, with no clone to read: unread, not absent
+            return pr.model_copy(
+                update={"anchor_reason": f"no clone of {pr.repo}: intent not read"}
+            )
+        if view.placement == PLACEMENT_REPO:
             return none
         found = intent_anchor(view, pr.head_ref)
         if found is None:
             return none
         return _anchored(pr, *found)
-    except (SettingsError, yaml.YAMLError, AttributeError, ForgeError) as exc:
+    except (TriageError, SettingsError, yaml.YAMLError, AttributeError) as exc:
         return pr.model_copy(update={"anchor_reason": str(exc)})
 
 

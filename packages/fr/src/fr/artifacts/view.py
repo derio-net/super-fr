@@ -184,13 +184,19 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
-    def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
+    def files(
+        self, kind: str, *, branch: str, commit: str | None = None, below: str = ""
+    ) -> dict[str, str]:
         """Every file of *kind* for *branch*'s feature, keyed relative to the kind's
-        directory."""
+        directory; with *below* (a name or path inside it, no `..`) only what sits there,
+        so a reader of one plan folder reads one plan, not every plan."""
         sha = self._commit(commit)
         base = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/"
+        sub = below.strip("/")
+        if ".." in sub.split("/"):
+            raise self._refusal(f"{below!r} is not below the {kind} directory")
         with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+            texts = _cat(self.repo, sha, _ls(self.repo, sha, f"{base}{sub}" if sub else base))
         return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
 
     def _default_branch(self) -> str | None:

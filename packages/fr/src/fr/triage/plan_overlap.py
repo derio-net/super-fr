@@ -152,7 +152,7 @@ def read_plan_paths(
         return Unread("no recorded plan")
     slug = Path(plan).name
     try:
-        plans = view.files("plan", branch=branch, commit=commit)
+        plans = view.files("plan", branch=branch, commit=commit, below=slug)
     except (TriageError, SettingsError) as exc:
         return Unread(f"unreadable {plan}: {' '.join(str(exc).split())}")
     mine = {n.removeprefix(f"{slug}/"): t for n, t in plans.items() if n.startswith(f"{slug}/")}

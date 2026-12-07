@@ -170,6 +170,7 @@ class DriverState(Protocol):
     _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
+    _views: dict[str, ArtifactView]
     _ledger_rows: dict[tuple[str, str, str], LedgerRead]
     _patch_ids: dict[str, PatchIdOf]
     _fetched: set[str]

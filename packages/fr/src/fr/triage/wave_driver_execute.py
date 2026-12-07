@@ -140,6 +140,7 @@ class ExecuteMixin(DriverState):
         live for the carried ones; an essential-only one dispatches nothing and leaves
         the board as it was."""
         self._pass_started = self.ports.now()  # the restart spares what this pass starts (R1)
+        self._views.clear()  # a view resolves its ref once: one pass, one read of it
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
@@ -868,7 +869,15 @@ class ExecuteMixin(DriverState):
             # repo and branch, and drift must not refuse a batch whose launch defaults
             # the repo no longer resolves (the dispatch already happened).
             item = self.ports.probe(repo, batch, batch.launch)
-            view = self.view_of_repo(repo)
+            try:
+                view = self.view_of_repo(repo)
+            except TriageError as exc:
+                self._report_once(
+                    f"drift\0{batch.id}\0view\0{exc}",
+                    f"batch {batch.id}: its run cursor could not be read ({exc}); version "
+                    "drift is checked again next pass",
+                )
+                continue
             if view is None:
                 self._report_once(
                     f"drift\0{batch.id}\0clone",
@@ -878,8 +887,9 @@ class ExecuteMixin(DriverState):
                 continue
             try:  # the feature's own cursor, by the PR's head branch (R4)
                 commit = (pr.head_oid or pr.head_ref) if view.placement == REPO else None
-                got = drift.cursor_for(view, last.branch, commit)
-                found = len(drift.branch_cursors(view, last.branch, commit))
+                files = view.files("run", branch=last.branch, commit=commit)  # one read
+                found = len(drift.branch_cursors(view, last.branch, commit, files))
+                got = drift.cursor_for(view, last.branch, commit, files)
                 status = (
                     runner.session_statuses([item]).get(item.id, "unknown")
                     if got is not None and self.ports.session_supports(runner, "inspector")
@@ -893,7 +903,7 @@ class ExecuteMixin(DriverState):
                 )
                 continue
             if got is None:
-                total = len(view.files("run", branch=last.branch, commit=commit))
+                total = len(files)
                 if not total:
                     continue  # no cursor on the branch yet
                 self._report_once(
