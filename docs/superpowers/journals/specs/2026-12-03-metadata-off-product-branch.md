@@ -973,3 +973,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=finding scope=spec id=planrev-gates-and-queue created=2026-12-07T18:39:43+00:00 state=fixed review_scope=in -->
 ### planrev-gates-and-queue · finding [fixed] (reviewer: in scope) · plan review of gates-and-queue: 1 blocker, 10 major, 13 minor, all applied; ten phases, the judgements schema moves once in phase 5
+
+<!-- fr:journal kind=finding scope=spec id=planrev-cleanup-and-default created=2026-12-07T18:39:45+00:00 state=fixed review_scope=in -->
+### planrev-cleanup-and-default · finding [fixed] (reviewer: in scope) · plan review of cleanup-and-default: 1 blocker, 13 major, 12 minor, all applied as corrections on the steps
