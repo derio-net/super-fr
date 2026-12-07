@@ -811,3 +811,8 @@ A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and 
 ### d-r33-push-record · decision · R33 reads push times from the repository activity log, not the PR timeline
 
 Read on 2026-12-07 against derio-net/super-fr: timeline committed events carry the commit date; the activity route gives push time with before and after shas and still answers for a deleted branch.
+
+<!-- fr:journal kind=decision scope=spec id=d-r35e-observed created=2026-12-07T18:13:34+00:00 decided_by=agent -->
+### d-r35e-observed · decision · a train's push needs no bypass actor
+
+Read on 2026-12-07: ruleset require ci-ok is active on main since 2026-11-22 with an Integration as its only bypass actor, and the activity log shows a user identity pushing queue landings to main since. The prove-train-push op is dropped.
