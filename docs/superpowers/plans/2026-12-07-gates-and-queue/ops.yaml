@@ -1,0 +1,42 @@
+schema_version: 3
+ops:
+- id: install-release
+  summary: Install the release that carries this plan on the driver's host and restart the driver and every idle session, so every reader knows queue.release train, schema 17 and the new gate names.
+  phase: post-merge
+  mutating: true
+  check: fr --version
+  apply: scripts/install.sh
+  undo:
+    none: install the previous release with scripts/install.sh --version <previous>
+- id: prove-train-push
+  summary: 'On a throwaway repository with a required-checks rule on its default branch, land one train and record whether the forge admits the push because its tip carries the check, or only with the driver''s identity as that rule''s bypass actor (R35e). Evidence: the push output, host and names redacted.'
+  phase: post-merge
+  needs:
+  - install-release
+  check: proof
+- id: set-release-train
+  summary: Propose queue.release train and queue.release_program in .fr/triage.yaml with fr, approve and merge the configuration PR.
+  phase: post-merge
+  needs:
+  - prove-train-push
+  mutating: true
+  check: 'git show origin/fr-config:.fr/triage.yaml | grep -q ''release: train'''
+  undo:
+    none: a second configuration PR sets queue.release back to workflow
+- id: drop-app-bypass
+  summary: Run the release setup script so that the release app is no bypass actor of any rule on main, and set the driver's identity as R35e's proof requires.
+  phase: post-merge
+  needs:
+  - set-release-train
+  mutating: true
+  interactive: true
+  check: proof
+  apply: scripts/setup-release-app.sh derio-net/super-fr
+  undo:
+    none: run the script's require step again to restore the app as bypass actor of `require ci-ok`
+- id: land-one-batch
+  summary: 'Dispatch one batch, let it land through a train and be closed out, and check: no hold ref, no close-out or archive PR, the landing''s last commit is its release commit, the workflow tagged it with no suite run.'
+  phase: post-merge
+  needs:
+  - drop-app-bypass
+  check: proof
