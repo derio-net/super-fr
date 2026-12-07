@@ -771,3 +771,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p1 created=2026-12-07T16:59:16+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p1 · decision · changes the gate vocabulary every gate reader shares and ships migrations for three kinds
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p2 created=2026-12-07T16:59:19+00:00 -->
+### tier-2026-12-07-gates-and-queue-p2 · decision · splits the DevOps stage's trust model across hosts and removes the queue's barrier
