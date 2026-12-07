@@ -30,8 +30,10 @@ from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.config.space import SPACE_DIR
 from fr.triage.batch_drive import RUNS_DIR, find_run
 from fr.triage.batch_drive_types import GatedRow
+from fr.artifacts.view import ArtifactView
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
+from fr.triage.runview import commit_for, triage_errors, view_of
 
 if TYPE_CHECKING:
     from fr.run.model import RunState
@@ -39,14 +41,16 @@ if TYPE_CHECKING:
 
 ARCHIVED_RUNS_DIR = KIND_DIRS["run-archived"]
 
+ARTIFACT_INPUTS = (KIND_DIRS["acceptance-fragment"],)
+"""What `run_exit` reads of the run's artifacts besides the spec and the plan: the acceptance
+fragments (folded in memory in the snapshot, spec 2026-11-04 R17), read through the view."""
+
 EXIT_INPUTS = (
-    KIND_DIRS["acceptance-fragment"],
     SPACE_DIR,
     LEGACY_CONFIG["verification"],
     LEGACY_CONFIG["workflow"],
 )
-"""What `run_exit` reads besides the spec and the run's plan: the acceptance fragments
-(folded in memory in the snapshot, spec 2026-11-04 R17), the remap and the
+"""What `run_exit` reads besides the artifacts: the remap and the
 install contract (`.fr/`, which holds the repo's own strategy and workflow manifests since
 S1 R9), and those manifests' old paths (R13). The plan
 dir (live and archived) is added per run, so the fr-ops R13 promotion reads its ops."""
@@ -101,29 +105,40 @@ Cursors = list[tuple[str, object]]
 """Every run cursor at a ref, live and archived, as `(text, parsed document)`."""
 
 
-def read_cursors(checkout: Checkout, ref: str) -> Cursors:
+def read_cursors(
+    checkout: Checkout, ref: str, *, branch: str | None = None, view: ArtifactView | None = None
+) -> Cursors:
     """Every live and archived run cursor at *ref* (gh#1399: the close-out archives a run
     before its post-merge gate passes, and the rows it gates still owe). A caller reading
-    many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass)."""
+    many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass); one
+    reading a single branch names it, and only that feature's cursors are read."""
     texts: Cursors = []
-    for runs_dir in (RUNS_DIR, ARCHIVED_RUNS_DIR):
-        for name in checkout.list_dir(ref, runs_dir):
-            if not name.endswith(".yaml"):
-                continue
-            text = checkout.show(ref, f"{runs_dir}/{name}")
-            if text is None:
-                continue
-            where = f"{runs_dir}/{name}"
-            try:
-                doc = yaml.safe_load(text)
-            except yaml.YAMLError as exc:
-                raise TriageError(f"run cursor {where} at {ref} cannot be read: {exc}") from exc
-            if not isinstance(doc, dict):
-                raise TriageError(
-                    f"run cursor {where} at {ref} cannot be read: "
-                    f"not a mapping ({type(doc).__name__})"
-                )
-            texts.append((text, doc))
+    view = view_of(checkout, view)
+    commit = commit_for(view, ref)
+    with triage_errors():
+        for kind in ("run", "run-archived"):
+            if branch is None:
+                found = {
+                    name: text
+                    for files in view.every(kind, commit=commit).values()
+                    for name, text in files.items()
+                }
+            else:
+                found = view.files(kind, branch=branch, commit=commit)
+            for name, text in found.items():
+                if not name.endswith(".yaml"):
+                    continue
+                where = f"{KIND_DIRS[kind]}/{name}"
+                try:
+                    doc = yaml.safe_load(text)
+                except yaml.YAMLError as exc:
+                    raise TriageError(f"run cursor {where} at {ref} cannot be read: {exc}") from exc
+                if not isinstance(doc, dict):
+                    raise TriageError(
+                        f"run cursor {where} at {ref} cannot be read: "
+                        f"not a mapping ({type(doc).__name__})"
+                    )
+                texts.append((text, doc))
     return texts
 
 
@@ -145,7 +160,7 @@ def _run_text(
     when given): more than one run, or a cursor recording another PR (or a `pr` that is not
     a url), raises `TriageError`, so the read is reported and nothing is planned from it."""
     if texts is None:
-        texts = read_cursors(checkout, ref)
+        texts = read_cursors(checkout, ref, branch=branch)
     if pr is not None:
         named = list({
             str(doc.get("run")): (str(doc.get("run")), text, doc)
@@ -180,6 +195,24 @@ def _run_text(
     return run, text
 
 
+def _snapshot(
+    checkout: Checkout,
+    ref: str,
+    view: ArtifactView,
+    branch: str,
+    artifacts: tuple[str, ...],
+    config: tuple[str, ...],
+    root: Path,
+) -> None:
+    """One directory laid out as under `repo`: the run's *artifacts* from the view, then the
+    *config* paths from the product *ref* (the snapshot's own git repository is made last,
+    so it holds both). A view that cannot read its ref is a `TriageError`."""
+    with triage_errors():
+        view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref))
+    if config:
+        checkout.snapshot_paths(ref, config, root)
+
+
 def gated_rows_at(
     checkout: Checkout,
     ref: str,
@@ -209,16 +242,18 @@ def gated_rows_at(
     if found is None:
         return NO_RUN
     run, text = found
+    view = view_of(checkout)
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
         twin = archive_twin(spec) if spec else None
-        paths = (*EXIT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
+        artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
         if blockers:
-            paths += (*_journal_paths(state, spec), *_runbook_paths(checkout, ref))
+            artifacts += _journal_paths(state, spec)
+        config = (*EXIT_INPUTS, *(_runbook_paths(checkout, ref) if blockers else ()))
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
-            checkout.snapshot_paths(ref, paths, root)
+            _snapshot(checkout, ref, view, branch, artifacts, config, root)
             exit_ = run_exit(root, state)
             section = spec_section_at(root, spec)
             held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
@@ -353,6 +388,7 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
     run, text = found
     rows = gated_rows_at(checkout, ref, branch).rows
     owner, _, name = repo.partition("/")
+    view = view_of(checkout)
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
@@ -363,7 +399,8 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
         with tempfile.TemporaryDirectory(prefix="fr-closeout-") as tmp:
             root = Path(tmp) / "tree"
             paths = (KIND_DIRS["journal"], *(p for p in (spec,) if p))
-            checkout.snapshot_paths(ref, paths, root)
+            with triage_errors():
+                view.snapshot(paths, root, branch=branch, commit=commit_for(view, ref))
             missing: tuple[int, ...] = ()
             journals: list[Path] = []
             if spec and (root / spec).is_file():
