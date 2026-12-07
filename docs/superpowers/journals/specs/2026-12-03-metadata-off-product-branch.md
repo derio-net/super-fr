@@ -544,3 +544,8 @@ R29c states them and the void on a diff change
 ### rev2-s26 · finding [open] (reviewer: in scope) · plan 5 before plan 6: the devops-pre pass was in plan 6 and the interim barrier undefined
 
 Raised by the second independent spec review, 2026-12-07, as s26.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s26-resolved created=2026-12-07T15:31:05+00:00 state=fixed resolves=rev2-s26 -->
+### rev2-s26-resolved · finding [fixed] · resolves rev2-s26: plan 5 before plan 6: the devops-pre pass was in plan 6 and the interim barrier undefined
+
+R29c moved to plan 5, R29g split out, section I step 5 defines the interim barrier
