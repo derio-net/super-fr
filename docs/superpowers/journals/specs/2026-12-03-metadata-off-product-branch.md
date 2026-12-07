@@ -609,3 +609,8 @@ Raised by the second independent spec review, 2026-12-07, as s32.
 ### rev2-s32-resolved · finding [fixed] · resolves rev2-s32: R29a dropped the unreadable-carrier case; a merged PR with devops-pre unpassed was in no rule
 
 R29a covers both
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s33 created=2026-12-07T15:31:37+00:00 state=open review_scope=in -->
+### rev2-s33 · finding [open] (reviewer: in scope) · Design shape and the new diagrams did not match the gate split
+
+Raised by the second independent spec review, 2026-12-07, as s33.
