@@ -486,3 +486,8 @@ amendments:
       second is refused with the holder''s name, and a runner that resumes after losing
       its lease writes no state and lands nothing once it has read the lease again.'
     why: 'spec review s13: state what the lease can guarantee'
+  - row: final-not-starved
+    op: retire
+    base: 0
+    notes: replaced by queue-trains
+    why: 'spec review s19: the id names a rejected design'
