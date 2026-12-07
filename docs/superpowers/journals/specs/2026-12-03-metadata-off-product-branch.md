@@ -629,3 +629,8 @@ Raised by the second independent spec review, 2026-12-07, as s34.
 ### rev2-s34-resolved · finding [fixed] · resolves rev2-s34: four requirements were in two plans; section I omitted a plan and placed R42 early
 
 plan list written id by id; section I has a step per plan
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s35 created=2026-12-07T15:31:46+00:00 state=open review_scope=in -->
+### rev2-s35 · finding [open] (reviewer: in scope) · the PR after the switch op belonged to no plan
+
+Raised by the second independent spec review, 2026-12-07, as s35.
