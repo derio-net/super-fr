@@ -991,3 +991,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered-2 created=2026-12-07T22:30:43+00:00 -->
 ### d-cutover-renumbered-2 · decision · cutover has eight phases after its second review: prose and mirrors are phase 3, and the earlier phase-split and tier decisions for p3 to p7 name the older numbering
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p1 created=2026-12-07T22:30:46+00:00 -->
+### phase-split-2026-12-07-cutover-p1 · decision · risk-first: the codemod lands while the constant's value is unchanged, so the flip of phase 2 is a small reviewable diff
