@@ -119,7 +119,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R5
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-readers.sh
   - id: post-merge-status-in-fold
     capability: acceptance matrix
     acceptance: A walk or gate pass recorded after a feature merged changes the row's
