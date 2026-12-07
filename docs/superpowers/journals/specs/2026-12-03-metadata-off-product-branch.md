@@ -925,3 +925,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p4 created=2026-12-07T18:34:26+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p4 · decision · rewrites the queue's pure planner and removes its phases and hold
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p8 created=2026-12-07T18:34:28+00:00 -->
+### tier-2026-12-07-gates-and-queue-p8 · decision · a new state machine for the only writer of main
