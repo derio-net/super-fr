@@ -336,7 +336,8 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R53c
     levels: {}
     status: not-implemented
-    notes: born with the spec
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
   - id: driver-stop-converges
     capability: merge queue
     acceptance: 'A driver stopped at any step of a train is followed by one that reaches
