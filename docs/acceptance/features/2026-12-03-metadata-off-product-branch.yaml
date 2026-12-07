@@ -390,7 +390,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R29g
     levels: {}
     status: not-implemented
-    notes: replaces devops-post-owed after the gates were named ops-pre and ops-post
+    notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
+      candidate
+    scenario: tests/scenarios/ops-gate-split.sh
   - id: release-without-hold
     capability: release
     acceptance: 'At most one release is cut per landed train, by one rule: a final when
