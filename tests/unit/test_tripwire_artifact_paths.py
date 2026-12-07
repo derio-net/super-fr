@@ -295,7 +295,11 @@ def test_the_detector_finds_concatenation_joins_and_a_bare_superpowers() -> None
 # A root that is ALREADY an artifact root by construction (an exported tree, the root an
 # artifact's own path names) says so with `paths.below(root, kind)`.
 
-_ROOT_CALLS = frozenset({"artifact_root", "feature_root", "feature_roots", "search_roots"})
+_ROOT_CALLS = frozenset(
+    {"artifact_root", "feature_root", "feature_roots", "search_roots", "feature_roots_of"}
+)
+"""The resolver's root answers; `feature_roots_of` (fr.acceptance.logical) is
+`paths.feature_roots(paths.space_for(root))` as a tuple."""
 
 
 def _kind_keys(node: ast.AST) -> set[str]:
@@ -319,16 +323,29 @@ def _bound_kinds(keys: set[str]) -> bool:
 
 
 def _bound_constants(trees: dict[str, ast.Module]) -> set[str]:
-    """Module-level names, in any module, assigned a placement-bound `KIND_DIRS` path."""
-    names: set[str] = set()
+    """Module-level names, in any module, assigned a placement-bound `KIND_DIRS` path, or
+    a path derived from such a name (`.as_posix()`, a `/` or `+`, an f-string, a tuple or
+    list holding one), to a fixed point: `FRAGMENTS_REL = FRAGMENTS_DIR.as_posix()`."""
+    assigns: list[tuple[ast.expr, list[str]]] = []
     for tree in trees.values():
         for node in tree.body:
-            value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
-            if value is None or not _bound_kinds(_kind_keys(value)):
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets = [node.target]
+            else:
                 continue
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            names |= {t.id for t in targets if isinstance(t, ast.Name)}
-    return names
+            assigns.append((node.value, [t.id for t in targets if isinstance(t, ast.Name)]))
+    names: set[str] = set()
+    while True:
+        more = set(names)
+        for value, targets in assigns:
+            over = value.elts if isinstance(value, (ast.Tuple, ast.List)) else [value]
+            if _bound_kinds(_kind_keys(value)) or any(_builds_bound_path(v, names) for v in over):
+                more |= set(targets)
+        if more == names:
+            return names
+        names = more
 
 
 def _resolved_names(tree: ast.AST) -> set[str]:
@@ -355,7 +372,17 @@ def _right_is_bound(node: ast.AST, constants: set[str]) -> bool:
         return node.attr in constants
     if isinstance(node, ast.Call) and _call_name(node) in _PATH_CALLS and len(node.args) == 1:
         return _right_is_bound(node.args[0], constants)
+    if isinstance(node, ast.Subscript) and _is_kind_table(node.value):
+        # `KIND_DIRS[kind]`: a variable key may name any kind, placement-bound included.
+        if not (isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
+            return True
     return _bound_kinds(_kind_keys(node)) and isinstance(node, ast.Subscript)
+
+
+def _is_kind_table(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == "KIND_DIRS") or (
+        isinstance(node, ast.Attribute) and node.attr == "KIND_DIRS"
+    )
 
 
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -479,6 +506,23 @@ def _path_names(nodes: list[ast.AST], constants: set[str]) -> set[str]:
         names = more
 
 
+_GIT_SUBCOMMANDS = frozenset(
+    {"ls-tree", "show", "cat-file", "log", "rev-parse", "rev-list", "diff", "ls-files",
+     "archive", "blame", "grep", "merge-base", "add", "rm", "mv", "checkout", "status",
+     "commit", "restore"}
+)  # fmt: skip
+"""A literal argv starting with one of these is a git argv even without `"git"` first:
+`run(["ls-tree", sha, "--", path])` through a git runner (acceptance/fold.py)."""
+
+
+def _is_git_argv(node: ast.List | ast.Tuple) -> bool:
+    first = node.elts[0] if node.elts else None
+    return first is not None and (
+        _is_str(first, "git")
+        or (isinstance(first, ast.Constant) and first.value in _GIT_SUBCOMMANDS)
+    )
+
+
 def _flat(nodes: list[ast.expr]) -> list[ast.expr]:
     """*nodes* with one level of tuple, list or starred literal opened."""
     out: list[ast.expr] = []
@@ -505,11 +549,7 @@ def git_path_uses(source: str, constants: set[str]) -> list[tuple[int, str]]:
         for node in nodes:
             if isinstance(node, ast.Call) and _is_git_call(node):
                 check([*node.args, *(kw.value for kw in node.keywords)])
-            elif (
-                isinstance(node, (ast.List, ast.Tuple))
-                and node.elts
-                and _is_str(node.elts[0], "git")
-            ):
+            elif isinstance(node, (ast.List, ast.Tuple)) and _is_git_argv(node):
                 check(list(node.elts))
     return sorted(found)
 
@@ -529,7 +569,9 @@ def reader_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
 PENDING_READERS: tuple[str, ...] = (
     # No phase of plan readers-and-closeout converts archive.py, acceptance_cmd.py,
     # push_cmd.py, isolation/local.py or isolation/preserve.py: the plan journal's owed
-    # entry `pending-readers-unplanned` names them.
+    # entry `pending-readers-unplanned` names them; acceptance/fold.py (its own tip's
+    # fragment listing, found by review p1-r3) is named by `pending-readers-unplanned-fold`.
+    "fr/acceptance/fold.py",  # ls-tree/cat-file of FRAGMENTS_REL at a tip: owed, not planned
     "fr/archive.py",  # the plan archive reads PLANS_REL at a ref
     "fr/closeout.py",  # phase 3
     "fr/commands/acceptance_cmd.py",  # the retired matrix, read at a ref
@@ -905,3 +947,56 @@ def test_the_same_code_inside_fr_artifacts_is_not_flagged() -> None:
     for planted in (_PLANTED_GIT_PATHS, _PLANTED_LOOP_JOINS):
         assert reader_offences("fr/artifacts/view.py", planted, constants) == []
         assert reader_offences("fr/triage/ledger.py", planted, constants) != []
+
+
+# --- review p1-r3: forms the first scanner missed ---------------------------------------
+
+_PLANTED_DERIVED = """
+from pathlib import Path
+from fr.artifacts.paths import KIND_DIRS
+
+FRAGMENTS_DIR = Path(KIND_DIRS["acceptance-fragment"])
+FRAGMENTS_REL = FRAGMENTS_DIR.as_posix()
+RUNS_SUB = f"{FRAGMENTS_REL}/sub"
+BOTH = (FRAGMENTS_DIR, Path("x"))
+NOT_A_PATH = len("x")
+"""
+
+
+def test_a_constant_derived_from_a_bound_one_is_bound_too() -> None:
+    constants = _bound_constants({"m": ast.parse(_PLANTED_DERIVED)})
+    assert constants == {"FRAGMENTS_DIR", "FRAGMENTS_REL", "RUNS_SUB", "BOTH"}
+
+
+_PLANTED_SUBCOMMAND_ARGV = """
+from fr.artifacts.paths import KIND_DIRS
+
+FRAGMENTS_REL = KIND_DIRS["acceptance-fragment"]
+
+
+def tip(run, sha, kind, root):
+    a = run(["ls-tree", "-z", sha, "--", f"{FRAGMENTS_REL}/"], None)
+    b = run(("cat-file", "-e", f"{sha}:{FRAGMENTS_REL}/x.yaml"))
+    c = ["echo", "ls-tree", f"{FRAGMENTS_REL}/"]
+    d = root / KIND_DIRS[kind]
+    e = checkout.show(sha, f"{KIND_DIRS[kind]}/x")
+"""
+
+
+def test_a_git_argv_by_subcommand_and_a_variable_kind_key_are_flagged() -> None:
+    constants = _bound_constants({"m": ast.parse(_PLANTED_SUBCOMMAND_ARGV)})
+    joins = [line for line, _ in raw_root_joins(_PLANTED_SUBCOMMAND_ARGV, constants)]
+    uses = [line for line, _ in git_path_uses(_PLANTED_SUBCOMMAND_ARGV, constants)]
+    assert joins == [11]
+    assert uses == [8, 9, 12]
+
+
+def test_a_root_from_feature_roots_of_is_the_resolvers_answer() -> None:
+    planted = (
+        "from fr.artifacts import paths\n"
+        "def f(root, kind):\n"
+        "    for froot in feature_roots_of(root):\n"
+        "        d = froot / paths.KIND_DIRS[kind]\n"
+        "    e = root / paths.KIND_DIRS[kind]\n"
+    )
+    assert [line for line, _ in raw_root_joins(planted, set())] == [5]
