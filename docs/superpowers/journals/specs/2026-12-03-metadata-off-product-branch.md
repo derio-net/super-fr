@@ -738,3 +738,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p5 created=2026-12-07T16:54:14+00:00 -->
 ### phase-split-2026-12-07-cutover-p5 · decision · ask: R25 to R27, this repo's CI and release off main
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p6 created=2026-12-07T16:54:17+00:00 -->
+### phase-split-2026-12-07-cutover-p6 · decision · ask: R45, the rehearsal scenario over the whole cut-over
