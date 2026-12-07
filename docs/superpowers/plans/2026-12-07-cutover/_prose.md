@@ -1,8 +1,5 @@
 # Cut-over
 
-> After the plan review (2026-12-07) this plan has seven phases: a new phase 1 puts every path literal behind the root constant, and the phases drawn below as 1 to 6 are now 2 to 7. A new op, `release-final`, precedes the move.
-
-
 Plan 2 of 4 for spec `2026-12-03-metadata-off-product-branch` (R21–R23, R25–R27, R43–R48
 with R43a, R54, R55). It starts after plan 1 (`2026-12-07-readers-and-closeout`) has
 landed and been released, on a branch of its own.
@@ -15,15 +12,19 @@ this repo's artifacts to the `fr` branch and its configuration to `fr-config`.
 
 ```mermaid
 flowchart LR
-  P1[1 docs/fr root] --> P2[2 the move: fr-config first, blockers, clean main]
-  P1 --> P3[3 change fragments on fr]
-  P1 --> P4[4 config PRs by an app]
-  P1 --> P5[5 CI and release off main]
-  P2 --> P6[6 rehearsal scenario]
-  P3 --> P6
-  P5 --> P6
-  P6 --> R{{op: rehearse on a throwaway clone}}
-  R --> C{{ops: release, move, rule, carry branches, land the removal}}
+  P1[1 every path behind the root constant] --> P2[2 the root is docs/fr: refusal, rename, hooks]
+  P2 --> P3[3 the move: fr-config first, blockers, clean main]
+  P2 --> P4[4 change fragments on fr]
+  P2 --> P5[5 config PRs by an app]
+  P2 --> P6[6 CI and release off main]
+  P3 --> P7[7 rehearsal scenario]
+  P4 --> P7
+  P6 --> P7
+  P7 --> R{{op: rehearse on a throwaway clone}}
+  R --> T{{op: copy the triage inputs to the state branch}}
+  T --> F{{op: release-final, a final with an explicit version}}
+  F --> M{{op: move-to-quiet}}
+  M --> C{{ops: fr-config rule, carry branches, land the removal, one config change by the app}}
 ```
 
 ## What changes on disk at the cut-over
@@ -45,9 +46,9 @@ flowchart LR
 
 ## Rules every phase keeps
 
-- This repo is still on `repo` while the plan is built. Phase 1 renames this repo's own
-  root to `docs/fr/` with `fr migrate artifacts --yes`; nothing else of this repo moves
-  before the ops.
+- This repo is still on `repo` while the plan is built. Phase 1 changes no path. Phase 2
+  renames this repo's own root to `docs/fr/` with `fr migrate artifacts --yes`; nothing
+  else of this repo moves before the ops.
 - Every phase keeps the `repo` behaviour for a repo that has not moved, and says so with a
   test.
 - The move writes nothing until every refusal has been checked.
@@ -55,7 +56,10 @@ flowchart LR
 
 ## Operations
 
-`ops.yaml` holds them, all post-merge, in order: the rehearsal, the triage-state copy, the
-move, the `fr-config` rule, the branches, the removal PR, and the live proof of a
-configuration change by the app. The move waits for a final release, so that no change
-fragment is pending.
+`ops.yaml` holds them, all post-merge, in order: the rehearsal, the triage-state copy, a final
+release, the move, the `fr-config` rule, the branches, the removal PR, and the live proof of
+a configuration change by the app. The automatic final release is held by this plan's own
+post-merge gate, and the move refuses while a change fragment is pending, so `release-final`
+cuts the final with an explicit version first. The removal PR also deletes this repo's
+`docs/triage/` and what is left below `.changes/`: the move itself removes the artifact trees
+only.

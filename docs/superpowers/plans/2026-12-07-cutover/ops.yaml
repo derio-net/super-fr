@@ -1,16 +1,18 @@
 schema_version: 3
 ops:
 - id: rehearse-cutover
-  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence. The evidence also shows `fr run adopt` finding this spec's two later plans on the moved clone. The scratch clone has its pending change fragment removed first (the move refuses while one is tracked), and a local remote has no PR to read, which the move says.
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence. The clone's pending change fragments are removed first (the move refuses while one is tracked), and a local remote has no PR to read, which the move says. The last command shows `fr run adopt` finding one of this spec's later plans on the moved clone.
   phase: post-merge
   check: proof
   commands:
   - git clone --mirror "$(git remote get-url origin)" "$SCRATCH/origin.git"
   - git clone "$SCRATCH/origin.git" "$SCRATCH/clone" && cd "$SCRATCH/clone"
+  - 'git switch -c rehearsal/no-fragments && git rm -q --ignore-unmatch ''.changes/*.yaml'' && git commit -q --allow-empty -m ''rehearsal: no pending fragment'' && git push -q origin HEAD:main'
   - fr acceptance status > "$SCRATCH/before.txt"
   - fr placement move --to quiet
   - fr acceptance status > "$SCRATCH/after.txt" && diff "$SCRATCH/before.txt" "$SCRATCH/after.txt"
   - fr validate artifacts
+  - eval "$(fr settings paths --shell)" && git switch -c rehearsal/adopt origin/main && fr run adopt "$FR_PLANS_DIR/2026-12-07-gates-and-queue"
 - id: copy-triage-state
   summary: Copy the inputs kept below docs/triage/ (judgements, origins, subsystems, architecture/, snapshots/, history/) to the scope's state branch fr-triage/s-f7ea4061 on origin, with the triage state writer, before the directory leaves main.
   phase: post-merge
@@ -21,7 +23,7 @@ ops:
   undo:
     none: the state branch keeps its history; the copy adds files and removes none
 - id: release-final
-  summary: 'Cut a final release by hand with an explicit version: this plan''s own post-merge gate holds the automatic final, and the move refuses while a change fragment is pending (R44).'
+  summary: 'Cut a final release with an explicit version: this plan''s own post-merge gate holds the automatic final, and the move refuses while a change fragment is pending (R44).'
   phase: post-merge
   needs:
   - copy-triage-state
@@ -32,7 +34,7 @@ ops:
   undo:
     none: a release is not withdrawn; a later release supersedes it
 - id: move-to-quiet
-  summary: Between waves and after a final release, run the move on this repo. It creates fr-config with the switch and the configuration, then moves the artifacts to the fr branch.
+  summary: Between waves and after the final release, run the move on this repo. It creates fr-config with the switch and the configuration first, then moves the artifacts to the fr branch.
   phase: post-merge
   needs:
   - release-final
@@ -53,7 +55,7 @@ ops:
   undo:
     none: remove the ruleset `protect fr-config` in the repository settings
 - id: carry-branches
-  summary: In the workspace of each open branch the move listed, run fr placement migrate-branch, or close the branch.
+  summary: In the workspace of each open branch the move listed, run fr placement migrate-branch, which carries the branch's artifacts and its change fragment to its feature root, or close the branch.
   phase: post-merge
   needs:
   - move-to-quiet
@@ -62,7 +64,7 @@ ops:
   undo:
     none: each branch's migration is one commit on that branch; revert it there
 - id: land-removal
-  summary: 'Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. This repo''s removal PR also deletes what is left below .changes/ (its README); the generic move does not. It also deletes docs/triage/ (the move no longer knows an export directory) and rewrites the pages that link a removed path (docs/reference/components.md has one). Not undone by the reverse move: docs/triage/ and .changes/README.md.'
+  summary: 'Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. The move''s removal commit deletes the two artifact trees only; in this repo the PR also deletes docs/triage/ and what is left below .changes/ (its README), and rewrites the pages that link a removed path (docs/reference/components.md has one). Not undone by the reverse move: docs/triage/ and .changes/README.md.'
   phase: post-merge
   needs:
   - protect-fr-config
