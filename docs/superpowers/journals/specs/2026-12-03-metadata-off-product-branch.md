@@ -706,3 +706,6 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p5 created=2026-12-07T16:33:51+00:00 -->
 ### phase-split-2026-12-07-readers-and-closeout-p5 · decision · ask: R8 to R12, close-out under quiet with no PR
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p6 created=2026-12-07T16:33:54+00:00 -->
+### phase-split-2026-12-07-readers-and-closeout-p6 · decision · ask: R16 to R18, the export PR removed and the PR body's spec sections
