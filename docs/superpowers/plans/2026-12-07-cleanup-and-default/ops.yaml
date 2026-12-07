@@ -1,0 +1,19 @@
+schema_version: 3
+ops:
+- id: org-rollout-listing
+  summary: 'Run the rollout script with no --yes and read the listing: every fr-enabled repo of the orgs with its state. The org names are typed at the terminal and appear in no record.'
+  phase: post-merge
+  interactive: true
+  check: proof
+  apply: scripts/fr-adopt-quiet.py
+- id: org-rollout
+  summary: 'Install the configuration app on the repos that should have it, then run the script with --yes on the repos chosen, and a second time to see that it changes nothing. Evidence: the final listing with every org, repo and host name redacted (Test Plan step 4).'
+  phase: post-merge
+  needs:
+  - org-rollout-listing
+  mutating: true
+  interactive: true
+  check: proof
+  apply: scripts/fr-adopt-quiet.py --yes
+  undo:
+    none: 'per repo: fr placement move --to repo in the clone the script kept, then close the removal PR'
