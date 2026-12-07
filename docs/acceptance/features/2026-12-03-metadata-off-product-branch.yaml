@@ -43,7 +43,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R41
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
   - id: placement-move-rehearsed
     capability: artifact placement
     acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
