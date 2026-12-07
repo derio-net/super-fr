@@ -822,6 +822,15 @@ after    train of ready code PRs, each slot ending in its release commit ─ CI 
 
 strategy: candidate
 - artifact-view-one-reader: none — a tripwire test in CI fails any module outside `fr.artifacts` that joins an artifact directory to a root
+- gate-pass-walks-owed: none — unit tests in CI parse the old and new pass marker and pin what close-out records for each
+- triage-export-removed: none — unit tests in CI show the pass plans no export entry and the config reader refuses `export.path`
+- placement-defects-fixed: none — unit tests in CI reproduce each of the three defects on a real git fixture and show the fix
+- queue-entry-states: none — unit tests in CI cover the closed set of entry states and each transition of the pure pass
+- approval-at-labelled-head: none — unit tests in CI pin the approval to the head and patch-id the label event names
+- queue-state-durable: none — unit tests in CI restart the pass from stored state and compare the plan
+- queue-one-runner: none — unit tests in CI race two drivers on a real git remote and show one landing push
+- driver-stop-converges: none — unit tests in CI stop the driver at each step and show the next pass converges
+- final-gates-by-environment: none — unit tests in CI feed `fr release status` facts for each environments setting
 - cutover-live: live — only the real repository, its open branches and its forge rules can show the move; it is the op the devops gate holds
 - queue-continuous-live: live — a real PR landing on this repo with no hold, and the workflow tagging the release commit the train carried, need the released driver and the forge
 - config-change-by-app: live — the app token, the environment and the review rule exist only on the forge
