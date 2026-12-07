@@ -780,3 +780,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p5 created=2026-12-07T16:59:23+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p5 · decision · a concurrency path: the lease, compare-and-swap state and resume after a stop
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p6 created=2026-12-07T16:59:26+00:00 -->
+### tier-2026-12-07-gates-and-queue-p6 · decision · a new state machine for the only writer of main
