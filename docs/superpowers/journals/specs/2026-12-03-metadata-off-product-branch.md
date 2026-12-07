@@ -797,3 +797,6 @@ A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and 
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cleanup-and-default-p2 created=2026-12-07T17:01:45+00:00 -->
 ### phase-split-2026-12-07-cleanup-and-default-p2 · decision · ask: R42, runner dispatch under quiet
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cleanup-and-default-p3 created=2026-12-07T17:01:47+00:00 -->
+### phase-split-2026-12-07-cleanup-and-default-p3 · decision · ask: R39 to R41, the default of fr settings init and the deprecation notice
