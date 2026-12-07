@@ -30,6 +30,8 @@ phase:
   - docs/*.md
   - docs/triage/README.md
   - AGENTS.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
   estimate_lines: 700
 tasks:
 - number: 1
@@ -53,7 +55,7 @@ tasks:
       GREEN: implement in record/pr_body.py, one function per section, with `blob_url(root, sha, path) -> str | None` beside the host helpers of `fr._hosts` (phase 7 reuses it), and add `Requirements` to the required sections `deliver` checks through `fr.gh.view_pr_body`. Run green.
   - id: P6.T2.S3
     text: |-
-      REFACTOR and close: update the fr-goal explainer's paragraph on the PR body and docs/triage/README.md (`uv run fr docs check`). Set the rows `triage-export-removed` and `pr-body-renders-spec` to `ci` with their tests as levels. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      REFACTOR and close: update the fr-goal explainer's paragraph on the PR body and docs/triage/README.md (`uv run fr docs check`). Set the rows `triage-export-removed` and `pr-body-renders-spec` to `ci` with their tests as levels. Scenario: extend `tests/scenarios/quiet-closeout.sh` with a section that, with the installed candidate `fr` on a quiet fixture repo, shows the rendered PR body holding the spec's requirements table and a link pinned to the pushed `fr` commit; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P6.T1.S1:

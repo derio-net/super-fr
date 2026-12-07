@@ -27,6 +27,8 @@ phase:
   - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
   - docs/explainers/*.md
   - docs/*.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
   estimate_lines: 800
 tasks:
 - number: 1
@@ -59,7 +61,7 @@ tasks:
       GREEN: `release_cmd.owed_rows_reader` calls `gated_rows_at`, so it needs only this: a `TriageError` from an unreachable view returns `None` there, and in `commands/triage_drive_loose.py::_read` it is reported once per repo. Run both test files green.
   - id: P2.T3.S3
     text: |-
-      REFACTOR: remove from `PENDING_READERS` every triage module this phase converted (the tripwire fails for an entry that is clean but still listed). The archive readers `batch_drive.is_archived`, `archive_allowed`, `attributed` and `gitseam.Worktree.archive_moves` stay listed for phase 5. Set the row: `uv run fr acceptance set-status --id driver-reads-quiet-runs --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_triage_ledger_quiet.py#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `fix(triage): the driver reads a quiet repo's runs from the fr branch`.
+      REFACTOR: remove from `PENDING_READERS` every triage module this phase converted (the tripwire fails for an entry that is clean but still listed). The archive readers `batch_drive.is_archived`, `archive_allowed`, `attributed` and `gitseam.Worktree.archive_moves` stay listed for phase 5. Set the row: `uv run fr acceptance set-status --id driver-reads-quiet-runs --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_triage_ledger_quiet.py#<test>` (or the step record's `acceptance:` entry). Scenario: create `tests/scenarios/quiet-readers.sh` (source `_common.sh` and `_placement_walk.sh`, as tests/scenarios/placement-merged-status.sh does) and add its test to tests/integration/test_scenarios.py with a section that, with the installed candidate `fr` on a quiet fixture repo, shows `fr triage drive loose` and `fr release status` reading a merged feature's gated row from the fr branch, and refusing when `origin/fr` is not fetched; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `fix(triage): the driver reads a quiet repo's runs from the fr branch`.
 state:
   steps:
     P2.T1.S1:

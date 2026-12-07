@@ -42,6 +42,8 @@ phase:
   - .claude/rules/acceptance-matrix.md
   - .opencode/instructions/*.md
   - AGENTS.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
   estimate_lines: 1100
 tasks:
 - number: 1
@@ -82,7 +84,7 @@ tasks:
       GREEN: make `triage_batch_cmd.gate_pass_url`'s read return the parsed `GatePass` beside the URL and thread it into `member_steps`; skip the owed gate's steps and add the link. Run the file green.
   - id: P4.T4.S3
     text: |-
-      REFACTOR and shape: the acceptance fragment kind gains a second home. Add the ledger root's locator to the `acceptance-fragment` kind so that `iter_paths_of` and `fr validate artifacts` reach `ledger/*/docs/acceptance/features/*.yaml`, and extend `validate_fragment` to accept a ledger fragment (no `rows`, amendments only, `feature` equal to the file stem). No file changes shape, so the kind's `current_version` stays: write that reason in the phase note (an older fr never lists the directory and refuses nothing). Update `.claude/rules/acceptance-matrix.md` (where a post-merge amendment goes under quiet), regenerate its mirror with `scripts/sync-opencode.py`, and update the acceptance explainer. Set both rows to `ci` with their tests as levels (`uv run fr acceptance set-status --id post-merge-status-in-fold ...` and `--id gate-pass-walks-owed ...`). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Also run `uv run fr validate artifacts`. Commit.
+      REFACTOR and shape: the acceptance fragment kind gains a second home. Add the ledger root's locator to the `acceptance-fragment` kind so that `iter_paths_of` and `fr validate artifacts` reach `ledger/*/docs/acceptance/features/*.yaml`, and extend `validate_fragment` to accept a ledger fragment (no `rows`, amendments only, `feature` equal to the file stem). No file changes shape, so the kind's `current_version` stays: write that reason in the phase note (an older fr never lists the directory and refuses nothing). Update `.claude/rules/acceptance-matrix.md` (where a post-merge amendment goes under quiet), regenerate its mirror with `scripts/sync-opencode.py`, and update the acceptance explainer. Set both rows to `ci` with their tests as levels (`uv run fr acceptance set-status --id post-merge-status-in-fold ...` and `--id gate-pass-walks-owed ...`). Scenario: create `tests/scenarios/quiet-closeout.sh` (source `_common.sh` and `_placement_walk.sh`, as tests/scenarios/placement-merged-status.sh does) and add its test to tests/integration/test_scenarios.py with a section that, with the installed candidate `fr` on a quiet fixture repo, shows a `set-status --feature` for a merged feature landing in `ledger/<feature-id>/` and read as `walked` from a second clone; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Also run `uv run fr validate artifacts`. Commit.
 state:
   steps:
     P4.T1.S1:

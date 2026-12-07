@@ -43,6 +43,7 @@ phase:
   - docs/explainers/*.md
   - docs/*.md
   - AGENTS.md
+  - tests/integration/test_scenarios.py
   estimate_lines: 1300
 tasks:
 - number: 1
@@ -86,7 +87,7 @@ tasks:
       GREEN: fix the findings path for quiet and stealth (#1883: find where the `repo` close-out files findings, in archive_followups.py, and why the quiet path skips it), and make every close-out write take the owning feature's root from the view, never `artifact_root(repo_root)`. Run green.
   - id: P5.T4.S3
     text: |-
-      REFACTOR and close: delete from `PENDING_READERS` the modules converted here. Update the pages that describe the collected close-out (`uv run fr docs check` names them) and AGENTS.md's waves paragraph. Set the rows `closeout-no-pr` and `closeout-held-is-loud` to `ci` with their tests as levels. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `feat(closeout): under quiet a close-out is one write to the fr branch`.
+      REFACTOR and close: delete from `PENDING_READERS` the modules converted here. Update the pages that describe the collected close-out (`uv run fr docs check` names them) and AGENTS.md's waves paragraph. Set the rows `closeout-no-pr` and `closeout-held-is-loud` to `ci` with their tests as levels. Scenario: extend `tests/scenarios/quiet-closeout.sh` with a section that, with the installed candidate `fr` on a quiet fixture repo, shows a close-out that makes one push of `fr`, opens no branch on the product remote, prints `already closed out` the second time, and exits non-zero with the reasons when a step has no outcome; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `feat(closeout): under quiet a close-out is one write to the fr branch`.
 state:
   steps:
     P5.T1.S1:

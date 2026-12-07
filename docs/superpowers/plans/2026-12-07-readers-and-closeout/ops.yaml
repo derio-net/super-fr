@@ -1,0 +1,2 @@
+schema_version: 3
+none: this plan changes code only; the spec's command steps (rehearsal, cut-over, switch, rollout) are ops of the cutover, gates-and-queue and cleanup-and-default plans
