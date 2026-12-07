@@ -904,3 +904,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p4-1 created=2026-12-07T18:34:10+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p4-1 · decision · ask: R28 and R30, the continuous queue with no waves or hold, off the repo placement only
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p5-1 created=2026-12-07T18:34:13+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p5-1 · decision · ask: R29, R31 and R32, one entry kind and the closed set of states
