@@ -589,3 +589,8 @@ Raised by the second independent spec review, 2026-12-07, as s30.
 ### rev2-s30-resolved · finding [fixed] · resolves rev2-s30: R29f took state from the unreviewed ledger root
 
 R29f takes trust from the forge alone and reads the ledger root as evidence only
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s31 created=2026-12-07T15:31:27+00:00 state=open review_scope=in -->
+### rev2-s31 · finding [open] (reviewer: in scope) · R29d had no exit for a stuck earlier op and no order for unscoped instances
+
+Raised by the second independent spec review, 2026-12-07, as s31.
