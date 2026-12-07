@@ -1003,3 +1003,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p5-2 created=2026-12-07T22:30:53+00:00 -->
 ### phase-split-2026-12-07-cutover-p5-2 · decision · ask: R54 and R55, change fragments on the fr branch
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p6-3 created=2026-12-07T22:30:56+00:00 -->
+### phase-split-2026-12-07-cutover-p6-3 · decision · ask: R21 to R23, configuration PRs by an app
