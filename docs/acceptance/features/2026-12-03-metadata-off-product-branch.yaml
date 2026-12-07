@@ -511,7 +511,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R29f
     levels: {}
     status: not-implemented
-    notes: born with the spec amendment of 2026-12-07
+    notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
+      candidate
+    scenario: tests/scenarios/ops-gate-split.sh
 amendments:
   - row: quiet-is-the-default
     op: reword
