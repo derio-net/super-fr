@@ -534,3 +534,8 @@ Read-only reviewer in a separate context. Nothing was run by it and no diagram w
 ### rev2-s25 · finding [open] (reviewer: in scope) · R29c dropped the head pin, confirmation and adder trust of the pre-merge release
 
 Raised by the second independent spec review, 2026-12-07, as s25.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s25-resolved created=2026-12-07T15:31:01+00:00 state=fixed resolves=rev2-s25 -->
+### rev2-s25-resolved · finding [fixed] · resolves rev2-s25: R29c dropped the head pin, confirmation and adder trust of the pre-merge release
+
+R29c states them and the void on a diff change
