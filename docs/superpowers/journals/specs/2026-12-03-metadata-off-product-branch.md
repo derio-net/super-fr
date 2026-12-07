@@ -584,3 +584,8 @@ R29a limits the name to 26 characters, with refusals
 ### rev2-s30 · finding [open] (reviewer: in scope) · R29f took state from the unreviewed ledger root
 
 Raised by the second independent spec review, 2026-12-07, as s30.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s30-resolved created=2026-12-07T15:31:25+00:00 state=fixed resolves=rev2-s30 -->
+### rev2-s30-resolved · finding [fixed] · resolves rev2-s30: R29f took state from the unreviewed ledger root
+
+R29f takes trust from the forge alone and reads the ledger root as evidence only
