@@ -3,7 +3,7 @@ run: 2026-12-03-feat-metadata-off-product-branch
 workflow: fr-goal@1
 branch: feat/metadata-off-product-branch
 started: '2026-12-03T17:05:26+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -54,7 +54,11 @@ steps:
           returned: '2026-12-07T17:02:29+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-07T18:14:29+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
