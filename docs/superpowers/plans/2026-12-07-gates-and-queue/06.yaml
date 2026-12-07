@@ -1,0 +1,71 @@
+schema_version: 2
+phase:
+  number: 6
+  title: A first approval is recorded at the head the approver labelled (R33)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - approval-at-labelled-head
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/approval.py
+  - packages/fr/src/fr/triage/label_trust.py
+  - packages/fr/src/fr/ghclient.py
+  - packages/fr/src/fr/real_ghclient.py
+  - packages/fr/src/fr/real_ghrestclient.py
+  - packages/fr/src/fr/real_glabclient.py
+  - packages/fr/src/fr/real_teaclient.py
+  - packages/fr/src/fr/triage/model.py
+  - tests/unit/test_triage_approval.py
+  - tests/unit/test_merge_train_approval.py
+  - tests/unit/test_real_gh*.py
+  - tests/unit/fixtures/**
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 500
+tasks:
+- number: 1
+  title: The forge port reads the pushes of a PR's head branch (R33)
+  steps:
+  - id: P6.T1.S1
+    text: |-
+      RED: tests/unit/test_real_ghrestclient.py and the GraphQL client's test, on captured responses of the repository activity route (`GET /repos/<owner>/<repo>/activity?ref=refs/heads/<branch>`, captured from a `derio-net` PR, one of them for a branch already deleted; any other identity redacted at capture, as the third-party privacy rule asks): `head_changes(repo, pr)` returns the ordered list of `(push time, head before, head after, forced)` for the PR's head branch, and `None` when the forge cannot give it: a PR from a fork (the head repository is not the base repository), an activity list that does not reach back to the PR's creation, glab and tea (`UnsupportedForgeOperation` is mapped to `None`). A second test pins why the PR timeline is not the source: a captured timeline whose `committed` event carries a date before the label, for a commit the activity list shows pushed after it, and `head_changes` follows the activity list. Run: FAIL (no such method).
+  - id: P6.T1.S2
+    text: |-
+      GREEN: add `head_changes` to `GhClient` (ghclient.py) and both GitHub clients on the activity route, which is REST only and so works under `forge.api: rest` too; page it until the PR's creation time. Run green.
+- number: 2
+  title: The approval names the newest head pushed before the label (#1815)
+  steps:
+  - id: P6.T2.S1
+    text: |-
+      RED: tests/unit/test_triage_approval.py: with heads A (10:00) and B (10:10) and the `approved-fr` label added at 10:05, `settle_approvals` records the first approval at A with A's patch-id, although the live head the driver reads is B; the PR is then approved only if B is a clean succession of A by patch-id (`clean_since`), else `unapproved` with the reason `head moved after the approval`. When the label time equals a push time, when `head_changes` is `None`, or when a force-push sits between the label and the read and the patch-ids differ, the approval is refused and the state is `unapproved`, naming what could not be told. The same for `settle_entry_approval`. An approval recorded before this change keeps its head. Run: FAIL (today `First` is recorded at the live head).
+  - id: P6.T2.S2
+    text: |-
+      GREEN: implement `labelled_head(events, head_changes) -> sha | Unknown` in packages/fr/src/fr/triage/approval.py and use it in both settle functions; no new event field is needed (the approval event already stores head and patch-id). Run the file and `uv run pytest tests/unit/test_merge_train_approval.py -q --no-cov`: green. Set the row: `uv run fr acceptance set-status --id approval-at-labelled-head --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P6.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

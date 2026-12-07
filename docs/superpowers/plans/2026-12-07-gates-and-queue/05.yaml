@@ -1,0 +1,88 @@
+schema_version: 2
+phase:
+  number: 5
+  title: One entry kind and a closed set of states (R29, R31, R32)
+  tag: agentic
+  depends_on:
+  - 3
+  - 4
+  tracking_issue: null
+  acceptance:
+  - queue-continuous
+  - queue-entry-states
+  tier: hard
+  files:
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/queue_exec.py
+  - packages/fr/src/fr/triage/queue_trust.py
+  - packages/fr/src/fr/triage/readiness.py
+  - packages/fr/src/fr/triage/batch_drive*.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/batch_closeout.py
+  - packages/fr/src/fr/triage/closeout_revive.py
+  - packages/fr/src/fr/triage/batch_preflight.py
+  - packages/fr/src/fr/triage/handback*.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/legacy.py
+  - packages/fr/src/fr/triage/batch.py
+  - packages/fr/src/fr/triage/check.py
+  - packages/fr/src/fr/triage/wave_report.py
+  - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/release_status.py
+  - tests/unit/test_wave_queue_*.py
+  - tests/unit/test_queue_*.py
+  - tests/unit/test_triage_*.py
+  - tests/integration/test_queue_*.py
+  - tests/unit/test_tripwire_module_budget.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: One entry kind with one admission rule (R29)
+  steps:
+  - id: P5.T1.S1
+    text: |-
+      RED: tests/unit/test_wave_queue_planner.py and tests/unit/test_triage_readiness_queue.py: the only entry is a code PR (a batch's, or one the operator added with `fr triage queue add`), admitted when it is open, approved at a recorded head, its own head green, not conflicting, and `gate:ops-pre` is not held (R36a's rule arrives in phase 8). No close-out, archive, export or housekeeping entry is planned, admitted or trusted; `other_readiness`, `refused_others` and `_housekeeping_reads` are gone. A judgements file with those four kinds in its `queues:` records and events loads, and its entries are shown as `legacy` and never planned. Run: FAIL.
+  - id: P5.T1.S2
+    text: |-
+      GREEN: collapse `OtherEntry` and `Admitted` to the operator-added PR; move `JUDGEMENTS_SCHEMA` to 17 here (a file stamped 16 or lower loads through the frozen reader, and `_EVENT_SCHEMAS` gets its 17 row; later phases add their events to that row, 17 being unreleased until this plan's PR lands); freeze the old `QueueEntryKind` and `QueueRecord` as `packages/fr/src/fr/triage/legacy.py::QueueRecordV16` with its vocabularies inlined and its source pinned by a sha test (the artifact-versioning rule's pattern, applied to the judgements file though it is no registered kind); delete packages/fr/src/fr/triage/batch_closeout.py's collected close-out PR path, closeout_revive.py and the archive-name rules of batch_drive.py that plan 1 left for `repo` (plan 1's in-process close-out is the one that remains). Run the touched files green.
+- number: 2
+  title: Every known PR is on the queue line with one state from a closed set (R31,
+    R32)
+  steps:
+  - id: P5.T2.S1
+    text: |-
+      RED: tests/unit/test_triage_queue_states.py: `wave_queue.states(snapshot)` gives exactly one of `unapproved`, `ready`, `red at <sha>: <checks>`, `conflicts: <paths>`, `gated: <gate>`, `waiting: gates of wave <N>` (phase 8), `in train <id> slot <k>`, `landed <sha>` and `legacy` for every PR the queue knows, and a property test over generated snapshots finds no PR with none or two. A new read-only `fr triage queue list` prints them in queue order, and the driver's queue line and the board print the same states (today `fr triage queue` has only `add` and `remove`, commands/triage_queue_cmd.py:57). A PR whose own head is red or conflicting is handed back to its session as a failed combination is (`RedHandbackEvent`, `handback_plan`), and becomes a Need after the grace period (reuse `RED_WAIT`; the conflict case gets the same timer). `fr triage queue add` on a red or conflicting PR adds it and says so in the same output, with the checks or the paths. Run: FAIL.
+  - id: P5.T2.S2
+    text: |-
+      GREEN: implement `states` as the one function `queue_view`, `queue_line`, the board and the PR marker comments read; replace `EntryState` and fold `readiness.VerdictKind`'s lines into it. Extend triage_queue_cmd.py's `add`, add `list`, and run `scripts/sync-readme.py`. Scenario: extend `tests/scenarios/queue-trains.sh` with a section that, on the installed candidate `fr`, shows on a quiet fixture with the fake forge: a red PR shown as `red at <sha>` and handed back; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k queue_trains -q --no-cov`. Set the row: `uv run fr acceptance set-status --id queue-continuous --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Set the row: `uv run fr acceptance set-status --id queue-entry-states --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P5.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
