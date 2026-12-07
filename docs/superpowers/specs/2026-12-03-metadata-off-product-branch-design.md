@@ -85,6 +85,10 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-gates-before-merge-deferred`: walking tester gates before the merge on a pre-release
   build is not general (a client project or a running deployment has no staging to walk
   on). It waits for the separate work on gates at several points of a plan.
+- `d-app-is-optional`: quiet needs no app. The app only lets a maintainer who works alone
+  approve their own configuration PR; `fr init` never asks for it.
+- `d-final-per-wave`: fr tries to cut one final per wave. A change with no post-merge gate
+  may land from any wave; a gated change waits for the gates of the waves before it.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -101,6 +105,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R6 | A status change recorded after a feature merged (a walk, a gate pass, an issue link) reaches the effective matrix that every view folds, under quiet and stealth. |
 | R7 | A gate pass records, as a field, whether its walks ran or are still owed, and the tracker issue when owed. Close-out moves a row to `walked` only for a pass whose walks ran; an owed pass leaves the row `walk-owed`, linked to the tracker. |
 | R8 | Under quiet, close-out is one idempotent write to the `fr` branch, made by the driver when a landed batch holds no gate, or by the gate walker when the last gate passes. It opens no PR and starts no session. A second close-out of the same feature changes nothing and says "already closed out". |
+| R8a | Under quiet both gate walkers (`fr ops gate`, `fr tester gate`) record every outcome, for every gate instance (`devops`, `tester`, `devops@<env>`, `tester@<env>`), in the feature's ledger root on `fr`. The evidence branch (`chore/ops-<slug>`, `chore/archive-<slug>`) and its housekeeping PR are not created. The walker that passes the last held instance runs R8's close-out. |
 | R9 | A close-out whose archive is held exits non-zero, prints each held step and the command that records its outcome, and never prints "closed out". The driver records the hold and shows a Need; it does not try again until the hold's cause changes. |
 | R10 | `deliver` records the outcome "not applicable" for a Test Plan step whose text declares nothing to walk. |
 | R11 | Close-out under quiet and stealth files the run's out-of-scope findings as issues, as it does under `repo` (#1883). |
@@ -115,13 +120,13 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R20 | `fr spec show <slug>` prints a spec's file path and its forge URL under every placement, for a live or an archived spec. Pages and rules on the default branch cite a spec by slug, never by path. |
 | R21 | A configuration change under quiet is proposed by fr as a branch and opened as a PR against `fr-config` by an app identity, through a workflow fr dispatches. The app authors the PR's commit, so the operator's approval satisfies a one-review rule that a later push cannot keep. |
 | R22 | The app's key never reaches the operator's host. A repo without the app keeps today's behaviour: fr opens the PR under the operator's credential, and executable configuration is degraded until the rule is enforced. |
-| R23 | The configuration app is one app per org, installed on each repo that adopts quiet; its key is an org secret limited to those repos. One setup command per repo checks the installation and creates the environment, the workflow and the `fr-config` ruleset; it refuses, naming the missing step, when the app is not installed. `docs/merge-protection.md` documents it for consumers. The release app stays a separate app per repo. |
+| R23 | The configuration app is one app per org, installed on each repo that adopts quiet; its key is an org secret limited to those repos. One setup command per repo checks the installation and creates the environment, the workflow and the `fr-config` ruleset; without the app it creates the ruleset alone and says that a second reviewer must approve configuration PRs. No fr command requires the app. `docs/merge-protection.md` documents it for consumers. The release app stays a separate app per repo. |
 | R24 | Every fr command a CI job runs resolves a quiet repo from the fetched `origin/fr` and `origin/fr-config`, with no `fr` worktree on the runner. |
 | R25 | This repo's CI works with artifacts and configuration off `main`: `validate-artifacts`, `fr acceptance check`, `fr docs check`, the site build, the lane classifier's `request_label`, and the acceptance report and Pages deploy. The Pages deploy and the debt job run on a schedule and on pushes to `main`. |
 | R26 | The `bookkeeping` CI lane and the `artifact-tests` job are removed. A test that reads this repo's fr artifacts fails when it cannot reach them; it never passes over an empty tree. |
 | R27 | The release no longer migrates or commits fr artifacts. An artifact on `fr` is migrated by the first fr command in a context that may commit there, in a commit of its own. `validate-artifacts` on `main` accepts a stale artifact that a registered migration moves. |
-| R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. Batches are still judged, planned and dispatched in waves: `Batch.wave` and `after` order dispatch, and wave N+1 is dispatched when every batch of wave N has landed or was cancelled. |
-| R29 | The queue has one entry kind, a code PR, with one admission rule: open, approved at a recorded head, its own head green, not conflicting, no pre-merge gate pending. The close-out, archive, export and housekeeping kinds are removed; their old events are still read. |
+| R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. Batches are still judged and planned in waves. A batch is dispatched as soon as a session slot is free and every batch its `after` names has landed, lowest wave first; it does not wait for the wave before it. |
+| R29 | The queue has one entry kind, a code PR, with one admission rule: open, approved at a recorded head, its own head green, not conflicting, no pre-merge gate pending, and R36a's rule for a PR with a post-merge gate. The close-out, archive, export and housekeeping kinds are removed; their old events are still read. |
 | R30 | The batch engine refuses a repo on the `repo` placement, naming `fr placement move --to quiet`. |
 | R31 | Every PR the queue knows (a batch's, or one the operator added) is on the queue line with exactly one state from a closed set, including `red at <sha>: <checks>`, `conflicts: <paths>`, `unapproved` and `gated: <gate>`. |
 | R32 | A PR whose own head is red or conflicting is handed back to its session the way a failed combination is, and becomes a Need after a grace period. `fr triage queue add` on such a PR says so at once. |
@@ -129,9 +134,9 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R34 | Every fact a queue decision reads (build conflicts, trial results, check waits, slot leases) is in the scope's durable state. A driver that runs one process per pass decides exactly as a long-lived one does (#1912). |
 | R34a | The queue runs only under the scope's drive lease, and every queue write (slot push, landing push, state push) is conditional on the value the runner read. A second runner on another host is refused with the holder's name; a runner that resumes after its lease was taken changes nothing on the forge. |
 | R35 | `release.py` reads no hold, and the `fr-hold/queue` ref, the `hold-relay` job and the hold writer are removed. A release run starts on every push to `main` and daily, as before the queue. |
-| R35a | A release run started by a push to `main` cuts a release candidate or nothing, never a final. A final is cut only by a run that a gate pass, the daily schedule or the operator started, and only when no merged PR since the last final waits on a gate. |
+| R35a | A release run started by a push to `main` cuts a release candidate or nothing, never a final. A final is cut only when no merged PR since the last final waits on a gate instance, and only by a run started by one of: a gate pass, a wave completing (the driver starts it when the wave's last batch lands or is cancelled), the daily schedule, or the operator. No trigger cuts a final while a gate waits; the explicit `version` dispatch stays the one override. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
-| R36a | The operator can ask for a final (`fr release request`). While a request is open the queue admits no PR that carries a post-merge gate, shows each as `held: final requested`, and keeps landing every other PR. The request closes when the final is cut or the operator withdraws it. `fr release status` names every PR and gate a final waits on. |
+| R36a | A PR with a post-merge gate is admitted only when (a) every merged PR that still waits on a gate belongs to its own wave, and (b) no lower wave has a batch that is open and gated; a batch whose gates are not yet known counts as gated. A PR with no post-merge gate is admitted from any wave. A held PR shows `held: gates of wave <N>` and names the PRs it waits on. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
@@ -144,8 +149,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. |
 | R47 | fr's artifact root is `docs/fr/` under every placement (`features/<branch-slug>/docs/fr/…` on the `fr` branch). The name is one constant in `fr.artifacts.paths`; skills, rules, briefs and hooks take it from there or from `fr settings paths`. `docs/acceptance/` keeps its name. |
 | R48 | `fr placement move` and `fr migrate artifacts --yes` rename `docs/superpowers/` to `docs/fr/`, the archive below `implemented/` included, as path moves that change no file's bytes. For one minor release a reader that finds only the old root refuses, naming `fr migrate artifacts --yes`; the fr-enabled test of the hooks, the OpenCode plugin and `validate-plans.sh` accepts either root for good, so an unmigrated repo's base clone stays gated. |
-| R49 | A committed script, `scripts/fr-adopt-quiet.py`, takes org names as arguments and holds none. It lists each org's repos, keeps those that are fr-enabled by the hooks' test read from the default branch, and prints one line per repo with its state: `repo`, quiet, missing the app, missing the `fr-config` rule, blocked (with each blocker of R44 and each open branch that carries artifacts), or archived or unreadable. It writes nothing without `--yes`. |
-| R50 | With `--yes` the script runs, for each repo the operator selects, the setup of R23, `fr settings init`, the configuration move and `fr placement move`, and opens the removal PR. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its plan and its log are written outside every repo, and no org or repo name reaches a committed file. |
+| R49 | A committed script, `scripts/fr-adopt-quiet.py`, takes org names as arguments and holds none. It lists each org's repos, keeps those that are fr-enabled by the hooks' test read from the default branch, and prints one line per repo with its state: `repo`, quiet, without the app (which is optional), missing the `fr-config` rule, blocked (with each blocker of R44 and each open branch that carries artifacts), or archived or unreadable. It writes nothing without `--yes`. |
+| R50 | With `--yes` the script runs, for each repo the operator selects, the setup of R23, `fr settings init`, the configuration move and `fr placement move`, and opens the removal PR. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its plan and its log are written outside every repo, and no org or repo name reaches a committed file. The rollout is an op of the last plan: `fr ops apply` runs the script with the terminal attached, and the script asks for the org names there. |
 
 ## Design
 
@@ -196,7 +201,7 @@ written by `fr gate pass`, the gate walkers and `fr acceptance set-status --feat
 The fold applies a ledger root's amendments after the feature's frozen fragments, in the
 order of their `fr` commits. A ledger root needs no product commit to count, with one
 condition for a status that claims a gate: the feature's merged PR carries the matching
-`gate:<gate>-passed` label. The forge label stays the gate ledger; the `fr` branch, which
+`gate:<instance>-passed` label (an instance is a gate, or a gate at an environment). The forge label stays the gate ledger; the `fr` branch, which
 has no review, cannot pass a gate by itself.
 
 The gate-pass record gains `walks: ran | owed` and `tracker:`. It is written in the forge
@@ -302,10 +307,28 @@ from "released". Three designs handle that, and each has a cost:
 | Release a commit behind the integration head (`develop` and `main`, or release branches) | a second long-lived branch with its own rules and CI, a back-merge of every release commit, and every fr reader of "the default branch" split into "integrated" and "released" |
 | Cut candidates freely, promote to final when no gate waits (R35a, R36, R36a) | under constant gated work a final needs R36a's request |
 
-This spec takes the third. A `main` that receives only tagged releases would hold the same
-information as the final tags do now, so the second design buys no new fact. R36a is the
-hold reduced to what it must stop: only gated PRs wait, only while the operator wants a
-final, and each says why.
+This spec takes the third, with one rule that keeps finals coming (R36a): the changes
+that wait on a gate at any moment all belong to one wave. So when that wave's gates pass,
+nothing waits, and a final is cut. Ungated changes of later waves land meanwhile and ride
+in that final.
+
+| Case | What happens |
+|---|---|
+| Wave 3 lands, no gate | the wave completes, a final is cut; it may hold ungated changes of wave 4 |
+| Wave 5 has two gated batches; wave 6 has one ungated and two gated | the ungated one lands as a release candidate; the two gated wait; wave 5's gates pass, a final is cut; wave 6's gated land |
+| A wave 5 gate fails | the fix is a PR of wave 5; the final waits for it; ungated work keeps landing |
+| A gated wave 5 batch is slow to deliver | gated work of wave 6 waits (rule b); the operator moves the slow batch to a later wave, or cancels it, to free it |
+| A gate cannot be walked for days | every later gated PR waits; the exits are `fr gate pass` with the walks recorded as owed (R7), or the `version` dispatch |
+| A gated change is reverted | its gate label still holds the final until someone passes or withdraws it; this spec adds no automatic withdrawal |
+
+The cost is stated: gated work lands one wave at a time, and a gated PR that waits drifts
+from `main` while ungated PRs land ahead of it, so it is handed back for conflicts more
+often. A final for a wave with no gate that never completes (one stuck batch) comes from the
+daily run instead, since nothing waits.
+
+A gate at an environment holds a final like any other instance (spec
+`2026-11-29-tester-gate-walker` R5). A repo whose production takes only finals cannot pass
+`tester@prod` before the final exists. That is not solved here; see Out of scope.
 
 **Two runners.** The drive lease already admits one driver per scope across hosts, and an
 expired lease of another holder is taken only by the operator. R34a adds the fence: a
@@ -409,6 +432,7 @@ strategy: candidate
 - org-rollout-live: live — only the orgs' real repos, their app installations and their rules can show the rollout
 gate: devops
 gate: queue-gitlab-live=tester
+gate: config-change-by-app=devops
 
 ## Test Plan
 
@@ -438,6 +462,8 @@ gate: queue-gitlab-live=tester
 - Event-driven queue input (webhooks). The driver keeps polling.
 - A hosted queue service for several repos. R34a makes one unnecessary for correctness.
 - A `develop` branch or release branches (section G gives the reason).
+- Which gate instances hold a final. Today every instance does; a repo that deploys only
+  finals to an environment needs that environment's gates to follow the final.
 - Walking post-merge gates before the merge on a pre-release build
   (`d-gates-before-merge-deferred`).
 - Renaming `docs/acceptance/`.
