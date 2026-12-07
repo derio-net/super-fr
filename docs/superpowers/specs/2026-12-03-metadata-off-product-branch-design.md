@@ -106,8 +106,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-fragments-on-fr`: change fragments move to the `fr` branch.
 - `d-final-gates-by-environment`: a repo lists its environments and which of them hold a
   final. fr asks; it assumes no name. A gate with no environment holds one.
-- `d-devops-gate-split`: the devops gate becomes two gates, `devops-pre` before the merge
-  and `devops-post` after it. The post-merge gate is owed work like the tester gate and
+- `d-devops-gate-split`: the devops gate becomes two gates, `ops-pre` before the merge
+  and `ops-post` after it. The names say what each gate holds: ops, as in `fr ops`. The post-merge gate is owed work like the tester gate and
   never stops the queue. Each gate can be run by its own session in its own ops profile,
   which the stations of #1656 need. Keeping one gate and deriving its two halves from its
   ops was considered and rejected for that reason.
@@ -128,7 +128,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R6 | A status change recorded after a feature merged (a walk, a gate pass, an issue link) reaches the effective matrix that every view folds, under quiet and stealth. |
 | R7 | A gate pass records, as a field, whether its walks ran or are still owed, and the tracker issue when owed. Close-out moves a row to `walked` only for a pass whose walks ran; an owed pass leaves the row `walk-owed`, linked to the tracker. |
 | R8 | Under quiet, close-out is one idempotent write to the `fr` branch, made by the driver when a landed batch holds no gate, or by the gate walker when the last gate passes. It opens no PR and starts no session. A second close-out of the same feature changes nothing and says "already closed out". |
-| R8a | Under quiet both gate walkers (`fr ops gate`, `fr tester gate`) record every outcome, for every gate instance (`devops-pre`, `devops-post`, `tester`, `devops-post@<env>`, `tester@<env>`), in the feature's ledger root on `fr`. No branch or PR is made to carry evidence (`chore/archive-<slug>`, and `chore/ops-<slug>` when no op changed a product file). When an op did change product files, `chore/ops-<slug>` holds only those and is a code PR like any other. The walker that passes the last held instance runs R8's close-out. |
+| R8a | Under quiet both gate walkers (`fr ops gate`, `fr tester gate`) record every outcome, for every gate instance (`ops-pre`, `ops-post`, `tester`, `ops-post@<env>`, `tester@<env>`), in the feature's ledger root on `fr`. No branch or PR is made to carry evidence (`chore/archive-<slug>`, and `chore/ops-<slug>` when no op changed a product file). When an op did change product files, `chore/ops-<slug>` holds only those and is a code PR like any other. The walker that passes the last held instance runs R8's close-out. |
 | R9 | A close-out whose archive is held exits non-zero, prints each held step and the command that records its outcome, and never prints "closed out". The driver records the hold and shows a Need; it does not try again until the hold's cause changes. |
 | R10 | `deliver` records the outcome "not applicable" for a Test Plan step whose text declares nothing to walk. |
 | R11 | Close-out under quiet and stealth files the run's out-of-scope findings as issues, as it does under `repo` (#1883). |
@@ -150,13 +150,13 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R27 | The release no longer migrates or commits fr artifacts. On the `fr` branch an fr writes a migration only to the feature root of its own branch, in a commit of its own; a merged feature's root is frozen and never migrated. A read across features applies the registered migrations in memory to a root with an older stamp, and names, without failing the other roots, a root whose stamp is newer than this fr. So a PR that moves a kind's version changes no other session's artifacts before its release. `validate-artifacts` on `main` accepts a stale artifact that a registered migration moves. |
 | R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. Batches are still judged and planned in waves. A batch is dispatched as soon as a session slot is free and every `after` it names is met (the named batch has landed, and R29e), lowest wave first; it does not wait for the wave before it (`d-dispatch-ahead`). |
 | R29 | The queue has one entry kind, a code PR, with one admission rule: open, approved at a recorded head, its own head green, not conflicting, no pre-merge gate pending, and R36a's rule for a PR with a post-merge gate. The close-out, archive, export and housekeeping kinds are removed; their old events are still read. |
-| R29a | The devops gate is two gates. `devops-pre` holds the merge and takes no environment. `devops-post` is a post-merge gate with one instance per environment (`devops-post@<env>`); it holds the close-out and, under R36b, a final. A run carries `devops-pre` exactly when its plan has an op of `phase: pre-merge`, and `devops-post` when its plan has an op of `phase: post-merge` or its spec names the gate; a plan whose ops cannot be read carries both. A PR whose plan has no pre-merge op is therefore not held before its merge. A PR that was merged while its `devops-pre` was not passed holds a final like an unscoped instance, and `fr release status` names it. An environment name on `devops-post` has at most 26 characters, so that its passed label fits the forge's limit of 50; fr refuses a longer one where it is written, and R29b's migration refuses a live artifact that has one, naming it. |
-| R29b | The name `devops` is no longer written. One function reads it, for every carrier. It is `devops-post` in a spec's `gate:` lines, in a spec journal's exit baseline and `gate=` tokens, in a strategy manifest, a Test Plan tag, an ops tag, a triage remap, a gate-backfill plan file, and a tracker or gate-pass marker comment. On a PR label, `gate:devops` is `devops-post`, and also `devops-pre` while the PR is open; `gate:devops-passed` and `gate:devops@<env>-passed` are the pass of the matching `devops-post` instance, so an old held label and a new passed label cancel. `fr migrate artifacts` rewrites the live artifacts (R57); labels and comments on the forge are not rewritten. A DevOps stage in flight at the upgrade keeps its host-side state, which is read under the old instance names. `devops-pre` is never written by hand as a gate line: it comes from the ops alone. |
-| R29c | A PR with `devops-pre` not passed is not admitted to the queue (state `gated`). The pre-merge unit passes the gate as stage 2 releases a PR today: no pre-merge op is open, the required checks are green, the operator confirms, a marker comment names the verified head and patch-id, and the label `gate:devops-pre-passed` counts only when an actor with write access added it. A change of the PR's diff after the pass voids it, as it voids an approval (R33), and fr removes the label. `fr-queue:release` is still read, with its marker, as that pass. |
-| R29d | Post-merge ops are run in landing order. The post-merge unit refuses to start the ops of a PR at an environment while a PR of the same repo that landed earlier has its `devops-post` instance at that environment open, and names that PR. An instance with no environment orders against every instance of a later PR. The exit for an earlier PR whose ops cannot be run is a recorded skip of the order, `fr ops gate --gate devops-post[@<env>] --before <PR> --why <reason>`: it is written to the later feature's ledger root and closes no op of the earlier PR. The unit reads each op's status live on the default branch's tip, never the state at the PR's own landing. |
-| R29e | A batch's `after` on a batch whose PR carries `devops-post` is met when every instance of that gate has passed, not at the merge. An epic's `needs` waits at least that long, because the issue of a gated PR stays open until its gates pass. |
-| R29f | Each of the two gates is one unit of work that a separate session can do: `fr ops gate --run <id> --gate devops-pre` and `--gate devops-post[@<env>]`. The post-merge unit needs no state from the host that ran the pre-merge unit. It takes its trust from the forge alone (the merged PR, its labels, and the `devops-pre` marker with its head when there is one), repeats stage 1's refusals on the merged revision, and keeps its resume state on its own host. It reads the feature's ledger root as evidence only, under section B's label condition. An ops profile may name the gates and environments it serves; fr refuses to run a gate's ops in an ops profile that names others. |
-| R29g | A PR with `devops-post` is admitted under R36a like one with a tester gate, takes any place in its train, and no train waits for its post-merge ops. `fr-queue:postmerge-done` is no longer written, and a recorded one holds nothing. |
+| R29a | The devops gate is two gates. `ops-pre` holds the merge and takes no environment. `ops-post` is a post-merge gate with one instance per environment (`ops-post@<env>`); it holds the close-out and, under R36b, a final. A run carries `ops-pre` exactly when its plan has an op of `phase: pre-merge`, and `ops-post` when its plan has an op of `phase: post-merge` or its spec names the gate; a plan whose ops cannot be read carries both. A PR whose plan has no pre-merge op is therefore not held before its merge. A PR that was merged while its `ops-pre` was not passed holds a final like an unscoped instance, and `fr release status` names it. An environment name on `ops-post` has at most 29 characters, so that its passed label fits the forge's limit of 50; fr refuses a longer one where it is written, and R29b's migration refuses a live artifact that has one, naming it. |
+| R29b | The name `devops` is no longer written. One function reads it, for every carrier. It is `ops-post` in a spec's `gate:` lines, in a spec journal's exit baseline and `gate=` tokens, in a strategy manifest, a Test Plan tag, an ops tag, a triage remap, a gate-backfill plan file, and a tracker or gate-pass marker comment. On a PR label, `gate:devops` is `ops-post`, and also `ops-pre` while the PR is open; `gate:devops-passed` and `gate:devops@<env>-passed` are the pass of the matching `ops-post` instance, so an old held label and a new passed label cancel. `fr migrate artifacts` rewrites the live artifacts (R57); labels and comments on the forge are not rewritten. A DevOps stage in flight at the upgrade keeps its host-side state, which is read under the old instance names. `ops-pre` is never written by hand as a gate line: it comes from the ops alone. |
+| R29c | A PR with `ops-pre` not passed is not admitted to the queue (state `gated`). The pre-merge unit passes the gate as stage 2 releases a PR today: no pre-merge op is open, the required checks are green, the operator confirms, a marker comment names the verified head and patch-id, and the label `gate:ops-pre-passed` counts only when an actor with write access added it. A change of the PR's diff after the pass voids it, as it voids an approval (R33), and fr removes the label. `fr-queue:release` is still read, with its marker, as that pass. |
+| R29d | Post-merge ops are run in landing order. The post-merge unit refuses to start the ops of a PR at an environment while a PR of the same repo that landed earlier has its `ops-post` instance at that environment open, and names that PR. An instance with no environment orders against every instance of a later PR. The exit for an earlier PR whose ops cannot be run is a recorded skip of the order, `fr ops gate --gate ops-post[@<env>] --before <PR> --why <reason>`: it is written to the later feature's ledger root and closes no op of the earlier PR. The unit reads each op's status live on the default branch's tip, never the state at the PR's own landing. |
+| R29e | A batch's `after` on a batch whose PR carries `ops-post` is met when every instance of that gate has passed, not at the merge. An epic's `needs` waits at least that long, because the issue of a gated PR stays open until its gates pass. |
+| R29f | Each of the two gates is one unit of work that a separate session can do: `fr ops gate --run <id> --gate ops-pre` and `--gate ops-post[@<env>]`. The post-merge unit needs no state from the host that ran the pre-merge unit. It takes its trust from the forge alone (the merged PR, its labels, and the `ops-pre` marker with its head when there is one), repeats stage 1's refusals on the merged revision, and keeps its resume state on its own host. It reads the feature's ledger root as evidence only, under section B's label condition. An ops profile may name the gates and environments it serves; fr refuses to run a gate's ops in an ops profile that names others. |
+| R29g | A PR with `ops-post` is admitted under R36a like one with a tester gate, takes any place in its train, and no train waits for its post-merge ops. `fr-queue:postmerge-done` is no longer written, and a recorded one holds nothing. |
 | R30 | After the cut-over the batch engine refuses a repo on the `repo` placement, naming `fr placement move --to quiet`. Until then such a repo keeps today's queue. |
 | R31 | Every PR the queue knows (a batch's, or one the operator added) is on the queue line with exactly one state from a closed set, including `red at <sha>: <checks>`, `conflicts: <paths>`, `unapproved` and `gated: <gate>`. |
 | R32 | A PR whose own head is red or conflicting is handed back to its session the way a failed combination is, and becomes a Need after a grace period. `fr triage queue add` on such a PR says so at once. |
@@ -171,7 +171,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R35e | The setup script and `docs/merge-protection.md` name the identity that pushes a train and what `main`'s rules must allow it. Under a required-checks rule the landing works either because the forge admits a push whose tip already carries the required check, or because that identity is a bypass actor of that rule alone. The rehearsal proves which on a throwaway repository before `queue.release: train` is turned on here. |
 | R36 | A gate pass on a merged PR makes a release owed at once (R52), so a final follows its last gate on the driver's next pass, not on a daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
-| R36b | A repo's configuration lists its environments and says for each whether its gate instances hold a final (`environments:` in `.fr/settings.yaml`, with `holds_final: true \| false` per name). The unscoped instances (`tester`, `devops-post`), which a spec with no environment has, always hold a final. An instance at an environment that does not hold one (`tester@prod`) holds the feature's close-out only, and R36a does not count it. A spec's own `environments:` line must name a subset of the repo's list and keeps its own order. fr has no default: a spec that names an environment the repo does not list is refused at the `brainstorm` resolve, naming the setting; `fr settings init` asks for the environments at a terminal; and until the list exists every instance holds a final, which `fr release status` says. `fr release status` shows each waiting instance as holding the final or not. |
+| R36b | A repo's configuration lists its environments and says for each whether its gate instances hold a final (`environments:` in `.fr/settings.yaml`, with `holds_final: true \| false` per name). The unscoped instances (`tester`, `ops-post`), which a spec with no environment has, always hold a final. An instance at an environment that does not hold one (`tester@prod`) holds the feature's close-out only, and R36a does not count it. A spec's own `environments:` line must name a subset of the repo's list and keeps its own order. fr has no default: a spec that names an environment the repo does not list is refused at the `brainstorm` resolve, naming the setting; `fr settings init` asks for the environments at a terminal; and until the list exists every instance holds a final, which `fr release status` says. `fr release status` shows each waiting instance as holding the final or not. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
@@ -394,10 +394,10 @@ the landing until the post-merge ops are done. It becomes two gates (R29a to R29
 - gate:devops     stage 1  pre-merge ops           | stage 4  post-merge ops, per instance
 -                 stage 2  release to the queue    | holds the next landing, the close-out
 -                 holds every devops PR            | and the final
-+ gate:devops-pre pre-merge ops; holds the merge   | nothing
++ gate:ops-pre    pre-merge ops; holds the merge   | nothing
 +                 only when the plan has one       |
-+ gate:devops-post nothing                         | post-merge ops, per instance
-+                                                  | (devops-post, devops-post@staging)
++ gate:ops-post   nothing                          | post-merge ops, per instance
++                                                  | (ops-post, ops-post@staging)
 +                                                  | owed: holds the close-out and the final,
 +                                                  | never the queue
   gate:tester     nothing                          | walks, per instance; holds the close-out
@@ -417,14 +417,14 @@ sequenceDiagram
   participant M as main
   participant B as session, post-merge ops profile
   participant L as forge labels and fr branch
-  A->>A: fr ops gate --gate devops-pre, runs the pre-merge ops
-  A->>L: gate:devops-pre-passed, marker with head and patch-id
+  A->>A: fr ops gate --gate ops-pre, runs the pre-merge ops
+  A->>L: gate:ops-pre-passed, marker with head and patch-id
   L-->>Q: the PR is no longer gated
   Q->>M: lands the PR in a train, anywhere in it
   Q->>M: later trains land, none waits
   B->>M: reads the ops' status on the tip
-  B->>B: fr ops gate --gate devops-post@staging, in landing order (R29d)
-  B->>L: gate:devops-post@staging-passed, outcome in the ledger root
+  B->>B: fr ops gate --gate ops-post@staging, in landing order (R29d)
+  B->>L: gate:ops-post@staging-passed, outcome in the ledger root
   Note over M: a final is cut when no instance that holds one waits (R36b)
 ```
 
@@ -652,7 +652,7 @@ environments:                           in the repo's configuration, no default
   staging: {holds_final: true}
   prod:    {holds_final: false}
 
-tester, devops-post   no environment    hold the final      hold the close-out
+tester, ops-post      no environment    hold the final      hold the close-out
 tester@staging        holds_final true  holds the final     holds the close-out
 tester@prod           holds_final false walked on the final holds the close-out
 ```
@@ -728,9 +728,9 @@ Order:
    fragments from `origin/fr` and deletes nothing. A release commit then changes only
    version files, which the train needs.
 5. **The gate split** (plan 5). The two gates, the reading of the old name, the pass of
-   `devops-pre` (R29c) and the two units of `fr ops gate` land while today's queue still
+   `ops-pre` (R29c) and the two units of `fr ops gate` land while today's queue still
    runs. Until plan 6, that queue keeps its barrier under the new names: a PR that carries
-   `devops-post` lands last in its push, and nothing lands behind it until the post-merge
+   `ops-post` lands last in its push, and nothing lands behind it until the post-merge
    unit has run its ops and written `fr-queue:postmerge-done`, which it keeps writing
    until plan 6.
 6. **The queue** (plan 6). Trains, the release program and the workflow's check land with
@@ -795,11 +795,11 @@ packages/fr/src/fr/
   acceptance/fold.py           ~ applies ledger-root amendments (R6)
   record/pr_body.py            ~ Requirements / Test Plan / Plan sections with pinned links
   config/change.py             ~ proposal branch + workflow dispatch
-  gates.py, labels.py          ~ devops-pre and devops-post, one reader of the old name (R29a, R29b)
+  gates.py, labels.py          ~ ops-pre and ops-post, one reader of the old name (R29a, R29b)
                                - fr-queue:release and fr-queue:postmerge-done as written labels
   ops/gate.py, commands/ops_gate_cmd.py   ~ two units, --gate; the post-merge unit trusts the forge alone (R29c, R29f)
   ops/load.py, ops/holds.py, ops/profile.py, verification/exit.py   ~ gates from op phase, landing order, profiles name gates
-  triage/batch.py              ~ meets_dependency waits for devops-post (R29e)
+  triage/batch.py              ~ meets_dependency waits for ops-post (R29e)
   triage/wave_queue.py         - waves, phases, hold, the devops barrier, closeout_landed, entry kinds
                                + entry states (closed set), durable trials/conflicts/waits
   triage/queue_exec.py         - hold writer; executor holds no decision state
