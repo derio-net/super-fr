@@ -783,3 +783,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p6 created=2026-12-07T16:59:26+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p6 · decision · a new state machine for the only writer of main
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p7 created=2026-12-07T16:59:28+00:00 -->
+### tier-2026-12-07-gates-and-queue-p7 · decision · the release path: what is tagged and installed, with its recovery rules
