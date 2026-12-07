@@ -402,3 +402,8 @@ amendments:
       what it waits on.'
     why: the release commit lands on main and the next train is built on it (operator,
       2026-12-07)
+  - row: release-by-tag
+    op: retire
+    base: 0
+    notes: replaced by release-before-next-train
+    why: 'the operator rejected tag-only releases: main would state an older version'
