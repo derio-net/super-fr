@@ -1012,3 +1012,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p8 created=2026-12-07T22:31:01+00:00 -->
 ### phase-split-2026-12-07-cutover-p8 · decision · risk-first: the rehearsal scenario proves the whole cut-over on a fixture before the op runs it on this repo
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p4 created=2026-12-07T22:31:04+00:00 -->
+### tier-2026-12-07-cutover-p4 · decision · the move rewrites where every artifact and all configuration of a repo live
