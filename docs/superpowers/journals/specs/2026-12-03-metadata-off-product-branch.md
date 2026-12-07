@@ -892,3 +892,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p8 created=2026-12-07T18:30:36+00:00 -->
 ### tier-2026-12-07-readers-and-closeout-p8 · decision · changes what the wave driver does after every landing and what both gate walkers write
+
+<!-- fr:journal kind=decision scope=spec id=d-gates-and-queue-renumbered created=2026-12-07T18:34:03+00:00 -->
+### d-gates-and-queue-renumbered · decision · gates-and-queue has ten phases after its review; earlier phase-split and tier decisions for p2 to p7 name the old numbering
