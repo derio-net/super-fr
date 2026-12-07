@@ -129,3 +129,50 @@ The row's evidence is the tripwire, which enforces the invariant as stated (no n
 ### p1-r6-resolved · finding [out-of-scope] · resolves p1-r6: merged.files_at still returns {} when its ref cannot be read (phase 1)
 
 Not caused by this change: files_at returned {} on an unreadable ref before the refactor, which kept it so existing tests stay unedited. Phase 4 rewrites fold, its only reader (journal discovery p1-files-at-still-empty).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-checkout-view created=2026-12-07T23:09:37+00:00 phase=2 -->
+### p2-checkout-view · discovery · the readers take their view from Checkout.view(), with the view as a defaulted parameter (phase 2)
+
+`gitseam.Checkout.view()` returns `fr.artifacts.view.view_for(path)`; `fr.triage.runview`
+holds the three shared helpers (`view_of`, `commit_for`, `triage_errors`) and `intent_anchor`.
+A converted reader takes `view=None` and defaults to `checkout.view()`, so a fake clone
+supplies its own `view()` (tests/unit/fake_view.py: `FakeView`, `DriveView`). Under `repo`
+a read passes the product ref (or the PR's head oid) as `commit=`; under quiet and
+stealth the view reads its own ref and the product ref names nothing there.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-pin-tests-t3 created=2026-12-07T23:09:37+00:00 phase=2 -->
+### p2-pin-tests-t3 · discovery · P2.T3.S1 are pins, the GREEN of P2.T3.S2 is empty (phase 2)
+
+Once task 1 mapped `ViewUnreachable` to `TriageError`, `release_cmd.owed_rows_reader`
+(which already returns None on a `TriageError`) and `triage_drive_loose._read` (which
+reports a repo-level `TriageError` once per repo) needed no change.
+`test_under_quiet_the_owed_rows_reader_reads_the_fr_branch` and
+`test_an_unreadable_fr_branch_reads_unknown` passed on first run and stand as pins.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-drift-through-clone created=2026-12-07T23:09:37+00:00 phase=2 -->
+### p2-drift-through-clone · discovery · drift reads the cursor through the driver's clone, not the forge (phase 2)
+
+The drift check used to read each cursor named in the PR's diff through the forge
+(`read_file_at_ref`). It now reads the run cursor of the head branch from the clone's view
+(`drift.cursor_for`, `branch_cursors`; under `repo` at the PR's head oid). A repo with no
+clone is reported once and skipped. The driver-level drift tests serve the cursors through a
+fake view (`_views` autouse fixture); the forge `read_file_at_ref` fake is no longer reached.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-anchor-views created=2026-12-07T23:09:37+00:00 phase=2 -->
+### p2-anchor-views · discovery · collect_facts takes anchor_views, the clone lookup for an off-branch anchor (phase 2)
+
+`collect._anchor_pr` falls back to `runview.intent_anchor(view, head_ref)` (spec, spec
+journal, plan `_meta.yaml`, debug journal) only when the diff names none and the repo's view
+is not `repo`; with no clone the anchor stays "no matching intent file". The lookup is
+`anchor_views`, threaded through `collect_facts`, `collect_into` and `recollect` like
+`cursor_at`, and filled by `WaveDriver.view_of_repo`.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-07T23:09:37+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the ledger's reads were rewritten onto the view in one pass (read_cursors, the snapshot helper, closeout_read); no duplicated or dead code was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-07T23:09:37+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the diff-based drift path (cursor_paths, pick_cursor) was deleted in the green step itself, and the readers share runview's two helpers; nothing was left to clean
