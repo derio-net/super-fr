@@ -579,3 +579,8 @@ Raised by the second independent spec review, 2026-12-07, as s29.
 ### rev2-s29-resolved · finding [fixed] · resolves rev2-s29: the passed label of devops-post at a long environment name passes the 50-character limit
 
 R29a limits the name to 26 characters, with refusals
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s30 created=2026-12-07T15:31:22+00:00 state=open review_scope=in -->
+### rev2-s30 · finding [open] (reviewer: in scope) · R29f took state from the unreviewed ledger root
+
+Raised by the second independent spec review, 2026-12-07, as s30.
