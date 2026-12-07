@@ -56,3 +56,11 @@ the skeleton task is one function and one dataclass; task 2 replaced its show_at
 ### no-refactor-p1-t3 · discovery · no-refactor-because P1.T3 (phase 1)
 
 the refusal is one exception class, one context manager and one message builder over the reads task 2 already shared; nothing duplicated was left
+
+<!-- fr:journal kind=owed scope=plan id=pending-readers-unplanned-fold created=2026-12-07T20:33:02+00:00 phase=1 -->
+### pending-readers-unplanned-fold · owed · acceptance/fold.py joins PENDING_READERS and no phase of this plan converts its tip listing (phase 1)
+
+what: convert fr/acceptance/fold.py's own-tip fragment reads (`_tip_fragments` ls-tree of FRAGMENTS_REL, the cat-file read beside it) to fr.artifacts.view, and remove it from PENDING_READERS in tests/unit/test_tripwire_artifact_paths.py
+why: review p1-r3 made the R2 scanner follow FRAGMENTS_REL = FRAGMENTS_DIR.as_posix() and git argvs that start with a subcommand, which flags fold.py; phase 4 adds the ledger read to the fold but does not move this listing, so it joins the five modules pending-readers-unplanned names
+how: a later plan converts the listing, and the tripwire's only-shrinks test fails until the entry is removed
+owed_key: plan:2026-12-07-readers-and-closeout#p1
