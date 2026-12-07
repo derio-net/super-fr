@@ -659,3 +659,8 @@ Raised by the second independent spec review, 2026-12-07, as s37.
 ### rev2-s37-resolved · finding [fixed] · resolves rev2-s37: the Background cited decision ids the journal does not hold
 
 bullets folded into the recorded decisions; d-driver-off-host-deferred listed
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s38 created=2026-12-07T15:32:00+00:00 state=open review_scope=in -->
+### rev2-s38 · finding [open] (reviewer: in scope) · Test Plan step 4 was untagged against a tester row; no step used the rows pointer
+
+Raised by the second independent spec review, 2026-12-07, as s38.
