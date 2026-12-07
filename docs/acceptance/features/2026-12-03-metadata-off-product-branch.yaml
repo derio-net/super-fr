@@ -458,12 +458,14 @@ rows:
     capability: devops gate
     acceptance: Operations to run before a merge and operations to run after it are
       two gates. A change is held before its merge only while an operation that must
-      run before it is open. Each gate can be run by a separate session with its own
-      access, and the gate after the merge needs nothing from the host that ran the
-      one before. A gate written under the old single name is still read.
+      run before it is open, and a pass of that gate is void once the change's diff
+      moves. Each gate can be run by a separate session with its own access, and the
+      gate after the merge needs nothing from the host that ran the one before. A gate
+      written under the old single name is still read.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R29a
     - spec:2026-12-03-metadata-off-product-branch#R29b
+    - spec:2026-12-03-metadata-off-product-branch#R29c
     - spec:2026-12-03-metadata-off-product-branch#R29f
     levels: {}
     status: not-implemented
