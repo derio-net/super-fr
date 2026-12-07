@@ -539,3 +539,8 @@ Raised by the second independent spec review, 2026-12-07, as s25.
 ### rev2-s25-resolved · finding [fixed] · resolves rev2-s25: R29c dropped the head pin, confirmation and adder trust of the pre-merge release
 
 R29c states them and the void on a diff change
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s26 created=2026-12-07T15:31:03+00:00 state=open review_scope=in -->
+### rev2-s26 · finding [open] (reviewer: in scope) · plan 5 before plan 6: the devops-pre pass was in plan 6 and the interim barrier undefined
+
+Raised by the second independent spec review, 2026-12-07, as s26.
