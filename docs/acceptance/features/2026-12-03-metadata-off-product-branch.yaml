@@ -143,6 +143,8 @@ rows:
       no other feature's files changed, and a repeat changing nothing.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R8
+    - spec:2026-12-03-metadata-off-product-branch#R8a
+    - spec:2026-12-03-metadata-off-product-branch#R10
     - spec:2026-12-03-metadata-off-product-branch#R11
     - spec:2026-12-03-metadata-off-product-branch#R12
     levels: {}
