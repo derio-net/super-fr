@@ -821,3 +821,8 @@ Read on 2026-12-07: ruleset require ci-ok is active on main since 2026-11-22 wit
 ### d-row-level-gates · decision · the gate sits on the four live rows, not on the whole run
 
 The run-level gate line put 21 CI-proven rows under a gate no Test Plan step walks. The close-out is still held: a plan with ops adds the gate. Told to the operator on 2026-12-07; revert by restoring the line.
+
+<!-- fr:journal kind=decision scope=spec id=d-four-runs created=2026-12-07T18:13:39+00:00 decided_by=agent -->
+### d-four-runs · decision · one spec, four plans, four runs in order
+
+A run holds one plan. Run 1 is this branch and its PR carries the spec and all four plans; plans 2 to 4 each get a branch and fr run adopt, which lands at implement, so every plan is reviewed before run 1 delivers.
