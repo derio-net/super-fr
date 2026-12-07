@@ -832,3 +832,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t2 created=2026-12-07T18:15:16+00:00 state=fixed review_scope=in -->
 ### rev3-t2 · finding [fixed] (reviewer: in scope) · R43 hard-coded docs/triage and .changes into the generic move; it now removes only the export.path directory
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t3 created=2026-12-07T18:15:18+00:00 state=fixed review_scope=in -->
+### rev3-t3 · finding [fixed] (reviewer: in scope) · R30 said next minor release; the refusal is a major bump and its notice is plan 2's
