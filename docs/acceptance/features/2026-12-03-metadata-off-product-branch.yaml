@@ -599,3 +599,9 @@ amendments:
     notes: moved to derio-net/super-fr#1939 with the requirements it cited (decision
       d-four-plans)
     why: the GitLab port left this spec
+  - row: queue-gitlab-live
+    op: retire
+    base: 0
+    notes: moved to derio-net/super-fr#1939 with the requirements it cited (decision
+      d-four-plans)
+    why: the GitLab port left this spec
