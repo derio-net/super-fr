@@ -172,8 +172,6 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R36 | A gate pass on a merged PR makes a release owed at once (R52), so a final follows its last gate on the driver's next pass, not on a daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
 | R36b | A repo's configuration lists its environments and says for each whether its gate instances hold a final (`environments:` in `.fr/settings.yaml`, with `holds_final: true \| false` per name). The unscoped instances (`tester`, `ops-post`), which a spec with no environment has, always hold a final. An instance at an environment that does not hold one (`tester@prod`) holds the feature's close-out only, and R36a does not count it. A spec's own `environments:` line must name a subset of the repo's list and keeps its own order. fr has no default: a spec that names an environment the repo does not list is refused at the `brainstorm` resolve, naming the setting; `fr settings init` asks for the environments at a terminal; and until the list exists every instance holds a final, which `fr release status` says. `fr release status` shows each waiting instance as holding the final or not. |
-| R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
-| R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
 | R40 | A repo on `repo` with an `origin` prints one deprecation notice per process naming the setup command and `fr placement move --to quiet`. Nothing is moved unasked. |
 | R41 | R40's notice ships to consumers only after: three consecutive waves on super-fr with no open issue labelled as a placement defect, and runner dispatch works under quiet (R42). |
@@ -682,17 +680,7 @@ sequenceDiagram
   S-->>A: host B holds it, A stops and pushes nothing
 ```
 
-### H. The forge port and GitLab (R37, R38)
-
-The queue's forge calls (PR view, commit checks, required checks, labels, label events,
-comments, merge, branch rules) become one protocol in `fr/triage`, as `collect.Forge` is
-for collection. The GitHub clients implement it as they do now. The GitLab client
-implements it over the REST API: merge requests, pipelines of a commit as checks, protected
-branch settings as rules, label events from resource label events. GitLab marks a merge
-request merged when its commits reach the target branch by push, which is what `land: push`
-relies on. `forge_refusal` keeps holding Gitea.
-
-### I. The move (R15, R39–R46)
+### H. The move (R15, R39–R46)
 
 ```mermaid
 flowchart TD
@@ -704,7 +692,6 @@ flowchart TD
   SW --> W3[three clean waves on super-fr]
   W3 --> P4[plan 4, old paths out, dispatch under quiet, quiet default, deprecation notice]
   P4 --> RO{{org rollout op, fr-adopt-quiet.py}}
-  P3 -.-> P5[plan 5, GitLab port, waits for nothing]
 ```
 
 Three steps are operations on the live repo that later code depends on: the cut-over, the
@@ -743,7 +730,6 @@ Order:
    org names, as an op of this plan. Its steps: a run with no `--yes` to read the list;
    installing the app on the repos that should have it; a run with `--yes` on the repos
    chosen. Its evidence is the final listing with every name redacted.
-5. **GitLab** (plan 5). The forge port and its GitLab adapter. Nothing above waits for it.
 
 `docs/triage/` (42 files) leaves `main` with R16. Pages and rules that name a path below
 `docs/superpowers/` are rewritten to slugs (R20) in the removal PR.
@@ -801,8 +787,6 @@ packages/fr/src/fr/
                                + entry states (closed set), durable trials/conflicts/waits
   triage/queue_exec.py         - hold writer; executor holds no decision state
   triage/batch_closeout.py     ~ in-process, idempotent, no PR
-  triage/queue_forge.py        + the queue's forge port
-  real_ghclient.py, real_ghrestclient.py, real_glabclient.py   ~ implement the port (R37)
   triage/model.py              ~ QueueRecord without wave, entry kinds, judgements schema (R57)
   triage/lease.py              ~ read again before a landing push (R34a)
   commands/                    + fr change add, fr spec show, fr triage queue release --retry | --version
@@ -840,11 +824,9 @@ strategy: candidate
 - artifact-view-one-reader: none — a tripwire test in CI fails any module outside `fr.artifacts` that joins an artifact directory to a root
 - cutover-live: live — only the real repository, its open branches and its forge rules can show the move; it is the op the devops gate holds
 - queue-continuous-live: live — a real PR landing on this repo with no hold, and the workflow tagging the release commit the train carried, need the released driver and the forge
-- queue-gitlab-live: live — a real GitLab project is the only proof the port's reads and the push landing match the forge
 - config-change-by-app: live — the app token, the environment and the review rule exist only on the forge
 - org-rollout-live: live — only the orgs' real repos, their app installations and their rules can show the rollout
 gate: devops
-gate: queue-gitlab-live=tester
 gate: config-change-by-app=devops
 gate: cutover-live=devops
 gate: queue-continuous-live=devops
@@ -861,9 +843,7 @@ gate: org-rollout-live=devops
    last commit was its release commit, and the release workflow tagged it with no suite run.
 3. (rows: config-change-by-app) A configuration change is proposed with fr, opened by the app, approved by the
    operator and merged; the next `fr verification walk` runs the new `candidate-install`.
-4. [tester] (rows: queue-gitlab-live) On a GitLab project (host redacted in every record): two merge requests are added to
-   the queue, a combination is built and tested, both land by one push and read as merged.
-5. (rows: org-rollout-live) The rollout script is run with the org names (redacted in every record): its listing
+4. (rows: org-rollout-live) The rollout script is run with the org names (redacted in every record): its listing
    names every fr-enabled repo with a state, each selected repo ends quiet with the rule in
    place, and the app where the operator chose it, and a second run changes nothing.
 
@@ -873,6 +853,9 @@ gate: org-rollout-live=devops
   quiet defect; it stays refused with its message.
 - A native forge queue (GitHub merge queue, GitLab merge trains). `d-queue-engine` rejected
   it; fr still holds a repo whose base branch requires one.
+- The queue's forge port and its GitLab adapter (the R37 and R38 of an earlier draft). They
+  moved to #1939 on 2026-12-07 (`d-four-plans`); until then the queue stays GitHub-only and
+  holds a GitLab repo with the reason, as today.
 - Event-driven queue input (webhooks). The driver keeps polling.
 - A hosted queue service for several repos. R34a makes one unnecessary for correctness.
 - A `develop` branch or release branches (section G gives the reason).
@@ -888,14 +871,19 @@ gate: org-rollout-live=devops
 
 ## Implementation Plans
 
-One spec, five plans, in the order of section I:
+One spec, four plans, in the order of section H. Each waits for the one before it and for
+the operation on the live repo that section H puts between them.
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+
+What each plan builds:
 
 1. `readers-and-closeout`: R1–R20, R24.
 2. `cutover`: R21–R23, R25–R27, R43–R48, R54, R55, the rehearsal op and the cut-over op.
 3. `gates-and-queue`: R28, R29, R29a–R29g, R31–R34b, R35a–R36b, R51–R53c, R56, and the
    switch op.
 4. `cleanup-and-default`: R30, R35, R39–R42, R49, R50 and the rollout op.
-5. `queue-forge-port`: R37, R38.
 
 R57 applies to each plan that changes a shape. It has no acceptance row: it states a rule
 of this repo that `fr validate artifacts` and the migration tests already enforce in CI.
