@@ -12,18 +12,19 @@ this repo's artifacts to the `fr` branch and its configuration to `fr-config`.
 
 ```mermaid
 flowchart LR
-  P1[1 every path behind the root constant] --> P2[2 the root is docs/fr: refusal, rename, hooks]
-  P2 --> P3[3 the move: fr-config first, blockers, clean main]
-  P2 --> P4[4 change fragments on fr]
-  P2 --> P5[5 config PRs by an app]
-  P2 --> P6[6 CI and release off main]
-  P3 --> P7[7 rehearsal scenario]
-  P4 --> P7
-  P6 --> P7
-  P7 --> R{{op: rehearse on a throwaway clone}}
-  R --> T{{op: copy the triage inputs to the state branch}}
-  T --> F{{op: release-final, a final with an explicit version}}
-  F --> M{{op: move-to-quiet}}
+  P1[1 codemod: every path behind the root constant] --> P2[2 the root is docs/fr: gate, rename, hooks]
+  P2 --> P3[3 prose, mirrors, agents hop, scenario]
+  P3 --> P4[4 the move: blockers, fr-config, adopt, clean main]
+  P3 --> P5[5 change fragments on fr]
+  P2 --> P6[6 config PRs by an app]
+  P2 --> P7[7 CI and release off main]
+  P4 --> P8[8 rehearsal scenario]
+  P5 --> P8
+  P7 --> P8
+  P8 --> R{{op: rehearse on a throwaway clone}}
+  R --> F{{op: release-final, a final with an explicit version}}
+  F --> T{{op: copy the triage inputs to the state branch}}
+  T --> M{{op: move-to-quiet}}
   M --> C{{ops: fr-config rule, carry branches, land the removal, one config change by the app}}
 ```
 
@@ -56,10 +57,14 @@ flowchart LR
 
 ## Operations
 
-`ops.yaml` holds them, all post-merge, in order: the rehearsal, the triage-state copy, a final
-release, the move, the `fr-config` rule, the branches, the removal PR, and the live proof of
-a configuration change by the app. The automatic final release is held by this plan's own
-post-merge gate, and the move refuses while a change fragment is pending, so `release-final`
-cuts the final with an explicit version first. The removal PR also deletes this repo's
-`docs/triage/` and what is left below `.changes/`: the move itself removes the artifact trees
-only.
+`ops.yaml` holds them, all post-merge, in the order of the spec's section H: the rehearsal, a
+final release, the triage-state copy, the move, the `fr-config` rule, the branches, the
+removal PR, and the live proof of a configuration change by the app. The automatic final
+release is held by this plan's own post-merge gate, and the move refuses while a change
+fragment is pending, so `release-final` cuts the final with an explicit version first.
+
+The move creates `fr-config` at its switch step, after the copy was verified. Its removal
+commit deletes what the move carried: the two artifact trees and the product copies of the
+`.fr/` files; the reverse move restores both. This repo's removal PR also deletes
+`docs/triage/` and what is left below `.changes/`, the only two things the reverse move does
+not bring back.

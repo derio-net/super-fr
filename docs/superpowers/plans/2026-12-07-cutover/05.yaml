@@ -1,75 +1,75 @@
 schema_version: 2
 phase:
   number: 5
-  title: Configuration PRs are opened by an app through a dispatched workflow (R21-R23)
+  title: Change fragments are fr artifacts on the fr branch (R54, R55, R57)
   tag: agentic
   depends_on:
   - 1
   - 2
+  - 3
   tracking_issue: null
   acceptance:
-  - config-change-by-app
+  - change-fragments-on-fr
   tier: standard
   files:
-  - packages/fr/src/fr/config/change.py
-  - packages/fr/src/fr/config/app.py
-  - packages/fr/src/fr/config/protection.py
-  - packages/fr/src/fr/git_policy/sites.py
-  - packages/fr/src/fr/placement/quiet.py
-  - packages/fr/src/fr/commands/settings_cmd.py
-  - packages/fr/src/fr/defaults/**
-  - plugins/super-fr/defaults/**
-  - scripts/setup-config-app.sh
-  - scripts/sync-defaults-data.py
-  - .github/workflows/fr-config-change.yml
-  - .github/ci-budget.yaml
-  - tests/unit/test_config_change_pr*.py
-  - tests/unit/test_config_app*.py
-  - tests/unit/test_setup_config_app.py
-  - tests/unit/test_ci_budget.py
-  - tests/unit/test_tripwire_shipped_defaults.py
-  - docs/merge-protection.md
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/change/*.py
+  - packages/fr/src/fr/commands/change_cmd.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/isolation/landing.py
+  - scripts/changes.py
+  - scripts/check-change-fragment.py
+  - scripts/release.py
+  - scripts/installable.py
+  - tests/fr_scope.py
+  - .changes/README.md
+  - .github/workflows/ci.yml
+  - tests/unit/test_change_*.py
+  - tests/unit/test_release_script.py
+  - tests/unit/test_installable.py
+  - tests/unit/test_fr_scope.py
+  - tests/unit/test_smoke_cli.py
+  - tests/unit/test_tripwire_artifact_kinds.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
   - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - README.md
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
   - AGENTS.md
-  - packages/fr/src/fr/ghclient.py
-  - packages/fr/src/fr/real_gh*.py
-  - packages/fr/src/fr/real_glabclient.py
-  - packages/fr/src/fr/real_teaclient.py
-  - scripts/workflows/*.yml
-  - tests/unit/fakes.py
-  - tests/unit/test_install_copies_scripts.py
-  estimate_lines: 900
+  - packages/fr/src/fr/placement/drift.py
+  - tests/unit/test_placement_drift*.py
+  estimate_lines: 1000
 tasks:
 - number: 1
-  title: fr proposes a branch and dispatches the workflow; without the app it opens the PR itself (R21, R22)
+  title: fr change add writes the fragment to the feature root (R54)
   steps:
   - id: P5.T1.S1
     text: |-
-      RED: tests/unit/test_config_change_pr.py with the fake forge: when the default branch holds `.github/workflows/fr-config-change.yml` (`file_exists`) and the repository variable `FR_CONFIG_APP_ID` is set (a new forge client method, `repo_variable(repo, name) -> str | None`; none reads a variable today), `open_change` pushes `fr-config-proposal/<kind>-<hash>`, calls `dispatch_workflow(repo, "fr-config-change.yml", inputs={"proposal": <branch>})` (`inputs` is keyword-only, ghclient.py:499), opens no PR itself and returns a `Proposed` that names the branch; a second call for the same change sends nothing (the dedup of `_earlier_proposal` covers both prefixes). When either the workflow or the variable is missing, it behaves as today (PR under the operator's credential) and prints once that executable configuration stays degraded until a second reviewer approves. When the forge refuses the workflow run, it says so and leaves the proposal branch for a retry. No test and no code path reads a key or a token of the app. Run: FAIL.
+      RED: tests/unit/test_change_cmd.py: under quiet, `fr change add --bump minor --summary "one line"` in a workspace on `feat/a` writes `features/feat__a/docs/fr/changes/feat__a.yaml` (keys `schema_version: 1`, `bump`, `summary`), commits and pushes `fr`; a second `add` replaces it and says so; `--branch <head>` writes for another branch (the fork case) and refuses a branch with an unsafe name (`paths.checked_feature_id`); a bad bump or an empty or multi-line summary is refused. Under `repo` it writes `.changes/<branch-slug>.yaml`, the file an author writes today. `fr validate artifacts` validates the new kind. In tests/unit/test_placement_drift.py: `fr placement migrate-branch` under quiet turns a branch's `.changes/<slug>.yaml` into the fragment in its feature root and removes the file (each of this repo's 13 open branches holds one). Run: FAIL (no such command).
   - id: P5.T1.S2
     text: |-
-      GREEN: add `repo_variable` to ghclient.py, real_ghclient.py, real_ghrestclient.py and tests/unit/fakes.py (glab and tea answer `None`); add packages/fr/src/fr/config/app.py (`app_available(client, repo) -> bool`, cached per command) and the branch in `open_change`; register the new forge call's posture in packages/fr/src/fr/git_policy/sites.py beside the existing change-PR site; add `PROPOSAL_REFSPEC` beside `CHANGE_REFSPEC` in placement/quiet.py. Run the file and tests/unit/test_config_change_pr_dedup.py green.
+      GREEN: add the kind `change-fragment` to packages/fr/src/fr/artifacts/registry.py (born at 1, a closed-world model, a structure validator in structure.py, `KIND_DIRS["change"]`), the pure module packages/fr/src/fr/change/model.py (`Fragment`, `parse`, `aggregate`, `bumped`: the rules of scripts/changes.py, which imports nothing from `fr` and stays the script-side copy, with a test that both agree on a table of cases), and packages/fr/src/fr/commands/change_cmd.py registered in cli.py; carry the fragment in `drift.migrate_branch` (packages/fr/src/fr/placement/drift.py:554). `change` is not in `READ_ONLY_COMMANDS`. Add its round trip to tests/unit/test_smoke_cli.py and run `scripts/sync-readme.py` (the generated command tree changes). Run green.
 - number: 2
-  title: The workflow copies a tree and runs nothing from the proposal (R21)
+  title: The change-fragment job and the PR body read it by head branch (R54)
   steps:
   - id: P5.T2.S1
     text: |-
-      RED: tests/unit/test_config_app_workflow.py parses the workflow's source, `scripts/workflows/fr-config-change.yml` (the setup script copies it to a repo's `.github/workflows/`; it is no fourth kind of shipped defaults, and tests/unit/test_tripwire_shipped_defaults.py keeps three): its only trigger is `workflow_dispatch` with one input; it refuses an input that does not match `^fr-config-proposal/[a-z0-9-]+$` and a proposal whose tree holds a path outside `.fr/`; its token step is the sha-pinned `actions/create-github-app-token` with `permission-contents: write` and `permission-pull-requests: write` for this repository only; no step checks the proposal out into the workspace or runs a file from it (the commit is made with `git commit-tree <proposal tree> -p origin/fr-config`); it pushes `fr-config-change/<same suffix>`, opens the PR against `fr-config` and deletes the proposal branch. Also: this repo's installed copy is named in `.github/ci-budget.yaml` with `exclude: true` (tests/unit/test_ci_budget.py's watch-list tripwire). Run: FAIL.
+      RED: tests/unit/test_change_fragment_gate.py: with `GITHUB_HEAD_REF=feat/a` in a clone of a quiet repo (detached, as CI checks out), `check_fragments` passes when `origin/fr` holds the fragment in that branch's feature root and fails naming `fr change add` when it does not; `check_floors` computes the predicted version from that fragment; with `origin/fr` not fetched the script exits 2 naming `git fetch origin fr`; under `repo` the diff-based rule is unchanged. PR body test: the body `deliver` renders has `## Release note` with the bump and the summary, read from the feature root. Run: FAIL.
   - id: P5.T2.S2
     text: |-
-      GREEN: write `scripts/workflows/fr-config-change.yml`. It reaches a consumer's machine with scripts/install.sh's rsync of the repo root, beside the setup script; add tests/unit/test_install_copies_scripts.py's case for it, or the file itself when no later plan has created it yet. Run green.
+      GREEN: scripts/check-change-fragment.py reads the placement switch with `git show origin/fr-config:.fr/settings.yaml` (no import of `fr`: the job runs with `--no-project`) and the fragment with `git show origin/fr:features/<fid>/docs/fr/changes/<fid>.yaml`, the feature id computed as `fr.artifacts.paths.feature_id` does (copy the rule and pin both with one shared table test); add the section to record/pr_body.py. Run green.
 - number: 3
-  title: One setup command per repo (R23)
+  title: The release reads fragments by placement and deletes none (R55)
   steps:
   - id: P5.T3.S1
     text: |-
-      RED: tests/unit/test_setup_config_app.py, in the style of tests/unit/test_setup_release_app.py (a fake `gh` on PATH): `scripts/setup-config-app.sh <owner/repo>` with `--dry-run` prints each step and writes nothing; with the app installed on the repo it checks the installation's permissions are exactly contents write, pull requests write and metadata read, opens a PR that adds `scripts/workflows/fr-config-change.yml` as `.github/workflows/fr-config-change.yml`, refuses that step, naming `--accept-single-approver`, when the default branch's rules require an approving review (the app is a second identity, so one person could open and approve a PR alone, R23), and adds it when the flag is given, sets the repo variable `FR_CONFIG_APP_ID`, and creates the ruleset `protect fr-config` (pull request required, one approval, stale approvals dismissed, no force-push, no deletion, no bypass actor) only when `fr-config` exists; without the app it creates the ruleset alone and prints that a second reviewer must approve configuration PRs. It never reads a key: the org secret is set by an org owner, and the script says where. A second run changes nothing. `fr settings check` names the command when `protection.branch_protection` finds the rule missing (it stays a notice, not a failing problem, so an unprotected quiet consumer is not failed by it). Run: FAIL.
+      RED: tests/unit/test_release_script.py: under quiet, `release.compute` takes its bump and its notes from the fragments of the PRs merged since the last final tag (each PR's head branch from the facts `release.py` already reads through `gh`, its fragment read at `origin/fr`'s sha, which the release commit's message records as `fr-commit: <sha>`); `make_release_commit` runs no `git rm` and its tree differs from its parent in version files only; a fragment rewritten on `fr` after that release changes neither a rerun's number nor its notes (read at the recorded sha); a merged PR with no fragment contributes nothing and is named in the log. Under `repo` the `.changes/` behaviour, deletion included, is unchanged. `isolation/landing.py`'s "landed" test no longer needs the fragment's deletion under quiet. Run: FAIL.
   - id: P5.T3.S2
     text: |-
-      GREEN: write the script from the steps of scripts/setup-release-app.sh that apply (no environment step, no key step); make `protection.fix_text` name it. Document the consumer steps in docs/merge-protection.md (a section for `fr-config`, the app's permissions, why its key may be an org secret: it bypasses no rule). Set the row: `uv run fr acceptance set-status --id config-change-by-app --status walk-owed --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry) (the live proof is Test Plan step 3). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      GREEN: implement `changes.load_released(repo, merged_prs, fr_sha)` and switch `compute` on the placement; record the trailer in `commit_body`; adjust packages/fr/src/fr/isolation/landing.py. Drop `.changes/` from scripts/installable.py's and tests/fr_scope.py's lists only under quiet (keep both while a repo can be `repo`). Scenario: extend `tests/scenarios/cutover-rehearsal.sh` with a section that, on the installed candidate `fr`, shows `fr change add` on the moved fixture, the gate script passing for that head branch, and a release computed from it with nothing deleted; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal -q --no-cov`. Set the row: `uv run fr acceptance set-status --id change-fragments-on-fr --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P5.T1.S1:

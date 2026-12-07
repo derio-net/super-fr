@@ -1,45 +1,83 @@
 schema_version: 2
 phase:
   number: 7
-  title: 'The rehearsal scenario: move, validate, carry a branch, land a batch, move back (R45)'
+  title: This repo's CI and release work with artifacts and configuration off main (R25-R27)
   tag: agentic
   depends_on:
   - 1
   - 2
-  - 3
-  - 4
-  - 6
   tracking_issue: null
   acceptance:
-  - placement-move-rehearsed
+  - ci-reads-fr-branches
   tier: standard
   files:
-  - tests/scenarios/*.sh
-  - tests/integration/test_scenarios.py
-  - tests/scenarios/_placement_walk.sh
-  - tests/scenarios/_common.sh
-  - packages/fr/src/fr/placement/move.py
-  - packages/fr/src/fr/placement/drift.py
-  - tests/unit/test_placement_move*.py
+  - .github/workflows/*.yml
+  - .github/ci-budget.yaml
+  - scripts/ci_lane.py
+  - scripts/build-site.py
+  - scripts/release.py
+  - scripts/split_check.py
+  - pyproject.toml
+  - tests/conftest.py
+  - tests/fr_scope.py
+  - tests/records_audit.py
+  - tests/unit/test_ci_lane*.py
+  - tests/unit/test_ci_lanes_workflow.py
+  - tests/unit/test_records_*.py
+  - tests/unit/test_pages_workflow.py
+  - tests/unit/test_build_site.py
+  - tests/unit/test_release_script.py
+  - tests/unit/test_tripwire_own_artifacts.py
+  - tests/unit/test_tripwire_unarchived_plans.py
+  - tests/unit/test_transition_gate.py
+  - tests/unit/*.py
+  - packages/fr/src/fr/artifacts/registry.py
+  - packages/fr/src/fr/artifacts/validate.py
+  - packages/fr/src/fr/artifacts/view.py
+  - packages/fr/src/fr/artifacts/runner.py
+  - tests/unit/test_validate_artifacts.py
+  - tests/unit/test_artifact_view.py
   - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
   - AGENTS.md
-  estimate_lines: 500
+  - tests/integration/*.py
+  - .claude/rules/*.md
+  - .opencode/**
+  - docs/acceptance/features/*.yaml
+  - packages/fr/src/fr/run/code_tree.py
+  - docs/merge-protection.md
+  estimate_lines: 1100
 tasks:
 - number: 1
-  title: One scenario proves the whole cut-over on a fixture of this repo's shape
+  title: Scripts and tests read configuration from origin/fr-config when the repo is quiet (R25)
   steps:
   - id: P7.T1.S1
     text: |-
-      RED: complete `tests/scenarios/cutover-rehearsal.sh` so that it fails today at its first unmet check. Fixture (built with the helpers of `_placement_walk.sh`, on a local bare remote, which is no forge URL, so the move reads no PR and says so): live and archived plans, specs, journals and runs below `docs/fr/`, one of the plans started by no run; two acceptance fragments, one with amendments; an evidence file a row cites; `.fr/` configuration with an executable `candidate-install`; `docs/triage/`; no fragment below `.changes/` (the move would refuse); an in-flight branch that changes a plan file and holds a `.changes/<slug>.yaml`; the fake forge of `walk_fake_forge` for the steps after the move. Checks, in order: (1) `fr acceptance status` output saved; (2) `fr placement move --to quiet` ends `done`; (3) the saved status equals the status after the move, from a fresh clone; (4) `fr validate artifacts` passes in that clone; (5) `fr placement migrate-branch` in the in-flight branch's workspace carries its plan file and its fragment to its feature root, and the branch then passes `fr push`'s drift check; (6) `fr run adopt <plan>` on the moved clone, for the plan no run has started, leaves a cursor at `implement` (R45: the later plans of this spec are adopted that way after the real cut-over); (7) a batch goes out, lands and is closed out with the stubbed forge (`walk_run`, `walk_closeout`), and `git ls-remote` shows no `chore/archive-*`, `chore/closeout-*` or `chore/triage-state-*` branch; (8) `fr placement move --to repo` restores the artifact trees, and `git diff --stat` against the tree of check 1 shows no difference below them. Run it: FAILS at the first check the earlier phases did not cover.
+      RED: tests/unit/test_ci_lane.py: `request_label()` returns the label from `git show origin/fr-config:.fr/ci.yaml` when the switch there says quiet and the checkout holds no `.fr/ci.yaml`, exits 2 naming `git fetch origin fr-config` when the ref is missing, and reads the checkout file under `repo`. tests/unit/test_build_site.py: the same three cases for scripts/build-site.py's read of `.fr/docs.yaml`. tests/unit/test_pages_workflow.py and a new test of acceptance-report.yml: pages.yml has a daily schedule and no `docs/acceptance/**` or `.fr/docs.yaml` path trigger, its checkout fetches full history, and its report link names the `fr` commit; the debt job runs on pushes to `main` and on the schedule and no longer runs `fr debt archive-pr`; `site-build` in ci.yml fetches full history; no workflow uploads a path below `docs/acceptance/`. tests/integration/test_scenarios.py: `INSTALL` (:25) and every test that reads this checkout's `.fr/` files take them from `origin/fr-config` when the switch there says quiet (the move's removal commit deletes the product copies). Run: FAIL.
   - id: P7.T1.S2
     text: |-
-      GREEN: fix what the scenario exposes in move.py and drift.py (expected: the reverse move's `refuse_foreign` on the new `changes/` directory and on `ledger/`), each with a unit test in tests/unit/test_placement_move.py first. Update tests/scenarios/placement-move-and-drift.sh, whose `^settings.yaml$` assertion on `origin/fr` no longer holds. Run the scenario green.
-  - id: P7.T1.S3
+      GREEN: one helper in each script (`config_text(rel)`: checkout file under `repo`, `git show` under quiet), and the workflow edits. Run green.
+- number: 2
+  title: |-
+    The bookkeeping lane and the artifact-tests job are removed; own-artifact tests read the fr branches (R25, R26)
+  steps:
+  - id: P7.T2.S1
     text: |-
-      REFACTOR and close: Set the row: `uv run fr acceptance set-status --id placement-move-rehearsed --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Add to the page that documents the placement move the cut-over order of the spec's section H and the rehearsal command. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      RED: rewrite tests/unit/test_ci_lanes_workflow.py and tests/unit/test_ci_lane.py to five lanes (`full`, `light`, `landed`, `deferred`, `reused`; today there are six, scripts/ci_lane.py:72-73 and ci.yml:151): `ci_lane.py classify` never answers `bookkeeping`, `LANE_RULES` has no such key, the `reused` lane still classifies as before, ci.yml has no `artifact-tests` job and `ci-ok` does not need it, and pyproject.toml has no `reads_records` marker. Then the rule for a test that reads this repo's artifacts: add to tests/unit/test_tripwire_own_artifacts.py a check that no `own_artifacts` module calls `pytest.skip` or returns early on a condition that is the absence of a path below an artifact tree; skips for `jq`, tags, `BLOG_CRAFT_DIR`, a consumed fragment (tests/unit/test_transition_gate.py:105) or a missing default ref (tests/unit/test_tripwire_unarchived_plans.py:186) are outside it and stay. Run: FAIL.
+  - id: P7.T2.S2
+    text: |-
+      GREEN: delete `BOOKKEEPING`, `bookkeeping_run`, `bookkeeping_lane` and `BOOKKEEPING_REQUIRED` (:809) from scripts/ci_lane.py, keeping the helpers `reused_run` shares with them (`_candidates`, `_trusted_notice`, `_ci_ok_record`, `code_tree`, `ARTIFACT_PREFIXES`); delete the job and its conditions from ci.yml, tests/unit/test_ci_lane_bookkeeping.py, tests/records_audit.py with its conftest wiring and tests/unit/test_records_{audit,budget,timeout}.py. Acceptance rows cite the deleted tests: in the same commit, `fr acceptance amend` each one (`git grep -n "test_ci_lane_bookkeeping\|records_audit\|test_records_" docs/acceptance/features/` finds them: row `ci-bookkeeping-lane` and its neighbours in the fragment `2026-11-29-run-state-ci-cost`, and one row of `2026-09-25-fr-goal-closeout-defects`), `--op retire` for a row whose whole claim is the removed lane and `--op drop-level` for a row that keeps another proof. `pyproject.toml` runs `--strict-markers` (:59), so the `reads_records` marker (:63) goes together with every mark that uses it: 25 modules beyond the records tests carry one (for example tests/unit/test_validate_artifacts.py, tests/integration/test_repo_invariants.py and tests/integration/test_install_sh.py), and packages/fr/src/fr/run/code_tree.py and docs/merge-protection.md name it. Give the `own_artifacts` tests one fixture in tests/conftest.py, `own_artifact_root`, that under quiet materialises this repo's artifacts from `origin/fr` through the view into a session directory and fails (never skips) when the ref is absent, and point the modules that resolve the checkout root for artifacts at it; fix what the new check of the RED finds to fail with the fetch named. Add the second fixture, `own_config_root` (this repo's `.fr/` from `origin/fr-config` under quiet, failing when the ref is absent), and use it in tests/integration/test_scenarios.py and in every test that reads this checkout's `.fr/ci.yaml`, `docs.yaml`, `lenses.yaml` or `triage.yaml` (`git grep -n '"\.fr"' tests/` finds them). Update AGENTS.md's "CI lanes" paragraph. Run `uv run pytest tests/unit/test_ci_lane.py tests/unit/test_ci_lanes_workflow.py tests/unit/test_tripwire_own_artifacts.py tests/unit/test_scenario_tier_commands.py -q --no-cov`: green.
+- number: 3
+  title: A release migrates nothing; a read across features migrates in memory (R27)
+  steps:
+  - id: P7.T3.S1
+    text: |-
+      RED: (a) tests/unit/test_release_script.py: `make_release_commit` never runs `fr migrate artifacts`, and `verify_staged` refuses a staged path below an artifact tree. (b) tests/unit/test_artifact_view.py: with a registered migration from version n to n+1 of a kind, `view.every(kind)` returns a merged feature's file at n already in the n+1 shape (the file on `fr` is byte-identical afterwards); registered `Repair`s run in that read too (the `fr_version` ceiling repair, `CEILING_REPAIR`, artifacts/fr_version.py:189, widens a merged plan's ceiling in memory); a chain with a relocating hop, a retiring hop or a hop that writes a companion file is refused for an in-memory read, naming the kind and the hop; a root whose stamp is newer than this fr is listed in `view.newer` with its feature id and stamp, and the other roots are still returned; `fr migrate artifacts --yes` under quiet writes only the caller's own unmerged feature root, in its own commit, and reports a merged root as frozen. (c) tests/unit/test_validate_artifacts.py: `fr validate artifacts` on the default branch in CI accepts a stale artifact a registered migration moves (today only with `--allow-migratable`). Run: FAIL.
+  - id: P7.T3.S2
+    text: |-
+      GREEN: delete `_run_migrate` and its call from scripts/release.py, with what is left of `LIVE_PLAN_META_RE` and `LIVE_ARTIFACT_RE`; add `migrate_text(kind, text) -> str` to packages/fr/src/fr/artifacts/runner.py, which runs the registered chain on a temporary copy of the file (a migration's `fn` takes a path, runner.py:123) applies the kind's `Repair`s, and refuses a hop that relocates, retires or returns a companion path, and call it in the view's cross-feature reads; make `registry.own_feature` consult `placement.merged.merged_features`; make `--allow-migratable` the default of `fr validate artifacts` in the CI context. Update `.claude/rules/artifact-versioning.md` (section "Moving current_version makes this repo's own CI red") and regenerate its mirror with `scripts/sync-opencode.py`. Scenario: extend `tests/scenarios/quiet-readers.sh` with a section that, on the installed candidate `fr`, shows `fr acceptance check`, `fr docs check` and `scripts/build-site.py` answering in a detached clone of a quiet fixture whose configuration is only on `origin/fr-config`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Set the row: `uv run fr acceptance set-status --id ci-reads-fr-branches --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P7.T1.S1:
@@ -50,7 +88,19 @@ state:
       state: ' '
       ticked_at: null
       note: null
-    P7.T1.S3:
+    P7.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T3.S2:
       state: ' '
       ticked_at: null
       note: null

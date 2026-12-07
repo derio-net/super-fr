@@ -1,33 +1,31 @@
 schema_version: 2
 phase:
   number: 3
-  title: |-
-    The move carries everything, creates fr-config first, and refuses while work is in flight (R43, R43a, R44, R46)
+  title: Prose, mirrors, the agents hop and the scenario follow the new root (R47, R48)
   tag: agentic
   depends_on:
-  - 1
   - 2
   tracking_issue: null
   acceptance:
-  - placement-move-rehearsed
-  - cutover-live
-  tier: hard
+  - artifact-root-docs-fr
+  tier: standard
   files:
-  - packages/fr/src/fr/placement/move.py
-  - packages/fr/src/fr/placement/quiet.py
-  - packages/fr/src/fr/placement/drift.py
-  - packages/fr/src/fr/config/migrate.py
-  - packages/fr/src/fr/config/space.py
-  - packages/fr/src/fr/artifacts/config_migration.py
-  - packages/fr/src/fr/acceptance/check.py
-  - packages/fr/src/fr/commands/placement_cmd.py
-  - packages/fr/src/fr/commands/triage*.py
-  - packages/fr/src/fr/triage/wave_queue.py
-  - tests/unit/test_placement_move*.py
-  - tests/unit/test_placement_drift*.py
-  - tests/unit/test_config_migrate*.py
-  - tests/unit/test_acceptance_check*.py
-  - tests/unit/test_triage_queue_cmd.py
+  - packages/fr/src/**
+  - packages/fr-dispatch/src/**/*.py
+  - plugins/**/*.md
+  - plugins/**/*.yaml
+  - packages/fr/src/fr/defaults/**
+  - packages/fr/src/fr/agents/*.md
+  - .claude/agents/*.md
+  - .claude/rules/*.md
+  - .opencode/**
+  - .hermes/**
+  - packages/fr-opencode-plugin/README.md
+  - scripts/*.py
+  - scripts/*.sh
+  - .github/**
+  - README.md
+  - tests/unit/*.py
   - tests/scenarios/*.sh
   - tests/integration/test_scenarios.py
   - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
@@ -35,50 +33,21 @@ phase:
   - docs/*.md
   - docs/reference/*.md
   - AGENTS.md
-  - packages/fr/src/fr/artifacts/validate.py
-  - tests/unit/test_validate_artifacts.py
-  - tests/unit/test_config_move_verified.py
-  - tests/unit/test_migration_config_kinds.py
-  - tests/unit/test_acceptance_*.py
-  - tests/integration/test_repo_invariants.py
-  estimate_lines: 1200
+  estimate_lines: 1800
 tasks:
 - number: 1
-  title: The move creates fr-config in one commit before any rule exists (R43a)
+  title: |-
+    No prose names the old root; mirrors, shipped defaults and the agents kind follow; the scenario starts
   steps:
   - id: P3.T1.S1
     text: |-
-      RED: tests/unit/test_placement_move.py, fixture `repo_with_artifacts` extended with `.fr/ci.yaml`, `.fr/docs.yaml`, `.fr/lenses.yaml`, `.fr/triage.yaml`, `.fr/ops.yaml`, `.fr/debt.yaml`, `.fr/candidate-install` (executable), `.fr/plan-config.yaml` and `.fr/profiles.yaml`: after `move(root, "quiet")`, `origin/fr-config` is an orphan with exactly one commit whose tree holds `.fr/settings.yaml` (naming `placement: quiet`) and every one of those files byte for byte, the executable bit kept; no `fr-config-change/*` branch and no PR was opened (the fake forge saw no call); the `fr` branch holds no root `settings.yaml` when `transition.keeps_old_copy()` is false. The order is the spec's (R43a): `fr-config` is created by a step that runs before `copy`, and the test pins the order of the steps. A second test: when `origin/fr-config` already exists with other bytes for one file, the move pauses on one change PR as today. Run: FAIL (today `STEPS = ("copy", "verify", "switch", "remove")`, move.py:57, the switch commit holds only `settings.yaml`, and `config.migrate.ensure_space` needs the legacy switch on `fr`).
+      RED: extend phase 1's tripwire `test_no_file_spells_the_artifact_root` by dropping the exemptions it held until this phase (comments, docstrings, help text, workflow YAML, the prose of skills, agents and rules): no file under `packages/*/src`, `plugins/`, `scripts/` or `.github/` names `docs/superpowers` outside `fr.artifacts.paths` and the either-root code of phase 2. Still exempt, because their bytes do not change: the artifact trees themselves (live and archived), captured fixtures, `CHANGELOG.md`, `.test_durations` and the frozen legacy readers. Run: FAIL, with the list.
   - id: P3.T1.S2
     text: |-
-      GREEN: add a step before `copy` in move.py's `STEPS` that creates `fr-config` when it is absent, through a new creation path in packages/fr/src/fr/config/migrate.py that takes the switch text, a `QuietWriter` and the quiet space explicitly. `ensure_space` cannot serve as it is: `writer_for` returns a `StealthWriter` unless the placement already reads quiet (config/migrate.py:445), `config_space(product)` is the `repo` space during the move (:745), and `pending_files` adds `QUIET_FILES` only for a quiet space (:490). The creation commit carries `profiles.yaml` and `plan-config.yaml` too, without adding them to `QUIET_FILES`: that would make the `quiet-config` kind own files the `profiles` and `plan-config` kinds stamp. `move._switch` (`_settle_switch` with `_to_quiet`) then finds the branch present, and `_remove` deletes the product copies of every carried file. Run the file and `uv run pytest tests/unit/test_config_move_verified.py tests/unit/test_migration_config_kinds.py tests/unit/test_settings_quiet.py -q --no-cov`: green.
-- number: 2
-  title: Artifacts arrive below docs/fr, and the removal deletes the artifact trees only (R43, R46, R48)
-  steps:
-  - id: P3.T2.S1
+      GREEN: docstrings and help text under packages/fr/src and packages/fr-dispatch/src take the constant or say `docs/fr`; the canonical skills, agents and rules under plugins/ and the shipped workflows that name the root (plugins/super-fr/defaults/workflows/fr-goal.yaml and fr-goal-light.yaml) are rewritten; then every generated copy is regenerated: `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-defaults-data.py`, `scripts/sync-readme.py` (help text changed), and `scripts/sync-agents-data.py` with the `agents` kind's version hop as AGENTS.md lists it (`current_version`, `CANONICAL_SHA256`, `PINNED_AT_VERSION`, the registered `rerender_migration`, then `uv run fr migrate artifacts --yes`, which re-renders `.claude/agents/`). AGENTS.md, `.claude/rules/*.md` (the hand-kept mirror `.claude/rules/fr-isolation-required.md` included), packages/fr-opencode-plugin/README.md and the pages under docs/ follow, found with `git grep -n "docs/superpowers"`. Run the tripwire and the mirror guards (`uv run pytest tests/unit/test_tripwire_opencode_skills_sync.py tests/unit/test_tripwire_opencode_instructions_sync.py tests/unit/test_opencode_agent_mirror.py tests/unit/test_tripwire_hermes_skills_sync.py tests/unit/test_tripwire_agents_data.py tests/unit/test_tripwire_shipped_defaults.py tests/unit/test_tripwire_readme_sync.py -q --no-cov`): green.
+  - id: P3.T1.S3
     text: |-
-      RED: same fixture, with `docs/acceptance/evidence/e.txt`, a row whose level ref is `<repo>:docs/acceptance/evidence/e.txt`, a row citing `<repo>:docs/superpowers/implemented/journals/debug/x.md`, `docs/triage/README.md` and `.changes/README.md`: after the move every artifact is below `features/<fid>/docs/fr/...` on `fr` with the blob id of its old path (`_verify` compares through the rename map, not by equal path, so a repo still on the old root moves too); the removal commit on `chore/fr-placement-move-to-quiet` deletes every path below the two artifact trees and nothing else: `docs/triage/README.md` and `.changes/README.md` stay (R43: plan 1 retired `export.path`, so the move cannot know an export directory; this repo's own two directories are deleted by its removal PR, a step of op `land-removal`); `fr acceptance check --no-fetch` run on that branch passes, the two refs resolved through the view. The reverse move (`move(root, "repo")`) restores the artifact trees below `docs/fr/` byte for byte and touches nothing else (R45). Run: FAIL.
-  - id: P3.T2.S2
-    text: |-
-      GREEN: in move.py give `_repo_groups` and `_verify` one path map (`paths.OLD_ARTIFACT_ROOT` to `paths.ARTIFACT_ROOT`, the function phase 2 added); make `_remove` delete the two artifact trees under either root name and no other directory; in packages/fr/src/fr/acceptance/check.py make `_resolve_ref` ask `view_for(root)` for a ref below an artifact tree that the checkout no longer holds (the old-root map of phase 2 already applies under every placement). Run `uv run pytest tests/unit/test_placement_move.py tests/unit/test_placement_move_hardening.py tests/unit/test_acceptance_archive_twin.py tests/unit/test_acceptance_check_behind.py -q --no-cov`: green.
-- number: 3
-  title: The move refuses while a queue, a close-out or a bookkeeping PR is busy (R44)
-  steps:
-  - id: P3.T3.S1
-    text: |-
-      RED: tests/unit/test_placement_move_blockers.py: `move` refuses before any write, and names each blocker on its own line, when (a) the scope's queue record has an entry in state building, testing or green (`wave_queue.queue_view`; `EntryState`, wave_queue.py:1497), (b) a batch's close-out is under way (`batch.closeout_state(batch) == "started"`, triage/batch.py:463), (c) the fake forge lists an open PR whose head starts with `chore/archive-`, `chore/closeout-` or `chore/triage-state-`, (d) a file other than `README.md` is tracked below `.changes/` on the default branch (an unreleased change fragment). With none of them it proceeds. With a forge that cannot be read it refuses and says the open PRs could not be read. With an origin that is no forge URL (a local bare remote, config/change.py:71) there is no PR to read: blocker (c) is skipped and the output says so, which the scenario and op `rehearse-cutover` rely on. Run: FAIL.
-  - id: P3.T3.S2
-    text: |-
-      GREEN: add `move.blockers(root, *, forge, queue) -> list[str]` and call it in `move()` after `dirty_workspaces`; the queue read is a port the command fills (`packages/fr/src/fr/commands/placement_cmd.py`), so `fr.placement` imports no `fr.triage` (tests/unit/test_import_direction.py). Run green.
-- number: 4
-  title: The move lists the branches to carry, and a check holds the product branch clean (R46)
-  steps:
-  - id: P3.T4.S1
-    text: |-
-      RED: (a) after the move's `copy` step its output lists every remote branch whose diff against the default branch touches a path below an artifact tree (either root name), each with the command `fr placement migrate-branch` (test with two such branches and one clean one); `drift.migrate_branch` carries a branch's files below `docs/superpowers/` into its feature root below `docs/fr/`. (b) Under quiet, `drift.branch_drift` refuses an added or changed file below `docs/superpowers/`, `docs/fr/` or `docs/acceptance/` (today only the first and third), and `fr validate artifacts` in the CI context fails a default branch that tracks one. `docs/triage/` and `.changes/` are not in fr's check, so a consumer's directory of either name is not refused: they are this repo's own directories, and a repo-local test (tests/integration/test_repo_invariants.py) fails when this repo's switch reads quiet and its checkout tracks a file below either. Run tests/unit/test_placement_drift.py, tests/unit/test_validate_artifacts.py and the move tests: FAIL.
-  - id: P3.T4.S2
-    text: |-
-      GREEN: implement both. One more notice belongs here (R30): every `fr triage batch` and `fr triage queue` command on a repo read as `repo` prints once per process, on stderr, that the next major release refuses the batch engine on this placement and names `fr placement move --to quiet` (test it in tests/unit/test_triage_queue_cmd.py; a placement that cannot be read prints nothing here). Scenario: extend `tests/scenarios/cutover-rehearsal.sh` with a section that, on the installed candidate `fr`, shows the move of the fixture: one orphan `fr-config` commit made before the copy, artifacts below `docs/fr/` on `fr`, the removal branch deleting the two artifact trees and nothing else, and the refusal while a change fragment is tracked below `.changes/` (the open-PR blocker is unit-tested: a local remote has no PR to read); run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal -q --no-cov`. Set the row: `uv run fr acceptance set-status --id placement-move-rehearsed --status unwired --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry) (it becomes `ci` in phase 7). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      Scenario: create `tests/scenarios/cutover-rehearsal.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py, with a section that, on the installed candidate `fr`, shows a `repo` fixture with artifacts below `docs/superpowers/` refused with the migration named, then migrated, then valid below `docs/fr/`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal -q --no-cov`. Set the row: `uv run fr acceptance set-status --id artifact-root-docs-fr --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P3.T1.S1:
@@ -89,27 +58,7 @@ state:
       state: ' '
       ticked_at: null
       note: null
-    P3.T2.S1:
-      state: ' '
-      ticked_at: null
-      note: null
-    P3.T2.S2:
-      state: ' '
-      ticked_at: null
-      note: null
-    P3.T3.S1:
-      state: ' '
-      ticked_at: null
-      note: null
-    P3.T3.S2:
-      state: ' '
-      ticked_at: null
-      note: null
-    P3.T4.S1:
-      state: ' '
-      ticked_at: null
-      note: null
-    P3.T4.S2:
+    P3.T1.S3:
       state: ' '
       ticked_at: null
       note: null
