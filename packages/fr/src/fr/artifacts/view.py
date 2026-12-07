@@ -90,13 +90,17 @@ def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
     pos = 0
     for rel in wanted:
         end = out.index(b"\n", pos)
-        header = out[pos:end].split()
+        line = out[pos:end]
         pos = end + 1
-        if len(header) != 3 or header[1] != b"blob":
-            if len(header) == 3:  # a tree or a commit: skip its body
-                pos += int(header[2]) + 1
+        # `<object> missing` / `<object> ambiguous` echo the query, whose path may hold
+        # spaces; a found object's header is `<sha> <type> <size>`.
+        if line.endswith((b" missing", b" ambiguous")):
             continue
-        size = int(header[2])
+        _, kind, size_text = line.rsplit(b" ", 2)
+        size = int(size_text)
+        if kind != b"blob":  # a tree or a commit: skip its body
+            pos += size + 1
+            continue
         found[rel] = out[pos : pos + size].decode("utf-8", "surrogateescape")
         pos += size + 1
     return found
@@ -142,10 +146,21 @@ class ArtifactView:
         )
 
     def _commit(self, commit: str | None) -> str:
-        sha = commit or self._tip
-        if sha is None:
-            raise self._refusal("the ref names no commit here")
-        return sha
+        """The commit a read is made at: *commit* when given, verified to be a commit
+        git has (a `cat-file --batch` read of an unknown one says "missing", which would
+        read as "absent"), else the ref's tip."""
+        if commit is None:
+            sha = self._tip
+            if sha is None:
+                raise self._refusal("the ref names no commit here")
+            return sha
+        try:
+            out = _git(self.repo, ["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"])
+        except ViewUnreachable:
+            out = b""
+        if not out.strip():
+            raise self._refusal(f"commit {commit} is not a commit this repository has")
+        return out.decode().strip()
 
     @contextmanager
     def _reading(self) -> Iterator[None]:

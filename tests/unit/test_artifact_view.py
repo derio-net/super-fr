@@ -250,3 +250,40 @@ def test_the_view_imports_no_cli_console_commands_or_triage() -> None:
     names |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     banned = ("typer", "rich", "fr.commands", "fr.triage")
     assert not [m for m in names if m.startswith(banned)]
+
+
+# --- review fixes (p1-r1, p1-r2) ---------------------------------------------------------
+
+UNKNOWN = "1" * 40
+
+
+def test_a_commit_git_lacks_is_refused_by_show_and_features(quiet: Product) -> None:
+    quiet.feature("a")
+    view = view_mod.view_for(quiet.root)
+
+    with pytest.raises(view_mod.ViewUnreachable, match=UNKNOWN[:12]):
+        view.show("run", "r-a.yaml", branch="feat/a", commit=UNKNOWN)
+    with pytest.raises(view_mod.ViewUnreachable, match=UNKNOWN[:12]):
+        view.features(commit=UNKNOWN)
+
+
+def test_under_repo_a_commit_git_lacks_is_refused_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    view = view_mod.view_for(root)
+
+    with pytest.raises(view_mod.ViewUnreachable):
+        view.show("run", "r.yaml", branch="main", commit=UNKNOWN)
+    with pytest.raises(view_mod.ViewUnreachable):
+        view.features(commit=UNKNOWN)
+
+
+def test_a_missing_path_with_a_space_is_absent_not_a_crash(quiet: Product) -> None:
+    quiet.feature("a")
+    _push(quiet, "a", {f"{KIND_DIRS['run']}/has space.yaml": "spaced\n"})
+    view = view_mod.view_for(quiet.root)
+
+    assert view.show("run", "absent one.yaml", branch="feat/a") is None
+    assert view.show("run", "has space.yaml", branch="feat/a") == "spaced\n"
