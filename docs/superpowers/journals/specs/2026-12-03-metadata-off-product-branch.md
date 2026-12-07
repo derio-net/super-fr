@@ -697,3 +697,6 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p2 created=2026-12-07T16:33:44+00:00 -->
 ### phase-split-2026-12-07-readers-and-closeout-p2 · decision · ask: R4, the wave driver's reads of another feature's run
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p3 created=2026-12-07T16:33:47+00:00 -->
+### phase-split-2026-12-07-readers-and-closeout-p3 · decision · ask: R5, debt, status, gate backfill and usage across features
