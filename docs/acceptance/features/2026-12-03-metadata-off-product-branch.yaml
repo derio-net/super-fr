@@ -195,7 +195,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R20
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-readers.sh
   - id: config-change-by-app
     capability: repo configuration
     acceptance: A configuration change proposed with fr becomes a pull request opened
