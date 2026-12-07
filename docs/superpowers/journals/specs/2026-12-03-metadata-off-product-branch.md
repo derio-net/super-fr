@@ -679,3 +679,8 @@ Raised by the second independent spec review, 2026-12-07, as s39.
 ### rev2-s39-resolved · finding [fixed] · resolves rev2-s39: row release-without-hold folded to wording older than R35a
 
 confirmed by running the fold; reworded at the current base
+
+<!-- fr:journal kind=decision scope=spec id=d-gate-names-ops created=2026-12-07T16:12:12+00:00 -->
+### d-gate-names-ops · decision · the two gates are named ops-pre and ops-post
+
+Decided by the operator on 2026-12-07, after d-devops-gate-split, which named them devops-pre and devops-post. The shorter names leave 29 characters for an environment name within the forge's label limit.
