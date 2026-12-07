@@ -77,6 +77,17 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: org-rollout-listing
+    capability: artifact placement
+    acceptance: Given org names at run time, the rollout script lists every fr-enabled
+      repo with its placement state and what blocks it, writes nothing unasked, and
+      on a second run repeats no finished step.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R49
+    - spec:2026-12-03-metadata-off-product-branch#R50
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: driver-reads-quiet-runs
     capability: wave driver
     acceptance: In a repo whose artifacts are on the fr branch, the wave driver finds
