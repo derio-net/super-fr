@@ -913,3 +913,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p7-1 created=2026-12-07T18:34:17+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p7-1 · decision · ask: R34, R34a and R34b, durable state, one lease, convergence
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p8 created=2026-12-07T18:34:20+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p8 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
