@@ -721,3 +721,8 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p5 created=2026-12-07T16:34:03+00:00 -->
 ### tier-2026-12-07-readers-and-closeout-p5 · decision · replaces the driver's close-out path, a concurrency path under the fr worktree lock, and must be idempotent
+
+<!-- fr:journal kind=decision scope=spec id=d-plan-mapping-corrections created=2026-12-07T16:50:31+00:00 -->
+### d-plan-mapping-corrections · decision · requirements corrected against the code while planning (orchestrator's reading, for the operator to confirm)
+
+Three code maps found spec text the code contradicts. Changed: R43 (refs resolve through the view; the move also removes docs/triage and .changes), R43a new (the move creates fr-config in one commit before the rule exists), R44 (a pending change fragment blocks the move), R23 and section E (the config app's key is an org secret and that is accepted because the app bypasses no rule; no environment), R29a (29 characters for every gate), R29b (an old gate:devops label is ops-pre only when the plan has a pre-merge op), R30 (moved to gates-and-queue; warned one release earlier; unread is not repo), R35 (the hold writer goes with R28, its readers in the clean-up), R35a (merge-ref trust proves only a slot with no release commit), R36a (a waiting PR holds no session slot), R39 (init's default, its refusals, --repo), R41 (a constant and the placement-defect label), R42 (refs name the feature root; cncd carries the spec), R50 (the order that works), R57 (settings schema 4, profiles kind; ops carry no gate name). Counts updated: 2,538 and 206 files, 13 branches.
