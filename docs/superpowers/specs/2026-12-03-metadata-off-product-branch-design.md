@@ -903,7 +903,6 @@ the operation on the live repo that section H puts between them.
 |------|------|------|------------|
 | 2026-12-07-readers-and-closeout | `derio-net/super-fr` | `2026-12-07-readers-and-closeout` | — |
 | 2026-12-07-cutover | `derio-net/super-fr` | `2026-12-07-cutover` |`2026-12-07-readers-and-closeout`, released |
-| 2026-12-07-gates-and-queue | `derio-net/super-fr` | `2026-12-07-gates-and-queue` |`2026-12-07-cutover` and its cut-over op |
 | 2026-12-07-cleanup-and-default | `derio-net/super-fr` | `2026-12-07-cleanup-and-default` |`2026-12-07-gates-and-queue`, its switch op and three clean waves |
 
 What each plan builds:
