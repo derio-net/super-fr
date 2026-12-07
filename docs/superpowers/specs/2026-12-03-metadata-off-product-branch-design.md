@@ -82,6 +82,12 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-docs-fr`: the artifact root `docs/superpowers/` is renamed `docs/fr/`, in the same move.
 - `d-app-setup-is-deliberate`: one app serves many repos of an org, and installing it is a
   one-time act by a person. fr therefore never moves a repo to quiet by itself.
+- `d-gates-before-merge-deferred`: walking tester gates before the merge on a pre-release
+  build is not general (a client project or a running deployment has no staging to walk
+  on). It waits for the separate work on gates at several points of a plan.
+- `d-release-app-separate`: the release app stays its own app per repo.
+- `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
+  operator names when running it. It holds no org or repo name.
 
 ## Requirements
 
@@ -138,6 +144,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. |
 | R47 | fr's artifact root is `docs/fr/` under every placement (`features/<branch-slug>/docs/fr/…` on the `fr` branch). The name is one constant in `fr.artifacts.paths`; skills, rules, briefs and hooks take it from there or from `fr settings paths`. `docs/acceptance/` keeps its name. |
 | R48 | `fr placement move` and `fr migrate artifacts --yes` rename `docs/superpowers/` to `docs/fr/`, the archive below `implemented/` included, as path moves that change no file's bytes. For one minor release a reader that finds only the old root refuses, naming `fr migrate artifacts --yes`; the fr-enabled test of the hooks, the OpenCode plugin and `validate-plans.sh` accepts either root for good, so an unmigrated repo's base clone stays gated. |
+| R49 | A committed script, `scripts/fr-adopt-quiet.py`, takes org names as arguments and holds none. It lists each org's repos, keeps those that are fr-enabled by the hooks' test read from the default branch, and prints one line per repo with its state: `repo`, quiet, missing the app, missing the `fr-config` rule, blocked (with each blocker of R44 and each open branch that carries artifacts), or archived or unreadable. It writes nothing without `--yes`. |
+| R50 | With `--yes` the script runs, for each repo the operator selects, the setup of R23, `fr settings init`, the configuration move and `fr placement move`, and opens the removal PR. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its plan and its log are written outside every repo, and no org or repo name reaches a committed file. |
 
 ## Design
 
@@ -337,6 +345,10 @@ Order:
    accepted.
 6. **Consumers.** Adoption is a setup a person runs once per repo (R23), because the app
    must be installed first. R40's notice waits for R41.
+7. **The org's other repos.** After R41's criteria hold, the operator runs R49's script with
+   the org names: first with no `--yes`, to read the list and install the app where it is
+   missing, then with `--yes` on the repos chosen. The run is an op of the last plan; its
+   evidence is the script's final listing with every name redacted.
 
 `docs/triage/` (42 files) leaves `main` with R16. Pages and rules that name a path below
 `docs/superpowers/` are rewritten to slugs (R20) in the removal PR.
@@ -394,6 +406,7 @@ strategy: candidate
 - queue-continuous-live: live — a real PR landing on this repo with no hold, and a release run that follows it, need the released driver and the forge
 - queue-gitlab-live: live — a real GitLab project is the only proof the port's reads and the push landing match the forge
 - config-change-by-app: live — the app token, the environment and the review rule exist only on the forge
+- org-rollout-live: live — only the orgs' real repos, their app installations and their rules can show the rollout
 gate: devops
 gate: queue-gitlab-live=tester
 
@@ -412,6 +425,9 @@ gate: queue-gitlab-live=tester
 4. On a GitLab project (host redacted in every record): two merge requests are added to
    the queue, a combination is built and tested, both land by one push and read as merged.
    (row `queue-gitlab-live`)
+5. The rollout script is run with the org names (redacted in every record): its listing
+   names every fr-enabled repo with a state, each selected repo ends quiet with the app and
+   the rule in place, and a second run changes nothing. (row `org-rollout-live`)
 
 ## Out of scope
 
@@ -422,6 +438,8 @@ gate: queue-gitlab-live=tester
 - Event-driven queue input (webhooks). The driver keeps polling.
 - A hosted queue service for several repos. R34a makes one unnecessary for correctness.
 - A `develop` branch or release branches (section G gives the reason).
+- Walking post-merge gates before the merge on a pre-release build
+  (`d-gates-before-merge-deferred`).
 - Renaming `docs/acceptance/`.
 - Review or protection of the `fr` branch.
 - Removing the `repo` placement. It stays for a repo with no `origin` and is only
@@ -438,4 +456,4 @@ One spec, five plans, in the order of section I:
 2. `closeout-without-prs`: R8–R12, R16, R17, R18.
 3. `continuous-queue`: R28–R36a.
 4. `cutover`: R21–R23, R25–R27, R43–R48, and the two ops.
-5. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42.
+5. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42, R49, R50 and the rollout op.
