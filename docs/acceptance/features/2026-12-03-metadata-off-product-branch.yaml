@@ -257,11 +257,15 @@ rows:
     verify: live
   - id: release-without-hold
     capability: release
-    acceptance: A release is cut from the default branch whatever the queue is doing,
-      and a final follows the pass of its last gate without waiting for the daily run.
+    acceptance: A merge to the default branch cuts a release candidate at most, whatever
+      the queue is doing; a final is cut only when no merged change waits on a gate,
+      by a gate pass, the daily run or the operator, and an operator who asks for a
+      final gets one while ungated work keeps landing.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R35
+    - spec:2026-12-03-metadata-off-product-branch#R35a
     - spec:2026-12-03-metadata-off-product-branch#R36
+    - spec:2026-12-03-metadata-off-product-branch#R36a
     levels: {}
     status: not-implemented
     notes: ''
