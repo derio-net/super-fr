@@ -741,3 +741,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p6 created=2026-12-07T16:54:17+00:00 -->
 ### phase-split-2026-12-07-cutover-p6 · decision · ask: R45, the rehearsal scenario over the whole cut-over
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p1 created=2026-12-07T16:54:19+00:00 -->
+### tier-2026-12-07-cutover-p1 · decision · renames the root every reader and hook resolves, with a migration over 2,500 files that must move no byte
