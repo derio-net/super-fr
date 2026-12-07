@@ -889,3 +889,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p8 created=2026-12-07T18:30:33+00:00 -->
 ### phase-split-2026-12-07-readers-and-closeout-p8 · decision · review-size: phase 5 built the close-out, its verb, the driver's use and both walkers; the driver and walkers are split off
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p8 created=2026-12-07T18:30:36+00:00 -->
+### tier-2026-12-07-readers-and-closeout-p8 · decision · changes what the wave driver does after every landing and what both gate walkers write
