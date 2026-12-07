@@ -529,3 +529,8 @@ Decided by the operator in the spec review conversation of 2026-12-07. Reason gi
 ### spec-review-2 · review · independent spec review after the gate-split amendment: 15 findings, all in scope, all fixed
 
 Read-only reviewer in a separate context. Nothing was run by it and no diagram was rendered. Not checked: diagram rendering, forge behaviour behind R33, R35e and R38, the stations of #1656.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s25 created=2026-12-07T15:30:58+00:00 state=open review_scope=in -->
+### rev2-s25 · finding [open] (reviewer: in scope) · R29c dropped the head pin, confirmation and adder trust of the pre-merge release
+
+Raised by the second independent spec review, 2026-12-07, as s25.
