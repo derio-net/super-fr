@@ -505,8 +505,10 @@ def git_path_uses(source: str, constants: set[str]) -> list[tuple[int, str]]:
         for node in nodes:
             if isinstance(node, ast.Call) and _is_git_call(node):
                 check([*node.args, *(kw.value for kw in node.keywords)])
-            elif isinstance(node, (ast.List, ast.Tuple)) and node.elts and _is_str(
-                node.elts[0], "git"
+            elif (
+                isinstance(node, (ast.List, ast.Tuple))
+                and node.elts
+                and _is_str(node.elts[0], "git")
             ):
                 check(list(node.elts))
     return sorted(found)

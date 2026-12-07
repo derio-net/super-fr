@@ -193,11 +193,8 @@ class ArtifactView:
             ids = sorted(n.removeprefix(f"{self.prefix}/") for n in listed)
             owners = {f"{self.prefix}/{i}/{paths.FEATURE_OWNER}": i for i in ids}
             texts = _cat(self.repo, sha, list(owners))
-        found = {owners[rel]: text for rel, text in texts.items()}
-        return [
-            FeatureRef(i, (found[i].strip().splitlines() or [None])[0] if i in found else None)
-            for i in ids
-        ]
+        found = {owners[rel]: text.strip().splitlines() for rel, text in texts.items()}
+        return [FeatureRef(i, found[i][0] if found.get(i) else None) for i in ids]
 
     def every(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
@@ -264,11 +261,11 @@ def view_for(repo_root: Path) -> ArtifactView:
 
         found = stealth.marker_tracking(root)
         assert found is not None  # `outside_repo` read the same marker
-        ref, target = found
+        tracking, target = found
         return ArtifactView(
             paths.STEALTH,
-            stealth.worktree_path(root, ref),
-            stealth._remote_ref(ref),
+            stealth.worktree_path(root, tracking),
+            stealth._remote_ref(tracking),
             f"{target}/{paths.FEATURES_DIR}",
         )
     from fr.placement.merged import default_ref

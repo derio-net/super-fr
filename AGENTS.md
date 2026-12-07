@@ -401,7 +401,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     under quiet, `<target-dir>/.fr/` on the tracking repo's `<branch>-config` under
     stealth): a working directory, a ref for reads at a commit, and `located` (R13's
     old-path fallback, decided under quiet/stealth by the configuration branch's fetched
-    tip); `tests/unit/test_tripwire_config_space.py` fails any other `.fr` path
+    tip); its artifact counterpart is `fr.artifacts.view` (spec
+    `2026-12-03-metadata-off-product-branch` R1-R3), the one reader of an artifact that is
+    not the caller's own working copy (another feature's, or one at a commit: git objects at
+    the default ref, `origin/fr` or the stealth tracking ref, no worktree; `ViewUnreachable`
+    when the ref cannot be read), held by `tests/unit/test_tripwire_artifact_paths.py`, whose
+    `PENDING_READERS` only shrinks; `tests/unit/test_tripwire_config_space.py` fails any other `.fr` path
     construction. `protection.py` answers whether the forge enforces a pull-request rule
     (one approving review that a later push cannot keep, no force-push, no deletion) on the
     configuration branch, read

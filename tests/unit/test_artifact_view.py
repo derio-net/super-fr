@@ -15,13 +15,15 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.placement.quiet import worktree_path
 
 from tests.unit.settings_repo import git, make_repo
-from tests.unit.test_placement_merged import (  # noqa: F401 - fixtures
+from tests.unit.test_placement_merged import (
+    Product,
     _home,
     _row,
-    Product,
     quiet,
     stealthy,
 )
+
+__all__ = ["_home", "quiet", "stealthy"]
 
 RUN_TEXT = "schema_version: 11\nrun: r-a\n"
 
@@ -238,3 +240,13 @@ def test_the_refusal_is_a_settings_error(quiet: Product) -> None:
     from fr.settings import SettingsError
 
     assert issubclass(view_mod.ViewUnreachable, SettingsError)
+
+
+def test_the_view_imports_no_cli_console_commands_or_triage() -> None:
+    import ast
+
+    tree = ast.parse(Path(view_mod.__file__).read_text())
+    names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    names |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    banned = ("typer", "rich", "fr.commands", "fr.triage")
+    assert not [m for m in names if m.startswith(banned)]
