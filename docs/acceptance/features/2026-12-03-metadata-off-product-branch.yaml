@@ -328,6 +328,18 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: release-by-tag
+    capability: release
+    acceptance: 'A release moves no branch: it is a tag on a commit made from the released
+      one, cut for the commit its run started on even when the default branch has moved,
+      and the default branch states the newest released version after the next landing.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R51
+    - spec:2026-12-03-metadata-off-product-branch#R52
+    - spec:2026-12-03-metadata-off-product-branch#R53
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
