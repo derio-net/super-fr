@@ -146,6 +146,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R27 | The release no longer migrates or commits fr artifacts. On the `fr` branch an fr writes a migration only to the feature root of its own branch, in a commit of its own; a merged feature's root is frozen and never migrated. A read across features applies the registered migrations in memory to a root with an older stamp, and names, without failing the other roots, a root whose stamp is newer than this fr. So a PR that moves a kind's version changes no other session's artifacts before its release. `validate-artifacts` on `main` accepts a stale artifact that a registered migration moves. |
 | R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. Batches are still judged and planned in waves. A batch is dispatched as soon as a session slot is free and every batch its `after` names has landed, lowest wave first; it does not wait for the wave before it (`d-dispatch-ahead`). |
 | R29 | The queue has one entry kind, a code PR, with one admission rule: open, approved at a recorded head, its own head green, not conflicting, no pre-merge gate pending, and R36a's rule for a PR with a post-merge gate. The close-out, archive, export and housekeeping kinds are removed; their old events are still read. |
+| R29a | The devops gate keeps both of its holds on the queue. A PR that carries `gate:devops` is admitted only after the DevOps stage released it (`fr-queue:release`, pre-merge ops done), and it is the last PR of its train. No train is formed after it until the stage marks its post-merge ops done (`fr-queue:postmerge-done`); the queue shows that as a Need naming `fr ops gate --run <id>`. A release-only train (R52) is not held by it. |
 | R30 | After the cut-over the batch engine refuses a repo on the `repo` placement, naming `fr placement move --to quiet`. Until then such a repo keeps today's queue. |
 | R31 | Every PR the queue knows (a batch's, or one the operator added) is on the queue line with exactly one state from a closed set, including `red at <sha>: <checks>`, `conflicts: <paths>`, `unapproved` and `gated: <gate>`. |
 | R32 | A PR whose own head is red or conflicting is handed back to its session the way a failed combination is, and becomes a Need after a grace period. `fr triage queue add` on such a PR says so at once. |
@@ -342,7 +343,8 @@ app is not widened: its token can push to `main`.
 What stays: the pure planner and the executor, stacked combinations on `fr-queue/**`, CI on
 those pushes, landing by an atomic leased push or by forge merge, overlap ordering,
 resolution of generated-file conflicts, hand-back of a red or conflicting combination,
-patch-id approvals, `post_merge` once per landing, and the `landed` CI lane.
+patch-id approvals, `post_merge` once per landing, the `landed` CI lane, and the devops
+gate's barrier (R29a).
 
 What goes:
 
@@ -370,6 +372,22 @@ What is added:
   head, so fr takes the newest head pushed before that time from the same timeline (R33).
 
 Polling stays. It is the known cost of `d-queue-engine`.
+
+The devops gate is the one gate that lies on both sides of a merge, and it is one gate, not
+two. Its ops are `phase: pre-merge` or `phase: post-merge`:
+
+```text
+                 before the merge                  │ after the merge
+gate:devops      stage 1  pre-merge ops            │ stage 4  post-merge ops, per instance
+                 stage 2  release to the queue     │          devops, devops@staging, devops@prod
+                 holds the merge                   │ holds the next train until the first
+                                                   │ instance's ops are done; holds close-out
+gate:tester      nothing                           │ stage 7  walks, per instance
+                                                   │ holds close-out
+environments     never                             │ only here (`devops@<env>`, `tester@<env>`)
+holds a final    -                                 │ unscoped instances, and environments with
+                                                   │ holds_final (R36b)
+```
 
 Every PR the queue knows has one state (R31). The waiting list is a state, not a queue:
 
@@ -822,7 +840,7 @@ One spec, seven plans, in the order of section I:
 2. `closeout-without-prs`: R8–R12, R16, R17, R18.
 3. `cutover`: R21–R23, R25–R27, R43–R48, the rehearsal op and the cut-over op.
 4. `fragments-on-fr`: R54, R55.
-5. `continuous-queue`: R28–R36b, R51–R53c, R56, and the switch op.
+5. `continuous-queue`: R28–R36b (R29a included), R51–R53c, R56, and the switch op.
 6. `queue-forge-port`: R37, R38.
 7. `quiet-default`: R39–R42, R49, R50 and the rollout op.
 
