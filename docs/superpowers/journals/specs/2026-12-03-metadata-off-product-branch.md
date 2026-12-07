@@ -865,3 +865,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t13 created=2026-12-07T18:15:42+00:00 state=fixed review_scope=in -->
 ### rev3-t13 · finding [fixed] (reviewer: in scope) · R35e's proof was called the rehearsal; it is settled by what this repo's queue already does
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t14 created=2026-12-07T18:15:45+00:00 state=fixed review_scope=in -->
+### rev3-t14 · finding [fixed] (reviewer: in scope) · R57 omitted the facts schema for the QueueBlock changes
