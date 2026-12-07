@@ -36,6 +36,14 @@ done
 printf 'fr_version: 4.9.0\n' >> "$DRIFT_CURSORS/r-b1.yaml"
 printf 'fr_version: 5.17.0\n' >> "$DRIFT_CURSORS/r-b2.yaml"
 
+# The drive reads each cursor from its clone (the working directory), at the PR's head
+# commit: a commit holding the three cursors is the head the fake forge reports.
+mkdir -p docs/superpowers/runs && cp "$DRIFT_CURSORS"/*.yaml docs/superpowers/runs/ \
+  || fail "copy the cursors"
+git add docs && git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
+  commit -qm "cursors" || fail "cursor commit"
+export DRIFT_HEAD="$(git rev-parse HEAD)"
+
 # The scope's state, pushed to the ref: three dispatched batches and their sessions.
 state="$HOME/.cache/fr/triage/$scope"  # the host cache (spec 2026-11-19 R17)
 mkdir -p "$state"

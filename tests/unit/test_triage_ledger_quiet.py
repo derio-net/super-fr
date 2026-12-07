@@ -254,3 +254,48 @@ def test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused(
         ledger.gated_rows_at(checkout, "origin/main", BRANCH)
     with pytest.raises(TriageError, match=rf"{what} .*outside"):
         ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")
+
+
+# --- review p2-r4: the driver's own ledger path, end to end on the real git view -----------
+# (a drive pass cannot run in a scenario: it needs a forge, a fake `gh` whose captured routes
+# are the repo's alone. The driver's reads of a merged PR's rows, `triage_drive_loose._read`,
+# are exercised here over a real quiet clone instead; the scenario covers `release status`.)
+
+
+class _Driver:
+    def __init__(self, root: Path) -> None:
+        self.root, self.reported = root, []
+
+    def path_of(self, repo: str) -> Path:
+        return self.root
+
+    def _fetched_reader(self, repo: str) -> Checkout:
+        return Checkout(self.root)
+
+    def _report_once(self, key: str, message: str) -> None:
+        self.reported.append(message)
+
+
+def test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin_fr(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from fr.commands import triage_batch_cmd, triage_drive_loose
+
+    monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
+    quiet_feature(quiet)
+    loose = SimpleNamespace(repo="t/t", head_ref=BRANCH, number=7)
+    driver = _Driver(quiet.root)
+
+    got = triage_drive_loose._read(driver, loose, {})  # type: ignore[arg-type]
+
+    assert got is not None and got.rows == (
+        GatedRow("r-live", "tester", walked=False, issues=(ISSUE,)),
+    )
+    subprocess.run(
+        ["git", "update-ref", "-d", "refs/remotes/origin/fr"], cwd=quiet.root, check=True
+    )
+    again = triage_drive_loose._read(driver, loose, {})  # type: ignore[arg-type]
+    assert again is None
+    assert len(driver.reported) == 1 and "origin/fr" in driver.reported[0]
