@@ -934,3 +934,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p10 created=2026-12-07T18:34:33+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p10 · decision · the release path: what is tagged and published, with its recovery rules
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p9-1 created=2026-12-07T18:34:54+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p9-1 · decision · review-size: the release program and the slot's release commit are reviewed before recovery, the release-only train and the workflow are built on them
