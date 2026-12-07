@@ -744,3 +744,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p1 created=2026-12-07T16:54:19+00:00 -->
 ### tier-2026-12-07-cutover-p1 · decision · renames the root every reader and hook resolves, with a migration over 2,500 files that must move no byte
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p2 created=2026-12-07T16:54:22+00:00 -->
+### tier-2026-12-07-cutover-p2 · decision · changes the placement move, a resumable write to two branches of the live repo, and decides its refusals
