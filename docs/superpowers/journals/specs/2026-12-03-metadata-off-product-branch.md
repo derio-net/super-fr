@@ -967,3 +967,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=finding scope=spec id=planrev-readers-and-closeout created=2026-12-07T18:39:38+00:00 state=fixed review_scope=in -->
 ### planrev-readers-and-closeout · finding [fixed] (reviewer: in scope) · plan review of readers-and-closeout: 7 major, 18 minor, all applied to the plan; phase 5 split into 5 and 8
+
+<!-- fr:journal kind=finding scope=spec id=planrev-cutover created=2026-12-07T18:39:41+00:00 state=fixed review_scope=in -->
+### planrev-cutover · finding [fixed] (reviewer: in scope) · plan review of cutover: 5 blockers, 14 major, 6 minor, all applied; a new phase 1, the op release-final, and R43 no longer removes an export directory
