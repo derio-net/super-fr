@@ -176,3 +176,8 @@ the ledger's reads were rewritten onto the view in one pass (read_cursors, the s
 ### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
 
 the diff-based drift path (cursor_paths, pick_cursor) was deleted in the green step itself, and the readers share runview's two helpers; nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=p2-review-substitutions created=2026-12-07T23:25:23+00:00 phase=2 -->
+### p2-review-substitutions · discovery · phase 2 review: a drive pass is not scenario-able, drift now needs a clone, and the exit's config comes from the config space (phase 2)
+
+p2-r4: a drive pass needs a forge; the scenario stays release status, and the driver's loose-ledger read is covered end to end on a real quiet clone (test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin_fr). The cloud-triage-version-drift scenario now serves cursors from the clone's commit (DRIFT_HEAD) since drift reads the clone's view, not the forge. p2-r1: ConfigSpace.snapshot copies fr-config's tip into the exit's snapshot, dropping its placement switch. p2-r9: intent_anchor's up to four listings per anchorless non-repo PR are kept (bounded, once per collect); the plan read is narrowed with view.files(below=) and the view is cached per repo per pass.
