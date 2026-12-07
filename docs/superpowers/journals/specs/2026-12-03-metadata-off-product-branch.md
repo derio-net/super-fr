@@ -979,3 +979,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=finding scope=spec id=planrev2-cleanup-and-default created=2026-12-07T22:21:16+00:00 state=fixed review_scope=in -->
 ### planrev2-cleanup-and-default · finding [fixed] (reviewer: in scope) · second plan review of cleanup-and-default after its rewrite: 7 major, 8 minor, 14 applied; q4-13 (an unstated queue.release reads as none) is with the operator
+
+<!-- fr:journal kind=decision scope=spec id=d-move-switch-after-verify created=2026-12-07T22:25:15+00:00 decided_by=agent -->
+### d-move-switch-after-verify · decision · the move creates fr-config at its switch step, after copy and verify, not first: a move that stops early must not leave a repo that reads quiet over an empty fr branch (second plan review, q2-8)
