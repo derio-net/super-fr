@@ -1,8 +1,7 @@
 schema_version: 2
 phase:
   number: 5
-  title: 'Close-out under quiet is one write to fr: no PR, no session, loud when held
-    (R8-R12)'
+  title: 'Close-out under quiet is one write to fr: no PR, loud when held (R8, R9, R10-R12)'
   tag: agentic
   depends_on:
   - 1
@@ -44,50 +43,41 @@ phase:
   - docs/*.md
   - AGENTS.md
   - tests/integration/test_scenarios.py
-  estimate_lines: 1300
+  - docs/reference/*.md
+  - README.md
+  - scripts/sync-readme.py
+  estimate_lines: 800
 tasks:
 - number: 1
   title: One function closes a feature out, and a second call changes nothing (R8)
   steps:
   - id: P5.T1.S1
     text: |-
-      RED: new tests/unit/test_closeout_quiet.py on the `Product` and `quiet` fixtures, with a merged feature `a` whose run has two Test Plan steps with recorded outcomes and one out-of-scope finding. `fr.closeout.close_out(root, feature=<id>, forge=FakeForge)` (a) records nothing new for a step that is already recorded, (b) files the finding as an issue through the forge port, (c) appends the `merged.yaml` record through the code `archive_cmd._record_merged` uses today, (d) makes exactly one push of `fr` and creates no branch and no PR on the product remote (`git ls-remote origin` shows no `chore/archive-*` and no `chore/closeout-*`), and returns `CloseOut(state="closed", ...)`. A second call returns `state="already"` with no commit, no push and no forge write, and the CLI verb (find it with `uv run fr closeout --help`) prints `already closed out`. Run: FAIL.
+      RED: new tests/unit/test_closeout_quiet.py on the `Product` and `quiet` fixtures, with a merged feature `a` whose run has two Test Plan steps with recorded outcomes and one out-of-scope finding. `fr.closeout.close_out(root, feature=<id>, forge=FakeForge)` (a) records nothing new for a step that is already recorded, (b) files the finding as an issue through the forge port, (c) appends the `merged.yaml` record through the code `archive_cmd._record_merged` uses today, (d) makes exactly one push of `fr` and creates no branch and no PR on the product remote (`git ls-remote origin` shows no `chore/archive-*` and no `chore/closeout-*`), and returns `CloseOut(state="closed", ...)`. A second call returns `state="already"` with no commit, no push and no forge write, and the new CLI verb `fr closeout feature --feature <id>` (today `fr closeout` has one command, `outcome`, commands/closeout_cmd.py:72) prints `already closed out`. Run: FAIL.
   - id: P5.T1.S2
     text: |-
       GREEN: build `close_out` in packages/fr/src/fr/closeout.py from the parts that exist (`run/closeout.py`'s outcome and findings code, `archive_cmd._record_merged`), reading the feature through the view and writing under `quiet.fr_worktree_lock`. It first reads the `merged.yaml` record (`placement.merged.read_cache`) and stops when the feature is closed out. The `repo` close-out path is not touched. Run the file green.
 - number: 2
-  title: 'The driver and the gate walkers call it: no close-out session, branch or
-    PR (R8, R8a)'
+  title: A held close-out fails loudly and is not tried again until its cause changes (R9, R10)
   steps:
   - id: P5.T2.S1
     text: |-
-      RED: tests in tests/unit/test_triage_collected_closeout_drive.py and tests/unit/test_triage_batch_drive.py for a quiet repo: after a landing whose batch holds no post-merge gate, the pass plans one in-process close-out action for the feature, and no `closeout` work item, no `chore/archive-*` entry and no one-per-repo wait; `is_archived` for a quiet batch is the `merged.yaml` record read through the view (today `False` for ever, so the close-out stays owed); `_closeout_waits` and `_archive_prs` return nothing under quiet. In tests/unit/test_ops_gate_quiet.py and the tester gate's tests: each walker records every outcome of its instance in the feature's ledger root on `fr`, creates no `chore/archive-<slug>` branch and, when no op changed a product file, no `chore/ops-<slug>` branch; the walker that passes the last held instance calls `close_out`. Run: FAIL.
+      RED: test_closeout_quiet.py: with one Test Plan step that has no recorded outcome, `close_out` returns `state="held"` with one reason per held step and the exact command that records it; the CLI exits non-zero, prints each reason, never prints `closed out`, and writes no `merged.yaml` record. Deliver test (in the test file that owns Test Plan outcomes at `deliver`): `deliver` records the outcome "not applicable" for a step whose text declares nothing to walk. Use the detector that exists for such text (search fr/spec.py and fr/run/closeout.py); if there is none, the rule is a step whose text, after its tags and pointers, starts with `Nothing to walk`, written in the phase note and in the page that documents the Test Plan. Run: FAIL.
   - id: P5.T2.S2
     text: |-
-      GREEN: where the driver starts a close-out as a `unit="run"` item with `payload.kind: closeout`, branch on the repo's placement read through `view_for`: quiet and stealth call a new effect `close_out(repo, feature)` on `wave_driver_ports.DriverPorts`, filled in `triage_batch_cmd.command_ports()` (the ports rule in AGENTS.md); `repo` keeps the collected close-out. Convert `batch_drive.is_archived`, `archive_allowed`, `attributed` and `gitseam.Worktree.archive_moves` to ask the view under quiet. In ops/gate.py's last stage and tester/gate.py's archive step, under quiet skip the evidence branch and its PR, write to `paths.ledger_root` through `ops/placement_writes.push_placement`, and call `close_out`. Run the touched test files and `uv run pytest tests/unit/test_triage_driver_layering.py tests/unit/test_ops_gate.py -q --no-cov` green.
+      GREEN: implement the held result, the exit code and the deliver rule. The driver's hold key is the next phase's. Run the files green.
 - number: 3
-  title: A held close-out fails loudly and is not tried again until its cause changes
-    (R9, R10)
+  title: Findings are filed, and no close-out writes another feature's files (R11, R12)
   steps:
   - id: P5.T3.S1
     text: |-
-      RED: test_closeout_quiet.py: with one Test Plan step that has no recorded outcome, `close_out` returns `state="held"` with one reason per held step and the exact command that records it; the CLI exits non-zero, prints each reason, never prints `closed out`, and writes no `merged.yaml` record. Driver test: the pass stores one `closeout_hold` event keyed on the sorted reasons and shows one Need; a second pass with the same reasons plans no close-out; when a reason changes it plans one. Deliver test (in the test file that owns Test Plan outcomes at `deliver`): `deliver` records the outcome "not applicable" for a step whose text declares nothing to walk. Use the detector that exists for such text (search fr/spec.py and fr/run/closeout.py); if there is none, the rule is a step whose text, after its tags and pointers, starts with `Nothing to walk`, written in the phase note and in the page that documents the Test Plan. Run: FAIL.
+      RED: test_closeout_quiet.py: under quiet and under stealth (fixture `stealthy`) `close_out` files the run's out-of-scope findings as issues exactly as the `repo` close-out does for the same journal text (compare the forge calls of the placements); with two features, closing out `a`, the repricing of its run's usage file included, leaves every file below `features/<b>/` and `ledger/<b>/` byte-identical; repricing an archived usage file of a run owned by `a` (`usage.backfill.refresh_archived`), started from `b`'s workspace, writes below `a` only. Run: FAIL.
   - id: P5.T3.S2
     text: |-
-      GREEN: implement the held result, the exit code and the driver's hold key (the `closeout_hold` event exists since judgements schema 10: reuse it and add no field), and the deliver rule. Run the files green.
-- number: 4
-  title: Findings are filed, and no close-out writes another feature's files (R11,
-    R12)
-  steps:
-  - id: P5.T4.S1
-    text: |-
-      RED: test_closeout_quiet.py: under quiet and under stealth (fixture `stealthy`) `close_out` files the run's out-of-scope findings as issues exactly as the `repo` close-out does for the same journal text (compare the forge calls of the placements); with two features, closing out `a`, the repricing of its run's usage file included, leaves every file below `features/<b>/` and `ledger/<b>/` byte-identical; repricing an archived usage file of a run owned by `a` (`usage.backfill.refresh_archived`), started from `b`'s workspace, writes below `a` only. Run: FAIL.
-  - id: P5.T4.S2
-    text: |-
       GREEN: fix the findings path for quiet and stealth (#1883: find where the `repo` close-out files findings, in archive_followups.py, and why the quiet path skips it), and make every close-out write take the owning feature's root from the view, never `artifact_root(repo_root)`. Run green.
-  - id: P5.T4.S3
+  - id: P5.T3.S3
     text: |-
-      REFACTOR and close: delete from `PENDING_READERS` the modules converted here. Update the pages that describe the collected close-out (`uv run fr docs check` names them) and AGENTS.md's waves paragraph. Set the rows `closeout-no-pr` and `closeout-held-is-loud` to `ci` with their tests as levels. Scenario: extend `tests/scenarios/quiet-closeout.sh` with a section that, with the installed candidate `fr` on a quiet fixture repo, shows a close-out that makes one push of `fr`, opens no branch on the product remote, prints `already closed out` the second time, and exits non-zero with the reasons when a step has no outcome; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `feat(closeout): under quiet a close-out is one write to the fr branch`.
+      REFACTOR and close: delete from `PENDING_READERS` the modules converted here. Update the pages that describe the collected close-out (`uv run fr docs check` names them) and AGENTS.md's waves paragraph. Set the row `closeout-held-is-loud` to `ci` and `closeout-no-pr` to `unwired` (the driver and the walkers call it in phase 8), each with its tests as levels. The new verb changes the generated command tree: run `scripts/sync-readme.py` and `uv run pytest tests/unit/test_tripwire_readme_sync.py -q --no-cov`. Scenario: extend `tests/scenarios/quiet-closeout.sh` with a section that, with the installed candidate `fr` on a quiet fixture repo, shows a close-out that makes one push of `fr`, opens no branch on the product remote, prints `already closed out` the second time, and exits non-zero with the reasons when a step has no outcome; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `feat(closeout): under quiet a close-out is one write to the fr branch`.
 state:
   steps:
     P5.T1.S1:
@@ -114,15 +104,7 @@ state:
       state: ' '
       ticked_at: null
       note: null
-    P5.T4.S1:
-      state: ' '
-      ticked_at: null
-      note: null
-    P5.T4.S2:
-      state: ' '
-      ticked_at: null
-      note: null
-    P5.T4.S3:
+    P5.T3.S3:
       state: ' '
       ticked_at: null
       note: null
