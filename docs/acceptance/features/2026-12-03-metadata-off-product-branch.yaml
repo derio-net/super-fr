@@ -108,7 +108,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R4
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-readers.sh
   - id: debt-status-all-features
     capability: debt
     acceptance: fr debt, fr status, gate backfill and the usage tools report owed journals,
