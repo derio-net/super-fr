@@ -360,7 +360,8 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R36a
     levels: {}
     status: not-implemented
-    notes: born with the spec
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
   - id: devops-post-owed
     capability: merge queue
     acceptance: 'Operations to run after a merge are owed work: the queue keeps landing
