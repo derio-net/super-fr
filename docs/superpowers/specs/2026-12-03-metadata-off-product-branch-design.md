@@ -94,6 +94,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-final-when-possible`: a release that can be a final is cut as a final.
 - `d-ready-first`: a late gated batch of a lower wave does not hold a ready gated PR of a
   higher wave.
+- `d-release-by-tag`: a release moves no branch; it is a tag. Change fragments move to the
+  `fr` branch. This replaces the lock on `main` during a release.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -140,8 +142,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R34a | The queue runs only under the scope's drive lease, and every queue write (slot push, landing push, state push) is conditional on the value the runner read. A second runner on another host is refused with the holder's name; a runner that resumes after its lease was taken changes nothing on the forge. |
 | R35 | `release.py` reads no hold, and the `fr-hold/queue` ref, the `hold-relay` job and the hold writer are removed. A release run starts on every push to `main` and daily, as before the queue. |
 | R35a | A release is cut once per train, after it lands: a final when no merged PR since the last final waits on a gate instance, otherwise a release candidate. A gate pass, the daily schedule and the operator also start a release run, under the same rule and the same lock (R35d). No run cuts a final while a gate waits; the explicit `version` dispatch stays the one override. |
-| R35b | The queue works in trains. A train is the set of admitted PRs that are ready when `main` is free; fr closes it, builds one combination, tests it and lands its green prefix in one push. A PR that becomes ready later joins the next train, for which nothing is built until `main` is free again. So a combination is built only on a `main` that will not move before it lands. A train holds at most the configured number of slots. |
-| R35d | `main` is free when no train is being tested or landed and no release run is in progress for the last landing. In a repo that declares a release workflow, the driver lands nothing from its landing until the release run for that commit has ended, whatever its result, and the queue line says `paused: release <run>`. At most one release is cut per train. A release run that failed becomes a Need and does not keep `main` locked. |
+| R35b | The queue works in trains. A train is the set of admitted PRs that are ready when no other train is being tested or landed; fr closes it, builds one combination, tests it and lands its green prefix in one push. A PR that becomes ready later joins the next train, for which nothing is built until this one has landed. So a combination is built only on a `main` that will not move before it lands. A train holds at most the configured number of slots. |
+| R35d | Nothing but a train moves `main`: a release pushes tags only (R51). The queue therefore never waits for a release, and a release never waits for the queue. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
@@ -153,11 +155,16 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R43 | `fr placement move` carries every tracked file below the two artifact trees, including `docs/acceptance/evidence/`, and a row's evidence ref still resolves afterwards. |
 | R44 | The move refuses while any queue entry is building or landing, any close-out is under way, or an archive or export PR is open. It names each blocker. |
 | R45 | A rehearsal scenario moves a fixture repo of this repo's shape (live and archived artifacts, fragments with amendments, an in-flight branch, configuration) against a local remote, then checks: the fold is equal, `fr validate artifacts` passes, `migrate-branch` carries the in-flight branch, a stubbed-forge batch dispatches, lands, closes out with no PR, and the reverse move restores the tree. |
-| R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. |
+| R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/`, `docs/triage/` or `.changes/`, and a tripwire fails a PR that adds one. |
 | R47 | fr's artifact root is `docs/fr/` under every placement (`features/<branch-slug>/docs/fr/…` on the `fr` branch). The name is one constant in `fr.artifacts.paths`; skills, rules, briefs and hooks take it from there or from `fr settings paths`. `docs/acceptance/` keeps its name. |
 | R48 | `fr placement move` and `fr migrate artifacts --yes` rename `docs/superpowers/` to `docs/fr/`, the archive below `implemented/` included, as path moves that change no file's bytes. For one minor release a reader that finds only the old root refuses, naming `fr migrate artifacts --yes`; the fr-enabled test of the hooks, the OpenCode plugin and `validate-plans.sh` accepts either root for good, so an unmigrated repo's base clone stays gated. |
 | R49 | A committed script, `scripts/fr-adopt-quiet.py`, takes org names as arguments and holds none. It lists each org's repos, keeps those that are fr-enabled by the hooks' test read from the default branch, and prints one line per repo with its state: `repo`, quiet, without the app (which is optional), missing the `fr-config` rule, blocked (with each blocker of R44 and each open branch that carries artifacts), or archived or unreadable. It writes nothing without `--yes`. |
 | R50 | With `--yes` the script runs, for each repo the operator selects, the setup of R23, `fr settings init`, the configuration move and `fr placement move`, and opens the removal PR. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its plan and its log are written outside every repo, and no org or repo name reaches a committed file. The rollout is an op of the last plan: `fr ops apply` runs the script with the terminal attached, and the script asks for the org names there. |
+| R51 | A release commit is a child of the commit it releases and is reachable only from its tag. The release workflow pushes tags and never a branch, and the release app is no bypass actor of any rule on `main`. |
+| R52 | A release run releases the commit it started on, also when `main` has moved since. Runs are serialised, and a waiting run is replaced by a newer one. The next version is computed from the tags, not from the version files of the checkout. Every comparison a release makes against an earlier release (what merged since, whether anything installable changed) is made against the commit that release was cut from. |
+| R53 | Every train's combination starts with the newest release commit that `main` does not contain, merged in; when no PR is ready, that commit is a train of its own. After that train the version files on `main` state the newest release. A PR still never edits a version file. |
+| R54 | A change fragment is an fr artifact in the feature's root on the `fr` branch, written by `fr change add` (bump and summary, as now). The `change-fragment` CI job reads it there for the PR's head branch, the PR body shows the bump and the summary, and `.changes/` leaves `main`. For a PR with no feature root, such as one from a fork, a maintainer runs `fr change add --branch <head>`. |
+| R55 | A release takes its bump and its notes from the fragments of the PRs merged between the commit the last final was cut from and the commit it releases, each read as it stood at its PR's merge. Nothing is deleted, and a later write to a merged feature's fragment changes no release. |
 
 ## Design
 
@@ -332,14 +339,27 @@ The cost is stated: gated work lands one wave at a time, and a gated PR that wai
 from `main` while ungated PRs land ahead of it, so it is handed back for conflicts more
 often. Waves order the work to keep conflicts low; a final is not tied to a wave boundary.
 
-Ungated PRs cannot starve a final. The queue lands a whole train in one push and then waits
-for the release run of that push (R35b, R35d), so `main` moves once per train and once per
-release, and the run after any train cuts a final when no gate waits.
+Ungated PRs cannot starve a final. A release run releases the commit it started on (R52),
+so a later train does not cancel it, and the run after any train cuts a final when no gate
+waits.
+
+**Releases by tag (R51–R55).** Today the release commit is pushed to `main`. That makes the
+release a second writer of `main`: the queue must stop for it or rebuild after it, the app
+needs a bypass on `main`, and a landing during the run cancels the release. With R51 the
+release commit hangs off the released commit and only the tag names it. Installs already
+check out a tag.
+
+Two things read the release commit from `main` today, and each gets a new source. The
+version files: the queue carries the newest release commit into its next train (R53), so
+`main` states the newest release one train later, and with no PR waiting that commit lands
+alone. The pending fragments: they were "the files in `.changes/`", emptied by each
+release. On the `fr` branch (R54) a fragment belongs to its feature, and "pending" is a
+range of merged PRs (R55). The `fr` branch has no review, so a fragment is read as it stood
+at its PR's merge, where the PR body showed it.
 
 What fills a train is "everything admitted and ready when `main` is free", up to the slot
 count. No size has to be reached and no wave has to finish, so a lone PR lands at once on an
-idle repo, and under load the trains grow by themselves while the release of the one before
-runs. A train that must reach a size, or hold a whole wave, waits on its slowest member:
+idle repo, and under load the trains grow by themselves while the one before is tested. A train that must reach a size, or hold a whole wave, waits on its slowest member:
 that was the drain deadlock (#1916).
 
 A gate at an environment holds a final like any other instance (spec
@@ -422,7 +442,9 @@ packages/fr/src/fr/
   triage/queue_forge.py        + the queue's forge port
   real_glabclient.py           ~ implements the port
 scripts/
-  release.py                   - check_hold, clear_hold, migrate step, LIVE_ARTIFACT_RE
+  release.py                   - check_hold, clear_hold, migrate step, LIVE_ARTIFACT_RE, the push to main
+                               ~ version from tags; fragments from origin/fr by merged PR
+  changes.py, check-change-fragment.py   ~ read the feature root on origin/fr
   ci_lane.py, build-site.py    ~ read .fr/ files from origin/fr-config
 .github/workflows/
   ci.yml                       - bookkeeping lane, artifact-tests
@@ -434,7 +456,7 @@ Queue, before and after:
 
 ```
 before   wave N opens ─ hold open ─ batch PRs ─ export PR ─ close-out PR ─ drain ─ hold drained ─ release ─ hold cleared ─ wave N+1
-after    train of ready code PRs ─ one combination ─ CI ─ one push ─ release run (queue paused) ─ next train    (close-out: one write to fr)        landing: RC at most    final: gate pass, daily or operator, when no gate waits
+after    train of ready code PRs ─ one combination ─ CI ─ one push ─ next train      release run of that push: tag only      (close-out: one write to fr)        landing: RC at most    final: gate pass, daily or operator, when no gate waits
 ```
 
 ## Verification
@@ -495,10 +517,11 @@ gate: org-rollout-live=devops
 
 ## Implementation Plans
 
-One spec, five plans, in the order of section I:
+One spec, six plans, in the order of section I:
 
 1. `metadata-readers`: R1–R7, R13–R15, R19, R20, R24.
 2. `closeout-without-prs`: R8–R12, R16, R17, R18.
 3. `continuous-queue`: R28–R36a.
 4. `cutover`: R21–R23, R25–R27, R43–R48, and the two ops.
-5. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42, R49, R50 and the rollout op.
+5. `release-by-tag`: R51–R55.
+6. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42, R49, R50 and the rollout op.
