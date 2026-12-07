@@ -849,14 +849,14 @@ gate: org-rollout-live=devops
 
 ## Test Plan
 
-1. (rows: cutover-live) After the cut-over op: the default branch holds no file below `docs/superpowers/`,
+1. (op: land-removal) (rows: cutover-live) After the cut-over op: the default branch holds no file below `docs/superpowers/`,
    `docs/acceptance/` or `docs/triage/`; `fr acceptance status` and `fr debt` report the
    same rows and counts as before the move; each in-flight branch that carried artifacts was carried
    by `migrate-branch` or closed.
 2. (rows: queue-continuous-live) One batch is dispatched, lands through the queue and is closed out on the migrated
    repo. No hold ref exists, no close-out or archive PR was opened, the landing's
    last commit was its release commit, and the release workflow tagged it with no suite run.
-3. (rows: config-change-by-app) A configuration change is proposed with fr, opened by the app, approved by the
+3. (op: config-change-live) (rows: config-change-by-app) A configuration change is proposed with fr, opened by the app, approved by the
    operator and merged; the next `fr verification walk` runs the new `candidate-install`.
 4. (rows: org-rollout-live) The rollout script is run with the org names (redacted in every record): its listing
    names every fr-enabled repo with a state, each selected repo ends quiet with the rule in

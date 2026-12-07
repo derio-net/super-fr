@@ -1,0 +1,70 @@
+schema_version: 3
+ops:
+- id: rehearse-cutover
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence.
+  phase: post-merge
+  check: proof
+  commands:
+  - git clone --mirror "$(git remote get-url origin)" "$SCRATCH/origin.git"
+  - git clone "$SCRATCH/origin.git" "$SCRATCH/clone" && cd "$SCRATCH/clone"
+  - fr acceptance status > "$SCRATCH/before.txt"
+  - fr placement move --to quiet
+  - fr acceptance status > "$SCRATCH/after.txt" && diff "$SCRATCH/before.txt" "$SCRATCH/after.txt"
+  - fr validate artifacts
+- id: copy-triage-state
+  summary: Copy the files of docs/triage/ that the architecture and origins pages read into the scope's state branch, so the pages render after docs/triage/ leaves main.
+  phase: post-merge
+  needs:
+  - rehearse-cutover
+  mutating: true
+  check: proof
+  undo:
+    none: the state branch keeps its history; the copy adds files and removes none
+- id: move-to-quiet
+  summary: Between waves and after a final release, run the move on this repo. It creates fr-config with the switch and the configuration, then moves the artifacts to the fr branch.
+  phase: post-merge
+  needs:
+  - copy-triage-state
+  mutating: true
+  interactive: true
+  check: 'git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'''
+  apply: fr placement move --to quiet
+  undo: fr placement move --to repo
+- id: protect-fr-config
+  summary: Create the fr-config ruleset (and install the configuration app when it is used) with the setup command.
+  phase: post-merge
+  needs:
+  - move-to-quiet
+  mutating: true
+  interactive: true
+  check: fr settings check
+  apply: scripts/setup-config-app.sh derio-net/super-fr
+  undo:
+    none: remove the ruleset `protect fr-config` in the repository settings
+- id: carry-branches
+  summary: In the workspace of each open branch the move listed, run fr placement migrate-branch, or close the branch.
+  phase: post-merge
+  needs:
+  - move-to-quiet
+  mutating: true
+  check: proof
+  undo:
+    none: each branch's migration is one commit on that branch; revert it there
+- id: land-removal
+  summary: Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue.
+  phase: post-merge
+  needs:
+  - protect-fr-config
+  - carry-branches
+  mutating: true
+  check: test -z "$(git ls-tree -r --name-only origin/main -- docs/superpowers docs/fr docs/acceptance docs/triage .changes)"
+  undo: fr placement move --to repo
+- id: config-change-live
+  summary: Propose one configuration change with fr, see the app open the PR, approve and merge it, and run fr verification walk on the new candidate-install.
+  phase: post-merge
+  needs:
+  - land-removal
+  mutating: true
+  check: proof
+  undo:
+    none: a second configuration PR reverts the change
