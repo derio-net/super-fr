@@ -53,6 +53,7 @@ rows:
       refuses while the queue or a close-out is busy, and can be reversed.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R43
+    - spec:2026-12-03-metadata-off-product-branch#R43a
     - spec:2026-12-03-metadata-off-product-branch#R44
     - spec:2026-12-03-metadata-off-product-branch#R45
     levels: {}
