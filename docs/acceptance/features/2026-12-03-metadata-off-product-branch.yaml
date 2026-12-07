@@ -255,6 +255,16 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: queue-one-runner
+    capability: merge queue
+    acceptance: 'Two queue runners on different hosts never both act on one repo: the
+      second is refused with the holder''s name, and a runner that resumes after losing
+      its lease changes nothing on the forge.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R34a
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: release-without-hold
     capability: release
     acceptance: A merge to the default branch cuts a release candidate at most, whatever
