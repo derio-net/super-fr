@@ -747,3 +747,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p2 created=2026-12-07T16:54:22+00:00 -->
 ### tier-2026-12-07-cutover-p2 · decision · changes the placement move, a resumable write to two branches of the live repo, and decides its refusals
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p6-1 created=2026-12-07T16:55:17+00:00 -->
+### phase-split-2026-12-07-cutover-p6-1 · decision · risk-first: the scenario that proves the whole cut-over runs over phases 2, 3 and 5 together and lands before the ops that depend on it
