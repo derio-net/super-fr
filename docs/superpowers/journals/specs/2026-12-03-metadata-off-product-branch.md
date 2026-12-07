@@ -1000,3 +1000,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p4-2 created=2026-12-07T22:30:51+00:00 -->
 ### phase-split-2026-12-07-cutover-p4-2 · decision · ask: R43, R43a, R44, R45's adopt and R46, the move
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p5-2 created=2026-12-07T22:30:53+00:00 -->
+### phase-split-2026-12-07-cutover-p5-2 · decision · ask: R54 and R55, change fragments on the fr branch
