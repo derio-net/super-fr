@@ -166,7 +166,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R10
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-closeout.sh
   - id: triage-export-removed
     capability: triage
     acceptance: Triage state is kept durably without any pull request to the product
