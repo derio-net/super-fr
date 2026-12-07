@@ -994,3 +994,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p1 created=2026-12-07T22:30:46+00:00 -->
 ### phase-split-2026-12-07-cutover-p1 · decision · risk-first: the codemod lands while the constant's value is unchanged, so the flip of phase 2 is a small reviewable diff
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3-2 created=2026-12-07T22:30:48+00:00 -->
+### phase-split-2026-12-07-cutover-p3-2 · decision · review-size: prose, mirrors, the agents hop and the scenario are split from the flip and its migration
