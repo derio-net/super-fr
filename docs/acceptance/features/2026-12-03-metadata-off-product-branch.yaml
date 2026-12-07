@@ -472,3 +472,10 @@ amendments:
       is free, without waiting for the wave before it; and after the cut-over the batch
       engine refuses a repo that keeps artifacts on its product branch.
     why: 'spec review s3: dispatch ahead of the wave is part of R28'
+  - row: queue-continuous-live
+    op: reword
+    base: 0
+    acceptance: On the migrated super-fr a batch is dispatched, landed and closed out
+      with no hold and no bookkeeping pull request, and the release workflow tags the
+      release commit the train carried without running a suite.
+    why: 'spec review s19: no release run exists'
