@@ -644,3 +644,8 @@ new plan 7 queue-old-paths-out with R30 and R35
 ### rev2-s36 · finding [open] (reviewer: in scope) · a row and Test Plan step 5 required the optional app
 
 Raised by the second independent spec review, 2026-12-07, as s36.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s36-resolved created=2026-12-07T15:31:53+00:00 state=fixed resolves=rev2-s36 -->
+### rev2-s36-resolved · finding [fixed] · resolves rev2-s36: a row and Test Plan step 5 required the optional app
+
+both reworded
