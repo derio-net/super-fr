@@ -91,6 +91,9 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
   may land from any wave; a gated change waits for the gates of the waves before it.
 - `d-trains`: nothing lands while a release runs, and a release is cut only after the queue
   has drained into `main` in one push. No PR is built or tested twice because `main` moved.
+- `d-final-when-possible`: a release that can be a final is cut as a final.
+- `d-ready-first`: a late gated batch of a lower wave does not hold a ready gated PR of a
+  higher wave.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -136,12 +139,11 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R34 | Every fact a queue decision reads (build conflicts, trial results, check waits, slot leases) is in the scope's durable state. A driver that runs one process per pass decides exactly as a long-lived one does (#1912). |
 | R34a | The queue runs only under the scope's drive lease, and every queue write (slot push, landing push, state push) is conditional on the value the runner read. A second runner on another host is refused with the holder's name; a runner that resumes after its lease was taken changes nothing on the forge. |
 | R35 | `release.py` reads no hold, and the `fr-hold/queue` ref, the `hold-relay` job and the hold writer are removed. A release run starts on every push to `main` and daily, as before the queue. |
-| R35a | A release run started by a push to `main` cuts a release candidate or nothing, never a final. A final is cut only when no merged PR since the last final waits on a gate instance, and only by a run started by one of: a gate pass, a wave completing (the driver starts it when the wave's last batch lands or is cancelled), the daily schedule, or the operator. No trigger cuts a final while a gate waits; the explicit `version` dispatch stays the one override. |
+| R35a | A release is cut once per train, after it lands: a final when no merged PR since the last final waits on a gate instance, otherwise a release candidate. A gate pass, the daily schedule and the operator also start a release run, under the same rule and the same lock (R35d). No run cuts a final while a gate waits; the explicit `version` dispatch stays the one override. |
 | R35b | The queue works in trains. A train is the set of admitted PRs that are ready when `main` is free; fr closes it, builds one combination, tests it and lands its green prefix in one push. A PR that becomes ready later joins the next train, for which nothing is built until `main` is free again. So a combination is built only on a `main` that will not move before it lands. A train holds at most the configured number of slots. |
 | R35d | `main` is free when no train is being tested or landed and no release run is in progress for the last landing. In a repo that declares a release workflow, the driver lands nothing from its landing until the release run for that commit has ended, whatever its result, and the queue line says `paused: release <run>`. At most one release is cut per train. A release run that failed becomes a Need and does not keep `main` locked. |
-| R35c | A run that would have cut a final and finds that `main` moved starts itself again, at most twice, since the push that moved `main` cuts only a candidate. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
-| R36a | A PR with a post-merge gate is admitted only when (a) every merged PR that still waits on a gate belongs to its own wave, and (b) no lower wave has a batch that is open and gated; a batch whose gates are not yet known counts as gated. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
+| R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
@@ -319,24 +321,20 @@ in that final.
 
 | Case | What happens |
 |---|---|
-| Wave 3 lands, no gate | the wave completes, a final is cut; it may hold ungated changes of wave 4 |
+| Wave 3 lands, no gate | each of its trains ends in a final; one may hold ungated changes of wave 4 |
 | Wave 5 has two gated batches; wave 6 has one ungated and two gated | the ungated one lands as a release candidate; the two gated wait; wave 5's gates pass, a final is cut; wave 6's gated land |
 | A wave 5 gate fails | the fix is a PR of wave 5; the final waits for it; ungated work keeps landing |
-| A gated wave 5 batch is slow to deliver | gated work of wave 6 waits (rule b); the operator moves the slow batch to a later wave, or cancels it, to free it |
+| A gated wave 5 batch is slow to deliver | a ready gated PR of wave 6 lands; the wave 5 batch then waits for wave 6's gates and the final. A batch named in `after` still lands first |
 | A gate cannot be walked for days | every later gated PR waits; the exits are `fr gate pass` with the walks recorded as owed (R7), or the `version` dispatch |
 | A gated change is reverted | its gate label still holds the final until someone passes or withdraws it; this spec adds no automatic withdrawal |
 
 The cost is stated: gated work lands one wave at a time, and a gated PR that waits drifts
 from `main` while ungated PRs land ahead of it, so it is handed back for conflicts more
-often. A final for a wave with no gate that never completes (one stuck batch) comes from the
-daily run instead, since nothing waits. That is intended: waves order the work to keep
-conflicts low, and a final is not tied to a wave boundary.
+often. Waves order the work to keep conflicts low; a final is not tied to a wave boundary.
 
-Ungated PRs could otherwise starve a final: each landing moves `main` under the release run
-(which then pushes nothing), and the run the landing starts cuts only a candidate. R35b
-and R35d remove the cause: the queue lands a whole train in one push and then waits for the
-release run of that push, so `main` moves once per train and once per release. R35c stays
-for a merge made by hand outside the queue.
+Ungated PRs cannot starve a final. The queue lands a whole train in one push and then waits
+for the release run of that push (R35b, R35d), so `main` moves once per train and once per
+release, and the run after any train cuts a final when no gate waits.
 
 What fills a train is "everything admitted and ready when `main` is free", up to the slot
 count. No size has to be reached and no wave has to finish, so a lone PR lands at once on an
