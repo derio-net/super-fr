@@ -684,3 +684,8 @@ confirmed by running the fold; reworded at the current base
 ### d-gate-names-ops · decision · the two gates are named ops-pre and ops-post
 
 Decided by the operator on 2026-12-07, after d-devops-gate-split, which named them devops-pre and devops-post. The shorter names leave 29 characters for an environment name within the forge's label limit.
+
+<!-- fr:journal kind=decision scope=spec id=d-five-plans created=2026-12-07T16:25:55+00:00 -->
+### d-five-plans · decision · the nine plans are grouped into five, bounded by the three operations on the live repo
+
+The operator asked on 2026-12-07 to limit the number of plans. Grouping proposed by the orchestrator: readers-and-closeout, cutover (with change fragments), gates-and-queue, cleanup-and-default, queue-forge-port. Whether the GitLab port leaves this spec for its own issue is still the operator's to decide.
