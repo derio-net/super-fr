@@ -519,3 +519,8 @@ row_kinds:
 run_gate: devops
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=d-devops-gate-split created=2026-12-07T14:58:25+00:00 -->
+### d-devops-gate-split · decision · the devops gate becomes two gates, devops-pre and devops-post; the post-merge gate is owed and never stops the queue
+
+Decided by the operator in the spec review conversation of 2026-12-07. Reason given: the stations of the event-driven epic (#1656) hand a gate to a resident agent, so the two halves must be separable units that can run under different ops profiles. Accepted risks: work with no stated dependency may land before an owed op ran, and owed ops can be left open.
