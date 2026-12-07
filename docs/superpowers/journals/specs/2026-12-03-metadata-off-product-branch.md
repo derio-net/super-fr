@@ -116,3 +116,406 @@ over between waves, so the spec removes the hold entirely and accepts no period 
 which both artifact forms are read. #1887 (stealth gate workspaces in a
 devcontainer) is a stealth-only capability and is left out of scope; #1881, #1882
 and #1883 are requirements.
+
+<!-- fr:journal kind=decision scope=spec id=d-waves-stay-in-triage created=2026-12-07T13:10:28+00:00 -->
+### d-waves-stay-in-triage · decision · batches are still judged and planned in waves; only the queue loses them
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-dispatch-ahead created=2026-12-07T13:10:28+00:00 -->
+### d-dispatch-ahead · decision · a batch of a later wave is dispatched as soon as a session slot is free
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-docs-fr created=2026-12-07T13:10:28+00:00 -->
+### d-docs-fr · decision · docs/superpowers/ is renamed docs/fr/ in the same move; docs/acceptance/ keeps its name
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-app-is-optional created=2026-12-07T13:10:28+00:00 -->
+### d-app-is-optional · decision · quiet needs no app; one app per org when used; installing it is a deliberate act; the release app stays separate
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-gates-before-merge-deferred created=2026-12-07T13:10:28+00:00 -->
+### d-gates-before-merge-deferred · decision · walking post-merge gates before the merge on a pre-release is deferred
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-final-when-possible created=2026-12-07T13:10:28+00:00 -->
+### d-final-when-possible · decision · a release that can be a final is cut as a final; supersedes d-no-final-per-merge
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-ready-first created=2026-12-07T13:10:28+00:00 -->
+### d-ready-first · decision · a late gated batch of a lower wave does not hold a ready gated PR of a higher wave; supersedes d-final-per-wave
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-trains created=2026-12-07T13:10:28+00:00 -->
+### d-trains · decision · the queue drains into main one train at a time, in one push, at most one release per train
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-release-in-train created=2026-12-07T13:10:28+00:00 -->
+### d-release-in-train · decision · the release commit is the last commit of the train; tag-only releases and a release run between trains were rejected
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-fragments-on-fr created=2026-12-07T13:10:28+00:00 -->
+### d-fragments-on-fr · decision · change fragments move to the fr branch
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-recoveries-are-designed created=2026-12-07T13:10:28+00:00 -->
+### d-recoveries-are-designed · decision · every way a train can fail has a stated recovery; one automatic retry of a release at fault, then a manual one
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-final-gates-by-environment created=2026-12-07T13:10:28+00:00 -->
+### d-final-gates-by-environment · decision · a repo lists its environments and which hold a final; fr asks and assumes no name
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-org-rollout-script created=2026-12-07T13:10:28+00:00 -->
+### d-org-rollout-script · decision · a committed script moves the fr-enabled repos of orgs named at run time, run as an op
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=decision scope=spec id=d-driver-off-host-deferred created=2026-12-07T13:10:28+00:00 -->
+### d-driver-off-host-deferred · decision · a driver that needs no operator host is its own issue, derio-net/super-fr#1937
+
+Decided by the operator in the spec review conversation of 2026-12-07.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · the 2026-12-07 review decisions the spec cites are missing from the spec journal
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · the Background states superseded decisions that contradict R35a and R36a
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · R28's dispatch without waiting for the previous wave goes beyond d-waves-stay-in-triage
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · R35a, the slot-release flowchart, case 2 and release.py disagree on when a final is made
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · 'only a train moves main' and 'no PR built twice' are contradicted by the hand-merge case
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · plan 3 leaves super-fr with no queue and no release before the cut-over; the version override has no mechanism
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · R46 forbids .changes/ before R54 moves fragments; plan 3 depends on plan 5; section I disagrees with the plan list
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · no identity may push a train onto a protected main; land merge cannot carry a release commit
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · which release script the driver runs, where, with what credentials, and what consumers do, is unspecified
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · R53b's recovery conflicts with release.py's never-backwards and tag-HEAD rules and its lookup by subject
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · release inputs can change between building a slot and the workflow check
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · the failure table misses a permanent push refusal and a release-only train while blocked
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · R34a's fence cannot make the landing push depend on the drive lease
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · migrating the shared fr branch from a PR's workspace would refuse every other session
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · shape changes ship with no stamp bump, migration, validator or judgements schema bump
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s16 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s16 · finding [open] (reviewer: in scope) · R8a and section G disagree on the DevOps chore/ops-* PR
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s17 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s17 · finding [open] (reviewer: in scope) · the environment example contradicts R36b; relation to per-spec environments unstated
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s18 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s18 · finding [open] (reviewer: in scope) · Implementation Plans says six plans but lists seven
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s19 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s19 · finding [open] (reviewer: in scope) · stale wording: release run, R51's gate-pass trigger, row ids, once per landed train
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s20 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s20 · finding [open] (reviewer: in scope) · the design shape leaves out files and modules the Design creates or changes
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s21 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s21 · finding [open] (reviewer: in scope) · migrate-branch on in-flight branches and the app install are operator steps no op tracks
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s22 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s22 · finding [open] (reviewer: in scope) · R33 assumes forge label events carry the labelled head
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s23 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s23 · finding [open] (reviewer: in scope) · R49's fr-enabled test read from the default branch misses quiet repos
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=finding scope=spec id=s24 created=2026-12-07T13:10:28+00:00 state=open review_scope=in -->
+### s24 · finding [open] (reviewer: in scope) · the feature root is called both <branch-slug> and <feature-id>
+
+Raised by the independent spec review. check: spec against decisions, codebase and itself.
+
+<!-- fr:journal kind=review scope=spec id=spec-review-1 created=2026-12-07T13:10:28+00:00 -->
+### spec-review-1 · review · independent spec review: 24 findings
+
+fr-spec-reviewer, hard tier, read-only, in the feature workspace. 24 findings, all in scope, all fixed in the spec at 4a195cc8b. Suggested lenses: security, errors.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-12-07T13:10:28+00:00 lens=security step=spec-review -->
+### lens-security-1 · lens · a dispatched workflow mints an app token, the driver runs a release program, the fold and the release read the unreviewed fr branch
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-07T13:10:28+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · many new refusal and recovery paths (R3, R9, R34a, R34b, R35d, R53 to R53c)
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: the 2026-12-07 review decisions the spec cites are missing from the spec journal
+
+recorded here as decision entries; d-settled-by-brief named in the spec
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: the Background states superseded decisions that contradict R35a and R36a
+
+both lines marked superseded, naming their replacements
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: R28's dispatch without waiting for the previous wave goes beyond d-waves-stay-in-triage
+
+the operator decided it on 2026-12-07; recorded as d-dispatch-ahead and cited in R28; row queue-continuous reworded
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: R35a, the slot-release flowchart, case 2 and release.py disagree on when a final is made
+
+R35a states one rule; flowchart, case 1 and R52 follow it
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: 'only a train moves main' and 'no PR built twice' are contradicted by the hand-merge case
+
+R35b and R35d say fr's only writer is a train and a change from outside builds the train again; row replaced by queue-trains
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: plan 3 leaves super-fr with no queue and no release before the cut-over; the version override has no mechanism
+
+cut-over is now plan 3 and the queue plan 5; R30 applies after the cut-over; the release switch is an op after the release that ships the driver; the override is fr triage queue release --version
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: R46 forbids .changes/ before R54 moves fragments; plan 3 depends on plan 5; section I disagrees with the plan list
+
+fragments are plan 4, before the queue; R46 takes .changes/ with R54; section I and its diagram rewritten to the plan list
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: no identity may push a train onto a protected main; land merge cannot carry a release commit
+
+R35e: the identity is named and the push proven in the rehearsal, else the driver's identity bypasses that one rule; R35a refuses queue.release train without land push
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: which release script the driver runs, where, with what credentials, and what consumers do, is unspecified
+
+R56: the repo's release program, the copy on main's tip, on the driver's host with no forge credential; workflow is read as none
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: R53b's recovery conflicts with release.py's never-backwards and tag-HEAD rules and its lookup by subject
+
+R53b: a new release commit restates the number and may change no file, only the newest is tagged, notes are found by tag (R51), with a test
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: release inputs can change between building a slot and the workflow check
+
+R51: the commit records its inputs and the check verifies against them; R53a recomputes from fragments too; R55 reads at the recorded fr commit
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: the failure table misses a permanent push refusal and a release-only train while blocked
+
+R35d: a refusal that is not a stale tip halts with a Need; R52 forms no release-only train while a release is blocked
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: R34a's fence cannot make the landing push depend on the drive lease
+
+R34a weakened to what holds: state writes under the lease, the lease read again before a landing push, the remaining moment stated
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: migrating the shared fr branch from a PR's workspace would refuse every other session
+
+R27: an fr migrates only its own feature root; cross-feature reads migrate in memory and name a newer root without failing
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: shape changes ship with no stamp bump, migration, validator or judgements schema bump
+
+R57 names each changed shape and what ships with it
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s16 -->
+### s16-resolved · finding [fixed] · resolves s16: R8a and section G disagree on the DevOps chore/ops-* PR
+
+both say it exists only when an op changed product files
+
+<!-- fr:journal kind=finding scope=spec id=s17-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s17 -->
+### s17-resolved · finding [fixed] · resolves s17: the environment example contradicts R36b; relation to per-spec environments unstated
+
+example fixed; the key is in .fr/settings.yaml; a spec's line is a subset in its own order
+
+<!-- fr:journal kind=finding scope=spec id=s18-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s18 -->
+### s18-resolved · finding [fixed] · resolves s18: Implementation Plans says six plans but lists seven
+
+seven plans, counted and drawn
+
+<!-- fr:journal kind=finding scope=spec id=s19-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s19 -->
+### s19-resolved · finding [fixed] · resolves s19: stale wording: release run, R51's gate-pass trigger, row ids, once per landed train
+
+Verification line and rows reworded; trigger dropped; two rows retired and re-added as queue-trains and release-in-train
+
+<!-- fr:journal kind=finding scope=spec id=s20-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s20 -->
+### s20-resolved · finding [fixed] · resolves s20: the design shape leaves out files and modules the Design creates or changes
+
+entries added for each
+
+<!-- fr:journal kind=finding scope=spec id=s21-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s21 -->
+### s21-resolved · finding [fixed] · resolves s21: migrate-branch on in-flight branches and the app install are operator steps no op tracks
+
+named as steps of the cut-over op and the rollout op
+
+<!-- fr:journal kind=finding scope=spec id=s22-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s22 -->
+### s22-resolved · finding [fixed] · resolves s22: R33 assumes forge label events carry the labelled head
+
+R33 derives the head from the timeline's head changes and refuses when the order cannot be told
+
+<!-- fr:journal kind=finding scope=spec id=s23-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s23 -->
+### s23-resolved · finding [fixed] · resolves s23: R49's fr-enabled test read from the default branch misses quiet repos
+
+R49 reads the fr-config switch too
+
+<!-- fr:journal kind=finding scope=spec id=s24-resolved created=2026-12-07T13:10:28+00:00 state=fixed resolves=s24 -->
+### s24-resolved · finding [fixed] · resolves s24: the feature root is called both <branch-slug> and <feature-id>
+
+<feature-id> throughout
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-07T13:10:30+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  approval-at-labelled-head: devops
+  artifact-root-docs-fr: devops
+  artifact-view-one-reader: none
+  change-fragments-on-fr: devops
+  ci-reads-fr-branches: devops
+  closeout-held-is-loud: devops
+  closeout-no-pr: devops
+  config-change-by-app: devops
+  cutover-live: devops
+  debt-status-all-features: devops
+  dispatch-under-quiet: devops
+  driver-reads-quiet-runs: devops
+  driver-stop-converges: devops
+  final-gates-by-environment: devops
+  gate-pass-walks-owed: devops
+  org-rollout-listing: devops
+  org-rollout-live: devops
+  placement-defects-fixed: devops
+  placement-move-rehearsed: devops
+  post-merge-status-in-fold: devops
+  pr-body-renders-spec: devops
+  queue-continuous: devops
+  queue-continuous-live: devops
+  queue-entry-states: devops
+  queue-forge-port: devops
+  queue-gitlab-live: tester
+  queue-one-runner: devops
+  queue-state-durable: devops
+  queue-trains: devops
+  quiet-is-the-default: devops
+  release-in-train: devops
+  release-without-hold: devops
+  spec-found-by-slug: devops
+  train-failures-recover: devops
+  triage-export-removed: devops
+row_kinds:
+  approval-at-labelled-head: candidate
+  artifact-root-docs-fr: candidate
+  artifact-view-one-reader: none
+  change-fragments-on-fr: candidate
+  ci-reads-fr-branches: candidate
+  closeout-held-is-loud: candidate
+  closeout-no-pr: candidate
+  config-change-by-app: live
+  cutover-live: live
+  debt-status-all-features: candidate
+  dispatch-under-quiet: candidate
+  driver-reads-quiet-runs: candidate
+  driver-stop-converges: candidate
+  final-gates-by-environment: candidate
+  gate-pass-walks-owed: candidate
+  org-rollout-listing: candidate
+  org-rollout-live: live
+  placement-defects-fixed: candidate
+  placement-move-rehearsed: candidate
+  post-merge-status-in-fold: candidate
+  pr-body-renders-spec: candidate
+  queue-continuous: candidate
+  queue-continuous-live: live
+  queue-entry-states: candidate
+  queue-forge-port: candidate
+  queue-gitlab-live: live
+  queue-one-runner: candidate
+  queue-state-durable: candidate
+  queue-trains: candidate
+  quiet-is-the-default: candidate
+  release-in-train: candidate
+  release-without-hold: candidate
+  spec-found-by-slug: candidate
+  train-failures-recover: candidate
+  triage-export-removed: candidate
+run_gate: devops
+run_kind: candidate
+```
