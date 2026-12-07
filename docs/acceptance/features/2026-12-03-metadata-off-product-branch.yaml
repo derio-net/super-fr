@@ -332,10 +332,8 @@ rows:
       way are tested together and land in one push, later ones join the next train,
       and fr never moves the default branch under its own train. A change that reaches
       that branch outside the queue makes the train build again. Gated changes of other
-      waves wait on a list that costs no CI. A change with operations to run after its
-      merge lands last in its train, and nothing lands behind it until they are done.'
+      waves wait on a list that costs no CI.'
     origin:
-    - spec:2026-12-03-metadata-off-product-branch#R29a
     - spec:2026-12-03-metadata-off-product-branch#R35b
     - spec:2026-12-03-metadata-off-product-branch#R35d
     - spec:2026-12-03-metadata-off-product-branch#R36a
