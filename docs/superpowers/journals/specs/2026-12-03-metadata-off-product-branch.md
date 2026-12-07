@@ -928,3 +928,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p8 created=2026-12-07T18:34:28+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p8 · decision · a new state machine for the only writer of main
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p9 created=2026-12-07T18:34:31+00:00 -->
+### tier-2026-12-07-gates-and-queue-p9 · decision · the release path: what a train builds, tests and lands as the release
