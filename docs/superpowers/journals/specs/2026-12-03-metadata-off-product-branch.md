@@ -794,3 +794,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 ### d-ops-per-plan · decision · each plan's ops.yaml holds the operations at its end; the shared Test Plan carries row pointers only
 
 A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and the four plans have different ops. The steps keep (rows: ...); the op that proves a step says so in its summary: land-removal (step 1), land-one-batch (step 2), config-change-live (step 3), org-rollout (step 4).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cleanup-and-default-p2 created=2026-12-07T17:01:45+00:00 -->
+### phase-split-2026-12-07-cleanup-and-default-p2 · decision · ask: R42, runner dispatch under quiet
