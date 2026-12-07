@@ -729,3 +729,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p2 created=2026-12-07T16:54:07+00:00 -->
 ### phase-split-2026-12-07-cutover-p2 · decision · ask: R43, R43a, R44, R46, what the move carries, creates and refuses
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3 created=2026-12-07T16:54:10+00:00 -->
+### phase-split-2026-12-07-cutover-p3 · decision · ask: R54 and R55, change fragments as fr artifacts
