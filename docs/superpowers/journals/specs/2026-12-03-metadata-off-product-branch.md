@@ -838,3 +838,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t4 created=2026-12-07T18:15:21+00:00 state=fixed review_scope=in -->
 ### rev3-t4 · finding [fixed] (reviewer: in scope) · no op deleted the fr-hold/queue ref; the switch op now does
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t5 created=2026-12-07T18:15:23+00:00 state=fixed review_scope=in -->
+### rev3-t5 · finding [fixed] (reviewer: in scope) · R23 claimed the app adds no power; it allows a single approver, so setup refuses a reviewed default branch without a flag
