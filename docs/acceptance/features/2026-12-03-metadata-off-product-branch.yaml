@@ -352,6 +352,20 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: release-before-next-train
+    capability: release
+    acceptance: The release of a train lands on the default branch before the next train
+      is built, so the default branch always states its newest release and no change
+      is tested again because a release moved the branch. A release started by a gate
+      pass or the schedule waits for a train in flight.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R35d
+    - spec:2026-12-03-metadata-off-product-branch#R51
+    - spec:2026-12-03-metadata-off-product-branch#R52
+    - spec:2026-12-03-metadata-off-product-branch#R53
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
