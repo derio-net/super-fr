@@ -654,3 +654,8 @@ both reworded
 ### rev2-s37 · finding [open] (reviewer: in scope) · the Background cited decision ids the journal does not hold
 
 Raised by the second independent spec review, 2026-12-07, as s37.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s37-resolved created=2026-12-07T15:31:58+00:00 state=fixed resolves=rev2-s37 -->
+### rev2-s37-resolved · finding [fixed] · resolves rev2-s37: the Background cited decision ids the journal does not hold
+
+bullets folded into the recorded decisions; d-driver-off-host-deferred listed
