@@ -130,7 +130,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R6
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-closeout.sh
   - id: gate-pass-walks-owed
     capability: gates
     acceptance: A gate passed with its walks still owed leaves its rows walk-owed and
