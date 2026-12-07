@@ -765,3 +765,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p6 created=2026-12-07T16:59:11+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p6 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p7 created=2026-12-07T16:59:14+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p7 · decision · ask: R35a, R35e, R36, R51 to R53c and R56, the release made by a train
