@@ -120,20 +120,20 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 
 | ID | Requirement |
 |---|---|
-| R1 | One module, `fr.artifacts.view`, answers every read of an artifact that is not the caller's own working copy: by kind, feature and commit. Under `repo` it reads the default ref's tree; under quiet it reads `origin/fr` below the feature's root; under stealth the tracking ref. |
-| R2 | No module outside `fr.artifacts` joins an artifact directory (`KIND_DIRS`, a `*_REL` constant, `below()`) to a checkout root or passes one to git. A tripwire test fails any that does. |
+| R1 | One module, `fr.artifacts.view`, answers every read of an artifact that is not the caller's own working copy: by kind, feature and commit. Under `repo` it reads the default ref's tree; under quiet it reads `origin/fr` below the feature's root; under stealth the tracking ref. It reads git objects and needs no worktree. The two partial readers that exist (`placement.merged.files_at`, `ops.placement.ArtifactCheckout`) read through it. |
+| R2 | No module outside `fr.artifacts` joins an artifact directory to a root that the resolver did not give it, or passes an artifact path to git. The existing tripwire (`test_tripwire_artifact_paths.py`) is extended to fail both, including a join through a loop over path constants and a path string built for a git command. Its list of modules still to convert may only shrink. |
 | R3 | A reader that cannot reach the artifacts it was asked for refuses, naming the placement and the ref it read. It never returns an empty result that reads as "none exist". |
-| R4 | The wave driver's ledger finds a batch's run, spec, plan, journals and fragments under quiet. It maps a PR to its feature by the PR's head branch, not by files in the PR diff. Gated rows, the rows-walked pass and the close-out read work as under `repo`. |
-| R5 | `fr debt`, `fr status`, gate backfill, `fr usage compare` and `fr usage backfill` read every feature root, not the caller's own. Journal-owed debt, owed specs, owed journals and owed runs are reported under quiet. |
-| R6 | A status change recorded after a feature merged (a walk, a gate pass, an issue link) reaches the effective matrix that every view folds, under quiet and stealth. |
-| R7 | A gate pass records, as a field, whether its walks ran or are still owed, and the tracker issue when owed. Close-out moves a row to `walked` only for a pass whose walks ran; an owed pass leaves the row `walk-owed`, linked to the tracker. |
+| R4 | The wave driver finds a batch's run, spec, plan, journals and fragments under quiet: the ledger's rows and close-out read, the open PR's cursor, plan overlap, version drift, the intent anchor and the close-out's run lookup. It maps a PR to its feature by the PR's head branch, not by files in the PR diff. Gated rows, the rows-walked pass, the release's owed rows and the close-out read work as under `repo`. |
+| R5 | `fr debt`, `fr status`, gate backfill, `fr gate pass`, `fr usage compare` and `fr usage backfill` read every feature root, not the caller's own and not the product checkout. Journal-owed debt, owed specs, owed journals and owed runs are reported under quiet. |
+| R6 | A status change recorded after a feature merged (a walk, a gate pass, an issue link) reaches the effective matrix that every view folds, under quiet and stealth. `fr acceptance set-status --feature <slug>` writes it for that feature, whatever branch the caller is on. |
+| R7 | A gate pass records, as a field, whether its walks ran or are still owed, and the tracker issue when owed. Close-out records a Test Plan step as run, and moves a row to `walked`, only for a pass whose walks ran; an owed pass leaves the step open and the row `walk-owed`, linked to the tracker. |
 | R8 | Under quiet, close-out is one idempotent write to the `fr` branch, made by the driver when a landed batch holds no gate, or by the gate walker when the last gate passes. It opens no PR and starts no session. A second close-out of the same feature changes nothing and says "already closed out". |
 | R8a | Under quiet both gate walkers (`fr ops gate`, `fr tester gate`) record every outcome, for every gate instance (`ops-pre`, `ops-post`, `tester`, `ops-post@<env>`, `tester@<env>`), in the feature's ledger root on `fr`. No branch or PR is made to carry evidence (`chore/archive-<slug>`, and `chore/ops-<slug>` when no op changed a product file). When an op did change product files, `chore/ops-<slug>` holds only those and is a code PR like any other. The walker that passes the last held instance runs R8's close-out. |
 | R9 | A close-out whose archive is held exits non-zero, prints each held step and the command that records its outcome, and never prints "closed out". The driver records the hold and shows a Need; it does not try again until the hold's cause changes. |
 | R10 | `deliver` records the outcome "not applicable" for a Test Plan step whose text declares nothing to walk. |
 | R11 | Close-out under quiet and stealth files the run's out-of-scope findings as issues, as it does under `repo` (#1883). |
 | R12 | Repricing a usage file writes only below the feature that owns the run. No close-out writes another feature's files. |
-| R13 | `stealth.find_run` finds an archived stealth run (#1882). |
+| R13 | `stealth.find_run` finds an archived stealth run, and its caller reads the cursor beside it (#1882). |
 | R14 | A gate stage that dies between its push and recording the pushed head recovers on the next run: when the remote head equals the local head, it records it and continues (#1881). |
 | R15 | fr recognises its own `fr` branch by structure that exists on both sides of the 9.2 transition, not by the old root `settings.yaml`. A quiet repo created after 9.2 can be moved, and its `fr` branch is never taken as foreign. |
 | R16 | The per-wave triage export PR and the `export.path` copy are removed. A scope's durable state is its `fr-triage/<scope-id>` branch alone. The architecture and origins pages render from the state directory. |
@@ -144,7 +144,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R21 | A configuration change under quiet is proposed by fr as a branch and opened as a PR against `fr-config` by an app identity, through a workflow fr dispatches. The app authors the PR's commit, so the operator's approval satisfies a one-review rule that a later push cannot keep. |
 | R22 | The app's key never reaches the operator's host. A repo without the app keeps today's behaviour: fr opens the PR under the operator's credential, and executable configuration is degraded until the rule is enforced. |
 | R23 | The configuration app is one app per org, installed on each repo that adopts quiet; its key is an org secret limited to those repos. One setup command per repo checks the installation and creates the environment, the workflow and the `fr-config` ruleset; without the app it creates the ruleset alone and says that a second reviewer must approve configuration PRs. No fr command requires the app. `docs/merge-protection.md` documents it for consumers. The release app stays a separate app per repo. |
-| R24 | Every fr command a CI job runs resolves a quiet repo from the fetched `origin/fr` and `origin/fr-config`, with no `fr` worktree on the runner. |
+| R24 | Every fr command a CI job runs resolves a quiet repo from the fetched `origin/fr` and `origin/fr-config`, on a detached checkout, and creates no worktree on the runner. A read whose ref is not fetched refuses and names the fetch. |
 | R25 | This repo's CI works with artifacts and configuration off `main`: `validate-artifacts`, `fr acceptance check`, `fr docs check`, the site build, the lane classifier's `request_label`, and the acceptance report and Pages deploy. The Pages deploy and the debt job run on a schedule and on pushes to `main`. |
 | R26 | The `bookkeeping` CI lane and the `artifact-tests` job are removed. A test that reads this repo's fr artifacts fails when it cannot reach them; it never passes over an empty tree. |
 | R27 | The release no longer migrates or commits fr artifacts. On the `fr` branch an fr writes a migration only to the feature root of its own branch, in a commit of its own; a merged feature's root is frozen and never migrated. A read across features applies the registered migrations in memory to a root with an older stamp, and names, without failing the other roots, a root whose stamp is newer than this fr. So a PR that moves a kind's version changes no other session's artifacts before its release. `validate-artifacts` on `main` accepts a stale artifact that a registered migration moves. |
@@ -220,11 +220,13 @@ The audit's result, by subsystem. "Aware" means the reader gets its directory or
 | Hooks, OpenCode plugin, `validate-plans.sh` | aware | works |
 | `scripts/ci_lane.py`, `scripts/release.py`, `scripts/build-site.py`, `scripts/fr-repair-sweep.sh`, `install.sh`'s plan hook | not aware | read nothing |
 | Runner adapters (`fr_herdr`, `fr_cncd`, `fr_claude_cloud`) | no artifact reader | unaffected |
+| The close-out's run lookup (`triage/wave_driver_items._cursors`) and the intent anchor (`triage/collect._anchor_file`) | not aware | no run; no anchor |
+| Readers of the caller's own feature root that answer a question about every feature (`run.cursors.all_cursors` behind gate backfill and `fr gate pass`, `usage/backfill`, `debt/engine._run_branches`) | aware of one root | one feature only |
 
 The unaware readers share one mistake: each builds "kind directory at some root or ref"
 itself. `fr.artifacts.view` replaces all of them. It offers three reads: the files of a
 kind for one feature, for every feature, and one file at a commit. A caller names the
-feature by branch (`feature_of_branch`), which is how the driver maps a PR to its run
+feature by branch (`checked_feature_id`, which exists), which is how the driver maps a PR to its run
 without a cursor in the PR diff. The tripwire of R2 is the same kind of guard as
 `test_tripwire_config_space.py`.
 
@@ -263,8 +265,8 @@ sequenceDiagram
 ```
 
 The gate-pass record gains `walks: ran | owed` and `tracker:`. It is written in the forge
-comment marker and in the ledger root, so close-out reads a field where it read free text
-(#1932).
+comment marker and in the ledger root. Today nothing reads the note at all: whenever a gate
+passed, close-out records every missing Test Plan step as run (#1932).
 
 ### C. Close-out and archive with no PR (R8–R12)
 
@@ -694,59 +696,54 @@ relies on. `forge_refusal` keeps holding Gitea.
 
 ```mermaid
 flowchart TD
-  P1[plan 1, readers through one view, ledger root] --> P2[plan 2, close-out with no PR]
-  P2 --> RH[rehearsal, a fixture in CI and then a throwaway clone]
-  RH --> CO{{plan 3, cut-over op between waves, devops gate}}
-  CO --> P4[plan 4, change fragments on fr]
-  P4 --> P5[plan 5, the devops gate as two gates]
-  P5 --> P6[plan 6, trains, no hold, no barrier, release program]
-  P6 --> SW{{switch op, queue.release train, app bypass removed}}
-  SW --> P7[plan 7, old release path and hold out, refusal of the repo placement in]
-  P7 --> W3[three clean waves on super-fr]
-  W3 --> P8[plan 8, GitLab port]
-  P8 --> P9[plan 9, dispatch under quiet, quiet default, deprecation notice]
-  P9 --> RO{{org rollout op, fr-adopt-quiet.py}}
+  P1[plan 1, readers through one view, ledger root, close-out with no PR] --> P2[plan 2, cut-over tooling, CI off the product tree, change fragments on fr]
+  P2 --> RH{{rehearsal op, a throwaway clone}}
+  RH --> CO{{cut-over op between waves}}
+  CO --> P3[plan 3, the devops gate as two gates, trains, no hold, no barrier, release program]
+  P3 --> SW{{switch op, queue.release train, app bypass removed}}
+  SW --> W3[three clean waves on super-fr]
+  W3 --> P4[plan 4, old paths out, dispatch under quiet, quiet default, deprecation notice]
+  P4 --> RO{{org rollout op, fr-adopt-quiet.py}}
+  P3 -.-> P5[plan 5, GitLab port, waits for nothing]
 ```
+
+Three steps are operations on the live repo that later code depends on: the cut-over, the
+switch, and the wait for three clean waves. They are the boundaries between the plans.
 
 Order:
 
-1. **Readers and close-out.** Plans 1 and 2 land while this repo is still on `repo`; each
-   is proven on quiet fixtures. Today's queue keeps running: under quiet it already makes
-   no bookkeeping PR.
-2. **Rehearsal.** R45's scenario runs in CI on a fixture. Once, before the cut-over, the
-   same steps run on a throwaway clone of this repo against a local remote, as an op whose
-   evidence is the fold comparison and the validation result.
-3. **Cut-over, between waves** (plan 3, with sections E and F). An op held by the devops
-   gate: the queue is empty, no close-out is under way, open archive and export PRs are
-   closed. Its steps: create the `fr-config` rule (and the app, when used), create the
-   switch, migrate configuration, move artifacts, run `fr placement migrate-branch` in the
-   workspace of each of the six open branches that carry artifacts, land the removal PR
-   through today's queue. The files arrive on the `fr` branch already below `docs/fr/`
-   (R47, R48), so `main` never carries a rename commit. There is no period in which both
-   forms are accepted: fr already refuses every other command on a drifted branch.
-4. **Fragments** (plan 4). `.changes/` leaves `main`; today's release workflow reads the
-   fragments from `origin/fr` and deletes nothing. A release commit then changes only
-   version files, which the train needs.
-5. **The gate split** (plan 5). The two gates, the reading of the old name, the pass of
-   `ops-pre` (R29c) and the two units of `fr ops gate` land while today's queue still
-   runs. Until plan 6, that queue keeps its barrier under the new names: a PR that carries
-   `ops-post` lands last in its push, and nothing lands behind it until the post-merge
-   unit has run its ops and written `fr-queue:postmerge-done`, which it keeps writing
-   until plan 6.
-6. **The queue** (plan 6). Trains, the release program and the workflow's check land with
-   `queue.release` still unset, so today's workflow makes the release that ships them. The
-   workflow keeps its old path for a tip that is no release commit while the setting is
-   not `train`. After that release is installed, an op sets `queue.release: train`,
-   removes the release app's bypass and proves R35e's push on this repo.
-7. **Old paths out** (plan 7). After the switch op, one more PR removes the workflow's old
-   release path and the hold (R35) and brings in R30's refusal.
-8. **GitLab** (plan 8). The forge port and its GitLab adapter. Nothing above waits for it.
-9. **Consumers** (plan 9). Dispatch under quiet (R42) is built first. Adoption is a setup a
-   person runs once per repo (R23). R40's notice waits for R41.
-10. **The org's other repos.** After R41's criteria hold, the operator runs R49's script
-   with the org names, as an op of plan 9. Its steps: a run with no `--yes` to read
-   the list; installing the app on the repos that should have it; a run with `--yes` on the
-   repos chosen. Its evidence is the final listing with every name redacted.
+1. **Readers and close-out** (plan 1). It lands while this repo is still on `repo` and is
+   proven on quiet fixtures. Today's queue keeps running: under quiet it already makes no
+   bookkeeping PR.
+2. **Rehearsal and cut-over** (plan 2, with sections E and F). R45's scenario runs in CI on
+   a fixture. Once, before the cut-over, the same steps run on a throwaway clone of this
+   repo against a local remote, as an op whose evidence is the fold comparison and the
+   validation result. The cut-over is an op held by the devops gate, between waves: the
+   queue is empty, no close-out is under way, open archive and export PRs are closed. Its
+   steps: create the `fr-config` rule (and the app, when used), create the switch, migrate
+   configuration, move artifacts and the change fragments, run `fr placement
+   migrate-branch` in the workspace of each of the six open branches that carry artifacts,
+   land the removal PR through today's queue. The files arrive on the `fr` branch already
+   below `docs/fr/` (R47, R48), so `main` never carries a rename commit. There is no period
+   in which both forms are accepted: fr already refuses every other command on a drifted
+   branch. The plan's code reads change fragments by placement, so today's release
+   workflow reads them from `.changes/` before the op and from `origin/fr` after it, and
+   deletes nothing there. A release commit then changes only version files, which the
+   train needs.
+3. **Gates and the queue** (plan 3). The two gates, trains, the release program and the
+   workflow's check land with `queue.release` still unset, so today's workflow makes the
+   release that ships them. The workflow keeps its old path for a tip that is no release
+   commit while the setting is not `train`. After that release is installed, an op sets
+   `queue.release: train`, removes the release app's bypass and proves R35e's push on this
+   repo.
+4. **Clean-up and consumers** (plan 4), after three clean waves. Its first phase removes
+   the workflow's old release path and the hold (R35) and brings in R30's refusal.
+   Dispatch under quiet (R42) is built next. Adoption is a setup a person runs once per
+   repo (R23). R40's notice waits for R41. Last, the operator runs R49's script with the
+   org names, as an op of this plan. Its steps: a run with no `--yes` to read the list;
+   installing the app on the repos that should have it; a run with `--yes` on the repos
+   chosen. Its evidence is the final listing with every name redacted.
+5. **GitLab** (plan 5). The forge port and its GitLab adapter. Nothing above waits for it.
 
 `docs/triage/` (42 files) leaves `main` with R16. Pages and rules that name a path below
 `docs/superpowers/` are rewritten to slugs (R20) in the removal PR.
@@ -891,18 +888,14 @@ gate: org-rollout-live=devops
 
 ## Implementation Plans
 
-One spec, nine plans, in the order of section I:
+One spec, five plans, in the order of section I:
 
-1. `metadata-readers`: R1–R7, R13–R15, R19, R20, R24.
-2. `closeout-without-prs`: R8, R8a, R9–R12, R16, R17, R18.
-3. `cutover`: R21–R23, R25–R27, R43–R48, the rehearsal op and the cut-over op.
-4. `fragments-on-fr`: R54, R55.
-5. `devops-gate-split`: R29a, R29b, R29c, R29d, R29f.
-6. `continuous-queue`: R28, R29, R29e, R29g, R31–R34b, R35a–R36b, R51–R53c, R56, and the
+1. `readers-and-closeout`: R1–R20, R24.
+2. `cutover`: R21–R23, R25–R27, R43–R48, R54, R55, the rehearsal op and the cut-over op.
+3. `gates-and-queue`: R28, R29, R29a–R29g, R31–R34b, R35a–R36b, R51–R53c, R56, and the
    switch op.
-7. `queue-old-paths-out`: R30, R35.
-8. `queue-forge-port`: R37, R38.
-9. `quiet-default`: R39–R42, R49, R50 and the rollout op.
+4. `cleanup-and-default`: R30, R35, R39–R42, R49, R50 and the rollout op.
+5. `queue-forge-port`: R37, R38.
 
 R57 applies to each plan that changes a shape. It has no acceptance row: it states a rule
 of this repo that `fr validate artifacts` and the migration tests already enforce in CI.
