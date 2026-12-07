@@ -190,7 +190,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R18
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-closeout.sh
   - id: spec-found-by-slug
     capability: specs
     acceptance: A spec is found by its slug under every placement, live or archived,
