@@ -464,3 +464,11 @@ amendments:
       for the list, refuses a spec that names an unlisted environment, and until the
       list exists every gate holds the final.'
     why: no default environment; fr asks (operator, 2026-12-07)
+  - row: queue-continuous
+    op: reword
+    base: 2
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold; a batch is dispatched as soon as a session slot
+      is free, without waiting for the wave before it; and after the cut-over the batch
+      engine refuses a repo that keeps artifacts on its product branch.
+    why: 'spec review s3: dispatch ahead of the wave is part of R28'
