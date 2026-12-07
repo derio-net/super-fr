@@ -777,3 +777,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p3 created=2026-12-07T16:59:21+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p3 · decision · rewrites the queue's pure planner and removes its phases and kinds
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p5 created=2026-12-07T16:59:23+00:00 -->
+### tier-2026-12-07-gates-and-queue-p5 · decision · a concurrency path: the lease, compare-and-swap state and resume after a stop
