@@ -66,6 +66,17 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: artifact-root-docs-fr
+    capability: artifact placement
+    acceptance: fr's specs, plans, journals and runs live below docs/fr under every
+      placement; a repo that still has docs/superpowers is renamed by one command with
+      no file's content changed, and stays gated as fr-enabled until then.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R47
+    - spec:2026-12-03-metadata-off-product-branch#R48
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: driver-reads-quiet-runs
     capability: wave driver
     acceptance: In a repo whose artifacts are on the fr branch, the wave driver finds
