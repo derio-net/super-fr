@@ -588,3 +588,8 @@ amendments:
       with fr's artifacts off its product branch and the configuration rule enforced,
       and with the configuration app where the operator chose it.
     why: 'spec review 2 (s36): the configuration app is optional'
+  - row: devops-post-owed
+    op: retire
+    base: 0
+    notes: replaced by ops-post-owed (same text and origins)
+    why: renamed to ops-post-owed
