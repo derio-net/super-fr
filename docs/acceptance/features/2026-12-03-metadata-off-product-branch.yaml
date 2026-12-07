@@ -361,3 +361,11 @@ amendments:
       from any wave, and a gated change waits for the gates of the waves before it and
       says so.'
     why: 'operator review: finals per wave; no trigger cuts a final while a gate waits'
+  - row: queue-continuous
+    op: reword
+    base: 1
+    acceptance: The merge queue takes any ready code PR into its next train, with one
+      admission rule and no wave, phase or hold ref, while batches are dispatched as
+      slots free up; the batch engine refuses a repo that keeps artifacts on its product
+      branch.
+    why: 'operator review: trains'
