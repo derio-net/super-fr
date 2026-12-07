@@ -940,3 +940,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p4-2 created=2026-12-07T18:35:23+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p4-2 · decision · risk-first: the removal of waves, phases and the hold lands and is reviewed before the entry kinds and states are rebuilt on it
+
+<!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered created=2026-12-07T18:38:46+00:00 -->
+### d-cutover-renumbered · decision · cutover has seven phases after its review: a new phase 1 puts every path behind the constant, and the old phases 1 to 6 are 2 to 7
