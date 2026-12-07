@@ -336,3 +336,12 @@ amendments:
       rule and no wave, phase or hold, while batches are still dispatched wave by wave;
       the batch engine refuses a repo that keeps artifacts on its product branch.
     why: 'operator review: waves stay in triage'
+  - row: release-without-hold
+    op: reword
+    base: 0
+    acceptance: 'A merge to the default branch cuts a release candidate at most. A final
+      is cut only while no merged change waits on a gate: when a wave completes, when
+      the last gate passes, or at the daily run. Changes with no post-merge gate land
+      from any wave, and a gated change waits for the gates of the waves before it and
+      says so.'
+    why: 'operator review: finals per wave; no trigger cuts a final while a gate waits'
