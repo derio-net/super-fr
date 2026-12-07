@@ -153,7 +153,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R12
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-closeout.sh
   - id: closeout-held-is-loud
     capability: close-out
     acceptance: A close-out whose archive is held fails, names each held step and the
