@@ -491,3 +491,8 @@ amendments:
     base: 0
     notes: replaced by queue-trains
     why: 'spec review s19: the id names a rejected design'
+  - row: release-before-next-train
+    op: retire
+    base: 0
+    notes: replaced by release-in-train
+    why: 'spec review s19: the id names a rejected design'
