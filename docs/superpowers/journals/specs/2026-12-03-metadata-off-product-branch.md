@@ -712,3 +712,6 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p7 created=2026-12-07T16:33:56+00:00 -->
 ### phase-split-2026-12-07-readers-and-closeout-p7 · decision · ask: R13 to R15, R19, R20, R24, three defects, prose paths, fr spec show and CI reads
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p1 created=2026-12-07T16:33:58+00:00 -->
+### tier-2026-12-07-readers-and-closeout-p1 · decision · the view is the reader every later phase and plan calls; its refusal rule and the tripwire's scan are design judgements the spec leaves to the phase
