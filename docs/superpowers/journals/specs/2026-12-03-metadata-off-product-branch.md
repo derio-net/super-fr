@@ -988,3 +988,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-adopt-moved-plan created=2026-12-07T22:25:20+00:00 decided_by=agent -->
 ### d-adopt-moved-plan · decision · fr run adopt takes an unstarted plan from a moved/<spec> feature root by moving it into the caller's feature root in one commit on fr (q2-2)
+
+<!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered-2 created=2026-12-07T22:30:43+00:00 -->
+### d-cutover-renumbered-2 · decision · cutover has eight phases after its second review: prose and mirrors are phase 3, and the earlier phase-split and tier decisions for p3 to p7 name the older numbering
