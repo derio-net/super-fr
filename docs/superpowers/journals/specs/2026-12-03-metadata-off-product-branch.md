@@ -694,3 +694,6 @@ The operator asked on 2026-12-07 to limit the number of plans. Grouping proposed
 ### d-four-plans · decision · four plans; the queue's forge port and GitLab adapter move to #1939
 
 The operator answered on 2026-12-07: four plans are ok, and all four are planned now. R37, R38, section H, the rows queue-forge-port and queue-gitlab-live and Test Plan step 4 left the spec. d-queue-engine's 'GitLab must be supported' is kept by #1939. Supersedes the plan count of d-five-plans.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p2 created=2026-12-07T16:33:44+00:00 -->
+### phase-split-2026-12-07-readers-and-closeout-p2 · decision · ask: R4, the wave driver's reads of another feature's run
