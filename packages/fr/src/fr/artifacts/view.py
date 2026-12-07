@@ -7,58 +7,228 @@ A view reads git objects at a ref and needs no worktree:
 - quiet: the product clone's `refs/remotes/origin/fr`, below `features/`;
 - stealth: the tracking clone's remote ref, below `<target-dir>/features/`.
 
-A caller names a feature by its branch (`paths.checked_feature_id`). Pure: no `typer`, no
-console, no `fr.commands`, no `fr.triage`.
+A caller names a feature by its branch (`paths.checked_feature_id`); under `repo` there is
+one feature, the default branch, whose root is the tree itself. Three reads: the files of a
+kind for one feature (`files`, `show`), for every feature (`every`, `features`), and a copy
+laid out as under `repo` (`snapshot`). Each reads at the ref's tip, or at `commit=`.
+
+`_ls` and `_cat` are the two git calls every read goes through (one `ls-tree`, one
+`cat-file --batch`), with git's credential-free, prompt-free environment (`fr.git`).
+Pure: no `typer`, no console, no `fr.commands`, no `fr.triage`.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.settings import SettingsError
+
+
+@dataclass(frozen=True)
+class FeatureRef:
+    """One feature root at the ref: its id, and the branch its `OWNER` file names there
+    (None when the root holds no `OWNER`)."""
+
+    id: str
+    branch: str | None
+
+
+def _git(repo: Path, args: list[str], stdin: bytes | None = None) -> bytes:
+    """`git <args>` in *repo*, raw stdout; a run git could not make or a non-zero exit
+    raises `SettingsError` with git's own words."""
+    from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv
+
+    try:
+        done = subprocess.run(
+            git_argv(repo, *args),
+            cwd=repo,
+            capture_output=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+            env={**os.environ, **_GIT_ENV},
+            input=stdin,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise SettingsError(f"cannot run `git {' '.join(args[:2])}` in {repo}: {e}") from e
+    if done.returncode != 0:
+        why = done.stderr.decode("utf-8", "replace").strip()
+        raise SettingsError(f"`git {' '.join(args[:2])}` failed in {repo}: {why}")
+    return done.stdout
+
+
+def _ls(repo: Path, commit: str, prefix: str, *, recursive: bool = True) -> list[str]:
+    """The paths at *commit* below *prefix* (`git ls-tree [-r] --name-only -z`), whole
+    path components only; the directory's own entries when not *recursive*."""
+    args = ["ls-tree", "--name-only", "-z", *(["-r"] if recursive else [])]
+    base = prefix.rstrip("/")
+    out = _git(repo, [*args, "--end-of-options", commit, "--", f"{base}/" if base else "."])
+    names = [raw.decode("utf-8", "surrogateescape") for raw in out.split(b"\0") if raw]
+    return [n for n in names if not base or n.startswith(f"{base}/")]
+
+
+def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
+    """*rels* at *commit*, one `git cat-file --batch`; a path absent there is left out.
+    Bytes that are not UTF-8 are kept (`surrogateescape`), so `.encode("utf-8",
+    "surrogateescape")` gives the blob back exactly."""
+    wanted = [r for r in dict.fromkeys(rels) if "\n" not in r]
+    if not wanted:
+        return {}
+    query = "".join(f"{commit}:{r}\n" for r in wanted).encode("utf-8", "surrogateescape")
+    out = _git(repo, ["cat-file", "--batch"], stdin=query)
+    found: dict[str, str] = {}
+    pos = 0
+    for rel in wanted:
+        end = out.index(b"\n", pos)
+        header = out[pos:end].split()
+        pos = end + 1
+        if len(header) != 3 or header[1] != b"blob":
+            if len(header) == 3:  # a tree or a commit: skip its body
+                pos += int(header[2]) + 1
+            continue
+        size = int(header[2])
+        found[rel] = out[pos : pos + size].decode("utf-8", "surrogateescape")
+        pos += size + 1
+    return found
 
 
 @dataclass(frozen=True)
 class ArtifactView:
     """Where another feature's artifacts are read: the placement, the git repository that
-    holds them, the ref, and the directory feature roots sit in below the ref's tree."""
+    holds them, the ref, and the directory feature roots sit in below the ref's tree
+    (empty under `repo`)."""
 
     placement: str
     repo: Path
     ref: str | None
     prefix: str
 
-    def _sha(self) -> str | None:
-        from fr.git import git_answer
-
+    @cached_property
+    def _tip(self) -> str | None:
         if self.ref is None:
             return None
-        done = git_answer(self.repo, "rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}")
-        return done.stdout.strip() or None if done.returncode == 0 else None
+        try:
+            out = _git(self.repo, ["rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}"])
+        except SettingsError:
+            return None
+        return out.decode().strip() or None
 
-    def _kind_path(self, kind: str, branch: str) -> str:
-        rel = paths.KIND_DIRS[kind]
+    def _commit(self, commit: str | None) -> str:
+        sha = commit or self._tip
+        if sha is None:
+            raise SettingsError(f"placement {self.placement}: {self.ref} cannot be read")
+        return sha
+
+    def _root(self, branch: str) -> str:
+        """*branch*'s feature root below the ref's tree, `/`-terminated (empty under
+        `repo`)."""
         if not self.prefix:
-            return rel
-        return f"{self.prefix}/{paths.checked_feature_id(branch)}/{rel}"
+            return ""
+        return f"{self.prefix}/{paths.checked_feature_id(branch)}/"
 
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
-        from fr.settings.load import show_at_commit
+        rel = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/{name}"
+        return _cat(self.repo, self._commit(commit), [rel]).get(rel)
 
-        sha = commit or self._sha()
-        if sha is None:
-            return None
-        return show_at_commit(self.repo, sha, f"{self._kind_path(kind, branch)}/{name}")
+    def files(self, kind: str, *, branch: str, commit: str | None = None) -> dict[str, str]:
+        """Every file of *kind* for *branch*'s feature, keyed relative to the kind's
+        directory."""
+        sha = self._commit(commit)
+        base = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/"
+        texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+
+    def _default_branch(self) -> str | None:
+        ref = self.ref or ""
+        return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None
+
+    def features(self, *, commit: str | None = None) -> list[FeatureRef]:
+        """Every feature root at the ref, sorted by id, with the branch its `OWNER` names
+        there. Under `repo`, one: the tree itself (id ``""``), owned by the default branch."""
+        sha = self._commit(commit)
+        if not self.prefix:
+            return [FeatureRef("", self._default_branch())]
+        ids = sorted(n.removeprefix(f"{self.prefix}/") for n in _ls(self.repo, sha, self.prefix,
+                                                                     recursive=False))  # fmt: skip
+        owners = {f"{self.prefix}/{i}/{paths.FEATURE_OWNER}": i for i in ids}
+        texts = _cat(self.repo, sha, list(owners))
+        found = {owners[rel]: text for rel, text in texts.items()}
+        return [
+            FeatureRef(i, (found[i].strip().splitlines() or [None])[0] if i in found else None)
+            for i in ids
+        ]
+
+    def every(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+        """The files of *kind* per feature id (keyed as `files` keys them); a feature with
+        none is left out."""
+        sha = self._commit(commit)
+        rel = paths.KIND_DIRS[kind]
+        if not self.prefix:
+            texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
+            got = {name.removeprefix(f"{rel}/"): t for name, t in sorted(texts.items())}
+            return {"": got} if got else {}
+        out: dict[str, dict[str, str]] = {}
+        names = _ls(self.repo, sha, self.prefix)
+        mine = []
+        for name in names:
+            fid, _, below = name.removeprefix(f"{self.prefix}/").partition("/")
+            if below.startswith(f"{rel}/"):
+                mine.append((fid, below.removeprefix(f"{rel}/"), name))
+        texts = _cat(self.repo, sha, [name for _, _, name in mine])
+        for fid, key, name in mine:
+            if name in texts:
+                out.setdefault(fid, {})[key] = texts[name]
+        return {fid: dict(sorted(files.items())) for fid, files in sorted(out.items())}
+
+    def snapshot(
+        self, rels: tuple[str, ...] | list[str], dest: Path, *, branch: str,
+        commit: str | None = None,
+    ) -> Path:  # fmt: skip
+        """Copy *rels* (files or directories, relative to *branch*'s feature root) into
+        *dest*, laid out as under `repo`; a path absent at the ref is skipped. *dest* may
+        already exist (a caller adds configuration files beside it)."""
+        sha = self._commit(commit)
+        root = self._root(branch)
+        dest = Path(dest)
+        dest.mkdir(parents=True, exist_ok=True)
+        top = dest.resolve()
+        names: list[str] = []
+        for rel in rels:
+            base = f"{root}{rel.strip('/')}"
+            names += [n for n in _ls(self.repo, sha, base) if n.startswith(f"{base}/")]
+            names.append(base)  # *rel* may be a file: `_cat` leaves it out when it is not
+        for name, text in _cat(self.repo, sha, names).items():
+            target = (top / name.removeprefix(root)).resolve()
+            if not target.is_relative_to(top):
+                raise SettingsError(f"{name!r} would land outside {dest}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(text.encode("utf-8", "surrogateescape"))
+        return dest
 
 
 def view_for(repo_root: Path) -> ArtifactView:
     """The view of the checkout at *repo_root*. Reads the placement without creating
-    anything (`paths.outside_repo`)."""
+    anything (`paths.outside_repo`): no `fr` worktree, no tracking sync."""
     root = Path(repo_root)
-    if paths.outside_repo(root) == paths.QUIET:
+    placement = paths.outside_repo(root)
+    if placement == paths.QUIET:
         return ArtifactView(paths.QUIET, root, paths.MEMORY_REF, paths.FEATURES_DIR)
+    if placement == paths.STEALTH:
+        from fr.placement import stealth
+
+        found = stealth.marker_tracking(root)
+        assert found is not None  # `outside_repo` read the same marker
+        ref, target = found
+        return ArtifactView(
+            paths.STEALTH,
+            stealth.worktree_path(root, ref),
+            stealth._remote_ref(ref),
+            f"{target}/{paths.FEATURES_DIR}",
+        )
     from fr.placement.merged import default_ref
 
     ref, _ = default_ref(root)

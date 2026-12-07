@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.artifacts import view as view_mod
 from fr.artifacts.paths import KIND_DIRS
 from fr.placement.quiet import worktree_path
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_placement_merged import (  # noqa: F401 - fixtures
     _home,
+    _row,
     Product,
     quiet,
     stealthy,
@@ -49,3 +51,137 @@ def test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree(quiet: P
 
     assert text == RUN_TEXT
     assert not wt.exists()
+
+
+# --- the three reads, under the three placements (R1) ----------------------------------
+
+JOURNAL_KINDS = tuple(k for k in KIND_DIRS if k.startswith("journal"))
+FILE_KINDS = ("run", "run-archived", "spec", "plan", "usage", "acceptance-fragment", *JOURNAL_KINDS)
+
+
+def _push(product: Product, name: str, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        _write(product, name, rel, text)
+    product.fr_commit(name, push=True)
+
+
+@pytest.mark.parametrize("kind", FILE_KINDS)
+def test_files_gives_every_file_of_a_kind_for_one_feature_keyed_below_its_directory(
+    quiet: Product, kind: str
+) -> None:
+    quiet.feature("a")
+    quiet.feature("b")
+    _push(quiet, "a", {f"{KIND_DIRS[kind]}/sub/probe-{kind}.md": f"{kind}\n"})
+    _push(quiet, "b", {f"{KIND_DIRS[kind]}/other.md": "b\n"})
+
+    got = view_mod.view_for(quiet.root).files(kind, branch="feat/a")
+
+    assert got[f"sub/probe-{kind}.md"] == f"{kind}\n"
+    assert "other.md" not in got
+
+
+def test_features_lists_every_feature_root_with_the_owner_read_at_the_ref(quiet: Product) -> None:
+    quiet.feature("a")
+    quiet.feature("b")
+    # An unpushed edit of OWNER on disk is not what the ref says.
+    (quiet.feature_root("a") / "OWNER").write_text("feat/elsewhere\n")
+
+    got = view_mod.view_for(quiet.root).features()
+
+    assert got == [
+        view_mod.FeatureRef("feat__a", "feat/a"),
+        view_mod.FeatureRef("feat__b", "feat/b"),
+    ]
+
+
+def test_every_gives_the_files_of_a_kind_per_feature_id(quiet: Product) -> None:
+    quiet.feature("a")
+    quiet.feature("b")
+    quiet.feature("c")
+    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": "a\n"})
+    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-b.yaml": "b\n"})
+
+    got = view_mod.view_for(quiet.root).every("run")
+
+    assert got == {"feat__a": {"r-a.yaml": "a\n"}, "feat__b": {"r-b.yaml": "b\n"}}
+
+
+def test_a_snapshot_is_laid_out_as_under_repo_so_the_run_exit_reads_it(
+    quiet: Product, tmp_path: Path
+) -> None:
+    from fr.run.model import RunState, StepRecord
+    from fr.verification.exit import run_exit
+
+    spec = f"{KIND_DIRS['spec']}/2026-01-01-alpha.md"
+    quiet.feature("a", rows=[_row("alpha-spins")])
+    _push(quiet, "a", {spec: "# S\n\n## Verification\n\nstrategy: none\ngate: tester\n"})
+    dest = tmp_path / "snap"
+    rels = (KIND_DIRS["spec"], KIND_DIRS["acceptance-fragment"])
+
+    out = view_mod.view_for(quiet.root).snapshot(rels, dest, branch="feat/a")
+
+    assert out == dest and (dest / spec).is_file()
+    state = RunState(
+        run="r",
+        workflow="fr-goal@1",
+        branch="feat/a",
+        started="2026-10-22T00:00:00+00:00",
+        cursor="deliver",
+        steps={"brainstorm": StepRecord(state="done", emitted={"spec": spec})},
+    )
+    assert run_exit(dest, state).gates == frozenset({"tester"})
+
+
+def test_under_repo_every_read_is_the_default_ref_with_no_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    run = root / KIND_DIRS["run"] / "r.yaml"
+    run.parent.mkdir(parents=True)
+    run.write_text("pushed\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "run")
+    git(root, "push", "-q", "origin", "main")
+    run.write_text("working copy\n")  # never what the view reads
+
+    view = view_mod.view_for(root)
+
+    assert (view.placement, view.ref, view.prefix) == ("repo", "refs/remotes/origin/main", "")
+    assert view.show("run", "r.yaml", branch="feat/anything") == "pushed\n"
+    assert view.files("run", branch="feat/anything") == {"r.yaml": "pushed\n"}
+    assert view.features() == [view_mod.FeatureRef("", "main")]
+    assert view.every("run") == {"": {"r.yaml": "pushed\n"}}
+
+
+def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: Product) -> None:
+    from fr.placement import stealth
+
+    stealthy.feature("a")
+    _push(stealthy, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
+    found = stealth.marker_tracking(stealthy.root)
+    assert found is not None
+    ref, target = found
+
+    view = view_mod.view_for(stealthy.root)
+
+    assert view.placement == "stealth"
+    assert view.ref == stealth._remote_ref(ref)
+    assert view.prefix == f"{target}/features"
+    assert view.repo == stealth.worktree_path(stealthy.root, ref)
+    assert view.show("run", "r-a.yaml", branch="feat/a") == RUN_TEXT
+    assert view.files("run", branch="feat/a")["r-a.yaml"] == RUN_TEXT
+
+
+def test_commit_reads_that_commit_not_the_refs_tip(quiet: Product) -> None:
+    quiet.feature("a")
+    rel = f"{KIND_DIRS['run']}/r-a.yaml"
+    _push(quiet, "a", {rel: "first\n"})
+    first = git(quiet.root, "rev-parse", "refs/remotes/origin/fr").strip()
+    _push(quiet, "a", {rel: "second\n"})
+    view = view_mod.view_for(quiet.root)
+
+    assert view.show("run", "r-a.yaml", branch="feat/a") == "second\n"
+    assert view.show("run", "r-a.yaml", branch="feat/a", commit=first) == "first\n"
+    assert view.files("run", branch="feat/a", commit=first) == {"r-a.yaml": "first\n"}
+    assert view.every("run", commit=first) == {"feat__a": {"r-a.yaml": "first\n"}}
