@@ -89,8 +89,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
   approve their own configuration PR; `fr init` never asks for it.
 - `d-final-per-wave`: fr tries to cut one final per wave. A change with no post-merge gate
   may land from any wave; a gated change waits for the gates of the waves before it.
-- `d-trains`: nothing lands while a release runs, and a release is cut only after the queue
-  has drained into `main` in one push. No PR is built or tested twice because `main` moved.
+- `d-trains`: the queue drains into `main` one train at a time, in one push, and at most
+  one release is cut per train. No PR is built or tested twice because `main` moved.
 - `d-final-when-possible`: a release that can be a final is cut as a final.
 - `d-ready-first`: a late gated batch of a lower wave does not hold a ready gated PR of a
   higher wave.
