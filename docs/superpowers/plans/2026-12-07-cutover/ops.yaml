@@ -1,7 +1,7 @@
 schema_version: 3
 ops:
 - id: rehearse-cutover
-  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence.
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence. The evidence also shows `fr run adopt` finding this spec's two later plans on the moved clone.
   phase: post-merge
   check: proof
   commands:
@@ -51,7 +51,7 @@ ops:
   undo:
     none: each branch's migration is one commit on that branch; revert it there
 - id: land-removal
-  summary: Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue.
+  summary: Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. This repo's removal PR also deletes what is left below .changes/ (its README); the generic move does not.
   phase: post-merge
   needs:
   - protect-fr-config

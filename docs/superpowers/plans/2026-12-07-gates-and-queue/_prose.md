@@ -18,7 +18,7 @@ flowchart LR
   P5 --> P6
   P5 --> P7[7 the release in the train]
   P6 --> P7
-  P7 --> SW{{ops: install, set queue.release train, drop the app's bypass, prove a landing}}
+  P7 --> SW{{ops: install, set queue.release train, delete the hold ref, drop the app's bypass, land one batch}}
 ```
 
 A train, as phases 6 and 7 leave it:
@@ -51,7 +51,9 @@ sequenceDiagram
 
 ## Operations
 
-`ops.yaml`, all post-merge: install the release that carries this plan in the driver and in
-every session; prove R35e's landing push on a throwaway repository; set `queue.release:
-train` and the release program through a configuration PR; remove the release app's bypass;
-then land one batch (Test Plan step 2).
+`ops.yaml`, all post-merge and done in one sitting with the queue idle: install the release
+that carries this plan in the driver and in every session; set `queue.release: train` and
+the release program through a configuration PR; delete the `fr-hold/queue` ref; remove the
+release app's bypass; then land one batch (Test Plan step 2). R35e's push needs no proof
+op: this repo's queue has pushed pre-tested tips to `main` under `require ci-ok` since
+2026-11-22.

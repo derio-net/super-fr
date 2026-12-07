@@ -30,14 +30,14 @@ phase:
   estimate_lines: 500
 tasks:
 - number: 1
-  title: The forge port reads head changes from the same timeline as the label (R33)
+  title: The forge port reads the pushes of a PR's head branch (R33)
   steps:
   - id: P4.T1.S1
     text: |-
-      RED: tests/unit/test_real_ghrestclient.py and the GraphQL client's test, on captured timeline responses (captured from a `derio-net` PR; any other identity redacted at capture, as the third-party privacy rule asks): `head_changes(repo, pr)` returns the ordered list of `(time, head sha, forced)` from the timeline's `committed` and `head_ref_force_pushed` events, and `None` when the forge cannot give it (glab, tea: `UnsupportedForgeOperation` is mapped to `None`). Run: FAIL (no such method).
+      RED: tests/unit/test_real_ghrestclient.py and the GraphQL client's test, on captured responses of the repository activity route (`GET /repos/<owner>/<repo>/activity?ref=refs/heads/<branch>`, captured from a `derio-net` PR, one of them for a branch already deleted; any other identity redacted at capture, as the third-party privacy rule asks): `head_changes(repo, pr)` returns the ordered list of `(push time, head before, head after, forced)` for the PR's head branch, and `None` when the forge cannot give it: a PR from a fork (the head repository is not the base repository), an activity list that does not reach back to the PR's creation, glab and tea (`UnsupportedForgeOperation` is mapped to `None`). A second test pins why the PR timeline is not the source: a captured timeline whose `committed` event carries a date before the label, for a commit the activity list shows pushed after it, and `head_changes` follows the activity list. Run: FAIL (no such method).
   - id: P4.T1.S2
     text: |-
-      GREEN: add `head_changes` to `GhClient` (ghclient.py) and both GitHub clients, on the timeline route the REST client already pages for `label_events`. Run green.
+      GREEN: add `head_changes` to `GhClient` (ghclient.py) and both GitHub clients on the activity route, which is REST only and so works under `forge.api: rest` too; page it until the PR's creation time. Run green.
 - number: 2
   title: The approval names the newest head pushed before the label (#1815)
   steps:

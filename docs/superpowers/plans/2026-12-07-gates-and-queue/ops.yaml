@@ -8,26 +8,30 @@ ops:
   apply: scripts/install.sh
   undo:
     none: install the previous release with scripts/install.sh --version <previous>
-- id: prove-train-push
-  summary: 'On a throwaway repository with a required-checks rule on its default branch, land one train and record whether the forge admits the push because its tip carries the check, or only with the driver''s identity as that rule''s bypass actor (R35e). Evidence: the push output, host and names redacted.'
+- id: set-release-train
+  summary: 'With the queue idle and right after the install (until the setting is train, each release commit the old workflow pushes would rebuild a train in flight): propose queue.release train and queue.release_program in .fr/triage.yaml with fr, approve and merge the configuration PR.'
   phase: post-merge
   needs:
   - install-release
-  check: proof
-- id: set-release-train
-  summary: Propose queue.release train and queue.release_program in .fr/triage.yaml with fr, approve and merge the configuration PR.
-  phase: post-merge
-  needs:
-  - prove-train-push
   mutating: true
   check: 'git show origin/fr-config:.fr/triage.yaml | grep -q ''release: train'''
   undo:
     none: a second configuration PR sets queue.release back to workflow
-- id: drop-app-bypass
-  summary: Run the release setup script so that the release app is no bypass actor of any rule on main, and set the driver's identity as R35e's proof requires.
+- id: delete-hold-ref
+  summary: 'Delete the remote fr-hold/queue ref: the installed driver writes none, and a missing hold reads as not held (R35).'
   phase: post-merge
   needs:
   - set-release-train
+  mutating: true
+  check: test -z "$(git ls-remote origin refs/heads/fr-hold/queue)"
+  apply: git push origin --delete fr-hold/queue
+  undo:
+    none: nothing reads the ref once queue.release is train; the old workflow path treats a missing hold as not held
+- id: drop-app-bypass
+  summary: 'Run the release setup script so that the release app is a bypass actor of no rule on main (R35e: a train''s push needs no bypass).'
+  phase: post-merge
+  needs:
+  - delete-hold-ref
   mutating: true
   interactive: true
   check: proof
