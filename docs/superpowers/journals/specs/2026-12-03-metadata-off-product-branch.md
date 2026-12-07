@@ -789,3 +789,8 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p1 created=2026-12-07T16:59:56+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p1 · decision · risk-first: the gate vocabulary and its one reader of the old name land before the units, the queue and the release that all read it
+
+<!-- fr:journal kind=decision scope=spec id=d-ops-per-plan created=2026-12-07T16:59:59+00:00 -->
+### d-ops-per-plan · decision · each plan's ops.yaml holds the operations at its end; the shared Test Plan carries row pointers only
+
+A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and the four plans have different ops. The steps keep (rows: ...); the op that proves a step says so in its summary: land-removal (step 1), land-one-batch (step 2), config-change-live (step 3), org-rollout (step 4).
