@@ -881,3 +881,8 @@ The operator wrote '1. org secret' in the session on 2026-12-07, answering the o
 ### d-batch-refusal-major · decision · the batch engine's refusal of a repo-placement repo ships as a major bump
 
 The operator wrote on 2026-12-07 that no consumer is running waves and many are paused. Recorded by the agent. A paused repo moves to quiet before it resumes.
+
+<!-- fr:journal kind=decision scope=spec id=d-release-workflow-refused created=2026-12-07T18:20:57+00:00 decided_by=agent -->
+### d-release-workflow-refused · decision · after the clean-up, queue.release: workflow is refused, not read as none
+
+The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by the agent. The operator also accepted: a train's push needs no bypass, and an unset environments list means every instance holds a final.
