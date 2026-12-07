@@ -34,8 +34,13 @@ issue assumes:
   moves nothing; it appends a `merged.yaml` record.
 - `fr placement move --to quiet` copies, verifies, switches and removes;
   `fr placement migrate-branch` carries one in-flight branch.
-- Under a non-`repo` placement the queue already drops close-out, archive, export and
-  housekeeping entries (`triage/batch_drive.py:1317-1321`).
+- Under a non-`repo` placement the queue already carries no close-out, archive, export or
+  housekeeping PR (`triage/batch_drive.py:1317-1321`). The bookkeeping itself does not stop:
+  it is written to the `fr` branch. Today that filter only removes the entries; sections B
+  and C make the writes complete.
+- One driver per scope across hosts already holds: `triage/lease.py` keeps a lease on the
+  scope's state branch, taken by a compare-and-swap push, and every slot push and landing
+  push is leased on the commit the queue last recorded.
 
 **What is missing.** An audit of every reader (section A lists it) found:
 
@@ -69,6 +74,15 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 - `d-verification`: the `candidate` strategy plus a rehearsal on a throwaway clone; the
   devops gate holds the cut-over.
 
+**Decisions from the operator's review** (2026-12-07):
+
+- `d-no-final-per-merge`: a merge to `main` may cut a release candidate, never a final.
+- `d-waves-stay-in-triage`: batches are still judged, planned and dispatched in waves; only
+  the queue loses them.
+- `d-docs-fr`: the artifact root `docs/superpowers/` is renamed `docs/fr/`, in the same move.
+- `d-app-setup-is-deliberate`: one app serves many repos of an org, and installing it is a
+  one-time act by a person. fr therefore never moves a repo to quiet by itself.
+
 ## Requirements
 
 | ID | Requirement |
@@ -91,34 +105,39 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R16 | The per-wave triage export PR and the `export.path` copy are removed. A scope's durable state is its `fr-triage/<scope-id>` branch alone. The architecture and origins pages render from the state directory. |
 | R17 | The PR body carries the spec's requirements table and its Test Plan in collapsed sections, the plan's phase list, and the journal sections it carries under `repo`. Each links to its file at the `fr` commit that `deliver` pushed. |
 | R18 | When the rendered body would pass the forge's size limit, the requirements table stays whole and the other sections are cut to their link, each saying it was cut. `deliver` refuses a live PR whose body lacks the requirements section. |
-| R19 | Every brief and skill that names a spec, plan or journal gives the path the placement resolves. `fr-spec-reviewer`, `fr-progress`, `fr-acceptance` and `fr-dispatch` name no literal `docs/superpowers/` path as the place to read or write. |
+| R19 | Every brief and skill that names a spec, plan or journal gives the path the placement resolves. `fr-spec-reviewer`, `fr-progress`, `fr-acceptance` and `fr-dispatch` name no literal `docs/superpowers/` or `docs/fr/` path as the place to read or write. |
 | R20 | `fr spec show <slug>` prints a spec's file path and its forge URL under every placement, for a live or an archived spec. Pages and rules on the default branch cite a spec by slug, never by path. |
 | R21 | A configuration change under quiet is proposed by fr as a branch and opened as a PR against `fr-config` by an app identity, through a workflow fr dispatches. The app authors the PR's commit, so the operator's approval satisfies a one-review rule that a later push cannot keep. |
 | R22 | The app's key never reaches the operator's host. A repo without the app keeps today's behaviour: fr opens the PR under the operator's credential, and executable configuration is degraded until the rule is enforced. |
-| R23 | `scripts/setup-release-app.sh` (or a sibling it calls) creates the configuration app's environment and the `fr-config` ruleset, and `docs/merge-protection.md` documents both for consumers. |
+| R23 | The configuration app is one app per org, installed on each repo that adopts quiet; its key is an org secret limited to those repos. One setup command per repo checks the installation and creates the environment, the workflow and the `fr-config` ruleset; it refuses, naming the missing step, when the app is not installed. `docs/merge-protection.md` documents it for consumers. The release app stays a separate app per repo. |
 | R24 | Every fr command a CI job runs resolves a quiet repo from the fetched `origin/fr` and `origin/fr-config`, with no `fr` worktree on the runner. |
 | R25 | This repo's CI works with artifacts and configuration off `main`: `validate-artifacts`, `fr acceptance check`, `fr docs check`, the site build, the lane classifier's `request_label`, and the acceptance report and Pages deploy. The Pages deploy and the debt job run on a schedule and on pushes to `main`. |
 | R26 | The `bookkeeping` CI lane and the `artifact-tests` job are removed. A test that reads this repo's fr artifacts fails when it cannot reach them; it never passes over an empty tree. |
 | R27 | The release no longer migrates or commits fr artifacts. An artifact on `fr` is migrated by the first fr command in a context that may commit there, in a commit of its own. `validate-artifacts` on `main` accepts a stale artifact that a registered migration moves. |
-| R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. `Batch.wave` and `after` order dispatch only. |
+| R28 | The queue has no waves, no open or drained phase and no hold. One queue per repo runs whenever the driver runs; an entry is admitted when it is ready. Batches are still judged, planned and dispatched in waves: `Batch.wave` and `after` order dispatch, and wave N+1 is dispatched when every batch of wave N has landed or was cancelled. |
 | R29 | The queue has one entry kind, a code PR, with one admission rule: open, approved at a recorded head, its own head green, not conflicting, no pre-merge gate pending. The close-out, archive, export and housekeeping kinds are removed; their old events are still read. |
 | R30 | The batch engine refuses a repo on the `repo` placement, naming `fr placement move --to quiet`. |
 | R31 | Every PR the queue knows (a batch's, or one the operator added) is on the queue line with exactly one state from a closed set, including `red at <sha>: <checks>`, `conflicts: <paths>`, `unapproved` and `gated: <gate>`. |
 | R32 | A PR whose own head is red or conflicting is handed back to its session the way a failed combination is, and becomes a Need after a grace period. `fr triage queue add` on such a PR says so at once. |
 | R33 | A first approval is recorded at the head the approver labelled. When the head moved after the label, the approval holds only if the change is a clean succession by patch-id; otherwise it is refused and shown as `unapproved` (#1815). |
 | R34 | Every fact a queue decision reads (build conflicts, trial results, check waits, slot leases) is in the scope's durable state. A driver that runs one process per pass decides exactly as a long-lived one does (#1912). |
+| R34a | The queue runs only under the scope's drive lease, and every queue write (slot push, landing push, state push) is conditional on the value the runner read. A second runner on another host is refused with the holder's name; a runner that resumes after its lease was taken changes nothing on the forge. |
 | R35 | `release.py` reads no hold, and the `fr-hold/queue` ref, the `hold-relay` job and the hold writer are removed. A release run starts on every push to `main` and daily, as before the queue. |
+| R35a | A release run started by a push to `main` cuts a release candidate or nothing, never a final. A final is cut only by a run that a gate pass, the daily schedule or the operator started, and only when no merged PR since the last final waits on a gate. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
+| R36a | The operator can ask for a final (`fr release request`). While a request is open the queue admits no PR that carries a post-merge gate, shows each as `held: final requested`, and keeps landing every other PR. The request closes when the final is cut or the operator withdraws it. `fr release status` names every PR and gate a final waits on. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
-| R39 | `fr settings init` writes `placement: quiet` unless told otherwise. From the release that flips the default, a repo with an `origin`, no switch and no fr artifact on its default branch becomes quiet at its first fr write, with one line saying so. A repo with no `origin` stays `repo`. |
-| R40 | A repo on `repo` with an `origin` prints one deprecation notice per process naming `fr placement move --to quiet`. Nothing is moved unasked. |
-| R41 | The default flips (R39's second sentence) only after: three consecutive waves on super-fr with no open issue labelled as a placement defect, and runner dispatch works under quiet (R42). |
+| R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
+| R40 | A repo on `repo` with an `origin` prints one deprecation notice per process naming the setup command and `fr placement move --to quiet`. Nothing is moved unasked. |
+| R41 | R40's notice ships to consumers only after: three consecutive waves on super-fr with no open issue labelled as a placement defect, and runner dispatch works under quiet (R42). |
 | R42 | Dispatch reachability under quiet is "the spec and plan are in a pushed feature root on `origin/fr`". `fr apply --to` and the bridge's plan discovery work under quiet across feature roots; the bridge refuses loudly when it cannot read them. |
 | R43 | `fr placement move` carries every tracked file below the two artifact trees, including `docs/acceptance/evidence/`, and a row's evidence ref still resolves afterwards. |
 | R44 | The move refuses while any queue entry is building or landing, any close-out is under way, or an archive or export PR is open. It names each blocker. |
 | R45 | A rehearsal scenario moves a fixture repo of this repo's shape (live and archived artifacts, fragments with amendments, an in-flight branch, configuration) against a local remote, then checks: the fold is equal, `fr validate artifacts` passes, `migrate-branch` carries the in-flight branch, a stubbed-forge batch dispatches, lands, closes out with no PR, and the reverse move restores the tree. |
-| R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. |
+| R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. |
+| R47 | fr's artifact root is `docs/fr/` under every placement (`features/<branch-slug>/docs/fr/…` on the `fr` branch). The name is one constant in `fr.artifacts.paths`; skills, rules, briefs and hooks take it from there or from `fr settings paths`. `docs/acceptance/` keeps its name. |
+| R48 | `fr placement move` and `fr migrate artifacts --yes` rename `docs/superpowers/` to `docs/fr/`, the archive below `implemented/` included, as path moves that change no file's bytes. For one minor release a reader that finds only the old root refuses, naming `fr migrate artifacts --yes`; the fr-enabled test of the hooks, the OpenCode plugin and `validate-plans.sh` accepts either root for good, so an unmigrated repo's base clone stays gated. |
 
 ## Design
 
@@ -245,9 +264,11 @@ What goes:
 - **Waves in the queue.** No `QueueRecord.wave`, no open or drain, no "wave N+1 opens after
   N clears". The planner admits ready entries in readiness order, subject to overlap.
 - **The hold.** `fr-hold/queue`, its writer, `release.py`'s `check_hold` and `clear_hold`,
-  and `release.yml`'s `fr-hold/**` trigger and relay job. The risk the hold covered, a
-  release cut while a wave is half landed, is accepted: every landing is a tested
-  combination, and gate labels still hold a final.
+  and `release.yml`'s `fr-hold/**` trigger and relay job. The hold did two jobs: it kept a
+  release from being cut between two landings of one wave, and it made one release per
+  drain. R35a replaces both. A landing cuts at most a release candidate, so nothing final
+  ships from a wave that is partly landed. A final is a separate decision, taken when no
+  gate waits, by a gate pass, the daily run or the operator.
 - **Entry kinds.** One kind remains (R29). The DevOps stage's `chore/ops-*` PR and an
   operator's PR are code PRs under the same rule.
 
@@ -263,6 +284,27 @@ What is added:
 - The label event's head for a first approval, read from the forge's timeline.
 
 Polling stays. It is the known cost of `d-queue-engine`.
+
+**When a final is cut.** A gate that is walked after its merge is what separates "merged"
+from "released". Three designs handle that, and each has a cost:
+
+| Design | Cost |
+|---|---|
+| Freeze integration until the gates pass (the hold) | #1916, #1923: the queue becomes the release gate |
+| Release a commit behind the integration head (`develop` and `main`, or release branches) | a second long-lived branch with its own rules and CI, a back-merge of every release commit, and every fr reader of "the default branch" split into "integrated" and "released" |
+| Cut candidates freely, promote to final when no gate waits (R35a, R36, R36a) | under constant gated work a final needs R36a's request |
+
+This spec takes the third. A `main` that receives only tagged releases would hold the same
+information as the final tags do now, so the second design buys no new fact. R36a is the
+hold reduced to what it must stop: only gated PRs wait, only while the operator wants a
+final, and each says why.
+
+**Two runners.** The drive lease already admits one driver per scope across hosts, and an
+expired lease of another holder is taken only by the operator. R34a adds the fence: a
+runner that was paused past its lease and resumes cannot write, because each write names
+the value it read. The runner therefore needs no service to be correct. A container that
+runs the same driver for several registered scopes is a deployment choice, left out of this
+spec.
 
 ### H. The forge port and GitLab (R37, R38)
 
@@ -287,13 +329,14 @@ Order:
 4. **Cut-over, between waves.** An op held by the devops gate: the queue is empty, no
    close-out is under way, open archive and export PRs are closed. The configuration app
    and the `fr-config` rule exist. Then: create the switch, migrate configuration, move
-   artifacts, land the removal PR through the queue as a code PR.
+   artifacts, land the removal PR through the queue as a code PR. The files arrive on the
+   `fr` branch already below `docs/fr/` (R47, R48), so `main` never carries a rename commit.
 5. **Branches in flight.** Six open draft PRs carry artifacts. Each runs
    `fr placement migrate-branch` in its workspace; fr already refuses every other command
    on a drifted branch and names that one. There is no period in which both forms are
    accepted.
-6. **Consumers.** R40's notice ships with the cut-over release. R39's implicit default
-   waits for R41.
+6. **Consumers.** Adoption is a setup a person runs once per repo (R23), because the app
+   must be installed first. R40's notice waits for R41.
 
 `docs/triage/` (42 files) leaves `main` with R16. Pages and rules that name a path below
 `docs/superpowers/` are rewritten to slugs (R20) in the removal PR.
@@ -304,7 +347,7 @@ Order:
 main (product branch)                         fr (one branch, no review)
   packages/ plugins/ scripts/ tests/            features/<branch-slug>/
   docs/explainers, docs/*.md, docs/reference      OWNER BASE HEADS merged.yaml
-- docs/superpowers/**      (2,525 files)          docs/superpowers/{specs,plans,journals,runs,usage}
+- docs/superpowers/**      (2,525 files)          docs/fr/{specs,plans,journals,runs,usage}    renamed from docs/superpowers (R47)
 - docs/acceptance/**       (  205 files)          docs/acceptance/features/*.yaml
 - docs/triage/**           (   42 files)  ──┐   + ledger/<feature-id>/        post-merge amendments (R6)
 - .fr/*.yaml, candidate-install             │
@@ -340,7 +383,7 @@ Queue, before and after:
 
 ```
 before   wave N opens ─ hold open ─ batch PRs ─ export PR ─ close-out PR ─ drain ─ hold drained ─ release ─ hold cleared ─ wave N+1
-after    ready code PR ─ combination ─ CI ─ land ─ (close-out: one write to fr)        release: every push to main, and each gate pass
+after    ready code PR ─ combination ─ CI ─ land ─ (close-out: one write to fr)        landing: RC at most    final: gate pass, daily or operator, when no gate waits
 ```
 
 ## Verification
@@ -377,6 +420,9 @@ gate: queue-gitlab-live=tester
 - A native forge queue (GitHub merge queue, GitLab merge trains). `d-queue-engine` rejected
   it; fr still holds a repo whose base branch requires one.
 - Event-driven queue input (webhooks). The driver keeps polling.
+- A hosted queue service for several repos. R34a makes one unnecessary for correctness.
+- A `develop` branch or release branches (section G gives the reason).
+- Renaming `docs/acceptance/`.
 - Review or protection of the `fr` branch.
 - Removing the `repo` placement. It stays for a repo with no `origin` and is only
   deprecated elsewhere.
@@ -390,6 +436,6 @@ One spec, five plans, in the order of section I:
 
 1. `metadata-readers`: R1–R7, R13–R15, R19, R20, R24.
 2. `closeout-without-prs`: R8–R12, R16, R17, R18.
-3. `continuous-queue`: R28–R36.
-4. `cutover`: R21–R23, R25–R27, R43–R46, and the two ops.
+3. `continuous-queue`: R28–R36a.
+4. `cutover`: R21–R23, R25–R27, R43–R48, and the two ops.
 5. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42.
