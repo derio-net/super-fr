@@ -664,3 +664,8 @@ bullets folded into the recorded decisions; d-driver-off-host-deferred listed
 ### rev2-s38 · finding [open] (reviewer: in scope) · Test Plan step 4 was untagged against a tester row; no step used the rows pointer
 
 Raised by the second independent spec review, 2026-12-07, as s38.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s38-resolved created=2026-12-07T15:32:03+00:00 state=fixed resolves=rev2-s38 -->
+### rev2-s38-resolved · finding [fixed] · resolves rev2-s38: Test Plan step 4 was untagged against a tester row; no step used the rows pointer
+
+step 4 tagged tester; every step leads with its rows pointer
