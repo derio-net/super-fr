@@ -558,3 +558,12 @@ amendments:
     base: 0
     notes: replaced by release-in-train
     why: 'spec review s19: the id names a rejected design'
+  - row: release-without-hold
+    op: reword
+    base: 2
+    acceptance: 'At most one release is cut per landed train, by one rule: a final when
+      no gate that holds a final waits and a change note is pending or the newest release
+      is a candidate; a candidate when such a gate waits and something installable changed;
+      otherwise none. No hold ref exists. A gated change lands only when the changes
+      still waiting on a gate are of its own wave, and says what it waits on.'
+    why: 'spec review 2 (s39): the folded text was older than R35a'
