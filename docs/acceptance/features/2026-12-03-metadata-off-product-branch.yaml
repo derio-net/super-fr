@@ -484,7 +484,8 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R56
     levels: {}
     status: not-implemented
-    notes: born with the spec
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
