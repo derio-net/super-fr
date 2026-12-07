@@ -569,3 +569,8 @@ Raised by the second independent spec review, 2026-12-07, as s28.
 ### rev2-s28-resolved · finding [fixed] · resolves rev2-s28: R29b missed carriers of the old gate name; R57 omitted the rename
 
 R29b lists every carrier behind one reader; R57 names the rename
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s29 created=2026-12-07T15:31:18+00:00 state=open review_scope=in -->
+### rev2-s29 · finding [open] (reviewer: in scope) · the passed label of devops-post at a long environment name passes the 50-character limit
+
+Raised by the second independent spec review, 2026-12-07, as s29.
