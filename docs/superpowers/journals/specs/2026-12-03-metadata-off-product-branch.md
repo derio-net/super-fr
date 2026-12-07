@@ -895,3 +895,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-gates-and-queue-renumbered created=2026-12-07T18:34:03+00:00 -->
 ### d-gates-and-queue-renumbered · decision · gates-and-queue has ten phases after its review; earlier phase-split and tier decisions for p2 to p7 name the old numbering
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p2-1 created=2026-12-07T18:34:06+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p2-1 · decision · review-size: the migrations, skills and mirrors are split from the vocabulary change of phase 1
