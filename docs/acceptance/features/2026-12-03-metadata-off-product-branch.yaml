@@ -123,10 +123,15 @@ rows:
       walked.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R4
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
-      candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_ledger_quiet.py#test_the_gated_rows_of_a_quiet_run_are_read_from_the_fr_branch
+      - super-fr:tests/unit/test_release_status.py#test_under_quiet_the_owed_rows_reader_reads_the_fr_branch
+    status: ci
+    notes: The ledger, the cursor, plan overlap, drift, the intent anchor, the close-out
+      lookup and the release's owed rows read a quiet feature through the artifact view;
+      an unreadable fr branch is a refusal, never no row. Walked by tests/scenarios/quiet-readers.sh
+      on the installed candidate.
     scenario: tests/scenarios/quiet-readers.sh
   - id: debt-status-all-features
     capability: debt
