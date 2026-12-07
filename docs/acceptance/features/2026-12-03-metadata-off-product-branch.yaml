@@ -78,7 +78,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R48
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
   - id: org-rollout-listing
     capability: artifact placement
     acceptance: Given org names at run time, the rollout script lists every fr-enabled
