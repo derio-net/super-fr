@@ -517,16 +517,16 @@ def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[
     found = pushed_ref(feature_root, placement)
     if found is None:
         return {}
+    from fr.artifacts.view import _cat, _ls
+    from fr.settings import SettingsError
+
     top = found[0]
     rel = _rel(feature_root, top)
-    there = _Git(top)
-    listed = there.out("ls-tree", "-r", "--name-only", commit, "--", f"{rel}/{sub}")
-    out: dict[str, str] = {}
-    for name in (listed or "").splitlines():
-        text = there.out("show", f"{commit}:{name}")
-        if text is not None:
-            out[name.removeprefix(f"{rel}/")] = text + "\n"
-    return out
+    try:
+        texts = _cat(top, commit, _ls(top, commit, f"{rel}/{sub}"))
+    except SettingsError:
+        return {}
+    return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
 
 
 # --- the forge read (review p5-r2) -----------------------------------------------

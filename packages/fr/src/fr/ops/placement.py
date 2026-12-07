@@ -354,19 +354,21 @@ class ArtifactCheckout:
 
     def show(self, ref: str, rel: str) -> str | None:
         """*rel* (relative to *toplevel*) at commit *ref*, or None when absent there."""
-        from fr.triage.gitseam import show_bytes
+        from fr.artifacts.view import _cat
 
-        data = show_bytes(self.toplevel, ref, rel)
-        return None if data is None else data.decode("utf-8", "surrogateescape")
+        return _cat(self.toplevel, ref, [rel]).get(rel)
 
     def list_files(self, ref: str, folder: str) -> list[str]:
         """The entries directly in *folder* at *ref* (files and directories), sorted; `[]`
         when *ref* has no such folder."""
-        from fr.triage.gitseam import git_bytes
+        from fr.artifacts.view import _ls
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
 
-        out = git_bytes(["ls-tree", "-z", "--name-only", "--end-of-options", ref, "--",
-                         f"{folder.rstrip('/')}/"], self.toplevel)  # fmt: skip
-        return sorted(p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p)
+        try:
+            return sorted(_ls(self.toplevel, ref, folder, recursive=False))
+        except SettingsError as e:
+            raise GitError(str(e)) from e
 
     def uncommitted(self, folder: str) -> list[str]:
         """The files below *folder* (relative to *toplevel*) with uncommitted changes:
@@ -387,27 +389,31 @@ class ArtifactCheckout:
         import shutil
         import tempfile
 
-        from fr.triage.gitseam import GitError, git_bytes, show_bytes
+        from fr.artifacts.view import _cat, _ls
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
 
         out = Path(tempfile.mkdtemp(prefix="fr-ops-artifact-"))
         prefix = f"{self.feature_rel}/"
         try:
             root = out.resolve()
-            for rel in rels:
-                listed = git_bytes(["ls-tree", "-r", "-z", "--name-only", "--end-of-options",
-                                    ref, "--", f"{prefix}{rel}"], self.toplevel)  # fmt: skip
-                for raw in listed.split(b"\0"):
-                    path = raw.decode("utf-8", "surrogateescape")
-                    if not path.startswith(prefix):
-                        continue
-                    dest = (root / path[len(prefix) :]).resolve()
-                    if not dest.is_relative_to(root):
-                        raise GitError(f"{ref}: {path!r} would land outside the tree")
-                    data = show_bytes(self.toplevel, ref, path)
-                    if data is None:
-                        raise GitError(f"{ref}:{path} could not be read")
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(data)
+            names: list[str] = []
+            try:
+                for rel in rels:
+                    base = f"{prefix}{rel.strip('/')}"
+                    names += _ls(self.toplevel, ref, base)
+                    names.append(base)  # *rel* may be a file, which `_ls` does not list
+                texts = _cat(self.toplevel, ref, names)
+            except SettingsError as e:
+                raise GitError(str(e)) from e
+            for path, text in texts.items():
+                if not path.startswith(prefix):
+                    continue
+                dest = (root / path[len(prefix) :]).resolve()
+                if not dest.is_relative_to(root):
+                    raise GitError(f"{ref}: {path!r} would land outside the tree")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(text.encode("utf-8", "surrogateescape"))
         except BaseException:
             shutil.rmtree(out, ignore_errors=True)
             raise
