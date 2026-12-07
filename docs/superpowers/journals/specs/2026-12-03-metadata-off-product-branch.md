@@ -943,3 +943,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered created=2026-12-07T18:38:46+00:00 -->
 ### d-cutover-renumbered · decision · cutover has seven phases after its review: a new phase 1 puts every path behind the constant, and the old phases 1 to 6 are 2 to 7
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p2-1 created=2026-12-07T18:38:48+00:00 -->
+### phase-split-2026-12-07-cutover-p2-1 · decision · risk-first: the value of the root constant flips, with its refusal, migration and hooks, only after phase 1 made the suite independent of the literal
