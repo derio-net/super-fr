@@ -314,6 +314,16 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec
+  - id: driver-stop-converges
+    capability: merge queue
+    acceptance: 'A driver stopped at any step of a train is followed by one that reaches
+      the same result: no change lands twice, none is lost, and no finished test is
+      run again.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R34b
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
   - id: release-without-hold
     capability: release
     acceptance: 'A release is cut once per landed train: a final when no merged change
