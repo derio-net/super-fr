@@ -433,6 +433,9 @@ strategy: candidate
 gate: devops
 gate: queue-gitlab-live=tester
 gate: config-change-by-app=devops
+gate: cutover-live=devops
+gate: queue-continuous-live=devops
+gate: org-rollout-live=devops
 
 ## Test Plan
 
