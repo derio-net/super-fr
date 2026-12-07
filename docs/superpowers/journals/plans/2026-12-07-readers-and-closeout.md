@@ -64,3 +64,68 @@ what: convert fr/acceptance/fold.py's own-tip fragment reads (`_tip_fragments` l
 why: review p1-r3 made the R2 scanner follow FRAGMENTS_REL = FRAGMENTS_DIR.as_posix() and git argvs that start with a subcommand, which flags fold.py; phase 4 adds the ledger read to the fold but does not move this listing, so it joins the five modules pending-readers-unplanned names
 how: a later plan converts the listing, and the tripwire's only-shrinks test fails until the entry is removed
 owed_key: plan:2026-12-07-readers-and-closeout#p1
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · view.show / features() with an explicit commit= git lacks answer absent instead of refusing (phase 1)
+
+cat-file --batch prints 'missing' and exits 0; _commit never verified a given sha (R3).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · _cat crashes with ValueError on a missing path holding exactly one space (phase 1)
+
+'sha:a b missing' split into 3 tokens and int(b'missing') ran.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · R2 tripwire false negatives: derived constants, git argv by subcommand, variable KIND_DIRS key (phase 1)
+
+acceptance/fold.py FRAGMENTS_REL and its ls-tree argv escaped the scanner.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · ArtifactCheckout.show lets ViewUnreachable escape instead of GitError (phase 1)
+
+_at_pin/record_pin catch only GitError, so the exit-2 StageFailed refusal was lost.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · acceptance row artifact-view-one-reader set to ci while PENDING_READERS still exempts modules (phase 1)
+
+Reviewer: the ci status hides that not every reader goes through the view yet.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-07T21:43:03+00:00 phase=1 state=open review_scope=out -->
+### p1-r6 · finding [open] (reviewer: out of scope) · merged.files_at still returns {} when its ref cannot be read (phase 1)
+
+Pre-existing behaviour the refactor preserved; journalled for phase 4 (p1-files-at-still-empty).
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-07T21:43:03+00:00 phase=1 -->
+### review-p1 · review · phase 1 review: 6 findings (5 in scope, 1 out); r1-r4 fixed with tests, r5 refuted, r6 out of scope (phase 1)
+
+Independent reviewer over f9b610b37..d19f328cb against spec R1-R3 and plan phase 1. Fixes in f6f13bccb..b2f337e50; fast tier green after the last commit (11927 passed, 119 skipped).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: view.show / features() with an explicit commit= git lacks answer absent instead of refusing (phase 1)
+
+_commit verifies a given commit with rev-parse --verify and refuses; tests test_a_commit_git_lacks_is_refused_by_show_and_features and test_under_repo_a_commit_git_lacks_is_refused_too (f6f13bccb..b2f337e50).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: _cat crashes with ValueError on a missing path holding exactly one space (phase 1)
+
+_cat skips missing/ambiguous lines and parses with rsplit; test test_a_missing_path_with_a_space_is_absent_not_a_crash.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: R2 tripwire false negatives: derived constants, git argv by subcommand, variable KIND_DIRS key (phase 1)
+
+Tripwire binds derived constants to a fixed point, a variable KIND_DIRS key and git argv by subcommand; three self-tests added; acceptance/fold.py joins PENDING_READERS and its gap is owed as pending-readers-unplanned-fold.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: ArtifactCheckout.show lets ViewUnreachable escape instead of GitError (phase 1)
+
+ArtifactCheckout.show converts the view's refusal to GitError like its siblings; test test_the_ops_artifact_checkout_turns_a_git_failure_of_show_into_git_error.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=refuted resolves=p1-r5 -->
+### p1-r5-resolved · finding [refuted] · resolves p1-r5: acceptance row artifact-view-one-reader set to ci while PENDING_READERS still exempts modules (phase 1)
+
+The row's evidence is the tripwire, which enforces the invariant as stated (no new raw reader; PENDING_READERS only shrinks) and runs in CI, so ci is the honest automation status; plan step P1.T4.S3 sets it so. The unconverted remainder is not hidden: later phases of this plan convert most of PENDING_READERS, and the rest is recorded as owed entries pending-readers-unplanned and pending-readers-unplanned-fold, which fr debt counts and deliver refuses until they are filed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-07T21:43:03+00:00 phase=1 state=open resolves=p1-r6 out_of_scope=true -->
+### p1-r6-resolved · finding [out-of-scope] · resolves p1-r6: merged.files_at still returns {} when its ref cannot be read (phase 1)
+
+Not caused by this change: files_at returned {} on an unreadable ref before the refactor, which kept it so existing tests stay unedited. Phase 4 rewrites fold, its only reader (journal discovery p1-files-at-still-empty).
