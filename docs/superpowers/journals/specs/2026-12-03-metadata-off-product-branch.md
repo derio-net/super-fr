@@ -835,3 +835,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t3 created=2026-12-07T18:15:18+00:00 state=fixed review_scope=in -->
 ### rev3-t3 · finding [fixed] (reviewer: in scope) · R30 said next minor release; the refusal is a major bump and its notice is plan 2's
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t4 created=2026-12-07T18:15:21+00:00 state=fixed review_scope=in -->
+### rev3-t4 · finding [fixed] (reviewer: in scope) · no op deleted the fr-hold/queue ref; the switch op now does
