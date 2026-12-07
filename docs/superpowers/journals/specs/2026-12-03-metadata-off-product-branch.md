@@ -700,3 +700,6 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p3 created=2026-12-07T16:33:47+00:00 -->
 ### phase-split-2026-12-07-readers-and-closeout-p3 · decision · ask: R5, debt, status, gate backfill and usage across features
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p4 created=2026-12-07T16:33:49+00:00 -->
+### phase-split-2026-12-07-readers-and-closeout-p4 · decision · ask: R6 and R7, status after a merge and the gate pass's walks field
