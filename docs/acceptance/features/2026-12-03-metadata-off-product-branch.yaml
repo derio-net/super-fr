@@ -317,12 +317,13 @@ rows:
     notes: ''
   - id: final-not-starved
     capability: release
-    acceptance: 'A due final is cut even while ungated changes keep arriving: the queue
-      stops landing for the length of the release run and says so, and gated changes
-      of later waves wait on a list that costs no CI.'
+    acceptance: 'The queue lands in trains: the changes ready when the default branch
+      is free are tested as one combination and land in one push, later ones join the
+      next train, and no change is built or tested again only because the default branch
+      moved. Gated changes of other waves wait on a list that costs no CI.'
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R35b
-    - spec:2026-12-03-metadata-off-product-branch#R35c
+    - spec:2026-12-03-metadata-off-product-branch#R35d
     - spec:2026-12-03-metadata-off-product-branch#R36a
     levels: {}
     status: not-implemented
