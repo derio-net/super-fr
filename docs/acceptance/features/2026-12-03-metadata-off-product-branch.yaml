@@ -479,3 +479,10 @@ amendments:
       with no hold and no bookkeeping pull request, and the release workflow tags the
       release commit the train carried without running a suite.
     why: 'spec review s19: no release run exists'
+  - row: queue-one-runner
+    op: reword
+    base: 0
+    acceptance: 'Two queue runners on different hosts never both drive one repo: the
+      second is refused with the holder''s name, and a runner that resumes after losing
+      its lease writes no state and lands nothing once it has read the lease again.'
+    why: 'spec review s13: state what the lease can guarantee'
