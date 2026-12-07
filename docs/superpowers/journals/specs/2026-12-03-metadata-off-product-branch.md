@@ -862,3 +862,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t12 created=2026-12-07T18:15:40+00:00 state=fixed review_scope=in -->
 ### rev3-t12 · finding [fixed] (reviewer: in scope) · R43a was cited by no row; placement-move-rehearsed cites it
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t13 created=2026-12-07T18:15:42+00:00 state=fixed review_scope=in -->
+### rev3-t13 · finding [fixed] (reviewer: in scope) · R35e's proof was called the rehearsal; it is settled by what this repo's queue already does
