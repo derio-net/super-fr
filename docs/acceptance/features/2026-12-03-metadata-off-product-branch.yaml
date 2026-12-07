@@ -593,3 +593,9 @@ amendments:
     base: 0
     notes: replaced by ops-post-owed (same text and origins)
     why: renamed to ops-post-owed
+  - row: queue-forge-port
+    op: retire
+    base: 0
+    notes: moved to derio-net/super-fr#1939 with the requirements it cited (decision
+      d-four-plans)
+    why: the GitLab port left this spec
