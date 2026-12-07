@@ -314,6 +314,18 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: final-not-starved
+    capability: release
+    acceptance: 'A due final is cut even while ungated changes keep arriving: the queue
+      stops landing for the length of the release run and says so, and gated changes
+      of later waves wait on a list that costs no CI.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R35b
+    - spec:2026-12-03-metadata-off-product-branch#R35c
+    - spec:2026-12-03-metadata-off-product-branch#R36a
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
