@@ -634,3 +634,8 @@ plan list written id by id; section I has a step per plan
 ### rev2-s35 · finding [open] (reviewer: in scope) · the PR after the switch op belonged to no plan
 
 Raised by the second independent spec review, 2026-12-07, as s35.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s35-resolved created=2026-12-07T15:31:49+00:00 state=fixed resolves=rev2-s35 -->
+### rev2-s35-resolved · finding [fixed] · resolves rev2-s35: the PR after the switch op belonged to no plan
+
+new plan 7 queue-old-paths-out with R30 and R35
