@@ -958,3 +958,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p6-2 created=2026-12-07T18:38:58+00:00 -->
 ### phase-split-2026-12-07-cutover-p6-2 · decision · ask: R25 to R27, CI and release off main
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p7 created=2026-12-07T18:39:00+00:00 -->
+### phase-split-2026-12-07-cutover-p7 · decision · risk-first: the rehearsal scenario proves the whole cut-over on a fixture before the op runs it on this repo
