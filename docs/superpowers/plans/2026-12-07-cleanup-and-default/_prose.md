@@ -25,7 +25,8 @@ flowchart LR
   packages/fr/src/fr/
 + placement/notice.py   # SHIPS = False until R41 holds
 ~ commands/settings_cmd.py   # init: quiet unless --repo
-~ workflow/reachability.py   # the ref and prefix come from the view
+~ workflow/reachability.py   # takes the ref an item carries
+~ render.py                  # links and the Plan line name the fr branch under quiet
 ~ commands/apply_cmd.py      # dispatch is refused under stealth only
 ~ triage/batch_dispatch.py   # the brief says the artifacts are on the fr branch
 ```
@@ -43,5 +44,6 @@ flowchart LR
 ## Operations
 
 `ops.yaml`, post-merge: the rollout. `fr ops apply` runs the script with the terminal
-attached; the script asks for the org names there, and with `--yes` asks repo by repo. The
-only output that may be recorded is the script's own `--redacted` listing.
+attached; the script asks for the org names there, and with `--yes` asks repo by repo.
+That output is not captured: the evidence is a further run with `--redacted`, whose output
+the operator records with `fr ops attest --note`.
