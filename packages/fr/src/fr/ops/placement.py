@@ -355,8 +355,13 @@ class ArtifactCheckout:
     def show(self, ref: str, rel: str) -> str | None:
         """*rel* (relative to *toplevel*) at commit *ref*, or None when absent there."""
         from fr.artifacts.view import _cat
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
 
-        return _cat(self.toplevel, ref, [rel]).get(rel)
+        try:
+            return _cat(self.toplevel, ref, [rel]).get(rel)
+        except SettingsError as e:  # the view's refusal: the stages catch `GitError`
+            raise GitError(str(e)) from e
 
     def list_files(self, ref: str, folder: str) -> list[str]:
         """The entries directly in *folder* at *ref* (files and directories), sorted; `[]`

@@ -287,3 +287,21 @@ def test_a_missing_path_with_a_space_is_absent_not_a_crash(quiet: Product) -> No
 
     assert view.show("run", "absent one.yaml", branch="feat/a") is None
     assert view.show("run", "has space.yaml", branch="feat/a") == "spaced\n"
+
+
+def test_the_ops_artifact_checkout_turns_a_git_failure_of_show_into_git_error(
+    tmp_path: Path,
+) -> None:
+    """p1-r4: `_at_pin` and `record_pin` catch `GitError` to give the exit-2 refusal; the
+    view's refusal must not escape them from `show` (as `list_files` already converts)."""
+    from fr.ops.placement import ArtifactCheckout
+    from fr.triage.gitseam import GitError
+
+    not_a_repo = tmp_path / "plain"
+    not_a_repo.mkdir()
+    co = ArtifactCheckout(not_a_repo, "features/feat__a")
+
+    with pytest.raises(GitError):
+        co.show("HEAD", "features/feat__a/OWNER")
+    with pytest.raises(GitError):
+        co.list_files("HEAD", "features")
