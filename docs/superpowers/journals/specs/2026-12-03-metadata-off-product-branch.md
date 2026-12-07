@@ -847,3 +847,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t7 created=2026-12-07T18:15:28+00:00 state=fixed review_scope=in -->
 ### rev3-t7 · finding [fixed] (reviewer: in scope) · R54, R55 and section G disagreed on where a fragment is read; one fr commit, recorded in the release commit
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t8 created=2026-12-07T18:15:30+00:00 state=fixed review_scope=in -->
+### rev3-t8 · finding [fixed] (reviewer: in scope) · section H omitted copying the docs/triage inputs to the state branch
