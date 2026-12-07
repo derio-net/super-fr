@@ -970,3 +970,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=finding scope=spec id=planrev-cutover created=2026-12-07T18:39:41+00:00 state=fixed review_scope=in -->
 ### planrev-cutover · finding [fixed] (reviewer: in scope) · plan review of cutover: 5 blockers, 14 major, 6 minor, all applied; a new phase 1, the op release-final, and R43 no longer removes an export directory
+
+<!-- fr:journal kind=finding scope=spec id=planrev-gates-and-queue created=2026-12-07T18:39:43+00:00 state=fixed review_scope=in -->
+### planrev-gates-and-queue · finding [fixed] (reviewer: in scope) · plan review of gates-and-queue: 1 blocker, 10 major, 13 minor, all applied; ten phases, the judgements schema moves once in phase 5
