@@ -1,0 +1,137 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The artifact root is docs/fr under every placement (R47, R48)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - artifact-root-docs-fr
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/placement/*.py
+  - packages/fr/src/fr/run/code_tree.py
+  - packages/fr/src/fr/**/*.py
+  - packages/fr-dispatch/src/**/*.py
+  - packages/fr-opencode-plugin/src/marker.ts
+  - packages/fr-opencode-plugin/test/*.ts
+  - plugins/super-fr/hooks/lib/fr-isolation-decision.sh
+  - plugins/**/*.md
+  - .opencode/**
+  - .hermes/**
+  - .claude/rules/*.md
+  - scripts/validate-plans.sh
+  - scripts/install.sh
+  - scripts/ci_lane.py
+  - scripts/release.py
+  - tests/unit/test_artifact_paths.py
+  - tests/unit/test_artifact_root_rename.py
+  - tests/unit/test_isolation_decision*.py
+  - tests/unit/test_tripwire_artifact_paths.py
+  - tests/unit/test_plan_validator_wrapper*.py
+  - tests/unit/*.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - .changes/feat-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 1300
+tasks:
+- number: 1
+  title: 'Smoke: one constant names the root, and a quiet feature root is read below
+    docs/fr (R47)'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_artifact_root_rename.py, on the `Product` and `quiet` fixtures of tests/unit/test_placement_merged.py: `test_every_kind_directory_derives_from_the_one_root_constant` (every value of `paths.KIND_DIRS` and `paths.ARTIFACT_TREES` that named `docs/superpowers` starts with `paths.ARTIFACT_ROOT == "docs/fr"`; `docs/acceptance` keeps its name) and `test_a_feature_root_below_docs_fr_is_read_by_the_view` (`view_for(root).show("run", "r.yaml", branch="feat/a")` finds `features/feat__a/docs/fr/runs/r.yaml`). Run `uv run pytest tests/unit/test_artifact_root_rename.py -q --no-cov`: FAIL.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/artifacts/paths.py rename `_SP` to the public `ARTIFACT_ROOT = "docs/fr"` and add `OLD_ARTIFACT_ROOT = "docs/superpowers"`; derive `KIND_DIRS`, `ARTIFACT_TREES`, the names `fr settings paths` prints and `placement_bound` from them. Make `packages/fr/src/fr/run/code_tree.py` (`FR_ARTIFACT_PREFIXES`) import them. Re-run: green. Commit.
+- number: 2
+  title: A reader that finds only the old root refuses and names the migration (R48)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: same file: with a `repo`-placement fixture whose artifacts are below `docs/superpowers/`, `paths.space_for(root)` readers (`kind_dir`, the registry's `iter_paths_of`) raise a `SettingsError` that names `fr migrate artifacts --yes`; with both roots present the refusal names both; `fr migrate`, `fr validate artifacts` and the read-only commands of `READ_ONLY_COMMANDS` still run. A quiet feature root on `origin/fr` still below `docs/superpowers/` is read by the view (a merged root is frozen and never rewritten: the view maps the old root's name on read). Run: FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: add `paths.old_root_refusal(root)` and call it where `space_for` builds a `repo` space; add the read-side map to `fr.artifacts.view` (`_prefixes(kind)` yields the new directory, then the old one). Re-run: green.
+- number: 3
+  title: fr migrate artifacts renames the root as byte-identical path moves (R48,
+    R57)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_artifact_root_rename.py: on a `repo` fixture with live and archived artifacts (`repo_with_artifacts` of tests/unit/test_placement_move.py), `fr migrate artifacts --yes` leaves no path below `docs/superpowers/`, every blob id below `docs/fr/` equals the blob id of its old path (`git ls-tree -r`), the commit is its own (`chore(fr): migrate ...`), `fr validate artifacts` passes afterwards, and a second run changes nothing. A file the operator has uncommitted changes in is held back and named, and nothing is moved (all or nothing: a half-renamed root is refused by task 2). Under quiet the migration renames only the caller's own unmerged feature root. Run: FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: add packages/fr/src/fr/artifacts/root_rename.py, a `Repair` (a constraint moves, no stamp) registered in `MIGRATIONS` and imported by `fr/artifacts/__init__.py`, whose predicate is "the old root exists in this space" and whose action is one `git mv` of the tree through the runner's own commit. Every kind's locator in registry.py already derives from `KIND_DIRS`; add the old root to `Repair.extra_locators` only for the predicate. Re-run, then `uv run pytest tests/unit/test_validate_artifacts.py tests/unit/test_migration_runner.py tests/unit/test_artifact_registry.py -q --no-cov`: green.
+- number: 4
+  title: Hooks, the OpenCode plugin and validate-plans.sh accept either root (R48)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: in tests/unit/test_isolation_decision_core.py (and the hook's shell tests beside it) add: a repo whose only fr marker is `docs/fr/plans/` is fr-enabled, and so is one with `docs/superpowers/plans/`, `docs/fr/implemented/plans/` or the legacy `archived-plans/`; in packages/fr-opencode-plugin/test add the same four cases for `marker.ts`; in tests/unit/test_plan_validator_wrapper_rename.py add that `scripts/validate-plans.sh` defaults to `docs/fr/plans` and falls back to `docs/superpowers/plans` when only that exists. Run the Python tests and `bun test` in packages/fr-opencode-plugin: FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: add the `docs/fr` forms to `_fr_is_enabled` in plugins/super-fr/hooks/lib/fr-isolation-decision.sh, to `marker.ts`, to scripts/validate-plans.sh and to the plan hook path in scripts/install.sh. Re-run both suites: green.
+- number: 5
+  title: This repo's own tree, prose and scripts move to the new name
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Run `uv run fr migrate artifacts --yes` in this workspace and commit what it writes (the rename of this repo's `docs/superpowers/`, as the artifact-versioning rule asks). Then replace every literal `docs/superpowers` outside `fr.artifacts.paths` that the tripwire of plan 1 (`tests/unit/test_tripwire_artifact_paths.py`) or a repo-wide `git grep -n "docs/superpowers"` finds: 73 files under packages/fr/src (docstrings and help text take the constant or say `docs/fr`), 3 under packages/fr-dispatch/src, the canonical skills, agents and rules under plugins/ (then `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-agents-data.py` with the `agents` kind's version hop as AGENTS.md lists it), scripts/release.py (`LIVE_PLAN_META_RE`, `LIVE_ARTIFACT_RE`), scripts/ci_lane.py (`ARTIFACT_PREFIXES`), AGENTS.md, `.claude/rules/*.md` and the pages under docs/. The only places that keep the old name are `OLD_ARTIFACT_ROOT`, the hooks' either-root test, and archived artifacts (frozen). Add a test that fails any other tracked file naming `docs/superpowers/`.
+  - id: P1.T5.S2
+    text: |-
+      Scenario: create `tests/scenarios/cutover-rehearsal.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py with a section that, on the installed candidate `fr`, shows a `repo` fixture with artifacts below `docs/superpowers/` refused with the migration named, then migrated, then valid below `docs/fr/`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal -q --no-cov`. Add `.changes/feat-metadata-off-product-branch.yaml` if plan 1's PR did not leave one on this branch (`bump: minor`, summary: fr's artifact root is `docs/fr/`; `fr migrate artifacts --yes` renames it). Set the row: `uv run fr acceptance set-status --id artifact-root-docs-fr --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

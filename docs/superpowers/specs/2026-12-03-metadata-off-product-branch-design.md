@@ -892,6 +892,7 @@ the operation on the live repo that section H puts between them.
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
 | 2026-12-07-readers-and-closeout | `derio-net/super-fr` | `2026-12-07-readers-and-closeout` | — |
+| 2026-12-07-cutover | `derio-net/super-fr` | `2026-12-07-cutover` | — |
 
 What each plan builds:
 
