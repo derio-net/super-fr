@@ -853,3 +853,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t9 created=2026-12-07T18:15:33+00:00 state=fixed review_scope=in -->
 ### rev3-t9 · finding [fixed] (reviewer: in scope) · R8a named plan 3's gate instances in plan 1; R29b's carriers lacked ledger-root records
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t10 created=2026-12-07T18:15:35+00:00 state=fixed review_scope=in -->
+### rev3-t10 · finding [fixed] (reviewer: in scope) · Verification lines still said environment and that a label event names a head
