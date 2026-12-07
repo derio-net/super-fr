@@ -674,3 +674,8 @@ step 4 tagged tester; every step leads with its rows pointer
 ### rev2-s39 · finding [open] (reviewer: in scope) · row release-without-hold folded to wording older than R35a
 
 Raised by the second independent spec review, 2026-12-07, as s39.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s39-resolved created=2026-12-07T15:32:07+00:00 state=fixed resolves=rev2-s39 -->
+### rev2-s39-resolved · finding [fixed] · resolves rev2-s39: row release-without-hold folded to wording older than R35a
+
+confirmed by running the fold; reworded at the current base
