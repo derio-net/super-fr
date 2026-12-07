@@ -499,7 +499,9 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R42
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
   - id: devops-gate-split
     capability: devops gate
     acceptance: Operations to run before a merge and operations to run after it are
