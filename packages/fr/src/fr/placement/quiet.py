@@ -1041,12 +1041,12 @@ def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
 def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list[str]]:
     """`run_plan_slugs`, and each cursor that could not be read, with why (lens
     l-errors-r3: named in the refusal, never read as "no slug")."""
-    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunStateError, parse_run_state
+    from fr.run.model import RunStateError, parse_run_state
 
     slugs: set[str] = set()
     unreadable: list[str] = []
-    for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL):
-        directory = feature_root / rel
+    for kind in ("run", "run-archived"):
+        directory = paths.below(feature_root, kind)  # a feature root by construction
         for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
             try:
                 state = parse_run_state(path.read_text())

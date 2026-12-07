@@ -358,22 +358,190 @@ def _right_is_bound(node: ast.AST, constants: set[str]) -> bool:
     return _bound_kinds(_kind_keys(node)) and isinstance(node, ast.Subscript)
 
 
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def _own_nodes(scope: ast.AST) -> list[ast.AST]:
+    """The nodes of *scope*, not descending into a nested function or lambda."""
+    out: list[ast.AST] = []
+    todo = list(ast.iter_child_nodes(scope))
+    while todo:
+        node = todo.pop()
+        out.append(node)
+        if not isinstance(node, _SCOPES):
+            todo.extend(ast.iter_child_nodes(node))
+    return out
+
+
+def _scopes(tree: ast.AST, constants: set[str]) -> list[tuple[list[ast.AST], set[str]]]:
+    """`(nodes, constants)` per scope: the module, then each function and lambda, whose
+    parameters shadow a constant of the same name. A local name is judged in its own
+    scope only, so a parameter `path` is not the `path` another function built."""
+    out = [(_own_nodes(tree), set(constants))]
+    for scope in ast.walk(tree):
+        if isinstance(scope, _SCOPES):
+            a = scope.args
+            params = {x.arg for x in [*a.posonlyargs, *a.args, *a.kwonlyargs]}
+            params |= {x.arg for x in (a.vararg, a.kwarg) if x is not None}
+            out.append((_own_nodes(scope), constants - params))
+    return out
+
+
+def _looped_names(nodes: list[ast.AST], constants: set[str]) -> set[str]:
+    """Names a `for` or a comprehension binds while iterating a placement-bound constant,
+    or a literal tuple or list holding one: `for rel in (SPECS_REL, ARCHIVED_REL)`."""
+    out: set[str] = set()
+    for node in nodes:
+        if not isinstance(node, (ast.For, ast.comprehension)):
+            continue
+        it = node.iter
+        over = it.elts if isinstance(it, (ast.Tuple, ast.List)) else [it]
+        if isinstance(node.target, ast.Name) and any(_right_is_bound(e, constants) for e in over):
+            out.add(node.target.id)
+    return out
+
+
 def raw_root_joins(source: str, constants: set[str]) -> list[tuple[int, str]]:
     tree = ast.parse(source)
     resolved = _resolved_names(tree)
     found = []
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)):
-            continue
-        if not _right_is_bound(node.right, constants):
-            continue
-        left = node.left
-        if isinstance(left, ast.Call) and _call_name(left) in _ROOT_CALLS:
-            continue
-        if isinstance(left, ast.Name) and left.id in resolved:
-            continue
-        found.append((node.lineno, f"{ast.unparse(left)} / {ast.unparse(node.right)}"))
+    for nodes, scoped in _scopes(tree, constants):
+        bound = scoped | _looped_names(nodes, scoped)
+        for node in nodes:
+            if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)):
+                continue
+            if not _right_is_bound(node.right, bound):
+                continue
+            left = node.left
+            if isinstance(left, ast.Call) and _call_name(left) in _ROOT_CALLS:
+                continue
+            if isinstance(left, ast.Name) and left.id in resolved:
+                continue
+            found.append((node.lineno, f"{ast.unparse(left)} / {ast.unparse(node.right)}"))
     return sorted(set(found))
+
+
+_GIT_READERS = frozenset(
+    {"show", "list_dir", "snapshot_paths", "exists_at", "first_add", "_last_commit",
+     "read_file_at_ref"}
+)  # fmt: skip
+"""Calls that read a path at a git ref (or the forge's copy of one): an artifact path
+built by hand and handed to one does not move with the placement (R2)."""
+
+
+def _is_git_call(node: ast.Call) -> bool:
+    name = _call_name(node) or ""
+    return (
+        name in _GIT_READERS
+        or name in ("git", "_git")
+        or name.startswith(("git_", "_git_"))
+        or name.endswith("_git")
+    )
+
+
+def _builds_bound_path(node: ast.AST, constants: set[str]) -> bool:
+    """An artifact path spelled from a placement-bound name: the name itself (a constant,
+    or a local bound from one), `str(...)`/`Path(...)` or `.as_posix()` of one, a `/` or
+    `+` chain holding one, or an f-string interpolating one."""
+    if _right_is_bound(node, constants):
+        return True
+    if isinstance(node, ast.JoinedStr):
+        return any(
+            isinstance(part, ast.FormattedValue) and _builds_bound_path(part.value, constants)
+            for part in node.values
+        )
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Div)):
+        return any(_builds_bound_path(side, constants) for side in (node.left, node.right))
+    if isinstance(node, ast.Call):
+        name = _call_name(node)
+        if name in ("str", "as_posix", *_PATH_CALLS):
+            inner = node.func.value if name == "as_posix" else (node.args or [None])[0]
+            return inner is not None and _builds_bound_path(inner, constants)  # type: ignore[attr-defined]
+    return False
+
+
+def _path_names(nodes: list[ast.AST], constants: set[str]) -> set[str]:
+    """*constants*, the names a loop binds over them, and every local of the scope
+    assigned a path built from one (to a fixed point): `path = f"{RUNS_DIR}/{name}"`."""
+    names = constants | _looped_names(nodes, constants)
+    while True:
+        more = set(names)
+        for node in nodes:
+            if isinstance(node, ast.Assign) and _builds_bound_path(node.value, names):
+                more |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+            elif isinstance(node, (ast.For, ast.comprehension)) and _right_is_bound(
+                node.iter, names
+            ):
+                if isinstance(node.target, ast.Name):
+                    more.add(node.target.id)
+        if more == names:
+            return names
+        names = more
+
+
+def _flat(nodes: list[ast.expr]) -> list[ast.expr]:
+    """*nodes* with one level of tuple, list or starred literal opened."""
+    out: list[ast.expr] = []
+    for node in nodes:
+        inner = node.value if isinstance(node, ast.Starred) else node
+        out.extend(inner.elts if isinstance(inner, (ast.Tuple, ast.List)) else [inner])
+    return out
+
+
+def git_path_uses(source: str, constants: set[str]) -> list[tuple[int, str]]:
+    """`(line, what)` for every artifact path built from a placement-bound constant (an
+    f-string or a `+`) and passed to a git read (`_GIT_READERS`, a `git*` call) or placed
+    in a `["git", ...]` argv."""
+    tree = ast.parse(source)
+    found: set[tuple[int, str]] = set()
+    for nodes, scoped in _scopes(tree, constants):
+        names = _path_names(nodes, scoped)
+
+        def check(candidates: list[ast.expr], names: set[str] = names) -> None:
+            for node in _flat(candidates):
+                if _builds_bound_path(node, names):
+                    found.add((node.lineno, ast.unparse(node)))
+
+        for node in nodes:
+            if isinstance(node, ast.Call) and _is_git_call(node):
+                check([*node.args, *(kw.value for kw in node.keywords)])
+            elif isinstance(node, (ast.List, ast.Tuple)) and node.elts and _is_str(
+                node.elts[0], "git"
+            ):
+                check(list(node.elts))
+    return sorted(found)
+
+
+def reader_offences(rel: str, source: str, constants: set[str]) -> list[tuple[int, str]]:
+    """Both R2 forms in module *rel* (relative to its package's `src/`); none inside
+    `fr/artifacts/`, which is where an artifact path is legitimately built."""
+    if rel.startswith("fr/artifacts/"):
+        return []
+    return sorted(set(raw_root_joins(source, constants)) | set(git_path_uses(source, constants)))
+
+
+# Modules (relative to their package's `src/`) that still build an artifact path by hand
+# (R2), as the scanner gave them when plan 2026-12-07-readers-and-closeout phase 1 added
+# it. A phase that converts one removes it; an entry that is clean fails, so the list
+# only shrinks.
+PENDING_READERS: tuple[str, ...] = (
+    # No phase of plan readers-and-closeout converts archive.py, acceptance_cmd.py,
+    # push_cmd.py, isolation/local.py or isolation/preserve.py: the plan journal's owed
+    # entry `pending-readers-unplanned` names them.
+    "fr/archive.py",  # the plan archive reads PLANS_REL at a ref
+    "fr/closeout.py",  # phase 3
+    "fr/commands/acceptance_cmd.py",  # the retired matrix, read at a ref
+    "fr/commands/push_cmd.py",  # debug journals added on the branch
+    "fr/debt/engine.py",  # phase 3
+    "fr/gatebackfill/candidates.py",  # phase 3
+    "fr/gatebackfill/trackers.py",  # phase 3
+    "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
+    "fr/isolation/preserve.py",  # a run cursor at the default ref: owed, not planned
+    "fr/triage/cursor.py",  # phase 2
+    "fr/triage/ledger.py",  # phase 2
+    "fr/triage/plan_overlap.py",  # phase 2
+    "fr/usage/compare.py",  # phase 3
+)
 
 
 def _raw_root_offenders() -> dict[str, list[tuple[int, str]]]:
@@ -383,18 +551,28 @@ def _raw_root_offenders() -> dict[str, list[tuple[int, str]]]:
     for rel, path in _modules().items():
         if rel == RESOLVER:
             continue
-        found = raw_root_joins(path.read_text(), constants)
+        found = reader_offences(rel, path.read_text(), constants)
         if found:
             out[rel] = found
     return out
 
 
+def test_pending_readers_only_shrink() -> None:
+    """R2: an entry the scanner no longer flags must go, so the list only shrinks."""
+    flagged = _raw_root_offenders()
+    stale = [rel for rel in PENDING_READERS if rel not in flagged]
+    assert not stale, f"these PENDING_READERS build no artifact path by hand now; remove: {stale}"
+    assert all(rel in _modules() for rel in PENDING_READERS)
+    assert list(PENDING_READERS) == sorted(set(PENDING_READERS)), "keep it sorted and unique"
+
+
 def test_no_placement_bound_directory_is_joined_to_a_raw_root() -> None:
-    offenders = _raw_root_offenders()
+    offenders = {rel: v for rel, v in _raw_root_offenders().items() if rel not in PENDING_READERS}
     assert not offenders, (
-        "a placement-bound artifact directory joined to a raw root (ask the resolver: "
-        "artifact_root(root) / X, feature_roots(...), or paths.below(root, kind) for a root "
-        "that already is one):\n"
+        "a placement-bound artifact directory joined to a raw root, or an artifact path "
+        "handed to git (ask the resolver: artifact_root(root) / X, feature_roots(...), "
+        "paths.below(root, kind) for a root that already is one, or fr.artifacts.view for "
+        "a read at a ref):\n"
         + "\n".join(f"  {rel}:{line} {what}" for rel, v in offenders.items() for line, what in v)
     )
 
@@ -653,3 +831,75 @@ const w = "/* not a comment */ docs/acceptance";
 def test_the_ts_scan_keeps_comment_markers_inside_strings() -> None:
     """Review p6-r6: a `//` or `/*` inside a string literal does not start a comment."""
     assert ts_violations(_PLANTED_TS_STRINGS, []) == [1, 2, 3]
+
+
+# --- a join through a loop, and an artifact path handed to git (spec 2026-12-03 R2) -----
+#
+# R2: "No module outside `fr.artifacts` joins an artifact directory to a root that the
+# resolver did not give it, or passes an artifact path to git." Two forms escaped the
+# join detector above: a loop over path constants (`for rel in (SPECS_REL, ...): root /
+# rel`, gatebackfill/candidates.py `find_spec`, debt/engine.py `read_journals`), and a
+# path string built from a constant for a git read (`f"{RUNS_REL}/{name}"` handed to
+# `show`, or placed in a `git` argv). Both are flagged outside `fr/artifacts/`;
+# `PENDING_READERS` lists the modules that still do either, and may only shrink.
+
+_PLANTED_LOOP_JOINS = """
+from pathlib import Path
+from fr.artifacts.paths import KIND_DIRS, artifact_root
+
+SPECS_REL = Path(KIND_DIRS["spec"])
+IMPLEMENTED_SPECS_REL = Path(KIND_DIRS["spec-archived"])
+
+
+def find_spec(root):
+    for rel in (SPECS_REL, IMPLEMENTED_SPECS_REL):
+        d = root / rel
+    good = artifact_root(root)
+    for rel in [SPECS_REL, IMPLEMENTED_SPECS_REL]:
+        e = good / rel
+    names = [root / base for base in (SPECS_REL,)]
+    for word in ("a", "b"):
+        f = root / word
+"""
+
+
+def test_a_join_through_a_loop_over_path_constants_is_flagged() -> None:
+    constants = _bound_constants({"m": ast.parse(_PLANTED_LOOP_JOINS)})
+    lines = [line for line, _ in raw_root_joins(_PLANTED_LOOP_JOINS, constants)]
+    assert lines == [11, 15]
+
+
+_PLANTED_GIT_PATHS = """
+from fr.artifacts.paths import KIND_DIRS
+
+RUNS_REL = KIND_DIRS["run"]
+PLANS_REL = KIND_DIRS["plan"]
+CONFIG = KIND_DIRS["models"]
+
+
+def reads(checkout, ref, name):
+    a = checkout.show(ref, f"{RUNS_REL}/{name}")
+    b = checkout.list_dir(ref, PLANS_REL + "/" + name)
+    c = git(["git", "show", f"{ref}:{RUNS_REL}/{name}"], cwd)
+    d = subprocess.run(["git", "ls-tree", ref, "--", PLANS_REL + "/x"])
+    e = checkout.snapshot_paths(ref, (f"{RUNS_REL}/{name}",), dest)
+    f = first_add(repo, f"{PLANS_REL}/{name}")
+    g = client.read_file_at_ref(repo=r, path=f"{RUNS_REL}/{name}", ref=ref)
+    h = checkout.show(ref, f"{CONFIG}/{name}")
+    i = log.info(f"{RUNS_REL}/{name}")
+    j = ["echo", f"{RUNS_REL}/{name}"]
+"""
+
+
+def test_an_artifact_path_built_for_a_git_read_is_flagged() -> None:
+    constants = _bound_constants({"m": ast.parse(_PLANTED_GIT_PATHS)})
+    lines = [line for line, _ in git_path_uses(_PLANTED_GIT_PATHS, constants)]
+    assert lines == [10, 11, 12, 13, 14, 15, 16]
+
+
+def test_the_same_code_inside_fr_artifacts_is_not_flagged() -> None:
+    sources = {"m": ast.parse(_PLANTED_GIT_PATHS), "n": ast.parse(_PLANTED_LOOP_JOINS)}
+    constants = _bound_constants(sources)
+    for planted in (_PLANTED_GIT_PATHS, _PLANTED_LOOP_JOINS):
+        assert reader_offences("fr/artifacts/view.py", planted, constants) == []
+        assert reader_offences("fr/triage/ledger.py", planted, constants) != []
