@@ -669,3 +669,8 @@ Raised by the second independent spec review, 2026-12-07, as s38.
 ### rev2-s38-resolved · finding [fixed] · resolves rev2-s38: Test Plan step 4 was untagged against a tester row; no step used the rows pointer
 
 step 4 tagged tester; every step leads with its rows pointer
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s39 created=2026-12-07T15:32:05+00:00 state=open review_scope=in -->
+### rev2-s39 · finding [open] (reviewer: in scope) · row release-without-hold folded to wording older than R35a
+
+Raised by the second independent spec review, 2026-12-07, as s39.
