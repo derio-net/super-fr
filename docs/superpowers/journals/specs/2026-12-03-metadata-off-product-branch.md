@@ -856,3 +856,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t10 created=2026-12-07T18:15:35+00:00 state=fixed review_scope=in -->
 ### rev3-t10 · finding [fixed] (reviewer: in scope) · Verification lines still said environment and that a label event names a head
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t11 created=2026-12-07T18:15:37+00:00 state=fixed review_scope=in -->
+### rev3-t11 · finding [fixed] (reviewer: in scope) · stale section letter, Test Plan step 1 paths, fragment path missing from Design shape
