@@ -599,3 +599,8 @@ Raised by the second independent spec review, 2026-12-07, as s31.
 ### rev2-s31-resolved · finding [fixed] · resolves rev2-s31: R29d had no exit for a stuck earlier op and no order for unscoped instances
 
 R29d adds a recorded skip and the order of an unscoped instance
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s32 created=2026-12-07T15:31:32+00:00 state=open review_scope=in -->
+### rev2-s32 · finding [open] (reviewer: in scope) · R29a dropped the unreadable-carrier case; a merged PR with devops-pre unpassed was in no rule
+
+Raised by the second independent spec review, 2026-12-07, as s32.
