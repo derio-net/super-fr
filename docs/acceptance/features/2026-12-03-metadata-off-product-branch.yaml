@@ -340,6 +340,18 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: change-fragments-on-fr
+    capability: release
+    acceptance: A change's version bump and release note are recorded with its feature
+      off the product branch, shown on its pull request, required by CI where a release
+      is needed, and each release takes exactly those of the changes merged since the
+      last final.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R54
+    - spec:2026-12-03-metadata-off-product-branch#R55
+    levels: {}
+    status: not-implemented
+    notes: ''
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
