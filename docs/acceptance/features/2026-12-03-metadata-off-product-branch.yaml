@@ -278,3 +278,11 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+amendments:
+  - row: quiet-is-the-default
+    op: reword
+    base: 0
+    acceptance: A newly initialised repo keeps fr's artifacts off its product branch
+      and is told each setup step it still lacks; a repo that keeps them on its product
+      branch is told how to move, and fr never changes a repo's placement by itself.
+    why: 'operator review: no implicit move, setup is deliberate'
