@@ -249,7 +249,8 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R30
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
   - id: queue-entry-states
     capability: merge queue
     acceptance: Every PR the queue knows shows one state saying why it is or is not
