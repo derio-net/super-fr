@@ -619,3 +619,8 @@ Raised by the second independent spec review, 2026-12-07, as s33.
 ### rev2-s33-resolved · finding [fixed] · resolves rev2-s33: Design shape and the new diagrams did not match the gate split
 
 file list, sequence diagram, tester line, ledger position and the stage 8 mention corrected
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s34 created=2026-12-07T15:31:41+00:00 state=open review_scope=in -->
+### rev2-s34 · finding [open] (reviewer: in scope) · four requirements were in two plans; section I omitted a plan and placed R42 early
+
+Raised by the second independent spec review, 2026-12-07, as s34.
