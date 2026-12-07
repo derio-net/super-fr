@@ -1,0 +1,278 @@
+schema_version: 13
+run: 2026-12-03-feat-metadata-off-product-branch
+step: spec-review
+outcome: done
+journal:
+- kind: decision
+  id: d-waves-stay-in-triage
+  title: batches are still judged and planned in waves; only the queue loses them
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-dispatch-ahead
+  title: a batch of a later wave is dispatched as soon as a session slot is free
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-docs-fr
+  title: docs/superpowers/ is renamed docs/fr/ in the same move; docs/acceptance/ keeps its name
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-app-is-optional
+  title: quiet needs no app; one app per org when used; installing it is a deliberate act; the release app stays separate
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-gates-before-merge-deferred
+  title: walking post-merge gates before the merge on a pre-release is deferred
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-final-when-possible
+  title: a release that can be a final is cut as a final; supersedes d-no-final-per-merge
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-ready-first
+  title: a late gated batch of a lower wave does not hold a ready gated PR of a higher wave; supersedes d-final-per-wave
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-trains
+  title: the queue drains into main one train at a time, in one push, at most one release per train
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-release-in-train
+  title: the release commit is the last commit of the train; tag-only releases and a release run between trains were rejected
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-fragments-on-fr
+  title: change fragments move to the fr branch
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-recoveries-are-designed
+  title: every way a train can fail has a stated recovery; one automatic retry of a release at fault, then a manual one
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-final-gates-by-environment
+  title: a repo lists its environments and which hold a final; fr asks and assumes no name
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-org-rollout-script
+  title: a committed script moves the fr-enabled repos of orgs named at run time, run as an op
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: decision
+  id: d-driver-off-host-deferred
+  title: a driver that needs no operator host is its own issue, derio-net/super-fr#1937
+  body: Decided by the operator in the spec review conversation of 2026-12-07.
+- kind: finding
+  id: s1
+  review_scope: in
+  title: the 2026-12-07 review decisions the spec cites are missing from the spec journal
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s2
+  review_scope: in
+  title: the Background states superseded decisions that contradict R35a and R36a
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s3
+  review_scope: in
+  title: R28's dispatch without waiting for the previous wave goes beyond d-waves-stay-in-triage
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s4
+  review_scope: in
+  title: R35a, the slot-release flowchart, case 2 and release.py disagree on when a final is made
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s5
+  review_scope: in
+  title: '''only a train moves main'' and ''no PR built twice'' are contradicted by the hand-merge case'
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s6
+  review_scope: in
+  title: plan 3 leaves super-fr with no queue and no release before the cut-over; the version override has no mechanism
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s7
+  review_scope: in
+  title: R46 forbids .changes/ before R54 moves fragments; plan 3 depends on plan 5; section I disagrees with the plan list
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s8
+  review_scope: in
+  title: no identity may push a train onto a protected main; land merge cannot carry a release commit
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s9
+  review_scope: in
+  title: which release script the driver runs, where, with what credentials, and what consumers do, is unspecified
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s10
+  review_scope: in
+  title: R53b's recovery conflicts with release.py's never-backwards and tag-HEAD rules and its lookup by subject
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s11
+  review_scope: in
+  title: release inputs can change between building a slot and the workflow check
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s12
+  review_scope: in
+  title: the failure table misses a permanent push refusal and a release-only train while blocked
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s13
+  review_scope: in
+  title: R34a's fence cannot make the landing push depend on the drive lease
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s14
+  review_scope: in
+  title: migrating the shared fr branch from a PR's workspace would refuse every other session
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s15
+  review_scope: in
+  title: shape changes ship with no stamp bump, migration, validator or judgements schema bump
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s16
+  review_scope: in
+  title: R8a and section G disagree on the DevOps chore/ops-* PR
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s17
+  review_scope: in
+  title: the environment example contradicts R36b; relation to per-spec environments unstated
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s18
+  review_scope: in
+  title: Implementation Plans says six plans but lists seven
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s19
+  review_scope: in
+  title: 'stale wording: release run, R51''s gate-pass trigger, row ids, once per landed train'
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s20
+  review_scope: in
+  title: the design shape leaves out files and modules the Design creates or changes
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s21
+  review_scope: in
+  title: migrate-branch on in-flight branches and the app install are operator steps no op tracks
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s22
+  review_scope: in
+  title: R33 assumes forge label events carry the labelled head
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s23
+  review_scope: in
+  title: R49's fr-enabled test read from the default branch misses quiet repos
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: finding
+  id: s24
+  review_scope: in
+  title: the feature root is called both <branch-slug> and <feature-id>
+  body: 'Raised by the independent spec review. check: spec against decisions, codebase and itself.'
+- kind: review
+  id: spec-review-1
+  title: 'independent spec review: 24 findings'
+  body: 'fr-spec-reviewer, hard tier, read-only, in the feature workspace. 24 findings, all in scope, all fixed in the spec
+    at 4a195cc8b. Suggested lenses: security, errors.'
+- kind: lens
+  lens: security
+  title: a dispatched workflow mints an app token, the driver runs a release program, the fold and the release read the unreviewed
+    fr branch
+- kind: lens
+  lens: errors
+  title: many new refusal and recovery paths (R3, R9, R34a, R34b, R35d, R53 to R53c)
+resolves:
+- id: s1
+  state: fixed
+  body: recorded here as decision entries; d-settled-by-brief named in the spec
+- id: s2
+  state: fixed
+  body: both lines marked superseded, naming their replacements
+- id: s3
+  state: fixed
+  body: the operator decided it on 2026-12-07; recorded as d-dispatch-ahead and cited in R28; row queue-continuous reworded
+- id: s4
+  state: fixed
+  body: R35a states one rule; flowchart, case 1 and R52 follow it
+- id: s5
+  state: fixed
+  body: R35b and R35d say fr's only writer is a train and a change from outside builds the train again; row replaced by queue-trains
+- id: s6
+  state: fixed
+  body: cut-over is now plan 3 and the queue plan 5; R30 applies after the cut-over; the release switch is an op after the
+    release that ships the driver; the override is fr triage queue release --version
+- id: s7
+  state: fixed
+  body: fragments are plan 4, before the queue; R46 takes .changes/ with R54; section I and its diagram rewritten to the plan
+    list
+- id: s8
+  state: fixed
+  body: 'R35e: the identity is named and the push proven in the rehearsal, else the driver''s identity bypasses that one rule;
+    R35a refuses queue.release train without land push'
+- id: s9
+  state: fixed
+  body: 'R56: the repo''s release program, the copy on main''s tip, on the driver''s host with no forge credential; workflow
+    is read as none'
+- id: s10
+  state: fixed
+  body: 'R53b: a new release commit restates the number and may change no file, only the newest is tagged, notes are found
+    by tag (R51), with a test'
+- id: s11
+  state: fixed
+  body: 'R51: the commit records its inputs and the check verifies against them; R53a recomputes from fragments too; R55 reads
+    at the recorded fr commit'
+- id: s12
+  state: fixed
+  body: 'R35d: a refusal that is not a stale tip halts with a Need; R52 forms no release-only train while a release is blocked'
+- id: s13
+  state: fixed
+  body: 'R34a weakened to what holds: state writes under the lease, the lease read again before a landing push, the remaining
+    moment stated'
+- id: s14
+  state: fixed
+  body: 'R27: an fr migrates only its own feature root; cross-feature reads migrate in memory and name a newer root without
+    failing'
+- id: s15
+  state: fixed
+  body: R57 names each changed shape and what ships with it
+- id: s16
+  state: fixed
+  body: both say it exists only when an op changed product files
+- id: s17
+  state: fixed
+  body: example fixed; the key is in .fr/settings.yaml; a spec's line is a subset in its own order
+- id: s18
+  state: fixed
+  body: seven plans, counted and drawn
+- id: s19
+  state: fixed
+  body: Verification line and rows reworded; trigger dropped; two rows retired and re-added as queue-trains and release-in-train
+- id: s20
+  state: fixed
+  body: entries added for each
+- id: s21
+  state: fixed
+  body: named as steps of the cut-over op and the rollout op
+- id: s22
+  state: fixed
+  body: R33 derives the head from the timeline's head changes and refuses when the order cannot be told
+- id: s23
+  state: fixed
+  body: R49 reads the fr-config switch too
+- id: s24
+  state: fixed
+  body: <feature-id> throughout
+acceptance: []
+evidence:
+  review: spec-review-1
+  reviewer: a8fc0a196ee25eeda
