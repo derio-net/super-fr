@@ -230,6 +230,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "alacarte-settings",
         "epics",
         "placement-merged-status",
+        "quiet-readers",
         "placement-fr-enabled",
         "placement-move-and-drift",
         "push-settings-gate",
@@ -412,6 +413,10 @@ def test_epics(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-merged-status", installed, tmp_path)
+
+
+def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
+    _scenario("quiet-readers", installed, tmp_path)
 
 
 def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:

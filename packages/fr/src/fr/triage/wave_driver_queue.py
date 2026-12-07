@@ -651,8 +651,8 @@ class QueueMixin(LandedImportMixin):
                     ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
-                view = self.checkout(repo).view() if self.path_of(repo) else None
-                found, why = _batch_run(view, batch)
+                clone_view = self.checkout(repo).view() if self.path_of(repo) else None
+                found, why = _batch_run(clone_view, batch)
                 if why:
                     self._report_once(f"cursors\0{repo}\0{why}", f"{repo}: {why}")
                     continue
