@@ -356,6 +356,12 @@ class DriveCheckout:
     def origin_repo(self) -> str | None:
         return REPO
 
+    def view(self) -> Any:
+        """The artifact view of this clone: its `files` at a ref, its working tree's cursors."""
+        from tests.unit.fake_view import DriveView
+
+        return DriveView(self)
+
     def carried(self, head: str, target: str, built: Any) -> tuple[str, ...]:
         from fr.triage.gitseam import GitError
 

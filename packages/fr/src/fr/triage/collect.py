@@ -57,6 +57,7 @@ from fr.triage.model import (
     normalize_key,
     parse_triage_config,
 )
+from fr.triage.runview import ViewLookup
 from fr.triage.scope_config import scope_id
 from fr.triage.stage import pr_rank
 from fr.triage.timestamps import parse_aware
@@ -406,27 +407,61 @@ def _anchor_file(paths: Iterable[str]) -> tuple[str, str] | None:
     return None
 
 
-def _anchor_pr(forge: Forge, pr: PullRequest, raw: dict[str, Any]) -> PullRequest:
-    """Attach a file-derived intent anchor, degrading forge failures to unanchored."""
+def _anchor_pr(
+    forge: Forge,
+    pr: PullRequest,
+    raw: dict[str, Any],
+    views: ViewLookup | None = None,
+) -> PullRequest:
+    """Attach a file-derived intent anchor, degrading forge failures to unanchored. When the
+    diff names none, a PR whose feature lives off the product branch (quiet, stealth) is
+    anchored on the feature's own spec, read through the view *views* gives for its repo
+    (spec 2026-12-03-metadata-off-product-branch R4); with no clone, the anchor is unread."""
     if pr.anchor == "issue":
         return pr
     match = _anchor_file(f["path"] for f in raw.get("files") or [] if "path" in f)
     if match is None:
-        return pr.model_copy(update={"anchor_reason": "no matching intent file"})
+        return _anchor_off_branch(pr, views)
     kind, path = match
     try:
         body = forge.read_file_at_ref(repo=pr.repo, path=path, ref=pr.head_ref)
-        if kind == "spec-meta":
-            spec = yaml.safe_load(body).get("spec")
-            if not isinstance(spec, str):
-                raise ForgeError("plan metadata has no spec reference")
-            return pr.model_copy(
-                update={"anchor": "spec", "anchor_path": spec, "anchor_body": body[:BODY_LIMIT]}
-            )
-        return pr.model_copy(
-            update={"anchor": kind, "anchor_path": path, "anchor_body": body[:BODY_LIMIT]}
-        )
+        return _anchored(pr, kind, path, body)
     except (ForgeError, yaml.YAMLError, AttributeError) as exc:
+        return pr.model_copy(update={"anchor_reason": str(exc)})
+
+
+def _anchored(pr: PullRequest, kind: str, path: str, body: str) -> PullRequest:
+    if kind == "spec-meta":
+        spec = yaml.safe_load(body).get("spec")
+        if not isinstance(spec, str):
+            raise ForgeError("plan metadata has no spec reference")
+        return pr.model_copy(
+            update={"anchor": "spec", "anchor_path": spec, "anchor_body": body[:BODY_LIMIT]}
+        )
+    return pr.model_copy(
+        update={"anchor": kind, "anchor_path": path, "anchor_body": body[:BODY_LIMIT]}
+    )
+
+
+def _anchor_off_branch(pr: PullRequest, views: ViewLookup | None) -> PullRequest:
+    """The anchor of a PR whose diff names no intent file: the feature's own files when its
+    placement keeps them off the product branch, else "no matching intent file"."""
+    from fr.artifacts.paths import REPO as PLACEMENT_REPO
+    from fr.settings import SettingsError
+    from fr.triage.runview import intent_anchor
+
+    none = pr.model_copy(update={"anchor_reason": "no matching intent file"})
+    if views is None:
+        return none
+    try:
+        view = views(pr.repo)
+        if view is None or view.placement == PLACEMENT_REPO:
+            return none
+        found = intent_anchor(view, pr.head_ref)
+        if found is None:
+            return none
+        return _anchored(pr, *found)
+    except (SettingsError, yaml.YAMLError, AttributeError, ForgeError) as exc:
         return pr.model_copy(update={"anchor_reason": str(exc)})
 
 
@@ -680,6 +715,7 @@ def collect_facts(
     ledger_branches: Iterable[tuple[str, str, datetime]] = (),
     cursor_at: CursorReader | None = None,
     known_labels: Mapping[tuple[str, int], list[str]] | None = None,
+    anchor_views: ViewLookup | None = None,
 ) -> Facts:
     """`collect_facts_counted` without a carried set: every not-open judged key is viewed."""
     return collect_facts_counted(
@@ -695,6 +731,7 @@ def collect_facts(
         ledger_branches=ledger_branches,
         cursor_at=cursor_at,
         known_labels=known_labels,
+        anchor_views=anchor_views,
     )[0]
 
 
@@ -736,6 +773,7 @@ def collect_facts_counted(
     ledger_branches: Iterable[tuple[str, str, datetime]] = (),
     cursor_at: CursorReader | None = None,
     known_labels: Mapping[tuple[str, int], list[str]] | None = None,
+    anchor_views: ViewLookup | None = None,
 ) -> tuple[Facts, CollectStats]:
     """Build the facts for *scope*: two bulk calls per repo, inverted.
 
@@ -862,7 +900,7 @@ def collect_facts_counted(
         parsed_prs.extend(_issue_anchored(parse_prs(repo, prs), scope))
         parsed_open = _issue_anchored(parse_prs(repo, current), scope)
         open_prs.extend(
-            (_anchor_pr(forge, pr, raw), refs)
+            (_anchor_pr(forge, pr, raw, anchor_views), refs)
             for (pr, refs), raw in zip(parsed_open, current, strict=True)
         )
     if not collected and not keep:

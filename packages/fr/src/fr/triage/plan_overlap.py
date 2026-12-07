@@ -22,12 +22,15 @@ from typing import Any, Protocol
 import yaml
 
 from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.view import ArtifactView
+from fr.settings import SettingsError
 from fr.triage import gitseam
 from fr.triage.batch import batch_pr, batch_repo, derive_batch_stage, last_dispatch
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Judgements
 from fr.triage.path_match import Expected, Unread, matches, shared_paths
+from fr.triage.runview import commit_for, view_of
 
 RUNS_DIR = KIND_DIRS["run"]
 _PHASE_FILE = re.compile(r"^\d+\.yaml$")
@@ -39,9 +42,7 @@ class PlanSource(Protocol):
 
     def exists_at(self, ref: str, path: str) -> bool: ...
 
-    def list_dir(self, ref: str, directory: str) -> list[str]: ...
-
-    def show(self, ref: str, file: str) -> str | None: ...
+    def view(self) -> ArtifactView: ...
 
 
 @dataclass(frozen=True)
@@ -102,33 +103,42 @@ def _phase_files(doc: object) -> list[str]:
     return [f for f in files if isinstance(f, str)] if isinstance(files, list) else []
 
 
-def _load(source: PlanSource, ref: str, path: str) -> object | Unread:
-    """The YAML document at *path*, None when absent; an `Unread` when it cannot be read."""
+def _parse(path: str, text: str) -> object | Unread:
+    """The YAML document *text* of *path*; an `Unread` when it cannot be read."""
     try:
-        text = source.show(ref, path)
-        return None if text is None else yaml.safe_load(text)
+        doc: object = yaml.safe_load(text)
+        return doc
     # A branch's file is untrusted: PyYAML raises a plain ValueError for a date-shaped scalar
     # that is no real date (`2020-13-45`), and RecursionError on deep nesting.
-    except (TriageError, yaml.YAMLError, ValueError, RecursionError) as exc:
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
         return Unread(f"unreadable {path}: {' '.join(str(exc).split()) or type(exc).__name__}")
 
 
-def read_plan_paths(source: PlanSource, branch: str) -> PlanPaths | Unread:
+def read_plan_paths(
+    source: PlanSource, branch: str, view: ArtifactView | None = None
+) -> PlanPaths | Unread:
     """The union of the `files:` of every phase of the plan that the run cursor naming
-    *branch* records, read at `refs/remotes/origin/<branch>`; or why it cannot be read."""
+    *branch* records, or why it cannot be read. The cursor and the plan come from the view
+    (spec 2026-12-03-metadata-off-product-branch R4): under `repo` at
+    `refs/remotes/origin/<branch>`, elsewhere on the placement's own ref. The read never
+    fetches."""
     ref = f"refs/remotes/origin/{branch}"
     try:
-        if not source.exists_at(ref, ""):
+        view = view_of(source, view)
+        commit = commit_for(view, ref)
+        if commit is not None and not source.exists_at(ref, ""):
             # The read never fetches, so the usual cause is a branch this clone never fetched.
             return Unread(f"no ref origin/{branch} (not fetched in this clone? git fetch origin)")
-        names = [n for n in source.list_dir(ref, RUNS_DIR) if n.endswith(".yaml")]
-    except TriageError as exc:
+        runs = view.files("run", branch=branch, commit=commit)
+    except (TriageError, SettingsError) as exc:
         return Unread(f"unreadable {RUNS_DIR}: {' '.join(str(exc).split())}")
     plan: str | None = None
     found = False
     broken: Unread | None = None  # an unreadable cursor matters only if none names the branch
-    for name in names:
-        doc = _load(source, ref, f"{RUNS_DIR}/{name}")
+    for name, text in sorted(runs.items()):
+        if not name.endswith(".yaml"):
+            continue
+        doc = _parse(f"{RUNS_DIR}/{name}", text)
         if isinstance(doc, Unread):
             broken = broken or doc
             continue
@@ -140,15 +150,17 @@ def read_plan_paths(source: PlanSource, branch: str) -> PlanPaths | Unread:
         return broken or Unread("no run cursor")
     if plan is None:
         return Unread("no recorded plan")
+    slug = Path(plan).name
     try:
-        if not source.exists_at(ref, plan):
-            return Unread(f"unreadable {plan}: not found at origin/{branch}")
-        phases = sorted(n for n in source.list_dir(ref, plan) if _PHASE_FILE.match(n))
-    except TriageError as exc:
+        plans = view.files("plan", branch=branch, commit=commit)
+    except (TriageError, SettingsError) as exc:
         return Unread(f"unreadable {plan}: {' '.join(str(exc).split())}")
+    mine = {n.removeprefix(f"{slug}/"): t for n, t in plans.items() if n.startswith(f"{slug}/")}
+    if not mine:
+        return Unread(f"unreadable {plan}: not found at origin/{branch}")
     paths: list[str] = []
-    for name in phases:
-        doc = _load(source, ref, f"{plan}/{name}")
+    for name in sorted(n for n in mine if _PHASE_FILE.match(n)):
+        doc = _parse(f"{plan}/{name}", mine[name])
         if isinstance(doc, Unread):
             return doc
         paths.extend(p for p in _phase_files(doc) if p not in paths)

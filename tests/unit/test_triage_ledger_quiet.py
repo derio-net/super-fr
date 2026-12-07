@@ -11,12 +11,14 @@ from __future__ import annotations
 import subprocess
 
 import pytest
+import yaml
 from fr.artifacts.paths import KIND_DIRS
 from fr.run.model import RunState, StepRecord, dump_run_state
 from fr.triage import ledger
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
+from fr.triage.model import PullRequest
 
 from tests.unit.acceptance_helpers import write_fragments
 from tests.unit.requirements_support import row
@@ -49,6 +51,9 @@ def quiet_feature(product: Product, name: str = "a", *, run: bool = True) -> Che
         f"# Spec\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{SECTION}",
     )
     _put(product, name, f"{PLAN}/_prose.md", "# p\n")
+    _put(product, name, f"{PLAN}/_meta.yaml", f"schema_version: 1\nspec: {SPEC}\n")
+    phase = {"phase": {"number": 1, "title": "t", "tag": "agentic", "files": ["a.py", "b/*.py"]}}
+    _put(product, name, f"{PLAN}/01.yaml", yaml.safe_dump(phase))
     live = {**row(SPEC, rid="r-live"), "issues": [ISSUE], "status": "walk-owed"}
     write_fragments(froot, [live], repo="t/t", feature="s")
     if run:
@@ -119,3 +124,70 @@ def test_an_unreadable_fr_branch_is_a_triage_error_never_no_run(quiet: Product) 
         ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")
     with pytest.raises(TriageError, match=r"quiet.*origin/fr"):
         ledger.read_cursors(checkout, "origin/main")
+
+
+# --- an open PR's cursor, plan overlap, drift and the anchor, by head branch (R4) --------
+
+
+def _pr(checkout: Checkout) -> PullRequest:
+    head = checkout.rev_parse("origin/feat/a")
+    return PullRequest(repo="t/t", number=9, title="t", state="OPEN", is_draft=False, url="u",
+                       head_ref=BRANCH, head_oid=head)  # fmt: skip
+
+
+def test_an_open_prs_cursor_is_read_from_the_fr_branch_by_its_head_branch(
+    quiet: Product,
+) -> None:
+    from fr.triage.cursor import read_cursor
+    from fr.triage.model import CursorPosition
+
+    checkout = quiet_feature(quiet)
+
+    got = read_cursor(checkout, _pr(checkout))
+
+    assert got.read == "read", got
+    assert got.position == CursorPosition(run="r1", step="deliver", kind="none")
+
+
+def test_the_plan_files_of_a_quiet_batch_are_read_from_the_fr_branch(quiet: Product) -> None:
+    from fr.triage.plan_overlap import PlanPaths, read_plan_paths
+
+    checkout = quiet_feature(quiet)
+
+    assert read_plan_paths(checkout, BRANCH) == PlanPaths(("a.py", "b/*.py"), PLAN)
+    assert read_plan_paths(checkout, "feat/other").__class__.__name__ == "Unread"
+
+
+def test_the_run_version_of_a_pr_whose_diff_holds_no_cursor_is_read_from_the_view(
+    quiet: Product,
+) -> None:
+    from fr.triage import drift
+
+    checkout = quiet_feature(quiet)
+
+    assert drift.cursor_for(checkout.view(), BRANCH) == ("r1", None)
+    assert drift.cursor_for(checkout.view(), "feat/other") is None
+
+
+def test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none(quiet: Product) -> None:
+    from fr.triage.collect import _anchor_pr
+
+    checkout = quiet_feature(quiet)
+
+    got = _anchor_pr(object(), _pr(checkout), {"files": [{"path": "a.txt"}]},  # type: ignore[arg-type]
+                     lambda repo: checkout.view())  # fmt: skip
+    none = _anchor_pr(object(), _pr(checkout), {"files": []}, lambda repo: None)  # type: ignore[arg-type]
+
+    assert (got.anchor, got.anchor_path) == ("spec", SPEC)
+    assert "## Verification" in (got.anchor_body or "")
+    assert none.anchor_reason == "no matching intent file"
+
+
+def test_the_closeout_cursor_lookup_reads_every_feature_of_the_fr_branch(quiet: Product) -> None:
+    from fr.triage.wave_driver_items import _cursors
+
+    checkout = quiet_feature(quiet)
+
+    docs = _cursors(checkout.view())
+
+    assert [d["run"] for d in docs if isinstance(d, dict)] == ["r1"]

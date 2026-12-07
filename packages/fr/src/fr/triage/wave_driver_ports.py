@@ -27,6 +27,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, overload
 
 if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
     from fr.ghclient import BaseRules, GhClient
     from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
@@ -252,6 +253,8 @@ class DriverState(Protocol):
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
     def path_of(self, repo: str) -> Path | None: ...
+
+    def view_of_repo(self, repo: str) -> ArtifactView | None: ...
 
     def _try_runner(
         self, name: str, consequence: str = "its sessions are not closed"

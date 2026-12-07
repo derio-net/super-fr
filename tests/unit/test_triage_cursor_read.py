@@ -28,6 +28,7 @@ from fr.triage.model import (
     load_facts,
 )
 
+from tests.unit.fake_view import FakeView
 from tests.unit.triage_driver_helpers import make_driver
 from tests.unit.triage_fixtures import NOW, FakeForge
 
@@ -50,14 +51,14 @@ class FakeCheckout:
         ok = self.reach and sha == HEAD and branch == BRANCH
         return "" if ok else f"fetch of {branch} failed: network down"
 
-    def list_dir(self, ref: str, directory: str) -> list[str]:
-        if self.raises:
-            raise TriageError("git failed")
-        assert ref == HEAD and directory == RUNS_DIR
-        return list(self.files)
+    def view(self) -> FakeView:
+        """The artifact view over these files at HEAD (`read_cursor`'s defaulted parameter)."""
+        tree = {f"{RUNS_DIR}/{n}": t for n, t in self.files.items()}
+        return FakeView({HEAD: tree}, boom="git failed" if self.raises else None)
 
-    def show(self, ref: str, file: str) -> str | None:
-        return self.files.get(file.rsplit("/", 1)[-1])
+
+def _read(checkout: FakeCheckout) -> CursorAnswer:
+    return read_cursor(checkout, _pr(), view=checkout.view())  # type: ignore[arg-type]
 
 
 def _doc(run: str, cursor: str, branch: str = BRANCH, **steps: str) -> dict[str, Any]:
@@ -76,29 +77,29 @@ DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
 def test_every_cursor_delivered_reads_delivered() -> None:
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"),
              "r2.yaml": _doc("r2", "deliver", deliver="done")}  # fmt: skip
-    assert read_cursor(FakeCheckout(files), _pr()) == (DONE, "read", "")  # type: ignore[arg-type]
+    assert _read(FakeCheckout(files)) == (DONE, "read", "")  # type: ignore[arg-type]
 
 
 def test_one_cursor_still_delivering_is_not_delivered() -> None:
     """R1 fail-closed (s-r10): one of two cursors at `deliver: running`."""
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"),
              "r2.yaml": _doc("r2", "deliver", deliver="running")}  # fmt: skip
-    got = read_cursor(FakeCheckout(files), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout(files))
     assert got == (CursorPosition(run="r2", step="deliver", kind="none"), "read", "")
 
 
 def test_no_cursor_naming_the_branch_reads_none() -> None:
     files = {"other.yaml": _doc("o", "deliver", branch="feat/other", deliver="done")}
-    assert read_cursor(FakeCheckout(files), _pr()) == (None, "read", "")  # type: ignore[arg-type]
+    assert _read(FakeCheckout(files)) == (None, "read", "")  # type: ignore[arg-type]
 
 
 def test_an_unreachable_head_or_a_failed_read_is_unread_with_its_cause() -> None:
     """l-errors-r2: the cause of a failed read is carried, never swallowed."""
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done")}
-    got = read_cursor(FakeCheckout(files, reach=False), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout(files, reach=False))
     assert (got.position, got.read) == (None, "unread")
     assert got.detail == f"head {HEAD[:12]} not reached: fetch of {BRANCH} failed: network down"
-    got = read_cursor(FakeCheckout(files, raises=True), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout(files, raises=True))
     assert (got.position, got.read) == (None, "unread")
     assert got.detail == f"reading {RUNS_DIR} at {HEAD[:12]} failed: git failed"
 
@@ -107,7 +108,7 @@ def test_a_corrupt_cursor_beside_a_delivered_one_is_unread() -> None:
     """l-security-r3 / l-errors-r1 (R1 fail closed): a file under the runs dir that is not
     YAML is unknown, never skipped, so the delivered cursor beside it does not deliver."""
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"), "r2.yaml": "run: [unclosed"}
-    got = read_cursor(FakeCheckout(files), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout(files))
     assert (got.position, got.read) == (None, "unread")
     assert got.detail.startswith(f"{RUNS_DIR}/r2.yaml at {HEAD[:12]} is not YAML: ")
 
@@ -115,7 +116,7 @@ def test_a_corrupt_cursor_beside_a_delivered_one_is_unread() -> None:
 def test_a_lone_corrupt_cursor_is_unread_never_no_cursor() -> None:
     """A lone corrupt file is not "no cursor names the branch" (which would advise R12's
     merge by hand): it is a read that failed."""
-    got = read_cursor(FakeCheckout({"r1.yaml": "{{"}), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout({"r1.yaml": "{{"}))
     assert got.read == "unread" and "r1.yaml" in got.detail
 
 
@@ -136,7 +137,7 @@ def test_a_cursor_not_shaped_like_a_run_is_unread(doc: Any, why: str) -> None:
     """Mirrors `fr.isolation.preserve.branch_runs`: a file that is no run (no mapping, no
     branch) or names this branch with no usable run, cursor or steps is unreadable."""
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"), "r2.yaml": doc}
-    got = read_cursor(FakeCheckout(files), _pr())  # type: ignore[arg-type]
+    got = _read(FakeCheckout(files))
     assert (got.position, got.read) == (None, "unread")
     assert got.detail == f"{RUNS_DIR}/r2.yaml at {HEAD[:12]} {why}"
 

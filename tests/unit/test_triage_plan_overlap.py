@@ -30,6 +30,7 @@ from fr.triage.plan_overlap import (
     source_for_clones,
 )
 
+from tests.unit.fake_view import FakeView
 from tests.unit.triage_board_fixtures import (
     REPO,
     batch,
@@ -51,6 +52,10 @@ class FakeSource:
     def __init__(self, refs: dict[str, dict[str, str]], boom: dict[str, str] | None = None) -> None:
         self.refs = refs
         self.boom = boom or {}  # path -> message: `show` raises TriageError there
+
+    def view(self) -> FakeView:
+        """The artifact view over these refs (`read_plan_paths`'s defaulted parameter)."""
+        return FakeView(self.refs, boom=next(iter(self.boom.values()), None))
 
     def exists_at(self, ref: str, path: str) -> bool:
         files = self.refs.get(ref)
@@ -185,7 +190,8 @@ def test_a_git_failure_is_unreadable_never_raised() -> None:
     src = world("feat/batch-x", {"1": ["a.py"]})
     cursor_path = f"{RUNS}/2026-11-25-feat-batch-x.yaml"
     src.boom[cursor_path] = "git exploded"
-    assert read_plan_paths(src, "feat/batch-x") == Unread(f"unreadable {cursor_path}: git exploded")
+    # The view reads the runs directory in one go: the failure names it, not a file in it.
+    assert read_plan_paths(src, "feat/batch-x") == Unread(f"unreadable {RUNS}: git exploded")
 
 
 def test_a_plan_folder_that_is_not_on_the_branch_is_unreadable() -> None:

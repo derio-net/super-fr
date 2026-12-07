@@ -2454,6 +2454,7 @@ def recollect(
     only: frozenset[str] | None = None,
     after_write: Callable[[Facts, frozenset[str]], None] | None = None,
     cursor_at: CursorReader | None = None,
+    anchor_views: Callable[[str], Any] | None = None,
 ) -> Mapping[str, tuple[str, ...]]:
     """Re-collect facts.json through the `Forge` seam, as `fr triage collect` does:
     every stage is derived from facts, so each pass starts here (wave-driver §B).
@@ -2473,8 +2474,9 @@ def recollect(
         if only is not None or after_write is not None
         else {}
     )
-    if cursor_at is not None:  # the drive's own `gitseam` reader (exit-gates R18)
-        paced["cursor_at"] = cursor_at
+    # the drive's own `gitseam` reader (exit-gates R18) and its clones' views (R4)
+    reads = {"cursor_at": cursor_at, "anchor_views": anchor_views}
+    paced.update({k: v for k, v in reads.items() if v is not None})
     try:
         facts, _, stats = collect_into(scope, target, carry=True, **paced)
     except TriageError as exc:  # ForgeError included

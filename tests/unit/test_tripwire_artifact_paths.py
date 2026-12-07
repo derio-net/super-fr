@@ -581,9 +581,6 @@ PENDING_READERS: tuple[str, ...] = (
     "fr/gatebackfill/trackers.py",  # phase 3
     "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
     "fr/isolation/preserve.py",  # a run cursor at the default ref: owed, not planned
-    "fr/triage/cursor.py",  # phase 2
-    "fr/triage/ledger.py",  # phase 2
-    "fr/triage/plan_overlap.py",  # phase 2
     "fr/usage/compare.py",  # phase 3
 )
 

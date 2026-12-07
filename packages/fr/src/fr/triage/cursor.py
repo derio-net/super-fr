@@ -22,10 +22,14 @@ from typing import Any
 
 import yaml
 
+from fr.artifacts import paths
 from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.view import ArtifactView
+from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.model import CursorAnswer, CursorPosition, PullRequest
+from fr.triage.runview import view_of
 
 RUNS_DIR = KIND_DIRS["run"]
 DELIVER = "deliver"
@@ -93,26 +97,30 @@ def fold_positions(found: Sequence[CursorPosition]) -> CursorPosition | None:
     return next((p for p in found if p.kind != "deliver-done"), found[0] if found else None)
 
 
-def read_cursor(checkout: Checkout, pr: PullRequest) -> CursorAnswer:
-    """The folded cursor position at *pr*'s head, read through *checkout*, and whether it
-    was read: every `docs/superpowers/runs/*.yaml` at the head commit naming the PR's
-    branch, folded by `fold_positions`. `(None, "read")` when none names the branch. Fail
-    closed (R1): the head not reached, a failed git read, and any run file that is not YAML
-    or not a usable cursor (`cursor_position`) make the whole read `unread`, with the cause
-    in `detail` (l-errors-r2), so a corrupt file beside a delivered cursor never delivers."""
+def read_cursor(
+    checkout: Checkout, pr: PullRequest, view: ArtifactView | None = None
+) -> CursorAnswer:
+    """The folded cursor position of *pr*'s run, read through the artifact view of
+    *checkout* (spec 2026-12-03-metadata-off-product-branch R4), and whether it was read:
+    every run cursor of the PR's branch naming it, folded by `fold_positions`. Under `repo`
+    they are read at the PR's head commit; under quiet and stealth on the placement's own
+    ref, by the head branch. `(None, "read")` when none names the branch. Fail closed (R1):
+    the head not reached, a failed git read, and any run file that is not YAML or not a
+    usable cursor (`cursor_position`) make the whole read `unread`, with the cause in `detail`
+    (l-errors-r2), so a corrupt file beside a delivered cursor never delivers."""
     at = pr.head_oid[:12]
     found: list[CursorPosition] = []
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
             return CursorAnswer(None, "unread", f"head {at} not reached: {why}")
-        for name in sorted(checkout.list_dir(pr.head_oid, RUNS_DIR)):
+        view = view_of(checkout, view)
+        commit = pr.head_oid if view.placement == paths.REPO else None
+        runs = view.files("run", branch=pr.head_ref, commit=commit)
+        for name, text in sorted(runs.items()):
             if not name.endswith(".yaml"):
                 continue
             path = f"{RUNS_DIR}/{name}"
-            text = checkout.show(pr.head_oid, path)
-            if text is None:
-                return CursorAnswer(None, "unread", f"{path} at {at} could not be shown")
             try:
                 position = cursor_position(yaml.safe_load(text), pr.head_ref)
             except yaml.YAMLError as exc:
@@ -121,7 +129,7 @@ def read_cursor(checkout: Checkout, pr: PullRequest) -> CursorAnswer:
                 return CursorAnswer(None, "unread", f"{path} at {at} {exc}")
             if position is not None:
                 found.append(position)
-    except TriageError as exc:
+    except (TriageError, SettingsError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     return CursorAnswer(fold_positions(found), "read")
 

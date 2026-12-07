@@ -26,6 +26,9 @@ from fr.release_status import (
 )
 from typer.testing import CliRunner
 
+from tests.unit.test_placement_merged import Product, _home, quiet
+from tests.unit.test_triage_ledger_quiet import quiet_feature
+
 REPO = "derio-net/super-fr"
 
 
@@ -495,3 +498,30 @@ def test_the_forge_path_reads_a_real_hold_from_origin(
     data = json.loads(result.stdout[result.stdout.index("{") :])
     assert data["held"]["scope"] == "s-5" and data["held"]["wave"] == 2
     assert data["hold_unknown"] is None
+
+
+def test_under_quiet_the_owed_rows_reader_reads_the_fr_branch(
+    quiet: Product,
+) -> None:
+    """A gated, unwalked row of a quiet feature is on `origin/fr`, never on the default
+    branch: the reader finds it there (spec 2026-12-03-metadata-off-product-branch R4)."""
+    checkout = quiet_feature(quiet)
+
+    read = release_cmd.owed_rows_reader(checkout.path, "origin/main")
+
+    assert read("feat/a") == {"tester": ("r-live",)}
+    assert read("feat/none") == {}
+
+
+def test_an_unreadable_fr_branch_reads_unknown(quiet: Product) -> None:
+    """`None`, which `release_status` already treats as an unknown gate state, never `{}`
+    (no row owed). The view's refusal is a `TriageError` the reader maps (R3)."""
+    checkout = quiet_feature(quiet)
+    subprocess.run(
+        ["git", "update-ref", "-d", "refs/remotes/origin/fr"], cwd=checkout.path, check=True
+    )
+
+    assert release_cmd.owed_rows_reader(checkout.path, "origin/main")("feat/a") is None
+
+
+__all__ = ["_home", "quiet"]

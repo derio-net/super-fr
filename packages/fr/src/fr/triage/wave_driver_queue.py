@@ -34,7 +34,6 @@ from fr.triage.batch_drive import (
     closeout_event,
     closeout_item_id,
     collected_used,
-    find_run,
     housekeeping_branch,
 )
 from fr.triage.batch_drive_types import Action, LivePr
@@ -90,7 +89,7 @@ from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
-from fr.triage.wave_driver_items import _closeout_item, _collected_item, _cursors
+from fr.triage.wave_driver_items import _batch_run, _closeout_item, _collected_item, _run_found
 from fr.triage.wave_driver_landed import LandedImportMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
@@ -652,10 +651,11 @@ class QueueMixin(LandedImportMixin):
                     ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
-                clone = self.path_of(repo)
-                last = last_dispatch(batch)
-                branch = last.branch if last else batch_branch(batch)
-                found = find_run(_cursors(clone), branch) if clone is not None else None
+                view = self.checkout(repo).view() if self.path_of(repo) else None
+                found, why = _batch_run(view, batch)
+                if why:
+                    self._report_once(f"cursors\0{repo}\0{why}", f"{repo}: {why}")
+                    continue
                 if found:
                     runs[key] = found[0]
         return frozenset(released), runs
@@ -711,7 +711,9 @@ class QueueMixin(LandedImportMixin):
             return f"close-out held: {exc}", False
         last = last_dispatch(batch)
         branch = last.branch if last else batch_branch(batch)
-        found = find_run(_cursors(checkout.path), branch)
+        found, why = _run_found(checkout.view(), branch)
+        if why:
+            return f"close-out held: {why}", False
         run, plan_slug = found if found else (None, None)
         archive = housekeeping_branch(branch, run, plan_slug)
         item_id = closeout_item_id(repo, batch.id)
