@@ -649,3 +649,8 @@ Raised by the second independent spec review, 2026-12-07, as s36.
 ### rev2-s36-resolved · finding [fixed] · resolves rev2-s36: a row and Test Plan step 5 required the optional app
 
 both reworded
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s37 created=2026-12-07T15:31:56+00:00 state=open review_scope=in -->
+### rev2-s37 · finding [open] (reviewer: in scope) · the Background cited decision ids the journal does not hold
+
+Raised by the second independent spec review, 2026-12-07, as s37.
