@@ -549,3 +549,8 @@ Raised by the second independent spec review, 2026-12-07, as s26.
 ### rev2-s26-resolved · finding [fixed] · resolves rev2-s26: plan 5 before plan 6: the devops-pre pass was in plan 6 and the interim barrier undefined
 
 R29c moved to plan 5, R29g split out, section I step 5 defines the interim barrier
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s27 created=2026-12-07T15:31:08+00:00 state=open review_scope=in -->
+### rev2-s27 · finding [open] (reviewer: in scope) · R28 said after is met at landing, R29e at the gate pass
+
+Raised by the second independent spec review, 2026-12-07, as s27.
