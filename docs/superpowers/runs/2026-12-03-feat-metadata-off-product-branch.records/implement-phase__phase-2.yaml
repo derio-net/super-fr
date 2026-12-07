@@ -1,0 +1,53 @@
+schema_version: 13
+run: 2026-12-03-feat-metadata-off-product-branch
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2, P2.T3.S3]
+refactor:
+  P2.T1: "the ledger's reads were rewritten onto the view in one pass (read_cursors, the snapshot helper, closeout_read); no duplicated or dead code was left to clean"
+  P2.T2: "the diff-based drift path (cursor_paths, pick_cursor) was deleted in the green step itself, and the readers share runview's two helpers; nothing was left to clean"
+journal:
+  - kind: discovery
+    id: p2-checkout-view
+    phase: 2
+    title: the readers take their view from Checkout.view(), with the view as a defaulted parameter
+    body: |
+      `gitseam.Checkout.view()` returns `fr.artifacts.view.view_for(path)`; `fr.triage.runview`
+      holds the three shared helpers (`view_of`, `commit_for`, `triage_errors`) and `intent_anchor`.
+      A converted reader takes `view=None` and defaults to `checkout.view()`, so a fake clone
+      supplies its own `view()` (tests/unit/fake_view.py: `FakeView`, `DriveView`). Under `repo`
+      a read passes the product ref (or the PR's head oid) as `commit=`; under quiet and
+      stealth the view reads its own ref and the product ref names nothing there.
+  - kind: discovery
+    id: p2-pin-tests-t3
+    phase: 2
+    title: P2.T3.S1 are pins, the GREEN of P2.T3.S2 is empty
+    body: |
+      Once task 1 mapped `ViewUnreachable` to `TriageError`, `release_cmd.owed_rows_reader`
+      (which already returns None on a `TriageError`) and `triage_drive_loose._read` (which
+      reports a repo-level `TriageError` once per repo) needed no change.
+      `test_under_quiet_the_owed_rows_reader_reads_the_fr_branch` and
+      `test_an_unreadable_fr_branch_reads_unknown` passed on first run and stand as pins.
+  - kind: discovery
+    id: p2-drift-through-clone
+    phase: 2
+    title: drift reads the cursor through the driver's clone, not the forge
+    body: |
+      The drift check used to read each cursor named in the PR's diff through the forge
+      (`read_file_at_ref`). It now reads the run cursor of the head branch from the clone's view
+      (`drift.cursor_for`, `branch_cursors`; under `repo` at the PR's head oid). A repo with no
+      clone is reported once and skipped. The driver-level drift tests serve the cursors through a
+      fake view (`_views` autouse fixture); the forge `read_file_at_ref` fake is no longer reached.
+  - kind: discovery
+    id: p2-anchor-views
+    phase: 2
+    title: collect_facts takes anchor_views, the clone lookup for an off-branch anchor
+    body: |
+      `collect._anchor_pr` falls back to `runview.intent_anchor(view, head_ref)` (spec, spec
+      journal, plan `_meta.yaml`, debug journal) only when the diff names none and the repo's view
+      is not `repo`; with no clone the anchor stays "no matching intent file". The lookup is
+      `anchor_views`, threaded through `collect_facts`, `collect_into` and `recollect` like
+      `cursor_at`, and filled by `WaveDriver.view_of_repo`.
+resolves: []
+evidence: {}
