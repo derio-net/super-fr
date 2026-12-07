@@ -715,3 +715,6 @@ The operator answered on 2026-12-07: four plans are ok, and all four are planned
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p1 created=2026-12-07T16:33:58+00:00 -->
 ### tier-2026-12-07-readers-and-closeout-p1 · decision · the view is the reader every later phase and plan calls; its refusal rule and the tripwire's scan are design judgements the spec leaves to the phase
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-readers-and-closeout-p4 created=2026-12-07T16:34:01+00:00 -->
+### tier-2026-12-07-readers-and-closeout-p4 · decision · changes the acceptance fold every reader relies on, adds an artifact kind and decides the ordering of ledger amendments
