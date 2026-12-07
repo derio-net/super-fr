@@ -786,3 +786,6 @@ Three code maps found spec text the code contradicts. Changed: R43 (refs resolve
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p7 created=2026-12-07T16:59:28+00:00 -->
 ### tier-2026-12-07-gates-and-queue-p7 · decision · the release path: what is tagged and installed, with its recovery rules
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p1 created=2026-12-07T16:59:56+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p1 · decision · risk-first: the gate vocabulary and its one reader of the old name land before the units, the queue and the release that all read it
