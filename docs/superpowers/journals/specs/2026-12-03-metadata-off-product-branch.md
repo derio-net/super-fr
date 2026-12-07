@@ -976,3 +976,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=finding scope=spec id=planrev-cleanup-and-default created=2026-12-07T18:39:45+00:00 state=fixed review_scope=in -->
 ### planrev-cleanup-and-default · finding [fixed] (reviewer: in scope) · plan review of cleanup-and-default: 1 blocker, 13 major, 12 minor, all applied as corrections on the steps
+
+<!-- fr:journal kind=finding scope=spec id=planrev2-cleanup-and-default created=2026-12-07T22:21:16+00:00 state=fixed review_scope=in -->
+### planrev2-cleanup-and-default · finding [fixed] (reviewer: in scope) · second plan review of cleanup-and-default after its rewrite: 7 major, 8 minor, 14 applied; q4-13 (an unstated queue.release reads as none) is with the operator
