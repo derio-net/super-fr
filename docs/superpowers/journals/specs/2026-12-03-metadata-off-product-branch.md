@@ -886,3 +886,6 @@ The operator wrote on 2026-12-07 that no consumer is running waves and many are 
 ### d-release-workflow-refused · decision · after the clean-up, queue.release: workflow is refused, not read as none
 
 The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by the agent. The operator also accepted: a train's push needs no bypass, and an unset environments list means every instance holds a final.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-readers-and-closeout-p8 created=2026-12-07T18:30:33+00:00 -->
+### phase-split-2026-12-07-readers-and-closeout-p8 · decision · review-size: phase 5 built the close-out, its verb, the driver's use and both walkers; the driver and walkers are split off
