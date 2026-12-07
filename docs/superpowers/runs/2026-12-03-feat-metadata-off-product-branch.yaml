@@ -13,11 +13,19 @@ steps:
       spec: docs/superpowers/specs/2026-12-03-metadata-off-product-branch-design.md
   spec-review:
     state: running
-    at: '2026-12-05T19:04:57+00:00'
+    at: '2026-12-07T12:56:43+00:00'
     units:
       step/spec-review:
         attempts:
         - dispatched: '2026-12-05T19:04:57+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: c76b7ba8-a647-4817-8aac-b59ad27a1c4d
+          returned: '2026-12-07T12:56:43+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-07T12:56:43+00:00'
           agent_type: super-fr:fr-spec-reviewer
           harness: claude-code
           tier: hard
