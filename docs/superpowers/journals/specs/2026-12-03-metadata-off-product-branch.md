@@ -829,3 +829,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t1 created=2026-12-07T18:15:13+00:00 state=fixed review_scope=in -->
 ### rev3-t1 · finding [fixed] (reviewer: in scope) · section H claimed main never carries a rename commit; plan 2's PR renames the root and open branches migrate
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t2 created=2026-12-07T18:15:16+00:00 state=fixed review_scope=in -->
+### rev3-t2 · finding [fixed] (reviewer: in scope) · R43 hard-coded docs/triage and .changes into the generic move; it now removes only the export.path directory
