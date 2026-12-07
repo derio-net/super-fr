@@ -1,0 +1,98 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Runner dispatch works under quiet (R42)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - dispatch-under-quiet
+  tier: hard
+  files:
+  - packages/fr/src/fr/workflow/reachability.py
+  - packages/fr/src/fr/commands/apply_cmd.py
+  - packages/fr/src/fr/parser.py
+  - packages/fr/src/fr/artifacts/view.py
+  - packages/fr-dispatch/src/fr_dispatch/*.py
+  - packages/fr-cncd/src/fr_cncd/*.py
+  - packages/fr-herdr/src/fr_herdr/*.py
+  - packages/fr-claude-cloud/src/fr_claude_cloud/*.py
+  - tests/unit/test_reachability.py
+  - tests/unit/test_vk_bridge_discover.py
+  - tests/unit/test_tick_workitem.py
+  - tests/unit/test_settings_quiet.py
+  - tests/unit/test_placement_stealth_resume.py
+  - tests/unit/test_apply_*.py
+  - tests/unit/test_cncd_*.py
+  - tests/integration/test_bridge_*.py
+  - tests/unit/test_tripwire_artifact_paths.py
+  - plugins/super-fr-dispatch/skills/fr-dispatch/SKILL.md
+  - .opencode/**
+  - .hermes/**
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 1000
+tasks:
+- number: 1
+  title: Reachability under quiet is a pushed feature root on origin/fr
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_reachability.py, on the `Product` and `quiet` fixtures of tests/unit/test_placement_merged.py: for a plan and spec pushed in `feat/a`'s feature root, `fr.workflow.reachability.unreachable_paths(root, paths, branch="feat/a")` is empty; with the feature root committed in the local `fr` worktree but not pushed, it names each path and the message says `push the fr branch` (never `merge to the default branch`); with `origin/fr` unreadable it raises the view's refusal. Under `repo` the 689 lines of existing tests pass unchanged (`origin/HEAD`). The item-level gate `fr_dispatch.reachability.unreachable_inputs` gives the same answers through the forge read of the `fr` branch. Run: FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: make `unreachable_paths` ask `fr.artifacts.view.view_for(root)` (ref and prefix by placement; plan 1's view) instead of the fixed `ORIGIN_HEAD`, and give `fr_dispatch.reachability._missing_remotely` the ref and the feature prefix. Run the file and `uv run pytest tests/unit/test_tripwire_tick_source_neutral.py tests/unit/test_import_direction.py -q --no-cov`: green.
+- number: 2
+  title: fr apply --to and the bridge find plans across feature roots, or refuse loudly
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: (a) tests/unit/test_settings_quiet.py and test_placement_stealth_resume.py: invert the two tests that pin `_refuse_dispatch_outside_repo`: `fr apply <plan> --to <runner> --yes` under quiet dispatches when the plan and spec are reachable, and `fr apply --all` lists the plans of every feature root. (b) tests/unit/test_vk_bridge_discover.py: `fr_dispatch.discover_plans(checkout)` in a bridge checkout on the default branch of a quiet repo returns the plans of every unmerged feature root read at `origin/fr`, creates no worktree and no directory in the checkout (assert the tree and `git worktree list` are unchanged), and raises a named error when `origin/fr` cannot be read: it never returns `[]` for an unreadable ref. (c) tests/unit/test_tick_workitem.py: a work item's refs for a quiet plan name the feature root (`features/<fid>/docs/fr/plans/<slug>/...` at ref `fr`), built from the plan's feature id, which `fr.parser` now records beside `repo_relative_dir`. Run: FAIL.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: remove `_refuse_dispatch_outside_repo` from packages/fr/src/fr/commands/apply_cmd.py and make `_check_plan_reachable_on_origin_head` call the placement-aware gate; read plans in `discover_plans` and in `fr apply --all` through `view.every("plan")`, parsed from texts (`fr.parser` gains a from-texts entry); extend `item_graph.plan_artifact_refs` and `_repo_relative_spec_path` with the feature prefix and ref. Remove the dispatch modules from plan 1's `PENDING_READERS`. Run the three files and `uv run pytest tests/integration/test_bridge_shape_binding.py -q --no-cov`: green.
+- number: 3
+  title: Each runner gets the spec and plan under quiet
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: packages/fr-cncd tests: the cncd payload for a phase item carries the spec file's bytes beside the plan folder's (today only the plan folder), under both placements, and the runner-side path it names is the feature-root path. packages/fr-herdr and packages/fr-claude-cloud tests: the brief of a `unit="run"` item under quiet names the run's branch and says the artifacts are on the `fr` branch, with the one command that fetches them (`git fetch origin fr fr-config`), and the contract tests of `fr_dispatch.testing` pass for both. Neither runner imports `fr.triage` (tests/unit/test_import_direction.py). Run: FAIL.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: add the spec to `fr_cncd.runner`'s payload and the line to the two briefs. Scenario: create `tests/scenarios/quiet-default.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py with a section that, on the installed candidate `fr`, shows `fr apply --to` dispatching a quiet plan through a stub runner, and the bridge discovery listing it from a checkout on the default branch with no worktree made; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_default -q --no-cov`. Update docs/explainers/01-fr-goal.md and fr-dispatch.md (they say dispatch is refused under quiet), the fr-dispatch skill and its mirrors, and AGENTS.md's PR-workflow line on `fr apply --yes`. Set the row: `uv run fr acceptance set-status --id dispatch-under-quiet --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,75 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The old release path and the hold's readers are removed (R35)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - release-without-hold
+  skeleton: true
+  tier: standard
+  files:
+  - scripts/release.py
+  - scripts/release_program.py
+  - scripts/release_check.py
+  - .github/workflows/release.yml
+  - .github/ci-budget.yaml
+  - packages/fr/src/fr/release_status.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/commands/triage_cmd.py
+  - packages/fr/src/fr/triage/check.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/queue_exec.py
+  - tests/unit/test_release_*.py
+  - tests/integration/test_release_shard_ids.py
+  - tests/unit/test_scenario_tier_commands.py
+  - tests/unit/test_ci_budget.py
+  - .changes/*.yaml
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: 'Smoke: release.py reads no hold (R35)'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_release_script.py: `test_release_py_names_no_hold` (the module has no `HOLD_REF`, `parse_hold`, `fetch_hold`, `check_hold`, `clear_hold` or `_run_hold_decide`, and a run with a `refs/heads/fr-hold/queue` present on the remote behaves exactly as one without it); tests/unit/test_release_status.py: `release_status` takes no `hold` argument and `ReleaseStatus` has no `held` or `hold_unknown`. Run `uv run pytest tests/unit/test_release_script.py tests/unit/test_release_status.py -q --no-cov`: FAIL.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: delete the hold block and its four call sites from scripts/release.py and its header text, `hold_verdict` and `Held` from packages/fr/src/fr/release_status.py, the `hold` facts key from commands/release_cmd.py, and the about 20 hold tests the two test files hold. Re-run: green. Commit.
+- number: 2
+  title: The workflow only checks and tags; a train is the only way to release (R35)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_release_workflow.py: release.yml's triggers are a push to `main` and the daily schedule (no `fr-hold/**`, no `workflow_dispatch` `version` input); its jobs are `guard` and one job that runs `scripts/release_check.py` in the `release` environment; `hold-relay`, `prepare`, `collect`, the `test` shards, `split-check` and `publish` are gone; the token it mints has contents and issues write and is used to push tags and keep the two issues only. tests/unit/test_release_script.py: scripts/release.py keeps no `prepare`, `materialise`, `test-shard` or `publish` entry, and a repo whose `queue.release` is not `train` gets one line from the check: no release is made by the workflow, with `fr triage queue release` named. `QueueBlock.release` accepts `train` and `none`; `workflow` still loads and is read as `none`, with one notice. tests/unit/test_scenario_tier_commands.py no longer pins the release shards' command lines. `.github/ci-budget.yaml`'s Release budget returns to the default. Run: FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: delete the old jobs and entries; what plan 3 moved into scripts/release_program.py and scripts/release_check.py stays, and scripts/release.py is removed when nothing imports it (else it keeps only what the two import). `fr triage check`'s `release_unstated_repos` (packages/fr/src/fr/triage/check.py) now names `train` and `none`. Delete the remote ref in the same PR's description as a note for the operator only if it still exists (`git ls-remote origin refs/heads/fr-hold/queue`): removing a ref is not a step of this phase. Rewrite AGENTS.md's "Release / version bumping" section and docs/merge-protection.md to the one path. Add `.changes/<branch-slug>.yaml` (`bump: minor`, summary: `fr settings init` sets up the quiet placement by default; runner dispatch works under quiet; the release workflow only checks and tags). Set the row: `uv run fr acceptance set-status --id release-without-hold --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
