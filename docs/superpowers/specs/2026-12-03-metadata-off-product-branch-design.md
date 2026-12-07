@@ -176,10 +176,10 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R40 | A repo on `repo` with an `origin` prints one deprecation notice per process naming the setup command and `fr placement move --to quiet`. Nothing is moved unasked. |
 | R41 | R40's notice is in the code from this spec's last plan but is printed only when one constant says so. A later PR sets it, after: three consecutive waves on super-fr with no open issue labelled `placement-defect`, and runner dispatch works under quiet (R42). |
 | R42 | Dispatch reachability under quiet is "the spec and plan are in a pushed feature root on `origin/fr`". `fr apply --to` and the bridge's plan discovery work under quiet across feature roots, read through the view (R1) with no worktree made in the bridge's checkout; the bridge refuses loudly when it cannot read them, and never reports no plans. A work item's refs name the feature root. The cncd runner's payload carries the spec file with the plan folder. |
-| R43 | `fr placement move` carries every tracked file below the two artifact trees, including `docs/acceptance/evidence/`. A row's ref to a file below either tree is resolved through the artifact view (R1) after the move, under the old root's name too (R48), so `fr acceptance check` still passes. The move's last step also removes from the product branch the directory the repo's `export.path` names (R16; here `docs/triage/`), and no other directory. It does not touch `.changes/`: no fragment is pending at the move (R44), and what is left there (this repo's README) is deleted by this repo's removal PR as a step of its cut-over op. |
+| R43 | `fr placement move` carries every tracked file below the two artifact trees, including `docs/acceptance/evidence/`. A row's ref to a file below either tree is resolved through the artifact view (R1) after the move, under the old root's name too (R48), so `fr acceptance check` still passes. The move's last step removes the two artifact trees from the product branch and no other directory: R16 retired the key that named an export directory, so the move cannot know one. This repo's removal PR also deletes `docs/triage/` and what is left below `.changes/` (its README), as a step of its cut-over op. |
 | R43a | `fr placement move --to quiet` first creates `fr-config` in one commit that holds the switch and every configuration file, `.fr/plan-config.yaml` and `.fr/profiles.yaml` included. That step needs no switch on the `fr` branch and runs before the branch's rule exists, so it opens no PR; the setup of R23 creates the rule afterwards. When `fr-config` already exists, a file that differs goes through R21. |
 | R44 | The move refuses while any queue entry is building or landing, any close-out is under way, or an archive or export PR is open, or a change fragment on the product branch has not been released. It names each blocker. |
-| R45 | A rehearsal scenario moves a fixture repo of this repo's shape (live and archived artifacts, fragments with amendments, an in-flight branch, configuration) against a local remote, then checks: the fold is equal, `fr validate artifacts` passes, `migrate-branch` carries the in-flight branch, a stubbed-forge batch dispatches, lands, closes out with no PR, the reverse move restores the two artifact trees (not the export directory, which R16 retired), and `fr run adopt` finds a plan that no run has started on the moved clone. |
+| R45 | A rehearsal scenario moves a fixture repo of this repo's shape (live and archived artifacts, fragments with amendments, an in-flight branch, configuration) against a local remote, then checks: the fold is equal, `fr validate artifacts` passes, `migrate-branch` carries the in-flight branch, a stubbed-forge batch dispatches, lands, closes out with no PR, the reverse move restores the two artifact trees and nothing else, and `fr run adopt` finds a plan that no run has started on the moved clone. |
 | R46 | After the move, no file on the default branch lies below `docs/superpowers/`, `docs/fr/`, `docs/acceptance/` or `docs/triage/`, and a tripwire fails a PR that adds one. `.changes/` joins that list when the fragments move (R54). |
 | R47 | fr's artifact root is `docs/fr/` under every placement (`features/<feature-id>/docs/fr/…` on the `fr` branch). The name is one constant in `fr.artifacts.paths`; skills, rules, briefs and hooks take it from there or from `fr settings paths`. `docs/acceptance/` keeps its name. |
 | R48 | `fr placement move` and `fr migrate artifacts --yes` rename `docs/superpowers/` to `docs/fr/`, the archive below `implemented/` included, as path moves that change no file's bytes. For one minor release a reader that finds only the old root refuses, naming `fr migrate artifacts --yes`; the fr-enabled test of the hooks, the OpenCode plugin and `validate-plans.sh` accepts either root for good, so an unmigrated repo's base clone stays gated. |
@@ -718,7 +718,7 @@ Order:
    repo against a local remote, as an op whose evidence is the fold comparison and the
    validation result. The cut-over is an op held by the devops gate, between waves: the
    queue is empty, no close-out is under way, open archive and export PRs are closed. Its
-   steps: wait for a final release, so that no change fragment is pending (R44); copy the inputs below
+   steps: cut a final release by hand with an explicit version, so that no change fragment is pending (R44; this plan's own gate holds the automatic final); copy the inputs below
    `docs/triage/` to the scope's state branch (R16); run `fr
    placement move --to quiet`, which creates `fr-config` with the switch and the
    configuration in one commit (R43a) and then moves the artifacts; create the `fr-config`
@@ -747,8 +747,8 @@ Order:
    installing the app on the repos that should have it; a run with `--yes` on the repos
    chosen. Its evidence is the final listing with every name redacted.
 
-`docs/triage/` (42 files) stops being written with R16 (plan 1) and leaves `main` in the
-removal PR (R43), after its inputs were copied to the state branch (R16). Pages and rules that name a path below
+`docs/triage/` (42 files) stops being written with R16 (plan 1) and is deleted by this
+repo's removal PR (R43), after its inputs were copied to the state branch (R16). Pages and rules that name a path below
 `docs/superpowers/` are rewritten to slugs (R20) in the removal PR.
 
 ## Design shape

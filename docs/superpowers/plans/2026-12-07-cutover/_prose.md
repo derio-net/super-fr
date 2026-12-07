@@ -1,5 +1,8 @@
 # Cut-over
 
+> After the plan review (2026-12-07) this plan has seven phases: a new phase 1 puts every path literal behind the root constant, and the phases drawn below as 1 to 6 are now 2 to 7. A new op, `release-final`, precedes the move.
+
+
 Plan 2 of 4 for spec `2026-12-03-metadata-off-product-branch` (R21–R23, R25–R27, R43–R48
 with R43a, R54, R55). It starts after plan 1 (`2026-12-07-readers-and-closeout`) has
 landed and been released, on a branch of its own.

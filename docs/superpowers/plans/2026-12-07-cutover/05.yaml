@@ -1,76 +1,74 @@
 schema_version: 2
 phase:
   number: 5
-  title: This repo's CI and release work with artifacts and configuration off main
-    (R25-R27)
+  title: Configuration PRs are opened by an app through a dispatched workflow (R21-R23)
   tag: agentic
   depends_on:
   - 1
+  - 2
   tracking_issue: null
   acceptance:
-  - ci-reads-fr-branches
+  - config-change-by-app
   tier: standard
   files:
-  - .github/workflows/*.yml
+  - packages/fr/src/fr/config/change.py
+  - packages/fr/src/fr/config/app.py
+  - packages/fr/src/fr/config/protection.py
+  - packages/fr/src/fr/git_policy/sites.py
+  - packages/fr/src/fr/placement/quiet.py
+  - packages/fr/src/fr/commands/settings_cmd.py
+  - packages/fr/src/fr/defaults/**
+  - plugins/super-fr/defaults/**
+  - scripts/setup-config-app.sh
+  - scripts/sync-defaults-data.py
+  - .github/workflows/fr-config-change.yml
   - .github/ci-budget.yaml
-  - scripts/ci_lane.py
-  - scripts/build-site.py
-  - scripts/release.py
-  - scripts/split_check.py
-  - pyproject.toml
-  - tests/conftest.py
-  - tests/fr_scope.py
-  - tests/records_audit.py
-  - tests/unit/test_ci_lane*.py
-  - tests/unit/test_ci_lanes_workflow.py
-  - tests/unit/test_records_*.py
-  - tests/unit/test_pages_workflow.py
-  - tests/unit/test_build_site.py
-  - tests/unit/test_release_script.py
-  - tests/unit/test_tripwire_own_artifacts.py
-  - tests/unit/test_tripwire_unarchived_plans.py
-  - tests/unit/test_transition_gate.py
-  - tests/unit/*.py
-  - packages/fr/src/fr/artifacts/registry.py
-  - packages/fr/src/fr/artifacts/validate.py
-  - packages/fr/src/fr/artifacts/view.py
-  - packages/fr/src/fr/artifacts/runner.py
-  - tests/unit/test_validate_artifacts.py
-  - tests/unit/test_artifact_view.py
+  - tests/unit/test_config_change_pr*.py
+  - tests/unit/test_config_app*.py
+  - tests/unit/test_setup_config_app.py
+  - tests/unit/test_ci_budget.py
+  - tests/unit/test_tripwire_shipped_defaults.py
+  - docs/merge-protection.md
   - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
   - AGENTS.md
-  estimate_lines: 1100
+  - packages/fr/src/fr/ghclient.py
+  - packages/fr/src/fr/real_gh*.py
+  - packages/fr/src/fr/real_glabclient.py
+  - packages/fr/src/fr/real_teaclient.py
+  - scripts/workflows/*.yml
+  - tests/unit/fakes.py
+  estimate_lines: 900
 tasks:
 - number: 1
-  title: Scripts read configuration from origin/fr-config when the repo is quiet (R25)
+  title: fr proposes a branch and dispatches the workflow; without the app it opens the PR itself (R21, R22)
   steps:
   - id: P5.T1.S1
     text: |-
-      RED: tests/unit/test_ci_lane.py: `request_label()` returns the label from `git show origin/fr-config:.fr/ci.yaml` when the switch there says quiet and the checkout holds no `.fr/ci.yaml`, exits 2 naming `git fetch origin fr-config` when the ref is missing, and reads the checkout file under `repo`. tests/unit/test_build_site.py: the same three cases for scripts/build-site.py's read of `.fr/docs.yaml`. tests/unit/test_pages_workflow.py and a new test of acceptance-report.yml: pages.yml has a daily schedule and no `docs/acceptance/**` or `.fr/docs.yaml` path trigger, its checkout fetches full history, and its report link names the `fr` commit; the debt job runs on pushes to `main` and on the schedule and no longer runs `fr debt archive-pr`; `site-build` in ci.yml fetches full history; no workflow uploads a path below `docs/acceptance/`. Run: FAIL.
+      RED: tests/unit/test_config_change_pr.py with the fake forge: when the default branch holds `.github/workflows/fr-config-change.yml` and the repo variable `FR_CONFIG_APP_ID` is set (both read through the forge client), `open_change` pushes `fr-config-proposal/<kind>-<hash>`, calls `dispatch_workflow(repo, "fr-config-change.yml", {"proposal": <branch>})`, opens no PR itself and returns a `Proposed` that names the branch; a second call for the same change dispatches nothing (the dedup of `_earlier_proposal` covers both prefixes). When either the workflow or the variable is missing, it behaves as today (PR under the operator's credential) and prints once that executable configuration stays degraded until a second reviewer approves. When the dispatch is refused, it says so and leaves the proposal branch for a retry. No test and no code path reads a key or a token of the app. Run: FAIL. No forge client method reads a repository variable today: the test uses a new `repo_variable(repo, name) -> str | None`. `dispatch_workflow` takes `inputs` by keyword only (ghclient.py:499).
   - id: P5.T1.S2
     text: |-
-      GREEN: one helper in each script (`config_text(rel)`: checkout file under `repo`, `git show` under quiet), and the workflow edits. Run green.
+      GREEN: add packages/fr/src/fr/config/app.py (`app_available(client, repo) -> bool`, cached per command) and the branch in `open_change`; register the dispatch's posture in packages/fr/src/fr/git_policy/sites.py beside the existing change-PR site; add `PROPOSAL_REFSPEC` beside `CHANGE_REFSPEC` in placement/quiet.py. Run the file and tests/unit/test_config_change_pr_dedup.py green. Add `repo_variable` to ghclient.py, real_ghclient.py and real_ghrestclient.py; glab and tea answer `None`.
 - number: 2
-  title: The bookkeeping lane and the artifact-tests job are removed (R26)
+  title: The workflow copies a tree and runs nothing from the proposal (R21)
   steps:
   - id: P5.T2.S1
     text: |-
-      RED: rewrite tests/unit/test_ci_lanes_workflow.py and tests/unit/test_ci_lane.py to the four lanes (`full`, `light`, `landed`, `deferred`): `ci_lane.py classify` never answers `bookkeeping`, `LANE_RULES` has no such key, ci.yml has no `artifact-tests` job and `ci-ok` does not need it, and pyproject.toml has no `reads_records` marker. Then the rule for a test that reads this repo's artifacts: add to tests/unit/test_tripwire_own_artifacts.py a check that no `own_artifacts` module calls `pytest.skip` or returns early on a missing artifact tree, and fix the two that do (tests/unit/test_tripwire_unarchived_plans.py, tests/unit/test_transition_gate.py) to fail with the fetch named. Run: FAIL.
+      RED: tests/unit/test_config_app_workflow.py parses the workflow file fr ships (`plugins/super-fr/defaults/workflows-ci/fr-config-change.yml`, copied to this repo's `.github/workflows/`): its only trigger is `workflow_dispatch` with one input; it refuses an input that does not match `^fr-config-proposal/[a-z0-9-]+$` and a proposal whose tree holds a path outside `.fr/`; its token step is the sha-pinned `actions/create-github-app-token` with `permission-contents: write` and `permission-pull-requests: write` for this repository only; no step checks the proposal out into the workspace or runs a file from it (the commit is made with `git commit-tree <proposal tree> -p origin/fr-config`); it pushes `fr-config-change/<same suffix>`, opens the PR against `fr-config` and deletes the proposal branch. Also: the file is named in `.github/ci-budget.yaml` with `exclude: true` (tests/unit/test_ci_budget.py's watch-list tripwire). Run: FAIL. The workflow's source path is decided: `scripts/workflows/fr-config-change.yml` in this repo, copied by the setup script to a repo's `.github/workflows/`. It is no fourth kind of shipped defaults (tests/unit/test_tripwire_shipped_defaults.py keeps three).
   - id: P5.T2.S2
     text: |-
-      GREEN: delete `BOOKKEEPING`, `bookkeeping_run`, `bookkeeping_lane` and `BOOKKEEPING_REQUIRED` from scripts/ci_lane.py, the job and its conditions from ci.yml, tests/unit/test_ci_lane_bookkeeping.py, tests/records_audit.py with its conftest wiring and tests/unit/test_records_{audit,budget,timeout}.py, and the marker. Give the `own_artifacts` tests one fixture in tests/conftest.py, `own_artifact_root`, that under quiet materialises this repo's artifacts from `origin/fr` through the view into a session directory and fails (never skips) when the ref is absent; point the modules that resolve the checkout root for artifacts at it. Update AGENTS.md's "CI lanes" paragraph. Run {t('tests/unit/test_ci_lane.py', 'tests/unit/test_ci_lanes_workflow.py', 'tests/unit/test_tripwire_own_artifacts.py', 'tests/unit/test_scenario_tier_commands.py')}: green.
+      GREEN: write the workflow; ship it as package data through `scripts/sync-defaults-data.py` only if the shipped-defaults tripwire (tests/unit/test_tripwire_shipped_defaults.py) is extended to a fourth kind in the same diff with its reason; otherwise keep it under `scripts/` beside the setup script and say which in the phase note. Run green. Path as decided in the RED: `scripts/workflows/`, not the defaults tree.
 - number: 3
-  title: A release migrates nothing; a read across features migrates in memory (R27)
+  title: One setup command per repo (R23)
   steps:
   - id: P5.T3.S1
     text: |-
-      RED: (a) tests/unit/test_release_script.py: `make_release_commit` never runs `fr migrate artifacts`, and `verify_staged` refuses a staged path below an artifact tree. (b) tests/unit/test_artifact_view.py: with a registered migration from version n to n+1 of a kind, `view.every(kind)` returns a merged feature's file at n already in the n+1 shape (the file on `fr` is byte-identical afterwards); a root whose stamp is newer than this fr is listed in `view.newer` with its feature id and stamp, and the other roots are still returned; `fr migrate artifacts --yes` under quiet writes only the caller's own unmerged feature root, in its own commit, and reports a merged root as frozen. (c) tests/unit/test_validate_artifacts.py: `fr validate artifacts` on the default branch in CI accepts a stale artifact a registered migration moves (today only with `--allow-migratable`). Run: FAIL.
+      RED: tests/unit/test_setup_config_app.py, in the style of tests/unit/test_setup_release_app.py (a fake `gh` on PATH): `scripts/setup-config-app.sh <owner/repo>` with `--dry-run` prints each step and writes nothing; with the app installed on the repo it checks the installation's permissions are exactly contents write, pull requests write and metadata read, copies the workflow in a PR, refuses that step, naming `--accept-single-approver`, when the default branch's rules require an approving review (the app is a second identity, so one person could open and approve a PR alone, R23), and adds it when the flag is given, sets the repo variable `FR_CONFIG_APP_ID`, and creates the ruleset `protect fr-config` (pull request required, one approval, stale approvals dismissed, no force-push, no deletion, no bypass actor) only when `fr-config` exists; without the app it creates the ruleset alone and prints that a second reviewer must approve configuration PRs. It never reads a key: the org secret is set by an org owner, and the script says where. A second run changes nothing. `fr settings check` names the command when `protection.branch_protection` finds the rule missing. Run: FAIL.
   - id: P5.T3.S2
     text: |-
-      GREEN: delete `_run_migrate`, its call, `LIVE_PLAN_META_RE` and `LIVE_ARTIFACT_RE` from scripts/release.py; add `migrate_text(kind, text) -> str` to packages/fr/src/fr/artifacts/runner.py (the registered chain applied to a string) and call it in the view's cross-feature reads; make `registry.own_feature` consult `placement.merged.merged_features`; make `--allow-migratable` the default of `fr validate artifacts` in the CI context. Update `.claude/rules/artifact-versioning.md` (section "Moving current_version makes this repo's own CI red") and its mirror. Scenario: extend `tests/scenarios/quiet-readers.sh` with a section that, on the installed candidate `fr`, shows `fr acceptance check`, `fr docs check` and `scripts/build-site.py` answering in a detached clone of a quiet fixture whose configuration is only on `origin/fr-config`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Set the row: `uv run fr acceptance set-status --id ci-reads-fr-branches --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      GREEN: write the script from the steps of scripts/setup-release-app.sh that apply (no environment step, no key step); make `protection.fix_text` name it. Document the consumer steps in docs/merge-protection.md (a section for `fr-config`, the app's permissions, why its key may be an org secret: it bypasses no rule). Set the row: `uv run fr acceptance set-status --id config-change-by-app --status walk-owed --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (the live proof is Test Plan step 3) (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P5.T1.S1:

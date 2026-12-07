@@ -1,7 +1,7 @@
 schema_version: 3
 ops:
 - id: rehearse-cutover
-  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence. The evidence also shows `fr run adopt` finding this spec's two later plans on the moved clone.
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the fold comparison and the validation result as evidence. The evidence also shows `fr run adopt` finding this spec's two later plans on the moved clone. The scratch clone has its pending change fragment removed first (the move refuses while one is tracked), and a local remote has no PR to read, which the move says.
   phase: post-merge
   check: proof
   commands:
@@ -12,22 +12,33 @@ ops:
   - fr acceptance status > "$SCRATCH/after.txt" && diff "$SCRATCH/before.txt" "$SCRATCH/after.txt"
   - fr validate artifacts
 - id: copy-triage-state
-  summary: Copy the files of docs/triage/ that the architecture and origins pages read into the scope's state branch, so the pages render after docs/triage/ leaves main.
+  summary: Copy the inputs kept below docs/triage/ (judgements, origins, subsystems, architecture/, snapshots/, history/) to the scope's state branch fr-triage/s-f7ea4061 on origin, with the triage state writer, before the directory leaves main.
   phase: post-merge
   needs:
   - rehearse-cutover
   mutating: true
-  check: proof
+  check: git fetch -q origin fr-triage/s-f7ea4061 && git cat-file -e origin/fr-triage/s-f7ea4061:subsystems.yaml
   undo:
     none: the state branch keeps its history; the copy adds files and removes none
-- id: move-to-quiet
-  summary: Between waves and after a final release, run the move on this repo. It creates fr-config with the switch and the configuration, then moves the artifacts to the fr branch.
+- id: release-final
+  summary: 'Cut a final release by hand with an explicit version: this plan''s own post-merge gate holds the automatic final, and the move refuses while a change fragment is pending (R44).'
   phase: post-merge
   needs:
   - copy-triage-state
   mutating: true
   interactive: true
-  check: 'git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'''
+  check: git fetch -q origin main && test -z "$(git ls-tree --name-only origin/main .changes/ | grep -v README.md)"
+  apply: gh workflow run release.yml -f version=<X.Y.Z>
+  undo:
+    none: a release is not withdrawn; a later release supersedes it
+- id: move-to-quiet
+  summary: Between waves and after a final release, run the move on this repo. It creates fr-config with the switch and the configuration, then moves the artifacts to the fr branch.
+  phase: post-merge
+  needs:
+  - release-final
+  mutating: true
+  interactive: true
+  check: 'git fetch -q origin fr-config && git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'''
   apply: fr placement move --to quiet
   undo: fr placement move --to repo
 - id: protect-fr-config
@@ -37,7 +48,7 @@ ops:
   - move-to-quiet
   mutating: true
   interactive: true
-  check: fr settings check
+  check: gh api repos/derio-net/super-fr/rules/branches/fr-config --jq 'map(.type)|index("pull_request")!=null' | grep -q true
   apply: scripts/setup-config-app.sh derio-net/super-fr
   undo:
     none: remove the ruleset `protect fr-config` in the repository settings
@@ -51,13 +62,13 @@ ops:
   undo:
     none: each branch's migration is one commit on that branch; revert it there
 - id: land-removal
-  summary: Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. This repo's removal PR also deletes what is left below .changes/ (its README); the generic move does not.
+  summary: 'Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. This repo''s removal PR also deletes what is left below .changes/ (its README); the generic move does not. It also deletes docs/triage/ (the move no longer knows an export directory) and rewrites the pages that link a removed path (docs/reference/components.md has one). Not undone by the reverse move: docs/triage/ and .changes/README.md.'
   phase: post-merge
   needs:
   - protect-fr-config
   - carry-branches
   mutating: true
-  check: test -z "$(git ls-tree -r --name-only origin/main -- docs/superpowers docs/fr docs/acceptance docs/triage .changes)"
+  check: git fetch -q origin main && test -z "$(git ls-tree -r --name-only origin/main -- docs/superpowers docs/fr docs/acceptance docs/triage .changes)"
   undo: fr placement move --to repo
 - id: config-change-live
   summary: Propose one configuration change with fr, see the app open the PR, approve and merge it, and run fr verification walk on the new candidate-install.

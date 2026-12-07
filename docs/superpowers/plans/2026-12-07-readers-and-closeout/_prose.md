@@ -1,5 +1,8 @@
 # Readers and close-out
 
+> After the plan review (2026-12-07) phase 5 was split: phase 5 builds the close-out and its verb, and a new phase 8 makes the driver and the gate walkers call it.
+
+
 Plan 1 of 4 for spec `2026-12-03-metadata-off-product-branch` (R1–R20, R24).
 
 ## What it does
