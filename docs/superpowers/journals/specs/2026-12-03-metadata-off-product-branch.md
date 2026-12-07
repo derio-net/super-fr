@@ -985,3 +985,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-move-removes-config-copies created=2026-12-07T22:25:18+00:00 decided_by=agent -->
 ### d-move-removes-config-copies · decision · the move's removal commit deletes the artifact trees and the product copies of the carried .fr files, and the reverse move restores both (q2-7)
+
+<!-- fr:journal kind=decision scope=spec id=d-adopt-moved-plan created=2026-12-07T22:25:20+00:00 decided_by=agent -->
+### d-adopt-moved-plan · decision · fr run adopt takes an unstarted plan from a moved/<spec> feature root by moving it into the caller's feature root in one commit on fr (q2-2)
