@@ -574,3 +574,8 @@ R29b lists every carrier behind one reader; R57 names the rename
 ### rev2-s29 · finding [open] (reviewer: in scope) · the passed label of devops-post at a long environment name passes the 50-character limit
 
 Raised by the second independent spec review, 2026-12-07, as s29.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s29-resolved created=2026-12-07T15:31:20+00:00 state=fixed resolves=rev2-s29 -->
+### rev2-s29-resolved · finding [fixed] · resolves rev2-s29: the passed label of devops-post at a long environment name passes the 50-character limit
+
+R29a limits the name to 26 characters, with refusals
