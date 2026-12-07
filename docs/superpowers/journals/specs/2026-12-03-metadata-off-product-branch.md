@@ -898,3 +898,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p2-1 created=2026-12-07T18:34:06+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p2-1 · decision · review-size: the migrations, skills and mirrors are split from the vocabulary change of phase 1
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p3-1 created=2026-12-07T18:34:08+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p3-1 · decision · ask: R29c to R29g, each gate as a unit, landing order, no barrier
