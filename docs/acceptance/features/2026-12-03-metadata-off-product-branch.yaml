@@ -300,6 +300,20 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: train-failures-recover
+    capability: merge queue
+    acceptance: 'Each way a train can fail has a recovery: a version number that breaks
+      the tests does not stop changes from landing, a gate that changes while a train
+      is tested never yields a wrong release, an untagged release is tagged later or
+      replaced, and a release owed too long is reported.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R53
+    - spec:2026-12-03-metadata-off-product-branch#R53a
+    - spec:2026-12-03-metadata-off-product-branch#R53b
+    - spec:2026-12-03-metadata-off-product-branch#R53c
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
   - id: release-without-hold
     capability: release
     acceptance: 'A release is cut once per landed train: a final when no merged change
