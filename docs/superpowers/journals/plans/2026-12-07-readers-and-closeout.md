@@ -181,3 +181,108 @@ the diff-based drift path (cursor_paths, pick_cursor) was deleted in the green s
 ### p2-review-substitutions · discovery · phase 2 review: a drive pass is not scenario-able, drift now needs a clone, and the exit's config comes from the config space (phase 2)
 
 p2-r4: a drive pass needs a forge; the scenario stays release status, and the driver's loose-ledger read is covered end to end on a real quiet clone (test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin_fr). The cloud-triage-version-drift scenario now serves cursors from the clone's commit (DRIFT_HEAD) since drift reads the clone's view, not the forge. p2-r1: ConfigSpace.snapshot copies fr-config's tip into the exit's snapshot, dropping its placement switch. p2-r9: intent_anchor's up to four listings per anchorless non-repo PR are kept (bounded, once per collect); the plan read is narrowed with view.files(below=) and the view is cached per repo per pass.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · under quiet the ledger's exit overlays configuration from the product ref, which holds no .fr/ (phase 2)
+
+Remap, gates off, repo strategies and the runbook were ignored under quiet, so R4's 'as under repo' failed. The plan step prescribed the product-ref overlay.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · cursor-named spec and plan paths were not held to their kind directories (phase 2)
+
+A cursor on the unreviewed fr branch could copy fr-branch files into configuration locations of the snapshot, around the reviewed fr-config tier. Raised by the automated security review (S2) and confirmed by the reviewer; '..' and absolute paths were already neutralised.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=out -->
+### p2-r3 · finding [open] (reviewer: out of scope) · the ledger reads the fr branch tip under quiet, not a commit anchored to the merged PR (phase 2)
+
+Raised by the automated security review (S1).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · quiet-readers.sh covers only fr release status, not fr triage drive pass (phase 2)
+
+P2.T3.S3 asks for both, and the refusal without origin/fr.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · the blockers test asserted a tautology on an empty journal (phase 2)
+
+test_triage_ledger_quiet.py:92-103 could not fail.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · the drift driver test's read assertion was built by the fixture itself (phase 2)
+
+test_triage_drift.py:259-262, 327-330 could not fail.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · _drift listed the run cursors up to three times and the third read escaped the try (phase 2)
+
+Up to 9 git processes per batch; a ViewUnreachable escaped _drift. drift.py's docstring named the deleted pick_cursor.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Checkout.view() SettingsError unmapped at two queue sites; view_of_repo turned it into no clone (phase 2)
+
+wave_driver_queue.py:654, :714; wave_driver_reach.py:195-208.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · avoidable reads: every live plan per batch, view rebuilt per call, up to four anchor listings (phase 2)
+
+plan_overlap.py:155; wave_driver_reach.view_of_repo; runview.intent_anchor.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-07T23:58:26+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · with no clone the off-branch anchor read 'no matching intent file' instead of unread (phase 2)
+
+collect.py:453-459; P2.T2.S2 asks for unread.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-07T23:58:26+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 10 findings (9 in scope, 1 out); all in-scope fixed, two with a part refuted (phase 2)
+
+Independent reviewer over b7021d52a..eeb203edd against spec R4, the d-review-view trust model and plan phase 2, also weighing the automated security review's S1 and S2. Fixes in 9f6ab1f57..7f35e25e2; fast tier green after the last commit (15337 passed, 119 skipped).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: under quiet the ledger's exit overlays configuration from the product ref, which holds no .fr/ (phase 2)
+
+Under quiet and stealth the exit's .fr/ and runbook come from the config space tip (ConfigSpace.snapshot); test test_the_exit_reads_the_configuration_of_the_config_space (9f6ab1f57).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: cursor-named spec and plan paths were not held to their kind directories (phase 2)
+
+_within refuses a spec outside spec/spec-archived and a plan outside plan/plan-archived before the snapshot; test test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused, both readers (9f6ab1f57).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=open resolves=p2-r3 out_of_scope=true -->
+### p2-r3-resolved · finding [out-of-scope] · resolves p2-r3: the ledger reads the fr branch tip under quiet, not a commit anchored to the merged PR (phase 2)
+
+Not caused by this change: the spec (section D, the fr branch stays unreviewed) and decision d-review-view make the fr branch tip the source of a quiet feature's artifacts, and R4's rows-walked pass needs walks that land on fr after the merge, so anchoring the read to the merge-time fr commit would break R4. For a merged PR outside a batch, _run_text already checks the cursor records that PR.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: quiet-readers.sh covers only fr release status, not fr triage drive pass (phase 2)
+
+The driver's ledger read is proven end to end on a real quiet clone, reading the row and refusing without origin/fr: test test_the_drivers_loose_ledger_reads_the_quiet_row_and_refuses_without_origin_fr. A drive pass inside the scenario would need a fake gh with captured routes for that repo, so the scenario stays on fr release status (discovery p2-review-substitutions).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: the blockers test asserted a tautology on an empty journal (phase 2)
+
+test_with_blockers_the_plan_and_its_ops_are_read_from_the_fr_branch asserts the exact blockers, one op and one unwalked row (bdf63acda).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: the drift driver test's read assertion was built by the fixture itself (phase 2)
+
+The drift test asserts the reads a recording FakeView.asked saw, kind, branch and head commit per read.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: _drift listed the run cursors up to three times and the third read escaped the try (phase 2)
+
+_drift reads the run files once inside the try and passes them to cursor_for and branch_cursors; read count asserted in test_a_pass_rehomes_only_the_run_on_another_major_once; docstring fixed (40e7591f3).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Checkout.view() SettingsError unmapped at two queue sites; view_of_repo turned it into no clone (phase 2)
+
+Both queue sites go through _run_found/_batch_run, which catch the view's SettingsError; view_of_repo raises a TriageError with the reason; test test_a_view_that_cannot_be_made_is_said_with_its_reason_not_as_no_clone.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: avoidable reads: every live plan per batch, view rebuilt per call, up to four anchor listings (phase 2)
+
+view.files(below=) reads one plan folder (test_files_below_reads_only_that_folder_of_the_kind) and the view is cached per repo per pass. intent_anchor's up to four listings are kept: it runs once per anchorless PR per collect, after forge calls that cost far more.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-07T23:58:26+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: with no clone the off-branch anchor read 'no matching intent file' instead of unread (phase 2)
+
+With no clone the reason is 'no clone of <repo>: intent not read'; test test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none.
