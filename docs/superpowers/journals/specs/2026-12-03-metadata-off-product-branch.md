@@ -689,3 +689,8 @@ Decided by the operator on 2026-12-07, after d-devops-gate-split, which named th
 ### d-five-plans · decision · the nine plans are grouped into five, bounded by the three operations on the live repo
 
 The operator asked on 2026-12-07 to limit the number of plans. Grouping proposed by the orchestrator: readers-and-closeout, cutover (with change fragments), gates-and-queue, cleanup-and-default, queue-forge-port. Whether the GitLab port leaves this spec for its own issue is still the operator's to decide.
+
+<!-- fr:journal kind=decision scope=spec id=d-four-plans created=2026-12-07T16:33:31+00:00 -->
+### d-four-plans · decision · four plans; the queue's forge port and GitLab adapter move to #1939
+
+The operator answered on 2026-12-07: four plans are ok, and all four are planned now. R37, R38, section H, the rows queue-forge-port and queue-gitlab-live and Test Plan step 4 left the spec. d-queue-engine's 'GitLab must be supported' is kept by #1939. Supersedes the plan count of d-five-plans.
