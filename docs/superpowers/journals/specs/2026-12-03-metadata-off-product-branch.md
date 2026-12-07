@@ -559,3 +559,8 @@ Raised by the second independent spec review, 2026-12-07, as s27.
 ### rev2-s27-resolved · finding [fixed] · resolves rev2-s27: R28 said after is met at landing, R29e at the gate pass
 
 R28 points to R29e, which now waits for every instance
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s28 created=2026-12-07T15:31:13+00:00 state=open review_scope=in -->
+### rev2-s28 · finding [open] (reviewer: in scope) · R29b missed carriers of the old gate name; R57 omitted the rename
+
+Raised by the second independent spec review, 2026-12-07, as s28.
