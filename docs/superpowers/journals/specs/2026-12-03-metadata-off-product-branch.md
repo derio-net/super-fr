@@ -594,3 +594,8 @@ R29f takes trust from the forge alone and reads the ledger root as evidence only
 ### rev2-s31 · finding [open] (reviewer: in scope) · R29d had no exit for a stuck earlier op and no order for unscoped instances
 
 Raised by the second independent spec review, 2026-12-07, as s31.
+
+<!-- fr:journal kind=finding scope=spec id=rev2-s31-resolved created=2026-12-07T15:31:29+00:00 state=fixed resolves=rev2-s31 -->
+### rev2-s31-resolved · finding [fixed] · resolves rev2-s31: R29d had no exit for a stuck earlier op and no order for unscoped instances
+
+R29d adds a recorded skip and the order of an unscoped instance
