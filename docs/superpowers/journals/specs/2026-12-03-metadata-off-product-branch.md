@@ -826,3 +826,6 @@ The run-level gate line put 21 CI-proven rows under a gate no Test Plan step wal
 ### d-four-runs · decision · one spec, four plans, four runs in order
 
 A run holds one plan. Run 1 is this branch and its PR carries the spec and all four plans; plans 2 to 4 each get a branch and fr run adopt, which lands at implement, so every plan is reviewed before run 1 delivers.
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t1 created=2026-12-07T18:15:13+00:00 state=fixed review_scope=in -->
+### rev3-t1 · finding [fixed] (reviewer: in scope) · section H claimed main never carries a rename commit; plan 2's PR renames the root and open branches migrate
