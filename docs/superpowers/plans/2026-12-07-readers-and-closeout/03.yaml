@@ -1,0 +1,98 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Debt, status, gate backfill, gate pass and usage read every feature (R5)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - debt-status-all-features
+  tier: standard
+  files:
+  - packages/fr/src/fr/debt/engine.py
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/commands/status_cmd.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - packages/fr/src/fr/run/cursors.py
+  - packages/fr/src/fr/run/cost.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/usage/compare.py
+  - packages/fr/src/fr/usage/backfill.py
+  - tests/unit/test_debt_*.py
+  - tests/unit/test_closeout_owed*.py
+  - tests/unit/test_status_*.py
+  - tests/unit/test_gatebackfill_*.py
+  - tests/unit/test_gate_cmd.py
+  - tests/unit/test_usage_*.py
+  - tests/unit/test_tripwire_artifact_paths.py
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: Journal debt and owed artifacts of every feature
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: new tests/unit/test_debt_quiet_features.py on the `Product` and `quiet` fixtures, run from a workspace on `feat/view`, which owns none of the artifacts: merged feature `a` has a spec journal with an open `owed` entry, a debug journal, a fully implemented spec and an orphan run cursor. Assert `debt.engine.read_journals(root)` returns `a`'s journal (today `JournalsRead({}, ())`), `journal_owed` lists the entry, `closeout.owed_artifacts(root, evidence)` lists `a`'s debug journal, spec, orphan journal and orphan run (today all empty), and `compute(...)` sees the run branches of every feature. Add the refusal: with `origin/fr` unreadable, `compute` reports the journals source as unavailable with the reason, as it does for acceptance, never as zero. Run: FAIL.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: `read_journals` reads the journal kinds through `view.every(...)` and parses texts instead of files; `_owed_debug_journals`, `_owed_specs`, `_owed_orphan_journals`, `_owed_orphan_runs` and `_ref_tree` in closeout.py take a per-feature listing from the view, with "merged" decided under quiet by `placement.merged.merged_features`, as `_feature_sweep` already does for plans; `_run_branches` and `spec_heading_problems` read every feature. `repo` behaviour does not change: run `uv run pytest tests/unit/test_debt_engine.py tests/unit/test_debt_owed.py tests/unit/test_closeout_owed.py tests/unit/test_placement_merged_archive.py -q --no-cov` green.
+- number: 2
+  title: fr status, gate backfill and fr gate pass find another feature's run and
+    spec
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: tests on the quiet fixture, the caller on `feat/view`: `fr status` (CliRunner) lists feature `a`'s owed artifacts and prints `fr archive --branch feat/a` for its archivable plan (today it prints `fr archive docs/superpowers/plans/<name>`, ignoring `sweep.commands`); `gatebackfill.candidates.find_spec(root, slug)` finds `a`'s spec (today `None`, shown as "spec file not found in this checkout"); `trackers._journal_resolve` resolves a journal key of `a`; `run.cursors.all_cursors(root)` returns the cursors of every feature, so `trackers.runs_by_head`, `delivery.DeliveryCache.cursors` and `gate_cmd._run_for` find `a`'s run from another branch; `delivery.by_commit` finds the commit that added `a`'s plan with `first_add` on the fr ref and maps it to the delivering PR through the feature's owner branch. Run: FAIL.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: convert each to the view. `all_cursors` gains the every-feature read; its callers that mean "this run" (`run_path`) are left alone. `forge.Git.first_add` and `_age_days` take the placement's repo and ref from the view (`view.repo`, `view.ref`) with the feature prefix on their paths. `status_cmd._archivable_block` prints `sweep.commands[name]` when it is present. Run `uv run pytest tests/unit/test_gatebackfill_candidates.py tests/unit/test_gatebackfill_delivery.py tests/unit/test_gatebackfill_trackers.py tests/unit/test_gatebackfill_discharged.py tests/unit/test_gate_cmd.py tests/unit/test_status_sweep.py tests/unit/test_status_owed.py tests/unit/test_status_cmd.py -q --no-cov` green.
+- number: 3
+  title: fr usage compare and backfill across features
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: tests/unit/test_usage_quiet_features.py: two quiet features, each with an archived run, a usage file and a plan journal. From a third branch, `usage.compare.select_runs(repo, <date>, before=True)` selects both runs (today `[]`), `load_run_inputs` loads each one's cursor, usage, journal and phase count, and `usage.backfill.backfill(root, env)` writes a missing usage file below the feature that owns the run and nowhere else (assert the other feature's tree is byte-identical). Run: FAIL.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: `_all_runs`, `_read_cursor`, `_plan_phase_count`, `_read_journal` and the usage file's path read through the view by the run's owning feature (`view.every("run")` gives the feature id); `backfill` and `refresh_archived` read every feature and write only below the owning feature's root in the `fr` worktree (`paths.feature_roots`). Run `uv run pytest tests/unit/test_usage_compare.py tests/unit/test_usage_backfill.py -q --no-cov` green.
+  - id: P3.T3.S3
+    text: |-
+      REFACTOR: shrink `PENDING_READERS` by this phase's modules. Set the row: `uv run fr acceptance set-status --id debt-status-all-features --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_debt_quiet_features.py#<test>`, with the status, backfill and usage tests as further `--level unit=` refs. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `fix(debt): debt, status, gate backfill and usage read every feature under quiet`.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
