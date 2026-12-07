@@ -803,3 +803,6 @@ A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and 
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cleanup-and-default-p4 created=2026-12-07T17:01:49+00:00 -->
 ### phase-split-2026-12-07-cleanup-and-default-p4 · decision · ask: R49 and R50, the org rollout script
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cleanup-and-default-p2 created=2026-12-07T17:01:52+00:00 -->
+### tier-2026-12-07-cleanup-and-default-p2 · decision · changes the dispatch reachability gate that fr apply and the bridge rely on, across four packages
