@@ -286,3 +286,10 @@ amendments:
       and is told each setup step it still lacks; a repo that keeps them on its product
       branch is told how to move, and fr never changes a repo's placement by itself.
     why: 'operator review: no implicit move, setup is deliberate'
+  - row: queue-continuous
+    op: reword
+    base: 0
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold, while batches are still dispatched wave by wave;
+      the batch engine refuses a repo that keeps artifacts on its product branch.
+    why: 'operator review: waves stay in triage'
