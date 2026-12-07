@@ -916,3 +916,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p8 created=2026-12-07T18:34:20+00:00 -->
 ### phase-split-2026-12-07-gates-and-queue-p8 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p9 created=2026-12-07T18:34:22+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p9 · decision · ask: R35a and R56, the release program and the release commit per slot
