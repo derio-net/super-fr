@@ -405,7 +405,8 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R36a
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
   - id: final-not-starved
     capability: release
     acceptance: 'The queue lands in trains: the changes ready when the default branch
