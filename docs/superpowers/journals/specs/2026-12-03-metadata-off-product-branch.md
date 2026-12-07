@@ -982,3 +982,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=d-move-switch-after-verify created=2026-12-07T22:25:15+00:00 decided_by=agent -->
 ### d-move-switch-after-verify · decision · the move creates fr-config at its switch step, after copy and verify, not first: a move that stops early must not leave a repo that reads quiet over an empty fr branch (second plan review, q2-8)
+
+<!-- fr:journal kind=decision scope=spec id=d-move-removes-config-copies created=2026-12-07T22:25:18+00:00 decided_by=agent -->
+### d-move-removes-config-copies · decision · the move's removal commit deletes the artifact trees and the product copies of the carried .fr files, and the reverse move restores both (q2-7)
