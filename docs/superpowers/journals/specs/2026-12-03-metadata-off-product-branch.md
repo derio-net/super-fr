@@ -806,3 +806,8 @@ A Test Plan step's (op: id) pointer must resolve in every plan of the spec, and 
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cleanup-and-default-p2 created=2026-12-07T17:01:52+00:00 -->
 ### tier-2026-12-07-cleanup-and-default-p2 · decision · changes the dispatch reachability gate that fr apply and the bridge rely on, across four packages
+
+<!-- fr:journal kind=decision scope=spec id=d-r33-push-record created=2026-12-07T18:13:32+00:00 decided_by=agent -->
+### d-r33-push-record · decision · R33 reads push times from the repository activity log, not the PR timeline
+
+Read on 2026-12-07 against derio-net/super-fr: timeline committed events carry the commit date; the activity route gives push time with before and after shas and still answers for a deleted branch.
