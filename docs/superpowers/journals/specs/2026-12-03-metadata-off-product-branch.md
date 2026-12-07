@@ -868,3 +868,6 @@ A run holds one plan. Run 1 is this branch and its PR carries the spec and all f
 
 <!-- fr:journal kind=finding scope=spec id=rev3-t14 created=2026-12-07T18:15:45+00:00 state=fixed review_scope=in -->
 ### rev3-t14 · finding [fixed] (reviewer: in scope) · R57 omitted the facts schema for the QueueBlock changes
+
+<!-- fr:journal kind=finding scope=spec id=rev3-t15 created=2026-12-07T18:15:47+00:00 state=fixed review_scope=in -->
+### rev3-t15 · finding [fixed] (reviewer: in scope) · between plan 3's release and the switch the old release path raced trains; the switch runs idle, right after the install
