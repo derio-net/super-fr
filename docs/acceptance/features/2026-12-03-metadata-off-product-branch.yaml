@@ -16,9 +16,17 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R1
     - spec:2026-12-03-metadata-off-product-branch#R2
     - spec:2026-12-03-metadata-off-product-branch#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_artifact_paths.py#test_no_placement_bound_directory_is_joined_to_a_raw_root
+      - super-fr:tests/unit/test_artifact_view.py#test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree
+      - super-fr:tests/unit/test_artifact_view.py#test_every_read_refuses_when_the_ref_is_not_fetched
+    status: ci
+    notes: fr.artifacts.view reads another feature's artifacts at the default ref, origin/fr
+      or the stealth tracking ref with no worktree and refuses (ViewUnreachable) when
+      the ref cannot be read (tests/unit/test_artifact_view.py); the R2 tripwire fails
+      a hand-built artifact path outside fr/artifacts, and its PENDING_READERS list
+      of modules still to convert only shrinks
     verify: none
   - id: placement-defects-fixed
     capability: artifact placement
