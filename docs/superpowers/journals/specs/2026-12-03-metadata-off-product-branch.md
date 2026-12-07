@@ -946,3 +946,6 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p2-1 created=2026-12-07T18:38:48+00:00 -->
 ### phase-split-2026-12-07-cutover-p2-1 · decision · risk-first: the value of the root constant flips, with its refusal, migration and hooks, only after phase 1 made the suite independent of the literal
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3-1 created=2026-12-07T18:38:50+00:00 -->
+### phase-split-2026-12-07-cutover-p3-1 · decision · ask: R43, R43a, R44 and R46, the move
