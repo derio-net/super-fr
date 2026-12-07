@@ -567,3 +567,10 @@ amendments:
       otherwise none. No hold ref exists. A gated change lands only when the changes
       still waiting on a gate are of its own wave, and says what it waits on.'
     why: 'spec review 2 (s39): the folded text was older than R35a'
+  - row: org-rollout-live
+    op: reword
+    base: 0
+    acceptance: Every fr-enabled repo of the operator's orgs that was selected ends
+      with fr's artifacts off its product branch and the configuration rule enforced,
+      and with the configuration app where the operator chose it.
+    why: 'spec review 2 (s36): the configuration app is optional'
