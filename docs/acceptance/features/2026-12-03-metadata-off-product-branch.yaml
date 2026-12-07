@@ -455,3 +455,12 @@ amendments:
     base: 0
     notes: replaced by release-before-next-train
     why: 'the operator rejected tag-only releases: main would state an older version'
+  - row: final-gates-by-environment
+    op: reword
+    base: 0
+    acceptance: 'A repo lists its environments and which of them must pass their gates
+      before a final release; a gate of any other environment is walked on the final
+      and holds only the feature''s close-out. fr assumes no environment name: it asks
+      for the list, refuses a spec that names an unlisted environment, and until the
+      list exists every gate holds the final.'
+    why: no default environment; fr asks (operator, 2026-12-07)
