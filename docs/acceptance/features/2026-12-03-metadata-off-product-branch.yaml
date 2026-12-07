@@ -88,6 +88,17 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: org-rollout-live
+    capability: artifact placement
+    acceptance: Every fr-enabled repo of the operator's orgs that was selected ends
+      with fr's artifacts off its product branch, the configuration app installed and
+      the configuration rule enforced.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R50
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
   - id: driver-reads-quiet-runs
     capability: wave driver
     acceptance: In a repo whose artifacts are on the fr branch, the wave driver finds
