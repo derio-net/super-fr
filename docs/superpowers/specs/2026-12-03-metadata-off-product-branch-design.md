@@ -98,6 +98,8 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
   the next train is built on top of it, so `main` always states its newest release. A
   release that is only a tag was considered and rejected for that reason.
 - `d-fragments-on-fr`: change fragments move to the `fr` branch.
+- `d-final-gates-by-environment`: a repo names the environments whose gates hold a final;
+  mostly `staging`. A gate with no environment holds one.
 - `d-release-app-separate`: the release app stays its own app per repo.
 - `d-org-rollout-script`: a committed script moves every fr-enabled repo of the orgs the
   operator names when running it. It holds no org or repo name.
@@ -148,6 +150,7 @@ modules, is the set that opens fr artifacts; about 9 more modules read this repo
 | R35d | Two things move `main`: a train, and the release commit that follows it. Each is pushed only onto the tip it was built on, so a push that lost a race is refused and changes nothing. Nothing else pushes to `main`. |
 | R36 | A gate pass on a merged PR starts a release run, so a final follows its last gate without waiting for the daily run (#1923). |
 | R36a | A PR with a post-merge gate is admitted only when every merged PR that still waits on a gate belongs to its own wave. When none waits and several waves have gated PRs ready, the lowest wave goes first. A PR with no post-merge gate is admitted from any wave. A gated PR that is not admitted is on the waiting list, which is not the queue: fr builds no combination for it and runs no CI, shows it as `waiting: gates of wave <N>` with the PRs it waits on, and reports a conflict with `main` without handing it back until it joins. A gated PR the operator adds belongs to the wave whose gates are open, or to the lowest open wave. `fr release status` names every PR and gate instance a final waits on. |
+| R36b | A repo names the environments whose gate instances hold a final, as `release.final_gates: [<env>, …]` in its configuration; the default is `[staging]`. The unscoped instances (`tester`, `devops`), which a spec with no environment has, always hold a final. An instance at an environment the list does not name (`tester@prod`) holds the feature's close-out but no final, and R36a does not count it. `fr release status` shows each waiting instance as holding the final or not. |
 | R37 | The queue reaches the forge only through one port. GitHub (GraphQL and REST) and GitLab implement it; a Gitea repo stays held with the reason. |
 | R38 | On GitLab the queue builds combinations, reads their pipeline results, lands by pushing the tested merge commit and sees the merge requests marked merged. It names the branch permission the driver's identity needs when the push is refused. |
 | R39 | `fr settings init` writes `placement: quiet` unless told otherwise, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). fr never changes a repo's placement by itself: a repo with no switch stays `repo`. |
@@ -523,9 +526,18 @@ count. No size has to be reached and no wave has to finish, so a lone PR lands a
 idle repo, and under load the trains grow by themselves while the one before is tested. A train that must reach a size, or hold a whole wave, waits on its slowest member:
 that was the drain deadlock (#1916).
 
-A gate at an environment holds a final like any other instance (spec
-`2026-11-29-tester-gate-walker` R5). A repo whose production takes only finals cannot pass
-`tester@prod` before the final exists. That is not solved here; see Out of scope.
+Not every gate instance holds a final (R36b). Today each one does (spec
+`2026-11-29-tester-gate-walker` R5), so a repo whose production takes only finals could
+never pass `tester@prod`: the final it needs waits for that gate. The repo names the
+environments that are walked before a final:
+
+```text
+release.final_gates: [staging]          the default
+
+tester, devops        no environment    hold the final      hold the close-out
+tester@staging        listed            holds the final     holds the close-out
+tester@prod           not listed        walked on the final holds the close-out
+```
 
 **Two runners.** The drive lease already admits one driver per scope across hosts, and an
 expired lease of another holder is taken only by the operator. R34a adds the fence: a
@@ -714,8 +726,6 @@ gate: org-rollout-live=devops
 - Event-driven queue input (webhooks). The driver keeps polling.
 - A hosted queue service for several repos. R34a makes one unnecessary for correctness.
 - A `develop` branch or release branches (section G gives the reason).
-- Which gate instances hold a final. Today every instance does; a repo that deploys only
-  finals to an environment needs that environment's gates to follow the final.
 - Walking post-merge gates before the merge on a pre-release build
   (`d-gates-before-merge-deferred`).
 - Renaming `docs/acceptance/`.
@@ -732,7 +742,7 @@ One spec, six plans, in the order of section I:
 
 1. `metadata-readers`: R1–R7, R13–R15, R19, R20, R24.
 2. `closeout-without-prs`: R8–R12, R16, R17, R18.
-3. `continuous-queue`: R28–R36a, R51–R53.
+3. `continuous-queue`: R28–R36b, R51–R53.
 4. `cutover`: R21–R23, R25–R27, R43–R48, and the two ops.
 5. `fragments-on-fr`: R54, R55.
 6. `queue-forge-port` and `quiet-default`: R37, R38, then R39–R42, R49, R50 and the rollout op.
