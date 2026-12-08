@@ -333,7 +333,10 @@ def test_every_autouse_path_variable_that_names_a_tests_dir_is_in_the_build_sand
     in_a_tests_dir = {
         k
         for k, v in os.environ.items()
-        if v.startswith(base) and k not in {"HOME", "GIT_CONFIG_GLOBAL", "PYTEST_CURRENT_TEST"}
+        if v.startswith(base)
+        # PYTEST_DEBUG_TEMPROOT: one session-wide root for the pytests a test starts
+        # (gh#1940), never a test's own directory
+        and k not in {"HOME", "GIT_CONFIG_GLOBAL", "PYTEST_CURRENT_TEST", "PYTEST_DEBUG_TEMPROOT"}
     }
     assert in_a_tests_dir <= set(fixture_templates.env), sorted(
         in_a_tests_dir - set(fixture_templates.env)
