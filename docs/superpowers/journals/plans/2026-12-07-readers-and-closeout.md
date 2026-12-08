@@ -709,3 +709,98 @@ Review p5-r1, p5-r3, p5-r6, p5-r8 withdraw the part of p5-one-commit-under-the-l
 ### p5-review-holds-and-names · decision · Phase 5 review: a gate's step is never n/a at deliver; a run is named by its checked file name; a spec-less run holds; filed issues are named (phase 5)
 
 p5-r2: declares_nothing_to_walk holds only for a step no gate owns (no gate tag, no op or probe pointer) that starts with the words Nothing to walk on a word boundary. p5-r5: the run id in a printed fr closeout outcome command is the cursor's file name, checked by validate_run_id and shell-quoted; a cursor whose run: field disagrees holds. p5-r7: a run with no emitted spec is checked against its plan's _meta.yaml spec; one naming none holds, except a debugging run (emits debug; no Test Plan) or a repo with the Test Plan off. p5-r4: a hold or refusal after filing names the issues it filed (CloseOutRefused.filed, CloseOut.filed) and says nothing was recorded on the placement branch; the next run reuses them by their marker.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · a merged record written by fr archive --branch made close_out answer already, skipping the outcome check and the filing (phase 5)
+
+closeout.py _closed_already: under quiet archive_cmd._record_merged appends merged.yaml with no Test Plan check and no filing, so R9/R11 were bypassed for that feature.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · Nothing to walk n/a applied to gate-tagged steps and could discharge a post-merge gate (phase 5)
+
+spec.py declares_nothing_to_walk ignored step.gate; deliver's n/a entry counted as the step's outcome in ops.holds. The prefix also lacked a word boundary.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · concurrent close-outs duplicated issues, merged records and deferrals (phase 5)
+
+The already check and filing ran outside fr_worktree_lock; merged.append_record does not dedup.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · a filing hold or refused push after filing had created issues while CLI and docs said nothing was written (phase 5)
+
+closeout_cmd.py held output, 01-fr-goal.md and AGENTS.md; result.filed was not printed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r5 · finding [open] (reviewer: in scope) · held output printed --run from an unvalidated cursor field (phase 5)
+
+closeout.py _read_feature used state.run from the fr branch in a pasteable command.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r6 · finding [open] (reviewer: in scope) · write_back raised StopIteration when the local fr worktree lagged origin/fr (phase 5)
+
+archive_followups.py next() with no default, after issues were already filed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r7 · finding [open] (reviewer: in scope) · a run cursor with no emitted spec got no Test Plan check and no notice (phase 5)
+
+closeout.py _read_feature failed open.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r8 · finding [open] (reviewer: in scope) · stealth wrote outside the lock and a crash-left local commit answered already forever (phase 5)
+
+closeout.py _commit_close_out stealth branch never pushed a pending tracking commit.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9 created=2026-12-08T11:34:08+00:00 phase=5 state=open review_scope=in -->
+### p5-r9 · finding [open] (reviewer: in scope) · the deliver n/a rule had no test outside the repo placement (phase 5)
+
+tests/unit/test_run_deliver_nothing_to_walk.py covered repo only.
+
+<!-- fr:journal kind=review scope=plan id=review-p5 created=2026-12-08T11:34:08+00:00 phase=5 -->
+### review-p5 · review · phase 5 review: 9 findings, all in scope, all fixed (phase 5)
+
+Independent reviewer over 542d153..931c5aa59 against spec R8-R12 and plan phase 5. It confirmed one commit and one push under the lock, safe path segments for ids read from the branch, issue reuse trusting fr's own account only, safe_load, no third-party names, and the other three plans untouched. Fixes in 7ea70d762, e74f73753, 0d91b76b3, a3c8e59d7 with plan decisions p5-closeout-record-and-lock and p5-review-holds-and-names; fast tier green on 0d91b76b3 (18720 passed, 119 skipped).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: a merged record written by fr archive --branch made close_out answer already, skipping the outcome check and the filing (phase 5)
+
+The close-out's merged record carries closeout: true and only that answers already; an archive --branch record no longer counts (7ea70d762). merged.yaml is no registered kind and its readers ignore unknown keys.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: Nothing to walk n/a applied to gate-tagged steps and could discharge a post-merge gate (phase 5)
+
+A step with a gate tag, op or probe pointer is never n/a, and the match ends on a word boundary; tagged cases asserted False in test_run_deliver_nothing_to_walk.py; fr-exit-gates.md updated (e74f73753).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: concurrent close-outs duplicated issues, merged records and deferrals (phase 5)
+
+The re-read, filing and writes run under the placement lock; a second close-out answers already with no second issue or record (7ea70d762). A cross-host race leaves the marker dedup keeping issues single.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: a filing hold or refused push after filing had created issues while CLI and docs said nothing was written (phase 5)
+
+Filed issues are printed on held and on refused; CLI, 01-fr-goal.md and AGENTS.md say nothing recorded on the placement branch (7ea70d762, 0d91b76b3).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r5 -->
+### p5-r5-resolved · finding [fixed] · resolves p5-r5: held output printed --run from an unvalidated cursor field (phase 5)
+
+The run id comes from the checked cursor file name, validate_run_id and shlex.quote; a disagreeing run field holds (7ea70d762).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r6 -->
+### p5-r6-resolved · finding [fixed] · resolves p5-r6: write_back raised StopIteration when the local fr worktree lagged origin/fr (phase 5)
+
+A missing local journal entry refuses before any filing with CloseOutRefused naming git merge --ff-only origin/fr (7ea70d762).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r7 -->
+### p5-r7-resolved · finding [fixed] · resolves p5-r7: a run cursor with no emitted spec got no Test Plan check and no notice (phase 5)
+
+Falls back to the plan's _meta.yaml spec; a run naming no spec holds, except a debug run or a repo with the Test Plan off (7ea70d762).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r8 -->
+### p5-r8-resolved · finding [fixed] · resolves p5-r8: stealth wrote outside the lock and a crash-left local commit answered already forever (phase 5)
+
+Stealth writes run inside commit_and_push's commit step under the tracking lock; stealth.push_pending pushes an unpushed close-out commit on the next call (7ea70d762).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9-resolved created=2026-12-08T11:34:08+00:00 phase=5 state=fixed resolves=p5-r9 -->
+### p5-r9-resolved · finding [fixed] · resolves p5-r9: the deliver n/a rule had no test outside the repo placement (phase 5)
+
+Quiet case added: the n/a entry is committed in the feature root on fr (a3c8e59d7).
