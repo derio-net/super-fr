@@ -152,3 +152,10 @@ Phase 1 blocked: the 1->2 rewrite refused docs/superpowers/specs/2026-11-27-tria
 ### fold-multi-paragraph · decision · operator: fold a multi-paragraph requirement into its cell with <br> instead of refusing it as prose between requirements
 
 After merging main, the 1->2 rewrite refused docs/superpowers/specs/2026-11-27-ops-gate-truth-design.md:107 (R10: a paragraph, a bullet list, a paragraph). 9 of 76 archived list specs hold that shape, so consumer repos would hit a whole-repo refusal. Asked the operator; answer: Fold into the cell (recommended). R3: everything up to the next requirement line, heading or section end belongs to the requirement; paragraphs join with <br>, bullets start a new <br> keeping the bullet. R5 no longer refuses prose between requirements.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-08T18:11:47+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_list.py` parses a two-column table, the equivalent list and the legacy three-column table to equal `Requirements`, with `\|` read as `|`; raises naming the line for a three-cell row, a row without outer pipes and an `R9a.` line; joins continuation lines; and raises the existing id errors for the table form (row `spec-requirements-table-read`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_list.py passed
