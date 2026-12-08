@@ -1103,42 +1103,24 @@ def test_p4_r6_a_ledger_fragment_naming_another_identity_is_dropped_with_a_notic
     assert any("not read: it names feature" in n for n in folded.notices), folded.notices
 
 
-def test_p4_r7_the_move_reads_the_quiet_folds_refusals(quiet: Product) -> None:
-    from fr.placement import move
-
-    quiet.feature("a", rows=[_gated()])
-    quiet.merge("a")
-    assert _walked(quiet).exit_code == 0  # no forge here: the label cannot be read
-    refused = move._ledger_verdict(quiet.root).refused
-    assert [(k.split("/")[1], i) for k, i, _ in refused] == [("feat__a", 0)]
-    assert "could not be read" in refused[0][2]
+def _refs(root: Path) -> str:
+    return git(root, "for-each-ref", "--format=%(refname) %(objectname)")
 
 
-@pytest.mark.parametrize(
-    ("name", "text"),
-    [
-        ("a.yaml", yaml.safe_dump({"schema_version": 1, "feature": "a",
-                                   "repo": "derio-net/other", "amendments": []})),
-        ("nested/a.yaml", yaml.safe_dump({"schema_version": 1, "feature": "a", "repo": REPO,
-                                          "amendments": []})),
-    ],
-    ids=["other-repo", "nested-path"],
-)  # fmt: skip
-def test_p4_r7_a_move_refuses_every_ledger_file_the_fold_dropped(
-    quiet: Product, name: str, text: str
-) -> None:
-    """The move reads the fold's own verdict (`read_ledgers`): what the fold dropped, the
-    move refuses, naming the file and why."""
+def test_p4_r7_a_move_to_repo_refuses_while_a_feature_has_a_ledger(quiet: Product) -> None:
+    """Operator, 2026-12-08: a move back to the repo placement is not supported once a
+    ledger exists; it refuses, names the feature, and changes nothing."""
     from fr.placement import move
 
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
-    _plant(quiet, name, text)
-    verdict = move._ledger_verdict(quiet.root)
-    key = f"ledger/feat__a/{KIND_DIRS['acceptance-fragment']}/{name}"
-    assert [k for k, _ in verdict.dropped] == [key] and key not in verdict.read
-    ref = f"refs/remotes/{quiet.fr_push[0]}/{quiet.fr_push[1]}"
-    git(quiet.wt, "fetch", "-q", quiet.fr_push[0])
-    group = move.Group("feat__a", "feat/a", {})
-    with pytest.raises(move.MoveError, match=key.replace(".", r"\.")):
-        move._carry_ledger(group, quiet.wt, ref, quiet.space, "feat__a", verdict)
+    _plant(quiet, "a.yaml", yaml.safe_dump({
+        "schema_version": 1, "feature": "a", "repo": REPO,
+        "amendments": [_set(ROW, 0, "manual")]}, sort_keys=False))  # fmt: skip
+    remote = Path(git(quiet.root, "config", "--get", "remote.origin.url").strip())
+    before = (_refs(quiet.root), _refs(remote), git(quiet.root, "status", "--porcelain"))
+    with pytest.raises(move.MoveError, match="feat__a has a ledger") as info:
+        move.move(quiet.root, "repo", emit=lambda _line: None)
+    assert "not supported once a ledger exists" in str(info.value)
+    assert (_refs(quiet.root), _refs(remote), git(quiet.root, "status", "--porcelain")) == before
+    assert not move.state_path(quiet.root).exists()

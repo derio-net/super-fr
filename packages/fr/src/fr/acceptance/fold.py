@@ -96,16 +96,6 @@ class Effective:
     stale_pending: tuple[StalePending, ...] = ()
     """The branch's own amendments whose `base` is not the row's revision when they
     apply (R17): `check` and `deliver` refuse them."""
-    refused: tuple[tuple[str, int, str], ...] = ()
-    """The ledger amendments the gate condition kept out (R6): (ledger path, index in its
-    fragment, why). A placement move carries none of them."""
-    ledger_read: frozenset[str] = frozenset()
-    """The ledger fragment keys (`ledger/<fid>/<path>`) the fold read (review p4-r7)."""
-    ledger_fragments: tuple[tuple[str, Fragment], ...] = ()
-    """Those fragments as the fold parsed them, by key: what a placement move carries."""
-    ledger_dropped: tuple[tuple[str, str], ...] = ()
-    """The ledger files the fold dropped, each with why (`read_ledgers`): a placement move
-    refuses while any is there (p4-r7)."""
 
 
 class Admit(Protocol):
@@ -676,7 +666,7 @@ def _outside_fold(
         fid = _feature_id(key)
         if fid is not None:
             slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
-    ledgers, ledger_intro, ledger_notices, ledger_dropped = read_ledgers(
+    ledgers, ledger_intro, ledger_notices = read_ledgers(
         root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
         slugs=slugs,
     )  # fmt: skip
@@ -701,13 +691,7 @@ def _outside_fold(
         return replace(_empty(), notices=notices)
     admit = Admission(root, view, UNSET if forge is None else forge)  # type: ignore[arg-type]
     result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
-    return replace(
-        result,
-        notices=(*notices, *result.notices),
-        ledger_read=frozenset(ledgers),
-        ledger_fragments=tuple(sorted(ledgers.items())),
-        ledger_dropped=tuple(ledger_dropped),
-    )
+    return replace(result, notices=(*notices, *result.notices))
 
 
 def _merged_outside(
@@ -872,7 +856,6 @@ def _fold_from(
         if fid is not None:
             for a in frag.amendments:
                 amenders[a.row] = amenders.get(a.row, frozenset()) | {fid}
-    refused: list[tuple[str, int, str]] = []
     revisions = dict.fromkeys(state, 0)
     contested: set[str] = set()
     retired: dict[str, Row] = {}
@@ -898,7 +881,6 @@ def _fold_from(
             )  # fmt: skip
             if why is not None:
                 notices.append(why)
-                refused.append((path, index, why))
                 continue
         # A retired row keeps R17's base rule (plan journal
         # `fold-retired-rows-keep-the-base-rule`): every amendment naming it, pending
@@ -955,5 +937,4 @@ def _fold_from(
         pending=tuple(a for _, _, a, _ in pending),
         notices=tuple(notices),
         stale_pending=tuple(stale),
-        refused=tuple(refused),
     )

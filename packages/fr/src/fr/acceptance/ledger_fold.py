@@ -83,7 +83,7 @@ def read_ledgers(
     *,
     repo: str | None = None,
     slugs: Mapping[str, frozenset[str]] | None = None,
-) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str], list[tuple[str, str]]]:
+) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
     of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
 
@@ -92,9 +92,7 @@ def read_ledgers(
     frozen fragments' identity, when known) or a feature its owner's frozen root does not
     hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
     is not judged) is dropped whole with a notice, and so is any other file below the
-    fragment directory (nested, or not `.yaml`). The fourth value lists each dropped file
-    as (key, why): a placement move refuses exactly these (review p4-r7), so the move and
-    the fold cannot disagree on what a ledger root holds."""
+    fragment directory (nested, or not `.yaml`)."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
     from fr.placement.merged import _Git, pushed_ref
@@ -102,11 +100,9 @@ def read_ledgers(
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
     notices: list[str] = []
-    dropped: list[tuple[str, str]] = []
 
     def drop(key: str, why: str) -> None:
         notices.append(f"{key}: {why}")
-        dropped.append((key, why))
 
     times: list[int] | None = None
     frag_rel = FRAGMENTS_DIR.as_posix()
@@ -195,7 +191,7 @@ def read_ledgers(
                 ct = commits[sha_i][1] if commits else 0
                 pos = _position(times or [], ct, feature.position)
                 intro[(key, k)] = (pos, 1, ct, sha_i)
-    return fragments, intro, notices, dropped
+    return fragments, intro, notices
 
 
 def _amendments_of(text: str, source: str) -> list[Amendment]:
