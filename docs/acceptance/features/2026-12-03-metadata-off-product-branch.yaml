@@ -707,3 +707,10 @@ amendments:
       lives on its fr-triage branch alone
     why: 'R16: the driver no longer exports state into the repo or imports a landing
       back, so this capability is gone'
+  - row: export-drift-driver-need
+    op: retire
+    base: 0
+    notes: retired by spec 2026-12-03-metadata-off-product-branch R16; a scope's state
+      lives on its fr-triage branch alone
+    why: 'R16: the driver no longer exports state into the repo or imports a landing
+      back, so this capability is gone'
