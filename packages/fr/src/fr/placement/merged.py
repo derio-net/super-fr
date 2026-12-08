@@ -142,13 +142,23 @@ def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
     if not path.is_file():
         return [], None
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as e:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
         return [], f"{path}: unreadable merged cache ({e}); ignored"
+    return parse_cache(text, str(path))
+
+
+def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord], str | None]:
+    """`read_cache` over the file's *text* (read from a checkout, or at a ref through the
+    view): the records, oldest first, and a notice when it is not a readable list."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        return [], f"{where}: unreadable merged cache ({e}); ignored"
     if data is None:
         return [], None
     if not isinstance(data, list):
-        return [], f"{path}: merged cache is not a list; ignored"
+        return [], f"{where}: merged cache is not a list; ignored"
     out: list[CacheRecord] = []
     for entry in data:
         if not isinstance(entry, dict) or not isinstance(entry.get("merged"), str):
@@ -603,6 +613,7 @@ __all__ = [
     "merged_features",
     "merged_file",
     "owned_heads",
+    "parse_cache",
     "pushed_ref",
     "read_cache",
     "record_head",

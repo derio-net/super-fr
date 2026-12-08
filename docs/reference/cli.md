@@ -273,8 +273,9 @@ one artifact kind.
   - `fr tester gate`: Walk the next held tester gate instance of a delivered run.
 - `fr release`: Release gating: what still waits on a post-merge gate since the last final.
   - `fr release status`: List every PR merged since the last final tag that still waits on a post-merge gate.
-- `fr closeout`: Close-out records: one outcome per spec Test Plan step.
+- `fr closeout`: Close-out: one outcome per spec Test Plan step, and a feature's close-out.
   - `fr closeout outcome`: Record one outcome for each Test Plan step in --step.
+  - `fr closeout feature`: Close a merged feature out under quiet or stealth: one write to the placement branch.
 - `fr pr`: Pull requests fr opens (always drafts).
   - `fr pr create`: Open this run's PR as a draft and record it on the run cursor.
   - `fr pr settle`: Wait until this branch's PR merges cleanly and its CI has finished.

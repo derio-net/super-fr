@@ -121,7 +121,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr ops` | Manual operations of a plan: check, apply, attest. |
 | `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |
 | `fr release` | Release gating: what still waits on a post-merge gate since the last final. |
-| `fr closeout` | Close-out records: one outcome per spec Test Plan step. |
+| `fr closeout` | Close-out: one outcome per spec Test Plan step, and a feature's close-out. |
 | `fr pr` | Pull requests fr opens (always drafts). |
 <!-- /generated:cli -->
 

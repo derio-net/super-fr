@@ -32,6 +32,7 @@ from typing import Any
 
 import yaml
 
+from fr.artifacts import paths
 from fr.artifacts.paths import KIND_DIRS, artifact_root, below
 from fr.usage import features
 from fr.usage.file import (
@@ -251,6 +252,7 @@ def refresh_archived(
     *,
     skip: Callable[[Path], bool] | None = None,
     max_age_days: int | None = None,
+    feature: str | None = None,
 ) -> BackfillReport:
     """Re-read the unpriced sessions of every EXISTING archived usage file whose
     run cursor is archived (gh#756). Only refreshes — never writes a new file.
@@ -258,12 +260,21 @@ def refresh_archived(
     per-run exception lands in `failed`. The cursor is parsed only once the usage
     file has an unpriced session of this host's; `max_age_days` leaves alone a
     file whose this-host capture is older than that (the harness has pruned the
-    transcript by then), so a permanently unpriced session is not re-read forever."""
+    transcript by then), so a permanently unpriced session is not re-read forever.
+
+    *feature* (a feature id, outside `repo`) limits it to that feature's runs: the
+    close-out of one feature reprices its own runs and writes nothing of another's (R12).
+    Every target is held below its owning feature's root before a byte is written."""
     from fr.artifacts.atomic import write_text_atomic
 
     report = BackfillReport()
     for archived in _archived_runs(repo_root):
+        if feature is not None and archived.feature != feature:
+            continue
         run_id, target = archived.run, archived.target
+        if archived.feature and not _below_owner(repo_root, archived):
+            report.failed.append((run_id, f"{target} is not below feature {archived.feature}"))
+            continue
         if not target.exists() and not _held_usage(repo_root, archived, archived.usage_kind):
             continue
         try:
@@ -285,6 +296,14 @@ def refresh_archived(
         else:
             report.refreshed.append(target)
     return report
+
+
+def _below_owner(repo_root: Path, run: _Archived) -> bool:
+    """*run*'s usage target lies below the root of the feature that owns the run (R12): a
+    run name or feature id read from the unreviewed placement branch never writes anywhere
+    else."""
+    root = features.feature_root(repo_root, run.feature).resolve()
+    return run.target.resolve().is_relative_to(root) and root.parent.name == paths.FEATURES_DIR
 
 
 def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:

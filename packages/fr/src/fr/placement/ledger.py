@@ -97,35 +97,50 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
 def commit(repo_root: Path, files: Sequence[Path], message: str) -> str | None:
     """Commit *files* (all below one ledger root) on the placement branch and push it; the
     commit's sha. Raises `LedgerRefused` when it did not land; the files are put back."""
-    from fr.artifacts.commit import CommitOutcome, StealthPushError, commit_paths
-    from fr.placement import stealth
-
     space = paths.space_for(repo_root)
     written = list(files)
     if space.placement == paths.STEALTH:
-        found = stealth.marker_tracking(repo_root)
-        if found is None:
-            raise LedgerRefused("placement stealth: no tracking ref is recorded")
-        wt = stealth.tracking_root(space)
-
-        def tracking(w: Path, todo: Sequence[Path], msg: str) -> CommitOutcome:
-            return commit_paths(w, todo, msg, tracking_branch=True)
-
-        try:
-            outcome = stealth.commit_and_push(
-                found[0], wt, written, message, tracking,
-                target_remote=stealth.origin_url(repo_root), target_root=repo_root,
-            )  # fmt: skip
-        except StealthPushError as e:
-            raise LedgerRefused(str(e)) from e
-        except SettingsError as e:
-            stealth.restore_files(wt, written)
-            raise LedgerRefused(str(e)) from e
-        if not outcome.committed:
-            stealth.restore_files(wt, written)
-            raise LedgerRefused(f"the ledger write was not committed: {outcome.reason}")
-        return outcome.sha
+        return commit_stealth(repo_root, space, written, message, LedgerRefused, "ledger write")
     return _commit_quiet(repo_root, space.root, written, message)
+
+
+def commit_stealth(
+    repo_root: Path,
+    space: paths.ArtifactSpace,
+    written: Sequence[Path],
+    message: str,
+    refused: type[SettingsError],
+    what: str,
+) -> str | None:
+    """Commit *written* in the stealth tracking worktree and push it compare-and-swap to the
+    tracking ref; the commit's sha. Raises *refused* (the files put back) when it did not
+    land; *what* names the write in that message."""
+    from fr.artifacts.commit import CommitOutcome, StealthPushError, commit_paths
+    from fr.placement import stealth
+
+    written = list(written)
+    found = stealth.marker_tracking(repo_root)
+    if found is None:
+        raise refused("placement stealth: no tracking ref is recorded")
+    wt = stealth.tracking_root(space)
+
+    def tracking(w: Path, todo: Sequence[Path], msg: str) -> CommitOutcome:
+        return commit_paths(w, todo, msg, tracking_branch=True)
+
+    try:
+        outcome = stealth.commit_and_push(
+            found[0], wt, written, message, tracking,
+            target_remote=stealth.origin_url(repo_root), target_root=repo_root,
+        )  # fmt: skip
+    except StealthPushError as e:
+        raise refused(str(e)) from e
+    except SettingsError as e:
+        stealth.restore_files(wt, written)
+        raise refused(str(e)) from e
+    if not outcome.committed:
+        stealth.restore_files(wt, written)
+        raise refused(f"the {what} was not committed: {outcome.reason}")
+    return outcome.sha
 
 
 def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: str) -> str | None:
@@ -159,4 +174,4 @@ def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: 
     return outcome.sha
 
 
-__all__ = ["LedgerRefused", "LedgerTarget", "commit", "target"]
+__all__ = ["LedgerRefused", "LedgerTarget", "commit", "commit_stealth", "target"]

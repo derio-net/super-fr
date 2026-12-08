@@ -16,7 +16,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 import yaml
 
@@ -712,6 +712,18 @@ def test_plan_steps(text: str, *, source: object = None) -> list[Step]:
         _step(i, " ".join(" ".join(parts).split()), tuple(raw), at)
         for i, (parts, raw, at) in enumerate(zip(items, raws, starts, strict=True), 1)
     ]
+
+
+NOTHING_TO_WALK: Final = "nothing to walk"
+"""The words a Test Plan step starts with, after its gate tag and pointers, when it
+declares that it has nothing to walk (spec 2026-12-03-metadata-off-product-branch R10)."""
+
+
+def declares_nothing_to_walk(step: Step) -> bool:
+    """Whether *step* declares nothing to walk: its text, the gate tag and the op, probe
+    and rows pointers removed, starts with `Nothing to walk` (any case). `deliver` records
+    the outcome "not applicable" for such a step, so the close-out never holds on it."""
+    return step.text.strip().casefold().startswith(NOTHING_TO_WALK)
 
 
 test_plan_steps.__test__ = False  # type: ignore[attr-defined]  # not a pytest test

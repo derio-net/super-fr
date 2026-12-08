@@ -1,5 +1,6 @@
 """`fr closeout outcome` — one recorded outcome per Test Plan step (spec
-2026-10-11-debt-engine §E, R17, R18).
+2026-10-11-debt-engine §E, R17, R18) — and `fr closeout feature`, the quiet and stealth
+close-out (spec 2026-12-03-metadata-off-product-branch R8, R9).
 
 A close-out that skips a Test Plan step must say so: every step gets exactly
 one outcome — ran (with its evidence), owed (with why), or n/a (with the
@@ -25,7 +26,7 @@ from fr.commands.common import resolve_repo_root
 err_console = Console(stderr=True, highlight=False)
 
 closeout_app = typer.Typer(
-    help="Close-out records: one outcome per spec Test Plan step.",
+    help="Close-out: one outcome per spec Test Plan step, and a feature's close-out.",
     no_args_is_help=True,
 )
 
@@ -250,6 +251,57 @@ def outcome(
                 soft_wrap=True,
             )
             raise typer.Exit(2) from e
+
+
+@closeout_app.command("feature")
+def feature(
+    feature: str = typer.Option(
+        ..., "--feature", help="The feature to close out: its id (feat__x) or its branch."
+    ),
+) -> None:
+    """Close a merged feature out under quiet or stealth: one write to the placement branch.
+
+    Checks that every Test Plan step has an outcome, files the run's out-of-scope findings
+    as issues, appends the `merged:` record and pushes the placement branch once. No branch
+    and no pull request on the product remote. A second run prints `already closed out`.
+    A step with no outcome holds it: each reason and the command that records it are
+    printed, and it exits 1 with nothing written. Exit 2: refused (the repo placement, an
+    unmerged feature, a write that did not land).
+    """
+    from fr.closeout import CloseOutRefused, close_out, close_out_forge
+
+    root = resolve_repo_root()
+    forge, why = close_out_forge(root)
+    try:
+        result = close_out(root, feature=feature, forge=forge)
+    except CloseOutRefused as e:
+        raise _refuse(str(e)) from e
+    for note in result.notices:
+        err_console.print(f"note: {escape(note)}", soft_wrap=True)
+    short = (result.merged or "")[:12]
+    if result.state == "already":
+        typer.echo(f"already closed out: {result.feature} (merged at {short}); nothing written")
+        return
+    if result.state == "held":
+        err_console.print(
+            f"[red]held: the close-out of {escape(result.feature)} cannot finish; nothing was "
+            "recorded[/red]",
+            soft_wrap=True,
+        )
+        if forge is None and any("forge" in h.reason for h in result.holds):
+            err_console.print(f"  (no forge: {escape(why)})", soft_wrap=True)
+        for hold in result.holds:
+            err_console.print(f"  - {escape(hold.reason)}", soft_wrap=True)
+            for command in hold.commands:
+                err_console.print(f"      {escape(command)}", soft_wrap=True)
+        raise typer.Exit(1)
+    for qid, url in result.filed:
+        typer.echo(f"  filed: {qid} -> {url}")
+    typer.echo(
+        f"closed out: {result.feature} (merged at {short}) in one commit "
+        f"{(result.commit or '')[:12]} on the placement branch, pushed; no product branch, "
+        "no pull request"
+    )
 
 
 @dataclass(frozen=True)

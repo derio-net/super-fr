@@ -921,6 +921,58 @@ def deliver_local_stamp_write(repo_root: Path, plan: LocalStamps | None) -> None
         note_record_write(repo_root, path)
 
 
+def deliver_na_outcomes_write(repo_root: Path, state: RunState) -> None:
+    """Record the outcome "not applicable" for each Test Plan step of the run's spec that
+    declares nothing to walk (`fr.spec.declares_nothing_to_walk`; spec
+    2026-12-03-metadata-off-product-branch R10) and has no outcome yet: a `discovery`
+    `test-plan-step-<n>`, as `fr closeout outcome --na` writes it. Called beside
+    `deliver_local_stamp_write`, after the last refusal, so it rides the resolve's own
+    commit. A spec or Test Plan it cannot read records nothing: the close-out holds on it,
+    naming why."""
+    from fr.archive import outcome_id, recorded_outcomes, spec_slug_of
+    from fr.artifacts.paths import emitted_path
+    from fr.journal.model import (
+        JournalEntry,
+        append_journal_entry,
+        journal_now,
+        resolve_journal_read_path,
+    )
+    from fr.requirements import run_spec
+    from fr.settings import disabled
+    from fr.spec import TestPlanHeadingError, declares_nothing_to_walk, test_plan_steps
+
+    spec_rel = run_spec(state)
+    if spec_rel is None or disabled(repo_root, "test_plan"):
+        return
+    spec = emitted_path(repo_root, spec_rel)
+    try:
+        steps = test_plan_steps(spec.read_text(), source=spec_rel)
+    except OSError, TestPlanHeadingError:
+        return
+    slug = spec_slug_of(spec)
+    journal = resolve_journal_read_path(repo_root, "spec", slug)
+    done = recorded_outcomes(journal)
+    todo = [s for s in steps if declares_nothing_to_walk(s) and outcome_id(s.n) not in done]
+    if not todo:
+        return
+    remember(journal)
+    for step in todo:
+        append_journal_entry(
+            journal,
+            slug,
+            JournalEntry(
+                kind="discovery",
+                scope="spec",
+                id=outcome_id(step.n),
+                created=journal_now(),
+                title=f"Test Plan step {step.n}: n/a",
+                body=f"Step: {step.text}\n\nReason: the step declares nothing to walk "
+                "(recorded at deliver, R10)",
+            ),
+        )
+    note_record_write(repo_root, journal)
+
+
 def narrow_answered_by(value: str | None) -> AnsweredBy | None:
     """Narrow an `answered_by` string where it ENTERS fr — the flag, or a
     record's evidence key — to the closed set (spec §F). Refused rather than

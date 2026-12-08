@@ -3158,6 +3158,8 @@ def _resolve_body(
         answered_by=gate_by,
     )
     deliver.deliver_local_stamp_write(repo_root, local_stamps)
+    if "pr" in step.emits and state_value == "done":
+        deliver.deliver_na_outcomes_write(repo_root, new_state)  # R10
     _flush_gate_decisions(repo_root)
     _save_run_state(repo_root, new_state)
     console.print(f"{step_id}: {state_value}")

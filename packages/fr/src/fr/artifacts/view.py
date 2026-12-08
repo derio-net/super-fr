@@ -252,6 +252,16 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
+    def feature_file(self, name: str, *, branch: str, commit: str | None = None) -> str | None:
+        """The file *name* directly in *branch*'s feature root (`merged.yaml`, R8), or None
+        when it is absent; under `repo`, at the tree's top."""
+        if not name.strip(".") or unsafe_path(name) or "/" in name:
+            raise self._refusal(f"{name!r} is not a file of a feature root")
+        rel = f"{self._root(branch)}{name}"
+        sha = self._commit(commit)
+        with self._reading():
+            return _cat(self.repo, sha, [rel]).get(rel)
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None

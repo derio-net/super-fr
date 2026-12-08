@@ -42,6 +42,7 @@ __all__ = [
     "Filed",
     "OpenEnd",
     "context_for",
+    "ends_of",
     "file_open_ends",
     "journals_from_log",
     "marker",
@@ -109,7 +110,13 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
 
 def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    entries = entries_at(path)
+    return ends_of(scope, slug, entries_at(path), path)
+
+
+def ends_of(scope: str, slug: str, entries: list[JournalEntry], path: Path) -> list[OpenEnd]:
+    """The open and out-of-scope findings of one journal's *entries*, each naming *path*
+    (where its write-back goes): the reader `fr archive` and the quiet close-out share,
+    the one reading a checkout's file, the other a journal read through the view."""
     states = effective_finding_states(entries)
     leftovers = set(leftover_ids(entries))
     ends: list[OpenEnd] = []
