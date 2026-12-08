@@ -153,3 +153,20 @@ def test_quiet_a_pushed_spec_is_still_linked_when_the_worktree_holds_it(quiet: P
     got = _show(SLUG)
     assert got.exit_code == 0, got.output
     assert _lines(got.stdout)[1].startswith(f"url: {LINK}/")
+
+
+def test_quiet_a_live_spec_with_an_unread_branch_says_the_branch_was_not_read(
+    quiet: Product,
+) -> None:
+    """l-errors-r13: with the artifact branch unreadable, a spec found in the live checkout
+    printed `url: none` and nothing else: uniqueness was unchecked and nothing said so."""
+    quiet.feature("a")
+    d = quiet.feature_root("a") / KIND_DIRS["spec"]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / NAME).write_text("# not pushed\n")
+    git(quiet.root, "update-ref", "-d", "refs/remotes/origin/fr")
+    got = _show(SLUG)
+    assert got.exit_code == 0, got.output
+    flat = " ".join(got.output.split())
+    assert "the artifact branch was not read" in flat
+    assert "refs/remotes/origin/fr" in flat

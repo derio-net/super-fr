@@ -31,6 +31,9 @@ class SpecLocation:
     url: str | None
     kind: str  # spec | spec-archived
     feature: str  # the feature id; "" under repo
+    unread: str | None = None
+    """Why the fetched artifact branch was not read, when the spec was found in the live
+    checkout alone (l-errors-r13): no link, and no check that no other feature holds it."""
 
 
 def _names(slug: str) -> tuple[str, str]:
@@ -96,6 +99,7 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
 
     live = _live(root, slug)
     view = view_for(root)
+    unread: str | None
     try:
         sha = view.tip()
         pushed = {
@@ -105,10 +109,12 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
             for name in _names(slug)
             if name in files
         }
-    except ViewUnreachable:
+    except ViewUnreachable as e:
         if not live:
             raise
-        sha, pushed = "", {}
+        sha, pushed, unread = "", {}, " ".join(str(e).split())
+    else:
+        unread = None
     if placement == paths.QUIET:
         from fr.placement.quiet import worktree_path
 
@@ -120,7 +126,7 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
         path = live.get((fid, kind)) or paths.below(base / fid, kind) / pushed[(fid, kind)]
         rel = f"{view.prefix}/{fid}/{paths.KIND_DIRS[kind]}/{path.name}"
         url = blob_url(view.repo, sha, rel) if (fid, kind) in pushed else None
-        hits.append(SpecLocation(path, url, kind, fid))
+        hits.append(SpecLocation(path, url, kind, fid, unread))
     return hits, view.ref or "the default ref"
 
 

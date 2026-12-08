@@ -96,5 +96,18 @@ def show_cmd(
         err_console.print(str(exc), markup=False, soft_wrap=True)
         raise typer.Exit(2) from exc
     typer.echo(str(found.path))
+    if found.unread is not None:  # said, never silent (l-errors-r13)
+        err_console.print(
+            f"warning: found in this checkout only; the artifact branch was not read "
+            f"({found.unread}), so no link is given and no other feature holding {slug} "
+            "was ruled out",
+            markup=False,
+            soft_wrap=True,
+        )
     if not path_only:
-        typer.echo(f"url: {found.url or 'none (not on a forge branch fr can name)'}")
+        none = (
+            "none (the artifact branch was not read)"
+            if found.unread is not None
+            else "none (not on a forge branch fr can name)"
+        )
+        typer.echo(f"url: {found.url or none}")
