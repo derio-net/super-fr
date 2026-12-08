@@ -211,6 +211,13 @@ class OpsTree(Protocol):
         (`--force-with-lease`); without, only as a new branch (refusing an existing one)."""
         ...
 
+    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+        """What the ops changed in the product (spec 2026-12-03-metadata-off-product-branch
+        R8a), after a fetch: the paths the ops branch's own commits changed since it forked
+        from `origin/<default>` that still differ from that tip, and the paths uncommitted
+        in the workspace (untracked ones included), each sorted."""
+        ...
+
 
 class GateForge(Protocol):
     def default_branch(self, *, cwd: Path, run: Any = None) -> str | None: ...
@@ -2259,9 +2266,18 @@ def stage_8(gate: Gate) -> None:
     """`fr archive --branch <feature>` filing the run's out-of-scope findings as the
     close-out brief would (p4-r4), then the ops branch as the housekeeping PR. While a
     tester instance is still held after the last devops instance, only the push: the tester
-    walker that passes the last one archives on this branch and opens the PR (R8)."""
+    walker that passes the last one archives on this branch and opens the PR (R8). Under
+    quiet and stealth, first the ops' product changes, if any, go out as the ops branch's
+    code PR (spec 2026-12-03-metadata-off-product-branch R8a), so no close-out runs before
+    it exists."""
     t = gate.target
     tree = gate.tree()
+    carried = ""
+    if ops_placement.artifact_checkout(gate) is not None:
+        from fr.ops import product_pr
+
+        if (code_pr := product_pr.carry(gate, tree)) is not None:
+            carried = f"; code PR #{code_pr} from {t.ops_branch}"
     if waiting := held_after_last_devops(gate):
         gate.say(
             f"stage 8: {', '.join(waiting)} still held; {t.ops_branch} is pushed and "
@@ -2270,7 +2286,8 @@ def stage_8(gate: Gate) -> None:
         # left unrecorded (p3-r1): whoever passes the last instance (the tester walker, or
         # `fr gate pass` by hand), a rerun of this stage archives once nothing is held; an
         # archive the tester walker already ran is skipped by the plan-directory check
-        gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}", done=False)
+        waits = f"pushed{carried}; the archive waits for {', '.join(waiting)}"
+        gate.finish(tree, 8, waits, done=False)
         return
     hk = Housekeeping(
         scope="ops",
@@ -2283,13 +2300,13 @@ def stage_8(gate: Gate) -> None:
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
     if ops_placement.artifact_checkout(gate) is not None:  # R8, R9: the close-out on fr
         if held:  # nothing recorded: a rerun of this stage closes out once the hold clears
-            gate.finish(tree, 8, f"close-out held ({'; '.join(held)})", done=False)
+            gate.finish(tree, 8, f"close-out held ({'; '.join(held)}){carried}", done=False)
             raise StageFailed(  # R9: exits non-zero, each held step and its command named
                 "the close-out is held, nothing recorded on the artifact branch; record what "
                 f"it names, then run `fr ops gate --run {t.run.run} --yes` again:\n"
                 + "\n".join(f"  {line}" for line in held)
             )
-        gate.finish(tree, 8, "the feature's close-out recorded on the artifact branch")
+        gate.finish(tree, 8, f"the feature's close-out recorded on the artifact branch{carried}")
         return
     if held:
         archived = "archive held (" + "; ".join(held) + ")"

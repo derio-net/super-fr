@@ -492,8 +492,9 @@ def refuse_forge_writes(repo_root: Path, command: str) -> None:
     )
 
 
-def _is_fr_owned(rel: str) -> bool:
-    """Case-folded: on a case-insensitive filesystem `Docs/Superpowers/` IS fr's tree, and a
+def is_fr_owned(rel: str) -> bool:
+    """Whether the repo-relative path *rel* is one only fr writes (`FR_OWNED_PATHS`).
+    Case-folded: on a case-insensitive filesystem `Docs/Superpowers/` IS fr's tree, and a
     case-sensitive one gains nothing from telling them apart here."""
     folded = rel.casefold()
     return folded.startswith(tuple(p.casefold() for p in FR_OWNED_PATHS))
@@ -537,7 +538,7 @@ def fr_paths_in(root: Path, commits: Sequence[str]) -> list[str]:
             )
         for raw in done.stdout.split(b"\0"):
             rel = raw.decode("utf-8", "surrogateescape")
-            if rel and _is_fr_owned(rel) and rel not in found:
+            if rel and is_fr_owned(rel) and rel not in found:
                 found.append(rel)
     return found
 

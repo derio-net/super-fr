@@ -159,6 +159,27 @@ class OpsWorkspace:
         out = git(["ls-remote", "origin", f"refs/heads/{branch}"], self.path).split()
         return out[0] if out else None
 
+    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+        """R8a (spec 2026-12-03-metadata-off-product-branch): what the ops branch's own
+        commits changed since it forked from `origin/<default>` and that still differs from
+        that tip (a change the default branch already holds is not carried again), and the
+        workspace's uncommitted paths, untracked ones included. NUL-separated, quoting off,
+        renames off, so a moved file names both sides."""
+        from fr.triage.gitseam import git, git_bytes
+
+        def entries(*argv: str) -> list[str]:
+            out = git_bytes(["-c", "core.quotePath=false", *argv], self.path)
+            return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
+
+        git(["fetch", "--quiet", "origin"], self.path)
+        base = f"origin/{default}"
+        own = entries("diff", "-z", "--name-only", "--no-renames", "--merge-base",
+                      "--end-of-options", base, "HEAD")  # fmt: skip
+        differs = entries("diff", "-z", "--name-only", "--no-renames", "--end-of-options",
+                          base, "HEAD")  # fmt: skip
+        status = entries("status", "-z", "--porcelain", "--untracked-files=all", "--no-renames")
+        return sorted(set(own) & set(differs)), sorted({e[3:] for e in status if len(e) > 3})
+
     def push(self, branch: str, lease: str | None = None) -> None:
         """fr owns the ops branch and stage 3 rebases it, so a later push replaces it, but
         only while the remote is still at the sha fr last pushed (`--force-with-lease`);

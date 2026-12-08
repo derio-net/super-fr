@@ -124,6 +124,10 @@ class FakeTree:
         self.reset_error: str | None = None  # a stage-3 reset under quiet fails
         self.archive_code = 0  # what `fr archive` exits
         self.fr_archive_moves = True  # repo placement moves the plan; quiet records only
+        # what the ops themselves changed in the product (R8a): committed on the ops branch
+        # and still differing from the default branch's tip, and left uncommitted
+        self.product_committed: list[str] = []
+        self.product_uncommitted: list[str] = []
 
     def snapshot_head(self) -> None:
         """Freeze the tree's current journals as what the PR head carries (p4-r2)."""
@@ -249,6 +253,10 @@ class FakeTree:
 
     def in_default(self, sha: str, default: str) -> bool:
         return sha in self.default_contains
+
+    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+        self.calls.append(("product_changes", default))
+        return list(self.product_committed), list(self.product_uncommitted)
 
     def merge_commit(self, ref: str, message: str) -> str:
         self.calls.append(("merge", (ref, message)))
