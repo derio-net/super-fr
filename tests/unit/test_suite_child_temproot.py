@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.own_artifacts
+
 
 def test_a_child_pytest_gets_a_temp_root_inside_this_sessions(
     tmp_path_factory: pytest.TempPathFactory,

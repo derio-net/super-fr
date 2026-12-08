@@ -218,7 +218,8 @@ def dispatch_gate_hits() -> list[tuple[str, str]]:
     ]
 
 
-@pytest.mark.reads_records(timeout=300)
+# 450: four times its CI duration (101 s, 2026-12-03), below the job's 600 s.
+@pytest.mark.reads_records(timeout=450)
 def test_the_dispatch_gate_scores_zero_on_this_repos_own_plans():
     """Zero VERDICTS over every plan folder this repo has ever written.
 
