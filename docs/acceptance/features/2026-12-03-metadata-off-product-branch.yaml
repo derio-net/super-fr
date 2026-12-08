@@ -192,10 +192,17 @@ rows:
     - spec:2026-12-03-metadata-off-product-branch#R10
     - spec:2026-12-03-metadata-off-product-branch#R11
     - spec:2026-12-03-metadata-off-product-branch#R12
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
-      candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_close_out_is_one_push_of_fr_and_no_branch_on_the_product
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_second_close_out_changes_nothing_and_says_so
+      - super-fr:tests/unit/test_closeout_quiet.py#test_quiet_files_findings_exactly_as_the_repo_close_out_files_them
+      - super-fr:tests/unit/test_closeout_quiet.py#test_closing_out_a_leaves_every_file_of_b_byte_identical
+    status: unwired
+    notes: close_out (fr closeout feature) is one commit and one push of fr with findings
+      filed and no product branch, a repeat says already closed out (phase 5); unwired
+      until the driver and the gate walkers call it (phase 8); tests/scenarios/quiet-closeout.sh
+      walks the verb on the installed candidate
     scenario: tests/scenarios/quiet-closeout.sh
   - id: closeout-held-is-loud
     capability: close-out
