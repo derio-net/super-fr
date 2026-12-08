@@ -25,9 +25,8 @@ Kept apart from `fr.ops.gate` and `fr.tester.gate`, which only call in here.
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
 
@@ -172,31 +171,49 @@ def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:
     push.atomic_push(co.toplevel, co.toplevel, "origin", QUIET_BRANCH, code=False)
 
 
+def close_out_in_process(root: Path, feature: str) -> Any:
+    """`fr.closeout.close_out` for *feature* in the checkout at *root*, with the forge the
+    product repo names: the `Gate.close_out` port's default (review p8-r1)."""
+    from fr.closeout import close_out_here
+
+    return close_out_here(Path(root), feature=feature)
+
+
 def archive_record(gate: Gate, tree: OpsTree, co: ArtifactCheckout, scope: str) -> list[str]:
     """The last walker's close-out under quiet and stealth (spec
     2026-12-03-metadata-off-product-branch R8, R8a): the evidence committed and pushed
-    first, because the close-out reads it at the placement ref, then `fr closeout feature`
-    in the workspace, which checks every Test Plan outcome, files the out-of-scope
+    first, because the close-out reads it at the placement ref, then `close_out` in this
+    process (`gate.close_out`), which checks every Test Plan outcome, files the out-of-scope
     findings, appends the close-out's own `merged.yaml` record and pushes the placement
     branch once. No housekeeping PR, and nothing of the product workspace's branch is
-    pushed. A held close-out (exit 1) returns its reasons as `held:` lines, nothing
-    recorded, so a rerun closes out again; any other failure is the stage's."""
+    pushed. A held close-out returns one `held:` line per hold, each with the commands that
+    clear it, from the structured result (review p8-r1), nothing recorded, so a rerun closes
+    out again; a refusal is the stage's failure (exit 2)."""
     from fr.ops.gate import StageFailed, push_branch
+    from fr.settings import SettingsError
 
     t = gate.target
     commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the close-out")
     push_branch(gate, tree)
-    argv = ["closeout", "feature", "--feature", t.feature_branch]
-    code, out = tree.fr(argv)
-    if out.strip():
-        gate.say(out.rstrip())
-    if code == 1:
-        reasons = [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("- ")]
-        return [f"held: {r}" for r in reasons] or ["held: `fr closeout feature` held it"]
-    if code != 0:
-        raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
-    gate.say(
-        f"no housekeeping PR under placement {t.placement}: the evidence and the close-out "
-        "are on the artifact branch"
-    )
+    try:
+        result = gate.close_out(Path(tree.path), t.feature_branch)
+    except SettingsError as exc:  # CloseOutRefused among them: nothing was recorded
+        why = f"the close-out of {t.feature_branch} was refused: {exc}"
+        raise StageFailed(why, code=2) from exc
+    for note in result.notices:
+        gate.say(f"note: {note}")
+    for qid, url in result.filed:
+        gate.say(f"filed {qid}: {url}")
+    if result.state == "held":
+        lines = [
+            f"held: {h.reason}" + "".join(f"\n      {c}" for c in h.commands) for h in result.holds
+        ]
+        return lines or ["held: the close-out did not say why"]
+    if result.state == "already":
+        gate.say(f"already closed out: {result.feature}; nothing written")
+    else:
+        gate.say(
+            f"closed out {result.feature} in one commit {(result.commit or '')[:12]} on the "
+            f"artifact branch; no housekeeping PR under placement {t.placement}"
+        )
     return []

@@ -46,6 +46,8 @@ class Placed:
     commits: list[str] = dataclasses.field(default_factory=list)
     pushes: int = 0
     co: Any = None
+    closes: list[tuple[Path, str, int]] = dataclasses.field(default_factory=list)
+    """Each in-process close-out asked (review p8-r1): root, feature, pushes before it."""
 
 
 @pytest.fixture
@@ -62,8 +64,15 @@ def placed(ops_root: Path, monkeypatch: pytest.MonkeyPatch) -> Placed:  # noqa: 
     def push(gate: Gate, tree: Any, co: Any) -> None:
         out.pushes += 1
 
+    def close_out(root: Path, feature: str) -> Any:
+        from fr.closeout import CloseOut
+
+        out.closes.append((Path(root), feature, out.pushes))
+        return CloseOut(state="closed", feature="feat__x", merged="a" * 40, commit="b" * 40)
+
     monkeypatch.setattr(placement_writes, "commit_evidence", commit)
     monkeypatch.setattr(placement_writes, "push_placement", push)
+    monkeypatch.setattr(placement_writes, "close_out_in_process", close_out)
     return out
 
 
@@ -199,11 +208,11 @@ def test_the_archive_records_the_merge_and_opens_no_pr(
     _quiet(gate, ops_root)
     held = gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
     assert held == []  # the plan directory is not checked: it stays in place
-    # spec 2026-12-03 R8: the close-out records the merge, `fr archive` is not run
-    closes = [
-        c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] in (["archive"], ["closeout"])
+    # spec 2026-12-03 R8: the close-out records the merge, in process; no `fr archive`
+    assert not [
+        c for c in tree.calls if c[0] == "fr" and c[1][0][:1] in (["archive"], ["closeout"])
     ]
-    assert closes == [["closeout", "feature", "--feature", "feat/x"]]
+    assert placed.closes == [(Path(tree.path), "feat/x", 1)]  # after the evidence's push
     assert not [c for c in forge.calls if c[0] == "pr_create"]
     assert _product_writes(tree) == []
     assert placed.commits and placed.pushes == 1  # evidence first, then the placement's push
@@ -216,16 +225,15 @@ def test_a_failed_archive_is_the_stages_failure(
 ) -> None:
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
-    real = tree.fr
+    from fr.closeout import CloseOutRefused
 
-    def refused(args, *, terminal=False):  # type: ignore[no-untyped-def]
-        if list(args)[:2] == ["closeout", "feature"]:
-            return 2, "refused"
-        return real(args, terminal=terminal)
+    def refused(root: Path, feature: str) -> Any:
+        raise CloseOutRefused("the fr branch cannot be read")
 
-    tree.fr = refused  # type: ignore[method-assign]
-    with pytest.raises(StageFailed, match="fr closeout feature --feature feat/x"):
+    gate.close_out = refused  # type: ignore[method-assign]
+    with pytest.raises(StageFailed, match="close-out of feat/x was refused") as exc:
         gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
+    assert exc.value.code == 2
     assert placed.pushes == 1  # the evidence was pushed first: the close-out reads it there
 
 
@@ -271,10 +279,7 @@ def test_the_tester_walkers_last_publish_archives_through_the_placement(
     result = tg._publish(gate, tree, "tester")
     assert result.ok, result.why
     assert _product_writes(tree) == []
-    closes = [
-        c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] in (["archive"], ["closeout"])
-    ]
-    assert closes == [["closeout", "feature", "--feature", "feat/x"]]  # spec 2026-12-03 R8
+    assert placed.closes == [(Path(tree.path), "feat/x", 1)]  # spec 2026-12-03 R8, in process
     assert not forge.open_prs
     assert placed.commits and placed.pushes == 1
 

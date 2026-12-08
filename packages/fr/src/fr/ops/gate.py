@@ -616,6 +616,11 @@ class Gate:
     # The invocation's git.push/git.pr gate, asking through `prompt` (spec
     # 2026-11-30-push-settings-gate R7); None asks nothing, as before.
     remote: RemoteWriteGate | None = None
+    # The last walker's close-out under quiet and stealth (spec 2026-12-03 R8, R9; review
+    # p8-r1): `fr.closeout.close_out` in this process, so its holds arrive structured.
+    close_out: Callable[[Path, str], Any] = field(
+        default_factory=lambda: placement_writes.close_out_in_process, repr=False
+    )
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -2278,10 +2283,13 @@ def stage_8(gate: Gate) -> None:
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
     if ops_placement.artifact_checkout(gate) is not None:  # R8, R9: the close-out on fr
         if held:  # nothing recorded: a rerun of this stage closes out once the hold clears
-            gate.say("close-out held:\n" + "\n".join(f"  {line}" for line in held))
             gate.finish(tree, 8, f"close-out held ({'; '.join(held)})", done=False)
-            return
-        gate.finish(tree, 8, "closed out by `fr closeout feature`; no housekeeping PR")
+            raise StageFailed(  # R9: exits non-zero, each held step and its command named
+                "the close-out is held, nothing recorded on the artifact branch; record what "
+                f"it names, then run `fr ops gate --run {t.run.run} --yes` again:\n"
+                + "\n".join(f"  {line}" for line in held)
+            )
+        gate.finish(tree, 8, "the feature's close-out recorded on the artifact branch")
         return
     if held:
         archived = "archive held (" + "; ".join(held) + ")"

@@ -480,17 +480,36 @@ def _archive_calls(tree: object) -> list[list[str]]:
     return [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]  # type: ignore[attr-defined]
 
 
-def _held_close_out(tree: object, reason: str) -> None:
-    """`fr closeout feature` held (exit 1), its reasons printed as the verb prints them."""
-    real = tree.fr  # type: ignore[attr-defined]
+HELD_REASON = "spec.md: Test Plan step 2 has no recorded outcome: Read the log."
+HELD_COMMAND = "fr closeout outcome --run r1 --step 2 --ran --evidence '<what it showed>'"
 
-    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
-        code, out = real(args, terminal=terminal)
-        if list(args)[:2] == ["closeout", "feature"]:
-            return 1, f"held: the close-out of feat__x cannot finish\n  - {reason}\n"
-        return code, out
 
-    tree.fr = fr  # type: ignore[attr-defined]
+def _closes(gate: object, result: object = None, *, seen: list[int] | None = None) -> list:  # type: ignore[type-arg]
+    """The walker's in-process close-out (review p8-r1), recorded instead of run: closed,
+    or *result*; *seen* gets the placement pushes made before it was asked."""
+    from fr.closeout import CloseOut
+
+    calls: list = []  # type: ignore[type-arg]
+    placed_pushes = seen
+
+    def close_out(root, feature):  # type: ignore[no-untyped-def]
+        calls.append((Path(root), feature))
+        if placed_pushes is not None:
+            placed_pushes.append(len(calls))
+        return result or CloseOut(state="closed", feature="feat__x", merged="a" * 40,
+                                  commit="b" * 40)  # fmt: skip
+
+    gate.close_out = close_out  # type: ignore[attr-defined]
+    return calls
+
+
+def _held_close_out(gate: object) -> list:  # type: ignore[type-arg]
+    """The close-out held, its reasons as `close_out` returns them: structured, never parsed
+    from a stream (review p8-r1)."""
+    from fr.closeout import CloseOut, Hold
+
+    held = CloseOut(state="held", feature="feat__x", holds=(Hold(HELD_REASON, (HELD_COMMAND,)),))
+    return _closes(gate, held)
 
 
 def test_the_last_ops_stage_closes_the_feature_out_with_no_branch_and_no_pr(
@@ -509,24 +528,19 @@ def test_the_last_ops_stage_closes_the_feature_out_with_no_branch_and_no_pr(
     _quiet(gate, ops_root)
     monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: [])
     pushed_at: list[int] = []
-    real = tree.fr
-
-    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
-        if list(args)[:2] == ["closeout", "feature"]:
-            pushed_at.append(placed.pushes)  # the evidence is on fr before the close-out reads it
-        return real(args, terminal=terminal)
-
-    tree.fr = fr  # type: ignore[method-assign]
+    calls = _closes(gate)
+    real = gate.close_out  # type: ignore[attr-defined]
+    gate.close_out = lambda root, feature: (pushed_at.append(placed.pushes), real(root, feature))[1]  # type: ignore[attr-defined]
 
     gate_mod.stage_8(gate)
 
-    assert _closeout_calls(tree) == [["closeout", "feature", "--feature", "feat/x"]]
-    assert _archive_calls(tree) == []  # no `fr archive --branch`: the close-out records it
-    assert pushed_at and pushed_at[0] >= 1
+    assert calls == [(Path(tree.path), "feat/x")]  # in process, in the workspace
+    assert _closeout_calls(tree) == [] and _archive_calls(tree) == []
+    assert pushed_at and pushed_at[0] >= 1  # the evidence is on fr before the close-out reads it
     assert _product_writes(tree) == []  # chore/ops-x is never committed or pushed
     assert not [c for c in forge.calls if c[0] == "pr_create"]
     assert 8 in _host(ops_root).stages()
-    assert any("the close-out are on the artifact branch" in line for line in said), said
+    assert any("closed out feat__x" in line for line in said), said
 
 
 def test_a_held_close_out_leaves_the_last_ops_stage_to_run_again(
@@ -544,13 +558,47 @@ def test_a_held_close_out_leaves_the_last_ops_stage_to_run_again(
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
     monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: [])
-    _held_close_out(tree, "spec.md: Test Plan step 2 has no recorded outcome: Read the log.")
+    _held_close_out(gate)
 
-    gate_mod.stage_8(gate)
+    with pytest.raises(gate_mod.StageFailed) as exc:  # R9: a held close-out is a stop
+        gate_mod.stage_8(gate)
 
+    assert exc.value.code == 1
+    assert HELD_REASON in exc.value.why and HELD_COMMAND in exc.value.why
     assert 8 not in _host(ops_root).stages()  # a rerun closes out once it clears
-    assert any("step 2" in line and "held" in line for line in said), said
+    text = "\n".join([*said, exc.value.why])
+    assert HELD_REASON in text and HELD_COMMAND in text  # each step and its command
+    assert "closed out" not in text
     assert not [c for c in forge.calls if c[0] == "pr_create"]
+
+
+def test_fr_ops_gate_exits_non_zero_when_the_close_out_is_held(
+    ops_root: Path,  # noqa: F811
+    placed,  # type: ignore[no-untyped-def]  # noqa: F811
+    walker_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p8-r2: the whole walk (`run`, whose `code` is `fr ops gate`'s exit) stops
+    non-zero on a held close-out, naming each held step and the command that records it."""
+    from fr.ops import gate as gate_mod
+
+    from tests.unit.test_ops_gate import FakeForge, _gate, _record_stages
+    from tests.unit.test_ops_gate_quiet_writes import _quiet
+
+    _record_stages(ops_root, 1, 2, 3, 4, 5, 6, 7)
+    gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
+    _quiet(gate, ops_root)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: [])
+    monkeypatch.setattr(gate_mod, "walk_instances", lambda g: ())
+    monkeypatch.setattr(gate_mod.placement_writes, "require_clean", lambda co: None)
+    _held_close_out(gate)
+
+    result = gate_mod.run(gate)
+
+    assert not result.ok and result.code == 1 and result.failed == 8
+    text = "\n".join(said)
+    assert HELD_REASON in text and HELD_COMMAND in text
+    assert "closed out" not in text
 
 
 def test_the_tester_walker_that_passes_the_last_instance_closes_the_feature_out(
@@ -563,10 +611,11 @@ def test_the_tester_walker_that_passes_the_last_instance_closes_the_feature_out(
     from tests.unit.test_ops_gate_quiet_writes import _product_writes, _tester_quiet
 
     gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed"])
+    calls = _closes(gate)
     result = tg._publish(gate, tree, "tester")
     assert result.ok, result.why
-    assert _closeout_calls(tree) == [["closeout", "feature", "--feature", "feat/x"]]
-    assert _archive_calls(tree) == []
+    assert calls == [(Path(tree.path), "feat/x")]
+    assert _closeout_calls(tree) == [] and _archive_calls(tree) == []
     assert _product_writes(tree) == []  # chore/archive-x is never committed or pushed
     assert not forge.open_prs
     assert placed.commits and placed.pushes == 1  # outcomes on fr, then the close-out
@@ -582,8 +631,9 @@ def test_a_tester_walker_before_the_last_instance_does_not_close_out(
     from tests.unit.test_ops_gate_quiet_writes import _tester_quiet
 
     gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    calls = _closes(gate)
     tg._publish(gate, tree, "tester")
-    assert _closeout_calls(tree) == [] and _archive_calls(tree) == []
+    assert calls == [] and _closeout_calls(tree) == [] and _archive_calls(tree) == []
 
 
 def test_a_held_close_out_leaves_the_tester_instance_unfinished(
@@ -596,9 +646,10 @@ def test_a_held_close_out_leaves_the_tester_instance_unfinished(
     from tests.unit.test_ops_gate_quiet_writes import _tester_quiet
 
     gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed"])
-    _held_close_out(tree, "spec.md: Test Plan step 2 has no recorded outcome: Read the log.")
+    _held_close_out(gate)
     result = tg._publish(gate, tree, "tester")
     assert not result.ok and result.code == 1
-    assert "step 2" in (result.why or "")
+    assert HELD_REASON in (result.why or "") and HELD_COMMAND in (result.why or "")
+    assert "closed out" not in (result.why or "")
     assert "tester" not in gate.tester.finished()
     assert not forge.open_prs
