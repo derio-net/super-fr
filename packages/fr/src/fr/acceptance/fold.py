@@ -101,6 +101,8 @@ class Effective:
     fragment, why). A placement move carries none of them."""
     ledger_read: frozenset[str] = frozenset()
     """The ledger fragment keys (`ledger/<fid>/<path>`) the fold read (review p4-r7)."""
+    ledger_fragments: tuple[tuple[str, Fragment], ...] = ()
+    """Those fragments as the fold parsed them, by key: what a placement move carries."""
     ledger_dropped: tuple[tuple[str, str], ...] = ()
     """The ledger files the fold dropped, each with why (`read_ledgers`): a placement move
     refuses while any is there (p4-r7)."""
@@ -703,6 +705,7 @@ def _outside_fold(
         result,
         notices=(*notices, *result.notices),
         ledger_read=frozenset(ledgers),
+        ledger_fragments=tuple(sorted(ledgers.items())),
         ledger_dropped=tuple(ledger_dropped),
     )
 

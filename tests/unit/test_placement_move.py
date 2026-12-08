@@ -608,7 +608,7 @@ def test_a_move_carries_a_features_ledger_amendments_after_its_frozen_ones(
     git(root, "commit", "-qm", "ledger")
     frozen = _fragment(SPEC_A, [_row("alpha-spins")], [{**amend, "base": 0, "status": "ci"}])
     group = move.Group("feat__a", "feat/a", {f"{FRAG}/{SPEC_A}.yaml": ("100644", frozen.encode())})
-    read = move.LedgerVerdict(read=frozenset({f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml"}))
+    read = _verdict(f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml", _fragment(SPEC_A, [], [amend]))
     move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", read)
     carried = parse_fragment(
         group.files[f"{FRAG}/{SPEC_A}.yaml"][1].decode(), source=f"{SPEC_A}.yaml"
@@ -665,12 +665,12 @@ def test_p4_r7_a_move_refuses_a_ledger_amendment_the_quiet_fold_keeps_out(
     group = move.Group("feat__a", "feat/a", {})
     why = f"{key}: row alpha-spins stays as it was: ... does not carry gate:tester-passed"
     with pytest.raises(move.MoveError, match="gate:tester-passed"):
-        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
-                           move.LedgerVerdict(frozenset({key}), (), ((key, 0, why),)))  # fmt: skip
+        verdict = _verdict(key, _fragment(SPEC_A, [], [amend]), ((key, 0, why),))
+        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", verdict)
     assert group.files == {}
     # another feature's refusal does not hold this one back
     move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
-                       move.LedgerVerdict(frozenset({key}), (),
+                       _verdict(key, _fragment(SPEC_A, [], [amend]),
                                           (("ledger/feat__b/x.yaml", 0, "b"),)))  # fmt: skip
     assert f"{FRAG}/{SPEC_A}.yaml" in group.files
 
@@ -689,3 +689,37 @@ def test_p4_r7_a_move_refuses_a_ledger_fragment_that_defines_rows(tmp_path: Path
                                             "this fragment defines rows (planted)"),))  # fmt: skip
     with pytest.raises(move.MoveError, match="defines rows"):
         move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", dropped)
+
+
+def _verdict(key: str, text: str, refused: tuple[tuple[str, int, str], ...] = ()) -> Any:
+    """The fold's verdict holding one admitted ledger fragment *key*, parsed from *text*."""
+    from fr.acceptance.fragment import parse_fragment
+
+    return move.LedgerVerdict({key: parse_fragment(text, source=key.rsplit("/", 1)[1])},
+                              (), refused)  # fmt: skip
+
+
+def test_p4_r7_a_move_carries_what_the_fold_admitted_not_what_the_ref_holds_later(
+    tmp_path: Path,
+) -> None:
+    """The ledger ref moves between the fold and the carry: the move carries the fold's own
+    parse, never the newer bytes (no time-of-check gap)."""
+    from fr.acceptance.fragment import parse_fragment
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    key = f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml"
+    admitted = {"row": "alpha-spins", "op": "set-status", "base": 1, "status": "manual",
+                "notes": "admitted", "why": "w"}  # fmt: skip
+    _write(root, key, _fragment(SPEC_A, [], [admitted]))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    verdict = _verdict(key, _fragment(SPEC_A, [], [admitted]))
+    later = {**admitted, "status": "walked", "notes": "slipped in after the fold"}
+    _write(root, key, _fragment(SPEC_A, [], [admitted, later]))  # the ref moves on
+    git(root, "commit", "-qam", "ledger moved")
+    group = move.Group("feat__a", "feat/a", {})
+    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", verdict)
+    carried = parse_fragment(group.files[f"{FRAG}/{SPEC_A}.yaml"][1].decode(),
+                             source=f"{SPEC_A}.yaml")  # fmt: skip
+    assert [a.notes for a in carried.amendments] == ["admitted"]

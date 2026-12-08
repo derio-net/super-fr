@@ -52,6 +52,7 @@ from fr.artifacts import paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
+    from fr.acceptance.fragment import Fragment
     from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 STEPS: Final = ("copy", "verify", "switch", "remove")
@@ -626,9 +627,15 @@ class LedgerVerdict:
     kept out (key, index, why). A move carries exactly what the fold counts, read from the
     same `fr.acceptance.ledger_fold.read_ledgers`, so the two cannot drift."""
 
-    read: frozenset[str] = frozenset()
+    fragments: Mapping[str, Fragment] = field(default_factory=dict)
+    """The ledger fragments the fold read, parsed, by key: what a move carries, never bytes
+    re-read from the ref, which may have moved since the fold (no time-of-check gap)."""
     dropped: tuple[tuple[str, str], ...] = ()
     refused: tuple[tuple[str, int, str], ...] = ()
+
+    @property
+    def read(self) -> frozenset[str]:
+        return frozenset(self.fragments)
 
 
 def _ledger_verdict(root: Path) -> LedgerVerdict:
@@ -644,7 +651,7 @@ def _ledger_verdict(root: Path) -> LedgerVerdict:
             f"fr placement move: refused: the acceptance fold cannot be read, so the ledger "
             f"amendments it admits are unknown: {e}"
         ) from e
-    return LedgerVerdict(found.ledger_read, found.ledger_dropped, found.refused)
+    return LedgerVerdict(dict(found.ledger_fragments), found.ledger_dropped, found.refused)
 
 
 def _carry_ledger(
@@ -677,8 +684,6 @@ def _carry_ledger(
             "amendments, and a move would make them count: " + "; ".join(held)
         )
     from fr.acceptance.edit import append_amendment, render_fragment
-    from fr.acceptance.fragment import parse_fragment
-    from fr.acceptance.model import AcceptanceError
     from fr.verification.gate_passes import FILE_NAME as GATE_PASSES
 
     rel = paths.ledger_root(space, fid).resolve().relative_to(top.resolve()).as_posix()
@@ -698,20 +703,21 @@ def _carry_ledger(
                 f"fr placement move: refused: {path} in {fid}'s ledger root is not one the "
                 "fold reads, so a move would make it count"
             )
-        try:
-            ledger = parse_fragment(data.decode(), source=path)
-        except (AcceptanceError, UnicodeDecodeError) as e:
-            raise MoveError(f"fr placement move: refused: {path}: {e}") from e
+    # carried from the fold's own parse, not from the bytes just listed (review p4-r7)
+    for key, ledger in sorted(verdict.fragments.items()):
+        if not key.startswith(prefix):
+            continue
+        name = key.removeprefix(prefix)
         if ledger.rows:
             raise MoveError(
-                f"fr placement move: refused: {path} defines rows "
+                f"fr placement move: refused: {key} defines rows "
                 f"({', '.join(r.id for r in ledger.rows)}); a ledger root holds amendments only"
             )
         old = group.files.get(name)
         text = old[1].decode() if old else render_fragment(ledger.feature, ledger.repo, ())
         for amendment in ledger.amendments:
             text = append_amendment(text, amendment)
-        group.files[name] = (old[0] if old else mode, text.encode())
+        group.files[name] = (old[0] if old else "100644", text.encode())
 
 
 # --- the move's context and state ---------------------------------------------------------
