@@ -1,8 +1,0 @@
-schema_version: 13
-run: 2026-12-08-fix-fast-tier-5-minutes
-step: deliver
-outcome: done
-emitted:
-  pr: https://github.com/derio-net/super-fr/pull/1941
-evidence:
-  tests: ci
