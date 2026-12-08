@@ -141,6 +141,23 @@ def test_an_uncommitted_product_change_holds_the_stage_and_names_the_files(
     assert placed.closes == [] and 8 not in _host(ops_root).stages()
 
 
+def test_an_unreadable_ops_branch_holds_the_stage_and_is_never_read_as_no_change(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate, tree, forge, _ = _stage_8_gate(ops_root, monkeypatch)
+
+    def unreadable(default: str) -> tuple[list[str], list[str]]:
+        raise RuntimeError("fatal: unable to access origin")
+
+    monkeypatch.setattr(tree, "product_changes", unreadable)
+    with pytest.raises(StageFailed) as caught:
+        gate_mod.stage_8(gate)
+    assert caught.value.code == 2 and "unable to access origin" in caught.value.why
+    assert placed.closes == [] and 8 not in _host(ops_root).stages()
+
+
 def test_an_fr_file_on_the_ops_branch_is_refused_the_code_pr_carries_product_files_only(
     ops_root: Path,  # noqa: F811
     placed: Placed,  # noqa: F811

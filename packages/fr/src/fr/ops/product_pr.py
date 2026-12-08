@@ -127,7 +127,16 @@ def _open(gate: Gate, files: list[str]) -> int:
 def carry(gate: Gate, tree: OpsTree) -> int | None:
     """R8a under quiet and stealth: push the ops branch and open its code PR when the ops
     changed product files; the PR's number, or None when they changed none."""
-    committed, uncommitted = tree.product_changes(gate.default)
+    from fr.ops.gate import StageFailed
+
+    try:
+        committed, uncommitted = tree.product_changes(gate.default)
+    except Exception as exc:  # noqa: BLE001 — git's own words; unread is never "none"
+        raise StageFailed(
+            f"cannot read what the ops changed on {gate.target.ops_branch} ({exc}); nothing "
+            "was pushed and the close-out waits",
+            code=2,
+        ) from exc
     _refusals(gate, committed, uncommitted)
     if not committed:
         return None
