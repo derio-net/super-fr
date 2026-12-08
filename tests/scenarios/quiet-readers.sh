@@ -113,6 +113,31 @@ run_fr out status
 require_exit 0 "$out"
 expect_grep 'fr archive --branch feat/a' "$out" "fr status lists the plan with the placement's archive command"
 
+# R20: `fr spec show <slug>` names the spec's path and its link, though main holds no spec
+run_fr out spec show "$spec"
+require_exit 0 "$out"
+expect_grep "features/feat__a/docs/superpowers/specs/$spec-design\\.md" "$out" \
+  "fr spec show prints the spec's path on the fr branch"
+expect_grep '^url: ' "$out" "fr spec show prints a url line"
+run_fr out spec show no-such-spec
+require_exit 2 "$out"
+expect_grep 'placement quiet' "$out" "an unknown slug names the placement"
+
+# R24: a forge's checkout (a detached head, an empty HOME, no fr worktree) answers from the
+# fetched fr branch and makes no worktree
+ci="$(mktemp -d)/ci"
+git clone -q "$origin" "$ci" || fail "clone for ci"
+git -C "$ci" checkout -q --detach origin/main || fail "detach"
+cihome="$(mktemp -d)"
+ci_out="$(cd "$ci" && HOME="$cihome" CI=true fr validate artifacts 2>&1)"; ci_rc=$?
+[ "$ci_rc" -le 1 ] || fail "fr validate artifacts on a detached checkout exited $ci_rc: $ci_out"
+refuse_grep 'detached HEAD' "$ci_out" "a detached checkout names no workspace branch"
+expect_grep 'artifact' "$ci_out" "fr validate artifacts reads the fr branch's artifacts"
+ci_out="$(cd "$ci" && HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
+refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers on a detached checkout"
+[ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree under its HOME"
+[ "$(git -C "$ci" worktree list | wc -l | tr -d ' ')" = 1 ] || fail "CI left a linked worktree"
+
 # the fr branch not fetched: unknown, never no row owed
 git update-ref -d refs/remotes/origin/fr || fail "drop the remote-tracking ref"
 run_fr out release status --from-json "$HOME/facts.json" --json
