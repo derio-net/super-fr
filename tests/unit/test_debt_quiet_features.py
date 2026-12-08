@@ -57,7 +57,7 @@ def merged_feature(product: Product, name: str = "a") -> Path:
     append_journal_entry(jr / "specs" / "s.md", "s", _entry("owed", "spec", "s-step4", owed))
     append_journal_entry(jr / "debug" / "d.md", "d", _entry("discovery", "debug", "d-1"))
     append_journal_entry(jr / "plans" / "p1.md", "p1", _entry("discovery", "plan", "p1-1"))
-    _put(froot / KIND_DIRS["plan-archived"] / "p1" / "_meta.yaml", "schema_version: 2\n")
+    _put(froot / KIND_DIRS["plan"] / "p1" / "_meta.yaml", "schema_version: 2\n")
     _put(
         froot / KIND_DIRS["spec"] / SPEC,
         "# Widget\n\n## Implementation Plans\n\n"
@@ -102,6 +102,35 @@ def test_the_owed_list_names_the_artifacts_of_a_merged_feature(quiet: Product) -
         ("orphan_run", f"{KIND_DIRS['run']}/r1.yaml"): "fr archive --branch feat/a",
     }
     assert {o.feature for o in owed} == {froot.name}
+
+
+def test_p3_r4_a_merged_quiet_feature_with_a_live_plan_is_owed_not_held(quiet: Product) -> None:
+    """Quiet never moves a plan into `implemented/` (R25): a merged feature's live plan
+    is what done means, so its spec is owed (cleared by its `merged:` record) and no row
+    reads as "unresolved locally"."""
+    froot = merged_feature(quiet)
+    assert not (froot / KIND_DIRS["plan-archived"]).exists()
+
+    result = owed_artifacts(quiet.root, merge_evidence(quiet.root, fetch=False))
+
+    assert result.held == ()
+    assert [o.kind for o in result.owed if o.kind == "spec"] == ["spec"]
+
+
+def test_p3_r1_a_tree_path_leaving_the_scratch_root_is_refused_by_the_consumer(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from fr import closeout
+    from fr.settings import SettingsError
+
+    feature = SimpleNamespace(feature="a", root=Path("x"), branch="feat/a")
+    monkeypatch.setattr(
+        closeout, "_merged_feature_trees", lambda root: [(feature, {"../escape.md": "x"})]
+    )
+    with pytest.raises(SettingsError, match="outside"):
+        closeout._owed_in_features(quiet.root)
 
 
 def test_an_unmerged_feature_owes_nothing(quiet: Product) -> None:

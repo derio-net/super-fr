@@ -28,6 +28,7 @@ from fr.archive import PLANS_REL
 from fr.artifacts.paths import KIND_DIRS, below
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
+from fr.settings import SettingsError
 from fr.usage.file import USAGE_REL
 
 if TYPE_CHECKING:
@@ -506,10 +507,13 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
 
 
 _LIVE_KINDS = ("journal", "spec")
-_ARCHIVED_KINDS = ("spec-archived", "plan-archived")
-_FEATURE_KINDS = (*_LIVE_KINDS, *_ARCHIVED_KINDS, "run")
+_PLAN_KINDS = ("plan", "plan-archived")
+_FEATURE_KINDS = (*_LIVE_KINDS, *_PLAN_KINDS, "spec-archived", "run")
 """The kinds whose files the owed predicates read: a merged feature's tree is laid out
-from them as under `repo`."""
+from them as under `repo`. Under quiet nothing is ever moved into an `implemented/`
+folder (R25: `fr archive --branch` appends a `merged:` record), so a merged feature's LIVE
+plan is what "implemented" means there: it is laid out under the archived plans' directory,
+which is where the predicates look for a plan that is done."""
 
 
 def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
@@ -532,7 +536,7 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
         (
             f,
             {
-                f"{KIND_DIRS[kind]}/{name}": text
+                f"{KIND_DIRS['plan-archived' if kind == 'plan' else kind]}/{name}": text
                 for kind, by_feature in per_kind.items()
                 for name, text in by_feature.get(f.feature, {}).items()
             },
@@ -552,10 +556,13 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
     held: list[HeldSpec] = []
     for feature, tree in _merged_feature_trees(repo_root):
         with tempfile.TemporaryDirectory(prefix="fr-owed-") as scratch:
-            root = Path(scratch)
+            root = Path(scratch).resolve()
             for rel, text in tree.items():
-                (root / rel).parent.mkdir(parents=True, exist_ok=True)
-                (root / rel).write_text(text, encoding="utf-8", errors="surrogateescape")
+                target = (root / rel).resolve()
+                if not target.is_relative_to(root):
+                    raise SettingsError(f"{rel!r} of {feature.feature} would land outside {root}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8", errors="surrogateescape")
             on_ref = frozenset(tree)
             spec_owed, spec_held = _owed_specs(root, on_ref)
             held += spec_held
