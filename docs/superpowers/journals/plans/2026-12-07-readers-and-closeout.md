@@ -869,3 +869,8 @@ Only the Requirements and Test Plan text is changed; fr's own Closes lines are u
 ### p6-r4-pushed-links-only · decision · p6-r4: a link is printed only for a commit a remote branch holds, and never under stealth (phase 6)
 
 git branch -r --contains HEAD must be non-empty and the artifact checkout's origin must equal the product's; otherwise no link.
+
+<!-- fr:journal kind=decision scope=plan id=p6-r5-quiet-wording created=2026-12-08T13:50:20+00:00 phase=6 -->
+### p6-r5-quiet-wording · decision · p6-r5: quiet line reworded to 'Settled by its journal resolution before merge' (phase 6)
+
+No closing keyword; the quiet path emits no Closes line at all (discharge does not travel there, resolve closed the issue), so no open issue loses one; repo placement is unchanged.
