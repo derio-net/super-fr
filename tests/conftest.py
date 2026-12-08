@@ -912,6 +912,44 @@ def private_dir(path: Path) -> Path | None:
     return path
 
 
+_ROOT_CHECKOUT = ".checkout"
+
+
+def claim_root(root: Path, checkout: Path) -> Path | None:
+    """*root*, private (`private_dir`), recording the checkout it serves; else None."""
+    if private_dir(root) is None:
+        return None
+    record = root / _ROOT_CHECKOUT
+    try:
+        if not record.is_file():
+            record.write_text(str(checkout.resolve()), encoding="utf-8")
+    except OSError:
+        return None
+    return root
+
+
+def reap_gone_roots(parent: Path) -> None:
+    """Delete every `fr-suite-*` root under *parent* that this user owns and whose
+    recorded checkout no longer exists (a reaped worktree): per-checkout roots would
+    otherwise pile up, each holding up to three sessions' fixture repositories. A root
+    with no record, or one another user owns, is left alone."""
+    import shutil
+
+    try:
+        candidates = list(parent.glob("fr-suite-*"))
+    except OSError:
+        return
+    for root in candidates:
+        if private_dir(root) is None:
+            continue
+        try:
+            checkout = Path((root / _ROOT_CHECKOUT).read_text(encoding="utf-8").strip())
+        except OSError:
+            continue
+        if checkout.is_absolute() and not checkout.exists():
+            shutil.rmtree(root, ignore_errors=True)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     records_audit.register(config)
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
@@ -924,13 +962,16 @@ def pytest_configure(config: pytest.Config) -> None:
         and not config.option.basetemp
         and "PYTEST_DEBUG_TEMPROOT" not in os.environ
     ):
-        root = private_dir(suite_temp_root(config.rootpath))
+        reap_gone_roots(suite_temp_root(config.rootpath).parent)
+        root = claim_root(suite_temp_root(config.rootpath), config.rootpath)
         if root is not None:
             os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
+            config._fr_suite_root = root  # type: ignore[attr-defined]
+    for flag in ("--fr-scope-budget", "--fr-scope-deadline"):
+        if config.getoption(flag) is not None and config.getoption("--fr-scope") is None:
+            raise pytest.UsageError(f"{flag} needs --fr-scope")
     deadline = config.getoption("--fr-scope-deadline")
     if deadline is not None:
-        if config.getoption("--fr-scope") is None:
-            raise pytest.UsageError("--fr-scope-deadline needs --fr-scope")
         # One wall-clock deadline for the whole session: an xdist worker takes the
         # controller's (`pytest_configure_node`), so all of them stop together.
         workerinput = getattr(config, "workerinput", None)
@@ -943,10 +984,13 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_configure_node(node: Any) -> None:
-    """xdist: hand each worker the controller's deadline."""
+    """xdist: hand each worker the controller's deadline and its temp root."""
     at = getattr(node.config, "_fr_scope_deadline_at", None)
     if at is not None:
         node.workerinput["fr_scope_deadline_at"] = at
+    root = getattr(node.config, "_fr_suite_root", None)
+    if root is not None:
+        node.workerinput["fr_suite_root"] = str(root)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -1036,8 +1080,6 @@ def _fr_scope(config: pytest.Config) -> _FrScope | None:
     """The fast tier's selection, computed once per process (None without `--fr-scope`)."""
     value = config.getoption("--fr-scope")
     if value is None:
-        if config.getoption("--fr-scope-budget") is not None:
-            raise pytest.UsageError("--fr-scope-budget needs --fr-scope")
         return None
     cached = getattr(config, "_fr_scope", None)
     if cached is not None:
@@ -1167,12 +1209,17 @@ def _fr_scope_budget(
     for item in kept:
         rel = item.path.relative_to(root).as_posix()
         (out if item.get_closest_marker("smoke") or rel in keep_files else cut).append(item)
+    cut_near = sorted(
+        (r for r in files if r not in keep_files and ranks[r] <= 2),
+        key=lambda r: (ranks[r], r),
+    )
     line = budget_line(
         budget,
         kept_files=len(keep_files),
         selected_files=len(files),
         kept_cost=sum(costs.get(r, 0.0) for r in keep_files),
         selected_cost=sum(costs.values()),
+        cut_near=cut_near,
     )
     config._fr_scope_unreached.append(line)  # type: ignore[attr-defined]
     return out, cut

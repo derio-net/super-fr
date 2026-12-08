@@ -618,16 +618,19 @@ most of the suite, so `fast_tier` adds `--fr-scope-budget 120` (keep the nearest
 files that fit 120 s of CI time, priced from `.test_durations`: changed test files always,
 then importers named for the changed module, other direct importers, the rest) and
 `--fr-scope-deadline 240` (nearest first; a test not started 240 s after the session began
-is skipped). Each prints one line naming how much it left to CI, which runs everything;
-the light lane's `--fr-scope` takes neither. A stale `.test_durations` misprices the budget:
+is skipped). Each prints one line naming how much it left to CI, which runs everything,
+and the budget's line names the cut files nearest the change. The light lane's `--fr-scope`
+takes neither flag; it does share the collection filter, the run-artifact rule and the
+summary lines, which now print under `-n` too. A stale `.test_durations` misprices the budget:
 refresh it as above. Measured 2026-12-08 on the operator's host (12 cores, load 21–33, a
 second fr-goal run's suite and a Time Machine backup running): the tier over 44 widely
 imported changed modules took 4 min 18 s, 1,561 tests run and 22 left by the deadline. The
 same work cost ~7x its CI seconds there, mostly kernel time. Every pytest deletes, at exit,
 its temp root's old unlocked `pytest-<n>` dirs, so `tests/conftest.py` gives a session its
-checkout's own root (`$TMPDIR/fr-suite-<hash>`) and a pytest a test starts one inside the
-session's: on the host's shared root one inner pytest spent ~30 minutes deleting other
-sessions' gigabytes.
+checkout's own root (`$TMPDIR/fr-suite-<hash>`, used only when private to the user; the
+next session deletes the root of a checkout that no longer exists) and a pytest a test
+starts one inside the session's: on the host's shared root one inner pytest spent ~30
+minutes deleting other sessions' gigabytes.
 **CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
 `2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,

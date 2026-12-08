@@ -649,6 +649,23 @@ def test_the_budget_line_names_what_ci_runs_instead() -> None:
     )
 
 
+def test_the_budget_line_names_the_near_files_it_cut() -> None:
+    """d-r1: a file named for, or importing, the changed module that did not fit is
+    named, so the phase knows its nearest test went to CI."""
+    line = budget_line(
+        10.0,
+        kept_files=1,
+        selected_files=5,
+        kept_cost=9.0,
+        selected_cost=90.0,
+        cut_near=["t/test_a.py", "t/test_b.py", "t/test_c.py", "t/test_d.py"],
+    )
+    assert line.endswith(
+        "the other 4 run in CI; near ones among them: "
+        "t/test_a.py, t/test_b.py, t/test_c.py, +1 more"
+    )
+
+
 def test_file_costs_read_ci_durations_and_price_the_unknown() -> None:
     durations = {"t/test_a.py::test_1": 2.0, "t/test_a.py::test_2": 1.0, "t/test_b.py::x": 4.0}
     items = ["t/test_a.py::test_1", "t/test_a.py::test_2", "t/test_c.py::new"]
@@ -753,3 +770,27 @@ def test_the_fast_tier_lines_print_under_xdist(session_repo: Path) -> None:
     assert any(line.startswith("fr-scope: budget 0 s of CI time: ran 0 of") for line in lines), (
         lines
     )
+
+
+def test_the_deadline_is_counted_under_xdist(session_repo: Path) -> None:
+    """d-r8: the workers share the controller's deadline and their skips are counted."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(
+            session_repo, "-n", "2", "-m", "", "--fr-scope", "HEAD", "--fr-scope-deadline", "0"
+        )
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "4 skipped" in done.stdout, done.stdout
+    assert "fr-scope: deadline 0 s reached: 4 tests not run; CI runs them" in _summary_lines(
+        done.stdout
+    )
+
+
+def test_a_budget_without_the_fast_tier_is_refused_under_xdist(session_repo: Path) -> None:
+    """d-r5: refused at configure, in the controller, not as a worker collection error."""
+    done = _session(session_repo, "-n", "2", "--fr-scope-budget", "10")
+    assert done.returncode == 4, done.stdout + done.stderr
+    assert "--fr-scope-budget needs --fr-scope" in done.stdout + done.stderr

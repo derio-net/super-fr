@@ -295,17 +295,30 @@ def within_budget(ranks: Mapping[str, int], cost: Mapping[str, float], budget: f
 
 
 def budget_line(
-    budget: float, *, kept_files: int, selected_files: int, kept_cost: float, selected_cost: float
+    budget: float,
+    *,
+    kept_files: int,
+    selected_files: int,
+    kept_cost: float,
+    selected_cost: float,
+    cut_near: Sequence[str] = (),
+    limit: int = 3,
 ) -> str:
-    """The one line saying what the budget ran and that CI runs the rest."""
+    """The one line saying what the budget ran and that CI runs the rest, naming the
+    cut files nearest the change (ranks 1-2: they import a changed module themselves)."""
     head = f"fr-scope: budget {budget:g} s of CI time: "
     if kept_files == selected_files:
         return head + f"ran all {selected_files} selected test files (~{selected_cost:.0f} s)"
-    return head + (
+    line = head + (
         f"ran {kept_files} of {selected_files} selected test files "
         f"(~{kept_cost:.0f} of ~{selected_cost:.0f} s); "
         f"the other {selected_files - kept_files} run in CI"
     )
+    if cut_near:
+        shown = ", ".join(cut_near[:limit])
+        more = f", +{len(cut_near) - limit} more" if len(cut_near) > limit else ""
+        line += f"; near ones among them: {shown}{more}"
+    return line
 
 
 def unreached(index: ImportIndex, changed: Iterable[str]) -> list[str]:
