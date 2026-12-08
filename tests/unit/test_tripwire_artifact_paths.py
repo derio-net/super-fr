@@ -577,7 +577,6 @@ PENDING_READERS: tuple[str, ...] = (
     "fr/commands/push_cmd.py",  # debug journals added on the branch
     "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
     "fr/isolation/preserve.py",  # a run cursor at the default ref: owed, not planned
-    "fr/usage/compare.py",  # phase 3
 )
 
 

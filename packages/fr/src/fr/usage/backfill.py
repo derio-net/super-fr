@@ -32,7 +32,8 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.usage import features
 from fr.usage.file import (
     NO_SESSION_FOUND,
     Capture,
@@ -43,6 +44,7 @@ from fr.usage.file import (
     current_usage_schema_version,
     dump_usage,
     load_usage,
+    parse_usage,
     session_entry,
     unit_index,
     units_by_agent,
@@ -67,6 +69,51 @@ class BackfillReport:
     failed: list[tuple[str, str]] = field(default_factory=list)
     dirty: list[str] = field(default_factory=list)
     """Runs whose usage file `refresh_archived`'s `skip` named, left as they were."""
+
+
+@dataclass(frozen=True)
+class _Archived:
+    """One archived run cursor: the feature that owns it (`""` under `repo`), its id, its text
+    and where its archived usage file is, or would be written."""
+
+    feature: str
+    run: str
+    text: str
+    target: Path
+
+
+def _archived_runs(repo_root: Path) -> list[_Archived]:
+    """Every archived run cursor. Outside `repo` (R5), those of every feature, read through the
+    view, each with its target in the owning feature's root of the placement worktree."""
+    if features.outside(repo_root):
+        return [
+            _Archived(
+                fid,
+                name.removesuffix(".yaml"),
+                text,
+                below(features.feature_root(repo_root, fid), "usage-archived") / name,
+            )  # fmt: skip
+            for fid, texts in features.every(repo_root, "run-archived").items()
+            for name, text in texts.items()
+            if name.endswith(".yaml") and "/" not in name
+        ]
+    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
+    return [
+        _Archived("", p.stem, p.read_text(), archived_usage_path(repo_root, p.stem))
+        for p in (sorted(runs.glob("*.yaml")) if runs.is_dir() else ())
+    ]
+
+
+def _held_usage(repo_root: Path, run: _Archived, kind: str) -> bool:
+    """A usage file of *kind* for *run*: in its feature's tree on the ref, or in the working
+    tree (written, not yet committed)."""
+    if not features.outside(repo_root):
+        return False
+    name = f"{run.run}.yaml"
+    return (
+        name in features.every(repo_root, kind).get(run.feature, {})
+        or (below(features.feature_root(repo_root, run.feature), kind) / name).exists()
+    )
 
 
 def _cursor_figures(raw: dict[str, Any]) -> list[SessionEntry]:
@@ -153,6 +200,16 @@ def refreshed_file(
     )
 
 
+def _existing_usage(repo_root: Path, run: _Archived) -> UsageFile | None:
+    """The run's archived usage file: the working tree's when it has one (its own, newer),
+    else, outside `repo`, the one on the ref."""
+    found = load_usage(run.target)
+    if found is not None or not features.outside(repo_root):
+        return found
+    text = features.every(repo_root, "usage-archived").get(run.feature, {}).get(f"{run.run}.yaml")
+    return parse_usage(text) if text is not None else None
+
+
 def _worth_reading(usage: UsageFile, env: Mapping[str, str], max_age_days: int | None) -> bool:
     """This host has an unpriced session in `usage`, captured within the bound."""
     from fr.usage.capture import this_host, unpriced_sessions
@@ -185,17 +242,15 @@ def refresh_archived(
     from fr.artifacts.atomic import write_text_atomic
 
     report = BackfillReport()
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
-    for cursor in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():
-        run_id = cursor.stem
-        target = archived_usage_path(repo_root, run_id)
-        if not target.exists():
+    for archived in _archived_runs(repo_root):
+        run_id, target = archived.run, archived.target
+        if not target.exists() and not _held_usage(repo_root, archived, "usage-archived"):
             continue
         try:
-            usage = load_usage(target)
+            usage = _existing_usage(repo_root, archived)
             fresh = None
             if usage is not None and _worth_reading(usage, env, max_age_days):
-                raw = yaml.safe_load(cursor.read_text())
+                raw = yaml.safe_load(archived.text)
                 fresh = refreshed_file(usage, raw, env) if isinstance(raw, dict) else None
             if fresh is not None and skip is not None and skip(target):
                 report.dirty.append(run_id)
@@ -217,17 +272,20 @@ def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:
     from fr.usage.capture import this_host
 
     report = refresh_archived(repo_root, env)
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
-    for cursor in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():
-        run_id = cursor.stem
-        target = archived_usage_path(repo_root, run_id)
-        if target.exists():
+    for archived in _archived_runs(repo_root):
+        run_id, target = archived.run, archived.target
+        if target.exists() or _held_usage(repo_root, archived, "usage-archived"):
             continue
-        if usage_path(repo_root, run_id).exists():
+        live = (
+            _held_usage(repo_root, archived, "usage")
+            if features.outside(repo_root)
+            else usage_path(repo_root, run_id).exists()
+        )
+        if live:
             report.skipped.append(run_id)
             continue
         try:
-            raw = yaml.safe_load(cursor.read_text())
+            raw = yaml.safe_load(archived.text)
             if not isinstance(raw, dict):
                 raise ValueError("not a run cursor")
             capture = Capture(

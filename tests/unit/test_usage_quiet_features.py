@@ -1,0 +1,145 @@
+"""`fr usage compare` and `backfill` read every feature of a quiet repo (spec
+2026-12-03-metadata-off-product-branch R5; plan 2026-12-07-readers-and-closeout phase 3,
+task 3).
+
+Three features hold their runs, usage files, plans and plan journals on `origin/fr`; the
+caller is on `feat/view` and owns none of them. Every repo is a local sandbox.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.view import ViewUnreachable
+from fr.usage.backfill import backfill
+from fr.usage.compare import load_run_inputs, select_runs
+from fr.usage.file import SessionEntry, load_usage
+
+from tests.unit.settings_repo import git
+from tests.unit.test_placement_merged import Product, _home, quiet
+from tests.unit.test_usage_compare import (
+    NO_USAGE_CURSOR,
+    V4_CURSOR,
+    V8_CURSOR,
+    _finding,
+    _fig,
+    _journal,
+    _usage,
+)
+
+__all__ = ["_home", "quiet"]
+
+OLD, NEW, BARE = "2026-09-01-feat-old", "2026-10-01-feat-new", "2026-10-02-feat-bare"
+LIVE = "2026-10-03-feat-live"
+
+
+def _put(product: Product, name: str, kind: str, rel: str, text: str) -> None:
+    path = product.feature_root(name) / KIND_DIRS[kind] / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+@pytest.fixture
+def world(quiet: Product, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Product:
+    """Feature `a`: an archived run with its usage file, archived plan (3 phases) and plan
+    journal. `b`: a live run, usage, plan (2 phases) and journal. `c`: an archived run
+    with no usage file."""
+    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "no-transcripts"))
+    monkeypatch.setenv("FR_HOSTNAME", "laptop.example.invalid")
+    for name in "abc":
+        quiet.feature(name)
+    old = SessionEntry(session="s-old", role="main", steps={"implement": _fig(usd=None, turns=12)})
+    _put(quiet, "a", "run-archived", f"{OLD}.yaml", V4_CURSOR)
+    _put(quiet, "a", "usage-archived", f"{OLD}.yaml", _usage(OLD, [old], version=1))
+    for n in ("_meta", "01", "02", "03"):
+        _put(quiet, "a", "plan-archived", f"2026-09-01-old-thing/{n}.yaml", "title: x\n")
+    _put(
+        quiet, "a", "journal-archived", "plans/2026-09-01-old-thing.md",
+        _journal("2026-09-01-old-thing", [_finding("o1", 1, "fixed")]),
+    )  # fmt: skip
+    new = SessionEntry(session="s-new", role="main", steps={"implement": _fig(usd=3.0, turns=40)})
+    _put(quiet, "b", "run", f"{NEW}.yaml", V8_CURSOR)
+    _put(quiet, "b", "usage", f"{NEW}.yaml", _usage(NEW, [new]))
+    for n in ("_meta", "01", "02"):
+        _put(quiet, "b", "plan", f"2026-10-01-new-thing/{n}.yaml", "title: x\n")
+    _put(
+        quiet, "b", "journal", "plans/2026-10-01-new-thing.md",
+        _journal("2026-10-01-new-thing", [_finding("a", 1), _finding("b", 2)]),
+    )  # fmt: skip
+    _put(quiet, "c", "run-archived", f"{BARE}.yaml", NO_USAGE_CURSOR)
+    # an archived run whose usage file is still live (not yet archived): backfill leaves it
+    _put(quiet, "c", "run-archived", f"{LIVE}.yaml", NO_USAGE_CURSOR.replace(BARE, LIVE))
+    _put(quiet, "c", "usage", f"{LIVE}.yaml", _usage(LIVE, [new]))
+    for name in "abc":
+        quiet.fr_commit(name, f"chore(fr): seed {name}")
+    git(quiet.root, "fetch", "-q", "origin")
+    return quiet
+
+
+def _tree(root: Path) -> dict[str, str]:
+    return {
+        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_the_runs_of_every_feature_are_selected(world: Product) -> None:
+    assert select_runs(world.root, "2026-12-01", before=True) == sorted([OLD, NEW, BARE, LIVE])
+    assert select_runs(world.root, "2026-10-01T00:00:00Z", before=True) == [OLD]
+    assert select_runs(world.root, NEW, before=False) == [NEW]
+
+
+def test_each_runs_cursor_usage_journal_and_phase_count_are_loaded(world: Product) -> None:
+    old = load_run_inputs(world.root, OLD)
+    new = load_run_inputs(world.root, NEW)
+    bare = load_run_inputs(world.root, BARE)
+
+    assert old.cursor is not None and old.cursor["branch"] == "feat/old"
+    assert old.usage is not None and old.usage.run == OLD
+    assert [e.id for e in old.journal or []] == ["o1"]
+    assert old.plan_phases == 3  # the archived plan's NN.yaml files, not the live plan's
+    assert new.usage is not None and [e.id for e in new.journal or []] == ["a", "b"]
+    assert new.plan_phases == 2
+    assert bare.cursor is not None and bare.usage is None and bare.journal is None
+
+
+def test_backfill_writes_the_missing_usage_file_below_its_owning_feature_only(
+    world: Product,
+) -> None:
+    before = {n: _tree(world.feature_root(n)) for n in "ab"}
+    froot_c = world.feature_root("c")
+    target = froot_c / KIND_DIRS["usage-archived"] / f"{BARE}.yaml"
+    assert not target.exists()
+    cursor_before = (froot_c / KIND_DIRS["run-archived"] / f"{BARE}.yaml").read_bytes()
+
+    report = backfill(world.root, {"FR_HOSTNAME": "laptop.example.invalid"})
+
+    assert report.written == [target]
+    assert load_usage(target) is not None
+    assert {n: _tree(world.feature_root(n)) for n in "ab"} == before
+    assert (froot_c / KIND_DIRS["run-archived"] / f"{BARE}.yaml").read_bytes() == cursor_before
+    assert git(world.root, "status", "--porcelain", "--untracked-files=all").strip() == ""
+    # the other two archived runs already had a usage file (archived, live): left alone
+    assert sorted(report.skipped) == [OLD, LIVE]
+
+
+def test_backfill_twice_writes_once(world: Product) -> None:
+    env = {"FR_HOSTNAME": "laptop.example.invalid"}
+    assert len(backfill(world.root, env).written) == 1
+    again = backfill(world.root, env)
+    assert again.written == [] and BARE in again.skipped
+
+
+def test_an_unreadable_fr_branch_refuses_every_read(world: Product) -> None:
+    git(world.root, "update-ref", "-d", "refs/remotes/origin/fr")
+
+    with pytest.raises(ViewUnreachable, match="git fetch origin fr"):
+        select_runs(world.root, "2026-12-01", before=True)
+    with pytest.raises(ViewUnreachable):
+        load_run_inputs(world.root, OLD)
+    with pytest.raises(ViewUnreachable):
+        backfill(world.root, {})

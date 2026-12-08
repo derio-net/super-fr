@@ -128,6 +128,11 @@ class ArtifactView:
             return None
         return out.decode().strip() or None
 
+    def tip(self) -> str:
+        """The ref's commit, or `ViewUnreachable` when it names none: what a caller keys a
+        memo of its reads on, since a read at a commit never changes."""
+        return self._commit(None)
+
     def _fetch(self) -> str:
         """The command that brings the ref back."""
         branch = self._default_branch()
