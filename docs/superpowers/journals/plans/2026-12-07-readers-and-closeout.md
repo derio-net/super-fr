@@ -286,3 +286,59 @@ view.files(below=) reads one plan folder (test_files_below_reads_only_that_folde
 ### p2-r10-resolved · finding [fixed] · resolves p2-r10: with no clone the off-branch anchor read 'no matching intent file' instead of unread (phase 2)
 
 With no clone the reason is 'no clone of <repo>: intent not read'; test test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-owed-scratch-tree created=2026-12-08T01:45:43+00:00 phase=3 -->
+### p3-owed-scratch-tree · discovery · the owed predicates run over each merged feature's tree laid out in a scratch directory (phase 3)
+
+Outside `repo`, `closeout.owed_artifacts` reads the kinds the predicates use
+(journal, spec, spec-archived, plan-archived, run) of every feature through
+`view.every`, lays each merged feature's files out as under `repo` in a temporary
+directory and runs the existing `_owed_*` predicates on it with every file counted as
+on the ref (a merged feature is on the default ref by definition, R17). `repo` is
+untouched. `Owed` gains `feature` (empty under `repo`); its `path` is in the feature's
+root and `clear` is `fr archive --branch <owner>`. `fr archive --all` skips an owed
+item that has a feature, since it is refused outside `repo` anyway. A feature whose
+`merged:` record agrees (archived) is left out, as `_feature_sweep` does.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-features-scratch-files created=2026-12-08T01:45:43+00:00 phase=3 -->
+### p3-features-scratch-files · discovery · gate backfill's file-based readers get a view-read file through a per-process scratch directory (phase 3)
+
+`find_spec`, `_plan_dir` and `render._unticked` return paths their callers read as
+files. `gatebackfill/features.py` writes what the view returned into one scratch
+directory per process (`<kind>/<feature id>/<name>`, removed at exit) and answers its
+path, so no caller changed shape and no worktree is read. History for a plan
+(`_age_days`, `by_commit`'s `first_add`) is asked of `view.repo` and `view.ref` with
+the feature prefix on the path. `by_commit` outside `repo` maps the plan to a PR
+through the feature's `OWNER` branch (`prs_by_head`), because the fr branch holds no
+merge commit. `run.cursors.every_cursor` is the every-feature cursor read;
+`all_cursors`, `find_run` and `locate_run` still mean this checkout's run.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-usage-every-feature created=2026-12-08T01:45:43+00:00 phase=3 -->
+### p3-usage-every-feature · discovery · usage compare and backfill read by the owning feature, writes land below it only (phase 3)
+
+`fr/usage/features.py` memoises `view.every(kind)` per (repo, commit, kind), so a
+compare over many runs reads each kind once; `ArtifactView.tip()` names the commit.
+`compare` loads a run's cursor, usage file, plan folder and plan journal from the
+feature that holds the run; `backfill` and `refresh_archived` read every feature's
+archived cursors and write a missing usage file to
+`<feature root>/docs/superpowers/implemented/usage/` in the placement worktree
+(`paths.feature_root` of that feature) and nowhere else; a file already in the
+working tree counts as existing, so a second run writes nothing.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-debt-merge-age-pin created=2026-12-08T01:45:43+00:00 phase=3 -->
+### p3-debt-merge-age-pin · discovery · the merge age of an archivable plan already came from the feature's merge commit (phase 3)
+
+`compute` already dated an archivable plan by `sweep.merged_commits` (the merge
+commit `merged_features` gives), so the quiet merge-age test of P3.T1.S1 passed on
+first run and stands as a pin; the stale loop still uses the plan path's history in
+the placement repository for an unmerged plan, which has no merge commit.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-08T01:45:43+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the journal, spec and run reads were rewritten onto the view in the green step, and the owed predicates are reused unchanged over a scratch tree, so no duplicated or dead code was left
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-08T01:45:43+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+each reader gained one view branch beside its unchanged repo branch, with the shared lookups in gatebackfill/features.py; nothing was left to clean
