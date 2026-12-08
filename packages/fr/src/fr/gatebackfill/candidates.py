@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ConfigDict
 
 from fr.archive_followups import owned_owed_key
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.gatebackfill import features
 from fr.gatebackfill.forge import OPEN_ISSUE_LIMIT, BackfillForge, Git
 from fr.gatebackfill.model import BackfillError, Manifest, ManifestItem, PlanEntry, PlanFile, PrHit
 from fr.gatebackfill.trackers import fr_gate_marker, fr_passed_marker, is_ours
@@ -140,21 +141,34 @@ def find_spec(root: Path, slug: str) -> str | None:
     """The repo-relative path of the spec whose journal slug is *slug*, live then archived."""
     from fr.archive import spec_slug_of
 
-    for rel in (SPECS_REL, IMPLEMENTED_SPECS_REL):
-        d = root / rel
+    if features.outside(root):  # R5: another feature's spec, read through the view
+        for kind in ("spec", "spec-archived"):
+            for entry in features.held(root, (kind,)):
+                if entry.name.endswith(".md") and spec_slug_of(Path(entry.name)) == slug:
+                    return features.materialised(kind, entry).as_posix()
+        return None
+    for kind in ("spec", "spec-archived"):
+        d = below(artifact_root(root), kind)
         if d.is_dir():
             for p in sorted(d.glob("*.md")):
                 if spec_slug_of(p) == slug:
-                    return (rel / p.name).as_posix()
+                    return (below(Path(), kind) / p.name).as_posix()
     return None
 
 
 def spec_plans(root: Path, spec_rel: str) -> tuple[str, ...]:
-    """Plan directories the spec's `## Implementation Plans` table names, that this repo holds."""
+    """Plan directories the spec's `## Implementation Plans` table names, that this repo holds
+    (outside `repo`: that any feature holds)."""
     try:
         text = (root / spec_rel).read_text()
     except OSError:
         return ()
+    outside = features.outside(root)
+    known = (
+        {e.name for e in features.held(root, ("plan", "plan-archived"), folders=True)}
+        if outside
+        else set()
+    )
     m = re.search(r"^## Implementation Plans\s*$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
     if m is None:
         return ()
@@ -163,9 +177,13 @@ def spec_plans(root: Path, spec_rel: str) -> tuple[str, ...]:
         for cell in line.split("|"):
             name = cell.strip().strip("`")
             if re.fullmatch(r"[\w.-]+", name) and name not in found:
-                if (artifact_root(root) / PLANS_REL / name).is_dir() or (
-                    artifact_root(root) / IMPLEMENTED_PLANS_REL / name
-                ).is_dir():
+                if name in known or (
+                    not outside
+                    and (
+                        (artifact_root(root) / PLANS_REL / name).is_dir()
+                        or (artifact_root(root) / IMPLEMENTED_PLANS_REL / name).is_dir()
+                    )
+                ):
                     found.append(name)
     return tuple(found)
 
@@ -199,6 +217,13 @@ def row_spec(root: Path, origins: tuple[str, ...]) -> str | None:
 
 
 def _plan_dir(root: Path, name: str) -> tuple[Path | None, bool]:
+    if features.outside(root):  # R5: the plan of whichever feature holds it
+        found = features.find_plan(root, name)
+        if found is None:
+            return None, False
+        _, in_archive, entry = found
+        kind = "plan-archived" if in_archive else "plan"
+        return features.materialised(kind, entry, folder=True), in_archive
     base = artifact_root(root)
     live = base / PLANS_REL / name
     if live.is_dir():
@@ -227,11 +252,21 @@ def _phase_facts(root: Path, name: str, phase: int) -> tuple[bool | None, str, b
 
 
 def _age_days(git: Git, ref: str | None, root: Path, name: str, now: datetime) -> int | None:
-    if ref is None:
-        return None
-    d, archived = _plan_dir(root, name)
-    rel = (IMPLEMENTED_PLANS_REL if archived else PLANS_REL) / name
-    iso = git.last_commit(ref, rel.as_posix())
+    if features.outside(root):  # the plan's history is the placement's, below its feature
+        found = features.find_plan(root, name)
+        if found is None:
+            return None
+        fid, archived, _ = found
+        repo, view_ref, rel_path = features.history_path(
+            root, fid, "plan-archived" if archived else "plan", name
+        )
+        iso = Git(repo).last_commit(view_ref, rel_path)
+    else:
+        if ref is None:
+            return None
+        d, archived = _plan_dir(root, name)
+        rel = (IMPLEMENTED_PLANS_REL if archived else PLANS_REL) / name
+        iso = git.last_commit(ref, rel.as_posix())
     if iso is None:
         return None
     try:

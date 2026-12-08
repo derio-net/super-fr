@@ -217,15 +217,19 @@ def _block(heading: str, rows: list[str]) -> _Block:
     return [f"{heading} ({len(rows)}):", *(f"  {r}" for r in rows)]
 
 
-def _archivable_block(names: list[str], on: str) -> _Block:
-    """The only bucket that prints a command: one `fr archive` per plan."""
+def _archivable_block(names: list[str], on: str, commands: dict[str, str] | None = None) -> _Block:
+    """The only bucket that prints a command: one `fr archive` per plan, the sweep's own
+    where it names one (`fr archive --branch <b>` outside `repo`, R25)."""
     from fr.archive import PLANS_REL
 
     if not names:
         return [f"no merged plans waiting to be archived ({on})."]
     block = [f"merged but not archived: agentic phases on {on} ({len(names)}):"]
     for name in names:
-        block += [f"  {name}", f"    fr archive {PLANS_REL}/{name}"]
+        block += [
+            f"  {name}",
+            f"    {(commands or {}).get(name) or f'fr archive {PLANS_REL}/{name}'}",
+        ]
     return block
 
 
@@ -246,7 +250,7 @@ def _known_ref_blocks(sweep: PlanSweep, ref: DefaultRef) -> list[_Block]:
     blocks: list[_Block] = []
     if ev.fetch_error:
         blocks.append([f"(fetch failed: {ev.fetch_error}; using the local {ref.ref} ref)"])
-    blocks.append(_archivable_block(sweep.archivable, f"{ref.ref} @ {ref.sha}"))
+    blocks.append(_archivable_block(sweep.archivable, f"{ref.ref} @ {ref.sha}", sweep.commands))
     if sweep.merged_manual_open:
         rows = [_manual_open_row(n, p) for n, p in sweep.merged_manual_open]
         blocks.append(_block("merged, manual phases still open", rows))

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fr.acceptance.amend import feature_flag
+from fr.artifacts.paths import artifact_root, below
 
 _GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
 """A gate instance in a marker (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
@@ -143,14 +144,16 @@ def adopt_discharged(comments: list[dict[str, Any]], me: str) -> set[tuple[str, 
 
 def runs_by_head(root: Path) -> dict[str, list[str]]:
     """Every readable cursor's run id, by the branch it names: read once, then asked per entry."""
-    from fr.run.cursors import all_cursors
+    from fr.run.cursors import every_cursor
     from fr.run.model import RunStateError, parse_run_state
 
     index: dict[str, list[str]] = {}
-    for path in all_cursors(root):
+    for _feature, _run, text in every_cursor(root):
+        if text is None:
+            continue
         try:
-            state = parse_run_state(path.read_text())
-        except RunStateError, OSError:
+            state = parse_run_state(text)
+        except RunStateError:
             continue
         if state.branch:
             index.setdefault(state.branch, []).append(state.run)
@@ -193,8 +196,6 @@ def pass_command(
 def _journal_resolve(root: Path, key: str) -> str | None:
     """The `fr journal resolve` that discharges the open `owed` journal entry holding *key*."""
     from fr.journal.model import (
-        IMPLEMENTED_JOURNALS_REL,
-        JOURNALS_REL,
         SCOPE_DIRS,
         JournalParseError,
         open_owed_ids,
@@ -202,9 +203,30 @@ def _journal_resolve(root: Path, key: str) -> str | None:
         parse_journal,
     )
 
-    for base in (JOURNALS_REL, IMPLEMENTED_JOURNALS_REL):
+    def found(scope: str, slug: str, entries: list[Any]) -> str | None:
+        still = set(open_owed_ids(entries))
+        for e in entries:
+            if e.kind == "owed" and e.id in still and owed_key(e) == key:
+                return (
+                    f"fr journal resolve --scope {scope} --slug {shlex.quote(slug)} "
+                    f'--id {shlex.quote(e.id)} --state fixed --note "<why it is done>"'
+                )
+        return None
+
+    from fr.gatebackfill import features
+
+    if features.outside(root):  # R5: the journals of every feature, read through the view
+        from fr.debt.engine import read_journals
+
+        by_dir = {sub: scope for scope, sub in SCOPE_DIRS.items()}
+        for path, entries in read_journals(root).entries.items():
+            hit = found(by_dir.get(path.parent.name, path.parent.name), path.stem, entries)
+            if hit is not None:
+                return hit
+        return None
+    for kind in ("journal", "journal-archived"):
         for scope, sub in SCOPE_DIRS.items():
-            d = root / base / sub
+            d = below(artifact_root(root), kind) / sub
             if not d.is_dir():
                 continue
             for path in sorted(d.glob("*.md")):
@@ -212,13 +234,9 @@ def _journal_resolve(root: Path, key: str) -> str | None:
                     entries = parse_journal(path.read_text())
                 except JournalParseError, OSError, UnicodeDecodeError:
                     continue
-                still = set(open_owed_ids(entries))
-                for e in entries:
-                    if e.kind == "owed" and e.id in still and owed_key(e) == key:
-                        return (
-                            f"fr journal resolve --scope {scope} --slug {shlex.quote(path.stem)} "
-                            f'--id {shlex.quote(e.id)} --state fixed --note "<why it is done>"'
-                        )
+                hit = found(scope, path.stem, entries)
+                if hit is not None:
+                    return hit
     return None
 
 

@@ -20,6 +20,35 @@ def all_cursors(root: Path) -> list[Path]:
     return [p for d in dirs if d.is_dir() for p in sorted(d.glob("*.yaml"))]
 
 
+def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
+    """`(feature id, run id, cursor text)` of every run cursor of every feature, live then
+    archived: the reader of "any run", where `all_cursors` and `find_run` mean this
+    checkout's. Under `repo` the one feature has id `""` and an unreadable file has text
+    `None`; outside it, the cursors come from the view (`ViewUnreachable` when its ref
+    cannot be read, never an empty answer)."""
+    from fr.artifacts.paths import outside_repo
+
+    if outside_repo(root) is None:
+        found: list[tuple[str, str, str | None]] = []
+        for path in all_cursors(root):
+            try:
+                text: str | None = path.read_text()
+            except OSError:
+                text = None
+            found.append(("", path.stem, text))
+        return found
+    from fr.artifacts.view import view_for
+
+    view = view_for(root)
+    return [
+        (fid, name.removesuffix(".yaml"), text)
+        for kind in ("run", "run-archived")
+        for fid, texts in view.every(kind).items()
+        for name, text in texts.items()
+        if name.endswith(".yaml") and "/" not in name
+    ]
+
+
 class RunLookupError(Exception):
     """A named run this checkout does not hold, or cannot read."""
 

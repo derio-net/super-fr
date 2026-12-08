@@ -575,8 +575,6 @@ PENDING_READERS: tuple[str, ...] = (
     "fr/archive.py",  # the plan archive reads PLANS_REL at a ref
     "fr/commands/acceptance_cmd.py",  # the retired matrix, read at a ref
     "fr/commands/push_cmd.py",  # debug journals added on the branch
-    "fr/gatebackfill/candidates.py",  # phase 3
-    "fr/gatebackfill/trackers.py",  # phase 3
     "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
     "fr/isolation/preserve.py",  # a run cursor at the default ref: owed, not planned
     "fr/usage/compare.py",  # phase 3

@@ -40,7 +40,7 @@ from fr.run.cursors import (
     RunNotFoundError as RunNotFoundError,
 )
 from fr.run.cursors import (
-    all_cursors,
+    every_cursor,
 )
 from fr.run.cursors import (
     find_run as find_run,
@@ -84,13 +84,15 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
         except RunLookupError as exc:
             _refuse(str(exc))
     found = []
-    for path in all_cursors(root):
+    for feature, run_id, text in every_cursor(root):
         try:
-            state = parse_run_state(path.read_text())
+            if text is None:
+                raise OSError("the file cannot be read")
+            state = parse_run_state(text)
         except (RunStateError, OSError) as exc:
             _refuse(
-                f"cannot read run cursor {path}: {exc}; it may be this PR's "
-                "run, so no run is assumed: fix it, or pass --run <id>"
+                f"cannot read run cursor {feature + '/' if feature else ''}{run_id}: {exc}; it "
+                "may be this PR's run, so no run is assumed: fix it, or pass --run <id>"
             )
         if head_ref and state.branch == head_ref:
             found.append(state)

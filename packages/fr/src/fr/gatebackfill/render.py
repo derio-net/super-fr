@@ -24,12 +24,20 @@ ACCEPTED = {
 
 def _unticked(root: Path, name: str, phase: int) -> tuple[list[str], str | None]:
     """`(unticked step ids, why not)` of a live plan's phase."""
+    from fr.gatebackfill import features
     from fr.parser import PlanSchemaError, parse
 
-    base = artifact_root(root)
-    d = base / PLANS_REL / name
+    if features.outside(root):  # R5: the plan of whichever feature holds it
+        found = features.find_plan(root, name)
+        if found is None:
+            return [], f"plan {name} is not in this checkout"
+        if found[1]:
+            return [], "an archived plan is frozen"
+        d = features.materialised("plan", found[2], folder=True)
+    else:
+        d = artifact_root(root) / PLANS_REL / name
     if not d.is_dir():
-        archived = (base / KIND_DIRS["plan-archived"] / name).is_dir()
+        archived = (artifact_root(root) / KIND_DIRS["plan-archived"] / name).is_dir()
         return (
             [],
             "an archived plan is frozen" if archived else f"plan {name} is not in this checkout",
