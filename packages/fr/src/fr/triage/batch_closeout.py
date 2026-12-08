@@ -81,9 +81,11 @@ __all__ = [
     "owed_gates",
     "owned_stale",
     "plan_lines",
+    "REFUSED_HOLD",
     "UNREAD_CLONE",
     "UNREAD_PLACEMENT",
     "UNREAD_PLACEMENT",
+    "hold_text",
     "quiet_closeout",
     "ran_steps",
     "recorded_closes",
@@ -599,6 +601,21 @@ def execute(
 UNREAD_PLACEMENT = "unread: "
 """The placement the driver records for a repo whose settings it could not read (review
 p8-r4), followed by why: no `repo`, so no collected close-out starts for it."""
+REFUSED_HOLD = "refused: "
+"""How a `closeout_hold` the executor recorded for a refused close-out starts (l-errors-r7):
+nothing was written, so it is a Need that is tried again each pass, not one that waits for
+the feature's inputs to change."""
+
+
+def hold_text(hold: Any) -> str:
+    """One `fr.closeout.Hold` as a `closeout_hold` reason: its reason, then the commands that
+    record what it names (l-errors-r14), so the Need carries the exact command."""
+    commands = tuple(getattr(hold, "commands", ()) or ())
+    if not commands:
+        return str(hold.reason)
+    return f"{hold.reason} (record it: {' or '.join(f'`{c}`' for c in commands)})"
+
+
 UNREAD_CLONE = "unread clone: "
 """The placement of a repo whose clone itself could not be read (a fetch that failed, no
 clone): no `repo` either, and every other read of that clone fails the same way, so the
@@ -630,11 +647,17 @@ def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action
     if not due:
         return [], 0
     hold = closeout_hold(batch)
+    detail = f"close {feature} out in process: one write to the placement branch"
+    if hold is not None and hold.reason.startswith(REFUSED_HOLD):  # nothing written: again
+        need = (f"close-out of {feature} {hold.reason}; nothing was written, so the driver "
+                "tries it again each pass: fix what it names, or run `fr closeout feature "
+                f"--feature {feature}` yourself")  # fmt: skip
+        return [Action("closeout-held", batch.id, need, key=hold.item),
+                Action("closeout-fr", batch.id, detail, key=feature)], 1  # fmt: skip
     if hold is not None and batch.id not in snap.closeout_retry:
         detail = (f"close-out of {feature} held: {hold.reason}; record what it names (an "
                   "outcome with `fr closeout outcome`): the driver tries again once the "
-                  "feature's files on the placement branch change, or run `fr closeout "
-                  f"feature --feature {feature}` to retry now")  # fmt: skip
+                  "feature's files or its ledger root on the placement branch change, or "
+                  f"run `fr closeout feature --feature {feature}` to retry now")  # fmt: skip
         return [Action("closeout-held", batch.id, detail, key=hold.item)], 1
-    detail = f"close {feature} out in process: one write to the placement branch"
     return [Action("closeout-fr", batch.id, detail, key=feature)], 0

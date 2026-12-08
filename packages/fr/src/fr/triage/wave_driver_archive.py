@@ -52,23 +52,44 @@ class ArchiveConflictMixin(DriverState):
         `closeout_hold` event with the reasons `close_out` returned, whatever they are (a
         filing that failed too: review p8-r5), so the next pass shows one Need and plans
         nothing until the feature's inputs change after it. An attempt runs only then, so
-        each attempt records at most one event. A refusal writes nothing and is planned
-        again next pass."""
+        each attempt records at most one event. Each hold carries the commands that record
+        what it names (l-errors-r14), and the close-out's notices are printed (r7). A refusal
+        writes nothing on the placement branch: it is recorded as a hold whose reason starts
+        `refused: ` (once while that reason stands), so it is a Need, and is tried again
+        each pass (l-errors-r7)."""
+        from fr.artifacts.paths import feature_id
+        from fr.closeout import CloseOutRefused
         from fr.settings import SettingsError
+        from fr.triage.batch_closeout import REFUSED_HOLD, hold_text
+        from fr.triage.batch_drive import closeout_hold
 
         if (path := self.path_of(repo)) is None:
             return f"no clone of {repo}: its close-out is planned again next pass", False
         try:
             result = self.ports.close_out_here(path, feature=action.key)
         except SettingsError as exc:  # CloseOutRefused, ViewUnreachable: nothing written
-            return f"close-out of {action.key} refused, planned again next pass: {exc}", False
+            filed = "".join(
+                f"; filed {url}"
+                for _, url in getattr(exc, "filed", ())
+                if isinstance(exc, CloseOutRefused)
+            )
+            reason = f"{REFUSED_HOLD}{' '.join(str(exc).split())}{filed}"
+            standing = closeout_hold(batch)
+            if standing is None or standing.reason != reason:
+                self._append(judgements, facts, batch, CloseoutHoldEvent(
+                    kind="closeout_hold", at=self.ports.now_after(batch),
+                    item=feature_id(action.key), reason=reason))  # fmt: skip
+            return f"close-out of {action.key} {reason}; tried again next pass", True
         filed = "".join(f"; filed {url}" for _, url in getattr(result, "filed", ()))
+        notes = "".join(f"\n  note: {n}" for n in getattr(result, "notices", ()))
         if result.state == "held":
-            reason = "; ".join(sorted(h.reason for h in result.holds)) or "held, no reason given"
+            reason = (
+                "; ".join(sorted(hold_text(h) for h in result.holds)) or "held, no reason given"
+            )
             held = CloseoutHoldEvent(kind="closeout_hold", at=self.ports.now_after(batch),
                                      item=result.feature, reason=reason)  # fmt: skip
             self._append(judgements, facts, batch, held)
-            return f"close-out of {result.feature} held: {reason}{filed}", True
+            return f"close-out of {result.feature} held: {reason}{filed}{notes}", True
         self._append(
             judgements, facts, batch,
             CloseoutEvent(kind="closeout", at=self.ports.now_after(batch), runner="hand",
@@ -76,9 +97,9 @@ class ArchiveConflictMixin(DriverState):
                           archived=ARCHIVED_BY_UNKNOWN_PR),
         )  # fmt: skip
         if result.state == "already":
-            return f"already closed out: {result.feature}", True
+            return f"already closed out: {result.feature}{notes}", True
         return (f"closed out {result.feature} on the placement branch in one commit; no "
-                f"session, no branch, no PR{filed}", True)  # fmt: skip
+                f"session, no branch, no PR{filed}{notes}", True)  # fmt: skip
 
     def _archive_conflict(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str

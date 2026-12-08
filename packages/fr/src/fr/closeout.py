@@ -947,8 +947,13 @@ def _closed_already(
     agrees with the merge. *pushed*: it is on the ref, not only committed locally."""
     from fr.placement.merged import merged_features, parse_cache, read_cache
 
-    at_ref, _ = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
-    local, _ = read_cache(froot)
+    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    local, bad_local = read_cache(froot)
+    if bad or bad_local:  # unreadable is never "not closed out" (R3, l-errors-r6)
+        raise CloseOutRefused(
+            f"cannot tell whether {fid} was closed out: "
+            f"{bad or bad_local}; fix {fid}'s merged.yaml on the placement branch, then retry"
+        )
     if not any(r.closeout for r in (*at_ref, *local)):
         return None, False, False
     feature = merged_features(space, product_root).get(fid)
@@ -968,8 +973,9 @@ def _closed_locally(froot: Path, sha: str) -> bool:
 
 
 def _filing(
-    product_root: Path, froot: Path, ends: list[OpenEnd], forge: CloseOutForge | None
-) -> tuple[list[Filed], list[Hold], list[str]]:
+    product_root: Path, froot: Path, ends: list[OpenEnd], forge: CloseOutForge | None,
+    forge_why: str = "",
+) -> tuple[list[Filed], list[Hold], list[str]]:  # fmt: skip
     """File each out-of-scope finding as one issue, as `fr archive --issues` does under
     `repo` (R11): the same filing code, the same marker, the same body. A finding that
     cannot be filed is a hold, never a silent skip; `forge.issues: off` or `tracking:
@@ -989,7 +995,8 @@ def _filing(
         return [], [Hold(f"{services_invalid_text(e)}: the findings cannot be filed")], []
     qids = ", ".join(e.qid for e in ends)
     if forge is None:
-        return [], [Hold(f"no forge to file the out-of-scope findings with ({qids})")], []
+        why = f": {forge_why}" if forge_why else ""
+        return [], [Hold(f"no forge to file the out-of-scope findings with ({qids}){why}")], []
     filed = af.file_open_ends(froot, ends, forge.issues(), forge.repo)
     holds = [
         Hold(f"could not file {f.end.qid}: {f.error or 'no issue'}") for f in filed if f.url is None
@@ -1028,6 +1035,7 @@ class _Plan:
     forge: CloseOutForge | None
     notices: list[str]
     filed: list[Filed] = field(default_factory=list)
+    forge_why: str = ""  # why *forge* is None, when the caller knows (l-errors-r2)
 
     def filed_pairs(self) -> tuple[tuple[str, str], ...]:
         return tuple((f.end.qid, str(f.url)) for f in self.filed)
@@ -1058,7 +1066,7 @@ def _under_lock(product_root: Path, froot: Path, fid: str, branch: str, plan: _P
         _ends_on_disk(froot, plan.ends, fix)
     except CloseOutRefused as e:
         raise _Abort(refusal=e) from e
-    filed, holds, notes = _filing(product_root, froot, plan.ends, plan.forge)
+    filed, holds, notes = _filing(product_root, froot, plan.ends, plan.forge, plan.forge_why)
     plan.filed = filed
     plan.notices += notes
     if holds:
@@ -1232,7 +1240,9 @@ def _push_pending(product_root: Path, space: ArtifactSpace, fid: str) -> bool:
         ) from e
 
 
-def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -> CloseOut:
+def close_out(
+    root: Path, *, feature: str, forge: CloseOutForge | None = None, forge_why: str = ""
+) -> CloseOut:
     """Close feature *feature* (its id, or its branch) out under quiet or stealth (R8):
     check its Test Plan outcomes, file its runs' out-of-scope findings as issues, append
     the close-out's `merged:` record and push the placement branch once. No product
@@ -1250,7 +1260,8 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
     below the feature's own root (R12).
 
     The caller decides when: the wave driver after a landing whose batch holds no gate,
-    a gate walker when the last gate passes (phase 8)."""
+    a gate walker when the last gate passes (phase 8). *forge_why*: why *forge* is None,
+    named in every hold or refusal the missing forge causes (l-errors-r2)."""
     from fr.artifacts import paths
     from fr.artifacts.view import view_for
     from fr.placement.merged import merged_features
@@ -1285,12 +1296,13 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
     mview = merged_features(space, root, forge=forge)
     merged = mview.get(fid)
     if merged is None:
-        raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}")
+        why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
+        raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}{why}")
     reading = _read_feature(root, view, branch, froot)
     if reading.holds:
         return CloseOut("held", fid, branch, merged.sha, holds=tuple(reading.holds),
                         notices=tuple(reading.notices))  # fmt: skip
-    plan = _Plan(merged, reading.ends, forge, list(reading.notices))
+    plan = _Plan(merged, reading.ends, forge, list(reading.notices), forge_why=forge_why)
     message = f"chore(fr): close out {branch} merged at {merged.sha[:12]}"
     try:
         if space.placement == paths.STEALTH:
@@ -1313,10 +1325,13 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
     true`) at the view's ref: what the wave driver reads as "archived" under quiet and
     stealth (R8), where no artifact ever leaves the product's default branch. A record
     `fr archive --branch` wrote does not count (review p5-r1). `ViewUnreachable` when the
-    ref cannot be read: never "not closed out"."""
+    ref cannot be read, `CloseOutRefused` when the record does not parse: never "not
+    closed out" (l-errors-r6)."""
     from fr.placement.merged import parse_cache
 
-    at_ref, _ = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    if bad:
+        raise CloseOutRefused(f"cannot tell whether {branch} was closed out: {bad}")
     return any(r.closeout for r in at_ref)
 
 
@@ -1345,8 +1360,8 @@ def close_out_inputs_changed(root: Path, *, feature: str) -> datetime | None:
 def close_out_here(root: Path, *, feature: str) -> CloseOut:
     """`close_out` with the forge of the checkout at *root* (`close_out_forge`), as the
     wave driver calls it in process (R8): no session, no branch, no pull request."""
-    forge, _ = close_out_forge(Path(root))
-    return close_out(Path(root), feature=feature, forge=forge)
+    forge, why = close_out_forge(Path(root))
+    return close_out(Path(root), feature=feature, forge=forge, forge_why=why)
 
 
 __all__ = [

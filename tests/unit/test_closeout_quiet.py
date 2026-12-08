@@ -983,3 +983,41 @@ def test_a_ledger_outcome_is_read_after_the_features_frozen_ones(quiet: Product)
     assert fold_step_outcomes(journal_entries(quiet.root, "spec", _slug("a")))[2] == "discovery"
     git(quiet.root, "checkout", "-q", quiet.home)
     assert close_out(quiet.root, feature="feat__a", forge=FakeForge()).state == "closed"
+
+
+# --- lens review: a missing forge and an unreadable record are named, never "none" ------
+
+
+def test_close_out_here_names_why_there_is_no_forge(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: `close_out_here` dropped `close_out_forge`'s reason, so the driver's and
+    the walkers' hold said only "no forge"."""
+    import fr.closeout
+    from fr.closeout import close_out_here
+
+    merged(quiet)
+    monkeypatch.setattr(fr.closeout, "close_out_forge", lambda root: (None, "the token expired"))
+    out = close_out_here(quiet.root, feature="feat__a")
+    assert out.state == "held"
+    assert any("the token expired" in h.reason for h in out.holds), out.holds
+
+
+def test_an_unparseable_merged_record_refuses_rather_than_reading_not_closed_out(
+    quiet: Product,
+) -> None:
+    """l-errors-r6: an unparseable merged.yaml read as "not closed out", and close_out then
+    appended its record to the broken file."""
+    from fr.artifacts.view import view_for
+    from fr.closeout import CloseOutRefused, close_out, closed_out_at
+
+    froot = merged(quiet, finding=False)
+    (froot / "merged.yaml").write_text("- merged: [unclosed\n")
+    quiet.fr_commit("a", "chore(fr): a broken merged record")
+    git(quiet.root, "fetch", "-q", "origin")
+    before = (froot / "merged.yaml").read_bytes()
+    with pytest.raises(CloseOutRefused, match="merged"):
+        closed_out_at(view_for(quiet.root), "feat/a")
+    with pytest.raises(CloseOutRefused, match="cannot tell whether feat__a was closed out"):
+        close_out(quiet.root, feature="feat__a", forge=FakeForge())
+    assert (froot / "merged.yaml").read_bytes() == before

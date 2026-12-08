@@ -243,9 +243,12 @@ class ReadsMixin(DriverState):
         and stealth (*branch*: the batch's branch) nothing ever leaves the default branch,
         so it is the close-out's own `merged:` record of the feature, read through the
         view (R8, `fr.closeout.closed_out_at`). None in plan mode when the clone cannot be
-        read: unknown, never "not archived" (gh#991)."""
+        read: unknown, never "not archived" (gh#991). A close-out record that does not
+        parse (`CloseOutRefused`) is not "archived" either: the close-out is planned, and
+        `close_out` refuses on the same record, which the executor records as a Need
+        (l-errors-r6, r7); nothing is written to the broken file."""
         from fr.artifacts.view import ViewUnreachable
-        from fr.closeout import closed_out_at
+        from fr.closeout import CloseOutRefused, closed_out_at
 
         try:
             checkout = self._fetched_reader(repo)
@@ -257,6 +260,8 @@ class ReadsMixin(DriverState):
                     return closed_out_at(view, branch)
                 except ViewUnreachable as exc:
                     raise TriageError(str(exc)) from exc
+                except CloseOutRefused:
+                    return False
             tip = f"origin/{checkout.default_branch()}"
             return is_archived(
                 checkout.added_paths(merge_commit), lambda p: checkout.exists_at(tip, p)
@@ -355,14 +360,23 @@ class ReadsMixin(DriverState):
         """R9, review p8-r5: whether the inputs of a quiet batch's held close-out (its feature
         root and ledger root on the placement ref) changed after the hold the driver recorded,
         so a new attempt can find something different. False when there is no hold, or when
-        it cannot be read (the hold stands: a Need, never a retry each pass)."""
+        it cannot be read: the hold stands, and the read failure is reported once, never read
+        as "unchanged" in silence (l-errors-r8)."""
         from fr.triage.batch_drive import closeout_hold
 
         if (hold := closeout_hold(batch)) is None or (path := self.path_of(repo)) is None:
             return False
+        feature = recorded_branch(batch)
         try:
-            at = self.ports.close_out_inputs_changed(path, feature=recorded_branch(batch))
-        except Exception:  # noqa: BLE001 - unread inputs keep the hold
+            at = self.ports.close_out_inputs_changed(path, feature=feature)
+        except Exception as exc:  # noqa: BLE001 - any failure: reported, the hold stands
+            why = " ".join(str(exc).split()) or type(exc).__name__
+            self._report_once(
+                f"inputs\0{batch.id}\0{why}",
+                f"cannot tell whether the inputs of {feature}'s held close-out changed ({why}): "
+                f"it is not tried again until they can be read; run `fr closeout feature "
+                f"--feature {feature}` to retry now",
+            )
             return False
         return at is not None and at > hold.at
 
