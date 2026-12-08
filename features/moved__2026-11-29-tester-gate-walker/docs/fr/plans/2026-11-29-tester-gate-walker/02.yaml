@@ -1,0 +1,109 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Every gate-ledger reader reads instances; one pass path with the order check
+    (R5, R6, R6a)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - tgw-ledger-instances
+  - tgw-gate-pass-order
+  tier: hard
+  files:
+  - packages/fr/src/fr/release_status.py
+  - packages/fr/src/fr/triage/batch_closeout.py
+  - packages/fr/src/fr/triage/batch_drive.py
+  - packages/fr/src/fr/triage/collect.py
+  - packages/fr/src/fr/triage/lanes.py
+  - packages/fr/src/fr/triage/ledger.py
+  - packages/fr/src/fr/triage/pr_gates.py
+  - packages/fr/src/fr/triage/readiness.py
+  - packages/fr/src/fr/triage/wave_driver_execute.py
+  - packages/fr/src/fr/triage/wave_driver_snapshot.py
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/verification/labels.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/run/dod.py
+  - packages/fr/src/fr/ops/holds.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - tests/unit/test_gate_instances_ledger.py
+  - tests/unit/test_gate_pass_order.py
+  - tests/unit/test_release_status.py
+  - tests/unit/test_triage_*.py
+  - tests/unit/test_gate_cmd.py
+  - tests/unit/test_exit_label_sync.py
+  - tests/unit/test_ops_holds_gate_items.py
+  - tests/unit/test_ops_gate_pass.py
+  - tests/unit/test_gate_backfill*.py
+  - docs/superpowers/**
+  - docs/acceptance/features/2026-11-29-tester-gate-walker.yaml
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: Kind readers test the base gate (R5)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_gate_instances_ledger.py, one test per reader with an env-scoped label: release status holds a PR labelled `gate:tester@prod` (release_status.py:196); the collected close-out (batch_closeout.py:190), the drive pass (batch_drive.py:181), collect (collect.py:1070, :1099), the lanes (lanes.py:53, :78), readiness (readiness.py:208), the snapshot (wave_driver_snapshot.py:370) and the wave queue (wave_queue.py:926) each treat a held `gate:devops@staging` or `gate:tester@prod` as held. Build inputs with each module's existing test helpers (grep the neighbouring tests for the builders). Run: the cases where a reader compares names fail.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: change each reader that compares with `POST_MERGE_GATES`, `"devops"` or `"tester"` to `GateInstance.parse(g).base`; a reader that only tests whether `held_gates` is empty needs no change. packages/fr/src/fr/commands/triage_batch_cmd.py is a held module (tests/unit/test_tripwire_module_budget.py): its gate-pass comment markers (:2015) take the instance with no net line growth. Run the new file and every touched module's tests: green.
+- number: 2
+  title: Instance readers compare instances; backfill markers take @ (R5)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: `test_ledger_row_gate_equals_run_gate_by_instance` (triage/ledger.py:205, :212), `test_pr_gates_actions_per_instance` (pr_gates.py:44-56: one `gate-pass` action per held instance whose rows read walked; `gate == "devops"` read by base), `test_backfill_tracker_markers_round_trip_an_instance` (gatebackfill/trackers.py:25-26: `fr-gate:tester@staging` and `fr-gate-passed:tester@staging` parse), `test_backfill_candidates_read_a_devops_instance` (candidates.py:130, :398), `test_backfill_close_is_keyed_by_instance` (close.py:357), `test_pr_body_owed_rows_read_instances` (record/pr_body.py:468, :855), `test_dod_holds_on_an_env_instance` (run/dod.py), `test_gate_items_filters_by_instance` (ops/holds.py gate_items/gated_steps/gated_rows take an instance; ops matched by env). Run: fails.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: implement each, widening the marker regexes to GateInstance's grammar and keying by instance string. Verification label sync (verification/labels.py:79) writes one `gate:<instance>` per exit instance. Run: green, and tests/unit/test_exit_label_sync.py, test_ops_holds_gate_items.py and test_gate_backfill*.py green.
+- number: 3
+  title: One pass path with the order check (R6, R6a)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: tests/unit/test_gate_pass_order.py: `test_pass_refuses_while_an_earlier_instance_is_held` (labels gate:devops@staging and gate:tester@staging, envs (staging,): passing tester@staging is refused naming devops@staging and `fr ops gate --run <id>`), `test_the_first_held_instance_passes`, `test_the_driver_gate_pass_obeys_the_order` (the wave driver's pass, wave_driver_execute.py:701-713, skips with the same reason), `test_an_env_label_without_a_readable_spec_is_refused` (no run resolves: exit 2 naming the label), `test_unscoped_labels_pass_as_today`. In tests/unit/test_gate_cmd.py: `test_the_gate_option_takes_an_instance` (`--gate tester@staging` accepted; `--gate owner@x` refused with today's message). Run: fails.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: add `order_refusal(labels, envs, instance) -> str | None` to packages/fr/src/fr/verification/labels.py and call it in `pass_gate` before any write; `pass_gate` takes `envs`. In packages/fr/src/fr/commands/gate_cmd.py parse `--gate` with `GateInstance.parse` (gate_cmd.py:379), resolve the run as `_tester_evidence` does (gate_cmd.py:171-182) and read `envs` from its spec at the default ref, refusing an env-scoped label with no run or an unreadable section (R6a); filter the evidence check to the instance. The driver passes the batch run's spec envs. Run: green, plus tests/unit/test_gate_cmd.py, test_ops_gate_pass.py and test_triage_pr_gates.py.
+  - id: P2.T3.S3
+    text: |-
+      REFACTOR + quality gate: drop any duplicate base-gate helper the readers grew (one `GateInstance.base`), then ruff format, ruff check, mypy, and the fast tier from `.fr/ci.yaml` last.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T3.S2:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+    P2.T3.S3:
+      state: x
+      ticked_at: '2026-11-30T08:56:21+00:00'
+      note: null
+  completion:
+    at: '2026-11-30T08:56:21+00:00'
+    note: null
+    observed_prs: []
