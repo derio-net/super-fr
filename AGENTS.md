@@ -418,7 +418,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     the default ref, `origin/fr` or the stealth tracking ref, no worktree; `ViewUnreachable`
     when the ref cannot be read), held by `tests/unit/test_tripwire_artifact_paths.py`, whose
     `PENDING_READERS` only shrinks; `tests/unit/test_tripwire_config_space.py` fails any other `.fr` path
-    construction. `protection.py` answers whether the forge enforces a pull-request rule
+    construction. A READER of the checkout's own artifacts asks `fr.artifacts.paths.read_space` (spec
+    `2026-12-03-metadata-off-product-branch` R24), never `space_for`: it makes no worktree, and on a
+    detached CI checkout with no `fr` worktree it materialises `origin/fr` through the view into a
+    temporary feature-less space (`is_snapshot`, `snapshot_source`); a writer keeps `space_for`.
+    `fr spec show <slug>` (`fr.spec_locate`) prints a spec's path and forge link under any placement. `protection.py` answers whether the forge enforces a pull-request rule
     (one approving review that a later push cannot keep, no force-push, no deletion) on the
     configuration branch, read
     from `rules/branches/<b>`, cached per command; it cannot see bypass actors. `tip.py`
