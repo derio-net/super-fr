@@ -152,3 +152,38 @@ Phase 1 blocked: the 1->2 rewrite refused docs/superpowers/specs/2026-11-27-tria
 ### fold-multi-paragraph · decision · operator: fold a multi-paragraph requirement into its cell with <br> instead of refusing it as prose between requirements
 
 After merging main, the 1->2 rewrite refused docs/superpowers/specs/2026-11-27-ops-gate-truth-design.md:107 (R10: a paragraph, a bullet list, a paragraph). 9 of 76 archived list specs hold that shape, so consumer repos would hit a whole-repo refusal. Asked the operator; answer: Fold into the cell (recommended). R3: everything up to the next requirement line, heading or section end belongs to the requirement; paragraphs join with <br>, bullets start a new <br> keeping the bullet. R5 no longer refuses prose between requirements.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-08T18:11:47+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_list.py` parses a two-column table, the equivalent list and the legacy three-column table to equal `Requirements`, with `\|` read as `|`; raises naming the line for a three-cell row, a row without outer pipes and an `R9a.` line; joins continuation lines; and raises the existing id errors for the table form (row `spec-requirements-table-read`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_list.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-08T18:11:51+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_table_migration.py` rewrites a list spec (including wrapped requirements and a CRLF file) to the table, keeps every other line and the line endings, and stamps it; only stamps a table spec, a legacy-table spec, a prose-only section and a spec with no section; folds a multi-paragraph requirement (paragraphs and bullets) into its cell with `<br>`; leaves byte-identical, and reports with file, line, cause and hand fix, a spec with a malformed id such as `R09.` and one whose round trip fails; never locates an archived spec; and reaches 2 from 1 hop by hop (row `spec-requirements-table-migrate`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_table_migration.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-08T18:11:55+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: pre-merge — CI: `fr validate artifacts` refuses a spec stamped 2 with an `R<n>.` line and one with a three-cell row, naming the line, and accepts a valid table spec and a stamped legacy-table spec (row `spec-requirements-table-valid`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_validate_artifacts.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-12-08T18:11:59+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_prose.py` pins the fr-brainstorming §2 table wording, and the mirror tripwires stay green (row `spec-requirements-table-read`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_prose.py and the OpenCode and Hermes mirror tripwires passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-08T18:12:03+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: pre-merge — candidate: `tests/scenarios/spec-requirements-table.sh` installs the branch through `.fr/candidate-install`, migrates a fixture repo holding a list spec with a wrapped requirement, and checks that the spec is now a stamped table, that the installed `fr`'s `fr.requirements` reads it to the same ids and joined text as before, and that `fr validate artifacts` passes on it (row `spec-requirements-table-migrate`).
+
+Evidence: tests/scenarios/spec-requirements-table.sh passed via test_scenarios.py::test_spec_requirements_table on main f2612ec9f
