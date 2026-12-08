@@ -1,0 +1,13 @@
+schema_version: 13
+run: 2026-12-08-fix-fast-tier-5-minutes
+step: debug
+outcome: done
+journal:
+  - kind: discovery
+    id: d-import-cost
+    title: "Importing fr.cli costs ~0.9 s on this host, paid by every fr subprocess a test starts"
+    body: "python -X importtime: fr.cli 0.91 s cumulative at load ~30, spread over pydantic model modules (fr.triage.model 53 ms self, fr.types 17 ms, ...). Not changed here: making it cheaper is a lazy-import refactor of the CLI, not a fast-tier fix."
+resolves: []
+emitted:
+  debug: docs/superpowers/journals/debug/2026-12-08-fast-tier-5-minutes.md
+evidence: {}
