@@ -874,3 +874,8 @@ git branch -r --contains HEAD must be non-empty and the artifact checkout's orig
 ### p6-r5-quiet-wording · decision · p6-r5: quiet line reworded to 'Settled by its journal resolution before merge' (phase 6)
 
 No closing keyword; the quiet path emits no Closes line at all (discharge does not travel there, resolve closed the issue), so no open issue loses one; repo placement is unchanged.
+
+<!-- fr:journal kind=decision scope=plan id=p6-r6-r8-verbatim-facts created=2026-12-08T13:50:22+00:00 phase=6 -->
+### p6-r6-r8-verbatim-facts · decision · p6-r6, p6-r8: list-form requirements verbatim; old facts.json export key dropped on read (phase 6)
+
+requirements_text uses the list walk's own first and last line; load_facts pops config.<repo>.export, the refusal stays for .fr/triage.yaml.
