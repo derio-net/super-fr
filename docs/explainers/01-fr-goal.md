@@ -288,7 +288,7 @@ very hard to see.
 It checks that step ids are unique, that there are no cycles, that every
 `needs` can be met, and that capabilities come only from a known list. A typo is then an error you see, not a
 step that quietly never runs
-(`docs/superpowers/implemented/specs/2026-08-14-workflow-shapes-and-workitem-dispatch-design.md`,
+(the spec `2026-08-14-workflow-shapes-and-workitem-dispatch`,
 section 4.A).
 
 **A second shape ships beside it, for small goals.** Much of what a run costs
@@ -309,7 +309,7 @@ before anything else has moved. The new shape must also begin with that same
 step. The light `plan` step then refuses a plan with more than one
 agentic phase and names them. So fr checks "this goal is small" when the agent
 writes the plan; it is not a hope carried through the run
-(`docs/superpowers/implemented/specs/2026-09-29-fr-goal-light-path-design.md`, section A).
+(the spec `2026-09-29-fr-goal-light-path`, section A).
 
 ### How does the run keep its place?
 
@@ -779,7 +779,7 @@ needs three things:
   dispatched, where the harness lets `fr` read the conversation;
 - no finding left open.
 
-The file lives at `docs/superpowers/specs/<YYYY-MM-DD-slug>-design.md`. That
+The file is named `<YYYY-MM-DD-slug>-design.md`, in the specs directory (`fr spec show <slug>` prints where). That
 path is `fr-brainstorming`'s, which `brainstorm` invokes
 (`plugins/super-fr/skills/fr-goal/SKILL.md`, §1;
 `plugins/super-fr/skills/fr-brainstorming/SKILL.md`).
@@ -1156,7 +1156,7 @@ This order follows a recurring failure. Implementers opened mergeable PRs
 before the orchestrator's review, and operators merged them. Later fixes then
 went to branches whose PRs had already closed. The draft state, a merged-PR
 push guard and a check of the merged content now protect that transition
-(`docs/superpowers/implemented/specs/2026-06-20-fr-goal-merge-race-guard-design.md:34-159`).
+(the spec `2026-06-20-fr-goal-merge-race-guard`).
 
 The final PR discloses the spec and plan, the review findings and fixes, the
 refuted findings, unfinished manual work, the operator-driven Test Plan and the
@@ -1443,7 +1443,7 @@ for a flag that bends this one.
 | Product decisions | One question round (rarely two) | Constrains the spec and all later work. |
 | Devcontainer profile | `.devcontainer/<profile>/devcontainer.json` | Defines isolated execution. |
 | Profile secrets | `~/.config/fr/secrets/<repo>/<profile>.env` | Exposes only configured runtime secrets. |
-| Spec | `docs/superpowers/specs/` | Records design, acceptance tests, and optional manual Test Plan. |
+| Spec | `$FR_SPECS_DIR` (`fr settings paths --shell`) | Records design, acceptance tests, and optional manual Test Plan. |
 | Acceptance matrix | `docs/acceptance/features/<spec-slug>.yaml`, one fragment per feature, folded into the effective matrix (never stored) | Tracks each business promise and the evidence proving it. |
 | Plan | `docs/superpowers/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
 | Model per phase tier | `~/.config/fr/models.yaml` | Chooses which model implements a phase of a given difficulty. |

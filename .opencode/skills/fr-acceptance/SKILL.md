@@ -2,7 +2,7 @@
 name: fr-acceptance
 description: >
   Drive the acceptance matrix: backfill an existing repo's business-level
-  acceptance tests into its per-feature fragments (docs/acceptance/features/), flip row statuses as
+  acceptance tests into its per-feature fragments (`$FR_ACCEPTANCE_FRAGMENTS_DIR`), flip row statuses as
   evidence lands, and keep the CI gate honest. Use when: "backfill the
   acceptance matrix", "acceptance debt", "add acceptance rows", a session
   starts with an acceptance-debt nag, `fr acceptance check` fails, or a
@@ -11,7 +11,7 @@ description: >
 
 # fr-acceptance
 
-The acceptance matrix is the registry of business-level acceptance tests × verification levels (unit/api/int/ui) × automation status. Its rows live in per-feature **fragments**, `docs/acceptance/features/<spec-slug>.yaml`, each owned by the feature (spec) that created it (`legacy.yaml` for rows with no single origin spec); the matrix every command reads is a fold of them, never a stored file. A repo still holding the old single `docs/acceptance/matrix.yaml` is split by `fr migrate artifacts --yes`. This skill drives the agent-side work; the mechanics live in the CLI.
+The acceptance matrix is the registry of business-level acceptance tests × verification levels (unit/api/int/ui) × automation status. Its rows live in per-feature **fragments**, `$FR_ACCEPTANCE_FRAGMENTS_DIR/<spec-slug>.yaml` (`fr settings paths --shell` prints it), each owned by the feature (spec) that created it (`legacy.yaml` for rows with no single origin spec); the matrix every command reads is a fold of them, never a stored file. A repo still holding the old single `matrix.yaml` is split by `fr migrate artifacts --yes`. This skill drives the agent-side work; the mechanics live in the CLI.
 
 **Announce at start:** "I'm using fr-acceptance to work the acceptance matrix." Check the setting first: If `fr settings show --json` reports `artifacts.acceptance` as `off`, this repo's matrix is disabled by repo setting: there is nothing to backfill, and `fr acceptance add`, `set-status` and `init` refuse. Stop there.
 
@@ -26,7 +26,7 @@ set-status`, never a hand-edit; when in doubt between ci and unwired,
 
 ## Backfill an existing repo
 
-1. `fr acceptance init` (idempotent) if the repo has no `docs/acceptance/features/` —
+1. `fr acceptance init` (idempotent) if the repo has no `$FR_ACCEPTANCE_FRAGMENTS_DIR` —
    that directory + rule + gitignore entry; a CI workflow only beside existing CI (or `--with-ci`).
 2. `fr acceptance backfill` — emits the inventory (Test Plan specs not yet
    cited, plans without linked rows, test-tree hints) + this protocol.

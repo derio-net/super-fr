@@ -52,7 +52,7 @@ That is the first command, always. [fr-isolation](fr-isolation.md) creates a wor
 outside your clone. So the exploration, the spec draft and the later build share one
 branch, and your checkout stays untouched. From inside it you brainstorm. The agent reads
 the code, asks what it cannot decide for you, and proposes approaches. It writes the result
-to `docs/superpowers/specs/<date>-webhook-rate-limit-design.md`.
+to the specs directory (`fr spec show <slug>` prints the path), as `<date>-webhook-rate-limit-design.md`.
 
 With the spec committed, the plan comes next. Describe the phases in a scratch file
 outside the repository (git would commit a draft inside it with the plan). A one-phase
@@ -79,7 +79,7 @@ plan is enough to start:
 ```bash
 fr plan create --slug 2026-11-11-webhook-rate-limit \
     --target-repo example-org/example-repo \
-    --spec docs/superpowers/specs/2026-11-11-webhook-rate-limit-design.md \
+    --spec "$(fr spec show 2026-11-11-webhook-rate-limit --path)" \
     --phases-file "$TMPDIR/phases.yaml"
 fr plan self-review docs/superpowers/plans/2026-11-11-webhook-rate-limit
 ```

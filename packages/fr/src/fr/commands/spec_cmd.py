@@ -1,4 +1,4 @@
-"""`fr spec status` CLI."""
+"""`fr spec status` and `fr spec show` CLI."""
 
 from __future__ import annotations
 
@@ -74,3 +74,27 @@ def status_cmd(
         st = compute_status(meta, repo_root, gh=gh)
         blocks.append(render_status_md(st))
     typer.echo("\n\n---\n\n".join(blocks))
+
+
+@spec_app.command("show")
+def show_cmd(
+    slug: str = typer.Argument(..., help="The spec's slug: its file name without `-design.md`."),
+    path_only: bool = typer.Option(False, "--path", help="Print the absolute path alone."),
+) -> None:
+    """Print where a spec is: its absolute path and its forge link.
+
+    Finds a live or an archived spec by slug under any placement (under quiet and stealth it
+    is read from the artifact branch, with no worktree). An unknown slug, or one two
+    features hold, exits 2.
+    """
+    from fr.spec_locate import SpecLookupError, locate_spec
+    from fr.settings import SettingsError
+
+    try:
+        found = locate_spec(Path.cwd(), slug)
+    except (SpecLookupError, SettingsError) as exc:
+        err_console.print(str(exc), markup=False, soft_wrap=True)
+        raise typer.Exit(2) from exc
+    typer.echo(str(found.path))
+    if not path_only:
+        typer.echo(f"url: {found.url or 'none (not on a forge branch fr can name)'}")

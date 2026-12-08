@@ -830,7 +830,7 @@ behavior adds a change fragment instead, and `main` assigns the number.** The
 installer caches by version, so a change that ships without a release is
 stranded on old clients until the number moves next; the fragment is how the
 release learns about it. (Spec
-`docs/superpowers/implemented/specs/2026-09-26-version-bump-churn-design.md`: every PR
+the spec `2026-09-26-version-bump-churn`: every PR
 used to bump the same lines, so every pair of open PRs conflicted.)
 
 A fragment is required if the PR changes any of: `plugins/*/skills/**`,
@@ -1101,7 +1101,7 @@ exists and how it's checked, not a restatement:
 - `fr apply --yes` refuses to dispatch a plan's phases to a runner unless the
   plan and spec are merged to `origin/HEAD` (the runner works from its own
   checkout of main). See
-  `docs/superpowers/implemented/specs/2026-05-17-dispatch-reachability-gate-design.md`.
+  the spec `2026-05-17-dispatch-reachability-gate`.
 - `docs/superpowers/implemented/{specs,plans,audits}/` is a real archive, not
   a dead folder — grep it before assuming there's no prior art for a design
   question; specs in particular tend to record the *rationale* a diff alone

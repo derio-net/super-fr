@@ -112,6 +112,11 @@ MIGRATIONS.register(rerender_migration(8, 9))
 """8 -> 9: `fr-spec-reviewer` reports a post-merge operator step written as spec prose as an
 in-scope finding naming `ops.yaml` (spec 2026-12-01-post-merge-steps R6)."""
 
+MIGRATIONS.register(rerender_migration(9, 10))
+"""9 -> 10: `fr-spec-reviewer` names the spec journal and the records directory by the
+variables `fr settings paths --shell` prints, not by a repo-relative path (spec
+2026-12-03-metadata-off-product-branch R19)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,

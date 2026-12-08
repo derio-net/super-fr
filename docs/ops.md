@@ -19,7 +19,7 @@ found out by hand which ones were done, and in what order the others should run.
 the operation is done, an apply that does it, and evidence that survives the session.
 The `devops` gate holds a run whose plan carries any op. The run's **DevOps stage**
 (`fr ops gate`) applies the ops, releases the PR to the merge queue and closes it out. (Spec:
-`docs/superpowers/specs/2026-10-22-fr-ops-design.md`.)
+the spec `2026-10-22-fr-ops`.)
 
 Everything below that names a tool (an encryption tool, a cluster CLI, a forge) is an
 example only. fr itself knows none of them.

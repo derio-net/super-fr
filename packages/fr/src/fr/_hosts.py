@@ -124,23 +124,29 @@ def origin_slug(repo_root: Path) -> str | None:
     return m.group(1) if m else None
 
 
+def blob_link(host: str, slug: str, backend: str, ref: str, path: str) -> str:
+    """The web link to *path* (repo-relative, `/`-separated) at *ref* (a sha or a branch)
+    of the repository *slug* on *host*: GitHub `<repo>/blob/<ref>/<path>`, GitLab
+    `<repo>/-/blob/<ref>/<path>`, Gitea `<repo>/src/commit/<ref>/<path>`. The one place a
+    blob URL is spelt (`blob_url`, `fr.render.spec_url`)."""
+    base = f"https://{host}/{slug}"
+    tail = quote(path, safe="/")
+    if backend == "gitlab":
+        return f"{base}/-/blob/{ref}/{tail}"
+    if backend == "gitea":
+        return f"{base}/src/commit/{ref}/{tail}"
+    return f"{base}/blob/{ref}/{tail}"
+
+
 def blob_url(root: Path, sha: str, path: str) -> str | None:
     """The web link to *path* (repo-relative, `/`-separated) at commit *sha* of `origin`'s
-    repository: GitHub `<repo>/blob/<sha>/<path>`, GitLab `<repo>/-/blob/<sha>/<path>`, Gitea
-    `<repo>/src/commit/<sha>/<path>`. None when the origin host or path cannot be read, or
+    repository (`blob_link`). None when the origin host or path cannot be read, or
     *sha* or *path* is empty, so a caller prints no link rather than a wrong one (spec
     2026-12-03-metadata-off-product-branch R17)."""
     host, slug = origin_hostname(root), origin_slug(root)
     if not (host and slug and sha and path):
         return None
-    base = f"https://{host}/{slug}"
-    tail = quote(path, safe="/")
-    backend = detect_backend(root)
-    if backend == "gitlab":
-        return f"{base}/-/blob/{sha}/{tail}"
-    if backend == "gitea":
-        return f"{base}/src/commit/{sha}/{tail}"
-    return f"{base}/blob/{sha}/{tail}"
+    return blob_link(host, slug, detect_backend(root), sha, path)
 
 
 def backend_for_hostname(hostname: str | None) -> HostBackend:

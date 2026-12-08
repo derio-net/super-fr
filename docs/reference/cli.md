@@ -99,6 +99,7 @@ one artifact kind.
   - `fr plan proportionality`: Compare the branch's diff with the plan: unreferenced new files, out-of-plan touches, size vs estimate.
 - `fr spec`: Spec status: which specs are planned, in progress or shipped.
   - `fr spec status`: Compute and print spec status (markdown).
+  - `fr spec show`: Print where a spec is: its absolute path and its forge link.
 - `fr migrate`: Migrations: bring plans, layouts and artifacts up to this fr (preview by default).
   - `fr migrate v1-to-v2`: Convert every v1 .md plan in this repo to a v2 folder + rewrite spec tables.
   - `fr migrate dirs`: Migrate the legacy archived-plans/ layout to implemented/{plans,specs}/.

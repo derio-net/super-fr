@@ -894,7 +894,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 8: fr-spec-reviewer ends its return with a `review-findings` block of its
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
             # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
-            current_version=9,
+            # 10: fr-spec-reviewer reads the spec journal and the records directory
+            #     through `fr settings paths --shell`, not `docs/superpowers/` literals
+            #     (2026-12-03-metadata-off-product-branch R19).
+            current_version=10,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

@@ -215,7 +215,7 @@ def test_every_version_bump_registers_its_re_render_hop() -> None:
     its return with a `review-findings` block (batch-ci-evidence-truth R10), and 8 when
     fr-spec-reviewer learned to flag post-merge operator prose (post-merge-steps R6): every
     hop from 1 to the current version is registered."""
-    assert KIND.current_version == 9
+    assert KIND.current_version == 10
     chain = MIGRATIONS.chain("agents", 1)
     assert [m.to_version for m in chain] == list(range(2, KIND.current_version + 1))
 

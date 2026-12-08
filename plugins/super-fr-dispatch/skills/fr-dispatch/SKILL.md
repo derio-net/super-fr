@@ -115,6 +115,6 @@ reconciles. Re-run after editing the plan to push the deltas.
 - Read-only audit (allowlist-safe): `fr status <plan-dir>`.
 - Spec rollups: `fr spec status [<spec>|--all]`.
 - Finished plan: `fr archive <plan-dir>` (or `--all`) moves it — and its
-  spec, when every row is implemented — to `docs/superpowers/implemented/`.
+  spec, when every row is implemented — to the archive (`fr archive` resolves where it is).
 - Dispatched in error: `fr undispatch <plan-dir> --yes` closes the Issues
   (reason: not planned) and nulls the `tracking_issue` fields.
