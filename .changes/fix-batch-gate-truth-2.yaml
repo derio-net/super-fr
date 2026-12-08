@@ -1,0 +1,2 @@
+bump: patch
+summary: "Gate truth: `fr gate pass` without `--run` is no longer refused by an archived cursor of an older shape; a Test Plan instance error refuses instead of a traceback; an unreadable journal holds a gate as \"journal unreadable\"; and a malformed `gate:<gate>@<Env>` label holds its gate instead of being ignored."

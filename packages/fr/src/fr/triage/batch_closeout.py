@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate
-from fr.labels import held_gates
+from fr.labels import gate_held
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.batch import derive_batch_stage
 from fr.triage.batch_drive import (
@@ -188,7 +188,7 @@ def closeout_owed(
         if b.id in reserved:  # another collected close-out under way plans it (p6b-r7)
             continue
         ledger = ledgers.get(b.id)
-        if ledger is not None and held_gates(ledger.labels):
+        if ledger is not None and gate_held(ledger.labels):
             continue
         out.append(b)
     return out
