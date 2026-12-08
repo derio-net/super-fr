@@ -529,7 +529,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
     there only by its live status and a journal closure or Test Plan outcome only when
-    added on the ops branch after the recorded head. CLI:
+    added on the ops branch after the recorded head. Under quiet and stealth its writes go
+    through `placement_writes.py` (evidence and the close-out on the placement branch), and
+    `product_pr.py` (spec `2026-12-03-metadata-off-product-branch` R8a) pushes the ops branch
+    as a code PR at stage 8, before the close-out, only when the ops committed product files
+    the default branch lacks. CLI:
     `fr ops {status,apply,attest,trust,seal,secret,clip,scratch,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the
     artifact trigger. Every `python -m fr` fr starts runs with `-P` (no cwd on sys.path). Driver skill:
