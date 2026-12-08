@@ -707,7 +707,7 @@ def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[s
     """Merged PRs whose labels the previous facts read with no gate held (none, or every
     one passed), by (repo, number) (p4-r7): a pass label is never taken back, so they are
     carried rather than read again."""
-    from fr.labels import held_gates
+    from fr.labels import gate_held
     from fr.triage.collect import linked_prs_all
 
     if previous is None:
@@ -717,7 +717,7 @@ def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[s
     return {
         (p.repo, p.number): list(p.labels)
         for p in every
-        if p.state == "MERGED" and p.labels is not None and not held_gates(p.labels)
+        if p.state == "MERGED" and p.labels is not None and not gate_held(p.labels)
     }
 
 

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from fr.labels import held_gates
+from fr.labels import GATE_PREFIX, held_gates, malformed_holds
 
 SCHEMA = 1
 """The `--json` document's version; `release.py` reads `waiting` from schema 1."""
@@ -193,7 +193,10 @@ def release_status(
     waiting: list[Waiting] = []
     for pr in sorted(recent, key=lambda p: _when(str(p["mergedAt"]))):
         number = int(pr["number"])
-        gates = tuple(sorted(held_gates(forge.labels(number))))
+        labels = forge.labels(number)
+        # a malformed hold (super-fr#1833) holds the release too, listed as its own label
+        bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(labels)]
+        gates = (*sorted(held_gates(labels)), *bad)
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))

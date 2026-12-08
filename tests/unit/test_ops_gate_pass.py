@@ -340,3 +340,72 @@ def test_l_errors_r6_an_unreadable_setting_is_a_refusal_not_a_traceback(
     res = _pass("--gate", "devops", "--run", "run-1")
     assert res.exit_code == 2, res.output
     assert "its exit cannot be read" in res.output and "not a mapping" in res.output
+
+
+_OLD_SHAPE = """run: {run}
+workflow: fr-goal@1
+branch: {branch}
+started: '2026-09-09T00:00:00+00:00'
+cursor: implement
+steps:
+  implement:
+    state: running
+    items:
+      p1: done
+"""
+
+
+def _archived_old_cursor(root: Path, run: str, branch: str) -> Path:
+    """A frozen archived cursor of a shape the live model no longer reads (a pre-v5
+    `steps.<step>.items`), as `implemented/runs/2026-09-09-feat-issue-464.yaml` is."""
+    path = root / f"docs/superpowers/implemented/runs/{run}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_OLD_SHAPE.format(run=run, branch=branch))
+    return path
+
+
+def test_gh1869_an_archived_cursor_of_an_older_shape_does_not_block_a_run_less_pass(
+    repo: Path, forge: Any
+) -> None:
+    """super-fr#1869: an archived cursor naming another branch is never parsed with the
+    live model, so its older shape refuses nothing."""
+    _all_recorded(repo)
+    _archived_old_cursor(repo, "2026-09-09-feat-issue-464", "feat/issue-464")
+    forge(["gate:devops"])
+    res = _pass("--gate", "devops")
+    assert res.exit_code == 0, res.output
+
+
+def test_gh1869_an_unreadable_cursor_naming_the_head_ref_still_refuses(
+    repo: Path, forge: Any
+) -> None:
+    """An archived cursor the live model cannot read that names the PR's head ref may be
+    this PR's run: still a refusal, naming the file and `--run`."""
+    _all_recorded(repo)
+    _archived_old_cursor(repo, "old-x", "feat/x")
+    forge(["gate:devops"])
+    res = _pass("--gate", "devops")
+    assert res.exit_code == 2, res.output
+    assert "old-x.yaml" in res.output and "--run" in res.output
+
+
+def test_gh1869_a_cursor_whose_branch_cannot_be_read_still_refuses(repo: Path, forge: Any) -> None:
+    (repo / "docs/superpowers/runs/nobranch.yaml").write_text("run: nobranch\nbranch: [1]\n")
+    forge(["gate:devops"], head_ref="feat/elsewhere")
+    res = _pass("--gate", "devops")
+    assert res.exit_code == 2 and "nobranch.yaml" in res.output
+
+
+def test_gh1880_a_step_naming_an_undeclared_environment_is_a_refusal_not_a_traceback(
+    repo: Path, forge: Any
+) -> None:
+    """super-fr#1880: `TestPlanInstanceError` from `gate_blockers` refuses (exit 2), as
+    the driver's read already does, never a traceback."""
+    _all_recorded(repo)
+    text = (repo / SPEC).read_text().replace("- [devops] walk", "- [devops@prod] walk")
+    (repo / SPEC).write_text(text)
+    forge(["gate:devops"])
+    res = _pass("--gate", "devops", "--run", "run-1")
+    assert res.exit_code == 2, res.output
+    assert res.exception is None or isinstance(res.exception, SystemExit)
+    assert "'prod'" in res.output and "run-1" in res.output

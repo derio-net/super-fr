@@ -28,7 +28,7 @@ from fr.checkstate import verdict_of
 from fr.config.space import forge_ref, rel
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, held_gates
+from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, gate_held
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.errors import ForgeError, TriageError
@@ -1097,7 +1097,7 @@ def _gated_prs(
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))
             for pr, _ in parse_prs(repo, raw):
-                if held_gates(pr.labels or []):
+                if gate_held(pr.labels):
                     found.setdefault(pr.number, pr)
     except ForgeError as exc:
         cause = exc.__cause__
@@ -1126,7 +1126,7 @@ def _ledger_reads(
             pr.repo == r and pr.head_ref == b and _created_since(pr, at) for r, b, at in wanted
         ):
             continue
-        if pr.state == "MERGED" and key in known and not held_gates(known[key]):
+        if pr.state == "MERGED" and key in known and not gate_held(known[key]):
             # settled (no gate held, or every one passed): never read again (p4-r7)
             out[key] = pr.model_copy(update={"labels": list(known[key])})
         elif pr.state == "MERGED":

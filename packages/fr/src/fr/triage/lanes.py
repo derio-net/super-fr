@@ -15,7 +15,13 @@ from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
 from fr.gates import GateInstance
-from fr.labels import awaiting_devops, held_gates, pre_merge_held
+from fr.labels import (
+    awaiting_devops,
+    held_gates,
+    malformed_gate_labels,
+    malformed_holds,
+    pre_merge_held,
+)
 from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_approved
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
@@ -52,7 +58,7 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
         if pre_merge_held(pr.labels):  # fr-ops R14: the DevOps stage owns the merge
-            return LaneVerdict("needs-devops", awaiting_devops(pr.number))
+            return LaneVerdict("needs-devops", awaiting_devops(pr.number) + malformed_note(pr))
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
             verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)
@@ -95,14 +101,37 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         # leads with a tester instance its devops instance still blocks.
         gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != "devops"))
     if not gates:
-        return None
+        bad = malformed_holds(pr.labels)
+        if not bad:
+            return None
+        # super-fr#1833: only a mistyped hold is left; it is no instance, so the lane names
+        # the label to fix rather than a pass command
+        lane_of_bad: Lane = "needs-tester" if "tester" in bad.values() else "needs-devops"
+        return LaneVerdict(lane_of_bad, f"merged, held{malformed_note(pr)}")
     owed = "; ".join(
         f"gate:{g} ({TESTER_HINT if g.gate == 'tester' else ''}"
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
     lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
-    return LaneVerdict(lane, f"merged, held by {owed}")
+    return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}")
+
+
+def malformed_note(pr: PullRequest) -> str:
+    """What the lane adds for a gate label that names a gate but does not parse (super-fr
+    #1833): a mistyped hold holds its gate until it is relabelled, and a mistyped pass passes
+    nothing; empty when there is neither."""
+    holds = malformed_holds(pr.labels)
+    passes = [n for n in malformed_gate_labels(pr.labels) if n not in holds]
+    out = ""
+    if holds:
+        out += (
+            f"; malformed gate label {', '.join(holds)} holds its gate until it is relabelled "
+            "`gate:<gate>` or `gate:<gate>@<env>`"
+        )
+    if passes:
+        out += f"; malformed gate label {', '.join(passes)} passes nothing"
+    return out
 
 
 def unlisted_gated_prs(
