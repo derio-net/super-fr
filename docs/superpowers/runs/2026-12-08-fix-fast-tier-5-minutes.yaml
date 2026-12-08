@@ -3,11 +3,13 @@ run: 2026-12-08-fix-fast-tier-5-minutes
 workflow: fr-debugging@1
 branch: fix/fast-tier-5-minutes
 started: '2026-12-08T06:52:39+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-08T08:10:17+00:00'
+    state: done
+    at: '2026-12-08T09:14:16+00:00'
+    emitted:
+      debug: docs/superpowers/journals/debug/2026-12-08-fast-tier-5-minutes.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 2cb541d1-ce79-4037-8227-32d76282f155
+          returned: '2026-12-08T09:14:16+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

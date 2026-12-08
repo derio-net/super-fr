@@ -41,3 +41,8 @@ Measured on this host: a change to the 44 widely imported modules the other run 
 ### f-temp-root · finding [fixed] · pytest sessions and the pytests tests start no longer clean the host's shared temp root
 
 tests/conftest.py: a session (not an xdist worker, no --basetemp, no PYTEST_DEBUG_TEMPROOT given) uses $TMPDIR/fr-suite-<hash of the checkout>, only when it is a real directory owned by this user with no group/other access (private_dir); the session fixture points PYTEST_DEBUG_TEMPROOT for child processes at a dir inside the session's basetemp. Pinned by tests/unit/test_suite_child_temproot.py.
+
+<!-- fr:journal kind=discovery scope=debug id=d-import-cost created=2026-12-08T09:14:16+00:00 -->
+### d-import-cost · discovery · Importing fr.cli costs ~0.9 s on this host, paid by every fr subprocess a test starts
+
+python -X importtime: fr.cli 0.91 s cumulative at load ~30, spread over pydantic model modules (fr.triage.model 53 ms self, fr.types 17 ms, ...). Not changed here: making it cheaper is a lazy-import refactor of the CLI, not a fast-tier fix.

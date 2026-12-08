@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-08-fix-fast-tier-5-minutes
+captures:
+- host: h-bfc94c1c
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-08T09:14:16+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 2cb541d1-ce79-4037-8227-32d76282f155
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 276
+        cache_write: 287845
+        cache_read: 29769923
+        output: 95450
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 78
+      other:
+        usd: null
+        turns: 50
+      paperwork:
+        usd: null
+        turns: 9
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 101378
+        cache_read: 130125
+        output: 380
+      debug:
+        usd: null
+        turns: 134
+        input: 272
+        cache_write: 186467
+        cache_read: 29639798
+        output: 95070
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 101378
+          cache_read: 130125
+          output: 380
+        debug:
+          usd: null
+          turns: 134
+          input: 272
+          cache_write: 186467
+          cache_read: 29639798
+          output: 95070
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 93
+          input: 188
+          cache_write: 131713
+          cache_read: 23411808
+          output: 72500
