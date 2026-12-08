@@ -342,3 +342,78 @@ the journal, spec and run reads were rewritten onto the view in the green step, 
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 each reader gained one view branch beside its unchanged repo branch, with the shared lookups in gatebackfill/features.py; nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · closeout wrote view tree paths into scratch with no containment check; the view's listing rejected no unsafe component (phase 3)
+
+closeout.py:556-558 wrote (root / rel) for every file of view.every(); view._ls returned ls-tree names as they are, so a crafted tree on origin/fr with a '..' or '.git' component could write outside the scratch root. Raised by the automated security review and confirmed by the reviewer.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · gatebackfill features.materialised wrote kind/feature/name/rel from the tree unchecked (phase 3)
+
+gatebackfill/features.py:71-76, same class as p3-r1. Raised by the automated security review and confirmed by the reviewer.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · a journal's raw directory name was printed unquoted as --scope in a copyable fr journal resolve command (phase 3)
+
+gatebackfill/trackers.py:221-223 fell back to the parent directory name, which the unreviewed fr branch controls. Raised by the automated security review and confirmed by the reviewer.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · owed predicates under quiet judged done by the repo-shaped implemented/ layout and omitted the live plan kind (phase 3)
+
+closeout._owed_in_features: a merged quiet feature's spec read as a false 'held live (spec)' and its owed spec, journals and run never fired; the test fixture planted plan-archived, a folder quiet never writes.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · usage backfill under quiet read only run-archived, so a feature merged after the move was never backfilled (phase 3)
+
+usage/backfill.py:85-99: a silent zero; the fixture planted run-archived.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · printed commands named a deleted scratch spec path (also posted to tracker bodies) and paths absent from the caller's checkout (phase 3)
+
+candidates.find_spec returned the /tmp materialised path, printed by render.py and trackers.py; plan and journal commands named paths the caller's checkout does not hold under quiet.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-08T02:34:46+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · tracker bodies printed gate pass --run <id> for another feature's run, which gate pass refused (phase 3)
+
+gate_cmd._run_for resolved --run through find_run, this checkout only.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-08T02:34:46+00:00 phase=3 -->
+### review-p3 · review · phase 3 review: 7 findings, all in scope, all fixed (phase 3)
+
+Independent reviewer over the phase 3 code against spec R5 and plan phase 3, also weighing three automated security findings (all confirmed: p3-r1, p3-r2, p3-r3). The reviewer had no shell and reviewed the files' end state rather than the diff. Fixes in 4619f6701..37f013a4a; fast tier green after the last commit (15734 passed, 119 skipped).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: closeout wrote view tree paths into scratch with no containment check; the view's listing rejected no unsafe component (phase 3)
+
+view._ls refuses (ViewUnreachable) any component that is empty, '.', '..' or casefolds to .git, so every, files, features and snapshot inherit it; closeout also checks resolve().is_relative_to(root) before each write. Tests test_p3_r1_a_tree_path_that_leaves_the_root_or_plants_dot_git_is_refused (a real crafted tree) and test_p3_r1_a_tree_path_leaving_the_scratch_root_is_refused_by_the_consumer (4619f6701, 4df4963d9).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: gatebackfill features.materialised wrote kind/feature/name/rel from the tree unchecked (phase 3)
+
+materialised checks unsafe_path and is_relative_to on the scratch root; test test_p3_r2_a_materialised_file_cannot_leave_the_scratch_directory (3b1ec60e9).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: a journal's raw directory name was printed unquoted as --scope in a copyable fr journal resolve command (phase 3)
+
+A journal whose directory is no known scope is skipped and the printed scope is shlex-quoted; test test_p3_r3_a_journal_in_a_directory_that_is_no_scope_prints_no_command (3b1ec60e9).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: owed predicates under quiet judged done by the repo-shaped implemented/ layout and omitted the live plan kind (phase 3)
+
+plan is a feature kind; a merged quiet feature with no merged record owes its live spec, journals and run, cleared by fr archive --branch, and no spec reads as held. The fixture now has the quiet shape; test test_p3_r4_a_merged_quiet_feature_with_a_live_plan_is_owed_not_held (4df4963d9).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: usage backfill under quiet read only run-archived, so a feature merged after the move was never backfilled (phase 3)
+
+Under quiet a run of a feature merged_features reports merged counts as archived (legacy run-archived still read); quiet-shaped fixture; test test_p3_r5_the_run_of_a_feature_merged_after_the_move_is_backfilled_not_silently_skipped (5abda316e).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: printed commands named a deleted scratch spec path (also posted to tracker bodies) and paths absent from the caller's checkout (phase 3)
+
+Printed commands name <spec> or <plan-dir> plus a comment naming the owning feature and branch, never a scratch path; test test_p3_r6_a_printed_command_never_names_a_scratch_path (3b1ec60e9).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-08T02:34:46+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: tracker bodies printed gate pass --run <id> for another feature's run, which gate pass refused (phase 3)
+
+_run_for falls back to every_cursor when find_run misses; test test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass (37f013a4a).
