@@ -1047,3 +1047,65 @@ def test_a_ledger_write_whose_push_is_refused_stays_committed(
     assert "test-plan-step-2" in git(wt, "show", f"HEAD:{_ledger_journal('a')}")
     again = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran", "--evidence", "x")
     assert again.exit_code == 2 and "already recorded" in again.output
+
+
+# --- l-docs-accuracy-r1: R7 under quiet, a gate passed with its walks owed --------------
+
+TRACKER = "derio-net/example#7"
+
+
+def _owed_pass(product: Product, name: str = "a", gate: str = "tester") -> None:
+    """`fr gate pass --walks owed --tracker` as it records the pass under quiet: one entry
+    in the merged feature's ledger root, committed and pushed on `fr`."""
+    from fr.verification.gate_passes import FILE_NAME, GatePassEntry, appended
+
+    path = product.space.root / "ledger" / f"feat__{name}" / FILE_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = GatePassEntry(gate=gate, walks="owed", tracker=TRACKER, at="2026-12-08T10:00:00Z", pr=5)
+    path.write_text(appended(None, entry), encoding="utf-8")
+    git(product.wt, "add", "-A", "--", str(path.relative_to(product.wt)))
+    git(product.wt, "commit", "-q", "-m", "chore(fr): gate pass")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+    git(product.root, "fetch", "-q", "origin")
+
+
+def test_r7_an_owed_gates_steps_are_left_open_and_its_rows_linked_not_held(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R7: a pass whose walks are owed leaves its Test Plan steps open (no hold, nothing
+    recorded as run) and links the tracker to each of its rows, which stay walk-owed.
+    Quiet's close_out never read the pass and held on every step without an outcome."""
+    import fr.closeout
+    from fr.closeout import close_out
+    from fr.triage.batch_drive_types import GatedRow
+
+    from tests.unit.test_placement_merged import REPO as PRODUCT_REPO
+    from tests.unit.test_placement_merged import ROW, _row
+
+    froot = merged(quiet, outcomes=(1,), finding=False, merge=False)  # step 2: tester's
+    frag = froot / KIND_DIRS["acceptance-fragment"] / f"{_slug('a')}.yaml"
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    frag.write_text(yaml.safe_dump({"schema_version": 1, "feature": _slug("a"),
+                                    "repo": PRODUCT_REPO,
+                                    "rows": [_row(ROW)],
+                                    "amendments": []}, sort_keys=False))  # fmt: skip
+    quiet.fr_commit("a", "chore(fr): a's row")
+    quiet.merge("a")  # the row is frozen with the feature at its merge (R6)
+    git(quiet.root, "fetch", "-q", "origin")
+    _owed_pass(quiet)
+    monkeypatch.setattr(fr.closeout, "_gated_rows",
+                        lambda root, branch: (GatedRow(ROW, "tester", False, ()),))  # fmt: skip
+
+    clear_fold_cache()
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "closed", out
+    assert any("step 2" in n and TRACKER in n for n in out.notices), out.notices
+    git(quiet.root, "fetch", "-q", "origin")
+    journal = git(quiet.root, "show", f"origin/fr:features/feat__a/{KIND_DIRS['journal-specs']}"
+                                       f"/{_slug('a')}.md")  # fmt: skip
+    assert "test-plan-step-2" not in journal  # nothing recorded as run
+    frag_rel = f"{KIND_DIRS['acceptance-fragment']}/{_slug('a')}.yaml"
+    ledger = yaml.safe_load(git(quiet.root, "show", f"origin/fr:ledger/feat__a/{frag_rel}"))
+    (link,) = ledger["amendments"]
+    assert link["row"] == ROW and TRACKER in link.get("issues", []), link

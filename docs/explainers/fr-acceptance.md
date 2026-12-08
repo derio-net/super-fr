@@ -168,8 +168,10 @@ row's strategy at all. Until then, the row stays as it was, and the fold prints 
 
 A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
 <owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.
-It links the tracker issue to each of the gate's rows, which stay `walk-owed`, so the debt
-stays visible.
+It does not wait for them either: it leaves them open and says so. It links the tracker
+issue to each of the gate's rows, which stay `walk-owed`, so the debt stays visible. Under
+quiet, fr records the pass in the feature's ledger root, and the link is an amendment
+there. Under stealth, fr refuses `fr gate pass --yes`, so there is no owed pass to read.
 
 ## How do you backfill a repo that has no matrix?
 

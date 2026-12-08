@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
 from fr.artifacts.paths import KIND_DIRS, below
@@ -740,6 +740,84 @@ class _Reading:
     holds: list[Hold] = field(default_factory=list)
     ends: list[OpenEnd] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    owed: dict[str, str] = field(default_factory=dict)
+    """The gates whose latest pass says the walks are owed, each with its tracker (R7):
+    their steps are left open, and their rows are linked to the tracker."""
+    spec_slug: str | None = None
+    """The feature's spec slug: the fragment a tracker link amends (R7)."""
+
+
+def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozenset[str]]:
+    """`(owed gate -> tracker, every gate with a pass)` from *fid*'s ledger root
+    `gate-passes.yaml` (spec 2026-12-03 R7), the latest pass of each gate deciding.
+    `ValueError` for a record that does not parse: never read as "every walk ran"."""
+    from fr.verification.gate_passes import FILE_NAME, parse
+
+    text = view.ledger_file(FILE_NAME, feature=fid)
+    if text is None:
+        return {}, frozenset()
+    latest = {p.gate: p for p in parse(text).passes}
+    owed = {g: p.tracker for g, p in latest.items() if p.walks == "owed" and p.tracker}
+    return owed, frozenset(latest)
+
+
+def _gated_rows(root: Path, branch: str) -> tuple[Any, ...]:
+    """The rows each post-merge gate of *branch*'s run gates, as the default branch reads
+    them (`fr.triage.ledger.gated_rows_at`, the collected close-out's own read): what an
+    owed pass's tracker is linked to (R7). `TriageError` or `GitError` when unreadable."""
+    from fr.triage.gitseam import Checkout
+    from fr.triage.ledger import gated_rows_at
+
+    checkout = Checkout(Path(root))
+    return gated_rows_at(checkout, f"origin/{checkout.default_branch()}", branch).rows
+
+
+def _link_owed_rows(
+    root: Path, space: ArtifactSpace, fid: str, branch: str, reading: _Reading
+) -> Hold | None:
+    """R7: link each owed gate's tracker to every row of that gate that does not cite it
+    yet, one link-only amendment in the merged feature's ledger root, committed and
+    pushed. The rows keep their status (walk-owed). A Hold when the rows cannot be read or
+    the link does not land: the close-out records nothing then."""
+    from fr.acceptance.fold import load_effective
+    from fr.acceptance.model import AcceptanceError
+    from fr.placement.ledger import LedgerTarget
+    from fr.record import apply as engine
+    from fr.record.model import AcceptanceItem, StepRecord
+    from fr.triage.errors import TriageError
+
+    try:
+        rows = _gated_rows(root, branch)
+    except (TriageError, SettingsError) as e:
+        return Hold(f"the rows of the owed gates ({', '.join(reading.owed)}) cannot be read "
+                    f"to link their tracker: {e}")  # fmt: skip
+    todo = [(r.id, t) for g, t in reading.owed.items() for r in rows
+            if r.gate == g and t not in r.issues]  # fmt: skip
+    if not todo:
+        return None
+    if reading.spec_slug is None:
+        return Hold("the feature names no spec, so its rows' tracker link has no fragment")
+    try:
+        current = {r.id: r for r in load_effective(root).rows}
+        if unknown := sorted({rid for rid, _ in todo} - set(current)):
+            return Hold(f"the owed gates' rows {', '.join(unknown)} are not in the effective "
+                        "matrix, so their tracker cannot be linked")  # fmt: skip
+        items = tuple(
+            AcceptanceItem(
+                id=rid, status=current[rid].status, notes=current[rid].notes, issues=(tracker,)
+            )
+            for rid, tracker in todo
+        )
+        engine.apply_record(
+            root, None, StepRecord(acceptance=items),
+            target=engine.RecordTarget(
+                feature=reading.spec_slug, ledger=LedgerTarget(space, fid, branch),
+                message=f"chore(fr): link the owed walks' tracker of {fid}'s rows (R7)",
+            ),
+        )  # fmt: skip
+    except (engine.RecordRefusedError, SettingsError, AcceptanceError) as e:
+        return Hold(f"the owed walks' tracker could not be linked to their rows: {e}")
+    return None
 
 
 def _kind_name(rel: str, kinds: tuple[str, ...]) -> tuple[str, str] | None:
@@ -821,6 +899,12 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
 
     out = _Reading()
     no_test_plan = disabled(product_root, "test_plan")
+    try:  # R7: a gate whose walks are owed leaves its steps open, unheld
+        out.owed, passed = _gate_passes(view, froot.name)
+    except ValueError as e:
+        out.holds.append(Hold(f"the gate passes of {froot.name} cannot be read: {e}"))
+        return out
+    fallback = next((g for g in ("devops", "tester") if g in passed), "tester")
     cursors = {
         name: text
         for name, text in view.files("run", branch=branch).items()
@@ -892,6 +976,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
                 ))  # fmt: skip
                 continue
             slug = spec_journal_slug(Path(spec_name).stem)
+            out.spec_slug = out.spec_slug or slug  # the fragment, as `spec_slug_of`
             journals.append(("spec", slug))
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
@@ -909,12 +994,19 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
                 if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)
             }
             for step in steps:
-                if outcome_id(step.n) not in done:
-                    out.holds.append(Hold(
-                        f"{spec_name}: Test Plan step {step.n} has no recorded outcome: "
-                        f"{step.text}",
-                        tuple(outcome_command(selector, step.n)),
-                    ))  # fmt: skip
+                if outcome_id(step.n) in done:
+                    continue
+                if (tracker := out.owed.get(step.gate or fallback)) is not None:
+                    out.notices.append(
+                        f"{spec_name}: Test Plan step {step.n} is left open: the walks of "
+                        f"gate {step.gate or fallback} are owed, tracked by {tracker} (R7)"
+                    )
+                    continue
+                out.holds.append(Hold(
+                    f"{spec_name}: Test Plan step {step.n} has no recorded outcome: "
+                    f"{step.text}",
+                    tuple(outcome_command(selector, step.n)),
+                ))  # fmt: skip
         if plan is not None:
             journals.append(("plan", plan[1]))
         for scope, slug in journals:
@@ -1299,6 +1391,9 @@ def close_out(
         why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
         raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}{why}")
     reading = _read_feature(root, view, branch, froot)
+    if not reading.holds and reading.owed:
+        if (hold := _link_owed_rows(root, space, fid, branch, reading)) is not None:
+            reading.holds.append(hold)
     if reading.holds:
         return CloseOut("held", fid, branch, merged.sha, holds=tuple(reading.holds),
                         notices=tuple(reading.notices))  # fmt: skip
