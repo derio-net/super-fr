@@ -517,3 +517,8 @@ Supersedes p4-move-carries-ledger, which as built appended every ledger amendmen
 ### p4-ledger-gate-judged-before-by-owner · decision · The ledger gate is judged from the row before the amendment, with the owning PR's labels, failing closed (supersedes p4-gated-walk-every-instance) (phase 4)
 
 Supersedes p4-gated-walk-every-instance after review p4-r1..r3. On a row whose strategy before the amendment names a post-merge gate, a ledger amendment that leaves a debt status or retires the row counts only when the merged PR owning the row has passed every instance of that gate it holds; one that changes verify never counts; a strategy that does not resolve counts as gated. The labels are the ledger feature's own only when that feature created the row or its frozen fragments amend it, else the owning feature's.
+
+<!-- fr:journal kind=decision scope=plan id=p4-ledger-bad-files-dropped created=2026-12-08T05:21:46+00:00 phase=4 -->
+### p4-ledger-bad-files-dropped · decision · A ledger file the fold cannot trust is dropped whole with a notice, never a FoldError (phase 4)
+
+Review p4-r6: the fr branch is unreviewed, so a ledger fragment that defines rows, does not parse, names another repo or a feature its owner's frozen root does not hold, or sits nested or not as .yaml, is dropped with a notice (as an unreadable ledger root already was) and listed in Effective.ledger_dropped; raising would let one planted file break every view.
