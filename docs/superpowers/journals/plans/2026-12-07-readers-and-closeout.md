@@ -1004,3 +1004,98 @@ is_switch_branch was replaced outright by fr_branch_problem and its one caller u
 ### no-refactor-p7-t4 · discovery · no-refactor-because P7.T4 (phase 7)
 
 the prose edits are rewrites, and the blob URL is now built in one helper (blob_link) shared by blob_url and spec_url
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r1 · finding [open] (reviewer: in scope) · R24 not met on a real runner: the CLI-entry migration gate resolved space_for and refused fr acceptance check|summary|report|pages-check on a quiet detached checkout (phase 7)
+
+Tests passed only because tests/conftest.py sets FR_SKIP_MIGRATION=1; the fr-isolation.md CI paragraph claimed otherwise.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r2 · finding [open] (reviewer: in scope) · the staleness guard walked every feature root of the origin/fr snapshot, so one in-flight quiet feature with a Test Plan failed every other PR's CI (phase 7)
+
+acceptance/check.py:425; reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r3 · finding [open] (reviewer: in scope) · an unfetched origin/fr-config was not refused: a post-9.2 quiet repo read as repo and found nothing (phase 7)
+
+paths.py outside_repo returned None; plan P7.T5.S1 required the refusal (R3, R24).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r4 · finding [open] (reviewer: in scope) · fr spec show under quiet read only the fetched origin/fr, so an unpushed live spec was 'no spec' (phase 7)
+
+Narrower than R20; broke the fr-brainstorming-and-plan.md example under quiet.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r5 · finding [open] (reviewer: in scope) · R14 lease recovery adopted any ancestor of HEAD as the remote lease, including a default-branch commit someone else pushed (phase 7)
+
+ops/gate.py:710-711 bypassed the 'fr never pushed it; refusing' guard.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r6 · finding [open] (reviewer: in scope) · quiet.refuse_under_quiet had no caller left once archive-pr became a no-op (phase 7)
+
+Dead code.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r7 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r7 · finding [open] (reviewer: in scope) · require_migrated_layout sent the normal case through read_space, copying origin/fr to a temp folder for nothing (phase 7)
+
+commands/common.py:94; the create flag stopped meaning anything.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r8 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r8 · finding [open] (reviewer: in scope) · no test built the implement-phase dispatch brief the plan's R19 test list names (phase 7)
+
+Coverage gap.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r9 created=2026-12-08T15:48:08+00:00 phase=7 state=open review_scope=in -->
+### p7-r9 · finding [open] (reviewer: in scope) · the spec-path-to-slug rewrite left doubled 'the spec' wording in AGENTS.md and docs pages (phase 7)
+
+AGENTS.md:836 and three guides.
+
+<!-- fr:journal kind=review scope=plan id=review-p7 created=2026-12-08T15:48:08+00:00 phase=7 -->
+### review-p7 · review · phase 7 review: 9 findings, all in scope, all fixed (phase 7)
+
+Independent reviewer over b20e7b5c2..bd23b472b against spec R13-R15, R19, R20, R24 and plan phase 7. It confirmed R13, R15, R19 and the agents kind bump to 10, the R14 recovery's core, test isolation and third-party privacy, and judged the archive-pr no-op justified (plan P7.T5.S1, R8, R29, the weekly CI job), with the row amended through fr acceptance amend. Fixes in 6e2e2969c..119d9a1b7. Bounded fast tier 1496 passed, 642 skipped; ruff, mypy, fr docs check and fr acceptance check --no-fetch clean.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r1 -->
+### p7-r1-resolved · finding [fixed] · resolves p7-r1: R24 not met on a real runner: the CLI-entry migration gate resolved space_for and refused fr acceptance check|summary|report|pages-check on a quiet detached checkout (phase 7)
+
+registry.own_feature resolves read_space, so on a snapshot the gate neither refuses nor commits; READ_ONLY_COMMANDS unchanged. test_ci_quiet_reads.py's CI side and quiet-readers.sh now run with FR_SKIP_MIGRATION unset; 7 cases were red before (6e2e2969c).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r2 -->
+### p7-r2-resolved · finding [fixed] · resolves p7-r2: the staleness guard walked every feature root of the origin/fr snapshot, so one in-flight quiet feature with a Test Plan failed every other PR's CI (phase 7)
+
+On a feature-less snapshot the staleness guard walks merged features only, else the branch's own root; test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr (df63f3276).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r3 -->
+### p7-r3-resolved · finding [fixed] · resolves p7-r3: an unfetched origin/fr-config was not refused: a post-9.2 quiet repo read as repo and found nothing (phase 7)
+
+quiet.unfetched_configuration, asked by read_space: origin/fr holds features or ledger, no root settings.yaml, no origin/fr-config -> refusal naming git fetch origin fr-config; read_switch untouched because a stopped move leaves the same state, and the message names both. Tested on 6 readers plus a positive control (bdc0c4406, 3b0e7e69d).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r4 -->
+### p7-r4-resolved · finding [fixed] · resolves p7-r4: fr spec show under quiet read only the fetched origin/fr, so an unpushed live spec was 'no spec' (phase 7)
+
+fr spec show reads the live checkout first, then the fetched ref; an unpushed spec is found with url none; tests for unsaved and committed-unpushed plus a pushed control (cb4435795).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r5 -->
+### p7-r5-resolved · finding [fixed] · resolves p7-r5: R14 lease recovery adopted any ancestor of HEAD as the remote lease, including a default-branch commit someone else pushed (phase 7)
+
+Gate.publish adopts a remote head only when it is an ancestor of HEAD and not in origin/<default>'s history (OpsTree.in_default); a default-branch remote head is refused; fake and real-git tests (4f3bd7783).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r6 -->
+### p7-r6-resolved · finding [fixed] · resolves p7-r6: quiet.refuse_under_quiet had no caller left once archive-pr became a no-op (phase 7)
+
+Removed quiet.refuse_under_quiet (d9b2af75e).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r7-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r7 -->
+### p7-r7-resolved · finding [fixed] · resolves p7-r7: require_migrated_layout sent the normal case through read_space, copying origin/fr to a temp folder for nothing (phase 7)
+
+common._layout_space keeps space_for for the normal case and uses read_space only for a detached quiet checkout; tested (63519f655).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r8-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r8 -->
+### p7-r8-resolved · finding [fixed] · resolves p7-r8: no test built the implement-phase dispatch brief the plan's R19 test list names (phase 7)
+
+test_the_phase_dispatch_brief_names_no_literal_path builds the implement-phase brief on a quiet repo (3cdafe91b); passed first run, a coverage gap.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r9-resolved created=2026-12-08T15:48:08+00:00 phase=7 state=fixed resolves=p7-r9 -->
+### p7-r9-resolved · finding [fixed] · resolves p7-r9: the spec-path-to-slug rewrite left doubled 'the spec' wording in AGENTS.md and docs pages (phase 7)
+
+Doubled wording removed at AGENTS.md:836, docs/cloud-setup.md, docs/merge-protection.md and docs/ops.md; a regex over every branch-changed file finds no more (70fae296a).
