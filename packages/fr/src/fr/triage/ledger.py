@@ -407,6 +407,10 @@ class CloseoutRead:
     step is absent (its effective gate is the run's)."""
     feature: str | None = None
     """The run's spec slug: the feature a link amendment names (R7)."""
+    owed: tuple[tuple[str, str], ...] = ()
+    """The gates whose latest pass the branch's ledger root records as owed, each with its
+    tracker (`gate-passes.yaml`, R7; review p4-r9): the record a pass leaves under
+    `forge.comments: off`. Empty under `repo`."""
 
 
 def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> CloseoutRead:
@@ -461,4 +465,28 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
                         ]  # fmt: skip
     except (RunStateError, JournalParseError, OSError, ValueError, TestPlanHeadingError) as exc:
         raise TriageError(f"run {run} cannot be read for its close-out: {exc}") from exc
-    return CloseoutRead(run, missing, rows, tuple(dict.fromkeys(narrowed)), tags, feature)
+    owed_walks = _ledger_owed(view, branch)
+    return CloseoutRead(
+        run, missing, rows, tuple(dict.fromkeys(narrowed)), tags, feature, owed_walks
+    )
+
+
+def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:
+    """(gate, tracker) for each gate whose LATEST pass in *branch*'s feature's
+    `ledger/<fid>/gate-passes.yaml` says its walks are owed. An unreadable or invalid
+    record is a `TriageError`: never read as "every walk ran"."""
+    from fr.artifacts.paths import checked_feature_id
+    from fr.verification.gate_passes import FILE_NAME, parse
+
+    if view.placement == "repo":
+        return ()
+    with triage_errors():
+        text = view.ledger_file(FILE_NAME, feature=checked_feature_id(branch))
+    if text is None:
+        return ()
+    try:
+        passes = parse(text).passes
+    except ValueError as exc:
+        raise TriageError(f"{branch}'s {FILE_NAME} cannot be read: {exc}") from exc
+    latest = {p.gate: p for p in passes}
+    return tuple((g, p.tracker) for g, p in latest.items() if p.walks == "owed" and p.tracker)

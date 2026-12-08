@@ -77,6 +77,7 @@ __all__ = [
     "migrate_args",
     "members_from_body",
     "next_collected",
+    "owed_gates",
     "owned_stale",
     "plan_lines",
     "ran_steps",
@@ -293,6 +294,19 @@ def link_steps(m: Member) -> list[Step]:
                         "--feature", m.feature)  # fmt: skip
                 out.append(Step("link", argv))
     return out
+
+
+def owed_gates(
+    passes: Iterable[GatePass], ledger: Iterable[tuple[str, str]] = ()
+) -> tuple[tuple[str, str], ...]:
+    """(gate, tracker) for each gate whose walks are owed (R7): the latest of fr's
+    gate-pass comments for that gate says so, or the ledger root's record does (*ledger*,
+    the record a pass leaves under `forge.comments: off`, review p4-r9). Owed wins."""
+    latest = {p.gate: p for p in passes}
+    out = {g: p.tracker for g, p in latest.items() if p.walks == "owed" and p.tracker}
+    for gate, tracker in ledger:
+        out.setdefault(gate, tracker)
+    return tuple(out.items())
 
 
 def gate_pass_read(

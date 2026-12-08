@@ -522,6 +522,12 @@ def pass_command(
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
+    if walks == "owed" and not comment and not _ledger_recordable(repo, head_ref):
+        _refuse(
+            "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
+            "quiet placement's ledger root (gate-passes.yaml) records the pass otherwise: here "
+            "nothing would say the walks are owed, so close-out would record them as run"
+        )
     if base == "devops":
         escaped, pr_run = _devops_evidence(
             run, head_ref, gate, no_run_evidence=no_run_evidence, walks=walks
@@ -544,6 +550,9 @@ def pass_command(
     else:
         typer.echo("comment: none (forge.comments: off)")
     if yes:
+        if walks == "owed" and not comment:  # p4-r9: the record first, or no pass at all
+            if not _record_in_ledger(repo, pr, gate, walks, tracker, head_ref):
+                raise typer.Exit(code=1)
         try:
             pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
                       envs=envs, run=run_id, walks=walks, tracker=tracker)  # fmt: skip
@@ -553,7 +562,10 @@ def pass_command(
             typer.echo(f"fr gate pass: the forge refused: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         typer.echo(f"passed: PR #{pr} now carries {passed}")
-        ledger_failed = not _record_in_ledger(repo, pr, gate, walks, tracker, head_ref)
+        recorded = walks == "owed" and not comment
+        ledger_failed = not recorded and not _record_in_ledger(
+            repo, pr, gate, walks, tracker, head_ref
+        )
     else:
         ledger_failed = False
     report = close(not yes, read)
@@ -590,6 +602,15 @@ def _checked_walks(walks: str | None, tracker: str | None) -> str:
     if tracker and not ISSUE_REF_RE.match(tracker):
         _refuse(f"--tracker {tracker!r} is not OWNER/REPO#N")
     return chosen
+
+
+def _ledger_recordable(repo: str, head_ref: str) -> bool:
+    """Whether `_record_in_ledger` would record a pass of *repo*'s PR from *head_ref*: a
+    checkout of *repo* under quiet, and a head branch to name the feature."""
+    from fr.artifacts import paths
+
+    root = _evidence_root(repo)
+    return root is not None and paths.outside_repo(root) == paths.QUIET and bool(head_ref)
 
 
 def _record_in_ledger(

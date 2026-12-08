@@ -2038,7 +2038,7 @@ def _collected_member(
         if passed and pr is not None
         else (None, ())
     )
-    owed = tuple(dict.fromkeys((p.gate, p.tracker) for p in passes if p.tracker))
+    owed = collected.owed_gates(passes, read.owed)
     cited = [i for r in read.rows if r.gate in passed - {g for g, _ in owed} for i in r.issues]
     return collected.Member(
         batch=batch.id, branch=branch, run=read.run, passed=tuple(sorted(passed)),

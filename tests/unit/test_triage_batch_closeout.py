@@ -582,3 +582,43 @@ def test_p4_r4_a_strangers_gate_pass_marker_sets_neither_evidence_nor_walks() ->
     url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"), _facts())
     assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
     assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))
+
+
+def test_p4_r9_owed_comes_from_the_latest_comment_or_the_ledger_record() -> None:
+    from fr.triage.batch_closeout import owed_gates
+    from fr.verification.labels import GatePass
+
+    owed = GatePass("tester", "owed", "derio-net/example#7")
+    assert owed_gates([owed, GatePass("tester")]) == ()  # a later pass ran its walks
+    assert owed_gates([GatePass("tester"), owed]) == (("tester", "derio-net/example#7"),)
+    # forge.comments off: no comment at all, the ledger record says owed
+    assert owed_gates([], [("devops", "derio-net/example#9")]) == (
+        ("devops", "derio-net/example#9"),
+    )
+
+
+def test_p4_r9_the_closeout_read_takes_owed_walks_from_the_ledger_root() -> None:
+    from fr.triage.ledger import _ledger_owed
+
+    class View:
+        placement = "quiet"
+
+        def __init__(self, text: str | None) -> None:
+            self.text, self.asked = text, []
+
+        def ledger_file(self, name: str, *, feature: str) -> str | None:
+            self.asked.append((name, feature))
+            return self.text
+
+    text = (
+        "schema_version: 1\npasses:\n"
+        "  - {gate: tester, walks: owed, tracker: derio-net/example#7, at: x, pr: 5}\n"
+        "  - {gate: devops, walks: owed, tracker: derio-net/example#8, at: x, pr: 5}\n"
+        "  - {gate: devops, walks: ran, at: y, pr: 5}\n"
+    )
+    view = View(text)
+    assert _ledger_owed(view, "feat/batch-b1") == (("tester", "derio-net/example#7"),)  # type: ignore[arg-type]
+    assert view.asked == [("gate-passes.yaml", "feat__batch-b1")]
+    assert _ledger_owed(View(None), "feat/batch-b1") == ()  # type: ignore[arg-type]
+    with pytest.raises(Exception, match="cannot be read"):
+        _ledger_owed(View("passes: nope\n"), "feat/batch-b1")  # type: ignore[arg-type]

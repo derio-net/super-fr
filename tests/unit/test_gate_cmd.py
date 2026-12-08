@@ -1197,3 +1197,50 @@ def test_p4_r5_only_fr_s_own_identical_marker_stands_for_the_pass(
               tracker="derio-net/example#7")  # fmt: skip
     (posted,) = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
     assert posted.splitlines()[0].endswith("walks=owed tracker=derio-net/example#7 -->")
+
+
+def test_p4_r9_walks_owed_with_comments_off_and_no_ledger_is_refused(
+    forge: Any, held_row: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "_forge_policy", lambda repo, client: (False, None))
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 2, result.output
+    assert "forge.comments: off" in " ".join(result.output.split())
+    assert _writes(fake) == []
+
+
+def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_swap(
+    forge: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    from tests.unit.settings_repo import git, make_repo
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "q").mkdir()
+    repo = make_repo(tmp_path / "q")
+    push_quiet_switch(repo, QUIET)
+    git(repo, "checkout", "-q", "-b", "feat/view")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
+    fake = forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "_forge_policy", lambda repo, client: (False, None))
+    order: list[str] = []
+    real = gate_cmd._record_in_ledger
+
+    def record(*a: Any) -> bool:
+        order.append("ledger" if not fake.calls or "edit_pr_labels" not in
+                     [c[0] for c in fake.calls] else "late")  # fmt: skip
+        return real(*a)
+
+    monkeypatch.setattr(gate_cmd, "_record_in_ledger", record)
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert order == ["ledger"], "recorded once, before the label swap"
+    git(repo, "fetch", "-q", "origin")
+    data = yaml.safe_load(git(repo, "show", "origin/fr:ledger/feat__x/gate-passes.yaml"))
+    assert data["passes"][0]["walks"] == "owed"

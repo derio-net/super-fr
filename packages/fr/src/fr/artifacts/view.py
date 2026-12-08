@@ -240,6 +240,18 @@ class ArtifactView:
             texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
         return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
 
+    def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
+        """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
+        None when it is absent or the placement is `repo`, which has no ledger."""
+        if not self.prefix:
+            return None
+        if not feature.strip(".") or unsafe_path(feature) or "/" in feature or "/" in name:
+            raise self._refusal(f"{feature!r}/{name!r} is not a ledger file")
+        rel = f"{self.ledger_prefix(feature)}{name}"
+        sha = self._commit(commit)
+        with self._reading():
+            return _cat(self.repo, sha, [rel]).get(rel)
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None
