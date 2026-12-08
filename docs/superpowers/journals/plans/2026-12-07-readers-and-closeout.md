@@ -804,3 +804,48 @@ Stealth writes run inside commit_and_push's commit step under the tracking lock;
 ### p5-r9-resolved · finding [fixed] · resolves p5-r9: the deliver n/a rule had no test outside the repo placement (phase 5)
 
 Quiet case added: the n/a entry is committed in the feature root on fr (a3c8e59d7).
+
+<!-- fr:journal kind=decision scope=plan id=p6-export-prefix-kept created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-export-prefix-kept · decision · EXPORT_PREFIX stays, only to recognise old open export PRs (phase 6)
+
+Old open `chore/triage-state-*` PRs are ordinary PRs to close; the prefix lives in batch_drive_types so operator_entries and settle/managed still recognise them.
+
+<!-- fr:journal kind=decision scope=plan id=p6-landed-import-removed created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-landed-import-removed · decision · The landed-import mixin and its test are deleted as dead (phase 6)
+
+It only ran when `export.path` was set; with the key refused it has no caller.
+
+<!-- fr:journal kind=decision scope=plan id=p6-archive-mixin created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-archive-mixin · decision · Archive-conflict methods moved to wave_driver_archive.ArchiveConflictMixin (phase 6)
+
+They lived in the deleted wave_driver_export.py; WaveDriver still needs them.
+
+<!-- fr:journal kind=decision scope=plan id=p6-export-field-none-only created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-export-field-none-only · decision · TriageConfig.export stays as a None-only field with a refusing validator (phase 6)
+
+Old facts.json dumps `export: null` and must still load; a set value is refused naming fr-triage/<scope-id>.
+
+<!-- fr:journal kind=decision scope=plan id=p6-pinned-link-head created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-pinned-link-head · decision · Section links pin the HEAD of the feature root's git toplevel (phase 6)
+
+Under repo that is the PR head; under quiet it is the fr commit below features/<fid>/, which deliver pushes just before rendering.
+
+<!-- fr:journal kind=decision scope=plan id=p6-quiet-discharge-from-root created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-quiet-discharge-from-root · decision · Under quiet the owed-discharged section lists issues the feature root's journals closed at resolve (phase 6)
+
+Line form `Closed when resolved, not at merge: <owner/repo>#<n> (<entry id>)`, no closing keyword; still Not applicable when there are none.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-save-exports-dead created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-save-exports-dead · discovery · save_exports in triage/batch.py, the Export model and the export queue kind are now only event readers (phase 6)
+
+Kept so old judgements still load; the manual `fr triage state export|import` commands remain. Removing them is cleanup plan work.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-docs-triage-removal-later created=2026-12-08T13:30:22+00:00 phase=6 -->
+### p6-docs-triage-removal-later · discovery · docs/triage itself is removed by the cutover plan, not here (phase 6)
+
+README now says it is a frozen copy; the export-drift stop row is no longer rendered.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t1 created=2026-12-08T13:30:22+00:00 phase=6 -->
+### no-refactor-p6-t1 · discovery · no-refactor-because P6.T1 (phase 6)
+
+the task deleted code (export planning, execution, landed import) and moved the archive-conflict methods into their own mixin; nothing was left to clean
