@@ -274,6 +274,23 @@ def test_pasted_spec_text_closes_nothing_but_fr_own_closes_lines_still_do(repo: 
     assert [r for _l, _k, r in closing_refs(full, as_github=True)] == ["acme/widgets#12"]
 
 
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        "| R1 | x |\n```a`b\nFixes #5\n```\n```\n",  # a backtick info string opens no fence
+        "| R1 | x |\n````\n```\n````\nFixes #6\n",  # a shorter fence closes no longer one
+    ],
+)
+def test_pasted_text_reads_its_fences_as_github_does(pasted: str) -> None:
+    """Lens l-security-r1: the neutraliser chose its lines with a fence reader of its own,
+    so a `Fixes #N` that GitHub reads as prose stayed live and closed the issue at merge.
+    It now reads the fences with `_prose_lines(as_github=True)`, the one the gate uses."""
+    from fr.record.pr_body import _neutralise_closing, closing_refs
+
+    assert closing_refs(pasted, as_github=True) != []  # live before neutralising
+    assert closing_refs(_neutralise_closing(pasted), as_github=True) == []
+
+
 def test_an_unpushed_commit_is_pinned_to_no_link(repo: Path) -> None:
     (repo / "extra.txt").write_text("x")
     _git(repo, "add", "-A")

@@ -1746,27 +1746,28 @@ def _neutralise_closing(text: str) -> str:
     """Pasted spec text must not close an issue at merge: on every line that carries a
     closing keyword, each issue reference outside a code span or fenced block is wrapped
     in backticks (GitHub acts on neither a code span nor fr's own `closing_refs`). fr's
-    own `Closes` lines never pass here."""
+    own `Closes` lines never pass here. Which lines are prose is `_prose_lines`'s answer,
+    read as GitHub reads it (lens l-security-r1): a second fence reader here disagreed
+    with the gate's on a backtick info string and on a shorter closing fence."""
+    lines = text.splitlines(keepends=True)
+    prose = list(_prose_lines("".join(lines), as_github=True))
+    assert len(prose) == len(lines)  # the same splitting, so the same lines
     out = []
-    fence: str | None = None
-    for line in text.split("\n"):
-        m = _FENCE.match(line)
-        if fence is None and m:
-            fence = m.group(1)[0]
-        elif fence is not None and m and m.group(1)[0] == fence and not m.group(2).strip():
-            fence = None
-        elif fence is None and _KEYWORD.search(line):
-            spans = [(c.start(), c.end()) for c in _CODE_SPAN.finditer(line)]
-            line = _NEUTRAL_REF.sub(
+    for line, item in zip(lines, prose, strict=True):
+        if item is not None and _KEYWORD.search(item[1]):
+            body = item[0]
+            spans = [(c.start(), c.end()) for c in _CODE_SPAN.finditer(body)]
+            body = _NEUTRAL_REF.sub(
                 lambda r, spans=spans: (  # type: ignore[misc]
                     r.group(0)
                     if any(lo <= r.start() < hi for lo, hi in spans)
                     else f"`{r.group(0)}`"
                 ),
-                line,
+                body,
             )
+            line = body + line[len(item[0]) :]
         out.append(line)
-    return "\n".join(out)
+    return "".join(out)
 
 
 def _link_line(label: str, url: str | None) -> list[str]:
