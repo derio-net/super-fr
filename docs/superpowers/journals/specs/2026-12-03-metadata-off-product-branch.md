@@ -1028,3 +1028,6 @@ Stated by the operator in the session's chat (not through the question tool), 20
 ### p6-r18-cut-rule · decision · R18 cut rule as implemented in phase 6
 
 Over BODY_SIZE_LIMIT (60,000) pr_body._cut_for_size acts in this order, measuring after each step: (1) Test Plan, Plan, Shape, Review lenses and Tests become 'cut for size: <link to their own file>' (the spec, the plan _meta.yaml, <run>.shape.md, the run cursor); (2) Findings become a link to the plan journal; (3) Requirements become a link to the spec; (4) still over: render_pr_body raises PrBodyRefused naming the durable render and forge.pr_body: minimal. Never cut at any size: the owed Closes lines, the historical-review lines, and every heading, because deliver reads them and the issues must close at merge. R18's wording 'the other sections are cut to their link' is therefore wider than the code; the wording amendment is owed together with the d-quiet-one-way amendment, and the spec is not edited here.
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-metadata-off-product-branch-c8e1cace764f-8d0aa0de created=2026-12-08T18:07:33+00:00 decided_by=operator -->
+### leftovers-feat-metadata-off-product-branch-c8e1cace764f-8d0aa0de · decision · Grow
