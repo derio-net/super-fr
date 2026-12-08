@@ -807,3 +807,10 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_batch_drive.py#test_a_finished_wave_plans_no_export_action_and_no_export_entry
     why: 'behavioural pin: a finished wave plans nothing for export'
+  - row: gate-stages-quiet-stealth
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_another_writer_still_refuses_under_quiet
+    why: 'the archive sweep is a no-op under quiet now (R24): the CI job runs it on
+      every repo, a refusal failed it'
