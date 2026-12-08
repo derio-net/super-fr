@@ -1327,3 +1327,102 @@ phase file digest: sha256:0b2954a407ed7464906df0c60d73d06b7b166a2f5dba1f98f15c8d
 ### p8-ops-product-files-pr-reopen-1 · finding [open] · resolves p8-ops-product-files-pr: R8a's chore/ops PR for ops that changed product files is not implemented under quiet (phase 9)
 
 Reopened: carried to the leftovers phase 9, which fixes it.
+
+<!-- fr:journal kind=decision scope=plan id=p9-ops-code-pr-through-the-gate created=2026-12-08T18:32:03+00:00 phase=9 -->
+### p9-ops-code-pr-through-the-gate · decision · The ops branch's code PR is pushed and opened by the walker through its own forge port and remote-write gate, not by running fr push and fr pr create (phase 9)
+
+R8a: when an op changed product files, `chore/ops-<slug>` holds only those and is a code
+PR like any other. Stage 8 (under quiet and stealth, before any close-out) calls
+`fr.ops.product_pr.carry`: it pushes the ops branch with the workspace's own push (new
+branch, or forward leased on the remote sha it extends; a remote the head does not hold
+refuses) and opens the PR with `GateForge.pr_create`, the path the repo-placement
+housekeeping PR already uses. Both writes ask through `Gate.approve_remote`, the
+invocation's `git.push`/`git.pr` gate (push-settings-gate R7), which stealth always sets
+to `ask`, so the operator is asked at the terminal before anything reaches the target.
+
+Why not `fr push` / `fr pr create` in the ops workspace: both are bound to the checked-out
+branch's run. `chore/ops-<slug>` has no run (`branch_runs` matches `state.branch`), so
+under `ask` (always, under stealth) `approval_journal` has no journal to record the
+approval in and `fr push` refuses; and `fr pr create` records the PR on a run cursor.
+What those commands guarantee under stealth is kept by reusing their parts: the push is
+scanned first with `fr.git_policy.product.refuse_stealth_content` (the one pusher's own
+scan: no fr path, no commit message naming fr), and the PR's title and body are plain
+words naming nothing of fr. A path only fr writes (`fr.placement.stealth.is_fr_owned`,
+made public for this) on the ops branch refuses under quiet too, so the code PR carries
+product files only.
+
+<!-- fr:journal kind=decision scope=plan id=p9-closeout-does-not-wait-for-the-code-pr-merge created=2026-12-08T18:32:03+00:00 phase=9 -->
+### p9-closeout-does-not-wait-for-the-code-pr-merge · decision · Stage 8 holds the close-out until the code PR exists, not until it merges (phase 9)
+
+R8a calls the ops branch "a code PR like any other", and R8 says the walker that passes
+the last held instance runs the close-out. The close-out records the merged feature's
+evidence (Test Plan outcomes, findings filed, the merged.yaml record); the code PR is a
+separate product change with its own review and its own way through the queue
+(gates-and-queue, "an operator's PR is a code PR under the same rule, and so is the
+DevOps stage's chore/ops-* PR"). Waiting for its merge would tie the feature's
+close-out to an unrelated review and add a state no spec line names. So `carry` runs
+first and any failure (unreadable branch, uncommitted change, fr path, foreign remote
+branch, refused push or PR) stops stage 8 with no close-out and nothing recorded; once
+the PR exists the close-out runs, and the stage-8 audit line names the PR. The PR is
+also opened before a still-held tester instance defers the archive, so the tester
+walker's later close-out never runs ahead of it.
+
+<!-- fr:journal kind=decision scope=plan id=p9-fits-gates-and-queue created=2026-12-08T18:32:03+00:00 phase=9 -->
+### p9-fits-gates-and-queue · decision · The code PR is only opened; how it enters the merge queue is the gates-and-queue plan's (phase 9)
+
+gates-and-queue phase 5 makes a code PR the only queue entry (a batch's, or one the
+operator adds with `fr triage queue add`), admitted when open, approved at a recorded
+head, green and not conflicting. This phase builds the minimum R8a needs now: an
+ordinary, ready PR from `chore/ops-<slug>` into the default branch, with no queue
+label, marker comment, queue entry or entry kind of its own. It therefore needs no
+queue rule changed and contradicts none that plan adds; the operator adds it to the
+queue like any other code PR. Repo placement is unchanged: its ops-branch housekeeping
+PR still carries evidence and product changes together.
+
+<!-- fr:journal kind=decision scope=plan id=p9-uncommitted-op-changes-refuse created=2026-12-08T18:32:03+00:00 phase=9 -->
+### p9-uncommitted-op-changes-refuse · decision · A product change an op left uncommitted stops stage 8; fr never commits it for the operator (phase 9)
+
+What the ops changed is read as the ops branch's own commits since it forked from
+`origin/<default>` that still differ from that tip (`OpsTree.product_changes`: a
+merge-base diff intersected with a tip diff, so a change the default branch already
+holds, e.g. after the code PR squash-merged, is not carried again on a rerun). Files
+left uncommitted or untracked in the ops workspace refuse (exit 2), named, with the
+fix (commit them on the ops branch to carry them, or remove them): committing whatever
+an op wrote could put secrets or junk on a PR, and silently dropping them is the gap
+this finding is about. Same principle as `placement_writes.require_clean`.
+
+<!-- fr:journal kind=finding scope=plan id=p9-writing-standard-fails created=2026-12-08T18:32:03+00:00 phase=9 state=open review_scope=in -->
+### p9-writing-standard-fails · finding [open] (reviewer: in scope) · Five sentences earlier phases added fail the writing-standard check that CI's site-build runs (phase 9)
+
+`bash scripts/check-writing-standards.sh <pinned blog-craft>` FAILs on
+docs/gate-backfill.md:19 (33 words, commit 1ba2a7641),
+docs/tester-gate.md:63, :65, :67 (36, 28, 30 words, commit b2dc5fced, phase 8 p8-r3) and
+docs/reference/acceptance-matrix.md:48 (38 words, commit 302a75c14, p4-r10); max 25 under
+`ste`. All five lines are branch-only (not on origin/main). Phase 9's own doc edits pass
+it. Fix: split each sentence; `fr docs check` does not catch this, only site-build does.
+
+<!-- fr:journal kind=finding scope=plan id=p9-artifact-paths-tripwire-red created=2026-12-08T18:32:03+00:00 phase=9 state=open review_scope=in -->
+### p9-artifact-paths-tripwire-red · finding [open] (reviewer: in scope) · test_tripwire_artifact_paths fails on journal/model.py:459, added by phase 8 (b2dc5fced) (phase 9)
+
+`tests/unit/test_tripwire_artifact_paths.py::test_no_placement_bound_directory_is_joined_to_a_raw_root`
+fails: `fr/journal/model.py:459 ledger_root(space, space.feature) / JOURNALS_REL` joins a
+placement-bound directory to a root the tripwire does not recognise. The line came in
+with b2dc5fced (p8-r3, the ledger-root journal fold); phase 9 did not touch the file.
+Either route the join through the resolver the tripwire names, or teach the tripwire
+that `ledger_root(...)` is an artifact root (as `artifact_root(root)` is). CI's full
+suite will fail on it.
+
+<!-- fr:journal kind=finding scope=plan id=p8-ops-product-files-pr-resolved-2 created=2026-12-08T18:32:03+00:00 phase=9 state=fixed resolves=p8-ops-product-files-pr -->
+### p8-ops-product-files-pr-resolved-2 · finding [fixed] · resolves p8-ops-product-files-pr: R8a's chore/ops PR for ops that changed product files is not implemented under quiet (phase 9)
+
+Under quiet and stealth stage 8 now runs `fr.ops.product_pr.carry` before any
+close-out: when the ops branch's own commits changed product files the default branch
+lacks (`OpsTree.product_changes`, implemented on `OpsWorkspace` in
+commands/ops_gate_cmd.py), it pushes `chore/ops-<slug>` and opens it as a code PR
+through the gate's forge, asking through the remote-write gate; under stealth the push
+is scanned with `refuse_stealth_content` and the PR names nothing of fr. No change makes
+no push and no PR; uncommitted changes, an fr path, a foreign remote branch, an
+unreadable branch or a failed PR stop the stage with no close-out. Pinned by
+tests/unit/test_ops_gate_product_pr.py (test_an_ops_product_change_under_quiet_is_pushed_and_opened_as_a_code_pr
+and 16 more, three on real git); repo placement unchanged
+(test_under_repo_stage_8_still_opens_only_the_housekeeping_pr).
