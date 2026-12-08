@@ -1,0 +1,2 @@
+bump: patch
+summary: "Close-out works across a release, from the base clone, and for a debug run: a base merge no longer reads as missing branch work, outcomes are recorded in the archive workspace and discharge their owed issue, and fr archive --branch moves a debug run's cursor"

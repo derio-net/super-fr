@@ -125,6 +125,9 @@ class World:
         monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: self.fake)
         monkeypatch.setenv("HOME", str(tmp_path / "home"))
         monkeypatch.chdir(self.root)
+        # the printed `fr closeout outcome` lines run inside the housekeeping workspace (R6);
+        # this fixture has no remote, so say HEAD is on a branch
+        monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)
         self.plan_file = tmp_path / "home/.cache/fr/gate-backfill/example-org--widgets/plan.yaml"
         self.seen: dict[str, str] = {}  # command -> where it was printed
         self._n = 0

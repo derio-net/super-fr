@@ -404,7 +404,10 @@ def test_this_repo_declares_ci_ok_as_its_gate() -> None:
     assert data == {
         "gate_checks": ["ci-ok"],
         "tests": "ci",
-        "fast_tier": "uv run pytest --fr-scope {base} -n 2 -q --no-cov",
+        "fast_tier": (
+            "uv run pytest --fr-scope {base} --fr-scope-budget 120 --fr-scope-deadline 240 "
+            "-n 4 -q --no-cov"
+        ),
         "request_label": "ci:run",
     }
 

@@ -42,6 +42,28 @@ def _spec_file(repo_root: Path, spec_rel: str) -> Path | None:
 _OUTCOME_ID = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
 
 
+def _latest_step_entries(
+    entries: Iterable[JournalEntry], exclude: Set[str]
+) -> dict[int, tuple[JournalEntry, str]]:
+    """Step number -> `(latest outcome entry, its effective kind)`; the one walk
+    `fold_step_outcomes` and `effective_step_entries` share."""
+    latest: dict[int, tuple[JournalEntry, str]] = {}
+    for e in entries:
+        if e.id in exclude:
+            continue
+        if e.resolves is not None:
+            m = _OUTCOME_ID.match(e.resolves)
+            if m and e.state == "fixed":
+                n = int(m.group(1))
+                if n in latest and latest[n][0].id == e.resolves:
+                    latest[n] = (latest[n][0], "discovery")
+            continue
+        m = _OUTCOME_ID.match(e.id)
+        if m:
+            latest[int(m.group(1))] = (e, e.kind)
+    return latest
+
+
 def fold_step_outcomes(
     entries: Iterable[JournalEntry], *, exclude: Set[str] = frozenset()
 ) -> dict[int, str]:
@@ -50,21 +72,17 @@ def fold_step_outcomes(
     `test-plan-step-<n>-<k>` that `fr closeout outcome` writes over an owed one), and an
     owed entry a later record resolves `fixed` reads closed (`discovery`). Entries whose
     id is in *exclude* (those the PR head carries, inside the DevOps stage) are skipped."""
-    latest: dict[int, tuple[str, str]] = {}
-    for e in entries:
-        if e.id in exclude:
-            continue
-        if e.resolves is not None:
-            m = _OUTCOME_ID.match(e.resolves)
-            if m and e.state == "fixed":
-                n = int(m.group(1))
-                if latest.get(n, ("", ""))[0] == e.resolves:
-                    latest[n] = (e.resolves, "discovery")
-            continue
-        m = _OUTCOME_ID.match(e.id)
-        if m:
-            latest[int(m.group(1))] = (e.id, e.kind)
-    return {n: kind for n, (_, kind) in latest.items()}
+    return {n: kind for n, (_, kind) in _latest_step_entries(entries, exclude).items()}
+
+
+def effective_step_entries(
+    entries: Iterable[JournalEntry], *, exclude: Set[str] = frozenset()
+) -> dict[int, JournalEntry]:
+    """Step number -> the outcome entry `fold_step_outcomes` read as its latest (spec
+    2026-11-29-closeout-across-release R7), as written: an owed one is still `owed`
+    here, whether or not a record resolved it, so a caller that discharges one reads
+    the same entry the fold did."""
+    return {n: e for n, (e, _) in _latest_step_entries(entries, exclude).items()}
 
 
 def _step_outcomes(repo_root: Path, spec: Path, exclude: Set[str] = frozenset()) -> dict[int, str]:

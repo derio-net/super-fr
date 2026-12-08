@@ -601,12 +601,18 @@ def test_an_outcome_left_uncommitted_on_the_default_branch_is_a_clean_refusal(
     from typer.testing import CliRunner
 
     spec = f"docs/superpowers/specs/{SPEC_NAME}"
+    # `fr closeout outcome` refuses on the default branch (R6), so the outcome is left
+    # uncommitted by a detached HEAD, which it may record on and fr never commits on;
+    # the operator then goes back to the default branch with the journal still dirty
+    # (l-tests-r3: real git, no stubbed default-branch answer).
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach"], check=True)
     for step, flag, text in (("1", "--na", "--reason"), ("2", "--na", "--reason")):
         res = CliRunner().invoke(
             app, ["closeout", "outcome", "--spec", spec, "--step", step, flag, text, "in CI"]
         )
         assert res.exit_code == 0, res.output
         assert "uncommitted" in res.output
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "main"], check=True)
     before = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True
     ).stdout
