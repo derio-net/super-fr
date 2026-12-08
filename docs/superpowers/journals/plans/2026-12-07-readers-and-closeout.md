@@ -854,3 +854,8 @@ the task deleted code (export planning, execution, landed import) and moved the 
 ### p6-r1-rows-amended · decision · p6-r1: 18 stale acceptance refs amended, three rows retired (phase 6)
 
 Retired driver-imports-landed-state, drive-exports-finished-wave and export-drift-driver-need (R16 removes the capability); dropped the deleted levels from four rows, re-pointed the renamed tests; fr acceptance check --no-fetch exits 0. Fixes p6-r9 and p6-r7's row in the same pass.
+
+<!-- fr:journal kind=decision scope=plan id=p6-r2-cut-keeps-required created=2026-12-08T13:50:12+00:00 phase=6 -->
+### p6-r2-cut-keeps-required · decision · p6-r2: size cut touches only sections deliver never reads (phase 6)
+
+_CUTTABLE = Test Plan, Plan, Shape, Review lenses, Tests; each cut line links its own file, else a plain pointer, never an empty link. Findings, Historical reviews, owed Closes lines and the rest are never cut, at any size.
