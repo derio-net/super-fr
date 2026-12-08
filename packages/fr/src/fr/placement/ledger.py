@@ -29,6 +29,16 @@ class LedgerRefused(SettingsError):  # noqa: N818 - reads as the state it names
     """A ledger write that may not happen: nothing was written."""
 
 
+class LedgerPushPending(LedgerRefused):  # noqa: N818 - reads as the state it names
+    """The ledger write is committed on the local placement branch and only its push was
+    refused (l-errors-r1): the commit stays, and `fr push` sends it. Not a refusal of the
+    write: the caller reports it recorded, with the push pending."""
+
+    def __init__(self, message: str, *, sha: str | None) -> None:
+        super().__init__(message)
+        self.sha = sha
+
+
 @dataclass(frozen=True)
 class LedgerTarget:
     """A merged feature whose ledger root a write goes to."""
@@ -69,20 +79,15 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     has merged (spec 2026-12-03 R6, R8a, review p8-r3): its own root is frozen at the merge,
     so what a walker or the operator records for it afterwards (a Test Plan outcome, a walk)
     goes there. None under `repo`, for a checkout that writes no feature, and while the
-    feature has not merged."""
+    feature has not merged. `LedgerRefused` naming the cause when that cannot be told: git
+    finds no merge and the forge, which alone finds a squash merge, could not be read
+    (R3, l-errors-r3). Unknown is never "not merged"."""
     if paths.outside_repo(repo_root) is None:
         return None
     space = paths.space_for(repo_root)
     if space.feature is None:
         return None
-    from fr.placement.merged import forge_for, merged_features
-
-    found = merged_features(space, repo_root).get(space.feature)
-    if found is None:
-        forge, _ = forge_for(repo_root)
-        if forge is not None:
-            found = merged_features(space, repo_root, forge=forge).get(space.feature)
-    if found is None:
+    if _merged_or_unknown(repo_root, space, [space.feature], space.feature) == []:
         return None
     from fr.placement.quiet import owner_of
 
@@ -100,15 +105,7 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
     others = {fid: b for fid, b in owners.items() if fid != space.feature}
     if not others:
         return own_merged(repo_root) if space.feature in owners else None
-    from fr.placement.merged import forge_for, merged_features
-
-    view = merged_features(space, repo_root)
-    merged = [fid for fid in others if view.get(fid) is not None]
-    if not merged and others:
-        forge, _ = forge_for(repo_root)
-        if forge is not None:
-            view = merged_features(space, repo_root, forge=forge)
-            merged = [fid for fid in others if view.get(fid) is not None]
+    merged = _merged_or_unknown(repo_root, space, list(others), slug)
     if merged:
         fid = merged[0]
         return LedgerTarget(space, fid, others[fid])
@@ -118,6 +115,36 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
         f"entry: run `fr acceptance set-status ... --feature {slug}` on its own branch "
         f"{branch or '(unknown)'}, where it is a pending amendment of that feature (R6)"
     )
+
+
+def _merged_or_unknown(
+    repo_root: Path, space: paths.ArtifactSpace, fids: list[str], name: str
+) -> list[str]:
+    """The features of *fids* that have merged, read by git and, when git finds none, by
+    the forge (a squash or rebase merge is found only there). `LedgerRefused` when git
+    finds none and the forge could not be read: whether *name* merged is unknown, and
+    unknown is no answer either way (R3, l-errors-r3)."""
+    from fr.placement.merged import forge_for, merged_features
+
+    view = merged_features(space, repo_root)
+    merged = [fid for fid in fids if view.get(fid) is not None]
+    if merged:
+        return merged
+    forge, why = forge_for(repo_root)
+    if forge is None:
+        raise LedgerRefused(
+            f"cannot tell whether {name} has merged: git finds no merge of it on "
+            f"{view.ref or 'the default ref'}, and the forge, which alone finds a squash "
+            f"merge, was {why}; nothing was written. Make the forge readable and retry"
+        )
+    view = merged_features(space, repo_root, forge=forge)
+    if view.forge != "read":
+        raise LedgerRefused(
+            f"cannot tell whether {name} has merged: git finds no merge of it on "
+            f"{view.ref or 'the default ref'}, and the forge was {view.forge}; nothing was "
+            "written. Retry once the forge can be read"
+        )
+    return [fid for fid in fids if view.get(fid) is not None]
 
 
 def commit(repo_root: Path, files: Sequence[Path], message: str) -> str | None:
@@ -193,11 +220,20 @@ def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: 
     try:
         atomic_push(repo_root, fr_root, "origin", QUIET_BRANCH, code=False)
     except PushRefusedError as e:
-        raise LedgerRefused(
+        raise LedgerPushPending(
             f"recorded on the local `{QUIET_BRANCH}` branch, but its push was refused: {e}; "
-            "run `fr push` to retry"
+            "run `fr push` to send it",
+            sha=outcome.sha,
         ) from e
     return outcome.sha
 
 
-__all__ = ["LedgerRefused", "LedgerTarget", "commit", "commit_stealth", "own_merged", "target"]
+__all__ = [
+    "LedgerPushPending",
+    "LedgerRefused",
+    "LedgerTarget",
+    "commit",
+    "commit_stealth",
+    "own_merged",
+    "target",
+]

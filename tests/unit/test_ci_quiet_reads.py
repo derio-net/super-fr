@@ -243,3 +243,24 @@ def test_a_fetched_configuration_branch_reads_the_post_9_2_shape_as_quiet(
     code, out = _run(clone, home, _commands(sha, facts)[2])
     assert "git fetch origin" not in out, out
     assert "alpha-spins" in out, out  # the merged feature's row is read from origin/fr
+
+
+def test_a_refusal_where_the_worktree_is_here_is_raised_not_read_as_a_snapshot(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r9: `read_space` swallowed every refusal of `space_for`, R23's sticky one
+    among them, and read the `origin/fr` snapshot in silence. Only a missing worktree (a CI
+    checkout) falls through; a refusal where the `fr` worktree is here is raised."""
+    from fr.artifacts import paths
+    from fr.settings import SettingsError
+
+    quiet.feature("a", rows=[_row(ROW)])
+    git(quiet.root, "checkout", "-q", "feat/a")
+    assert paths.read_space(quiet.root).feature == "feat__a"  # the live space, as before
+
+    def sticky(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
+        raise paths.sticky_refusal("repo", "quiet", str(root / ".fr-isolation"))
+
+    monkeypatch.setattr(paths, "space_for", sticky)
+    with pytest.raises(SettingsError, match="repo"):
+        paths.read_space(quiet.root)

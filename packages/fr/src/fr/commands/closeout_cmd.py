@@ -268,6 +268,8 @@ def outcome(
         raise _refuse(str(e)) from e
     for n in numbers:
         typer.echo(f"{ids[n]}: {'n/a' if kind == 'na' else kind}")
+    for notice in applied.notices:  # a ledger push still pending among them (l-errors-r1)
+        typer.echo(f"note: {notice}")
     if discharged:
         from fr.commands.journal_cmd import discharge_filed
 

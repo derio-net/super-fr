@@ -108,15 +108,19 @@ def read_ledgers(
     frag_rel = FRAGMENTS_DIR.as_posix()
     for feature in view.features:
         found = pushed_ref(feature.root, space.placement)
-        if found is None:
-            notices.append(f"{feature.feature}: cannot read its ledger root (no fr history)")
-            continue
+        if found is None:  # a failed read, never an empty ledger (l-errors-r10)
+            raise _fold_error(
+                f"{feature.feature}'s ledger root cannot be read: git names no pushed ref of "
+                f"the {space.placement} placement branch for {feature.root}"
+            )
         top, ref = found
         git = _Git(top)
         tip = git.commit(ref)
         if tip is None:
-            notices.append(f"{feature.feature}: {ref} names no commit; its ledger is not read")
-            continue
+            raise _fold_error(
+                f"{feature.feature}'s ledger root cannot be read: {ref} names no commit in "
+                f"{top} (fetch it: `git fetch origin`)"
+            )
         rel = _rel(ledger_root(space, feature.feature), top)
         base = f"{rel}/{frag_rel}/"
         try:

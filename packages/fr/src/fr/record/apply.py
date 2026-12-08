@@ -1733,6 +1733,9 @@ def apply_record(
         overlay.write()
         try:
             sha = ledger_root.commit(repo_root, commit_paths, target.message or "chore(fr): record")
+        except ledger_root.LedgerPushPending as e:  # committed: it stays (l-errors-r1)
+            sha = e.sha
+            notices = (*notices, str(e))
         except ledger_root.LedgerRefused as e:
             _restore(before)
             raise RecordRefusedError(str(e)) from e

@@ -743,14 +743,45 @@ def test_a_status_change_for_a_merged_feature_lands_in_its_ledger_root(
     assert _tree(product.wt, ref, a_rel) == before
 
 
-def test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged(quiet: Product) -> None:
+def test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.placement.merged
+
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
     quiet.feature("b", rows=[_row("beta-spins")])  # b's own fragment names it; never merged
+    # the forge is read and has no merged PR for b: b has not merged
+    monkeypatch.setattr(fr.placement.merged, "forge_for", lambda root: (FakeForge(), ""))
     result = _walked(quiet, "b")
     assert result.exit_code == 2, result.output
     out = " ".join(result.output.split())
-    assert "fr acceptance set-status" in out and "feat/b" in out
+    assert "has not merged" in out and "fr acceptance set-status" in out and "feat/b" in out
+    assert not (quiet.space.root / "ledger").exists()
+
+
+def test_a_ledger_write_whose_merge_cannot_be_told_refuses_naming_why(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r3: with git finding no merge and no forge to ask, the refusal said "has not
+    merged" (a squash merge is found only through the forge). Unknown is a refusal that
+    names the cause, never "not merged"."""
+    import fr.placement.merged
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    quiet.feature("b", rows=[_row("beta-spins")])
+    monkeypatch.setattr(
+        fr.placement.merged, "forge_for", lambda root: (None, "not read (HTTP 401)")
+    )
+    result = _walked(quiet, "b")
+    assert result.exit_code == 2, result.output
+    out = " ".join(result.output.split())
+    assert "cannot tell whether b has merged" in out and "HTTP 401" in out
+    assert "has not merged" not in out
+    monkeypatch.setattr(fr.placement.merged, "forge_for", lambda root: (FakeForge(fail=True), ""))
+    out = " ".join(_walked(quiet, "b").output.split())
+    assert "cannot tell whether b has merged" in out and "HTTP 401" in out
     assert not (quiet.space.root / "ledger").exists()
 
 
@@ -1124,3 +1155,21 @@ def test_p4_r7_a_move_to_repo_refuses_while_a_feature_has_a_ledger(quiet: Produc
     assert "not supported once a ledger exists" in str(info.value)
     assert (_refs(quiet.root), _refs(remote), git(quiet.root, "status", "--porcelain")) == before
     assert not move.state_path(quiet.root).exists()
+
+
+def test_a_ledger_whose_pushed_ref_cannot_be_read_fails_the_fold(quiet: Product) -> None:
+    """l-errors-r10: a feature's ledger was skipped with a notice when its pushed ref named
+    no commit, against the module's own contract (a FoldError, never an empty ledger)."""
+    from fr.acceptance.fold import FoldError
+    from fr.acceptance.ledger_fold import read_ledgers
+    from fr.artifacts.paths import MEMORY_REF
+    from fr.placement.merged import merged_features
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "ci")])
+    view = merged_features(quiet.space, quiet.root)
+    assert view.get("feat__a") is not None
+    git(quiet.space.root, "update-ref", "-d", MEMORY_REF)
+    with pytest.raises(FoldError, match="feat__a's ledger root cannot be read"):
+        read_ledgers(quiet.root, quiet.space, view)

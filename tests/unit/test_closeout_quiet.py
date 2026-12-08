@@ -1021,3 +1021,29 @@ def test_an_unparseable_merged_record_refuses_rather_than_reading_not_closed_out
     with pytest.raises(CloseOutRefused, match="cannot tell whether feat__a was closed out"):
         close_out(quiet.root, feature="feat__a", forge=FakeForge())
     assert (froot / "merged.yaml").read_bytes() == before
+
+
+def test_a_ledger_write_whose_push_is_refused_stays_committed(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: a ledger commit landed locally and only its push was refused; the write
+    was put back, leaving the worktree the reverse of a commit that exists, and a rerun
+    recorded the outcome twice. The commit stays and the verb says the push is pending."""
+    import fr.git_policy.push as push
+
+    merged(quiet, outcomes=(1,), finding=False)
+    git(quiet.root, "checkout", "-q", "feat/a")
+
+    def refused(*a: Any, **k: Any) -> list[str]:
+        raise push.PushRefusedError("the remote said no")
+
+    monkeypatch.setattr(push, "_atomic_push", refused)
+    result = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran",
+                  "--evidence", "the log is clean")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "fr push" in result.output and "the remote said no" in result.output
+    wt = quiet.space.root
+    assert git(wt, "status", "--porcelain").strip() == ""  # nothing put back over the commit
+    assert "test-plan-step-2" in git(wt, "show", f"HEAD:{_ledger_journal('a')}")
+    again = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran", "--evidence", "x")
+    assert again.exit_code == 2 and "already recorded" in again.output

@@ -639,11 +639,8 @@ def read_space(repo_root: Path) -> ArtifactSpace:
     from fr.placement.quiet import branch_of
 
     live = None
-    if placement == QUIET:
-        if branch_of(root) is not None:
-            live = _existing(lambda: space_for(root, create=False))
-    elif placement == STEALTH:
-        live = _existing(lambda: space_for(root, create=False))
+    if branch_of(root) is not None:  # a detached HEAD names no feature: the snapshot
+        live = _existing(root, placement, lambda: space_for(root, create=False))
     if live is not None:
         return live
     return _snapshot(root)
@@ -655,16 +652,40 @@ def is_snapshot(space: ArtifactSpace) -> bool:
     return any(space is s for s in _SNAPSHOTS.values())
 
 
-def _existing(compute: Callable[[], ArtifactSpace]) -> ArtifactSpace | None:
+def _existing(
+    root: Path, placement: str, compute: Callable[[], ArtifactSpace]
+) -> ArtifactSpace | None:
     """The space *compute* names when its root exists on disk, else None (its worktree
-    was never made here, and a reader must not make it)."""
+    was never made here, and a reader must not make it). A refusal while the placement's
+    worktree IS here (R23's sticky refusal, an unservable placement, an owner that does not
+    match) is raised, never read as "no worktree" (l-errors-r9): only its absence falls
+    through to the snapshot."""
     from fr.settings import SettingsError
 
     try:
         space = compute()
     except SettingsError:
-        return None
+        if _placement_home(root, placement) is None:
+            return None
+        raise
     return space if space.root.is_dir() else None
+
+
+def _placement_home(root: Path, placement: str) -> Path | None:
+    """The placement's worktree for the checkout at *root* when it exists on disk: the
+    quiet `fr` worktree, or the stealth tracking worktree. None when it does not."""
+    if placement == QUIET:
+        from fr.placement.quiet import worktree_path
+
+        home = worktree_path(root)
+    else:
+        from fr.placement import stealth
+
+        found = stealth.marker_tracking(root)
+        if found is None:
+            return None
+        home = stealth.worktree_path(root, found[0])
+    return home if (home / ".git").exists() else None
 
 
 def _snapshot(root: Path) -> ArtifactSpace:
