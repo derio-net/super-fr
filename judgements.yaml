@@ -28529,6 +28529,13 @@ batches:
     - super-fr#1308
     - super-fr#1186
     - super-fr#1271
+  - kind: closeout
+    at: '2026-12-08T12:53:20.778335Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -36236,6 +36243,13 @@ batches:
     at: '2026-12-08T12:44:37.567062Z'
     keys:
     - super-fr#1591
+  - kind: closeout
+    at: '2026-12-08T12:53:27.611628Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -36435,6 +36449,18 @@ batches:
   - kind: requeued
     at: '2026-12-08T12:35:40.810765Z'
     wave: 1
+  - kind: approval
+    at: '2026-12-08T12:48:49.090663Z'
+    pr: 1817
+    head: 42ba7501549c7b1024cc5cb3e68d23cd9558bef5
+    patch_id: bdf0f1552abe866f2d12918bba2ba3db1f7ee6e1
+  - kind: red_handback
+    at: '2026-12-08T12:53:13.023540Z'
+    pr: 1817
+    head: 42ba7501549c7b1024cc5cb3e68d23cd9558bef5
+    checks:
+    - ci-ok
+    delivered: session
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
