@@ -663,7 +663,16 @@ def _outside_fold(
             merged[key] = frag
             for k in range(len(frag.amendments)):
                 intro[(key, k)] = (feature.position, 0, 0, 0)
-    ledgers, ledger_intro, ledger_notices = read_ledgers(root, space, view)
+    frozen_repos = {frag.repo for frag in merged.values()}
+    slugs: dict[str, frozenset[str]] = {}
+    for key, frag in merged.items():
+        fid = _feature_id(key)
+        if fid is not None:
+            slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+    ledgers, ledger_intro, ledger_notices = read_ledgers(
+        root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
+        slugs=slugs,
+    )  # fmt: skip
     notices = (*notices, *ledger_notices)
     for fid, texts in (ledger or {}).items():  # a writer's own, replacing what was read
         for key in [k for k in ledgers if k.startswith(f"{LEDGER_DIR}/{fid}/")]:

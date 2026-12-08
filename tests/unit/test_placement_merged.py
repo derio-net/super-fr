@@ -1062,3 +1062,42 @@ def test_p4_r8_an_unreadable_placement_ref_refuses_never_writes_to_the_own_root(
     assert result.exit_code == 2, result.output
     own = quiet.space.root / "features" / "feat__view" / KIND_DIRS["acceptance-fragment"]
     assert not own.exists() or not list(own.glob("*.yaml"))
+
+
+def _plant(quiet: Product, name: str, text: str) -> None:
+    ledger = quiet.space.root / "ledger" / "feat__a"
+    frag = ledger / KIND_DIRS["acceptance-fragment"] / name
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    frag.write_text(text)
+    git(quiet.wt, "add", "-A", "--", str(ledger.relative_to(quiet.wt)))
+    git(quiet.wt, "commit", "-q", "-m", "chore(fr): planted")
+    git(quiet.wt, "push", "-q", quiet.fr_push[0], f"HEAD:{quiet.fr_push[1]}")
+
+
+def test_p4_r6_a_ledger_file_that_does_not_parse_is_dropped_with_a_notice(
+    quiet: Product,
+) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _plant(quiet, "a.yaml", "schema_version: 1\nfeature: a\nrepo: [not, a, repo]\n")
+    folded = _fold(quiet.root)
+    assert _st(folded) == "not-implemented"
+    assert any("a.yaml: not read" in n for n in folded.notices), folded.notices
+
+
+@pytest.mark.parametrize(
+    ("name", "feature", "repo"),
+    [("a.yaml", "a", "derio-net/other"), ("b.yaml", "b", REPO)],
+    ids=["other-repo", "other-feature"],
+)
+def test_p4_r6_a_ledger_fragment_naming_another_identity_is_dropped_with_a_notice(
+    quiet: Product, name: str, feature: str, repo: str
+) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _plant(quiet, name, yaml.safe_dump({
+        "schema_version": 1, "feature": feature, "repo": repo,
+        "amendments": [_set(ROW, 0, "manual")]}, sort_keys=False))  # fmt: skip
+    folded = _fold(quiet.root)  # another repo would make the fold refuse every view
+    assert _st(folded) == "not-implemented"
+    assert any("not read: it names feature" in n for n in folded.notices), folded.notices

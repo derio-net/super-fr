@@ -26,6 +26,7 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -76,10 +77,21 @@ def _position(times: list[int], when: int, floor: int) -> int:
 
 
 def read_ledgers(
-    root: Path, space: ArtifactSpace, view: MergedView
+    root: Path,
+    space: ArtifactSpace,
+    view: MergedView,
+    *,
+    repo: str | None = None,
+    slugs: Mapping[str, frozenset[str]] | None = None,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
-    of *view*. Keys are `ledger/<feature-id>/<fragment path>`."""
+    of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
+
+    The `fr` branch is unreviewed, so one bad ledger file never breaks the fold: a
+    fragment that does not parse, defines rows, names another `repo:` than *repo* (the
+    frozen fragments' identity, when known) or a feature its owner's frozen root does not
+    hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
+    is not judged) is dropped whole with a notice."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
     from fr.placement.merged import _Git, pushed_ref
@@ -134,7 +146,19 @@ def read_ledgers(
             times = _history(root, view.ref)
         for name in sorted(tips):
             key = f"{LEDGER_DIR}/{feature.feature}/{name.removeprefix(f'{rel}/')}"
-            frag = parse_fragment(tips[name], source=key)
+            try:
+                frag = parse_fragment(tips[name], source=key)
+            except AcceptanceError as e:
+                notices.append(f"{key}: not read: {e}")
+                continue
+            held = (slugs or {}).get(feature.feature) or frozenset()
+            if (repo is not None and frag.repo != repo) or (held and frag.feature not in held):
+                notices.append(
+                    f"{key}: not read: it names feature {frag.feature} of {frag.repo}, and "
+                    f"{feature.feature} holds {', '.join(sorted(held)) or 'no fragment'} of "
+                    f"{repo or frag.repo}"
+                )
+                continue
             if frag.rows:
                 notices.append(
                     f"{key}: a ledger root holds amendments only, and this fragment defines "
