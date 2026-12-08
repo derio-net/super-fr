@@ -636,6 +636,40 @@ def test_under_quiet_the_pr_body_section_does_not_apply_and_deliver_asks_nothing
     refuse_unclosed_owed(quiet_branch, state, "a body that closes nothing", "1", "body.md")
 
 
+def test_under_quiet_the_pr_body_lists_what_the_feature_root_closed_at_resolve(
+    quiet_branch: Path,
+) -> None:
+    """spec 2026-12-03-metadata-off-product-branch R17: the section is no longer blank under
+    quiet. It is read from the feature root, and each line says the issue closed at resolve,
+    so it carries no closing keyword."""
+    from fr.record import pr_body
+    from fr.run.model import RunState
+
+    owed = _owed()
+    filed = _filed(owed, f"{OWN}#12")
+    fixed = resolution_entry(
+        target=owed,
+        scope=owed.scope,
+        taken={owed.id, filed.id},
+        created="2026-10-11T12:00:00+00:00",
+        state="fixed",
+        body="done",
+    )
+    _journal(quiet_branch, [owed, filed, fixed])
+    state = RunState(
+        run="run-1",
+        workflow="fr-goal@1",
+        branch="feat/x",
+        started="2026-11-15T00:00:00+00:00",
+        cursor="deliver",
+        steps={},
+    )
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section == f"Closed when resolved, not at merge: {OWN}#12 ({owed.id})"
+    assert "Closes" not in section
+    assert pr_body.discharged_owed(quiet_branch) == []
+
+
 @pytest.fixture
 def stealth_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A real stealth workspace (a tracking clone beside it, its marker recording

@@ -1,4 +1,4 @@
-"""Close-out, archive and export PRs get a verdict from the readiness family (spec
+"""Close-out and archive PRs get a verdict from the readiness family (spec
 2026-11-24-batch-merge-readiness R8, §C).
 
 The queue admits one by its trust rule; `drive_pass` keeps the candidates a rule refused with
@@ -19,7 +19,7 @@ from fr.triage.wave_queue import OtherEntry, QueueSnapshot, _other_ready, base_r
 from tests.unit.test_triage_batch_drive import REPO, RUNS, _archive, _closed, _snap
 from tests.unit.test_triage_readiness import NOW, B, _qs
 
-KINDS = ("closeout", "archive", "export")
+KINDS = ("closeout", "archive")
 
 
 def _other_qs(kind: str, pr: LivePr, *, admitted: bool = True, reason: str = "") -> QueueSnapshot:
@@ -135,19 +135,6 @@ def _board_others(plan: Any) -> dict[str, Any]:
     from fr.triage.kanban import _others_of
 
     return _others_of(plan)
-
-
-def test_a_refused_export_pr_reaches_the_boards_others_with_its_reason() -> None:
-    from tests.unit.test_triage_batch_drive import _export, _export_snap, _trusted
-
-    for live, why in ((_trusted(40, draft=True), "is a draft"),
-                      (_trusted(40, mergeable="CONFLICTING"), "conflicts")):  # fmt: skip
-        snap = _export_snap(exports=[_export(pr=40)], prs={(REPO, "1"): live})
-        grouped = _board_others(drive_pass(snap))
-        (r,) = [r for r in grouped.get("", ()) if r.entry and r.entry.key == "export#40"]
-        assert not r.admits and why in r.facts.delivered
-        assert r.verdict.startswith("Not ready: ")
-        assert REPO not in grouped  # not filed under the repo's name
 
 
 def test_a_refused_closeout_pr_reaches_its_batchs_card_with_its_reason() -> None:

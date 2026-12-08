@@ -446,7 +446,7 @@ def _batch_modules() -> list[Path]:
 def test_the_batch_globs_find_every_batch_module() -> None:
     names = {p.name for p in _batch_modules()}
     assert {"batch.py", "batch_dispatch.py", "batch_merge.py", "triage_batch_cmd.py",
-            "queue_exec.py", "wave_driver_export.py"} <= names  # fmt: skip
+            "queue_exec.py", "wave_driver_archive.py"} <= names  # fmt: skip
     assert "gitseam.py" not in names
 
 

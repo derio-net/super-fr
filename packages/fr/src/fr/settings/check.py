@@ -46,7 +46,7 @@ def _live_plans_with_ops(root: Path, settings: Settings) -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
-DRIVEN_TRIAGE_KEYS: Final = ("post_merge", "export", "version", "post_merge_restart", "queue")
+DRIVEN_TRIAGE_KEYS: Final = ("post_merge", "version", "post_merge_restart", "queue")
 """The definition of "driven triage scope": the `.fr/triage.yaml` keys the unattended
 `fr triage batch drive` acts on (the merge queue lands unattended too, push-settings-gate
 R8). Any of them set (on the default ref) is driven scope."""
@@ -90,7 +90,6 @@ def _driven_triage(root: Path, settings: Settings) -> tuple[str, ...]:
         key
         for key, on in (
             ("post_merge", bool(config.post_merge)),
-            ("export", config.export is not None),
             ("version", config.version is not None),
             ("post_merge_restart", config.post_merge_restart != "none"),
             ("queue", config.queue is not None),
@@ -158,12 +157,12 @@ def _driven_triage_message(settings: Settings) -> str:
             "placement stealth forces git.push: ask (epic D7), and .fr/triage.yaml in the "
             "tracking space sets {detail}: `fr triage batch drive` is unattended by design "
             "and cannot answer. git.push is not yours to change under stealth: remove the "
-            "driven keys (post_merge, export, version, post_merge_restart, queue) from "
+            "driven keys (post_merge, version, post_merge_restart, queue) from "
             ".fr/triage.yaml"
         )
     return (
         f"{', '.join(_asking_git(settings))} while .fr/triage.yaml (default branch) sets "
-        "{detail}: driven triage scope is any of post_merge, export, version, "
+        "{detail}: driven triage scope is any of post_merge, version, "
         "post_merge_restart, queue, and `fr triage batch drive` is unattended by design and "
         "cannot answer"
     )

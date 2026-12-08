@@ -25,7 +25,6 @@ from fr.triage.approval import ensure_approval_label, facts_without_label, settl
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
 from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
 from fr.triage.batch_drive import (
-    EXPORT_KINDS,
     Snapshot,
     Summary,
     action_line,
@@ -205,10 +204,8 @@ class ExecuteMixin(DriverState):
         self._clone_unread = {}
         self._restart = {}
         self._conflicts = {}
-        self._export_refusals = 0
         self._cap_refused = False
         self._plan_occupants = frozenset()
-        self._export_failures = 0
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
@@ -302,11 +299,10 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
-                refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if self._export_refusals > refused or self._cap_refused:  # refused before
-                    action = replace(action, kind="warn")  # any write: a warning
+                if self._cap_refused:  # refused before any write: a warning
+                    action = replace(action, kind="warn")
                 self._cap_refused = False
                 if (
                     outcome
@@ -326,12 +322,6 @@ class ExecuteMixin(DriverState):
             summary = settle(plan.summary, held=self._held)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            if self._export_refusals:  # still owed, but only the operator can move it
-                summary = replace(
-                    summary,
-                    closing=summary.closing - self._export_refusals,
-                    blocked=summary.blocked + self._export_refusals,
-                )
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
@@ -347,8 +337,6 @@ class ExecuteMixin(DriverState):
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
-        stuck += [f"export wave {a.wave} {a.batch}" for a in plan.actions
-                  if a.wave is not None and a.kind == "warn"]  # fmt: skip
         return acted, summary, stuck
 
     def _pass_plan(self) -> PassPlan | None:
@@ -615,20 +603,13 @@ class ExecuteMixin(DriverState):
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
             return action.detail, False, in_flight
-        if action.kind == "export-conflict":
-            return self._export_conflict(action), False, in_flight  # no session owns it
-        if action.kind in EXPORT_KINDS:
-            refusals, failures = self._export_refusals, self._export_failures
-            line = self._export_act(action, facts)
-            did = (self._export_refusals, self._export_failures) == (refusals, failures)
-            return line, did, in_flight  # a refusal or a failed write did nothing
         if action.kind == "warn" and action.red:  # a failing batch PR: recover it (§C)
             if action.batch in self._held_now:
                 return "", False, in_flight  # another scope holds it (R6)
             line, did = self._recover(action, facts)
             return line, did, in_flight
         if action.kind in ("warn", "foreign"):
-            if action.head:  # an export's warn names no head: it is said every pass
+            if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)
             return action.detail, False, in_flight
         if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",

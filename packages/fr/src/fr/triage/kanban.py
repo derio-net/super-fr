@@ -139,12 +139,6 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "adopt": "close-out found; the drive records it",
     "foreign": "foreign PR on its branch",
     "close": "finished; session to close",
-    # The wave driver's state export (triage-pages-goal R13) acts per repo, not per batch,
-    # so these never reach a card; every kind still needs a phrase.
-    "export": "triage state export due",
-    "export-reconcile": "state export merged; the drive records it",
-    "export-closed": "state export PR closed; the drive re-exports",
-    "export-conflict": "state export PR conflicts; the operator must act",
     "dedupe": "duplicate candidates to judge",  # names no batch; never a card hint
     # Claim bookkeeping (triage-claims §3.F): what the drive writes before it acts.
     "claim": "claims owed; the drive writes them",

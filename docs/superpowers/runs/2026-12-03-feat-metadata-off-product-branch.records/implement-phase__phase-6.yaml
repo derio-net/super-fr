@@ -1,0 +1,19 @@
+schema_version: 13
+run: 2026-12-03-feat-metadata-off-product-branch
+step: implement-phase
+item: phase/6
+outcome: done
+ticks: [P6.T1.S1, P6.T1.S2, P6.T2.S1, P6.T2.S2, P6.T2.S3]
+refactor:
+  P6.T1: "the task deleted code (export planning, execution, landed import) and moved the archive-conflict methods into their own mixin; nothing was left to clean"
+journal:
+  - {kind: decision, id: p6-export-prefix-kept, phase: 6, title: "EXPORT_PREFIX stays, only to recognise old open export PRs", body: "Old open `chore/triage-state-*` PRs are ordinary PRs to close; the prefix lives in batch_drive_types so operator_entries and settle/managed still recognise them."}
+  - {kind: decision, id: p6-landed-import-removed, phase: 6, title: "The landed-import mixin and its test are deleted as dead", body: "It only ran when `export.path` was set; with the key refused it has no caller."}
+  - {kind: decision, id: p6-archive-mixin, phase: 6, title: "Archive-conflict methods moved to wave_driver_archive.ArchiveConflictMixin", body: "They lived in the deleted wave_driver_export.py; WaveDriver still needs them."}
+  - {kind: decision, id: p6-export-field-none-only, phase: 6, title: "TriageConfig.export stays as a None-only field with a refusing validator", body: "Old facts.json dumps `export: null` and must still load; a set value is refused naming fr-triage/<scope-id>."}
+  - {kind: decision, id: p6-pinned-link-head, phase: 6, title: "Section links pin the HEAD of the feature root's git toplevel", body: "Under repo that is the PR head; under quiet it is the fr commit below features/<fid>/, which deliver pushes just before rendering."}
+  - {kind: decision, id: p6-quiet-discharge-from-root, phase: 6, title: "Under quiet the owed-discharged section lists issues the feature root's journals closed at resolve", body: "Line form `Closed when resolved, not at merge: <owner/repo>#<n> (<entry id>)`, no closing keyword; still Not applicable when there are none."}
+  - {kind: discovery, id: p6-save-exports-dead, phase: 6, title: "save_exports in triage/batch.py, the Export model and the export queue kind are now only event readers", body: "Kept so old judgements still load; the manual `fr triage state export|import` commands remain. Removing them is cleanup plan work."}
+  - {kind: discovery, id: p6-docs-triage-removal-later, phase: 6, title: "docs/triage itself is removed by the cutover plan, not here", body: "README now says it is a frozen copy; the export-drift stop row is no longer rendered."}
+resolves: []
+evidence: {}

@@ -134,8 +134,6 @@ class DriverState(Protocol):
     adapter: Driver
     failed_write: bool
     reported: set[str]
-    _export_failures: int
-    _export_refusals: int
     _cap_refused: bool
     _plan_occupants: frozenset[str]
     named: list[str] | None
@@ -263,17 +261,6 @@ class DriverState(Protocol):
 
     def _default_branch(self, repo: str) -> str: ...
 
-    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]: ...
-
-    def _export_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        finished: frozenset[str],
-        export_path: dict[str, str],
-    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]: ...
-
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
     def _fetched_reader(self, repo: str) -> Checkout: ...
@@ -359,10 +346,6 @@ class DriverState(Protocol):
     def _archive_conflict(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
     ) -> tuple[str, bool]: ...
-
-    def _export_conflict(self, action: Action) -> str: ...
-
-    def _export_act(self, action: Action, facts: Facts) -> str: ...
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
 

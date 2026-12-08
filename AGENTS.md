@@ -205,8 +205,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     committed by default, so it is NOT an artifact kind. This repo keeps a
     durable copy of its own scope's inputs and history (judgements, origins,
     subsystems, snapshots, the architecture fragments' sources) in
-    `docs/triage/`; the cache
-    stays the working copy (see `docs/triage/README.md`). `collect.py`'s
+    `docs/triage/`, which the driver no longer writes (spec 2026-12-03-metadata-off-product-branch
+    R16: the state's one durable home is its `fr-triage/<scope-id>` branch, and `.fr/triage.yaml`
+    refuses an `export:` key); the cache stays the working copy (see `docs/triage/README.md`).
+    `collect.py`'s
     `Forge` protocol (one implementation, `ClientForge` over the forge
     adapter) is the one place a second forge lands — that backend's adapter
     implementing the reads, not an edit to the collector.
@@ -242,7 +244,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
     `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
-    snapshot,reads,execute,recovery,queue,export}.py` (plus `wave_driver_items.py`, the
+    snapshot,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
     close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
     alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
@@ -317,9 +319,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,
     the required-checks rule, `unresolvable`). Every merge is an entry of
     `fr.triage.wave_queue`: a batch PR, or an `OtherEntry` (a collected close-out, an
-    attributed archive PR, the per-wave export PR, a DevOps housekeeping PR) that the
+    attributed archive PR, a DevOps housekeeping PR) that the
     pure pass admits under its own trust rule (`Admitted`: `review_reasons`,
-    `attributed` plus `archive_allowed`, `_export_row`'s checks, or `approved-fr` recorded
+    `attributed` plus `archive_allowed`, or `approved-fr` recorded
     as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
     `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`

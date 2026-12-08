@@ -56,12 +56,10 @@ import shutil
 import stat
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from fr.triage.errors import TriageError
-from fr.triage.merge_stops import MergeStop, clear_stop, export_drift_stop_key, record_stop
 
 # The export set: a subset of `fr.triage.state_ref.REF_FILES` (the state ref carries more:
 # merge stops, the lease, durable settings, the cloud mailbox), pinned by test_triage_state_ref.
@@ -402,43 +400,6 @@ def read_record(root: Path) -> dict[str, str] | None:
     ):
         raise BadRecord(path, f"is not a schema {_RECORD_SCHEMA} export record")
     return dict(files)
-
-
-def stop_on(
-    exc: TriageError,
-    target: Path,
-    repo: str,
-    scope_args: Sequence[str],
-    *,
-    path: str,
-    at: str,
-) -> str:
-    """The driver's refusal text for an export into *path* refused at default-branch sha
-    *at*. An `ExportBlocked` (the repo copy needs the operator) also records *repo*'s
-    `export-drift:<repo>` stop in the state directory *target* with that text, the whole
-    operator text whose commands carry the driver's own scope options (R4); a stop file
-    that cannot be written leaves the refusal and says so (p1-r5). Any other refusal is its
-    own message, with no stop. The driver never forces."""
-    if not isinstance(exc, ExportBlocked):
-        return str(exc)
-    text = drift_stop_text(exc, scope_args=scope_args or ["--repo", repo], path=path, at=at)
-    stamp = datetime.now(UTC).isoformat(timespec="seconds")
-    try:
-        record_stop(target, export_drift_stop_key(repo), MergeStop(at, text, stamp))
-    except OSError as err:
-        return f"{text} (its Need was not recorded: {err.strerror or err})"
-    return text
-
-
-def clear_drift_stop(target: Path, repo: str) -> str | None:
-    """Clear *repo*'s `export-drift:<repo>` stop in the state directory *target* once an
-    export passed the drift check (R4); the warning to print when the stop file cannot be
-    written, None otherwise. The export itself goes on either way (l-errors-r1)."""
-    try:
-        clear_stop(target, export_drift_stop_key(repo))
-    except OSError as err:
-        return f"could not clear the export-drift stop: {err.strerror or err}"
-    return None
 
 
 def drift_stop_text(

@@ -1149,42 +1149,6 @@ def test_a_non_regular_record_or_unreadable_file_is_an_export_blocked(tmp_path: 
         unreadable.chmod(0o644)
 
 
-def test_stop_on_records_a_stop_only_for_an_export_blocked(tmp_path: Path) -> None:
-    from fr.triage.merge_stops import load_stops
-    from fr.triage.state_sync import ExportBlocked, clear_drift_stop, stop_on
-
-    target = tmp_path / "state"
-    target.mkdir()
-    plain = stop_on(TriageError("foreign stamp"), target, SCOPE, [], path="docs/triage", at="abc")
-    assert plain == "foreign stamp" and load_stops(target) == {}
-
-    blocked = ExportBlocked("x is not a regular file", root=tmp_path / SCOPE_NAME)
-    text = stop_on(blocked, target, SCOPE, ["--repo", SCOPE], path="docs/triage", at="abc")
-    assert load_stops(target)[f"export-drift:{SCOPE}"].reason == text
-    assert "at or after abc" in text
-    assert clear_drift_stop(target, SCOPE) is None and load_stops(target) == {}
-
-
-def test_a_stop_file_that_cannot_be_written_keeps_the_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """p1-r5, l-errors-r1: an OSError writing or clearing the stop is said, never raised."""
-    from fr.triage import state_sync
-    from fr.triage.state_sync import ExportBlocked, clear_drift_stop, stop_on
-
-    def refuse(*_a: object, **_k: object) -> None:
-        raise OSError(30, "Read-only file system")
-
-    monkeypatch.setattr(state_sync, "record_stop", refuse)
-    monkeypatch.setattr(state_sync, "clear_stop", refuse)
-    blocked = ExportBlocked("broken", root=tmp_path / SCOPE_NAME)
-    text = stop_on(blocked, tmp_path, SCOPE, [], path="docs/triage", at="abc")
-    assert "its Need was not recorded: Read-only file system" in text
-    assert clear_drift_stop(tmp_path, SCOPE) == (
-        "could not clear the export-drift stop: Read-only file system"
-    )
-
-
 # -------------------------- the state-write lock (queue-followups-2 R12, R13, §F)
 
 

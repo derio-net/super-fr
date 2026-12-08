@@ -26,7 +26,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     _state,
     _StopError,
     checkout_fixture,
-    git_checkout_fixture,
     runner_fixture,
     sleeps_fixture,
     world_fixture,

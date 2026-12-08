@@ -42,7 +42,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 if TYPE_CHECKING:
     from fr.services.model import ResolvedService
@@ -122,6 +122,25 @@ def origin_slug(repo_root: Path) -> str | None:
     url = (result.stdout or "").strip() if result.returncode == 0 else ""
     m = _REMOTE_PATH_RE.match(url) if url else None
     return m.group(1) if m else None
+
+
+def blob_url(root: Path, sha: str, path: str) -> str | None:
+    """The web link to *path* (repo-relative, `/`-separated) at commit *sha* of `origin`'s
+    repository: GitHub `<repo>/blob/<sha>/<path>`, GitLab `<repo>/-/blob/<sha>/<path>`, Gitea
+    `<repo>/src/commit/<sha>/<path>`. None when the origin host or path cannot be read, or
+    *sha* or *path* is empty, so a caller prints no link rather than a wrong one (spec
+    2026-12-03-metadata-off-product-branch R17)."""
+    host, slug = origin_hostname(root), origin_slug(root)
+    if not (host and slug and sha and path):
+        return None
+    base = f"https://{host}/{slug}"
+    tail = quote(path, safe="/")
+    backend = detect_backend(root)
+    if backend == "gitlab":
+        return f"{base}/-/blob/{sha}/{tail}"
+    if backend == "gitea":
+        return f"{base}/src/commit/{sha}/{tail}"
+    return f"{base}/blob/{sha}/{tail}"
 
 
 def backend_for_hostname(hostname: str | None) -> HostBackend:

@@ -27,9 +27,8 @@ merge_method: merge
 # No `version:` block, deliberately (spec 2026-09-26-version-bump-churn §3.F):
 # super-fr PRs never edit a version, so a batch reserves no number. The worker
 # adds a `.changes/` fragment per AGENTS.md and release.yml assigns the number.
-# Triage state export to docs/triage on every finished wave (spec R13).
-export:
-  path: docs/triage
+# No `export:` (spec 2026-12-03-metadata-off-product-branch R16): a scope's durable state is its
+# `fr-triage/<scope-id>` branch alone, and nothing is exported into the repo.
 # The wave merge queue (spec 2026-11-19-wave-merge-queue): this repo's workflows that report a
 # required check run on pushes to `fr-queue/**`; the driver lands by a direct push (the ruleset
 # forbids only force-push and deletion), and the release workflow cuts the wave's release.

@@ -90,7 +90,7 @@ from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_items import _batch_run, _closeout_item, _collected_item, _run_found
-from fr.triage.wave_driver_landed import LandedImportMixin
+from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
 from fr.triage.wave_queue import (
@@ -103,7 +103,7 @@ from fr.triage.wave_queue import (
 )
 
 
-class QueueMixin(LandedImportMixin):
+class QueueMixin(DriverState):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None:
@@ -185,7 +185,7 @@ class QueueMixin(LandedImportMixin):
 
     def _queue_entry(self, facts: Facts, key: str, repo: str = "") -> EntryInput | None:
         """Entry *key* as it is built now: its batch's PR, or another entry's (R32: a
-        close-out, archive, export or housekeeping PR, named `<kind>#<pr>`), at the head
+        close-out, archive or housekeeping PR, named `<kind>#<pr>`), at the head
         this pass read."""
         live = self._queue_live.get(key)
         if live is None:
@@ -193,7 +193,7 @@ class QueueMixin(LandedImportMixin):
         batch = self._queue_batch(key)
         if batch is None:
             kind, _, _ = key.partition("#")
-            if kind not in ("closeout", "archive", "export", "housekeeping", "operator"):
+            if kind not in ("closeout", "archive", "housekeeping", "operator"):
                 return None
             try:
                 client = self.client(facts, repo)
@@ -292,7 +292,6 @@ class QueueMixin(LandedImportMixin):
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
-        self._import_landed(facts, repo, landings)  # R8: the landing's state paths, R12: last
 
     def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
         """R8: record that the eject of *action*'s batch owes its session a hand-back, before

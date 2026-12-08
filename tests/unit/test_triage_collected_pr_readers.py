@@ -16,7 +16,6 @@ from fr.triage.model import Batch, Facts, Judgements
 from fr.triage.probe import _live_heads
 from fr.triage.snapshot import _all_prs
 from fr.triage.views import archive_conflict_needs
-from fr.triage.wave_driver_reads import ReadsMixin
 from fr.triage.wave_driver_snapshot import SnapshotMixin
 
 REPO = "o/r"
@@ -155,8 +154,8 @@ def _driver() -> Any:
         yes=False, scope=SimpleNamespace(name="o--r", kind="repo"),
         client=lambda facts, repo: _Client(),
         ports=SimpleNamespace(live_head_prs=lambda client, repo, branch, allowed: [live]),
-        _ci_none=lambda repo: False, _export_files=lambda repo, head: (),
-        _orphan=ReadsMixin._orphan, _fetched_reader=lambda repo: SimpleNamespace(
+        _ci_none=lambda repo: False,
+        _fetched_reader=lambda repo: SimpleNamespace(
             remote_branch_exists=lambda branch: False, reach_commit=lambda *a: False),
         _cancelled_only=lambda client, repo, pr, handed: pr,
         _closeout_approval=lambda *a: None,
@@ -178,37 +177,3 @@ def test_the_closeout_check_lookup_finds_a_pr_filed_under_an_issue() -> None:
     )
 
     assert reads["collected_prs"]["i1"].checks == "green"
-
-
-def _export_judgements() -> Judgements:
-    return Judgements.model_validate({
-        "schema": 11, "tiers": [{"n": 1, "title": "x"}], "issues": {"r#1": {"tier": 1}},
-        "batches": [_batch([DISPATCH]) | {"wave": 1}],
-        "exports": [{"wave": "1", "repo": REPO, "at": "2026-11-05T00:00:00Z", "pr": 5,
-                     "head": "h1"}],
-    })  # fmt: skip
-
-
-def test_export_checks_are_keyed_by_repo_and_number_not_by_number_alone() -> None:
-    # PR 5 of the other repo is failing and listed first; this repo's PR 5 is green.
-    other = _pr(5, repo=OTHER, head_oid="h1", checks={"fail": 1})
-    mine = _pr(5, head_oid="h1", checks={"pass": 2})
-    facts = _facts(prs=[other], gated_prs=[mine])
-
-    prs, _ = ReadsMixin._export_reads(
-        _driver(), facts, _export_judgements(), {"a": REPO}, frozenset({"1"}), {REPO: "d/s"}
-    )
-
-    assert [p.checks for p in prs.values()] == ["green"]
-
-
-def test_export_orphans_of_one_repo_ignore_the_same_number_in_another() -> None:
-    recorded_elsewhere = _pr(5, repo=OTHER, head_ref="chore/triage-state-wave-1")
-    facts = _facts(prs=[recorded_elsewhere])
-    judgements = _judgements("r#1")
-
-    _, orphans = ReadsMixin._export_reads(
-        _driver(), facts, judgements, {"a": REPO}, frozenset(), {REPO: "d/s"}
-    )
-
-    assert orphans == {}

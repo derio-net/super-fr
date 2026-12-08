@@ -14,7 +14,6 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import GhClient
-from fr.hostclient import FORGE_ERRORS
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import ApprovalVerdict, PatchIdOf, settle_entry_approval
 from fr.triage.batch import (
@@ -38,7 +37,6 @@ from fr.triage.batch_drive import (
     idle_session,
     is_archived,
 )
-from fr.triage.batch_drive_export import export_branch, export_target, export_wave_of
 from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
@@ -53,7 +51,6 @@ from fr.triage.model import (
     Facts,
     Judgements,
     Launch,
-    PullRequest,
     QueueApprovalEvent,
     QueueEntryRef,
 )
@@ -127,126 +124,13 @@ class ReadsMixin(DriverState):
     """The wave driver's per-repo and per-PR reads."""
 
     def _default_branch(self, repo: str) -> str:
-        """*repo*'s default branch, the only base an export PR may have (p4-r15); ""
+        """*repo*'s default branch, the only base a close-out or archive PR may have; ""
         when the clone cannot say, which matches no base."""
         try:
             return self._reader(repo).default_branch()
         except TriageError as exc:
             self._unreadable(repo, exc)
             return ""
-
-    def _export_files(self, repo: str, head: str) -> tuple[str, ...]:
-        """The paths *head* changed since it forked from `origin/<default>`, renames
-        split into a delete and an add, never truncated; () when git cannot read it."""
-        if not head:
-            return ()
-        try:
-            checkout = self._fetched_reader(repo)
-            ref = f"origin/{checkout.default_branch()}"
-            return tuple(sorted(checkout.changed_paths(ref, head)))
-        except TriageError:
-            return ()
-
-    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]:
-        """(repo -> export directory `<path>/<scope>`) for a single-repo scope that opts
-        in (R13), and the repos of a group or org scope that opt in, which never export."""
-        opted = {
-            r: f"{c.path}/{self.scope.name}"  # normalised at load (p4-r2)
-            for r in facts.repos
-            if (c := facts.config_for(r).export) is not None
-        }
-        if self.scope.kind == "repo":
-            return opted, frozenset()
-        return {}, frozenset(opted)
-
-    def _export_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        finished: frozenset[str],
-        export_path: dict[str, str],
-    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]:
-        """§I's live reads: the export PR of each repo's newest unmerged export (keyed
-        by its wave), and the repo's orphans: open PRs from the repo itself on any
-        `chore/triage-state-wave-<N>` head that no entry records (p4-r3). A cross-repo
-        PR is never an orphan (p4-r7). Trust is the author check; state and head are
-        fresh from `pr_view` for a recorded PR, from this pass's collect for an orphan.
-
-        `files` are NEVER the forge's: gh names only a rename's new path and stops at
-        100 entries (p4-sec-file-list). They are git's diff of the head the decision is
-        about (the recorded head, or the orphan's) against `origin/<default>`; an
-        unreadable head reads as no files, which the decision refuses. An orphan's
-        content is never read: the export reuses the PR, never its head (p4-r12)."""
-        prs: dict[tuple[str, str], LivePr] = {}
-        orphans: dict[str, tuple[LivePr, ...]] = {}
-        try:
-            for repo in sorted(export_path):
-                allowed = allowed_authors(repo, facts)
-                # a PR whose entry is recorded closed is reusable once reopened (p4-r13)
-                recorded = {e.pr for e in judgements.exports if e.repo == repo and not e.closed}
-                found = tuple(
-                    self._orphan(self.client(facts, repo), repo, pr, allowed)
-                    for pr in facts.collected_prs(repo)
-                    if pr.state == "OPEN"
-                    and export_wave_of(pr.head_ref, scope_id(self.scope)) is not None
-                    and pr.cross_repo is not True  # a fork never stalls the export
-                    and pr.number not in recorded
-                )
-                if found:
-                    orphans[repo] = found
-                target = export_target(
-                    repo, judgements.batches, repos, finished, judgements.exports, found,
-                    scope=scope_id(self.scope),
-                )  # fmt: skip
-                if target is None or target.recorded is None or target.recorded.pr is None:
-                    continue
-                done, number = target.recorded, target.recorded.pr
-                client = self.client(facts, repo)
-                listed = next(
-                    (p for p in self.ports.live_head_prs(
-                        client, repo, export_branch(target.wave, scope_id(self.scope)), allowed
-                    )
-                     if p.number == number),
-                    None,
-                )  # fmt: skip
-                view = client.pr_view(repo, number)
-                pick = replace(
-                    listed or LivePr(number=number, state="", draft=False, head=""),
-                    state=str(view.get("state", "")).upper(),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    base=str(view.get("base_ref") or ""),  # p4-r15
-                    mergeable=str(view.get("mergeable") or ""),  # merge-truth R12
-                    files=self._export_files(repo, done.head or ""),
-                )
-                if pick.state == "OPEN":
-                    pr = facts.find_pr(repo, pick.number)
-                    verdict, failing = checks_verdict(
-                        client.pr_required_checks(repo, pick.number),
-                        (pr.checks if pr is not None else None) or {},
-                        ci_none=self._ci_none(repo),
-                    )
-                    pick = replace(pick, checks=verdict, failing=failing)
-                prs[(repo, target.wave)] = pick
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        return prs, orphans
-
-    @staticmethod
-    def _orphan(client: GhClient, repo: str, pr: PullRequest, allowed: frozenset[str]) -> LivePr:
-        """An unrecorded open export PR, as reuse judges it: open, trusted, and its base
-        read fresh (p4-r15). Nothing else of it is read: nothing of it is kept (p4-r12)."""
-        view = client.pr_view(repo, pr.number)
-        return LivePr(
-            number=pr.number,
-            state=str(view.get("state", "")).upper() or "OPEN",
-            draft=pr.is_draft,
-            head=pr.head_oid,
-            head_ref=pr.head_ref,
-            trusted=distrust(pr.author, pr.cross_repo, allowed) is None,
-            base=str(view.get("base_ref") or ""),
-        )
 
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None:
         """The close-out PR started by hand for *batch*, merged first, else open: the

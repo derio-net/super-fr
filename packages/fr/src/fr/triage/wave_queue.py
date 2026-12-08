@@ -240,9 +240,9 @@ class BuildConflict:
 
 @dataclass(frozen=True)
 class OtherEntry:
-    """A queue entry that is no batch (R32): a collected close-out, a legacy archive PR, a
-    wave's state-export PR or a DevOps housekeeping PR. The command admits it under its own
-    trust rule (`review_reasons`, `attributed` and `archive_allowed`, `_export_row`'s checks,
+    """A queue entry that is no batch (R32): a collected close-out, a legacy archive PR or a
+    DevOps housekeeping PR. The command admits it under its own
+    trust rule (`review_reasons`, `attributed` and `archive_allowed`,
     or `approved-fr` recorded on the queue's events) and lists it here only then; its PR is
     in `QueueSnapshot.live` under *key* (`entry_key`: `<kind>#<pr>`), at the head the rule
     judged. *wave* is the wave whose queue it joins (None: between waves, R2); *at* is when

@@ -276,15 +276,10 @@ class SnapshotMixin(DriverState):
         # A carried repo's issues and claim comments are current (its probes answered
         # unchanged), so its owed claims are planned like any read repo's (p2-r6).
         claim_plan = self._claim_plan(facts, judgements, repos, unread, now)
-        export_path, export_refused = self._export_config(facts)
-        export_path = {r: p for r, p in export_path.items() if r not in carried}
-        export_prs, export_orphans = self._export_reads(
-            facts, judgements, repos, done_waves, export_path
-        )
         open_markers = {c.repo for c in judgements.closeouts if not (c.merged or c.closed)}
         default_branch = {
             r: self._default_branch(r)
-            for r in {*export_path, *archives, *(open_markers - unread.keys() - carried)}
+            for r in {*archives, *(open_markers - unread.keys() - carried)}
         }
         closing_sessions = self.yes and not self.keep_sessions
         sessions = frozenset[str]()
@@ -339,15 +334,10 @@ class SnapshotMixin(DriverState):
             archived=frozenset(archived),
             adopted=adopted,
             foreign={b.id: found for b in chosen if (found := tuple(foreign_batch_prs(b, facts)))},
-            export_path=export_path,
-            exports=tuple(judgements.exports),
-            export_prs=export_prs,
-            export_orphans=export_orphans,
             scope_id=scope_id(self.scope),
             default_branch=default_branch,
             unverified=frozenset(unverified),
             finished=done_waves,
-            export_refused=export_refused,
             awaiting=frozenset(b.id for b in judgements.batches if batch_awaits_live(b, facts)),
             rejected=rejected_by_batch(judgements.batches, facts),
             refused={b.id: why for b in chosen if (why := self.adapter.refusal(b)) is not None},

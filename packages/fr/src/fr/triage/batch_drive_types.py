@@ -27,12 +27,8 @@ ActionKind = Literal[
     "refresh",
     "release",
     "settle",
-    "export",
-    "export-reconcile",
-    "export-closed",
     "conflict-probe",
     "archive-conflict",
-    "export-conflict",
     "awaiting-live",
     "gate-pass",
     "gate-held",
@@ -64,6 +60,11 @@ class RerunVerdict:
     runs: tuple[int, ...] = ()
 
 
+EXPORT_PREFIX = "chore/triage-state-"  # + `<scope id>-wave-<N>` (gh#1101)
+"""The head of a retired per-wave state-export PR (spec 2026-12-03-metadata-off-product-branch
+R16: the driver opens none now). Kept to recognise one that is still open as no batch's PR
+and no archive's: it is not in `ARCHIVE_PREFIXES`."""
+
 CONFLICTING = "CONFLICTING"
 """The forge's `mergeable` for a PR that cannot merge cleanly (merge-truth R12)."""
 
@@ -83,14 +84,14 @@ class LivePr:
     # From the repo itself, by an allowed author (`fr.triage.batch.distrust`). False
     # unless the command checked it: an archive PR is attributed only when True (gh#936).
     trusted: bool = False
-    # The branch the PR merges into, as the forge says now; "" when not read. An export
-    # PR is reused or merged only into the default branch (p4-r15).
+    # The branch the PR merges into, as the forge says now; "" when not read. An archive
+    # PR is merged only into the default branch.
     base: str = ""
     # Its labels as read now; None when not read. `gate:devops` without `-passed` holds
     # the merge (fr-ops R14): the planner plans no merge or enqueue for it.
     labels: tuple[str, ...] | None = None
     # GitHub's `mergeable` (MERGEABLE | CONFLICTING | UNKNOWN) and `mergeStateStatus`, ""
-    # when not read. A CONFLICTING archive or export PR is never merged (merge-truth R12);
+    # when not read. A CONFLICTING archive PR is never merged (merge-truth R12);
     # a collected close-out's PR merges only once `MERGEABLE` (exit-gates R15).
     mergeable: str = ""
     merge_state: str = ""
@@ -103,13 +104,13 @@ class LivePr:
 @dataclass(frozen=True)
 class Admitted:
     """A non-batch PR its own trust rule admitted to its repo's queue (R32): a collected
-    close-out (`review_reasons` empty), an attributed archive PR (`archive_allowed`), a
-    wave's state-export PR (`_export_row`'s checks) or a housekeeping PR with `approved-fr`
+    close-out (`review_reasons` empty), an attributed archive PR (`archive_allowed`) or a
+    housekeeping PR with `approved-fr`
     recorded on the queue's events. *pr* is the PR at the head the rule judged, which is the
     head the queue builds; *batch* is the batch it is about, *wave* the wave whose queue it
     joins (None: between waves) and *at* when it was admitted, which orders it."""
 
-    kind: Literal["closeout", "archive", "export", "housekeeping", "operator"]
+    kind: Literal["closeout", "archive", "housekeeping", "operator"]
     repo: str
     pr: LivePr
     batch: str = ""
@@ -133,10 +134,8 @@ class Action:
     # close: the item ids whose sessions to close; closeout, closeout-handback,
     # closeout-stuck of a collected close-out: its member batch ids
     items: tuple[str, ...] = ()
-    # export*, and a warn about one: the wave key (`batch` is then the repo); the
-    # highest wave the export PR covers, which names its branch
+    # a wave key
     wave: str | None = None
-    covers: tuple[str, ...] = ()  # export: every wave the PR records
     # claim, refresh, release, settle: the issue key; a collected close-out's actions: its
     # name, `closeout-<date>-<n>`
     key: str = ""

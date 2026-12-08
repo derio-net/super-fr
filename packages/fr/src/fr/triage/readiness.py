@@ -467,7 +467,7 @@ class Refused:
     """A non-batch PR a trust rule refused (R8): what `Admitted` is for an admitted one, with
     the rule's *reason*. It is never a queue entry; the page shows it."""
 
-    kind: Literal["closeout", "archive", "export", "housekeeping"]
+    kind: Literal["closeout", "archive", "housekeeping"]
     repo: str
     pr: LivePr
     reason: str
@@ -480,28 +480,27 @@ class Refused:
 
 _REFUSING = frozenset({
     "closeout-needs-review", "closeout-stuck", "closeout-handback", "closeout-pr-closed",
-    "blocked", "warn", "export-conflict", "archive-conflict",
+    "blocked", "warn", "archive-conflict",
 })  # fmt: skip
 
 
 def refused_others(
     snap: Snapshot, actions: Iterable[Action], admitted: Iterable[Admitted]
 ) -> tuple[Refused, ...]:
-    """R8: the close-out, archive and export PRs a trust rule held back this pass, each with
+    """R8: the close-out and archive PRs a trust rule held back this pass, each with
     the reason the rule's own action carries. A candidate is told apart by which of the
     pass's PR sets holds its number, never by its text; one admitted is not refused."""
     taken = {(a.repo, a.pr.number) for a in admitted}
-    pool: dict[tuple[str, int], tuple[Literal["closeout", "archive", "export"], LivePr]] = {}
+    pool: dict[tuple[str, int], tuple[Literal["closeout", "archive"], LivePr]] = {}
     for marker in snap.closeouts:
         if (p := snap.collected_prs.get(marker.item)) is not None:
             pool[marker.repo, p.number] = ("closeout", p)
     for repo, prs in snap.archives.items():
         pool.update({(repo, p.number): ("archive", p) for p in prs})
-    pool.update({(repo, p.number): ("export", p) for (repo, _), p in snap.export_prs.items()})
     out: dict[tuple[str, int], Refused] = {}
     for a in actions:
-        # an action names a batch, or (an export's) the repo itself: only a batch is "about"
-        # one; the rest are the board's own (R8)
+        # an action names a batch, or the repo itself: only a batch is "about" one; the
+        # rest are the board's own (R8)
         repo = snap.repos.get(a.batch, a.batch)
         if a.pr is None or a.kind not in _REFUSING:
             continue

@@ -111,7 +111,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "a scratch worktree's push of an fr-owned branch",
         {
             ("fr.triage.batch_closeout", "execute"): "terminal-ask",
-            ("fr.triage.wave_driver_export", "ExportMixin._export"): "unattended-refused",
             # calls `.push` on its ops tree (an OpsWorkspace), which the tripwire's name
             # reading cannot tell from a Worktree; it approves first either way (R7).
             # Under quiet and stealth `Gate.publish` (and `Gate.finish`, from stage 3 on)
@@ -132,10 +131,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             ("fr.triage.queue_exec", "QueueExecutor.resume"): "unattended-refused",
             ("fr.triage.queue_exec", "push_hold"): "unattended-refused",
         },
-    ),
-    ("fr.triage.wave_driver_export", "ExportMixin._export"): Posture(
-        "unattended-refused",
-        "the driver's state export PR; a repo whose settings ask gets a warning instead (R8)",
     ),
     # ---------------------------------------------------------------- exempt
     ("fr.git_policy.push", "_atomic_push"): Posture(

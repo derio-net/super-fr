@@ -16,6 +16,12 @@
 # once the step is recorded it closes d out in exactly one new commit on origin's `fr`,
 # with no other ref of origin changed (no chore/archive-* or chore/closeout-* branch), and
 # a second run prints `already closed out` and changes nothing.
+#
+# Row pr-body-renders-spec (R17): with the candidate's own renderer, d's PR body holds the
+# spec's requirements table whole, in a collapsed block, and its link names the file below
+# features/feat__d/ at the very commit of `fr` that `fr push` pushed. The fixture's origin
+# is a local path, which names no forge, so the host and repository the link is built on
+# are fixed to a reserved example; everything below them is the real run.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -153,6 +159,27 @@ git -C "$frwt" add -A -- features/feat__d && git -C "$frwt" commit -qm "chore(fr
 run_fr out push
 require_exit 0 "$out"
 merge feat/d
+
+cd "$dws" || fail "cd $dws"
+pushed="$(git --git-dir="$origin" rev-parse fr)"
+body="$("$(candidate_python)" -P - <<'PY'
+from pathlib import Path
+
+import fr._hosts as hosts
+from fr.record.pr_body import render_pr_body
+from fr.run.model import load_run_state
+
+hosts.origin_hostname = lambda _root: "git.example"
+hosts.origin_slug = lambda _root: "derio-net/q"
+print(render_pr_body(Path.cwd(), load_run_state(Path.cwd(), "rd")))
+PY
+)" || fail "render d's PR body"
+expect_grep '^## Requirements$' "$body" "the rendered PR body has a Requirements section"
+expect_grep '^<details>$' "$body" "the requirements are collapsed"
+printf '%s\n' "$body" | grep -qxF '| R1 | It spins. |' || fail "the spec's requirements table is not whole"
+expect_grep "https://git.example/derio-net/q/blob/$pushed/features/feat__d/docs/superpowers/specs/$dslug-design.md" \
+  "$body" "the link names the spec below the feature root at the pushed fr commit"
+expect_grep '^## Test Plan$' "$body" "the rendered PR body has a Test Plan section"
 
 cd "$base" || fail "cd $base"
 run_fr out closeout feature --feature feat__d
