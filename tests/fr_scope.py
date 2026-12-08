@@ -223,9 +223,89 @@ def select(index: ImportIndex, changed: Iterable[str]) -> set[str]:
             }
         elif is_test_file(path) and path.startswith("tests/"):
             selected.add(path)
-        elif not _is_import_reachable(path):
+        elif not _is_import_reachable(path) and _is_code(path):
             selected |= _mentions(index, path)
     return selected
+
+
+def _is_code(path: str) -> bool:
+    """Not one of fr's own run artifacts (a plan's `_meta.yaml`, a cursor, a journal):
+    their file names are in many tests, and a test naming one reaches nothing the run
+    changed (gh#1940)."""
+    from fr.run.code_tree import is_code_path
+
+    return is_code_path(path)
+
+
+def _stem_tokens(module: str) -> str:
+    """The changed module's last name, as it appears in a test file name."""
+    return "_" + module.rsplit(".", 1)[-1] + "_"
+
+
+def rank(index: ImportIndex, changed: Iterable[str], selected: Iterable[str]) -> dict[str, int]:
+    """How near each selected test file is to the change, 0 nearest (gh#1940):
+
+    0. a changed, added or untracked test file;
+    1. a test file that imports a changed source module itself and is named for it
+       (`test_artifact_registry.py` for `fr/artifacts/registry.py`);
+    2. any other test file that imports a changed source module itself;
+    3. the rest of the selection: what a `tests/` helper, a conftest directory or a
+       file-name mention carries."""
+    changed = set(changed)
+    changed_sources = {m for p in changed if (m := source_module(p))}
+    ranks: dict[str, int] = {}
+    for rel in selected:
+        names = index.imports.get(rel, frozenset())
+        direct = {c for c in changed_sources for n in names if _names_changed_source(n, {c})}
+        if rel in changed:
+            ranks[rel] = 0
+        elif direct:
+            name = "_" + PurePosixPath(rel).stem + "_"
+            ranks[rel] = 1 if any(_stem_tokens(c) in name for c in direct) else 2
+        else:
+            ranks[rel] = 3
+    return ranks
+
+
+def file_costs(nodeids: Iterable[str], durations: Mapping[str, float]) -> dict[str, float]:
+    """Each test file's cost in CI seconds: the sum of its items' recorded durations
+    (`.test_durations`, pytest-split's file), an item with none priced at the median
+    recorded one (1 s when nothing is recorded)."""
+    known = sorted(durations.values())
+    default = known[len(known) // 2] if known else 1.0
+    costs: dict[str, float] = {}
+    for nodeid in nodeids:
+        rel = nodeid.split("::", 1)[0]
+        costs[rel] = costs.get(rel, 0.0) + durations.get(nodeid, default)
+    return costs
+
+
+def within_budget(ranks: Mapping[str, int], cost: Mapping[str, float], budget: float) -> set[str]:
+    """The test files the budget runs: nearest rank first and, within a rank, cheapest
+    first, each file kept while it still fits. Rank 0 (the test files the change wrote)
+    is always kept, whatever it costs."""
+    kept: set[str] = set()
+    spent = 0.0
+    for rel in sorted(ranks, key=lambda r: (ranks[r], cost.get(r, 0.0), r)):
+        price = cost.get(rel, 0.0)
+        if ranks[rel] == 0 or spent + price <= budget:
+            kept.add(rel)
+            spent += price
+    return kept
+
+
+def budget_line(
+    budget: float, *, kept_files: int, selected_files: int, kept_cost: float, selected_cost: float
+) -> str:
+    """The one line saying what the budget ran and that CI runs the rest."""
+    head = f"fr-scope: budget {budget:g} s of CI time: "
+    if kept_files == selected_files:
+        return head + f"ran all {selected_files} selected test files (~{selected_cost:.0f} s)"
+    return head + (
+        f"ran {kept_files} of {selected_files} selected test files "
+        f"(~{kept_cost:.0f} of ~{selected_cost:.0f} s); "
+        f"the other {selected_files - kept_files} run in CI"
+    )
 
 
 def unreached(index: ImportIndex, changed: Iterable[str]) -> list[str]:
@@ -296,6 +376,20 @@ def keep_item(
     return "smoke" in marks or rel_path in selected
 
 
+def may_collect(rel: str, index: ImportIndex, selected: set[str], *, own_artifacts: bool) -> bool:
+    """Whether the fast tier collects test file *rel* at all (gh#1940): a selected file,
+    or one whose source names a marker `keep_item` keeps it for (`smoke`, and
+    `own_artifacts` when *own_artifacts*). A marker is set in the file's own source, so a
+    file that names neither holds no item the tier keeps, and is not imported: every
+    xdist worker otherwise collects the whole suite (~40 s each) to keep a few files."""
+    if rel in selected:
+        return True
+    source = index.sources.get(rel)
+    if source is None:
+        return True  # not in the index (outside tests/ or unreadable): collect, keep_item decides
+    return "smoke" in source or (own_artifacts and "own_artifacts" in source)
+
+
 def advisory_reasons(
     *,
     fr_scope: str | None,
@@ -310,6 +404,7 @@ def advisory_reasons(
     maxfail: int,
     testpaths_overridden: bool,
     collect_only: bool = False,
+    fr_scope_budget: float | None = None,
 ) -> list[str]:
     """Why a session is not the whole configured suite (R7); empty when it is.
     `args_source` is the name of pytest's `Config.ArgsSource`: only `TESTPATHS`
@@ -318,6 +413,8 @@ def advisory_reasons(
     reasons = []
     if fr_scope is not None:
         reasons.append("--fr-scope")
+    if fr_scope_budget is not None:
+        reasons.append(f"--fr-scope-budget {fr_scope_budget:g}")
     if markexpr.strip():
         reasons.append(f"-m {markexpr!r}")
     if keyword.strip():
@@ -366,4 +463,5 @@ def session_reasons(config: Any) -> list[str]:
             str(item).split("=", 1)[0].strip() == "testpaths" for item in overrides
         ),
         collect_only=bool(getattr(o, "collectonly", False)),
+        fr_scope_budget=config.getoption("--fr-scope-budget"),
     )
