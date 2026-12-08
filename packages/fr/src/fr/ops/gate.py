@@ -197,6 +197,10 @@ class OpsTree(Protocol):
         as `MergeConflict`."""
         ...
 
+    def remote_head(self, branch: str) -> str | None:
+        """The sha origin holds for *branch*, or None when it holds none."""
+        ...
+
     def push(self, branch: str, lease: str | None = None) -> None:
         """Push HEAD to *branch*: with *lease*, only while the remote is still at that sha
         (`--force-with-lease`); without, only as a new branch (refusing an existing one)."""
@@ -697,8 +701,16 @@ class Gate:
         if (co := ops_placement.artifact_checkout(self)) is not None:
             placement_writes.push_placement(self, tree, co)
             return
+        lease = self.state.pushed()
+        remote = tree.remote_head(self.branch)
+        if remote is not None and remote == tree.head():
+            # a stage that died after its push, before it recorded it (R14): record, push nothing
+            self.state.set_pushed(remote)
+            return
+        if remote is not None and remote != lease and tree.is_ancestor(remote):
+            lease = remote  # a push this run made earlier and never recorded
         self.approve_remote(RemoteWrite("push", self.branch))
-        tree.push(self.branch, lease=self.state.pushed())
+        tree.push(self.branch, lease=lease)
         self.state.set_pushed(tree.head())
 
     def approve_remote(self, write: RemoteWrite) -> None:

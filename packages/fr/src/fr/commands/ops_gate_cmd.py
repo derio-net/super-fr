@@ -144,6 +144,12 @@ class OpsWorkspace:
         git(["commit", "--no-verify", "--quiet", "--no-edit", "-m", message], self.path)
         return self._tree.head()
 
+    def remote_head(self, branch: str) -> str | None:
+        from fr.triage.gitseam import git
+
+        out = git(["ls-remote", "origin", f"refs/heads/{branch}"], self.path).split()
+        return out[0] if out else None
+
     def push(self, branch: str, lease: str | None = None) -> None:
         """fr owns the ops branch and stage 3 rebases it, so a later push replaces it, but
         only while the remote is still at the sha fr last pushed (`--force-with-lease`);

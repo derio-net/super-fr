@@ -648,3 +648,27 @@ def test_a_handoff_exits_0(gate_repo: Path, monkeypatch: pytest.MonkeyPatch) -> 
     result = _gate("--run", "run-1", "--yes")
     assert result.exit_code == 0, result.output
     assert result.output.strip().splitlines()[-1] == "next: fr tester gate --run run-1"
+
+
+def test_the_workspace_reads_the_remote_head_of_a_branch(tmp_path: Path) -> None:
+    """R14: `remote_head` is `git ls-remote origin refs/heads/<branch>`, None when absent."""
+    import subprocess
+
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+
+    def run(cwd: Path, *argv: str) -> str:
+        done = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *argv],
+            cwd=cwd, capture_output=True, text=True, check=True,
+        )  # fmt: skip
+        return done.stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    run(tmp_path, "init", "-q", "--bare", str(origin))
+    clone = tmp_path / "clone"
+    run(tmp_path, "clone", "-q", str(origin), str(clone))
+    run(clone, "commit", "-q", "--allow-empty", "-m", "one")
+    ws = OpsWorkspace(clone)
+    assert ws.remote_head("chore/ops-p") is None
+    ws.push("chore/ops-p")
+    assert ws.remote_head("chore/ops-p") == run(clone, "rev-parse", "HEAD")

@@ -111,6 +111,7 @@ class FakeTree:
         self.rebase_error: str | None = None
         self.push_error: str | None = None
         self.leases: list[str | None] = []
+        self.remote: dict[str, str] = {}  # branch -> the head origin holds, set by `push`
         self.head_files: dict[str, str] = {}  # what the PR head carries, by path
         self.merge_conflict: tuple[str, ...] = ()  # paths a merge_commit conflicts on
         self.on_merge: Any = None  # called on a clean merge: what the merge brings in
@@ -254,11 +255,15 @@ class FakeTree:
             self.head_sha = self.merged_head
         return self.head_sha
 
+    def remote_head(self, branch: str) -> str | None:
+        return self.remote.get(branch)
+
     def push(self, branch: str, lease: str | None = None) -> None:
         self.calls.append(("push", branch))
         self.leases.append(lease)
         if self.push_error:
             raise RuntimeError(self.push_error)
+        self.remote[branch] = self.head_sha
 
 
 def _write_edits(root: Path, edits: dict[str, str | None]) -> None:
@@ -2987,3 +2992,45 @@ def test_r9_the_real_workspace_asks_git_whether_a_commit_is_in_the_branch(tmp_pa
     assert ws.is_ancestor("f" * 40) is False
     with pytest.raises(GitError):
         ws.is_ancestor("main")
+
+
+# --- R14 (#1881): a stage that died after its push recovers ----------------------------
+
+
+def test_r14_a_death_between_push_and_record_is_recovered_without_a_second_push(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate, host, tree, forge, prompt, said = _gate(ops_root)
+    state = _host(ops_root)
+    real = HostGateState.set_pushed
+    died: list[bool] = []
+
+    def dies_once(self: HostGateState, sha: str) -> None:
+        if not died:
+            died.append(True)
+            raise OSError("the stage died after its push")
+        real(self, sha)
+
+    monkeypatch.setattr(HostGateState, "set_pushed", dies_once)
+    with pytest.raises(OSError, match="died"):
+        gate.publish(tree)
+    assert state.pushed() is None and tree.remote  # pushed, never recorded
+    gate.publish(tree)  # the next run
+    assert state.pushed() == tree.head()
+    assert [k for k, _ in tree.calls].count("push") == 1  # nothing pushed again
+
+
+def test_r14_a_remote_head_this_run_added_is_the_lease(ops_root: Path) -> None:
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "c" * 40
+    tree.contains.add("c" * 40)  # the remote head is in the local head's history
+    gate.publish(tree)
+    assert tree.leases == ["c" * 40]
+    assert _host(ops_root).pushed() == tree.head()
+
+
+def test_r14_any_other_remote_head_keeps_the_recorded_lease(ops_root: Path) -> None:
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "c" * 40  # not in the local history
+    gate.publish(tree)
+    assert tree.leases == [None]  # the real tree refuses a first push over a foreign head
