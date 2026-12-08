@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, read_space, space_for
+from fr.artifacts.paths import KIND_DIRS, ArtifactSpace, kind_dir, read_space, space_for
 
 if TYPE_CHECKING:
     from fr.diff import Diff
@@ -73,6 +73,19 @@ def resolve_repo_root(cwd: Path | None = None) -> Path:
         return (cwd or Path.cwd()).resolve()
 
 
+def _layout_space(root: Path, create: bool) -> ArtifactSpace:
+    """The space whose legacy folders the guard looks for: the placement's own (`space_for`,
+    which a writer's guard may create), except on a detached quiet checkout with no
+    workspace marker, a forge's CI (R24, review p7-r7), which has none and is read from
+    `origin/fr`."""
+    from fr.artifacts.paths import QUIET, outside_repo
+    from fr.placement.quiet import branch_of
+
+    if create and outside_repo(root) == QUIET and branch_of(root) is None:
+        return read_space(root)
+    return space_for(root, create=create)
+
+
 def require_migrated_layout(repo_root: Path | None = None, *, create: bool = True) -> None:
     """Hard-stop (exit 2) when the legacy archived-plans/ layout exists.
 
@@ -91,7 +104,7 @@ def require_migrated_layout(repo_root: Path | None = None, *, create: bool = Tru
     syncing it.
     """
     root = repo_root if repo_root is not None else resolve_repo_root()
-    sp = kind_dir("superpowers", read_space(root) if create else space_for(root, create=False))
+    sp = kind_dir("superpowers", _layout_space(root, create))
     legacy_dirs = [d for d in (sp / "archived-plans", sp / "archived-specs") if d.is_dir()]
     if legacy_dirs:
         import typer

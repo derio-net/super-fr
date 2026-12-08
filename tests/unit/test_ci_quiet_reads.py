@@ -155,3 +155,29 @@ def test_the_archive_sweep_is_a_no_op_on_a_quiet_ci_checkout(
     assert "skipped: nothing to archive" in out
     assert git(clone, "for-each-ref").strip() == before  # no branch, no push
     assert not (home / ".cache/fr/worktrees").exists()
+
+
+def test_the_layout_guard_copies_nothing_in_a_workspace_and_reads_a_detached_checkout(
+    ci: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`require_migrated_layout` runs before `fr status`, `plan`, `pickup` and `apply`: in a
+    workspace it asks `space_for` and copies nothing; only a detached checkout with no
+    `fr` worktree (CI) is served a snapshot (review p7-r7)."""
+    from fr.artifacts import paths
+    from fr.commands.common import require_migrated_layout
+
+    workspace, clone, home = ci
+    copies: list[Path] = []
+    real = paths._snapshot
+    monkeypatch.setattr(paths, "_snapshot", lambda root: copies.append(root) or real(root))
+    # the workspace's own `fr` worktree is not on this host yet: the guard makes it (its
+    # writer path), it does not copy the branch to a temporary folder
+    fr_worktree = paths.space_for(workspace, create=False).root
+    if fr_worktree.is_dir():
+        git(workspace, "worktree", "remove", "--force", str(fr_worktree))
+    require_migrated_layout(workspace)
+    assert copies == [], "a workspace's layout guard copied origin/fr"
+    monkeypatch.setenv("HOME", str(home))
+    require_migrated_layout(clone)
+    assert copies == [clone]
+    assert len(git(clone, "worktree", "list").splitlines()) == 1
