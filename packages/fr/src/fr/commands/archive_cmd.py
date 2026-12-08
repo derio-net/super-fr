@@ -1382,6 +1382,8 @@ def archive_command(
     owed_moved = False
     if all_plans:
         for o in owed_artifacts(repo_root, evidence).owed:
+            if o.feature:
+                continue  # another feature's: `fr archive --branch` clears it (R25)
             if o.kind in ("debug_journal", "orphan_journal"):
                 scope_slug = journal_scope_and_slug(o.path)
                 assert scope_slug is not None, o.path

@@ -148,7 +148,7 @@ def _spec_evidence(reader: EvidenceReader, slug: str, step: int) -> str | None:
     root = reader.root
     if find_spec(root, slug) is None:
         return None
-    entries = reader.journals.entries.get(resolve_journal_read_path(root, "spec", slug))
+    entries = reader.journals.find("spec", slug, resolve_journal_read_path(root, "spec", slug))
     if entries is None:
         return None
     # `discovery` is what `fr closeout outcome --ran` and `--na` write, and what a resolved owed

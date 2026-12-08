@@ -18,8 +18,9 @@ one source of truth per layout, per AGENTS.md's artifact-versioning rule.
 from __future__ import annotations
 
 import shlex
+import tempfile
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -32,6 +33,7 @@ from fr.usage.file import USAGE_REL
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
     from fr.parser import Plan
+    from fr.placement.merged import MergedFeature
 
 ArtifactKind = Literal["plan", "spec", "journal", "run", "usage"]
 
@@ -282,8 +284,9 @@ class Owed:
     (2026-09-28-closeout-always spec §C table)."""
 
     kind: OwedKind
-    path: Path  # repo-relative, live location
+    path: Path  # repo-relative, live location (outside `repo`: in the feature's root)
     clear: str  # the `fr archive …` invocation that moves it
+    feature: str = ""  # the feature id that owns it, outside `repo`; empty under `repo`
 
 
 @dataclass(frozen=True)
@@ -317,7 +320,13 @@ def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
 
     try:
         result = git_answer(
-            repo_root, "ls-tree", "-r", "--name-only", ref, "--", KIND_DIRS["superpowers"]
+            repo_root,
+            "ls-tree",
+            "-r",
+            "--name-only",
+            ref,
+            "--",
+            below(Path(), "superpowers").as_posix(),
         )
     except GitUnavailableError:
         return None
@@ -496,6 +505,77 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     return owed
 
 
+_FEATURE_KINDS = ("journal", "spec", "spec-archived", "plan-archived", "run")
+"""The kinds whose files the owed predicates read: a merged feature's tree is laid out
+from them as under `repo`."""
+
+
+def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
+    """Every merged, not yet archived feature outside `repo` with its files of
+    `_FEATURE_KINDS` (repo-relative path -> text), read through the view in one pass per
+    kind. `merged_features` decides "merged" (as `_feature_sweep` does for plans); a
+    feature whose `merged:` record agrees is archived and left out. `ViewUnreachable`
+    when the ref cannot be read: unread is never "owes nothing"."""
+    from fr.artifacts.paths import space_for
+    from fr.artifacts.view import view_for
+    from fr.placement.merged import merged_features
+
+    merged = merged_features(space_for(repo_root), repo_root)
+    live = [f for f in merged.features if not f.cached]
+    if not live:
+        return []
+    view = view_for(repo_root)
+    per_kind = {kind: view.every(kind) for kind in _FEATURE_KINDS}
+    return [
+        (
+            f,
+            {
+                f"{KIND_DIRS[kind]}/{name}": text
+                for kind, by_feature in per_kind.items()
+                for name, text in by_feature.get(f.feature, {}).items()
+            },
+        )
+        for f in live
+    ]
+
+
+def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list[HeldSpec]]:
+    """The owed predicates of `repo`, run over each merged feature's tree: it is laid out
+    as under `repo` in a scratch directory, and every file of it counts as on the ref (a
+    merged feature is on the default ref by definition, R17). Paths come back in the
+    feature's own root and `clear` is `fr archive --branch <its branch>` (R25)."""
+    found: dict[OwedKind, list[Owed]] = {
+        "debug_journal": [], "spec": [], "orphan_journal": [], "orphan_run": []
+    }  # fmt: skip
+    held: list[HeldSpec] = []
+    for feature, tree in _merged_feature_trees(repo_root):
+        with tempfile.TemporaryDirectory(prefix="fr-owed-") as scratch:
+            root = Path(scratch)
+            for rel, text in tree.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8", errors="surrogateescape")
+            on_ref = frozenset(tree)
+            spec_owed, spec_held = _owed_specs(root, on_ref)
+            held += spec_held
+            for owed in (
+                *_owed_debug_journals(root, on_ref),
+                *spec_owed,
+                *_owed_orphan_journals(root, on_ref),
+                *_owed_orphan_runs(root, on_ref),
+            ):
+                found[owed.kind].append(
+                    replace(
+                        owed,
+                        path=feature.root / owed.path,
+                        clear=archive_branch_command(feature.branch)
+                        if feature.branch
+                        else owed.clear,
+                        feature=feature.feature,
+                    )
+                )
+    return found, held
+
+
 def owed_artifacts(repo_root: Path, evidence: MergeEvidence) -> OwedArtifacts:
     """The ONE definition of "live, but its PR already merged" (§C). Reads the
     working tree and `evidence` only — no forge call, no fetch, no mutation.
@@ -511,8 +591,21 @@ def owed_artifacts(repo_root: Path, evidence: MergeEvidence) -> OwedArtifacts:
     dropped (R5) — but only once its OWN spec file has landed on the default
     ref; a spec that exists only on the current branch is neither owed nor
     held (review finding #1).
+
+    Outside `repo` (R5) the artifacts of every merged feature are read from the view,
+    not from this checkout, which owns none of them (`_owed_in_features`).
     """
+    from fr.artifacts.paths import outside_repo
+
     owed: list[Owed] = []
+    if outside_repo(repo_root) is not None:
+        by_kind, held = _owed_in_features(repo_root)
+        owed.extend(by_kind["debug_journal"])
+        owed.extend(_owed_plans(repo_root, evidence))
+        owed.extend(by_kind["spec"])
+        owed.extend(by_kind["orphan_journal"])
+        owed.extend(by_kind["orphan_run"])
+        return OwedArtifacts(owed=tuple(owed), held=tuple(held))
     ref_files = _ref_tree(repo_root, evidence.ref.ref) if evidence.ref is not None else None
     owed.extend(_owed_debug_journals(repo_root, ref_files))
     owed.extend(_owed_plans(repo_root, evidence))

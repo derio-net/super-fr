@@ -573,10 +573,8 @@ PENDING_READERS: tuple[str, ...] = (
     # fragment listing, found by review p1-r3) is named by `pending-readers-unplanned-fold`.
     "fr/acceptance/fold.py",  # ls-tree/cat-file of FRAGMENTS_REL at a tip: owed, not planned
     "fr/archive.py",  # the plan archive reads PLANS_REL at a ref
-    "fr/closeout.py",  # phase 3
     "fr/commands/acceptance_cmd.py",  # the retired matrix, read at a ref
     "fr/commands/push_cmd.py",  # debug journals added on the branch
-    "fr/debt/engine.py",  # phase 3
     "fr/gatebackfill/candidates.py",  # phase 3
     "fr/gatebackfill/trackers.py",  # phase 3
     "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
