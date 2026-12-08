@@ -139,10 +139,18 @@ rows:
       specs and runs of every feature when artifacts are on the fr branch.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R5
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
-      candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_quiet_features.py#test_the_owed_list_names_the_artifacts_of_a_merged_feature
+      - super-fr:tests/unit/test_debt_quiet_features.py#test_an_unreadable_fr_branch_makes_the_journals_unavailable_never_zero
+      - super-fr:tests/unit/test_gatebackfill_quiet_features.py#test_status_lists_another_features_owed_artifacts_and_its_archive_command
+      - super-fr:tests/unit/test_gatebackfill_quiet_features.py#test_the_run_of_another_feature_is_found_for_a_gate_pass
+      - super-fr:tests/unit/test_usage_quiet_features.py#test_backfill_writes_the_missing_usage_file_below_its_owning_feature_only
+    status: ci
+    notes: Debt, the owed list, status, gate backfill, gate pass and the usage tools
+      read the journals, specs, plans and runs of every feature through the artifact
+      view; an unreadable fr branch is a refusal or an unavailable source, never zero.
+      Walked by tests/scenarios/quiet-readers.sh on the installed candidate.
     scenario: tests/scenarios/quiet-readers.sh
   - id: post-merge-status-in-fold
     capability: acceptance matrix
