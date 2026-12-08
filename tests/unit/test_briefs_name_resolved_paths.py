@@ -64,6 +64,28 @@ def test_the_step_brief_names_no_literal_path(quiet_run: tuple[Path, Path, str])
     assert "<resolved>/" in _bare(out)  # the path was there, resolved
 
 
+def test_the_phase_dispatch_brief_names_no_literal_path(
+    quiet_run: tuple[Path, Path, str],
+) -> None:
+    """The `implement-phase` member brief (what fr-goal hands a phase executor): its `record`
+    path and every other path in it is the one the placement resolved (review p7-r8)."""
+    from fr.run.brief import build_member_brief
+    from fr.run.model import load_run_state
+    from fr.run.steps import resolve_manifest_for_state
+
+    worktree, _, run_id = quiet_run
+    state = load_run_state(worktree, run_id)
+    manifest = resolve_manifest_for_state(worktree, state)
+    group = next(s for s in manifest.steps if any(m.id == "implement-phase" for m in s.steps))
+    member = next(m for m in group.steps if m.id == "implement-phase")
+    brief = build_member_brief(member, group, "phase/1", state, "standard", repo_root=worktree)
+    text = json.dumps(brief, sort_keys=True)
+    assert brief["step"] == "implement-phase" and brief["item"] == "phase/1"
+    assert brief["record"] is not None
+    assert "docs/superpowers/" not in _bare(text), text
+    assert "<resolved>/" in _bare(text)  # the record path was there, resolved
+
+
 def test_pickup_names_no_literal_path(quiet_run: tuple[Path, Path, str], tmp_path: Path) -> None:
     worktree, fr_root, _ = quiet_run
     phases = tmp_path / "phases.yaml"
