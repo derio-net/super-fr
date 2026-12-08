@@ -377,12 +377,16 @@ def requirements_text(spec_text: str) -> str | None:
         while end < len(lines) and _is_row(lines[end]):
             end += 1
         return "\n".join(lines[start:end])
-    kept = [
-        line
-        for line in lines
-        if _LIST_ITEM_RE.match(line.strip()) or _ID_LIKE_RE.match(line.strip()) or line[:1] == " "
-    ]
-    return "\n".join(kept).strip("\n") or None
+    try:
+        layout = _walk_list(*section)
+    except RequirementsError:
+        layout = None
+    if layout is None or not layout.items:
+        return None
+    # From the first requirement's first line to the last one's last line, as the list
+    # walk itself bounds them: continuation lines the parser accepts stay in.
+    first, last = layout.items[0].first, layout.items[-1].last
+    return "\n".join(lines[first : last + 1]).strip("\n") or None
 
 
 def table_header_line(spec_text: str) -> int | None:

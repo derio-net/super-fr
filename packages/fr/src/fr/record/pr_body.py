@@ -843,7 +843,7 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
                 key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
                 if key and key.lower() not in seen:
                     seen.add(key.lower())
-                    found.append(f"Closed when resolved, not at merge: {key} ({eid})")
+                    found.append(f"Settled by its journal resolution before merge: {key} ({eid})")
     return found
 
 
@@ -1710,23 +1710,48 @@ def _review_lenses(repo_root: Path, state: RunState) -> str:
 
 def _pinned_link(repo_root: Path, rel: str) -> str | None:
     """The web link to *rel* (relative to the feature's artifact root) at the commit the
-    artifact checkout stands on: under `repo` the PR head, under quiet and stealth the `fr`
-    branch's commit `fr push` pushed, below `features/<feature-id>/`. None when git or the
-    origin cannot say, so a body never prints a wrong link."""
+    artifact checkout stands on: under `repo` the PR head, under quiet the `fr` branch's
+    commit `fr push` pushed, below `features/<feature-id>/`. None when git or the origin
+    cannot say, when the commit is on no remote branch (a link to a commit the forge does
+    not hold is wrong), and under stealth, whose artifacts sit in a tracking clone of
+    another repository than the one the link would name; a body never prints a wrong link."""
     from fr import _hosts
     from fr.artifacts.paths import artifact_root
     from fr.git import git_answer
 
+    if not rel:
+        return None
     root = artifact_root(repo_root)
+    if _hosts.origin_slug(root) != _hosts.origin_slug(repo_root):
+        return None
     top = git_answer(root, "rev-parse", "--show-toplevel")
     head = git_answer(root, "rev-parse", "HEAD")
     if top.returncode != 0 or head.returncode != 0:
+        return None
+    sha = head.stdout.strip()
+    pushed = git_answer(root, "branch", "-r", "--contains", sha)
+    if pushed.returncode != 0 or not pushed.stdout.strip():
         return None
     try:
         path = (root / rel).resolve().relative_to(Path(top.stdout.strip()).resolve())
     except ValueError:
         return None
-    return _hosts.blob_url(repo_root, head.stdout.strip(), path.as_posix())
+    return _hosts.blob_url(repo_root, sha, path.as_posix())
+
+
+_NEUTRAL_REF = re.compile(rf"(?<!`)(?:{_ISSUE_REF_GITHUB.pattern})")
+
+
+def _neutralise_closing(text: str) -> str:
+    """Pasted spec text must not close an issue at merge: on every line that carries a
+    closing keyword, each issue reference is wrapped in backticks (GitHub acts on neither a
+    code span nor fr's own `closing_refs`). fr's own `Closes` lines never pass here."""
+    out = []
+    for line in text.split("\n"):
+        if _KEYWORD.search(line):
+            line = _NEUTRAL_REF.sub(lambda m: f"`{m.group(0)}`", line)
+        out.append(line)
+    return "\n".join(out)
 
 
 def _link_line(label: str, url: str | None) -> list[str]:
@@ -1767,7 +1792,7 @@ def _requirements(repo_root: Path, state: RunState) -> str:
         return f"The spec `{rel}` has no Requirements table."
     return _details(
         "Requirements",
-        table,
+        _neutralise_closing(table),
         _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
     )
 
@@ -1788,7 +1813,7 @@ def _test_plan(repo_root: Path, state: RunState) -> str:
         return f"The spec `{rel}` has no Test Plan."
     return _details(
         "Test Plan",
-        section.strip("\n"),
+        _neutralise_closing(section.strip("\n")),
         _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
     )
 
@@ -1830,28 +1855,51 @@ def _plan_phases(repo_root: Path, state: RunState) -> str:
     )
 
 
+_CUTTABLE = (HEADING_TEST_PLAN, HEADING_PLAN, HEADING_SHAPE, HEADING_REVIEW_LENSES, HEADING_TESTS)
+"""The sections `_cut_for_size` may shorten: none holds a line `deliver` reads. Requirements
+stays whole; Findings, Historical reviews, the owed `Closes` lines, the verification and
+operations sections and the settle, proportionality and cost sections are never cut."""
+
+
+def _cut_link(repo_root: Path, state: RunState, heading: str) -> str:
+    """Where a cut section's content lives: its own file at the pushed commit, else a plain
+    pointer (never a link with no file)."""
+    from fr.artifacts.paths import artifact_root
+    from fr.requirements import run_spec
+    from fr.run.model import run_path
+
+    rel: str | None
+    if heading == HEADING_TEST_PLAN:
+        rel = run_spec(state)
+    elif heading == HEADING_PLAN:
+        plan = next(
+            (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+            None,
+        )
+        rel = f"{plan}/_meta.yaml" if plan else None
+    else:
+        try:
+            rel = run_path(repo_root, state.run).relative_to(artifact_root(repo_root)).as_posix()
+        except ValueError:
+            rel = None
+    return (_pinned_link(repo_root, rel) if rel else None) or "the files under the feature root"
+
+
 def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
-    """R18: over `BODY_SIZE_LIMIT`, the requirements table stays whole and every other
-    section's body is cut to one line, `cut for size: <link>` (its link, else its file's
-    name). The headings stay, so `deliver` still finds every required section."""
+    """R18: over `BODY_SIZE_LIMIT`, the requirements table stays whole and the sections of
+    `_CUTTABLE` are cut to one line, `cut for size: <link to their own file>`. Every other
+    section is kept in full, because `deliver` reads lines of them (the `Closes` lines that
+    close the owed issues, the historical reviews, the findings). The headings stay."""
     if len(body) <= BODY_SIZE_LIMIT:
         return body
-    spec = _run_spec_text(repo_root, state)
-    link = {
-        HEADING_REQUIREMENTS: _pinned_link(repo_root, spec[0]) if spec else None,
-        HEADING_TEST_PLAN: _pinned_link(repo_root, spec[0]) if spec else None,
-    }
     out: list[str] = []
     for part in body.split("\n\n## "):
-        heading = part.split("\n", 1)[0].removeprefix("## ")
-        full = f"## {heading}"
-        if full == HEADING_REQUIREMENTS or part.startswith("<!-- "):
+        heading = "## " + part.split("\n", 1)[0].removeprefix("## ")
+        if heading in _CUTTABLE:
+            link = _cut_link(repo_root, state, heading)
+            out.append(f"{heading.removeprefix('## ')}\n\ncut for size: {link}")
+        else:
             out.append(part)
-            continue
-        where = (
-            link.get(full) or _pinned_link(repo_root, spec[0] if spec else "") or "the PR's files"
-        )
-        out.append(f"{heading}\n\ncut for size: {where}")
     return "\n\n## ".join(out)
 
 

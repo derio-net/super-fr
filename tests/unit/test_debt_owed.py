@@ -665,7 +665,10 @@ def test_under_quiet_the_pr_body_lists_what_the_feature_root_closed_at_resolve(
         steps={},
     )
     section = pr_body._owed_discharged(quiet_branch, state)
-    assert section == f"Closed when resolved, not at merge: {OWN}#12 ({owed.id})"
+    assert section == f"Settled by its journal resolution before merge: {OWN}#12 ({owed.id})"
+    from fr.record.pr_body import closing_refs
+
+    assert closing_refs(section, as_github=True) == []  # a line that is no closing ref
     assert "Closes" not in section
     assert pr_body.discharged_owed(quiet_branch) == []
 

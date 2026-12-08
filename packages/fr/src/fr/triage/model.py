@@ -1936,6 +1936,12 @@ def load_facts(path: Path) -> Facts:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise TriageError(f"{path}: cannot read facts: {exc}") from exc
+    # A facts.json collected before R16 may carry a set `export` in a repo's config; the key
+    # is retired, so it is dropped here (the refusal stays for `.fr/triage.yaml` itself).
+    configs = data.get("config") if isinstance(data, dict) else None
+    for conf in configs.values() if isinstance(configs, dict) else ():
+        if isinstance(conf, dict):
+            conf.pop("export", None)
     try:
         facts = Facts.model_validate(_check_schema(path, data, FACTS_READS, "re-run collect"))
     except ValidationError as exc:
