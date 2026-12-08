@@ -81,6 +81,23 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
     if run is not None:
         try:
             return find_run(root, run)
+        except RunNotFoundError as exc:
+            # outside `repo` the run may be another feature's: its cursor is on the placement's
+            # ref, which `find_run` (this checkout's own cursors) never reads; the backfill's
+            # printed `--run <id>` names exactly such a run
+            for feature, run_id, text in every_cursor(root):
+                if run_id != run:
+                    continue
+                try:
+                    if text is None:
+                        raise OSError("the file cannot be read")
+                    return parse_run_state(text)
+                except (RunStateError, OSError) as bad:
+                    _refuse(
+                        f"cannot read run {run!r} ({feature + '/' if feature else ''}{run_id}"
+                        f".yaml): {bad}"
+                    )
+            _refuse(str(exc))
         except RunLookupError as exc:
             _refuse(str(exc))
     found = []

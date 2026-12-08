@@ -217,3 +217,20 @@ def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> N
     assert "feature feat__a" in spec_cmd and "feat/a" in spec_cmd
     assert "feature feat__a" in journal_cmd  # another feature's journal: say whose it is
     assert (plan_dir, "feat__b" in plan_note) == ("<plan-dir>", True)
+
+
+def test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass(
+    quiet: Product,
+) -> None:
+    """The tracker prints `--run <id>` from `runs_by_head`, which reads every feature's
+    cursor; `fr gate pass --run <id>` must read the same set, not only this checkout's."""
+    import click
+    from fr.commands import gate_cmd
+
+    _world(quiet)
+    printed = trackers.pass_command("devops", 7, run_id=trackers.run_for_head(quiet.root, "feat/a"))
+    assert "--run r1" in printed
+
+    assert gate_cmd._run_for(quiet.root, "r1", "feat/a").run == "r1"  # type: ignore[union-attr]
+    with pytest.raises((click.exceptions.Exit, SystemExit)):
+        gate_cmd._run_for(quiet.root, "no-such-run", "feat/a")
