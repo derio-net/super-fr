@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Row driver-reads-quiet-runs (spec 2026-12-03-metadata-off-product-branch R4; plan
-# 2026-12-07-readers-and-closeout phase 2).
+# 2026-12-07-readers-and-closeout phase 2; row debt-status-all-features, R5, phase 3).
 #
 # A quiet repo (origin/fr says placement: quiet). feat/a is a merged feature: its run
 # cursor, spec and gated acceptance row live on the fr branch, and the product's main holds
@@ -9,6 +9,11 @@
 # merged PR's `gate:tester` label, read from `origin/fr`. With `refs/remotes/origin/fr`
 # gone it reads the rows as unknown and says so, never as no row owed (R3). Nothing reaches
 # a forge: the PR comes from a facts file.
+#
+# R5: the same merged feature owes an open `owed` journal entry and holds a complete plan,
+# also only on the fr branch. From the base clone, which owns none of it, `fr debt
+# --offline` lists the owed entry and `fr status` lists the plan with `fr archive --branch
+# feat/a`, the command the placement's close-out takes.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -46,8 +51,15 @@ require_exit 0 "$out"
 run_fr out push
 require_exit 0 "$out"
 froot="$frwt/features/feat__a"
-mkdir -p "$froot/docs/superpowers/specs" "$froot/docs/superpowers/runs"
-cat > "$froot/docs/superpowers/specs/$spec.md" <<MD
+mkdir -p "$froot/docs/superpowers/specs" "$froot/docs/superpowers/runs" "$froot/docs/superpowers/plans"
+src="$(cd "$here/../.." && pwd)"
+cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/docs/superpowers/plans/$spec" \
+  || fail "copy the plan"
+sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/docs/superpowers/plans/$spec/01.yaml" \
+  && rm -f "$froot/docs/superpowers/plans/$spec/01.yaml.bak"
+sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/docs/superpowers/plans/$spec/_meta.yaml" \
+  && rm -f "$froot/docs/superpowers/plans/$spec/_meta.yaml.bak"
+cat > "$froot/docs/superpowers/specs/$spec-design.md" <<MD
 # Spec
 
 ## Requirements
@@ -70,8 +82,11 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: docs/superpowers/specs/$spec.md
+      spec: docs/superpowers/specs/$spec-design.md
 YAML
+run_fr out journal add --scope spec --slug "$spec" --kind owed --title "step 2 is owed" \
+  --body "$(printf 'what: walk it\nwhy: needs the merged build\nhow: resolve it\nowed_key: spec:%s#step2' "$spec")"
+require_exit 0 "$out"
 git -C "$frwt" add -A && git -C "$frwt" commit -qm "chore(fr): run and spec" || fail "commit the run"
 git -C "$frwt" push -q origin fr || fail "push the run"
 
@@ -89,6 +104,14 @@ JSON
 run_fr out release status --from-json "$HOME/facts.json" --json
 require_exit 0 "$out"
 expect_grep 'r-live' "$out" "the row the merged PR's gate holds is read from the fr branch"
+
+# R5: debt and status, run from the base clone, list another feature's owed entry and plan
+run_fr out debt --offline
+require_exit 0 "$out"
+expect_grep "spec:$spec#step2" "$out" "fr debt lists the owed journal entry of a merged feature"
+run_fr out status
+require_exit 0 "$out"
+expect_grep 'fr archive --branch feat/a' "$out" "fr status lists the plan with the placement's archive command"
 
 # the fr branch not fetched: unknown, never no row owed
 git update-ref -d refs/remotes/origin/fr || fail "drop the remote-tracking ref"
