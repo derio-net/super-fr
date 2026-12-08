@@ -517,18 +517,36 @@ def names_placement(text: str) -> bool:
     return bool(_live_placement_lines(text))
 
 
-def is_switch_branch(root: Path) -> bool:
-    """`origin/fr` (as last fetched) is fr's memory branch: its root `settings.yaml`
-    (the legacy switch, R6) names a placement. False when it is absent or is some other
-    branch named `fr`."""
+def fr_branch_problem(root: Path) -> str | None:
+    """Why `origin/fr` (as last fetched) is not fr's own branch, or None (spec
+    2026-12-03-metadata-off-product-branch R15): fr's branch is an orphan beside the
+    product whose top-level names lie within `features`, `ledger` and `settings.yaml`,
+    and a root `settings.yaml` there names a placement (the single-commit switch branch of
+    before 9.2). None when `origin/fr` is absent: there is nothing to refuse."""
     from fr.settings.load import show_at_commit
 
     common = paths._common_dir(Path(root))
     sha = _ref_sha(common, paths.MEMORY_REF) if common is not None else None
     if sha is None:
-        return False
-    text = show_at_commit(Path(root), sha, paths.LEGACY_SWITCH_SETTINGS)
-    return text is not None and names_placement(text)
+        return None
+    listed = _git(root, "ls-tree", "--name-only", "-z", sha)
+    if listed.returncode != 0:
+        return f"its tree cannot be read ({listed.stderr.strip()})"
+    allowed = {paths.FEATURES_DIR, paths.LEDGER_DIR, paths.LEGACY_SWITCH_SETTINGS}
+    names = [n for n in listed.stdout.split("\0") if n]
+    if bad := sorted(n for n in names if n not in allowed):
+        return f"its root holds {bad[0]!r}, which fr's branch never does"
+    if paths.LEGACY_SWITCH_SETTINGS in names:
+        text = show_at_commit(Path(root), sha, paths.LEGACY_SWITCH_SETTINGS)
+        if text is None or not names_placement(text):
+            return f"its root {paths.LEGACY_SWITCH_SETTINGS} names no placement"
+    others = product_refs(root)
+    if others:
+        total = _git(root, "rev-list", "--count", sha).stdout.strip()
+        own = _git(root, "rev-list", "--count", sha, "--not", *others).stdout.strip()
+        if total != own:
+            return "it shares history with the product's branches, where it must be an orphan"
+    return None
 
 
 def switch_spelling_problem(

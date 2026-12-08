@@ -1542,8 +1542,8 @@ def _current(root: Path) -> str:
 
 def _refuse_foreign_fr_branch(root: Path) -> None:
     """Review pr1431-r8: a move to quiet adopts an existing `origin/fr` as the parent of
-    its commits, so one that is not fr's switch branch (no root `settings.yaml` naming a
-    placement: some other branch that happens to be named `fr`) refuses, naming it."""
+    its commits, so one that is not fr's own (`quiet.fr_branch_problem`: by its tree and its
+    history, not by a root `settings.yaml`) refuses, naming why."""
     from fr.placement import quiet
 
     remote = _remote_branch(root, "fr")
@@ -1551,12 +1551,11 @@ def _refuse_foreign_fr_branch(root: Path) -> None:
         return
     _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
     quiet._CACHE.clear()
-    if not quiet.is_switch_branch(root):
+    if (problem := quiet.fr_branch_problem(root)) is not None:
         raise MoveError(
             f"fr placement move --to quiet: origin/fr ({remote[:12]}) exists and is not an fr "
-            f"switch branch (its root {paths.LEGACY_SWITCH_SETTINGS} names no placement), and "
-            "quiet keeps its artifacts on a branch named `fr`. Rename or remove that branch on "
-            "origin first; nothing was written"
+            f"switch branch ({problem}), and quiet keeps its artifacts on a branch named "
+            "`fr`. Rename or remove that branch on origin first; nothing was written"
         )
 
 
