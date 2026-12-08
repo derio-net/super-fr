@@ -205,6 +205,23 @@ def gate_pass_comment(
     return f"{GATE_PASS_MARKER}{gate}{fields} -->\nThe **{gate}** gate passed: {why}"
 
 
+def _already_posted(client: GhClient, repo: str, pr: int, want: GatePass) -> bool:
+    """Whether fr already posted *want* on PR *pr*: a comment by the viewer whose marker
+    reads exactly *want* (review p4-r5). Another author's marker, or fr's own for other
+    walks or another tracker, does not stand in for this pass's record; a viewer the forge
+    cannot name counts nothing, so the comment is posted."""
+    try:
+        me = client.viewer_login()
+    except UnsupportedForgeOperation:
+        me = None
+    if not me:
+        return False
+    return any(
+        c.get("author") == me and parse_gate_pass(str(c.get("body") or "")) == want
+        for c in client.list_issue_comments(repo, pr)
+    )
+
+
 def parse_gate_pass(body: str) -> GatePass | None:
     """The marker of a gate-pass comment *body*, or None when its first line is none. The
     old marker (`<!-- fr:gate-pass <gate> -->`) reads as `walks=ran`, its meaning then; an
@@ -310,10 +327,7 @@ def pass_gate(
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)
-    posted = not comment or any(
-        (read := parse_gate_pass(str(c.get("body") or ""))) is not None and read.gate == gate
-        for c in client.list_issue_comments(repo, pr)
-    )
+    posted = not comment or _already_posted(client, repo, pr, GatePass(gate, walks, tracker))
     if not posted:
         client.comment_pr(repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker))
     passed = gate_label(gate, passed=True)

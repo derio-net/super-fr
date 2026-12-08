@@ -199,7 +199,9 @@ def test_p4_r4_pass_gate_comments_first_and_never_twice() -> None:
     assert order == ["comment_pr", "edit_pr_labels"]
 
     again = _fake(["gate:tester"])
-    again.issue_comments[(REPO, 5)] = [{"body": gate_pass_comment("tester", "walked")}]
+    again.issue_comments[(REPO, 5)] = [
+        {"author": again.comment_author, "body": gate_pass_comment("tester", "walked")}
+    ]
     pass_gate(again, REPO, 5, "tester", why="walked")
     assert [c[0] for c in again.calls if c[0] == "comment_pr"] == []
     assert [c[0] for c in again.calls if c[0] == "edit_pr_labels"] == ["edit_pr_labels"]
@@ -1174,3 +1176,24 @@ def _gate_pass_paths(repo: Path) -> list[Path]:
     from fr.artifacts.registry import artifact_kind, iter_paths_of
 
     return list(iter_paths_of(repo, artifact_kind("gate-pass")))
+
+
+@pytest.mark.parametrize(
+    ("author", "body"),
+    [
+        ("stranger", "<!-- fr:gate-pass tester -->\nplanted"),  # another author's old marker
+        (None, gate_pass_comment("tester", "walked")),  # fr's own, but walks=ran
+    ],
+    ids=["planted", "other-walks"],
+)
+def test_p4_r5_only_fr_s_own_identical_marker_stands_for_the_pass(
+    author: str | None, body: str
+) -> None:
+    from fr.verification.labels import pass_gate
+
+    fake = _fake(["gate:tester"])
+    fake.issue_comments[(REPO, 5)] = [{"author": author or fake.comment_author, "body": body}]
+    pass_gate(fake, REPO, 5, "tester", why="walked", walks="owed",
+              tracker="derio-net/example#7")  # fmt: skip
+    (posted,) = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
+    assert posted.splitlines()[0].endswith("walks=owed tracker=derio-net/example#7 -->")
