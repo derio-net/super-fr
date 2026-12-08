@@ -1233,3 +1233,97 @@ Supersedes p8-r8a-where-outcomes-land, which kept walker outcomes in the merged 
 ### p8-r5-hold-retried-on-changed-inputs · decision · A held quiet close-out is recorded from close_out's own result and retried only when the feature's files on the placement ref change (review p8-r5) (phase 8)
 
 Supersedes p8-hold-reasons-probe, whose read-only reasons probe could not see a hold that only a write reveals (a filing or forge write that failed inside the lock), so such a hold was retried every pass with no Need. Every held attempt now appends one closeout_hold event with close_out's own sorted reasons. The pass shows it as a Need and plans the close-out again only when the newest commit touching features/<fid> or ledger/<fid> at the placement ref is later than the hold's at (fr.closeout.close_out_inputs_changed, ArtifactView.last_change), or after the operator runs fr closeout feature by hand, which the driver adopts. Keyed on the inputs rather than the reasons because recording the missing outcome or fixing the feature is exactly a change to those files, and nothing else close_out reads can clear a hold without the operator. Limit: commit times come from the committing host's clock, so a skewed clock can delay a retry until the next change or a hand-run close-out.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r1 · finding [open] (reviewer: in scope) · the walkers read hold reasons from the close-out verb's stdout, but it prints them to stderr, so every hold recorded the generic reason (phase 8)
+
+placement_writes.archive_record vs closeout_cmd.py err_console and gitseam.run_this_fr; the tests' fake printed to stdout.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r2 · finding [open] (reviewer: in scope) · fr ops gate exited 0 when the close-out was held, against R9 (phase 8)
+
+stage_8 finish(done=False), then run() returned GateResult(True); the tester walker exited 1.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r3 · finding [open] (reviewer: in scope) · the walkers' outcomes after merge stayed in the merged feature's frozen root instead of its ledger root (R8a, R6) (phase 8)
+
+Decision p8-r8a-where-outcomes-land; plan step P8.T1.S1 ticked with the requirement unmet.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r4 · finding [open] (reviewer: in scope) · an unreadable placement read as repo, so the driver started a collected close-out session, branch and PR for a quiet repo (phase 8)
+
+_placements in wave_driver_queue.py failed open, and _quiet read placement from another source.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r5 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r5 · finding [open] (reviewer: in scope) · a hold close_out_reasons could not see was retried every pass with no Need, against R9 (phase 8)
+
+batch_closeout.py planned closeout-fr again with a held count of 0.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r6 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=in -->
+### p8-r6 · finding [open] (reviewer: in scope) · fr-wave-driver.md said the driver runs fr closeout feature; it calls close_out in process (phase 8)
+
+Docs accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7 created=2026-12-08T18:07:36+00:00 phase=8 state=open review_scope=out -->
+### p8-r7 · finding [open] (reviewer: out of scope) · under quiet, an op that changed product files gets no chore/ops code PR (R8a's last case) (phase 8)
+
+Comes from spec 2026-12-01 R14's ops branch, before this plan; plan step P8.T1.S1 scopes only the no-product-change case. Same gap as finding p8-ops-product-files-pr.
+
+<!-- fr:journal kind=review scope=plan id=review-p8 created=2026-12-08T18:07:36+00:00 phase=8 -->
+### review-p8 · review · phase 8 review: 7 findings, 6 in scope and fixed, 1 out of scope (phase 8)
+
+Independent reviewer over 6e6ffe4..a136192 against spec R8, R8a, R9 and plan phase 8. It confirmed repo placement unchanged, the driver records closed and already-closed features and adopts a crash after push, driver and walker are serialised by the placement lock, module budgets and driver layering hold, AGENTS.md is accurate, and no third-party names. Fixes in e69ccf6f0..226dfe259, decisions 21f821976 and 668a0eb8c supersede p8-r8a-where-outcomes-land and p8-hold-reasons-probe. Bounded fast tier 1475 passed, 816 skipped; triage, closeout, ops and placement files in full green; quiet-closeout scenario passes; ruff, mypy, fr docs check and fr acceptance check clean.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r1 -->
+### p8-r1-resolved · finding [fixed] · resolves p8-r1: the walkers read hold reasons from the close-out verb's stdout, but it prints them to stderr, so every hold recorded the generic reason (phase 8)
+
+The walkers call close_out in process through a Gate.close_out port (placement_writes.close_out_in_process -> close_out_here); hold reasons come from the CloseOut result. Red first (e69ccf6f0).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r2 -->
+### p8-r2-resolved · finding [fixed] · resolves p8-r2: fr ops gate exited 0 when the close-out was held, against R9 (phase 8)
+
+A held close-out raises StageFailed: exit 1, each held step and the command that records it, never 'closed out'; command-level test red first (e69ccf6f0).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r3 -->
+### p8-r3-resolved · finding [fixed] · resolves p8-r3: the walkers' outcomes after merge stayed in the merged feature's frozen root instead of its ledger root (R8a, R6) (phase 8)
+
+Under quiet and stealth fr closeout outcome for a merged feature writes ledger/<fid>/…/journals/specs/<slug>.md; journal readers and close_out fold it after the frozen root; the frozen root stays byte-identical. Tests red first (b2dc5fced, 226dfe259; decision p8-r3-outcomes-in-the-ledger-root).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r4 -->
+### p8-r4-resolved · finding [fixed] · resolves p8-r4: an unreadable placement read as repo, so the driver started a collected close-out session, branch and PR for a quiet repo (phase 8)
+
+One memoized reader, WaveDriver._placement_of, serves both decisions; unreadable settings become a closeout-held Need naming the failure and start nothing. Red first (0c365921f).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r5-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r5 -->
+### p8-r5-resolved · finding [fixed] · resolves p8-r5: a hold close_out_reasons could not see was retried every pass with no Need, against R9 (phase 8)
+
+Every held attempt appends a closeout_hold with close_out's own reasons and shows a Need; it is retried only when a commit under features/<fid> or ledger/<fid> is newer than the hold, or after a hand-run close-out the driver adopts (close_out_inputs_changed). Red first (0c365921f; decision p8-r5-hold-retried-on-changed-inputs).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r6-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=fixed resolves=p8-r6 -->
+### p8-r6-resolved · finding [fixed] · resolves p8-r6: fr-wave-driver.md said the driver runs fr closeout feature; it calls close_out in process (phase 8)
+
+fr-wave-driver.md says the driver calls the close-out in process, and explains the hold retry and the unreadable-placement Need (99639ac6a).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=open resolves=p8-r7 out_of_scope=true -->
+### p8-r7-resolved · finding [out-of-scope] · resolves p8-r7: under quiet, an op that changed product files gets no chore/ops code PR (R8a's last case) (phase 8)
+
+Not caused by this change: the chore/ops code PR for product-file ops comes from spec 2026-12-01 R14, and this plan's step P8.T1.S1 scopes only the case where no op changed a product file. Filed at deliver with the run's other out-of-scope findings.
+
+<!-- fr:journal kind=finding scope=plan id=p8-ops-product-files-pr-resolved created=2026-12-08T18:07:36+00:00 phase=8 state=open resolves=p8-ops-product-files-pr out_of_scope=true -->
+### p8-ops-product-files-pr-resolved · finding [out-of-scope] · resolves p8-ops-product-files-pr: R8a's chore/ops PR for ops that changed product files is not implemented under quiet (phase 8)
+
+Same gap as p8-r7; not caused by this change. Filed at deliver.
+
+<!-- fr:journal kind=decision scope=plan id=leftovers-phase created=2026-12-08T18:07:38+00:00 phase=9 -->
+### leftovers-phase · decision · phase 9 carries the run's 1 leftover(s) (phase 9)
+
+Phase 9 carries:
+
+- plan/2026-12-07-readers-and-closeout/p8-ops-product-files-pr
+
+phase file digest: sha256:0b2954a407ed7464906df0c60d73d06b7b166a2f5dba1f98f15c8d29578e4c97
+
+<!-- fr:journal kind=finding scope=plan id=p8-ops-product-files-pr-reopen-1 created=2026-12-08T18:07:38+00:00 phase=9 state=open resolves=p8-ops-product-files-pr -->
+### p8-ops-product-files-pr-reopen-1 · finding [open] · resolves p8-ops-product-files-pr: R8a's chore/ops PR for ops that changed product files is not implemented under quiet (phase 9)
+
+Reopened: carried to the leftovers phase 9, which fixes it.
