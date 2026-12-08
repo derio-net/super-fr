@@ -631,14 +631,25 @@ def resolve(
     shown = f"deferred → {tracked_by}" if tracked_by else state
     typer.echo(f"{entry_id} → {shown} (record {record_id})")
     if target.kind == "owed":
-        filed = owed_filed_as(entries).get(entry_id)
-        if filed is None:
-            pass
-        elif head_on_default_branch(root) or not _discharge_travels(root):
-            # R15: under quiet and stealth the discharge never travels with a PR.
-            _close_owed_issue(root, filed, note, owed_key(target))
-        else:
-            _close_at_merge(root, filed)
+        discharge_filed(root, entries, target, note)
+
+
+def discharge_filed(
+    root: Path, entries: list[JournalEntry], entry: JournalEntry, note: str
+) -> None:
+    """The issue an owed *entry* was filed as, after its discharge was recorded: closed
+    through the forge on the default branch, or when the discharge does not travel (R15:
+    under quiet and stealth it never rides a PR), else the `Closes` line its PR body
+    carries is printed. `fr journal resolve` and `fr closeout outcome` both end here
+    (spec 2026-11-29-closeout-across-release R7). *entries* are the journal's, read
+    before the discharge."""
+    filed = owed_filed_as(entries).get(entry.id)
+    if filed is None:
+        return
+    if head_on_default_branch(root) or not _discharge_travels(root):
+        _close_owed_issue(root, filed, note, owed_key(entry))
+    else:
+        _close_at_merge(root, filed)
 
 
 @journal_app.command("file")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.ops.evidence import record_op
 from fr.ops.gate import run
@@ -189,6 +190,24 @@ def test_a_pre_committed_ran_outcome_is_asked_again(ops_root: Path) -> None:
     rec = next(a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr")
                if a[:2] == ["closeout", "outcome"])  # fmt: skip
     assert "--supersede" in rec
+    assert "--no-discharge" in rec
+
+
+@pytest.mark.parametrize("answer", ["ran it worked", "na it does not apply"], ids=["ran", "na"])
+def test_l_tests_r1_a_stage_outcome_over_an_owed_step_never_discharges(
+    ops_root: Path, answer: str
+) -> None:
+    """closeout-across-release R7: the DevOps stage is unchanged, so its outcome over an
+    owed step records with `--no-discharge`, ran and n/a alike."""
+    _outcome(ops_root, "test-plan-step-1", "owed")
+    gate, host, tree, forge, prompt, _ = _gate(ops_root, prompt=FakePrompt(answers=[answer]))
+    tree.snapshot_head()
+    run(gate)
+    assert any(a.startswith("Test Plan step 1") for a in prompt.asked)
+    rec = next(a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr")
+               if a[:2] == ["closeout", "outcome"])  # fmt: skip
+    assert ("--ran" if answer.startswith("ran") else "--na") in rec
+    assert "--supersede" in rec and "--no-discharge" in rec
 
 
 # ------------------------------------------------- p4-r3: an owed step recovers
@@ -224,6 +243,8 @@ def test_stage_6_names_the_recovery_command_and_a_rerun_completes(ops_root: Path
     assert first.failed == 6
     assert "fr isolation exec" in first.why and "--branch chore/ops-p" in first.why
     assert "fr closeout outcome --run run-1 --step 1" in first.why
+    # R7: the printed recovery records as the stage does, without discharging
+    assert "--supersede --no-discharge" in first.why
     _outcome(ops_root, "test-plan-step-1-2", "discovery")  # what that command records
     from fr.ops.gate import Gate
 
@@ -249,6 +270,7 @@ def test_closeout_outcome_supersedes_an_owed_step(tmp_path: Path, monkeypatch) -
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "s"], check=True)
     monkeypatch.chdir(root)
+    monkeypatch.setattr("fr.git.default_branch_answer", lambda root: False)  # R6: no remote here
     cli = CliRunner()
     base = ["closeout", "outcome", "--run", "r1", "--step", "1"]
     assert cli.invoke(app, [*base, "--owed", "--why", "later"]).exit_code == 0

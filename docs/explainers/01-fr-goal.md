@@ -28,7 +28,7 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-goal/SKILL.md
   - plugins/super-fr/defaults/workflows/fr-goal.yaml
-reviewed: 2026-12-02 the hand-off needs a readable transcript and a changed set is asked again (run-leftovers-phase lens review); a reclassified in-scope finding or the run's own out-of-scope note is a leftover, carried to a generated phase; lens leftovers return the run once; the over-budget question (run-leftovers-phase); 2026-12-02 quiet switch corrected to fr-config (hygiene sweep R9); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver's, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
+reviewed: '2026-11-30 closeout-across-release phase 2, the close-out brief brings the housekeeping workspace up before the Test Plan, and the page follows the brief''s order, the housekeeping PR body carrying the printed Closes lines (lens review); 2026-12-02 the hand-off needs a readable transcript and a changed set is asked again (run-leftovers-phase lens review); a reclassified in-scope finding or the run''s own out-of-scope note is a leftover, carried to a generated phase; lens leftovers return the run once; the over-budget question (run-leftovers-phase); 2026-12-02 quiet switch corrected to fr-config (hygiene sweep R9); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver''s, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates'' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator''s own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-29 still true; the skill now says a draft''s CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec''s `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo''s own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once'
 ---
 
 ## What does fr-goal do?
@@ -1347,10 +1347,19 @@ identity. So it supports squash, rebase and merge commits. If a late fix is
 missing, it says to stop and recover (cherry-pick or a fresh PR); it does not
 archive incomplete work.
 
-Next comes the specification's manual Test Plan, if it has one, named by path.
+Next the brief brings up the housekeeping workspace, `fr isolation up --branch
+chore/archive-<slug>`. The Test Plan outcomes are committed with the close-out, and
+the default branch takes no such commit, so the steps after this one run inside
+that workspace.
+
+Then comes the specification's manual Test Plan, if it has one, named by path.
 This is different from the acceptance tests gathered during implementation. It
 may require you to open the real application, watch production behavior, check
-a dashboard, or do an operation with access the isolated agent never had.
+a dashboard, or do an operation with access the isolated agent never had. Under
+each step the brief prints the `fr closeout outcome` commands that record it as
+ran, owed or not applicable. Archive holds the plan until every step has one.
+
+Next the brief runs `fr status` to confirm every phase is complete.
 
 Then the brief lists each out-of-scope finding from both journals by its
 qualified id (`<scope>/<slug>/<id>`) with its title. One command follows:
@@ -1363,12 +1372,16 @@ stays visibly out of scope; nothing closes it silently.
 
 The same archive run also prices any earlier closeout's session in its usage
 file. No acceptance row needs retargeting: rows cite specs and plans
-logically, so an archive moves nothing in them. The brief ends with `fr status`
-to confirm every phase is complete. Then it gives the exact commands to
-archive the plan, its journal and its run record through a housekeeping PR.
-You run those from a *separate* workspace, never inside the just-merged
-feature branch. After that you tear down isolation or leave it for garbage
-collection to reap
+logically, so an archive moves nothing in them. Archive moves the plan, its
+journal and its run record.
+
+Then the brief gives the commands to commit and push that work, and to open
+the housekeeping PR. When an outcome closed an owed step, its command printed a
+`Closes` line. The PR body carries each of those lines, so the issue closes
+when the PR merges. All of this runs in the housekeeping workspace, never
+inside the just-merged feature branch. Last come two `fr isolation down`
+commands: one for the feature branch, and one for the housekeeping branch once
+its PR has merged
 (`packages/fr/src/fr/run/closeout.py`,
 `plugins/super-fr/skills/fr-goal/SKILL.md`, the "Post-merge close-out"
 section).

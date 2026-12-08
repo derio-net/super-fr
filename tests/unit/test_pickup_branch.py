@@ -50,16 +50,17 @@ def test_pickup_branch_prints_the_brief_with_no_run_cursor(tmp_path: Path) -> No
     assert str(repo.resolve()) in out
     i_verify = out.index("fr isolation verify-merge --branch feat/x")
     i_stop = out.index("STOP", i_verify)
-    i_status = out.index("fr status", i_stop)
-    i_up = out.index("fr isolation up --branch chore/closeout-feat-x", i_status)
-    i_archive = out.index("fr archive --branch feat/x", i_up)
+    # closeout-across-release R5: the housekeeping workspace comes up right after STOP.
+    i_up = out.index("fr isolation up --branch chore/closeout-feat-x", i_stop)
+    i_status = out.index("fr status", i_up)
+    i_archive = out.index("fr archive --branch feat/x", i_status)
     i_commit = out.index(
         "git add -A && git commit -m 'chore: close out feat/x' "
         "&& git push -u origin chore/closeout-feat-x",
         i_archive,
     )
     i_down = out.index("fr isolation down --branch feat/x", i_commit)
-    assert i_verify < i_stop < i_status < i_up < i_archive < i_commit < i_down
+    assert i_verify < i_stop < i_up < i_status < i_archive < i_commit < i_down
     # Branch mode never prints run-only content.
     assert "PR:" not in out
     assert "spec:" not in out

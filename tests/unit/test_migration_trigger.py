@@ -1420,6 +1420,18 @@ def test_the_commit_notice_counts_artifacts_as_the_commit_subject_does() -> None
     )
 
 
+def test_the_carry_line_names_the_migrate_command_to_run_in_the_new_workspace() -> None:
+    """R10: the refusal must not promise that ANY next command migrates: the read-only ones
+    (`fr isolation status`, `fr migrate artifacts` without `--yes`) never do."""
+    from fr.artifacts.trigger import CARRY_LINE
+
+    flat = " ".join(CARRY_LINE.split())
+    assert flat.startswith("carry it: fr isolation up --branch <branch>")
+    assert "`fr migrate artifacts --yes`" in flat
+    assert "not read-only" in flat
+    assert "the next fr command" not in flat
+
+
 def test_epic_writes_a_registered_kind_so_the_artifact_trigger_gates_it() -> None:
     """Spec 2026-11-29-epics-architect R26: `fr epic` is not a read-only command."""
     assert "epic" not in trigger.READ_ONLY_COMMANDS
