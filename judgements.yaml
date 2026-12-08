@@ -36509,6 +36509,12 @@ batches:
     - super-fr#1761
   - kind: post_merge
     at: '2026-12-08T13:12:23.751000Z'
+  - kind: closeout
+    at: '2026-12-08T13:14:56.846504Z'
+    runner: herdr
+    handle: w4A:p2
+    run: 2026-11-29-feat-batch-closeout-across-release
+    archive: chore/closeout-2026-12-08-1
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
