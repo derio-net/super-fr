@@ -1,0 +1,262 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-tester-gate-walker
+repo: derio-net/super-fr
+rows:
+  - id: tgw-gate-instances
+    capability: Environment-scoped post-merge gates
+    acceptance: A spec declares its environments in order, and each post-merge gate
+      then exists per environment as its own instance with its own gate:<instance> and
+      gate:<instance>-passed labels; an undeclared environment is refused, and an unscoped
+      gate reads as before.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R1
+    - spec:2026-11-29-tester-gate-walker#R2
+    - spec:2026-11-29-tester-gate-walker#R3
+    - spec:2026-11-29-tester-gate-walker#R4
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_instances.py#test_parse_and_format_round_trip
+      - super-fr:tests/unit/test_spec_section_instances.py#test_environments_line_is_kept_in_order
+      - super-fr:tests/unit/test_spec_section_instances.py#test_an_undeclared_env_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-ledger-instances
+    capability: Gate ledger reads instances
+    acceptance: Release status, the pre-merge hold, the wave driver, the board and the
+      collected close-out treat a held environment instance as its gate held.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R5
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_instances_ledger.py#test_release_status_holds_a_pr_labelled_with_an_env_instance
+      - super-fr:tests/unit/test_gate_instances_ledger.py#test_the_label_readers_read_instances
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-gate-pass-order
+    capability: Passing one gate instance
+    acceptance: fr gate pass passes one gate instance on its own evidence and refuses
+      while an earlier instance in the order is still held, naming the command that
+      walks it.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R6
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_pass_order.py#test_pass_refuses_while_an_earlier_instance_is_held
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-ops-gate-per-env
+    capability: DevOps stage per environment
+    acceptance: fr ops gate applies each environment's post-merge ops and walks its
+      devops steps in order, stops to name fr tester gate when a tester instance comes
+      next, and the walker that passes the last held instance archives the run.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R7
+    - spec:2026-11-29-tester-gate-walker#R8
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gate_instances.py#test_stage_4_applies_only_the_instances_ops
+      - super-fr:tests/unit/test_ops_gate_instances.py#test_stops_after_a_devops_instance_when_a_tester_instance_is_next
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-walker
+    capability: The tester gate walker
+    acceptance: fr tester gate previews by default, refuses outside a terminal or before
+      the PR merged, records each tester step on a non-default archive branch, resumes
+      at the first unrecorded step, ignores outcomes the PR carried, and passes the
+      instance only when nothing is owed.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R9
+    - spec:2026-11-29-tester-gate-walker#R10
+    - spec:2026-11-29-tester-gate-walker#R11
+    - spec:2026-11-29-tester-gate-walker#R12
+    - spec:2026-11-29-tester-gate-walker#R15
+    - spec:2026-11-29-tester-gate-walker#R16
+    - spec:2026-11-29-tester-gate-walker#R17
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_gate.py#test_preview_lists_instances_and_steps_and_changes_nothing
+      - super-fr:tests/unit/test_tester_gate.py#test_refuses_before_the_merge_is_verified
+      - super-fr:tests/unit/test_tester_gate.py#test_a_pr_head_outcome_is_walked_again_with_supersede
+      - super-fr:tests/unit/test_tester_gate_cmd.py#test_refuses_a_non_interactive_context
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: the walker refuses a non-interactive context
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-answers
+    capability: Recording a step's verdict
+    acceptance: Each step takes ran, dev (ran with a deviation), fail (owed, FAILED),
+      owed, na, retry or stop; a ran step's named rows get operator walks, and unwalked
+      rows of the instance are asked after the steps.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R13
+    - spec:2026-11-29-tester-gate-walker#R14
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_gate.py#test_dev_records_ran_with_the_deviation
+      - super-fr:tests/unit/test_tester_gate.py#test_fail_records_owed_failed
+      - super-fr:tests/unit/test_tester_gate.py#test_stop_records_nothing_and_exits_1
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-probes
+    capability: Probes as evidence
+    acceptance: 'A step can name probes: a run command, a since window that only counts
+      what happened since the step began, and a snapshot/compare pair; their results
+      join the evidence and never decide the outcome.'
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R18
+    - spec:2026-11-29-tester-gate-walker#R19
+    - spec:2026-11-29-tester-gate-walker#R20
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_probes.py#test_snapshot_runs_before_and_compare_gets_FR_SNAPSHOT
+      - super-fr:tests/unit/test_tester_gate.py#test_ran_over_an_unconfirmed_probe_records_operator_judged_ran
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-probe-trust
+    capability: Probe trust
+    acceptance: No probe runs before the operator grants trust, outside the repo, to
+      the exact probe set; a changed set is shown and asked again, and a declined grant
+      walks the steps without probes.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R21
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tester_trust.py#test_no_probe_runs_before_a_grant
+      - super-fr:tests/unit/test_tester_gate.py#test_a_tree_that_changes_after_the_grant_runs_no_probe_on_retry
+      - super-fr:tests/unit/test_tester_trust.py#test_the_store_root_is_its_own
+      - super-fr:tests/unit/test_tester_trust.py#test_the_default_root_is_not_the_ops_one
+      - super-fr:tests/unit/test_tester_trust.py#test_a_changed_set_is_shown_and_asked_again
+      - super-fr:tests/unit/test_tester_gate.py#test_a_declined_grant_walks_the_step_without_probes
+      - super-fr:tests/unit/test_tester_gate.py#test_no_probe_runs_before_a_grant
+      - super-fr:tests/unit/test_tester_trust.py#test_still_granted_is_false_after_a_new_commit
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: 'each clause of the grant is pinned: own store root, no probe runs before
+      a grant, changed set asked again, declined grant, fail-closed re-check'
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-handoffs
+    capability: Hand-offs name the walker
+    acceptance: The close-out brief and the DevOps stage's tester hand-off name fr tester
+      gate --run <id> for a run with a tester instance.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R22
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_closeout.py#test_the_brief_names_fr_tester_gate_for_a_tester_instance
+      - super-fr:tests/unit/test_ops_gate_instances.py#test_stops_after_a_devops_instance_when_a_tester_instance_is_next
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_tester_gate_walk
+    status: ci
+    notes: covered by unit tests and the tester-gate-walk candidate scenario (phase
+      5)
+    verify: candidate
+    scenario: tests/scenarios/tester-gate-walk.sh
+  - id: tgw-live-walk
+    capability: The tester gate walker, live
+    acceptance: An operator walks a real merged run's tester steps with the released
+      fr tester gate, probes included, through a stop and a resumed rerun to the gate
+      pass, with the outcomes on the archive branch and none on main.
+    origin:
+    - spec:2026-11-29-tester-gate-walker#R9
+    levels: {}
+    status: walk-owed
+    notes: ''
+    verify: live
+amendments:
+  - row: ops-none-acknowledgement
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_migration_ops_none.py#test_the_ops_chain_is_one_hop_to_two
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
+  - row: ops-none-acknowledgement
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_migration_ops_none.py#test_the_ops_chain_starts_with_the_hop_to_two
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
+  - row: spec-requirements-table-migrate
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_spec_requirements_table_migration.py#test_the_kind_is_at_two_and_reaches_it_from_one_hop_by_hop
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
+  - row: spec-requirements-table-migrate
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_spec_requirements_table_migration.py#test_the_kind_reaches_three_from_one_hop_by_hop
+    why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
+      the chain-endpoint test was renamed
+  - row: tgw-live-walk
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T08:08:58Z'
+      evidence: 'Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+    why: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+  - row: tgw-live-walk
+    op: set-status
+    base: 1
+    status: walk-owed
+    notes: 'gate passed with the walk owed (#1809); live walk tracked in #1872 (corrected:
+      collected close-out #1873 recorded the gate-pass comment as a walk)'
+    issues:
+    - derio-net/super-fr#1872
+    why: 'gate passed with the walk owed (#1809); live walk tracked in #1872 (corrected:
+      collected close-out #1873 recorded the gate-pass comment as a walk)'
+  - row: tgw-ledger-instances
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_labels.py#test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate
+    why: 'super-fr#1833: a malformed gate label of a post-merge gate holds its gate
+      in every ledger reader (held_gates, pre_merge_held)'
