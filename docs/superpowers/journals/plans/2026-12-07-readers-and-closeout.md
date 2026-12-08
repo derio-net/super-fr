@@ -884,3 +884,63 @@ requirements_text uses the list walk's own first and last line; load_facts pops 
 ### p6-r10-r14-ladder · decision · p6-r10..r14: size ladder, spec decision, code spans, open fences, cut links (phase 6)
 
 Cut ladder: cuttable sections, then Findings, then Requirements, then a PrBodyRefused naming forge.pr_body: minimal; Closes and historical lines never cut. Spec journal decision p6-r18-cut-rule records the rule (R18 wording amendment owed with d-quiet-one-way). Neutralising skips code spans and fenced lines; pasted blocks that leave a fence open become a pointer; Shape links <run>.shape.md, lenses and tests say the run's cursor.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r10 created=2026-12-08T14:17:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r10 · finding [open] (reviewer: in scope) · a cut body could still pass GitHub's 65,536 limit, with no re-measure or refusal (phase 6)
+
+pr_body.py _cut_for_size; this run's body is 53,037 chars at phase 6.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r11 created=2026-12-08T14:17:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r11 · finding [open] (reviewer: in scope) · spec R18 still says every other section is cut; the p6-r2 rule was never recorded against the spec (phase 6)
+
+spec line 141.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r12 created=2026-12-08T14:17:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r12 · finding [open] (reviewer: in scope) · _neutralise_closing wrapped refs already inside a code span, splitting it into a closing ref fr reads (phase 6)
+
+pr_body.py _neutralise_closing: Fixes `x #5` became a closing #5.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r13 created=2026-12-08T14:17:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r13 · finding [open] (reviewer: in scope) · a pasted Test Plan with an unclosed fence turned Findings and the owed Closes lines into code (phase 6)
+
+pr_body.py _test_plan had no leaves_fence_open guard as fr.shape has.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r14 created=2026-12-08T14:17:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r14 · finding [open] (reviewer: in scope) · cut Shape, Review lenses and Tests linked to the run cursor, not their own file as documented (phase 6)
+
+pr_body.py _cut_link.
+
+<!-- fr:journal kind=decision scope=plan id=p6-first-review created=2026-12-08T14:17:06+00:00 phase=6 -->
+### p6-first-review · decision · the first phase 6 review (dispatched before the step opened) raised nine findings, all fixed (phase 6)
+
+An independent reviewer over 8d0b8ad..bef8466ec raised: 1 acceptance rows citing deleted or renamed tests; 2 the size cut dropping lines deliver requires, the owed Closes lines among them; 3 closing keywords in pasted spec text; 4 pinned links to unpushed commits or the wrong origin under stealth; 5 the quiet discharged line read as closing; 6 requirements_text dropping continuations; 7 a source-regex acceptance test; 8 an old facts.json with export failing load_facts; 9 (pre-existing in this branch) the placement-merged-status ref. Fixed in 84aa8ba3a..0218c3e8b and 7c9ae6e72 (decisions e5d1dca91..3d8f0d00f). Its review could not be recorded because it predates the step; the second reviewer verified each fix and its own findings are p6-r10..r14.
+
+<!-- fr:journal kind=review scope=plan id=review-p6 created=2026-12-08T14:17:06+00:00 phase=6 -->
+### review-p6 · review · phase 6 review: 5 findings, all in scope, all fixed (after a first review of 9, all fixed) (phase 6)
+
+Two independent reviewers. The first, over 8d0b8ad..bef8466ec after the merge of origin/main (fe8ea1c93), raised p6-r1..r9; it was dispatched before the review step opened, so its review is folded in here. The second, dispatched after the step opened, reviewed the phase as it stands, verified p6-r1..r9 fixed one by one, and raised p6-r10..r14. The operator stressed that the owed Closes lines are required: they are never cut at any size, and closing_refs of the cut body is tested equal to the original's. Fixes in 84aa8ba3a..0218c3e8b, 7c9ae6e72 and 19185d5f1; decisions e5d1dca91..3d8f0d00f, 391c20158 (spec p6-r18-cut-rule) and 62816f48f. fr acceptance check exits 0; bounded fast tier 1580 passed, 236 skipped; touched files in full 514 passed.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r10-resolved created=2026-12-08T14:17:06+00:00 phase=6 state=fixed resolves=p6-r10 -->
+### p6-r10-resolved · finding [fixed] · resolves p6-r10: a cut body could still pass GitHub's 65,536 limit, with no re-measure or refusal (phase 6)
+
+_cut_for_size re-measures after each rung: cuttable sections, then Findings to the plan journal link, then Requirements to the spec link, then PrBodyRefused naming the durable render and forge.pr_body: minimal; Closes and historical lines and headings never cut; each rung tested, including uncuttable sections alone over the limit (19185d5f1).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r11-resolved created=2026-12-08T14:17:06+00:00 phase=6 state=fixed resolves=p6-r11 -->
+### p6-r11-resolved · finding [fixed] · resolves p6-r11: spec R18 still says every other section is cut; the p6-r2 rule was never recorded against the spec (phase 6)
+
+Spec-journal decision p6-r18-cut-rule records the rule as implemented and owes the R18 wording amendment with d-quiet-one-way's; the spec is not edited (391c20158).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r12-resolved created=2026-12-08T14:17:06+00:00 phase=6 state=fixed resolves=p6-r12 -->
+### p6-r12-resolved · finding [fixed] · resolves p6-r12: _neutralise_closing wrapped refs already inside a code span, splitting it into a closing ref fr reads (phase 6)
+
+Matches inside code spans and fenced lines are skipped; tested (19185d5f1).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r13-resolved created=2026-12-08T14:17:06+00:00 phase=6 state=fixed resolves=p6-r13 -->
+### p6-r13-resolved · finding [fixed] · resolves p6-r13: a pasted Test Plan with an unclosed fence turned Findings and the owed Closes lines into code (phase 6)
+
+A pasted Test Plan or Requirements text that leaves a fence open is replaced by a one-line pointer; closing_refs still returns the appended Closes line; tested (19185d5f1).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r14-resolved created=2026-12-08T14:17:06+00:00 phase=6 state=fixed resolves=p6-r14 -->
+### p6-r14-resolved · finding [fixed] · resolves p6-r14: cut Shape, Review lenses and Tests linked to the run cursor, not their own file as documented (phase 6)
+
+Shape links runs/<run>.shape.md; lenses and tests name the run's cursor; docstring and explainer match (19185d5f1).
