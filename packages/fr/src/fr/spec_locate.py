@@ -89,7 +89,7 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
                     rel = f"{view.prefix}/{fid}/{paths.KIND_DIRS[kind]}/{name}"
                     hits.append(
                         SpecLocation(
-                            base / fid / paths.KIND_DIRS[kind] / name,
+                            paths.below(base / fid, kind) / name,
                             blob_url(view.repo, sha, rel),
                             kind,
                             fid,

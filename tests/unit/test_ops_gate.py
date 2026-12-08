@@ -111,7 +111,8 @@ class FakeTree:
         self.rebase_error: str | None = None
         self.push_error: str | None = None
         self.leases: list[str | None] = []
-        self.remote: dict[str, str] = {}  # branch -> the head origin holds, set by `push`
+        self.remote: dict[str, str] = {}  # branch -> the head origin holds
+        self.remote_follows_push = False  # a push moves it (R14's tests): else it only reads
         self.head_files: dict[str, str] = {}  # what the PR head carries, by path
         self.merge_conflict: tuple[str, ...] = ()  # paths a merge_commit conflicts on
         self.on_merge: Any = None  # called on a clean merge: what the merge brings in
@@ -263,7 +264,8 @@ class FakeTree:
         self.leases.append(lease)
         if self.push_error:
             raise RuntimeError(self.push_error)
-        self.remote[branch] = self.head_sha
+        if self.remote_follows_push:
+            self.remote[branch] = self.head_sha
 
 
 def _write_edits(root: Path, edits: dict[str, str | None]) -> None:
@@ -3001,6 +3003,7 @@ def test_r14_a_death_between_push_and_record_is_recovered_without_a_second_push(
     ops_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     gate, host, tree, forge, prompt, said = _gate(ops_root)
+    tree.remote_follows_push = True
     state = _host(ops_root)
     real = HostGateState.set_pushed
     died: list[bool] = []
