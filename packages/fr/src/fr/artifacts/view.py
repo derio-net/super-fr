@@ -252,6 +252,16 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
+    def last_change(self, branch: str, feature: str, *, commit: str | None = None) -> str | None:
+        """The committer time (ISO 8601) of the newest commit at the ref that touched
+        *branch*'s feature root or *feature*'s ledger root: when the inputs of that feature's
+        close-out last moved (spec 2026-12-03 R9); None when no commit touched either."""
+        sha = self._commit(commit)
+        roots = [r.rstrip("/") for r in (self._root(branch), self.ledger_prefix(feature)) if r]
+        with self._reading():
+            out = _git(self.repo, ["log", "-1", "--format=%cI", sha, "--", *roots])
+        return out.decode().strip() or None
+
     def feature_file(self, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *branch*'s feature root (`merged.yaml`, R8), or None
         when it is absent; under `repo`, at the tree's top."""

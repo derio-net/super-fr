@@ -887,21 +887,30 @@ def test_the_driver_reads_closed_out_only_from_the_close_outs_own_record(
     assert closed_out_at(view_for(quiet.root), "feat/a") is True
 
 
-def test_the_hold_reasons_are_read_without_writing(quiet: Product, pushes: list[str]) -> None:
-    from fr.closeout import close_out, close_out_reasons
+def test_the_close_outs_inputs_change_only_with_the_features_own_files(
+    quiet: Product, pushes: list[str]
+) -> None:
+    """Review p8-r5: what the driver keys a held close-out's retry on: the newest commit at
+    the placement ref touching the feature root or its ledger root; reading it writes
+    nothing."""
+    from fr.closeout import close_out_inputs_changed
 
     froot = merged(quiet, outcomes=(1,), finding=False)
+    git(quiet.root, "fetch", "-q", "origin")
     head = git(quiet.space.root, "rev-parse", "HEAD")
-    held = close_out(quiet.root, feature="feat__a", forge=FakeForge())
-    assert held.state == "held"
+    first = close_out_inputs_changed(quiet.root, feature="feat__a")
+    assert first is not None and git(quiet.space.root, "rev-parse", "HEAD") == head
+    assert pushes == []
 
-    reasons = close_out_reasons(quiet.root, feature="feat__a")
-
-    assert reasons == tuple(sorted(h.reason for h in held.holds))
-    assert git(quiet.space.root, "rev-parse", "HEAD") == head and pushes == []
     journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
     step = _entry("test-plan-step-2", "Test Plan step 2: ran", "Step: s\n\nEvidence: it ran")
     append_journal_entry(journal, _slug("a"), step)
+    import time
+
+    time.sleep(1.1)  # committer times have one-second resolution
     quiet.fr_commit("a", "chore(fr): step 2 walked")
     git(quiet.root, "fetch", "-q", "origin")
-    assert close_out_reasons(quiet.root, feature="feat__a") == ()
+    later = close_out_inputs_changed(quiet.root, feature="feat__a")
+    assert later is not None and later > first
+
+

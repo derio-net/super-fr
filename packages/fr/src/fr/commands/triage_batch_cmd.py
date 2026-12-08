@@ -56,7 +56,7 @@ from pydantic import ValidationError
 from fr.acceptance.ci import CI_CONFIG_PATHS
 from fr.binary_identity import installed_identity as installed_identity
 from fr.closeout import close_out_here as close_out_here  # a port, read at call time
-from fr.closeout import close_out_reasons as close_out_reasons
+from fr.closeout import close_out_inputs_changed as close_out_inputs_changed
 from fr.commands import triage_cmd, triage_kanban_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -2762,7 +2762,7 @@ def command_ports() -> DriverPorts:
         write_architecture=_page("triage_architecture_cmd", "write_architecture"),
         write_history=_page("triage_history_cmd", "write_history"),
         close_out_here=_late("close_out_here"),
-        close_out_reasons=_late("close_out_reasons"),
+        close_out_inputs_changed=_late("close_out_inputs_changed"),
         say=_late("_say"),
         emit=_late("_emit"),
         log=_late("_log"),

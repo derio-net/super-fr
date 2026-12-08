@@ -561,18 +561,12 @@ class QueueMixin(DriverState):
         }
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
-        """Where each repo keeps fr's artifacts (`repo`, `quiet` or `stealth`: the repo's own
-        settings, read from the clone). Under quiet or stealth the merge queue holds batch PRs
-        only (R15). A repo whose settings cannot be read is `repo`, as before."""
-        from fr.settings import SettingsError, load_settings
-
-        out: dict[str, str] = {}
-        for repo in sorted(set(repos.values()) - set(skip)):
-            try:
-                out[repo] = str(load_settings(self._fetched_reader(repo).path).settings.placement)
-            except GitError, TriageError, SettingsError:
-                continue
-        return out
+        """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
+        one reader every placement decision of the pass shares, review p8-r4). Under quiet
+        or stealth the merge queue holds batch PRs only (R15). A repo whose settings cannot
+        be read is `unread: <why>`, never `repo`: its close-out waits, with a Need."""
+        self._placement_memo = {}
+        return {repo: self._placement_of(repo) for repo in sorted(set(repos.values()) - set(skip))}
 
     def _barrier_reads(
         self,

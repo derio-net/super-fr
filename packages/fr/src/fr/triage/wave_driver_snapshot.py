@@ -34,6 +34,7 @@ from fr.triage.batch import (
     pr_open_queue,
     recorded_branch,
 )
+from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
 from fr.triage.batch_drive import (
     STALE_CLOSEOUT,
     GateLedger,
@@ -156,7 +157,7 @@ class SnapshotMixin(DriverState):
         archives: dict[str, tuple[LivePr, ...]] = {}
         due: list[Batch] = []
         stale: list[Batch] = []  # recorded close-outs old enough to ask the runner about
-        reasons: dict[str, str] = {}  # R9: a quiet close-out's hold reasons, read now
+        retry: set[str] = set()  # R9: quiet holds whose inputs on fr changed since (p8-r5)
         # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
         qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
                               facts.repos)  # fmt: skip
@@ -214,10 +215,18 @@ class SnapshotMixin(DriverState):
                     continue
                 mine = b.id in ids
                 event = closeout_of(b, judgements.closeouts)  # a closed collected PR: owed
-                quiet = placements.get(repos[b.id], "repo") != "repo"  # R8: no PR, no session
+                place = placements.get(repos[b.id], "repo")
+                # R8: no PR, no session; unread settings are no `repo` (p8-r4); an unread
+                # clone goes the gh#991 way: every read of it fails, so nothing is planned
+                quiet = place != "repo" and not place.startswith(UNREAD_CLONE)
                 if event is None:
                     repo = repos[b.id]
                     pr = batch_pr(b, facts)
+                    if place.startswith(UNREAD_PLACEMENT):  # nothing else is read: a Need
+                        if mine:
+                            when = parse_aware(pr.merged_at if pr else None)
+                            merged_at[b.id] = when or self._first_seen.setdefault(b.id, now)
+                        continue
                     merge = (
                         str(self.client(facts, repo).pr_view(repo, pr.number).get("merge_commit")
                             or "")
@@ -248,7 +257,8 @@ class SnapshotMixin(DriverState):
                     if closeout_due(released=b.id in released, merged_at=merged_at[b.id], now=now,
                                     queued=b.id in queued.get(repo, frozenset())):  # fmt: skip
                         if quiet:  # in process: no runner item, no collected wait
-                            reasons.update(self._quiet_reasons(repo, b))
+                            if self._quiet_inputs_moved(repo, b):
+                                retry.add(b.id)
                         else:
                             due.append(b)
                     continue
@@ -357,7 +367,7 @@ class SnapshotMixin(DriverState):
             if self.adapter.kind == "host"
             else frozenset(),
             placements=placements,
-            closeout_reasons=reasons,
+            closeout_retry=frozenset(retry),
             **queue_reads,
             **claim_plan,
         )

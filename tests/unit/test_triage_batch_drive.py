@@ -1710,37 +1710,53 @@ def test_quiet_a_close_out_not_yet_due_waits() -> None:
     assert not [a for a in drive_pass(snap).actions if a.kind == "closeout-fr"]
 
 
-def test_quiet_a_held_close_out_is_one_need_and_not_tried_again_for_the_same_reasons() -> None:
+def test_quiet_a_held_close_out_is_one_need_and_not_tried_again_while_its_inputs_stand() -> None:
     reason = "a.md: Test Plan step 2 has no recorded outcome: Read the log."
-    snap = _quiet_landed("a", a_events=[_quiet_hold(reason)],
-                         closeout_reasons={"a": reason})  # fmt: skip
+    snap = _quiet_landed("a", a_events=[_quiet_hold(reason)])
     plan = drive_pass(snap)
     assert not [a for a in plan.actions if a.kind == "closeout-fr"]
     (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
     assert reason in held.detail and "fr triage batch closeout" not in held.detail
+    assert "fr closeout feature --feature feat/batch-a" in held.detail  # the explicit retry
     assert plan.summary.closing == 0
 
 
-def test_quiet_a_held_close_out_whose_reasons_changed_is_tried_again() -> None:
+def test_quiet_a_held_close_out_whose_inputs_changed_is_tried_again() -> None:
     old = "a.md: Test Plan step 1 has no recorded outcome: Run it."
-    snap = _quiet_landed("a", a_events=[_quiet_hold(old)], closeout_reasons={"a": ""})
+    snap = _quiet_landed("a", a_events=[_quiet_hold(old)], closeout_retry=frozenset({"a"}))
     plan = drive_pass(snap)
     assert [a.batch for a in plan.actions if a.kind == "closeout-fr"] == ["a"]
     assert not [a for a in plan.actions if a.kind == "closeout-held"]
 
 
-def test_quiet_unread_reasons_keep_the_hold() -> None:
-    snap = _quiet_landed("a", a_events=[_quiet_hold("held for a reason")])
+def test_quiet_a_hold_no_read_can_see_stays_a_need() -> None:
+    """Review p8-r5: a filing that failed inside the lock is no reason a read-only probe
+    finds; the hold stands (a Need) until the feature's inputs change, never retried each
+    pass."""
+    snap = _quiet_landed("a", a_events=[_quiet_hold("could not file q#f1: forge refused")])
+    for _ in range(2):
+        plan = drive_pass(snap)
+        assert not [a for a in plan.actions if a.kind == "closeout-fr"]
+        (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
+        assert "could not file q#f1" in held.detail
+
+
+def test_quiet_an_unreadable_placement_holds_the_close_out_with_a_need() -> None:
+    """Review p8-r4: a repo whose placement cannot be read is no `repo`: no collected
+    close-out, session, branch or PR is started; a Need names the read failure."""
+    snap = _quiet_landed("a", placements={REPO: "unread: settings.yaml does not parse"})
     plan = drive_pass(snap)
-    assert not [a for a in plan.actions if a.kind == "closeout-fr"]
-    assert [a.batch for a in plan.actions if a.kind == "closeout-held"] == ["a"]
+    assert not [a for a in plan.actions if a.kind in ("closeout", "closeout-fr")]
+    (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
+    assert "settings.yaml does not parse" in held.detail and "placement" in held.detail
+    assert plan.summary.closing == 0
 
 
 def test_repo_placement_keeps_the_verbs_hold_until_it_is_named() -> None:
     # under repo the reader `closeout_hold` keeps its meaning: never again until
     # `fr triage batch closeout <id>`, whatever the reasons now are
-    snap = _quiet_landed("a", a_events=[_quiet_hold("old")], placements={},
-                         closeout_reasons={"a": ""})  # fmt: skip
+    snap = _quiet_landed("a", a_events=[_quiet_hold("old")], placements={REPO: "repo"},
+                         closeout_retry=frozenset({"a"}))  # fmt: skip
     plan = drive_pass(snap)
     (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
     assert "fr triage batch closeout a --yes" in held.detail

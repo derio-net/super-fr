@@ -320,9 +320,9 @@ class Snapshot:
     # The repos whose `post_merge` this driver runs (p4-r2): a landed batch of one gets a
     # `post-merge` action at merge, gated or not, before any close-out of it.
     post_merge_repos: frozenset[str] = frozenset()
-    # Where each repo keeps fr's artifacts (`repo` | `quiet` | `stealth`), as the driver read it;
-    # a repo with no entry is `repo`. Under quiet or stealth the merge queue holds batch PRs
-    # only and owes no collected close-out (R15).
+    # Where each repo keeps fr's artifacts (`repo` | `quiet` | `stealth`, or `unread: <why>`,
+    # which is no `repo`: p8-r4), as the driver read it; a repo with no entry is `repo`. Under
+    # quiet or stealth the merge queue holds batch PRs only and owes no collected close-out.
     placements: Mapping[str, str] = field(default_factory=dict)
     # Collected close-outs (exit-gates R15, §D): the start markers from the judgements,
     # and, driver only, what the driver itself reads for each unfinished one, by item:
@@ -405,8 +405,8 @@ class Snapshot:
     # close-out's own R16 migration does not (gh#1569): `fr archive` would be refused, so
     # none starts until then.
     closeout_waits: Mapping[str, str] = field(default_factory=dict)
-    # batch id -> its close-out's hold reasons now, read under quiet and stealth (R9)
-    closeout_reasons: Mapping[str, str] = field(default_factory=dict)
+    # quiet/stealth batches whose held close-out's inputs on fr changed since its hold (R9)
+    closeout_retry: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

@@ -81,6 +81,9 @@ __all__ = [
     "owed_gates",
     "owned_stale",
     "plan_lines",
+    "UNREAD_CLONE",
+    "UNREAD_PLACEMENT",
+    "UNREAD_PLACEMENT",
     "quiet_closeout",
     "ran_steps",
     "recorded_closes",
@@ -593,26 +596,45 @@ def execute(
 # ------------------------------------------ the close-out under quiet and stealth (R8, R9)
 
 
+UNREAD_PLACEMENT = "unread: "
+"""The placement the driver records for a repo whose settings it could not read (review
+p8-r4), followed by why: no `repo`, so no collected close-out starts for it."""
+UNREAD_CLONE = "unread clone: "
+"""The placement of a repo whose clone itself could not be read (a fetch that failed, no
+clone): no `repo` either, and every other read of that clone fails the same way, so the
+driver's clone-unread handling (gh#991, gh#921) decides the pass, as before."""
+
+
 def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action], int]:
-    """What `drive_pass` plans for a landed, ungated batch of a quiet or stealth repo (spec
-    2026-12-03-metadata-off-product-branch R8, R9), and whether it is held (0 or 1).
+    """What `drive_pass` plans for a landed, ungated batch of a quiet or stealth repo, or of
+    one whose placement could not be read (spec 2026-12-03-metadata-off-product-branch R8,
+    R9), and whether it is held (0 or 1).
 
     The close-out is one in-process write to the placement branch (`fr.closeout.close_out`,
     run by the executor as a `closeout-fr` action): no session, no branch, no pull request,
-    no wave or repo to wait for. Not before it is due (`closeout_due`, as under `repo`). A
-    `closeout_hold` the executor recorded for it is a Need, and the close-out is planned
-    again only once the reasons a read finds now (`Snapshot.closeout_reasons`, "" for none)
-    differ from the ones it recorded; reasons that were not read keep the hold."""
+    no wave or repo to wait for. Not before it is due (`closeout_due`, as under `repo`). An
+    unread placement is a Need naming the read failure at once, and nothing starts (p8-r4). A
+    `closeout_hold` the executor recorded is a Need, and the close-out is planned again only
+    once the feature's inputs on the placement ref changed after it (`Snapshot.
+    closeout_retry`, p8-r5), or when the operator runs `fr closeout feature` by hand."""
     from fr.triage.batch import recorded_branch
 
+    feature = recorded_branch(batch)
+    repo = snap.repos.get(batch.id, "")
+    if (place := snap.placements.get(repo, "repo")).startswith((UNREAD_PLACEMENT, UNREAD_CLONE)):
+        why = place.removeprefix(UNREAD_CLONE).removeprefix(UNREAD_PLACEMENT)  # due or not
+        detail = (f"close-out of {feature} waits: the placement of {repo} cannot be read "
+                  f"({why}), so neither the in-process "
+                  "close-out nor a collected one starts until it can")  # fmt: skip
+        return [Action("closeout-held", batch.id, detail, key=feature)], 1
     if not due:
         return [], 0
     hold = closeout_hold(batch)
-    if hold is not None and snap.closeout_reasons.get(batch.id, hold.reason) == hold.reason:
-        detail = (f"close-out of {recorded_branch(batch)} held: {hold.reason}; record each "
-                  "outcome with `fr closeout outcome`, and the driver closes it out once the "
-                  "reasons change")  # fmt: skip
+    if hold is not None and batch.id not in snap.closeout_retry:
+        detail = (f"close-out of {feature} held: {hold.reason}; record what it names (an "
+                  "outcome with `fr closeout outcome`): the driver tries again once the "
+                  "feature's files on the placement branch change, or run `fr closeout "
+                  f"feature --feature {feature}` to retry now")  # fmt: skip
         return [Action("closeout-held", batch.id, detail, key=hold.item)], 1
-    feature = recorded_branch(batch)
     detail = f"close {feature} out in process: one write to the placement branch"
     return [Action("closeout-fr", batch.id, detail, key=feature)], 0

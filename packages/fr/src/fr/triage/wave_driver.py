@@ -104,6 +104,7 @@ class WaveDriver(
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass
         self.failed_write = False  # a forge write or a dispatch failed this pass (--once exits 1)
         self._first_seen: dict[str, datetime] = {}  # merged with no merge time known
+        self._placement_memo: dict[str, str] = {}  # per pass: repo -> its placement (p8-r4)
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)

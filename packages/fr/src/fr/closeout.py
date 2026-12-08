@@ -21,6 +21,7 @@ import shlex
 import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
@@ -1308,11 +1309,14 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
     return any(r.closeout for r in at_ref)
 
 
-def close_out_reasons(root: Path, *, feature: str) -> tuple[str, ...]:
-    """The reasons a close-out of *feature* would be held now, sorted; () when none would
-    be. Read through the view, writing nothing: the wave driver asks it for a feature it
-    recorded a hold for, and starts the close-out again only when the reasons changed
-    (R9). Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out` would."""
+def close_out_inputs_changed(root: Path, *, feature: str) -> datetime | None:
+    """When the inputs of *feature*'s close-out last changed on the placement ref: the
+    newest commit that touched its feature root or its ledger root (an outcome, a walk, a
+    gate pass recorded there). The wave driver tries a held close-out again only once this
+    is later than the hold it recorded (R9, review p8-r5); a hold no read can see (a filing
+    that failed) waits for it, or for an explicit `fr closeout feature`. None when no
+    commit touched either. Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out`
+    would."""
     from fr.artifacts import paths
     from fr.artifacts.view import view_for
 
@@ -1323,8 +1327,8 @@ def close_out_reasons(root: Path, *, feature: str) -> tuple[str, ...]:
     branch = {f.id: f.branch for f in view.features()}.get(fid)
     if branch is None:
         raise CloseOutRefused(f"{fid} has no owning branch at {view.ref}")
-    reading = _read_feature(Path(root), view, branch, Path(paths.FEATURES_DIR) / fid)
-    return tuple(sorted(h.reason for h in reading.holds))
+    at = view.last_change(branch, fid)
+    return datetime.fromisoformat(at) if at else None
 
 
 def close_out_here(root: Path, *, feature: str) -> CloseOut:
@@ -1351,7 +1355,7 @@ __all__ = [
     "close_out",
     "close_out_forge",
     "close_out_here",
-    "close_out_reasons",
+    "close_out_inputs_changed",
     "closed_out_at",
     "journal_scope_and_slug",
     "owed_artifacts",

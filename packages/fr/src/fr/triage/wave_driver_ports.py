@@ -149,6 +149,7 @@ class DriverState(Protocol):
     method_override: str | None
     warned: set[str]
     _first_seen: dict[str, datetime]
+    _placement_memo: dict[str, str]
     _ci: dict[str, bool]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
@@ -279,9 +280,11 @@ class DriverState(Protocol):
 
     def _archived(self, repo: str, merge_commit: str, branch: str | None = None) -> bool | None: ...
 
+    def _placement_of(self, repo: str) -> str: ...
+
     def _quiet(self, repo: str) -> bool: ...
 
-    def _quiet_reasons(self, repo: str, batch: Batch) -> dict[str, str]: ...
+    def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool: ...
 
     def _released(self, repo: str, merge_commit: str) -> bool | None: ...
 
@@ -504,9 +507,10 @@ class DriverPorts:
     write_architecture: Callable[..., Any]
     write_history: Callable[..., Any]
     # R8, R9 under quiet and stealth: the in-process close-out (`fr.closeout.close_out_here`,
-    # a `CloseOut`, read as Any) and the reasons it would be held now (a read, no write)
+    # a `CloseOut`, read as Any) and when its inputs on the placement ref last changed (a
+    # read, no write; `fr.closeout.close_out_inputs_changed`, a datetime or None)
     close_out_here: Callable[..., Any]
-    close_out_reasons: Callable[..., tuple[str, ...]]
+    close_out_inputs_changed: Callable[..., Any]
 
     # -- output
     say: Callable[[str], None]

@@ -18,7 +18,8 @@
 # a second run prints `already closed out` and changes nothing.
 #
 # Phase 8 (R8, R9): feat/e merges with step 2 unrecorded. The wave driver's own ports, as
-# the candidate wires them (`command_ports()`), read e's hold reasons with no write, and its
+# the candidate wires them (`command_ports()`), read when e's files on fr last changed with
+# no write (a held close-out's retry is keyed on it, review p8-r5), and its
 # pure pass plans one in-process `closeout-fr` action for e (no collected close-out, no
 # session item); its in-process close-out is held, then, once the step is recorded, closes
 # e out in exactly one commit on origin's `fr` with no other ref of origin moved. A full
@@ -257,8 +258,8 @@ from fr.triage.batch_drive import Snapshot, drive_pass
 from fr.triage.model import Batch
 
 ports, root, step = command_ports(), Path.cwd(), sys.argv[1]
-if step == "reasons":
-    print("reasons:", " | ".join(ports.close_out_reasons(root, feature="feat/e")))
+if step == "inputs":
+    print("inputs changed:", ports.close_out_inputs_changed(root, feature="feat/e") is not None)
 elif step == "plan":
     now = datetime.now(UTC)
     batch = Batch.model_validate({"id": "e", "title": "e", "ids": ["q#1"], "events": [
@@ -276,9 +277,9 @@ else:
 PY
 }
 fr_before="$(git --git-dir="$origin" rev-parse fr)"
-out="$(drive reasons)" || fail "the driver's reasons port: $out"
-expect_grep '^reasons: .*Test Plan step 2' "$out" "the driver reads e's hold reasons"
-[ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "reading the reasons wrote"
+out="$(drive inputs)" || fail "the driver's inputs port: $out"
+expect_grep '^inputs changed: True' "$out" "the driver reads when e's files on fr last changed"
+[ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "reading the inputs wrote"
 out="$(drive plan)" || fail "the driver's pass: $out"
 expect_grep '^action: closeout-fr e feat/e ' "$out" "the pass plans one in-process close-out of e"
 refuse_grep '^action: closeout ' "$out" "the pass plans no collected close-out under quiet"

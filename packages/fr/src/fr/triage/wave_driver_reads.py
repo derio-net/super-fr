@@ -323,30 +323,48 @@ class ReadsMixin(DriverState):
                 judged.append(replace(p, checks=verdict, failing=failing))
         return judged
 
-    def _quiet(self, repo: str) -> bool:
-        """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), as
-        its clone's view says; a repo with no clone, or one whose view cannot be located,
-        reads `repo` (the old path, refused elsewhere where it matters)."""
-        try:
-            view = self.view_of_repo(repo)
-        except TriageError:
-            return False
-        return view is not None and view.placement != "repo"
+    def _placement_of(self, repo: str) -> str:
+        """Where *repo* keeps fr's artifacts, read once per pass from its clone's settings
+        (memo reset by `_placements`): `repo`, `quiet`, `stealth`, `unread: <why>` when the
+        settings cannot be read, or `unread clone: <why>` when the clone cannot (review
+        p8-r4: never `repo` then, which would start a collected close-out, a session, a
+        branch and a PR for a repo that may be quiet)."""
+        from fr.settings import SettingsError, load_settings
+        from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
 
-    def _quiet_reasons(self, repo: str, batch: Batch) -> dict[str, str]:
-        """R9: for a quiet batch whose in-process close-out the driver recorded as held, the
-        reasons a close-out would be held now (`fr.closeout.close_out_reasons`, a read that
-        writes nothing), joined as the hold records them; {} when it holds none, or when
-        they cannot be read (the hold stands)."""
+        if repo not in self._placement_memo:
+            try:
+                path = self._fetched_reader(repo).path
+            except (GitError, TriageError) as exc:  # the clone itself: gh#991's handling
+                found = UNREAD_CLONE + (" ".join(str(exc).split()) or type(exc).__name__)
+            else:
+                try:
+                    found = str(load_settings(path).settings.placement)
+                except SettingsError as exc:
+                    found = UNREAD_PLACEMENT + (" ".join(str(exc).split()) or "unreadable")
+            self._placement_memo[repo] = found
+        return self._placement_memo[repo]
+
+    def _quiet(self, repo: str) -> bool:
+        """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by
+        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR
+        and no collected close-out is read or started for it)."""
+        return self._placement_of(repo) != "repo"
+
+    def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool:
+        """R9, review p8-r5: whether the inputs of a quiet batch's held close-out (its feature
+        root and ledger root on the placement ref) changed after the hold the driver recorded,
+        so a new attempt can find something different. False when there is no hold, or when
+        it cannot be read (the hold stands: a Need, never a retry each pass)."""
         from fr.triage.batch_drive import closeout_hold
 
-        if closeout_hold(batch) is None or (path := self.path_of(repo)) is None:
-            return {}
+        if (hold := closeout_hold(batch)) is None or (path := self.path_of(repo)) is None:
+            return False
         try:
-            found = self.ports.close_out_reasons(path, feature=recorded_branch(batch))
-        except Exception:  # noqa: BLE001 - unread reasons keep the hold
-            return {}
-        return {batch.id: "; ".join(found)}
+            at = self.ports.close_out_inputs_changed(path, feature=recorded_branch(batch))
+        except Exception:  # noqa: BLE001 - unread inputs keep the hold
+            return False
+        return at is not None and at > hold.at
 
     def _existing(
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False

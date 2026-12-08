@@ -18,7 +18,6 @@ from fr.triage.batch_dispatch import archive_conflict_brief
 from fr.triage.batch_drive import (
     ARCHIVED_BY_UNKNOWN_PR,
     closeout_event,
-    closeout_hold,
     closeout_item_id,
 )
 from fr.triage.batch_drive_types import Action
@@ -49,10 +48,12 @@ class ArchiveConflictMixin(DriverState):
     ) -> tuple[str, bool]:
         """R8: close the batch's feature out in process (`fr.closeout.close_out`): one
         commit and one push of the placement branch; no session, no branch, no PR. Closed
-        (or already) is recorded as the batch's close-out, archived; a hold (R9) as one
-        `closeout_hold` event keyed on its reasons, only when they differ from the one it
-        stands on, so the next pass shows one Need and plans nothing until they change. A
-        refusal writes nothing and is planned again next pass."""
+        (or already) is recorded as the batch's close-out, archived; a hold (R9) as a
+        `closeout_hold` event with the reasons `close_out` returned, whatever they are (a
+        filing that failed too: review p8-r5), so the next pass shows one Need and plans
+        nothing until the feature's inputs change after it. An attempt runs only then, so
+        each attempt records at most one event. A refusal writes nothing and is planned
+        again next pass."""
         from fr.settings import SettingsError
 
         if (path := self.path_of(repo)) is None:
@@ -63,12 +64,10 @@ class ArchiveConflictMixin(DriverState):
             return f"close-out of {action.key} refused, planned again next pass: {exc}", False
         filed = "".join(f"; filed {url}" for _, url in getattr(result, "filed", ()))
         if result.state == "held":
-            reason = "; ".join(sorted(h.reason for h in result.holds))
-            standing = closeout_hold(batch)
-            if standing is None or standing.reason != reason:
-                held = CloseoutHoldEvent(kind="closeout_hold", at=self.ports.now_after(batch),
-                                         item=result.feature, reason=reason)  # fmt: skip
-                self._append(judgements, facts, batch, held)
+            reason = "; ".join(sorted(h.reason for h in result.holds)) or "held, no reason given"
+            held = CloseoutHoldEvent(kind="closeout_hold", at=self.ports.now_after(batch),
+                                     item=result.feature, reason=reason)  # fmt: skip
+            self._append(judgements, facts, batch, held)
             return f"close-out of {result.feature} held: {reason}{filed}", True
         self._append(
             judgements, facts, batch,
