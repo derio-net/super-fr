@@ -230,9 +230,13 @@ rows:
       branch, and the architecture and origins pages still render.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_no_export_pr.py#test_export_path_is_refused_naming_the_one_durable_home
+      - super-fr:tests/unit/test_triage_no_export_pr.py#test_the_pure_pass_has_no_export_action_kind
+    status: ci
+    notes: 'pinned by test_triage_no_export_pr.py: no export action or entry, export.path
+      refused naming the state branch, old events still read'
   - id: pr-body-renders-spec
     capability: pull request body
     acceptance: A code PR whose spec and plan are not in its diff shows the spec's requirements
