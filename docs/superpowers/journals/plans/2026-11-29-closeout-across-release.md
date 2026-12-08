@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-closeout-across-release
 
 <!-- fr:journal kind=decision scope=plan id=p1-fixtures-reach-the-start-branch created=2026-11-30T00:01:10+00:00 phase=1 -->

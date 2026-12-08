@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-29-closeout-across-release
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-29T23:12:57+00:00 input=true -->
