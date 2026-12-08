@@ -99,6 +99,11 @@ class Effective:
     refused: tuple[tuple[str, int, str], ...] = ()
     """The ledger amendments the gate condition kept out (R6): (ledger path, index in its
     fragment, why). A placement move carries none of them."""
+    ledger_read: frozenset[str] = frozenset()
+    """The ledger fragment keys (`ledger/<fid>/<path>`) the fold read (review p4-r7)."""
+    ledger_dropped: tuple[tuple[str, str], ...] = ()
+    """The ledger files the fold dropped, each with why (`read_ledgers`): a placement move
+    refuses while any is there (p4-r7)."""
 
 
 class Admit(Protocol):
@@ -669,7 +674,7 @@ def _outside_fold(
         fid = _feature_id(key)
         if fid is not None:
             slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
-    ledgers, ledger_intro, ledger_notices = read_ledgers(
+    ledgers, ledger_intro, ledger_notices, ledger_dropped = read_ledgers(
         root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
         slugs=slugs,
     )  # fmt: skip
@@ -694,7 +699,12 @@ def _outside_fold(
         return replace(_empty(), notices=notices)
     admit = Admission(root, view, UNSET if forge is None else forge)  # type: ignore[arg-type]
     result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
-    return replace(result, notices=(*notices, *result.notices))
+    return replace(
+        result,
+        notices=(*notices, *result.notices),
+        ledger_read=frozenset(ledgers),
+        ledger_dropped=tuple(ledger_dropped),
+    )
 
 
 def _merged_outside(

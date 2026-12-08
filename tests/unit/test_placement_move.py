@@ -608,7 +608,8 @@ def test_a_move_carries_a_features_ledger_amendments_after_its_frozen_ones(
     git(root, "commit", "-qm", "ledger")
     frozen = _fragment(SPEC_A, [_row("alpha-spins")], [{**amend, "base": 0, "status": "ci"}])
     group = move.Group("feat__a", "feat/a", {f"{FRAG}/{SPEC_A}.yaml": ("100644", frozen.encode())})
-    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+    read = move.LedgerVerdict(read=frozenset({f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml"}))
+    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", read)
     carried = parse_fragment(
         group.files[f"{FRAG}/{SPEC_A}.yaml"][1].decode(), source=f"{SPEC_A}.yaml"
     )
@@ -626,7 +627,9 @@ def test_a_move_refuses_a_ledger_file_that_is_no_fragment(tmp_path: Path) -> Non
     git(root, "commit", "-qm", "ledger")
     group = move.Group("feat__a", "feat/a", {})
     with pytest.raises(move.MoveError, match="not an acceptance fragment"):
-        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+        move._carry_ledger(
+            group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", move.LedgerVerdict()
+        )
 
 
 def test_a_move_leaves_the_gate_pass_record_which_the_pr_comment_also_holds(
@@ -641,7 +644,9 @@ def test_a_move_leaves_the_gate_pass_record_which_the_pr_comment_also_holds(
     git(root, "add", "-A")
     git(root, "commit", "-qm", "ledger")
     group = move.Group("feat__a", "feat/a", {})
-    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+    move._carry_ledger(
+        group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", move.LedgerVerdict()
+    )
     assert group.files == {}
 
 
@@ -661,11 +666,12 @@ def test_p4_r7_a_move_refuses_a_ledger_amendment_the_quiet_fold_keeps_out(
     why = f"{key}: row alpha-spins stays as it was: ... does not carry gate:tester-passed"
     with pytest.raises(move.MoveError, match="gate:tester-passed"):
         move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
-                           [(key, 0, why)])  # fmt: skip
+                           move.LedgerVerdict(frozenset({key}), (), ((key, 0, why),)))  # fmt: skip
     assert group.files == {}
     # another feature's refusal does not hold this one back
     move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
-                       [("ledger/feat__b/x.yaml", 0, "b")])  # fmt: skip
+                       move.LedgerVerdict(frozenset({key}), (),
+                                          (("ledger/feat__b/x.yaml", 0, "b"),)))  # fmt: skip
     assert f"{FRAG}/{SPEC_A}.yaml" in group.files
 
 
@@ -678,5 +684,8 @@ def test_p4_r7_a_move_refuses_a_ledger_fragment_that_defines_rows(tmp_path: Path
     git(root, "add", "-A")
     git(root, "commit", "-qm", "ledger")
     group = move.Group("feat__a", "feat/a", {})
+    key = f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml"
+    dropped = move.LedgerVerdict(dropped=((key, "a ledger root holds amendments only, and "
+                                            "this fragment defines rows (planted)"),))  # fmt: skip
     with pytest.raises(move.MoveError, match="defines rows"):
-        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a", dropped)

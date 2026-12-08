@@ -1109,6 +1109,36 @@ def test_p4_r7_the_move_reads_the_quiet_folds_refusals(quiet: Product) -> None:
     quiet.feature("a", rows=[_gated()])
     quiet.merge("a")
     assert _walked(quiet).exit_code == 0  # no forge here: the label cannot be read
-    refused = move._ledger_refusals(quiet.root)
+    refused = move._ledger_verdict(quiet.root).refused
     assert [(k.split("/")[1], i) for k, i, _ in refused] == [("feat__a", 0)]
     assert "could not be read" in refused[0][2]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.yaml", yaml.safe_dump({"schema_version": 1, "feature": "a",
+                                   "repo": "derio-net/other", "amendments": []})),
+        ("nested/a.yaml", yaml.safe_dump({"schema_version": 1, "feature": "a", "repo": REPO,
+                                          "amendments": []})),
+    ],
+    ids=["other-repo", "nested-path"],
+)  # fmt: skip
+def test_p4_r7_a_move_refuses_every_ledger_file_the_fold_dropped(
+    quiet: Product, name: str, text: str
+) -> None:
+    """The move reads the fold's own verdict (`read_ledgers`): what the fold dropped, the
+    move refuses, naming the file and why."""
+    from fr.placement import move
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _plant(quiet, name, text)
+    verdict = move._ledger_verdict(quiet.root)
+    key = f"ledger/feat__a/{KIND_DIRS['acceptance-fragment']}/{name}"
+    assert [k for k, _ in verdict.dropped] == [key] and key not in verdict.read
+    ref = f"refs/remotes/{quiet.fr_push[0]}/{quiet.fr_push[1]}"
+    git(quiet.wt, "fetch", "-q", quiet.fr_push[0])
+    group = move.Group("feat__a", "feat/a", {})
+    with pytest.raises(move.MoveError, match=key.replace(".", r"\.")):
+        move._carry_ledger(group, quiet.wt, ref, quiet.space, "feat__a", verdict)

@@ -83,7 +83,7 @@ def read_ledgers(
     *,
     repo: str | None = None,
     slugs: Mapping[str, frozenset[str]] | None = None,
-) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
+) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str], list[tuple[str, str]]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
     of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
 
@@ -91,7 +91,10 @@ def read_ledgers(
     fragment that does not parse, defines rows, names another `repo:` than *repo* (the
     frozen fragments' identity, when known) or a feature its owner's frozen root does not
     hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
-    is not judged) is dropped whole with a notice."""
+    is not judged) is dropped whole with a notice, and so is any other file below the
+    fragment directory (nested, or not `.yaml`). The fourth value lists each dropped file
+    as (key, why): a placement move refuses exactly these (review p4-r7), so the move and
+    the fold cannot disagree on what a ledger root holds."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
     from fr.placement.merged import _Git, pushed_ref
@@ -99,6 +102,12 @@ def read_ledgers(
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
     notices: list[str] = []
+    dropped: list[tuple[str, str]] = []
+
+    def drop(key: str, why: str) -> None:
+        notices.append(f"{key}: {why}")
+        dropped.append((key, why))
+
     times: list[int] | None = None
     frag_rel = FRAGMENTS_DIR.as_posix()
     for feature in view.features:
@@ -115,8 +124,14 @@ def read_ledgers(
         rel = ledger_root(space, feature.feature).resolve().relative_to(top.resolve()).as_posix()
         base = f"{rel}/{frag_rel}/"
         try:
-            names = [n for n in _ls(top, tip, base) if n.endswith(".yaml") and "/" not in
+            listed = _ls(top, tip, base)
+            names = [n for n in listed if n.endswith(".yaml") and "/" not in
                      n.removeprefix(base)]  # fmt: skip
+            for other in sorted(set(listed) - set(names)):
+                drop(
+                    f"{LEDGER_DIR}/{feature.feature}/{other.removeprefix(f'{rel}/')}",
+                    f"not read: a ledger root's fragments are {frag_rel}/*.yaml, directly",
+                )
             if not names:
                 continue
             log = git.out(
@@ -149,20 +164,22 @@ def read_ledgers(
             try:
                 frag = parse_fragment(tips[name], source=key)
             except AcceptanceError as e:
-                notices.append(f"{key}: not read: {e}")
+                drop(key, f"not read: {e}")
                 continue
             held = (slugs or {}).get(feature.feature) or frozenset()
             if (repo is not None and frag.repo != repo) or (held and frag.feature not in held):
-                notices.append(
-                    f"{key}: not read: it names feature {frag.feature} of {frag.repo}, and "
+                drop(
+                    key,
+                    f"not read: it names feature {frag.feature} of {frag.repo}, and "
                     f"{feature.feature} holds {', '.join(sorted(held)) or 'no fragment'} of "
-                    f"{repo or frag.repo}"
+                    f"{repo or frag.repo}",
                 )
                 continue
             if frag.rows:
-                notices.append(
-                    f"{key}: a ledger root holds amendments only, and this fragment defines "
-                    f"rows ({', '.join(r.id for r in frag.rows)}); none of it is read"
+                drop(
+                    key,
+                    "a ledger root holds amendments only, and this fragment defines "
+                    f"rows ({', '.join(r.id for r in frag.rows)}); none of it is read",
                 )
                 continue
             fragments[key] = frag
@@ -178,7 +195,7 @@ def read_ledgers(
                 ct = commits[sha_i][1] if commits else 0
                 pos = _position(times or [], ct, feature.position)
                 intro[(key, k)] = (pos, 1, ct, sha_i)
-    return fragments, intro, notices
+    return fragments, intro, notices, dropped
 
 
 def _amendments_of(text: str, source: str) -> list[Amendment]:

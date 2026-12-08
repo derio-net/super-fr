@@ -39,7 +39,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -596,7 +596,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"left in place: {fid} is not merged; its branch moves with "
             "`fr placement migrate-branch` (R28)"
         )
-    refused = _ledger_refusals(ctx.root) if view.features else ()
+    verdict = _ledger_verdict(ctx.root) if view.features else LedgerVerdict()
     groups: list[Group] = []
     for feature in view.features:
         commit, why = frozen_commit(feature, space.placement, ctx.root)
@@ -614,25 +614,37 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"{ct} +0000",
         )
         refuse_foreign(group.content(), f"{rel}/ on {space.placement}")
-        _carry_ledger(group, top, found[1], space, feature.feature, refused)
+        _carry_ledger(group, top, found[1], space, feature.feature, verdict)
         groups.append(group)
     return groups
 
 
-def _ledger_refusals(root: Path) -> tuple[tuple[str, int, str], ...]:
-    """The ledger amendments the quiet or stealth fold keeps out (R6's gate condition):
-    a move must carry none of them (review p4-r7). A fold that fails refuses the move."""
+@dataclass(frozen=True)
+class LedgerVerdict:
+    """What the quiet or stealth fold made of the ledger roots (review p4-r7): the fragment
+    keys it read, the files it dropped (key, why) and the amendments its gate condition
+    kept out (key, index, why). A move carries exactly what the fold counts, read from the
+    same `fr.acceptance.ledger_fold.read_ledgers`, so the two cannot drift."""
+
+    read: frozenset[str] = frozenset()
+    dropped: tuple[tuple[str, str], ...] = ()
+    refused: tuple[tuple[str, int, str], ...] = ()
+
+
+def _ledger_verdict(root: Path) -> LedgerVerdict:
+    """The fold's `LedgerVerdict` for *root*. A fold that fails refuses the move."""
     from fr.acceptance.fold import clear_fold_cache, effective
     from fr.acceptance.model import AcceptanceError
 
     clear_fold_cache()
     try:
-        return effective(root).refused
+        found = effective(root)
     except AcceptanceError as e:
         raise MoveError(
             f"fr placement move: refused: the acceptance fold cannot be read, so the ledger "
             f"amendments it admits are unknown: {e}"
         ) from e
+    return LedgerVerdict(found.ledger_read, found.ledger_dropped, found.refused)
 
 
 def _carry_ledger(
@@ -641,7 +653,7 @@ def _carry_ledger(
     ref: str,
     space: paths.ArtifactSpace,
     fid: str,
-    refused: Collection[tuple[str, int, str]] = (),
+    verdict: LedgerVerdict,
 ) -> None:
     """Carry *fid*'s ledger root (R6: what was recorded after its merge, at the pushed *ref*)
     with its group: each ledger fragment's amendments are appended, in order, to the
@@ -652,15 +664,17 @@ def _carry_ledger(
     carried. Any other ledger file has no home outside quiet and stealth and is named,
     never dropped silently.
 
-    Review p4-r7: under `repo` no gate condition judges an amendment again, so the move
-    refuses, naming each row and its missing label, while the quiet fold keeps any of this
-    feature's ledger amendments out (*refused*, `Effective.refused`); and it refuses a
-    ledger fragment that defines rows, which the fold never reads."""
-    mine = [why for key, _, why in refused if key.startswith(f"{paths.LEDGER_DIR}/{fid}/")]
-    if mine:
+    Review p4-r7: under `repo` nothing judges a ledger amendment again, so the move carries
+    only what the fold counts (*verdict*). It refuses, naming each file or row and why,
+    while the fold dropped any of this feature's ledger files, did not read one, or kept
+    any of its amendments out for a missing label."""
+    prefix = f"{paths.LEDGER_DIR}/{fid}/"
+    held = [f"{key}: {why}" for key, why in verdict.dropped if key.startswith(prefix)]
+    held += [why for key, _, why in verdict.refused if key.startswith(prefix)]
+    if held:
         raise MoveError(
-            "fr placement move: refused: the fold does not count these ledger amendments, and "
-            "a move would make them count: " + "; ".join(mine)
+            "fr placement move: refused: the fold does not count these ledger files or "
+            "amendments, and a move would make them count: " + "; ".join(held)
         )
     from fr.acceptance.edit import append_amendment, render_fragment
     from fr.acceptance.fragment import parse_fragment
@@ -678,6 +692,11 @@ def _carry_ledger(
             raise MoveError(
                 f"fr placement move: refused: {path} in {fid}'s ledger root is not an "
                 "acceptance fragment, which is all a move carries from a ledger root"
+            )
+        if f"{prefix}{name}" not in verdict.read:
+            raise MoveError(
+                f"fr placement move: refused: {path} in {fid}'s ledger root is not one the "
+                "fold reads, so a move would make it count"
             )
         try:
             ledger = parse_fragment(data.decode(), source=path)
