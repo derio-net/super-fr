@@ -27,3 +27,12 @@ Every pytest process runs _pytest.pathlib.cleanup_numbered_dir over $TMPDIR/pyte
 ### rc-selection · root-cause · --fr-scope keeps most of the suite for a branch touching widely imported modules, and collects all of it in every worker
 
 For feat/metadata-off-product-branch: 612 of 1,086 test files, ~4,490 CI-s. Direct importers of changed modules alone are ~2,490 CI-s, so no import rule can reach 5 minutes; the tier needs a time budget. Two smaller leaks: a run artifact (a plan's _meta.yaml, 01.yaml) selected every test that names that file name (94 files each), and every xdist worker collected all 24,698 items (~40 s each) before deselecting.
+
+<!-- fr:journal kind=finding scope=debug id=f-bounded-tier created=2026-12-08T09:14:00+00:00 state=fixed -->
+### f-bounded-tier · finding [fixed] · The fast tier is bounded: budget 120 CI-s, deadline 240 s, nearest tests first
+
+tests/fr_scope.py gains rank/file_costs/within_budget/order_key/may_collect; tests/conftest.py gains --fr-scope-budget and --fr-scope-deadline (each refuses without --fr-scope, each prints one line naming what CI runs instead), skips collecting files the tier cannot keep, and sends its summary lines from xdist workers to the controller (before, a parallel tier printed none). A run artifact no longer selects by file name. .fr/ci.yaml's fast_tier uses both bounds at -n 4; .test_durations is refreshed from CI run 47135818464 (it lacked 8,055 of 24,698 tests, which the budget would have priced at the median).
+
+Pinned by tests/unit/test_fr_scope.py (ranking, budget, deadline, collection, xdist lines, run-artifact mentions) and tests/unit/test_tests_mode.py::test_this_repo_declares_its_own_fast_tier.
+
+Measured on this host: a change to the 44 widely imported modules the other run touches took 4 min 18 s (load 21-33): 1,561 tests run, 22 left by the deadline. Before, the same selection at a 300 CI-s budget took 26 min (load 36-47) and the unbudgeted tier 32-72 min. This branch's own tier: 3 min 12 s, 5,843 passed. Not run locally any more: the selected files beyond the budget, listed by count each run; CI's full lane still runs every test.
