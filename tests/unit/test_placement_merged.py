@@ -1101,3 +1101,14 @@ def test_p4_r6_a_ledger_fragment_naming_another_identity_is_dropped_with_a_notic
     folded = _fold(quiet.root)  # another repo would make the fold refuse every view
     assert _st(folded) == "not-implemented"
     assert any("not read: it names feature" in n for n in folded.notices), folded.notices
+
+
+def test_p4_r7_the_move_reads_the_quiet_folds_refusals(quiet: Product) -> None:
+    from fr.placement import move
+
+    quiet.feature("a", rows=[_gated()])
+    quiet.merge("a")
+    assert _walked(quiet).exit_code == 0  # no forge here: the label cannot be read
+    refused = move._ledger_refusals(quiet.root)
+    assert [(k.split("/")[1], i) for k, i, _ in refused] == [("feat__a", 0)]
+    assert "could not be read" in refused[0][2]

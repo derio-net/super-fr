@@ -39,7 +39,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -596,6 +596,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"left in place: {fid} is not merged; its branch moves with "
             "`fr placement migrate-branch` (R28)"
         )
+    refused = _ledger_refusals(ctx.root) if view.features else ()
     groups: list[Group] = []
     for feature in view.features:
         commit, why = frozen_commit(feature, space.placement, ctx.root)
@@ -613,12 +614,35 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"{ct} +0000",
         )
         refuse_foreign(group.content(), f"{rel}/ on {space.placement}")
-        _carry_ledger(group, top, found[1], space, feature.feature)
+        _carry_ledger(group, top, found[1], space, feature.feature, refused)
         groups.append(group)
     return groups
 
 
-def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace, fid: str) -> None:
+def _ledger_refusals(root: Path) -> tuple[tuple[str, int, str], ...]:
+    """The ledger amendments the quiet or stealth fold keeps out (R6's gate condition):
+    a move must carry none of them (review p4-r7). A fold that fails refuses the move."""
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.acceptance.model import AcceptanceError
+
+    clear_fold_cache()
+    try:
+        return effective(root).refused
+    except AcceptanceError as e:
+        raise MoveError(
+            f"fr placement move: refused: the acceptance fold cannot be read, so the ledger "
+            f"amendments it admits are unknown: {e}"
+        ) from e
+
+
+def _carry_ledger(
+    group: Group,
+    top: Path,
+    ref: str,
+    space: paths.ArtifactSpace,
+    fid: str,
+    refused: Collection[tuple[str, int, str]] = (),
+) -> None:
     """Carry *fid*'s ledger root (R6: what was recorded after its merge, at the pushed *ref*)
     with its group: each ledger fragment's amendments are appended, in order, to the
     feature's fragment of the same name (created with no rows when absent). The ledger is
@@ -626,7 +650,18 @@ def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace,
     frozen ones, as the source did. The gate-pass record (`gate-passes.yaml`, R7) repeats
     the merged PR's gate-pass comments, and the forge stays the gate ledger, so it is not
     carried. Any other ledger file has no home outside quiet and stealth and is named,
-    never dropped silently."""
+    never dropped silently.
+
+    Review p4-r7: under `repo` no gate condition judges an amendment again, so the move
+    refuses, naming each row and its missing label, while the quiet fold keeps any of this
+    feature's ledger amendments out (*refused*, `Effective.refused`); and it refuses a
+    ledger fragment that defines rows, which the fold never reads."""
+    mine = [why for key, _, why in refused if key.startswith(f"{paths.LEDGER_DIR}/{fid}/")]
+    if mine:
+        raise MoveError(
+            "fr placement move: refused: the fold does not count these ledger amendments, and "
+            "a move would make them count: " + "; ".join(mine)
+        )
     from fr.acceptance.edit import append_amendment, render_fragment
     from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
@@ -648,6 +683,11 @@ def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace,
             ledger = parse_fragment(data.decode(), source=path)
         except (AcceptanceError, UnicodeDecodeError) as e:
             raise MoveError(f"fr placement move: refused: {path}: {e}") from e
+        if ledger.rows:
+            raise MoveError(
+                f"fr placement move: refused: {path} defines rows "
+                f"({', '.join(r.id for r in ledger.rows)}); a ledger root holds amendments only"
+            )
         old = group.files.get(name)
         text = old[1].decode() if old else render_fragment(ledger.feature, ledger.repo, ())
         for amendment in ledger.amendments:

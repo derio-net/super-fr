@@ -643,3 +643,40 @@ def test_a_move_leaves_the_gate_pass_record_which_the_pr_comment_also_holds(
     group = move.Group("feat__a", "feat/a", {})
     move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
     assert group.files == {}
+
+
+def test_p4_r7_a_move_refuses_a_ledger_amendment_the_quiet_fold_keeps_out(
+    tmp_path: Path,
+) -> None:
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    amend = {"row": "alpha-spins", "op": "set-status", "base": 1, "status": "manual",
+             "notes": "n", "why": "w"}  # fmt: skip
+    key = f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml"
+    _write(root, key, _fragment(SPEC_A, [], [amend]))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    group = move.Group("feat__a", "feat/a", {})
+    why = f"{key}: row alpha-spins stays as it was: ... does not carry gate:tester-passed"
+    with pytest.raises(move.MoveError, match="gate:tester-passed"):
+        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
+                           [(key, 0, why)])  # fmt: skip
+    assert group.files == {}
+    # another feature's refusal does not hold this one back
+    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a",
+                       [("ledger/feat__b/x.yaml", 0, "b")])  # fmt: skip
+    assert f"{FRAG}/{SPEC_A}.yaml" in group.files
+
+
+def test_p4_r7_a_move_refuses_a_ledger_fragment_that_defines_rows(tmp_path: Path) -> None:
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    _write(root, f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml",
+           _fragment(SPEC_A, [_row("planted")], []))  # fmt: skip
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    group = move.Group("feat__a", "feat/a", {})
+    with pytest.raises(move.MoveError, match="defines rows"):
+        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
