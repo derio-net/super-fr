@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import time
 import tomllib
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -886,8 +887,76 @@ def _fr_release_pin_never_hits_the_network(monkeypatch: pytest.MonkeyPatch) -> N
 # -- the fast advisory tier and its advisory line (spec 2026-11-19-local-suite-cost R6, R7)
 
 
+def suite_temp_root(checkout: Path) -> Path:
+    """This checkout's own pytest temp root, `$TMPDIR/fr-suite-<hash of its path>`."""
+    import hashlib
+    import tempfile
+
+    digest = hashlib.sha256(str(checkout.resolve()).encode()).hexdigest()[:12]
+    return Path(tempfile.gettempdir()) / f"fr-suite-{digest}"
+
+
 def pytest_configure(config: pytest.Config) -> None:
     records_audit.register(config)
+    # pytest deletes, at exit, every old numbered dir of its temp root that no live
+    # session locks. The default root is shared by every session on the host, so each
+    # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session
+    # of this suite uses its checkout's own root, unless told otherwise. A worker takes
+    # the controller's basetemp and needs none.
+    if (
+        getattr(config, "workerinput", None) is None
+        and not config.option.basetemp
+        and "PYTEST_DEBUG_TEMPROOT" not in os.environ
+    ):
+        root = suite_temp_root(config.rootpath)
+        root.mkdir(mode=0o700, exist_ok=True)
+        os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
+    deadline = config.getoption("--fr-scope-deadline")
+    if deadline is not None:
+        if config.getoption("--fr-scope") is None:
+            raise pytest.UsageError("--fr-scope-deadline needs --fr-scope")
+        # One wall-clock deadline for the whole session: an xdist worker takes the
+        # controller's (`pytest_configure_node`), so all of them stop together.
+        workerinput = getattr(config, "workerinput", None)
+        if workerinput is not None and "fr_scope_deadline_at" in workerinput:
+            at = float(workerinput["fr_scope_deadline_at"])
+        else:
+            at = time.time() + deadline
+        config._fr_scope_deadline_at = at  # type: ignore[attr-defined]
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """xdist: hand each worker the controller's deadline."""
+    at = getattr(node.config, "_fr_scope_deadline_at", None)
+    if at is not None:
+        node.workerinput["fr_scope_deadline_at"] = at
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Past `--fr-scope-deadline`, a test that has not started is skipped (gh#1940)."""
+    at = getattr(item.config, "_fr_scope_deadline_at", None)
+    if at is not None and time.time() > at:
+        from tests.fr_scope import DEADLINE_REASON
+
+        pytest.skip(DEADLINE_REASON)
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """xdist: a worker sends the fast tier's summary lines to the controller, which
+    collects nothing and so would print none of them."""
+    workeroutput = getattr(session.config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["fr_scope_lines"] = list(getattr(session.config, "_fr_scope_unreached", []))
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    """xdist: the controller prints one worker's fast-tier lines (all workers agree)."""
+    lines = getattr(node, "workeroutput", {}).get("fr_scope_lines")
+    if lines and not getattr(node.config, "_fr_scope_unreached", None):
+        node.config._fr_scope_unreached = list(lines)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -914,6 +983,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "with --fr-scope: run only the nearest selected test files that fit SECONDS "
             "of CI time (.test_durations), changed test files and the smoke set always; "
             "names how many it left to CI (tests/fr_scope.py, gh#1940)"
+        ),
+    )
+    parser.addoption(
+        "--fr-scope-deadline",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "with --fr-scope: run the kept tests nearest first and skip every test not "
+            "started SECONDS after the session began; names how many it left to CI "
+            "(tests/fr_scope.py, gh#1940)"
         ),
     )
     parser.addoption(
@@ -1011,9 +1091,38 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             config, scope.index, scope.changed, scope.selected, kept, budget
         )
         dropped += cut
+    if budget is not None or config.getoption("--fr-scope-deadline") is not None:
+        kept = _nearest_first(config, scope, kept)
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def _durations(config: pytest.Config) -> dict[str, float]:
+    """`.test_durations` (pytest-split's per-test CI seconds), or nothing."""
+    try:
+        loaded = json.loads((config.rootpath / ".test_durations").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _nearest_first(
+    config: pytest.Config, scope: _FrScope, kept: list[pytest.Item]
+) -> list[pytest.Item]:
+    """The kept items, smoke first, then nearest file first (`tests.fr_scope.order_key`),
+    so a deadline leaves the farthest ones to CI. A file's own order is kept."""
+    from tests.fr_scope import file_costs, order_key, rank
+
+    root = config.rootpath
+    ranks = rank(scope.index, scope.changed, scope.selected)
+    costs = file_costs((i.nodeid for i in kept), _durations(config))
+
+    def key(item: pytest.Item) -> tuple[bool, tuple[int, float, str]]:
+        rel = item.path.relative_to(root).as_posix()
+        return (item.get_closest_marker("smoke") is None, order_key(rel, ranks, costs))
+
+    return sorted(kept, key=key)
 
 
 def _fr_scope_budget(
@@ -1030,18 +1139,15 @@ def _fr_scope_budget(
     from tests.fr_scope import budget_line, file_costs, rank, within_budget
 
     root = config.rootpath
-    durations_file = root / ".test_durations"
-    try:
-        durations = json.loads(durations_file.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        durations = {}
+    durations = _durations(config)
     ranks: dict[str, int] = dict(rank(index, changed, selected))  # type: ignore[arg-type]
     budgeted = [i for i in kept if not i.get_closest_marker("smoke")]
     files = {i.path.relative_to(root).as_posix() for i in budgeted}
     ranks = {rel: ranks.get(rel, 4) for rel in files}
     costs = file_costs((i.nodeid for i in budgeted), durations)
     keep_files = within_budget(ranks, costs, budget)
-    out, cut = [], []
+    out: list[pytest.Item] = []
+    cut: list[pytest.Item] = []
     for item in kept:
         rel = item.path.relative_to(root).as_posix()
         (out if item.get_closest_marker("smoke") or rel in keep_files else cut).append(item)
@@ -1061,6 +1167,14 @@ def pytest_terminal_summary(terminalreporter: object, config: pytest.Config) -> 
 
     for line in getattr(config, "_fr_scope_unreached", []):
         terminalreporter.write_line(line)  # type: ignore[attr-defined]
+    deadline = config.getoption("--fr-scope-deadline")
+    if deadline is not None:
+        from tests.fr_scope import DEADLINE_REASON, deadline_line
+
+        skipped = terminalreporter.stats.get("skipped", [])  # type: ignore[attr-defined]
+        not_run = sum(1 for report in skipped if DEADLINE_REASON in str(report.longrepr))
+        if not_run:
+            terminalreporter.write_line(deadline_line(deadline, not_run))  # type: ignore[attr-defined]
     reasons = session_reasons(config)
     if reasons:
         # The reasons on a line of their own, then the fixed line fr matches whole.

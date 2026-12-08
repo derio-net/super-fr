@@ -376,6 +376,27 @@ def keep_item(
     return "smoke" in marks or rel_path in selected
 
 
+DEADLINE_REASON = "fr-scope: deadline reached; CI runs it"
+
+
+def order_key(
+    rel: str, ranks: Mapping[str, int], cost: Mapping[str, float]
+) -> tuple[int, float, str]:
+    """The order the fast tier runs its files in: nearest rank first, cheapest first
+    within a rank (gh#1940), so a deadline cuts the farthest tests. A file with no rank
+    (kept for its markers only) goes last. Sort items with it stably: a file's own
+    order is kept."""
+    return (ranks.get(rel, 4), cost.get(rel, 0.0), rel)
+
+
+def deadline_line(deadline: float, not_run: int) -> str:
+    """The one line saying how many kept tests a deadline left to CI."""
+    return (
+        f"fr-scope: deadline {deadline:g} s reached: {not_run} "
+        f"test{'' if not_run == 1 else 's'} not run; CI runs them"
+    )
+
+
 def may_collect(rel: str, index: ImportIndex, selected: set[str], *, own_artifacts: bool) -> bool:
     """Whether the fast tier collects test file *rel* at all (gh#1940): a selected file,
     or one whose source names a marker `keep_item` keeps it for (`smoke`, and
@@ -405,6 +426,7 @@ def advisory_reasons(
     testpaths_overridden: bool,
     collect_only: bool = False,
     fr_scope_budget: float | None = None,
+    fr_scope_deadline: float | None = None,
 ) -> list[str]:
     """Why a session is not the whole configured suite (R7); empty when it is.
     `args_source` is the name of pytest's `Config.ArgsSource`: only `TESTPATHS`
@@ -415,6 +437,8 @@ def advisory_reasons(
         reasons.append("--fr-scope")
     if fr_scope_budget is not None:
         reasons.append(f"--fr-scope-budget {fr_scope_budget:g}")
+    if fr_scope_deadline is not None:
+        reasons.append(f"--fr-scope-deadline {fr_scope_deadline:g}")
     if markexpr.strip():
         reasons.append(f"-m {markexpr!r}")
     if keyword.strip():
@@ -464,4 +488,5 @@ def session_reasons(config: Any) -> list[str]:
         ),
         collect_only=bool(getattr(o, "collectonly", False)),
         fr_scope_budget=config.getoption("--fr-scope-budget"),
+        fr_scope_deadline=config.getoption("--fr-scope-deadline"),
     )

@@ -699,3 +699,57 @@ def test_only_files_that_can_hold_a_kept_test_are_collected(tmp_path: Path) -> N
     assert not may_collect("tests/unit/test_top.py", index, selected, own_artifacts=False)
     assert not may_collect("tests/unit/test_reads.py", index, selected, own_artifacts=False)
     assert may_collect("tests/unit/test_reads.py", index, selected, own_artifacts=True)
+
+
+def test_a_deadline_without_the_fast_tier_is_refused(session_repo: Path) -> None:
+    done = _session(session_repo, "--collect-only", "--fr-scope-deadline", "10")
+    assert done.returncode != 0
+    assert "--fr-scope-deadline needs --fr-scope" in done.stdout + done.stderr
+
+
+def test_the_deadline_skips_what_has_not_started_and_says_so(session_repo: Path) -> None:
+    """gh#1940: a deadline already passed runs nothing, skips every kept test with a
+    reason naming CI, and the summary counts them."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(session_repo, "-m", "", "--fr-scope", "HEAD", "--fr-scope-deadline", "0")
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "4 skipped" in done.stdout, done.stdout
+    lines = _summary_lines(done.stdout)
+    assert "fr-scope: deadline 0 s reached: 4 tests not run; CI runs them" in lines, lines
+    at = lines.index(ADVISORY_LINE)
+    assert "--fr-scope-deadline 0" in lines[at - 1]
+
+
+def test_the_kept_items_run_nearest_first() -> None:
+    from tests.fr_scope import order_key
+
+    ranks = {"t/test_far.py": 3, "t/test_near.py": 0, "t/test_mid.py": 2}
+    cost = {"t/test_far.py": 1.0, "t/test_near.py": 9.0, "t/test_mid.py": 1.0}
+    ids = ["t/test_far.py::a", "t/test_mid.py::b", "t/test_near.py::c", "t/test_near.py::d"]
+    ordered = sorted(ids, key=lambda n: order_key(n.split("::")[0], ranks, cost))
+    assert ordered == [
+        "t/test_near.py::c",
+        "t/test_near.py::d",
+        "t/test_mid.py::b",
+        "t/test_far.py::a",
+    ]
+
+
+def test_the_fast_tier_lines_print_under_xdist(session_repo: Path) -> None:
+    """gh#1940: under `-n`, only workers collect, so the lines they compute travel to the
+    controller (`workeroutput`); before, a parallel fast tier printed none of them."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(session_repo, "-n", "2", "--fr-scope", "HEAD", "--fr-scope-budget", "0")
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = _summary_lines(done.stdout)
+    assert any(line.startswith("fr-scope: budget 0 s of CI time: ran 0 of") for line in lines), (
+        lines
+    )

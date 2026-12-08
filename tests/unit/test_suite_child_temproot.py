@@ -23,3 +23,23 @@ def test_a_child_pytest_gets_a_temp_root_inside_this_sessions(
     root = Path(os.environ["PYTEST_DEBUG_TEMPROOT"])
     assert root.is_dir()
     assert root.resolve().is_relative_to(tmp_path_factory.getbasetemp().resolve())
+
+
+def test_this_sessions_temp_root_belongs_to_this_checkout(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """The suite itself exits through the same cleanup, so its root is per checkout:
+    a session deletes only its own checkout's earlier runs, never another session's."""
+    from tests.conftest import suite_temp_root
+
+    root = suite_temp_root(Path(__file__).resolve().parents[2])
+    assert root.name.startswith("fr-suite-")
+    base = tmp_path_factory.getbasetemp().resolve()
+    assert base.is_relative_to(root.resolve()), base
+
+
+def test_the_checkout_root_is_stable_and_distinct(tmp_path: Path) -> None:
+    from tests.conftest import suite_temp_root
+
+    assert suite_temp_root(tmp_path / "a") == suite_temp_root(tmp_path / "a")
+    assert suite_temp_root(tmp_path / "a") != suite_temp_root(tmp_path / "b")
