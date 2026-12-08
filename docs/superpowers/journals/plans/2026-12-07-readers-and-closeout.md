@@ -507,3 +507,8 @@ the ledger read and the gate admission live in their own module, fr.acceptance.l
 ### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
 
 the three marker readers now share parse_gate_pass, which removed the prefix matching each kept; the gate-pass file model sits in fr.verification.gate_passes beside the marker it repeats
+
+<!-- fr:journal kind=decision scope=plan id=p4-move-carries-only-what-the-fold-counts created=2026-12-08T05:21:42+00:00 phase=4 -->
+### p4-move-carries-only-what-the-fold-counts · decision · A placement move carries exactly the ledger fragments and amendments the quiet fold counts, else refuses (supersedes p4-move-carries-ledger) (phase 4)
+
+Supersedes p4-move-carries-ledger, which as built appended every ledger amendment and dropped ledger rows silently, so an unlabelled gated walk counted after a move to repo (review p4-r7). The move carries the fold's own verdict: the ledger fragments read_ledgers parsed and admitted, minus the amendments the gate condition refused, never bytes re-read from the moving ref. It refuses, naming each file or row and why, while any of a feature's ledger files was dropped or not read, or had an amendment kept out. gate-passes.yaml is still not carried: it repeats the PR's gate-pass record.
