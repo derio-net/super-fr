@@ -158,10 +158,15 @@ rows:
       status in every view of the matrix, when artifacts are on the fr branch.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R6
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
-      candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_merged.py#test_a_ledger_status_change_counts_in_every_view
+      - super-fr:tests/unit/test_placement_merged.py#test_a_status_change_for_a_merged_feature_lands_in_its_ledger_root
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_quiet_closeout
+    status: ci
+    notes: ledger root fold unit-pinned (every view, order, gated walk label) and walked
+      end to end on the installed candidate by tests/scenarios/quiet-closeout.sh
     scenario: tests/scenarios/quiet-closeout.sh
   - id: gate-pass-walks-owed
     capability: gates
