@@ -159,3 +159,10 @@ After merging main, the 1->2 rewrite refused docs/superpowers/specs/2026-11-27-o
 Step: pre-merge — CI: `tests/unit/test_spec_requirements_list.py` parses a two-column table, the equivalent list and the legacy three-column table to equal `Requirements`, with `\|` read as `|`; raises naming the line for a three-cell row, a row without outer pipes and an `R9a.` line; joins continuation lines; and raises the existing id errors for the table form (row `spec-requirements-table-read`).
 
 Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_list.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-08T18:11:51+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_table_migration.py` rewrites a list spec (including wrapped requirements and a CRLF file) to the table, keeps every other line and the line endings, and stamps it; only stamps a table spec, a legacy-table spec, a prose-only section and a spec with no section; folds a multi-paragraph requirement (paragraphs and bullets) into its cell with `<br>`; leaves byte-identical, and reports with file, line, cause and hand fix, a spec with a malformed id such as `R09.` and one whose round trip fails; never locates an archived spec; and reaches 2 from 1 hop by hop (row `spec-requirements-table-migrate`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_table_migration.py passed
