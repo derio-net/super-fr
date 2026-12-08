@@ -589,3 +589,41 @@ def test_inside_refuses_a_symlinked_directory_on_the_way(tmp_path: Path) -> None
     with pytest.raises(move.MoveError, match="symlink"):
         move.inside(base, "docs/acceptance/x.yaml")
     assert list(outside.iterdir()) == []
+
+
+# --- the ledger root moves with its feature (spec 2026-12-03 R6) -------------------------
+
+
+def test_a_move_carries_a_features_ledger_amendments_after_its_frozen_ones(
+    tmp_path: Path,
+) -> None:
+    from fr.acceptance.fragment import parse_fragment
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    amend = {"row": "alpha-spins", "op": "set-status", "base": 1, "status": "walked",
+             "notes": "walked", "why": "walk"}  # fmt: skip
+    _write(root, f"ledger/feat__a/{FRAG}/{SPEC_A}.yaml", _fragment(SPEC_A, [], [amend]))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    frozen = _fragment(SPEC_A, [_row("alpha-spins")], [{**amend, "base": 0, "status": "ci"}])
+    group = move.Group("feat__a", "feat/a", {f"{FRAG}/{SPEC_A}.yaml": ("100644", frozen.encode())})
+    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+    carried = parse_fragment(
+        group.files[f"{FRAG}/{SPEC_A}.yaml"][1].decode(), source=f"{SPEC_A}.yaml"
+    )
+    assert [a.status for a in carried.amendments] == ["ci", "walked"]
+    assert [r.id for r in carried.rows] == ["alpha-spins"]
+    assert not any(rel.startswith("ledger/") for rel in group.files)
+
+
+def test_a_move_refuses_a_ledger_file_that_is_no_fragment(tmp_path: Path) -> None:
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    _write(root, "ledger/feat__a/.github/workflows/x.yml", "on: push\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    group = move.Group("feat__a", "feat/a", {})
+    with pytest.raises(move.MoveError, match="not an acceptance fragment"):
+        move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")

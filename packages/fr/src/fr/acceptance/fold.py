@@ -568,12 +568,16 @@ def _empty() -> Effective:
     )
 
 
-def fold_outside_with(root: Path, own: dict[str, str]) -> Effective:
+def fold_outside_with(
+    root: Path, own: dict[str, str] | None, *, ledger: dict[str, dict[str, str]] | None = None
+) -> Effective:
     """The quiet/stealth fold of *root* with this branch's own fragments replaced by
-    *own* (fragment path -> text, relative to its feature root): what a writer validates
-    the fragments it is about to write against, since another merged feature's row is
-    only known to the fold across features (R16, R17)."""
-    return _outside_fold(root, own)
+    *own* (fragment path -> text, relative to its feature root; None keeps them): what a
+    writer validates the fragments it is about to write against, since another merged
+    feature's row is only known to the fold across features (R16, R17). *ledger* (feature
+    id -> fragment path -> text, relative to its ledger root) replaces those features'
+    ledger fragments, applied after every other ledger amendment (R6)."""
+    return _outside_fold(root, own, ledger=ledger)
 
 
 def fold_of_space(root: Path, space: ArtifactSpace) -> Effective:
@@ -584,7 +588,11 @@ def fold_of_space(root: Path, space: ArtifactSpace) -> Effective:
 
 
 def _outside_fold(
-    root: Path, own_texts: dict[str, str] | None = None, *, space: ArtifactSpace | None = None
+    root: Path,
+    own_texts: dict[str, str] | None = None,
+    *,
+    space: ArtifactSpace | None = None,
+    ledger: dict[str, dict[str, str]] | None = None,
 ) -> Effective:
     """The fold under quiet and stealth (R17's clause): every MERGED feature's fragments,
     their amendments in the order `fr.placement.merged` gives the features (the
@@ -600,7 +608,7 @@ def _outside_fold(
     adds its working tree as pending on top: an amendment made after the merge is
     pending (and stale-checked), an in-place edit of a merged row is kept out with the
     "differs from the merged one" notice."""
-    from fr.artifacts.paths import FEATURES_DIR, feature_root, space_for
+    from fr.artifacts.paths import FEATURES_DIR, LEDGER_DIR, feature_root, space_for
 
     space = space if space is not None else space_for(root)
     view, frozen, notices = _merged_outside(root, space)
@@ -619,6 +627,14 @@ def _outside_fold(
             merged[key] = frag
             for k in range(len(frag.amendments)):
                 intro[(key, k)] = feature.position
+    last = max((v for v in intro.values()), default=0)
+    for fid, texts in sorted((ledger or {}).items()):
+        for path, text in sorted(texts.items()):
+            key = f"{LEDGER_DIR}/{fid}/{path}"
+            frag = parse_fragment(text, source=key)
+            merged[key] = frag
+            for k in range(len(frag.amendments)):
+                intro[(key, k)] = last + 1
     working: dict[str, str] = {}
     if space.feature is not None:
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}

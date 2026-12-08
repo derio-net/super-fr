@@ -680,3 +680,72 @@ def test_a_feature_amends_a_row_another_merged_feature_owns(quiet: Product, verb
     a = quiet.feature_root("a") / KIND_DIRS["acceptance-fragment"] / "a.yaml"
     assert "amendments: []" in a.read_text()
     assert _status(quiet.root) == "unwired"
+
+
+# --- R6: a status change after a merge goes to the feature's ledger root -------------------
+
+WALK = ["--walk", "walk.log", "--harness", "claude-code", "--model", "m", "--strategy", "live"]
+
+
+def _tree(wt: Path, ref: str, rel: str) -> dict[str, str]:
+    """Every file below *rel* at *ref* in *wt*, keyed by path."""
+    listed = git(wt, "ls-tree", "-r", "--name-only", ref, "--", rel).split()
+    return {name: git(wt, "show", f"{ref}:{name}") for name in listed}
+
+
+def _fr_run(root: Path, *argv: str):  # type: ignore[no-untyped-def]
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    clear_fold_cache()
+    return CliRunner().invoke(app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(root)})
+
+
+def _walked(product: Product, feature: str = "a") -> Any:
+    return _fr_run(
+        product.root, "acceptance", "set-status", "--id", ROW, "--status", "walked", *WALK,
+        "--notes", "n", "--feature", feature,
+    )  # fmt: skip
+
+
+def _pushed_ref(product: Product) -> str:
+    return f"refs/remotes/{product.fr_push[0]}/{product.fr_push[1]}"
+
+
+def _rel(product: Product, path: Path) -> str:
+    return path.resolve().relative_to(product.wt.resolve()).as_posix()
+
+
+@pytest.mark.parametrize("fixture", ["quiet", "stealthy"])
+def test_a_status_change_for_a_merged_feature_lands_in_its_ledger_root(
+    fixture: str, request: pytest.FixtureRequest
+) -> None:
+    product: Product = request.getfixturevalue(fixture)
+    product.feature("a", rows=[_row(ROW)])
+    product.merge("a")
+    ref = _pushed_ref(product)
+    a_rel = _rel(product, product.feature_root("a"))
+    before = _tree(product.wt, ref, a_rel)
+    result = _walked(product)
+    assert result.exit_code == 0, result.output
+    git(product.wt, "fetch", "-q", product.fr_push[0])
+    ledger = product.space.root / "ledger" / "feat__a"
+    frag = f"{_rel(product, ledger)}/{KIND_DIRS['acceptance-fragment']}/a.yaml"
+    pushed = yaml.safe_load(git(product.wt, "show", f"{ref}:{frag}"))
+    assert pushed["feature"] == "a" and not pushed.get("rows")
+    (amendment,) = pushed["amendments"]
+    assert amendment["row"] == ROW and amendment["status"] == "walked"
+    own = _rel(product, product.space.root / "features" / "feat__view")
+    assert _tree(product.wt, ref, f"{own}/{KIND_DIRS['acceptance-fragment']}") == {}
+    assert _tree(product.wt, ref, a_rel) == before
+
+
+def test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged(quiet: Product) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    quiet.feature("b", rows=[_row("beta-spins")])  # b's own fragment names it; never merged
+    result = _walked(quiet, "b")
+    assert result.exit_code == 2, result.output
+    out = " ".join(result.output.split())
+    assert "fr acceptance set-status" in out and "feat/b" in out
+    assert not (quiet.space.root / "ledger").exists()

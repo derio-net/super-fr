@@ -216,6 +216,30 @@ class ArtifactView:
             texts = _cat(self.repo, sha, _ls(self.repo, sha, f"{base}{sub}" if sub else base))
         return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
 
+    def ledger_prefix(self, feature: str) -> str:
+        """*feature*'s ledger root below the ref's tree (`ledger/<id>`, beside `features/`),
+        `/`-terminated; "" under `repo`, which has no ledger (R6)."""
+        if not self.prefix:
+            return ""
+        parent = self.prefix.rpartition("/")[0]
+        top = f"{parent}/{paths.LEDGER_DIR}" if parent else paths.LEDGER_DIR
+        return f"{top}/{feature}/"
+
+    def ledger(self, kind: str, *, feature: str, commit: str | None = None) -> dict[str, str]:
+        """Every file of *kind* in *feature*'s ledger root (a feature id), keyed relative to
+        the kind's directory: what was recorded for it after its merge (R6). Empty under
+        `repo`."""
+        if not self.prefix:
+            return {}
+        if not feature.strip(".") or unsafe_path(feature) or "/" in feature:
+            raise self._refusal(f"{feature!r} is not a feature id")
+        root = self.ledger_prefix(feature)
+        sha = self._commit(commit)
+        base = f"{root}{paths.KIND_DIRS[kind]}/"
+        with self._reading():
+            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None

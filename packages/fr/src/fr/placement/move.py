@@ -613,8 +613,41 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"{ct} +0000",
         )
         refuse_foreign(group.content(), f"{rel}/ on {space.placement}")
+        _carry_ledger(group, top, found[1], space, feature.feature)
         groups.append(group)
     return groups
+
+
+def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace, fid: str) -> None:
+    """Carry *fid*'s ledger root (R6: what was recorded after its merge, at the pushed *ref*)
+    with its group: each ledger fragment's amendments are appended, in order, to the
+    feature's fragment of the same name (created with no rows when absent). The ledger is
+    fr's own tree, never a foreign path, and the destination folds the amendments after the
+    frozen ones, as the source did. Any other ledger file has no home outside quiet and
+    stealth and is named, never dropped silently."""
+    from fr.acceptance.edit import append_amendment, render_fragment
+    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.model import AcceptanceError
+
+    rel = paths.ledger_root(space, fid).resolve().relative_to(top.resolve()).as_posix()
+    got = _files(top, ref, f"{rel}/")
+    frag_dir = f"{paths.KIND_DIRS['acceptance-fragment']}/"
+    for path, (mode, data) in sorted(got.items()):
+        name = path.removeprefix(f"{rel}/")
+        if not name.startswith(frag_dir) or foreign(name):
+            raise MoveError(
+                f"fr placement move: refused: {path} in {fid}'s ledger root is not an "
+                "acceptance fragment, which is all a move carries from a ledger root"
+            )
+        try:
+            ledger = parse_fragment(data.decode(), source=path)
+        except (AcceptanceError, UnicodeDecodeError) as e:
+            raise MoveError(f"fr placement move: refused: {path}: {e}") from e
+        old = group.files.get(name)
+        text = old[1].decode() if old else render_fragment(ledger.feature, ledger.repo, ())
+        for amendment in ledger.amendments:
+            text = append_amendment(text, amendment)
+        group.files[name] = (old[0] if old else mode, text.encode())
 
 
 # --- the move's context and state ---------------------------------------------------------

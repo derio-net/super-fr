@@ -50,6 +50,10 @@ first fr commit. Merged status counts only commits the base does not contain (R1
 FEATURE_HEADS: Final = "HEADS"
 """`<root>/features/<feature-id>/HEADS`: the product heads `fr push` pushed for the feature,
 one sha a line, append-only: owned evidence that outlives the branch's refs (R17)."""
+LEDGER_DIR: Final = "ledger"
+"""Below a quiet or stealth root, `ledger/<feature-id>/` holds what was recorded for a
+feature after it merged (spec 2026-12-03-metadata-off-product-branch R6): amendments and gate
+passes. Its frozen `features/<feature-id>/` is never edited after the merge."""
 RECORDS_SUFFIX: Final = ".records"
 """A run's step records sit at `<runs dir>/<run-id>.records/`, beside its cursor."""
 MEMORY_REF: Final = "refs/remotes/origin/fr"
@@ -162,6 +166,16 @@ def feature_root(space: ArtifactSpace) -> Path:
     if space.placement == REPO or space.feature is None:
         return space.root
     return space.root / FEATURES_DIR / space.feature
+
+
+def ledger_root(space: ArtifactSpace, feature_id: str) -> Path:
+    """`<root>/ledger/<feature-id>`: where a status change recorded after *feature_id*'s
+    merge is written (R6). Raises `SettingsError` for an id that is not one path segment."""
+    from fr.settings import SettingsError
+
+    if not _SAFE_FEATURE_ID.fullmatch(feature_id) or not feature_id.strip("."):
+        raise SettingsError(f"{feature_id!r} is not a feature id")
+    return space.root / LEDGER_DIR / feature_id
 
 
 def artifact_root(repo_root: Path) -> Path:
