@@ -30,6 +30,7 @@ from fr.journal.model import (
     resolve_journal_read_path,
     spec_journal_slug,
 )
+from fr.spec import TEST_PLAN_HEADING
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Matrix, Row
@@ -96,7 +97,7 @@ HEADING_TESTS = "## Tests"
 """Rendered when the run recorded suite evidence; never required."""
 
 HEADING_REQUIREMENTS = "## Requirements"
-HEADING_TEST_PLAN = "## Test Plan"
+HEADING_TEST_PLAN = TEST_PLAN_HEADING
 HEADING_PLAN = "## Plan"
 
 BODY_SIZE_LIMIT = 60_000
