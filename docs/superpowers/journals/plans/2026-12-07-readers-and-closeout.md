@@ -1441,3 +1441,68 @@ p9-r4: after the ops branch's code PR squash-merged, a rerun of stage 8 read own
 ### p9-writing-standard-fails-resolved · finding [fixed] · resolves p9-writing-standard-fails: Five sentences earlier phases added fail the writing-standard check that CI's site-build runs (phase 9)
 
 5b2c050c0: the five sentences (gate-backfill.md:19, tester-gate.md:63/65/67, reference/acceptance-matrix.md:48) are split under 25 words, meaning kept; scripts/check-writing-standards.sh against the pinned blog-craft reports no FAIL (it failed on all five before).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r1 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r1 · finding [open] (reviewer: in scope) · under stealth the code PR was broken: the stealth guard refuses pr_create, and from elsewhere it opened a non-draft PR (phase 9)
+
+product_pr.py _open called gate.forge.pr_create; forge_guard allows only create_pr; real_ghclient hard-codes draft=False for pr_create. The tests monkeypatched pr_create.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r2 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r2 · finding [open] (reviewer: in scope) · _push took any remote chore/ops branch that is an ancestor of HEAD as fr's own, including one at a default-branch commit (phase 9)
+
+Lacked Gate.publish's in_default guard from p7-r5.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r3 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r3 · finding [open] (reviewer: in scope) · a forge failure opening the code PR exited 1 while docs/ops.md lists it under exit 2 (phase 9)
+
+product_pr.py _open.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r4 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r4 · finding [open] (reviewer: in scope) · a stage-8 rerun after the code PR squash-merged re-carried files the default branch changed since, and could open a PR reverting them (phase 9)
+
+ops_gate_cmd.py own ∩ differs.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r5 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r5 · finding [open] (reviewer: in scope) · the artifact-paths tripwire failed on fr/journal/model.py's ledger journal path join (phase 9)
+
+Branch-only, from phase 8's b2dc5fced; same gap as p9-artifact-paths-tripwire-red.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r6 created=2026-12-08T18:49:24+00:00 phase=9 state=open review_scope=in -->
+### p9-r6 · finding [open] (reviewer: in scope) · five sentences on this branch exceed the ste 25-word limit, failing CI's writing-standard check (phase 9)
+
+docs/gate-backfill.md, docs/tester-gate.md (3), docs/reference/acceptance-matrix.md; same gap as p9-writing-standard-fails.
+
+<!-- fr:journal kind=review scope=plan id=review-p9 created=2026-12-08T18:49:24+00:00 phase=9 -->
+### review-p9 · review · phase 9 review: 6 findings, all in scope, all fixed (phase 9)
+
+Independent reviewer over 412cf2f60..e5f11ba against spec R8a's last case and the leftovers phase. It confirmed the quiet path carries only product files, repo placement is unchanged, a squash or merge-commit rerun carries nothing, the push side's remote-write gate plus stealth content checks is a fair stand-in for fr push, the close-out not waiting for the code PR's merge fits R8-R9, and nothing pre-empts the gates-and-queue plan. Fixes in 04280dfed..ed5957a94 (decision p9-r4-carried-head-host-side). Every tripwire test passes; bounded fast tier 1556 passed, 757 skipped; ops gate files 363 passed; writing-standard check clean against the pinned blog-craft; ruff, mypy, fr docs check and fr acceptance check clean.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r1-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r1 -->
+### p9-r1-resolved · finding [fixed] · resolves p9-r1: under stealth the code PR was broken: the stealth guard refuses pr_create, and from elsewhere it opened a non-draft PR (phase 9)
+
+The code PR is a draft opened with create_pr(draft=True), the write the stealth guard allows; the guard is not widened; a test wraps the forge in the real StealthForgeGuard. Red first (10f750e28, 679dd739a).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r2-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r2 -->
+### p9-r2-resolved · finding [fixed] · resolves p9-r2: _push took any remote chore/ops branch that is an ancestor of HEAD as fr's own, including one at a default-branch commit (phase 9)
+
+Shared helper fr.ops.gate.own_remote, used by Gate.publish and product_pr._push; a foreign branch at a default-branch commit stops with exit 2. Red first (10f750e28).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r3-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r3 -->
+### p9-r3-resolved · finding [fixed] · resolves p9-r3: a forge failure opening the code PR exited 1 while docs/ops.md lists it under exit 2 (phase 9)
+
+A forge failure opening the code PR exits 2, matching docs/ops.md. Red first (10f750e28).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r4-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r4 -->
+### p9-r4-resolved · finding [fixed] · resolves p9-r4: a stage-8 rerun after the code PR squash-merged re-carried files the default branch changed since, and could open a PR reverting them (phase 9)
+
+HostGateState records the carried ops head once the PR exists; a rerun at it carries nothing, later ops commits are read from it; real-git test with main moved on after a squash. Red first (10f750e28; decision ec1cc54fc).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r5-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r5 -->
+### p9-r5-resolved · finding [fixed] · resolves p9-r5: the artifact-paths tripwire failed on fr/journal/model.py's ledger journal path join (phase 9)
+
+ledger_journal_path builds through paths.below(ledger_root(...)); the tripwire passes with no exemption (04280dfed).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r6-resolved created=2026-12-08T18:49:24+00:00 phase=9 state=fixed resolves=p9-r6 -->
+### p9-r6-resolved · finding [fixed] · resolves p9-r6: five sentences on this branch exceed the ste 25-word limit, failing CI's writing-standard check (phase 9)
+
+The five sentences split; scripts/check-writing-standards.sh against the pinned blog-craft reports no FAIL (5b2c050c0).

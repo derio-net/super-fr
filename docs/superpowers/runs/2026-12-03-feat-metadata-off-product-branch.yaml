@@ -3,7 +3,7 @@ run: 2026-12-03-feat-metadata-off-product-branch
 workflow: fr-goal@1
 branch: feat/metadata-off-product-branch
 started: '2026-12-03T17:05:26+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-08T18:32:04+00:00'
+    state: done
+    at: '2026-12-08T18:49:24+00:00'
     members:
     - implement-phase
     - review-phase
@@ -314,12 +314,19 @@ steps:
         evidence:
           visual: none
       phase/9/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-08T18:32:04+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: 77261dce-ad64-43c5-9e1c-4a7a286f3342
+          returned: '2026-12-08T18:49:24+00:00'
+          outcome: done
+        evidence:
+          review: review-p9
+          reviewer: a766be4e029e231d1
+          visual: none
+          findings: p9-writing-standard-fails,p9-artifact-paths-tripwire-red,p9-r1,p9-r2,p9-r3,p9-r4,p9-r5,p9-r6,plan/2026-12-07-readers-and-closeout/p8-ops-product-files-pr
   journal-check:
     state: pending
   lens-review:
