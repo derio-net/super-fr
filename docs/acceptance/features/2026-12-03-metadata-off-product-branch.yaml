@@ -306,11 +306,17 @@ rows:
       unit:
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_each_ci_command_answers_as_in_a_workspace_with_no_worktree
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_configuration_branch_refuses_naming_the_ref_and_the_fetch
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr
     status: unwired
-    notes: R24 is covered by a unit test (a detached checkout with no worktree answers
-      as a workspace does, and an unfetched fr refuses naming the fetch); R25-R27 land
-      with the cutover plan, and the scenario quiet-readers.sh walks the R24 part on
-      the installed candidate
+    notes: 'R24 is covered by unit tests, run with the CLI-entry migration gate live
+      on the CI side (a detached quiet checkout is read through read_space, so acceptance
+      check, summary, report and pages-check no longer exit 2 with ''cannot tell whether
+      the artifacts are current''): a detached checkout with no worktree answers as
+      a workspace does, an unfetched fr or fr-config refuses naming the fetch, and an
+      in-flight feature''s Test Plan spec does not fail the staleness guard. R25-R27
+      land with the cutover plan, and the scenario quiet-readers.sh walks the R24 part
+      on the installed candidate with the gate live'
     scenario: tests/scenarios/quiet-readers.sh
   - id: queue-continuous
     capability: merge queue
