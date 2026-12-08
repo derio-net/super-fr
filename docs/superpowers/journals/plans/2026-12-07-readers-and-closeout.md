@@ -632,3 +632,70 @@ Close-out reads ledger/<fid>/gate-passes.yaml as a source of owed; --walks owed 
 ### p4-r10-resolved · finding [fixed] · resolves p4-r10: rule, explainer and reference named gate:<gate>-passed where the code requires every held instance's label (phase 4)
 
 The three pages name every held instance's passed label; test tests/unit/test_ledger_gate_wording.py (302a75c14).
+
+<!-- fr:journal kind=decision scope=plan id=p5-one-commit-under-the-lock created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-one-commit-under-the-lock · decision · A quiet close-out writes everything inside atomic_push's record callback (phase 5)
+
+The journal write-backs of filed findings, the `merged:` record, `record_head` and the
+feature's repriced usage files are written and committed inside the `record()` callback
+`git_policy.push.atomic_push` runs under `quiet.fr_worktree_lock`, so the close-out is one
+commit and one push of `fr`. A refused push takes the commit back and restores the files,
+and the refusal says nothing of it is left on `fr`. A record that IS committed on local
+`fr` but missing at the ref (an earlier push refused, or an `fr archive --branch`) is pushed
+by the next call, which then answers `already`.
+
+<!-- fr:journal kind=decision scope=plan id=p5-held-versus-refused created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-held-versus-refused · decision · Held is a state, refused is an error (phase 5)
+
+`close_out` returns `held` (CLI exit 1, each reason and its `fr closeout outcome` command,
+nothing written) for what a person resolves: a step with no outcome, an unreadable cursor,
+spec or journal, a filing failure, no forge configured. It raises `CloseOutRefused` (exit 2)
+for what is wrong with the call: repo placement, an unsafe or unknown feature id, a feature
+that has not merged, a filed journal path outside the feature root.
+
+<!-- fr:journal kind=decision scope=plan id=p5-stealth-issues created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-stealth-issues · decision · Stealth files findings exactly as repo does under forge.issues off (phase 5)
+
+Stealth forces `forge.issues: off` (QUIET_FORGE, R24: nothing of fr reaches the target), so
+"exactly as the repo close-out" is the repo close-out under that setting: nothing filed, the
+findings stay in the journal, and the close-out says so in a notice. The parity test
+compares against `fr archive --issues`' own code (`archive_issue_args`, `select`,
+`file_open_ends`) on a repo fixture with the same journal text, under issues on (quiet) and
+off (stealth).
+
+<!-- fr:journal kind=decision scope=plan id=p5-nothing-to-walk-rule created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-nothing-to-walk-rule · decision · No detector existed; a step whose text starts with Nothing to walk is n/a (phase 5)
+
+`fr.spec.declares_nothing_to_walk` reads the step text after its tag and pointers
+(`TestPlanStep.text`) and matches a leading `Nothing to walk`, case-insensitively.
+`deliver` (a `pr`-emitting step resolved done) appends `test-plan-step-<n>` as n/a for each
+such step without an outcome, and leaves a recorded one alone. Documented on
+docs/explainers/fr-exit-gates.md.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-t3-tests-were-pins created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-t3-tests-were-pins · discovery · T3's RED tests passed on first run (phase 5)
+
+The findings path (#1883) and the per-feature usage filter were built during T1 GREEN,
+because the T1 test already required the finding to be filed; the T3 tests therefore went
+green at once and act as pins (quiet and stealth parity, b byte-identical, repricing from b
+writes below a only). `usage.backfill.refresh_archived` gained `feature=` and refuses a
+target not below its owner.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-no-pending-readers created=2026-12-08T10:24:04+00:00 phase=5 -->
+### p5-no-pending-readers · discovery · No PENDING_READERS entry was converted in this phase (phase 5)
+
+closeout.py was never listed; the remaining entries (acceptance fold, archive,
+acceptance_cmd, push_cmd, isolation local/preserve) are untouched by phase 5. The row
+closeout-no-pr stays unwired until phase 8 wires the driver and gate walkers to close_out;
+closeout-held-is-loud's "not started again until the cause changes" is the driver's hold
+key, also phase 8.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-12-08T10:24:04+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+close_out was built from the parts that exist (archive_followups.ends_of and file_open_ends, placement.merged.parse_cache/append_record, ledger.commit_stealth), each extracted as it was needed during GREEN; nothing duplicated was left to fold after it went green
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-12-08T10:24:04+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+the held result is one dataclass and one branch of the CLI, and the deliver rule is one detector in fr.spec plus one write in run/deliver.py; neither left duplication or a seam to clean
