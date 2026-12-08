@@ -88,6 +88,19 @@ journal:
       docs/reference/acceptance-matrix.md:48 (38 words, commit 302a75c14, p4-r10); max 25 under
       `ste`. All five lines are branch-only (not on origin/main). Phase 9's own doc edits pass
       it. Fix: split each sentence; `fr docs check` does not catch this, only site-build does.
+  - kind: finding
+    id: p9-artifact-paths-tripwire-red
+    phase: 9
+    review_scope: in
+    title: test_tripwire_artifact_paths fails on journal/model.py:459, added by phase 8 (b2dc5fced)
+    body: |
+      `tests/unit/test_tripwire_artifact_paths.py::test_no_placement_bound_directory_is_joined_to_a_raw_root`
+      fails: `fr/journal/model.py:459 ledger_root(space, space.feature) / JOURNALS_REL` joins a
+      placement-bound directory to a root the tripwire does not recognise. The line came in
+      with b2dc5fced (p8-r3, the ledger-root journal fold); phase 9 did not touch the file.
+      Either route the join through the resolver the tripwire names, or teach the tripwire
+      that `ledger_root(...)` is an artifact root (as `artifact_root(root)` is). CI's full
+      suite will fail on it.
 resolves:
   - id: p8-ops-product-files-pr
     state: fixed
