@@ -833,8 +833,7 @@ live — the OpenCode port judges the `shell` tool's whole command line in
 behavior adds a change fragment instead, and `main` assigns the number.** The
 installer caches by version, so a change that ships without a release is
 stranded on old clients until the number moves next; the fragment is how the
-release learns about it. (Spec
-the spec `2026-09-26-version-bump-churn`: every PR
+release learns about it. (Spec `2026-09-26-version-bump-churn`: every PR
 used to bump the same lines, so every pair of open PRs conflicted.)
 
 A fragment is required if the PR changes any of: `plugins/*/skills/**`,

@@ -402,7 +402,7 @@ failed `git` read and a `ci-ok` record that it cannot read. The log names the ca
 
 On a public repo, anyone can open an issue. The text of an issue can reach the session that
 builds a batch. So the driver batches an issue only when a trusted party wrote it, or an
-operator approved it. Spec: the spec `2026-11-17-triage-intake`.
+operator approved it. Spec: `2026-11-17-triage-intake`.
 
 An issue is eligible when at least one of these is true:
 
