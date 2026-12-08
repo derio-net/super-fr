@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/spec-requirements-table
+base: f2612ec9f71e918c7b02e59d134563c74873d85d
+heads:
+- 402608998fb20b3a2262cf217a483cc4eba5f70c
+formerly:
+  features:
+  - feat__spec-requirements-table
+  - moved__2026-11-26-spec-requirements-table
+  spec: 2026-11-26-spec-requirements-table
+  plans:
+    spec-requirements-table: 2026-11-26-spec-requirements-table
+  runs:
+    spec-requirements-table: 2026-11-26-feat-spec-requirements-table
+  acceptance_merged: 402608998fb20b3a2262cf217a483cc4eba5f70c
+  merge_records:
+  - base: f2612ec9f71e918c7b02e59d134563c74873d85d
+    heads:
+    - 402608998fb20b3a2262cf217a483cc4eba5f70c
+    branch: moved/2026-11-26-spec-requirements-table
+    merged: 402608998fb20b3a2262cf217a483cc4eba5f70c
