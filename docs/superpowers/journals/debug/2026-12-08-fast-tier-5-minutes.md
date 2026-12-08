@@ -12,3 +12,8 @@ Measured 2026-12-08 07:53-08:10 UTC+1, host load 9-14 (another fr-goal run activ
 - At CI speed, 8 workers need ~9 min for that selection. 5 min is not reachable by speeding tests up alone.
 
 Repro: tests/fr_scope.select over the branch's `git diff --name-only --no-renames $(merge-base)`, costed with .test_durations.
+
+<!-- fr:journal kind=hypothesis scope=debug id=h-per-test-cost created=2026-12-08T08:18:07+00:00 -->
+### h-per-test-cost · hypothesis · Per-test CPU cost on the host is several times CI's
+
+Tested 09:10-09:18 (load 13-50; the other run's 8 workers busy): a random 40-file sample worth 140 CI worker-seconds used ~175 CPU-seconds across 4 workers (~1.2x CI), but took over 7 minutes of wall clock. One CPU-bound test (test_dispatch_lint_corpus, 38 s in CI) took over 100 CPU-s on an efficiency core. Verdict: partly ruled out. Per-test CPU is 1.2-2x CI; the wall-clock loss is contention (~20 busy pytest workers plus mds/fseventsd on 12 cores, load 40-70).
