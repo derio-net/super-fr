@@ -1,0 +1,92 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The merge-aware fork — a merge of the base is not the branch's work (R1-R3,
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - closeout-fork-ignores-base-merges
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/isolation/landing.py
+  - tests/unit/test_landing_base_merges.py
+  - tests/unit/test_isolation.py
+  - tests/unit/test_closeout_branch_artifacts.py
+  - .changes/feat-batch-closeout-across-release.yaml
+  - docs/acceptance/features/2026-11-29-closeout-across-release.yaml
+  - docs/**/*.md
+  estimate_lines: 450
+tasks:
+- number: 1
+  title: Smoke — the
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: create tests/unit/test_landing_base_merges.py with a `git init` fixture helper (real git in tmp_path; `version.txt` holds `rc7`) building the spec's Design-shape topology: base S; branch cut at S adds `a.txt` (commit A); base commit B1 bumps `version.txt` to `rc7b`; branch merges B1 (M1) → local tip T; base B2 bumps to `rc8`; a PR head H = merge of B2 into T; base lands H with a --no-ff merge L (first parent = base, second = H); a release commit R sets `version.txt` to `final`. `test_a_merge_of_the_base_is_not_the_branchs_own_change`: `branch_changes_present(run, root, "<T>", "main", start=S)` has `missing == []` and `changes_present`. Run `uv run pytest tests/unit/test_landing_base_merges.py -q --no-cov -n 2`: it fails, `version.txt` reads missing (the #1711 bug).
+  - id: P1.T1.S2
+    text: |-
+      Add `.changes/feat-batch-closeout-across-release.yaml` with `bump: patch` and summary "Close-out works across a release, from the base clone, and for a debug run: a base merge no longer reads as missing branch work, outcomes are recorded in the archive workspace and discharge their owed issue, and fr archive --branch moves a debug run's cursor". (No GREEN yet: P1.T2 makes S1 pass.)
+- number: 2
+  title: _past_base_merges — oldest-first walk with the two-part base test
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in test_landing_base_merges.py add (a) `test_a_merged_side_topic_reverted_on_the_base_still_reads_missing`: branch merges a side topic X (forked from the branch at A, adds `x.txt`), lands by fast-forward onto the base, the base then reverts `x.txt`; with start=S the verdict names `x.txt` missing; (b) `test_an_earlier_landing_reverted_still_reads_missing`: branch lands by fast-forward, the base gets a commit, the branch merges the base, adds `b.txt`, lands by fast-forward again, the base reverts the first landing's `a.txt`; verdict names `a.txt` missing; (c) `test_a_fast_forward_without_base_merges_keeps_start` (#757): ff landing then revert of the branch's change still reads missing; (d) `test_several_base_merges_move_the_fork_to_the_newest` (two base merges, release rewrites the line the first brought) reads present. Run: (a)-(c) pass or fail per today's code, (d) fails.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/isolation/landing.py add `_past_base_merges(run, repo_root, start, branch, base_ref) -> str` per the spec's Design R1-R3: `git rev-list --first-parent --merges --parents --reverse <start>..<branch>`, the base's `git rev-list --first-parent <start>..<base_ref>` as a set, fork=start, for each merge M and each non-first parent p: p in the set and (`git merge-base p M^1` == fork, or `--is-ancestor <it> <fork>` exit 0) → fork = p; exit 1 skips; any other failure raises IsolationError naming the command (the #705 shape). `_fork_point`'s `ancestor.returncode == 0` branch returns `_past_base_merges(...)`. Update `_fork_point`'s docstring with the rule and cite #1711. Run the file: green.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: share one `_git_out(run, repo_root, args, what)` raising helper between `_past_base_merges` and `_landing_fork` only if it removes duplication without changing messages; else record the reason in the step record. Run test_landing_base_merges.py and tests/unit/test_isolation.py.
+- number: 3
+  title: Every caller agrees (R3) and git failures raise (R2)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: add `test_verify_merge_live_and_reaped_agree_across_a_release` (the #1711 fixture, with an IsolationState whose base_sha is S, via the existing helpers in tests/unit/test_isolation.py, and `branch_changed_paths` with start=S holding only `a.txt`), and `test_a_failing_git_call_in_the_walk_raises` (a runner that fails the `rev-list --merges` call → IsolationError, never "present"). Run: the runner case fails until the walk raises.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: fix whatever the tests show (the shared `_branch_fork_and_changes` path should already serve both). Run tests/unit/test_landing_base_merges.py, tests/unit/test_isolation.py and tests/unit/test_closeout_branch_artifacts.py: green.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR + replay: run the probe against this repo's real #1711 commits (a local branch at 59ee50bf5, base origin/main, start = the parent of d4cfa9b15): `branch_changes_present` with and without start both report no missing path; note the result in the step record. Move row closeout-fork-ignores-base-merges to `ci` with the level ref `unit=derio-net/super-fr:tests/unit/test_landing_base_merges.py#test_a_merge_of_the_base_is_not_the_branchs_own_change` (step record `acceptance:` set-status). Run `uv run fr docs check`; update or re-stamp any page it names.
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T1.S2:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T2.S3:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T3.S2:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+    P1.T3.S3:
+      state: x
+      ticked_at: '2026-11-30T00:01:10+00:00'
+      note: null
+  completion:
+    at: '2026-11-30T00:01:10+00:00'
+    note: null
+    observed_prs: []

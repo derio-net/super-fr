@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-closeout-across-release
+base: 6525bc603f7a8828d55c9bbb1c1d2b3f5af96c35
+heads:
+- f2612ec9f71e918c7b02e59d134563c74873d85d
+formerly:
+  features:
+  - feat__batch-closeout-across-release
+  - moved__2026-11-29-closeout-across-release
+  spec: 2026-11-29-closeout-across-release
+  plans:
+    closeout-across-release: 2026-11-29-closeout-across-release
+  runs:
+    batch-closeout-across-release: 2026-11-29-feat-batch-closeout-across-release
+  acceptance_merged: f2612ec9f71e918c7b02e59d134563c74873d85d
+  merge_records:
+  - base: 6525bc603f7a8828d55c9bbb1c1d2b3f5af96c35
+    heads:
+    - f2612ec9f71e918c7b02e59d134563c74873d85d
+    branch: moved/2026-11-29-closeout-across-release
+    merged: f2612ec9f71e918c7b02e59d134563c74873d85d
