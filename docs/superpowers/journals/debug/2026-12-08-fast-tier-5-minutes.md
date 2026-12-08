@@ -17,3 +17,8 @@ Repro: tests/fr_scope.select over the branch's `git diff --name-only --no-rename
 ### h-per-test-cost · hypothesis · Per-test CPU cost on the host is several times CI's
 
 Tested 09:10-09:18 (load 13-50; the other run's 8 workers busy): a random 40-file sample worth 140 CI worker-seconds used ~175 CPU-seconds across 4 workers (~1.2x CI), but took over 7 minutes of wall clock. One CPU-bound test (test_dispatch_lint_corpus, 38 s in CI) took over 100 CPU-s on an efficiency core. Verdict: partly ruled out. Per-test CPU is 1.2-2x CI; the wall-clock loss is contention (~20 busy pytest workers plus mds/fseventsd on 12 cores, load 40-70).
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-child-temproot created=2026-12-08T08:18:12+00:00 -->
+### rc-child-temproot · root-cause · A pytest started by a test cleans the host's shared 13 GB temp root at exit while the test waits
+
+Every pytest process runs _pytest.pathlib.cleanup_numbered_dir over $TMPDIR/pytest-of-<user>/ at exit, deleting the old numbered dirs that no live session locks. On this host that root held 13 GB from earlier full runs. On 2026-12-08 08:34-09:04 an inner pytest started by tests/unit/test_suite_isolation_inherited_columns.py spent ~30 min in atexit_callfuncs (sampled), holding one xdist worker; the same command run standalone took 9 s. Reproduced in a private root: a trivial pytest deleted pytest-1 and pytest-2, two other sessions' dirs, at exit. Seven test files start an inner pytest.
