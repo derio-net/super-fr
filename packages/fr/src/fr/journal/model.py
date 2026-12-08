@@ -451,12 +451,14 @@ def ledger_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path
     *repo_root* writes (`ledger/<feature-id>/…`, spec 2026-12-03 R6, R8a): where what is
     recorded for that feature after its merge goes, a Test Plan outcome among them (review
     p8-r3). None under `repo`, and for a checkout that writes no feature."""
-    from fr.artifacts.paths import REPO, ledger_root, space_for
+    from fr.artifacts.paths import REPO, below, ledger_root, space_for
 
     space = space_for(repo_root)
     if space.placement == REPO or space.feature is None:
         return None
-    return ledger_root(space, space.feature) / JOURNALS_REL / SCOPE_DIRS[scope] / f"{slug}.md"
+    # a ledger root is a feature-shaped root by construction: `below` names its journals
+    journals = below(ledger_root(space, space.feature), "journal")
+    return journals / SCOPE_DIRS[scope] / f"{slug}.md"
 
 
 def _ledger_entries(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:
