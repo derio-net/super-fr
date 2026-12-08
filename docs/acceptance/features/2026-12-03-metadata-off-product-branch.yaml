@@ -245,10 +245,12 @@ rows:
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R17
     - spec:2026-12-03-metadata-off-product-branch#R18
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-closeout.sh on the installed
-      candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_body_review.py#test_requirements_hold_the_table_verbatim_in_a_collapsed_block
+      - super-fr:tests/unit/test_pr_body_review.py#test_blob_url_pins_the_file_at_the_commit_for_each_host
+    status: ci
+    notes: pinned by test_pr_body_review.py; the pinned link is walked in scenario quiet-closeout
     scenario: tests/scenarios/quiet-closeout.sh
   - id: spec-found-by-slug
     capability: specs
