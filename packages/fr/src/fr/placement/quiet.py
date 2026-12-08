@@ -236,7 +236,9 @@ def unfetched_configuration(root: Path) -> SettingsError | None:
     reading as `repo`. A reader cannot tell the two apart without the remote, so the
     refusal names both."""
     common = paths._common_dir(Path(root))
-    fr_sha = _ref_sha(common, paths.MEMORY_REF) if common is not None else None
+    if common is None:
+        return None
+    fr_sha = _ref_sha(common, paths.MEMORY_REF)
     if fr_sha is None or _ref_sha(common, paths.SWITCH_REF) is not None:
         return None
     if switch_texts(Path(root))[1] is not None:
