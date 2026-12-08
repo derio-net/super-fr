@@ -3,7 +3,7 @@ run: 2026-12-03-feat-metadata-off-product-branch
 workflow: fr-goal@1
 branch: feat/metadata-off-product-branch
 started: '2026-12-03T17:05:26+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -328,7 +328,12 @@ steps:
           visual: none
           findings: p9-writing-standard-fails,p9-artifact-paths-tripwire-red,p9-r1,p9-r2,p9-r3,p9-r4,p9-r5,p9-r6,plan/2026-12-07-readers-and-closeout/p8-ops-product-files-pr
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-08T18:49:27+00:00'
+    exit: 0
+    stdout: |
+      3 out-of-scope finding(s): p1-r6, p2-r3, p8-r7
+      2 owed action(s) open: pending-readers-unplanned, pending-readers-unplanned-fold
   lens-review:
     state: pending
   deliver:
