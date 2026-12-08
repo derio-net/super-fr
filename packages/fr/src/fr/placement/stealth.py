@@ -1221,6 +1221,24 @@ def commit_and_push(
     return outcome
 
 
+def push_pending(
+    ref: StealthRef, wt: Path, *, target_remote: str | None, target_root: Path | None = None
+) -> bool:
+    """Push the tracking worktree's HEAD when it holds a commit the tracking ref does not
+    (one whose push never ran: a crash between commit and push), under the worktree's
+    lock and the privacy guard; True when it pushed. `StealthPushError` when refused."""
+    from fr.placement.quiet import fr_worktree_lock
+
+    check_privacy(ref, target_remote, target_root=target_root)
+    with fr_worktree_lock(wt):
+        head = _git(wt, "rev-parse", "HEAD").stdout.strip()
+        tip = _git(wt, "rev-parse", "--verify", "--quiet", _remote_ref(ref)).stdout.strip()
+        if not head or head == tip or (tip and _is_ancestor(wt, head, tip)):
+            return False
+        _push(wt, ref)
+    return True
+
+
 def plain_commit(wt: Path, files: Sequence[Path], message: str) -> CommitOutcome:
     """Commit exactly *files* in the tracking worktree (no product-branch policy applies:
     this is the tracking repo's branch, which may be its default)."""

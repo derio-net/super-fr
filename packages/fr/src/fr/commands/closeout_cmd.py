@@ -265,8 +265,9 @@ def feature(
     as issues, appends the `merged:` record and pushes the placement branch once. No branch
     and no pull request on the product remote. A second run prints `already closed out`.
     A step with no outcome holds it: each reason and the command that records it are
-    printed, and it exits 1 with nothing written. Exit 2: refused (the repo placement, an
-    unmerged feature, a write that did not land).
+    printed, and it exits 1 with nothing recorded on the placement branch. Exit 2: refused
+    (the repo placement, an unmerged feature, a write that did not land). An issue filed
+    before a hold or a refusal is listed: the next run reuses it.
     """
     from fr.closeout import CloseOutRefused, close_out, close_out_forge
 
@@ -275,7 +276,14 @@ def feature(
     try:
         result = close_out(root, feature=feature, forge=forge)
     except CloseOutRefused as e:
-        raise _refuse(str(e)) from e
+        if not e.filed:
+            raise _refuse(str(e)) from e
+        err_console.print(
+            f"[red]{escape(str(e))}[/red] — nothing recorded on the placement branch",
+            soft_wrap=True,
+        )
+        _print_filed(e.filed, err=True)
+        raise typer.Exit(2) from e
     for note in result.notices:
         err_console.print(f"note: {escape(note)}", soft_wrap=True)
     short = (result.merged or "")[:12]
@@ -284,10 +292,11 @@ def feature(
         return
     if result.state == "held":
         err_console.print(
-            f"[red]held: the close-out of {escape(result.feature)} cannot finish; nothing was "
-            "recorded[/red]",
+            f"[red]held: the close-out of {escape(result.feature)} cannot finish; nothing "
+            "recorded on the placement branch[/red]",
             soft_wrap=True,
         )
+        _print_filed(result.filed, err=True)
         if forge is None and any("forge" in h.reason for h in result.holds):
             err_console.print(f"  (no forge: {escape(why)})", soft_wrap=True)
         for hold in result.holds:
@@ -295,13 +304,23 @@ def feature(
             for command in hold.commands:
                 err_console.print(f"      {escape(command)}", soft_wrap=True)
         raise typer.Exit(1)
-    for qid, url in result.filed:
-        typer.echo(f"  filed: {qid} -> {url}")
+    _print_filed(result.filed, err=False)
     typer.echo(
         f"closed out: {result.feature} (merged at {short}) in one commit "
         f"{(result.commit or '')[:12]} on the placement branch, pushed; no product branch, "
         "no pull request"
     )
+
+
+def _print_filed(filed: tuple[tuple[str, str], ...], *, err: bool) -> None:
+    """One line per issue a close-out filed (or reused); on stderr beside a hold or a
+    refusal, where the issues exist although nothing was recorded (review p5-r4)."""
+    for qid, url in filed:
+        line = f"  filed: {qid} -> {url}"
+        if err:
+            err_console.print(escape(line), soft_wrap=True)
+        else:
+            typer.echo(line)
 
 
 @dataclass(frozen=True)

@@ -307,8 +307,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     spec `2026-12-03-metadata-off-product-branch` R8-R12): Test Plan outcomes checked, the
     run's out-of-scope findings filed by `archive_followups`' own code, the `merged:` record
     and the feature's own repriced usage files in one commit on the placement branch, one
-    push, no PR; a held one returns `held` with its reasons (exit 1) and writes nothing. The
-    driver and the gate walkers still use the collected close-out until they call it.
+    push, no PR; the second read of its record (`closeout: true`, never `fr archive
+    --branch`'s), the filing and the writes run under the placement's lock. A held one
+    returns `held` with its reasons (exit 1) and records nothing on the placement branch,
+    naming any issue it filed first. The driver and the gate walkers still use the
+    collected close-out until they call it.
     **One merge path** (2026-11-19 spec `wave-merge-queue`, R22, R23, R32): the per-merge
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,

@@ -587,8 +587,8 @@ def test_repricing_from_bs_workspace_writes_below_a_only(
 def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
     quiet: Product, pushes: list[str]
 ) -> None:
-    """An earlier close-out whose push was refused left its commit on local `fr` (or a
-    `fr archive --branch` did): the next call pushes it and writes nothing new."""
+    """An earlier close-out whose push was refused (a crash between its commit and its
+    push) left its commit on local `fr`: the next call pushes it and writes nothing new."""
     from fr.closeout import close_out
 
     merged(quiet, finding=False)
@@ -596,9 +596,12 @@ def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
     from fr.placement.merged import append_record
 
     sha = git(quiet.root, "rev-parse", "origin/main").strip()
-    append_record(quiet.feature_root("a"), sha, (git(quiet.root, "rev-parse", "feat/a").strip(),))
+    append_record(
+        quiet.feature_root("a"), sha, (git(quiet.root, "rev-parse", "feat/a").strip(),),
+        closeout=True,
+    )  # fmt: skip
     git(quiet.space.root, "add", "-A", "--", "features/feat__a")
-    git(quiet.space.root, "commit", "-qm", "chore(fr): record a merged")
+    git(quiet.space.root, "commit", "-qm", "chore(fr): close out feat/a")
     head = git(quiet.space.root, "rev-parse", "HEAD").strip()
 
     out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
@@ -606,3 +609,263 @@ def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
     assert out.state == "already"
     assert pushes == ["fr"]
     assert _origin_fr(quiet) == head
+
+
+# --- review of phase 5 ----------------------------------------------------------------
+
+
+def _archive(root: Path, *argv: str):  # type: ignore[no-untyped-def]
+    clear_fold_cache()
+    return CliRunner().invoke(app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(root)})
+
+
+def test_a_merged_record_fr_archive_wrote_does_not_close_the_feature_out(
+    quiet: Product,
+) -> None:
+    """p5-r1: `fr archive --branch` appends a `merged:` record with no outcome check and
+    files nothing. Only a record the close-out itself wrote answers `already`, so the
+    close-out still holds on the step with no outcome, and then files the finding."""
+    from fr.closeout import close_out
+
+    froot = merged(quiet, outcomes=(1,))
+    done = _archive(quiet.root, "archive", "--branch", "feat/a")
+    assert done.exit_code == 0, done.output
+    git(quiet.root, "fetch", "-q", "origin")
+    assert (froot / "merged.yaml").is_file()
+    forge = FakeForge()
+
+    held = close_out(quiet.root, feature="feat__a", forge=forge)
+
+    assert held.state == "held", held
+    assert any("step 2" in h.reason for h in held.holds)
+    assert forge.gh.calls == []
+
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    append_journal_entry(journal, _slug("a"), _entry("test-plan-step-2", "Test Plan step 2: ran"))
+    git(quiet.space.root, "add", "-A", "--", "features/feat__a")
+    git(quiet.space.root, "commit", "-qm", "chore(fr): step 2 ran")
+    git(quiet.space.root, "push", "-q", "origin", "HEAD:fr")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature="feat__a", forge=forge)
+
+    assert out.state == "closed", out
+    assert [q for q, _ in out.filed] == ["spec/2026-12-01-a/f1"]
+    records = yaml.safe_load((froot / "merged.yaml").read_text())
+    assert [r.get("closeout") for r in records] == [None, True]
+    assert close_out(quiet.root, feature="feat__a", forge=forge).state == "already"
+
+
+def test_two_close_outs_that_both_pass_the_first_check_file_and_record_once(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p5-r3: a second close-out that started before the first one landed (its early read
+    found no record) asks again under the placement's lock: `already`, no second issue,
+    no second record."""
+    import fr.closeout as closeout
+
+    froot = merged(quiet)
+    monkeypatch.setattr(closeout, "_closed_already", lambda *a, **k: (None, False, False))
+    forge = FakeForge()
+
+    first = closeout.close_out(quiet.root, feature="feat__a", forge=forge)
+    second = closeout.close_out(quiet.root, feature="feat__a", forge=forge)
+
+    assert first.state == "closed", first
+    assert second.state == "already", second
+    assert [c[0] for c in forge.gh.calls].count("create_issue") == 1
+    assert len(yaml.safe_load((froot / "merged.yaml").read_text())) == 1
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    assert sum(1 for e in parse_journal(journal.read_text()) if e.tracked_by) == 1
+
+
+def test_a_refused_push_after_filing_names_the_issues_it_filed(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p5-r4: the issues are on the forge although nothing landed on the placement branch;
+    the verb says which, and never "nothing written"."""
+    import fr.closeout as closeout
+    import fr.git_policy.push as push
+
+    froot = merged(quiet)
+    forge = FakeForge()
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+
+    def refused(*a: Any, **k: Any) -> list[str]:
+        raise push.PushRefusedError("the remote said no")
+
+    monkeypatch.setattr(push, "_atomic_push", refused)
+
+    result = _cli(quiet.root, "feature", "--feature", "feat__a")
+
+    assert result.exit_code == 2, result.output
+    flat = " ".join(result.output.split())
+    assert f"filed: spec/2026-12-01-a/f1 -> https://example.com/{REPO}/issues/1" in flat
+    assert "nothing recorded on the placement branch" in flat
+    assert "nothing written" not in flat
+    assert not (froot / "merged.yaml").exists()
+
+
+def test_a_filing_hold_names_the_issues_already_filed(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p5-r4: with two findings, the first filed and the second refused, the held verb
+    lists the filed one and says nothing was recorded on the placement branch."""
+    import fr.closeout as closeout
+
+    froot = merged(quiet, merge=False)
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    found = _entry("f2", "the second finding", "Another.", "finding")
+    append_journal_entry(journal, _slug("a"), found)
+    moved = resolution_entry(
+        target=found, scope="spec", taken={e.id for e in parse_journal(journal.read_text())},
+        created=CREATED, state="out-of-scope", body="later",
+    )  # fmt: skip
+    append_journal_entry(journal, _slug("a"), moved)
+    quiet.fr_commit("a", "chore(fr): a second finding")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+    forge = FakeForge()
+    real = forge.gh.create_issue
+
+    def second_fails(repo: str, *, title: str, body: str, labels: Any = ()) -> str:
+        if "second" in title:
+            raise RuntimeError("HTTP 502")
+        return real(repo, title=title, body=body, labels=labels)
+
+    forge.gh.create_issue = second_fails  # type: ignore[method-assign]
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+
+    result = _cli(quiet.root, "feature", "--feature", "feat__a")
+
+    assert result.exit_code == 1, result.output
+    flat = " ".join(result.output.split())
+    assert f"filed: spec/2026-12-01-a/f1 -> https://example.com/{REPO}/issues/1" in flat
+    assert "could not file spec/2026-12-01-a/f2: HTTP 502" in flat
+    assert "nothing recorded on the placement branch" in flat
+    assert not (froot / "merged.yaml").exists()
+
+
+def test_a_cursor_whose_run_field_is_not_its_file_name_holds(quiet: Product) -> None:
+    """p5-r5: the run id in a printed command comes from the checked file name, never from
+    the cursor's own `run:` field (unreviewed branch); a cursor that disagrees holds."""
+    from fr.closeout import close_out
+
+    quiet.feature("a")
+    froot = quiet.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1,), finding=False)
+    cursor = froot / KIND_DIRS["run"] / "ra.yaml"
+    cursor.write_text(cursor.read_text().replace("run: ra\n", "run: 'ra; touch pwned'\n"))
+    quiet.fr_commit("a", "chore(fr): seed a")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "held"
+    assert any("ra.yaml" in h.reason and "names run" in h.reason for h in out.holds), out.holds
+    assert not any(";" in c for h in out.holds for c in h.commands)
+
+
+def test_a_journal_the_local_fr_worktree_lacks_refuses_before_filing(
+    quiet: Product,
+) -> None:
+    """p5-r6: the finding is on origin's `fr` but the local `fr` worktree is behind it, so
+    its deferral cannot be written back: refused, naming the fix, before any issue."""
+    from fr.closeout import CloseOutRefused, close_out
+
+    froot = merged(quiet, finding=False, merge=False)
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    found = _entry("f1", "the widget log is noisy", "The log repeats itself.", "finding")
+    append_journal_entry(journal, _slug("a"), found)
+    moved = resolution_entry(
+        target=found, scope="spec", taken={e.id for e in parse_journal(journal.read_text())},
+        created=CREATED, state="out-of-scope", body="later",
+    )  # fmt: skip
+    append_journal_entry(journal, _slug("a"), moved)
+    quiet.fr_commit("a", "chore(fr): the finding")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+    git(quiet.space.root, "reset", "-q", "--keep", "HEAD~1")  # the local fr lags origin/fr
+    forge = FakeForge()
+
+    with pytest.raises(CloseOutRefused, match="behind") as err:
+        close_out(quiet.root, feature="feat__a", forge=forge)
+
+    assert "merge --ff-only" in str(err.value)
+    assert forge.gh.calls == []
+    assert not (froot / "merged.yaml").exists()
+
+
+def _plan_run(froot: Path, *, meta_spec: str | None) -> None:
+    """Rewrite run `ra` to emit only a plan, whose `_meta.yaml` names *meta_spec*."""
+    plan = froot / KIND_DIRS["plan"] / _slug("a")
+    plan.mkdir(parents=True, exist_ok=True)
+    meta = "schema_version: 3\n" + (f"spec: {meta_spec}\n" if meta_spec else "")
+    (plan / "_meta.yaml").write_text(meta)
+    cursor = froot / KIND_DIRS["run"] / "ra.yaml"
+    cursor.write_text(
+        "run: ra\nworkflow: fr-goal@1\nbranch: feat/a\nstarted: '2026-12-01T09:00:00Z'\n"
+        "cursor: deliver\nsteps:\n  plan:\n    state: done\n"
+        f"    emitted: {{plan: {KIND_DIRS['plan']}/{_slug('a')}}}\n  deliver: {{state: done}}\n"
+    )
+
+
+def test_a_run_with_no_emitted_spec_reads_its_plans_spec(quiet: Product) -> None:
+    """p5-r7: a cursor that emitted only the plan is checked against the spec its plan's
+    `_meta.yaml` names, as `fr archive`'s outcome hold does."""
+    from fr.closeout import close_out
+
+    quiet.feature("a")
+    froot = quiet.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1,), finding=False)
+    _plan_run(froot, meta_spec=f"{KIND_DIRS['spec']}/{_spec_name('a')}")
+    quiet.fr_commit("a", "chore(fr): seed a")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "held", out
+    assert any("step 2" in h.reason for h in out.holds)
+
+
+def test_a_run_that_names_no_spec_holds(quiet: Product) -> None:
+    """p5-r7: no emitted spec and a plan that names none: held, never "no Test Plan"."""
+    from fr.closeout import close_out
+
+    quiet.feature("a")
+    froot = quiet.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1, 2), finding=False)
+    _plan_run(froot, meta_spec=None)
+    quiet.fr_commit("a", "chore(fr): seed a")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "held", out
+    assert any("run ra names no spec" in h.reason for h in out.holds), out.holds
+
+
+def test_a_stealth_close_out_committed_but_not_pushed_is_pushed_by_the_next_call(
+    stealthy: Product,
+) -> None:
+    """p5-r8: a close-out commit left on the tracking clone (a crash before its push) is
+    pushed by the next call, which then answers `already`."""
+    from fr.closeout import close_out
+    from fr.placement.merged import append_record
+
+    froot = merged(stealthy, finding=False)
+    sha = git(stealthy.root, "rev-parse", "origin/main").strip()
+    head = git(stealthy.root, "rev-parse", "feat/a").strip()
+    append_record(froot, sha, (head,), closeout=True)
+    git(stealthy.wt, "add", "-A", "--", ".")
+    git(stealthy.wt, "commit", "-qm", "chore(fr): close out feat/a")
+    local = git(stealthy.wt, "rev-parse", "HEAD").strip()
+
+    out = close_out(stealthy.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "already", out
+    bare = Path(git(stealthy.wt, "remote", "get-url", "origin").strip())
+    assert git(bare, "rev-parse", stealthy.fr_push[1]).strip() == local

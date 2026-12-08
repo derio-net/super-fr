@@ -637,8 +637,13 @@ CloseOutState = Literal["closed", "already", "held"]
 
 class CloseOutRefused(SettingsError):  # noqa: N818 - reads as the state it names
     """A close-out that may not run at all (the `repo` placement, a feature id that is no
-    path segment, an unmerged feature, a write that did not land): nothing was written
-    that is not put back."""
+    path segment, an unmerged feature, a write that did not land): nothing is recorded on
+    the placement branch. *filed* names the issues it filed on the forge before the
+    refusal (review p5-r4): the next run reuses them by their marker."""
+
+    def __init__(self, message: str, *, filed: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__(message)
+        self.filed = filed
 
 
 @dataclass(frozen=True)
@@ -651,8 +656,9 @@ class Hold:
 
 @dataclass(frozen=True)
 class CloseOut:
-    """What `close_out` did: `closed` (one commit, one push), `already` (the `merged:`
-    record was there: nothing written), or `held` (nothing recorded; `holds` says why)."""
+    """What `close_out` did: `closed` (one commit, one push), `already` (the close-out's own
+    `merged:` record was there: nothing written), or `held` (nothing recorded on the
+    placement branch; `holds` says why, and `filed` names any issue filed before it)."""
 
     state: CloseOutState
     feature: str
@@ -765,15 +771,40 @@ def _journal(
     return None
 
 
+def _run_spec(
+    view: ArtifactView, branch: str, plan_kind: str, plan_name: str
+) -> tuple[str | None, str | None]:
+    """`(spec, problem)`: the spec the plan *plan_name*'s `_meta.yaml` names, as `fr
+    archive`'s outcome hold reads it (review p5-r7); a problem when it cannot be read."""
+    import yaml
+
+    text = view.show(plan_kind, f"{plan_name}/_meta.yaml", branch=branch)
+    if text is None:
+        return None, None
+    try:
+        meta = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        return None, f"the plan {plan_name}'s _meta.yaml does not parse: {e}"
+    spec = meta.get("spec") if isinstance(meta, dict) else None
+    return (spec if isinstance(spec, str) and spec.strip() else None), None
+
+
 def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Path) -> _Reading:
     """Every run of *branch*'s feature, read through the view: a hold per Test Plan step
     with no recorded outcome (and per thing that cannot be read: fail closed), and the
     out-of-scope findings of each run's spec and plan journals (R11), each naming its
-    journal below *froot*, where the write-back goes."""
+    journal below *froot*, where the write-back goes.
+
+    A run is named by its cursor's checked file name, never by the cursor's own `run:`
+    field (the branch is unreviewed): a cursor whose field disagrees holds (review
+    p5-r5). Its spec is the one a step emitted, else the one its plan's `_meta.yaml`
+    names; a run that names neither holds, unless it is a debugging run (it has no Test
+    Plan) or the repo turned the Test Plan off (review p5-r7)."""
     from fr.archive import OUTCOME_PREFIX, _read_any_version, outcome_command, outcome_id
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
     from fr.journal.model import JournalParseError, spec_journal_slug
+    from fr.run.model import RunStateError, validate_run_id
     from fr.settings import disabled
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
@@ -788,23 +819,56 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
         out.notices.append(f"{froot.name} has no run cursor: no Test Plan, no finding read")
     seen_journals: set[tuple[str, str]] = set()
     for name, text in cursors.items():
+        run_id = name.removesuffix(".yaml")
+        try:
+            validate_run_id(run_id)
+        except RunStateError:
+            out.holds.append(Hold(f"run cursor {name!r} of {froot.name} is not named by a run id"))
+            continue
         state = _read_any_version(text)
         if state is None:
             out.holds.append(Hold(f"run cursor {name} of {froot.name} cannot be read"))
             continue
-        run_id = state.run
+        if state.run != run_id:
+            out.holds.append(Hold(
+                f"run cursor {name} of {froot.name} names run {state.run!r}, not {run_id!r}: "
+                "it is read as no run"
+            ))  # fmt: skip
+            continue
+        selector = f"--run {shlex.quote(run_id)}"
         emitted: dict[str, str] = {}
         for record in state.steps.values():
-            for key in ("spec", "plan"):
+            for key in ("spec", "plan", "debug"):
                 value = (record.emitted or {}).get(key)
                 if value and key not in emitted:
                     emitted[key] = str(value)
         journals: list[tuple[str, str]] = []
-        if "spec" in emitted:
-            found = _kind_name(emitted["spec"], ("spec", "spec-archived"))
+        plan: tuple[str, str] | None = None
+        if "plan" in emitted:
+            plan = _kind_name(emitted["plan"], ("plan", "plan-archived"))
+            if plan is None:
+                out.holds.append(Hold(
+                    f"run {run_id} names the plan {emitted['plan']!r}, which is not a plan "
+                    f"of feature {froot.name}"
+                ))  # fmt: skip
+                continue
+        spec_rel = emitted.get("spec")
+        if spec_rel is None and plan is not None:
+            spec_rel, problem = _run_spec(view, branch, *plan)
+            if problem is not None:
+                out.holds.append(Hold(f"run {run_id}: {problem}"))
+                continue
+        if spec_rel is None and not no_test_plan and "debug" not in emitted:
+            out.holds.append(Hold(
+                f"run {run_id} names no spec (no step emitted one, and no plan of it names "
+                "one): its Test Plan cannot be checked"
+            ))  # fmt: skip
+            continue
+        if spec_rel is not None:
+            found = _kind_name(spec_rel, ("spec", "spec-archived"))
             if found is None:
                 out.holds.append(Hold(
-                    f"run {run_id} names the spec {emitted['spec']!r}, which is not a spec "
+                    f"run {run_id} names the spec {spec_rel!r}, which is not a spec "
                     f"of feature {froot.name}"
                 ))  # fmt: skip
                 continue
@@ -812,14 +876,14 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             spec_text = view.show(kind, spec_name, branch=branch)
             if spec_text is None:
                 out.holds.append(Hold(
-                    f"run {run_id}'s spec {emitted['spec']} is not on the placement branch "
+                    f"run {run_id}'s spec {spec_rel} is not on the placement branch "
                     f"at {view.ref}"
                 ))  # fmt: skip
                 continue
             slug = spec_journal_slug(Path(spec_name).stem)
             journals.append(("spec", slug))
             try:
-                steps = [] if no_test_plan else test_plan_steps(spec_text, source=emitted["spec"])
+                steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
@@ -837,17 +901,10 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
                     out.holds.append(Hold(
                         f"{spec_name}: Test Plan step {step.n} has no recorded outcome: "
                         f"{step.text}",
-                        tuple(outcome_command(f"--run {run_id}", step.n)),
+                        tuple(outcome_command(selector, step.n)),
                     ))  # fmt: skip
-        if "plan" in emitted:
-            found = _kind_name(emitted["plan"], ("plan", "plan-archived"))
-            if found is None:
-                out.holds.append(Hold(
-                    f"run {run_id} names the plan {emitted['plan']!r}, which is not a plan "
-                    f"of feature {froot.name}"
-                ))  # fmt: skip
-                continue
-            journals.append(("plan", found[1]))
+        if plan is not None:
+            journals.append(("plan", plan[1]))
         for scope, slug in journals:
             if (scope, slug) in seen_journals:
                 continue
@@ -871,21 +928,31 @@ def _closed_already(
     view: ArtifactView, space: ArtifactSpace, product_root: Path, fid: str, branch: str,
     froot: Path,
 ) -> tuple[MergedFeature | None, bool, bool]:  # fmt: skip
-    """`(the merged feature, closed, pushed)`: read first (R8), the `merged:` records at the
-    ref and in the placement worktree; when either holds one, merged status (git, or a
-    corroborated record: no forge) says whether one agrees with the merge. *pushed*: the
-    agreeing record is on the ref, not only committed on the local branch."""
+    """`(the merged feature, closed, pushed)`: read first (R8). Only a record the close-out
+    wrote (`closeout: true`) counts: `fr archive --branch` appends one with no outcome
+    check and no filing (review p5-r1). It is read at the ref and in the placement
+    worktree; merged status (git, or a corroborated record: no forge) says whether it
+    agrees with the merge. *pushed*: it is on the ref, not only committed locally."""
     from fr.placement.merged import merged_features, parse_cache, read_cache
 
     at_ref, _ = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
     local, _ = read_cache(froot)
-    if not at_ref and not local:
+    if not any(r.closeout for r in (*at_ref, *local)):
         return None, False, False
     feature = merged_features(space, product_root).get(fid)
     if feature is None:
         return None, False, False
-    pushed = any(r.merged == feature.sha for r in at_ref)
-    return feature, feature.cached or pushed, pushed
+    pushed = any(r.closeout and r.merged == feature.sha for r in at_ref)
+    return feature, pushed or _closed_locally(froot, feature.sha), pushed
+
+
+def _closed_locally(froot: Path, sha: str) -> bool:
+    """Whether the placement worktree holds the close-out's own record of the merge *sha*:
+    asked again under the placement's lock, so two close-outs that both passed the first
+    read record and file once (review p5-r3)."""
+    from fr.placement.merged import read_cache
+
+    return any(r.closeout and r.merged == sha for r in read_cache(froot)[0])
 
 
 def _filing(
@@ -918,12 +985,86 @@ def _filing(
     return [f for f in filed if f.url is not None], holds, []
 
 
+def _ends_on_disk(froot: Path, ends: list[OpenEnd], fix: str) -> None:
+    """`CloseOutRefused` unless every finding's journal entry is in the placement worktree
+    below *froot*, where its deferral is written back: the view read it at the ref, and a
+    worktree behind the ref lacks it (review p5-r6). Checked before any issue is filed."""
+    from fr.journal.model import JournalParseError, parse_journal
+
+    top = froot.resolve()
+    for end in ends:
+        path = end.path
+        if not path.resolve().is_relative_to(top):
+            raise CloseOutRefused(f"the journal of {end.qid} is not below {froot}")
+        try:
+            entries = parse_journal(path.read_text(encoding="utf-8")) if path.is_file() else []
+        except (OSError, JournalParseError) as e:
+            raise CloseOutRefused(f"the journal of {end.qid} cannot be read at {path}: {e}") from e
+        if not any(e.id == end.id and e.resolves is None for e in entries):
+            raise CloseOutRefused(
+                f"the placement worktree is behind the placement branch: {end.qid} is there "
+                f"but not in {path}. Bring it up to date ({fix}) and run it again"
+            )
+
+
+@dataclass
+class _Plan:
+    """What the close-out writes, decided before the lock and finished under it."""
+
+    feature: MergedFeature
+    ends: list[OpenEnd]
+    forge: CloseOutForge | None
+    notices: list[str]
+    filed: list[Filed] = field(default_factory=list)
+
+    def filed_pairs(self) -> tuple[tuple[str, str], ...]:
+        return tuple((f.end.qid, str(f.url)) for f in self.filed)
+
+
+class _Abort(Exception):  # noqa: N818 - not a SettingsError: no push refusal may wrap it
+    """Raised under the placement's lock to end the close-out with *result* (`already`,
+    `held`) or *refusal*, nothing written: `atomic_push` turns a `SettingsError` into a
+    push refusal, so this one must not be one."""
+
+    def __init__(
+        self, result: CloseOut | None = None, refusal: CloseOutRefused | None = None
+    ) -> None:
+        super().__init__(str(refusal) if refusal is not None else "")
+        self.result = result
+        self.refusal = refusal
+
+
+def _under_lock(product_root: Path, froot: Path, fid: str, branch: str, plan: _Plan,
+                fix: str) -> list[Path]:  # fmt: skip
+    """The close-out's work under the placement's lock, in order: ask again whether it is
+    closed out (p5-r3), check the findings' journals are on disk (p5-r6), file them (so two
+    close-outs never file twice), then write. `_Abort` ends it with nothing written."""
+    sha = plan.feature.sha
+    if _closed_locally(froot, sha):
+        raise _Abort(CloseOut("already", fid, branch, sha))
+    try:
+        _ends_on_disk(froot, plan.ends, fix)
+    except CloseOutRefused as e:
+        raise _Abort(refusal=e) from e
+    filed, holds, notes = _filing(product_root, froot, plan.ends, plan.forge)
+    plan.filed = filed
+    plan.notices += notes
+    if holds:
+        raise _Abort(CloseOut("held", fid, branch, sha, holds=tuple(holds),
+                              filed=plan.filed_pairs(), notices=tuple(plan.notices)))  # fmt: skip
+    try:
+        return _record_writes(product_root, froot, plan.feature, filed)
+    except CloseOutRefused as e:
+        raise _Abort(refusal=CloseOutRefused(str(e), filed=plan.filed_pairs())) from e
+
+
 def _record_writes(
     product_root: Path, froot: Path, feature: MergedFeature, filed: list[Filed]
 ) -> list[Path]:
-    """Write the close-out's files, every one below *froot* (R12): the `merged:` record and
-    its heads, each filed finding's deferral, and the repricing of the feature's own usage
-    files. `CloseOutRefused` before the first byte for a path that is not below it."""
+    """Write the close-out's files, every one below *froot* (R12): the close-out's own
+    `merged:` record (`closeout: true`) and its heads, each filed finding's deferral, and
+    the repricing of the feature's own usage files. `CloseOutRefused` before the first
+    byte for a path that is not below it."""
     import os
 
     from fr import archive_followups as af
@@ -935,14 +1076,16 @@ def _record_writes(
         if not f.end.path.resolve().is_relative_to(top) or not f.end.path.is_file():
             raise CloseOutRefused(
                 f"the journal of {f.end.qid} is not in {froot} on the placement worktree "
-                "(fetch the placement branch and retry); nothing was recorded"
+                "(fetch the placement branch and retry)"
             )
     written: list[Path] = []
     for f in filed:
         path = af.write_back(f)
         if path not in written:
             written.append(path)
-    written.append(merged_status.append_record(froot, feature.sha, feature.heads, pr=feature.pr))
+    written.append(
+        merged_status.append_record(froot, feature.sha, feature.heads, pr=feature.pr, closeout=True)
+    )
     for head in feature.heads:
         added = merged_status.record_head(froot, head)
         if added is not None and added not in written:
@@ -955,33 +1098,56 @@ def _record_writes(
     return written
 
 
-def _commit_close_out(
-    product_root: Path, space: ArtifactSpace, froot: Path, feature: MergedFeature,
-    filed: list[Filed], message: str,
+def _commit_stealth_close_out(
+    product_root: Path, space: ArtifactSpace, froot: Path, fid: str, branch: str,
+    plan: _Plan, message: str,
 ) -> str | None:  # fmt: skip
-    """Write and commit the close-out's files, then push once: under quiet inside the fr
-    worktree's lock (`atomic_push`'s *record*, taken back off `fr` when the push fails);
-    under stealth a compare-and-swap push of the tracking ref. Every file is put back on
-    a refusal."""
-    from fr.artifacts import paths
+    """Under stealth: everything under the tracking worktree's lock (review p5-r8), in
+    `commit_and_push`'s commit step, then its compare-and-swap push. A push that does not
+    land puts every written file back."""
+    from fr.artifacts.commit import CommitOutcome, StealthPushError, commit_paths
     from fr.placement import stealth
-    from fr.placement.ledger import commit_stealth
 
-    if space.placement == paths.STEALTH:
-        written: list[Path] = []
+    found = stealth.marker_tracking(product_root)
+    if found is None:
+        raise CloseOutRefused("placement stealth: no tracking ref is recorded")
+    wt = stealth.tracking_root(space)
+    written: list[Path] = []  # filled under the lock; the same list is put back on failure
+    fix = f"git -C {shlex.quote(str(wt))} pull --ff-only"
+
+    def commit(w: Path, _files: object, msg: str) -> CommitOutcome:
         try:
-            written = _record_writes(product_root, froot, feature, filed)
+            written.extend(_under_lock(product_root, froot, fid, branch, plan, fix))
+            return commit_paths(w, written, msg, tracking_branch=True)
         except BaseException:
-            stealth.restore_files(stealth.tracking_root(space), written)
+            stealth.restore_files(w, written)
             raise
-        return commit_stealth(product_root, space, written, message, CloseOutRefused, "close-out")
-    return _commit_quiet_close_out(product_root, space.root, froot, feature, filed, message)
+
+    try:
+        outcome = stealth.commit_and_push(
+            found[0], wt, written, message, commit,
+            target_remote=stealth.origin_url(product_root), target_root=product_root,
+        )  # fmt: skip
+    except (StealthPushError, SettingsError) as e:
+        stealth.restore_files(wt, written)
+        raise CloseOutRefused(
+            f"the close-out of {fid} did not land ({e}); nothing of it is recorded on the "
+            "tracking branch, so run it again",
+            filed=plan.filed_pairs(),
+        ) from e
+    if not outcome.committed:
+        stealth.restore_files(wt, written)
+        raise CloseOutRefused(f"the close-out was not committed: {outcome.reason}",
+                              filed=plan.filed_pairs())  # fmt: skip
+    return outcome.sha
 
 
 def _commit_quiet_close_out(
-    product_root: Path, fr_root: Path, froot: Path, feature: MergedFeature,
-    filed: list[Filed], message: str,
+    product_root: Path, fr_root: Path, froot: Path, fid: str, branch: str, plan: _Plan,
+    message: str,
 ) -> str | None:  # fmt: skip
+    """Under quiet: everything inside `atomic_push`'s *record*, under the fr worktree's
+    lock, then one push; a push that fails takes the commit back off `fr`."""
     from fr.artifacts.commit import commit_paths
     from fr.git import git_answer
     from fr.git_policy import push as push_policy
@@ -989,21 +1155,24 @@ def _commit_quiet_close_out(
     from fr.placement.quiet import QUIET_BRANCH, fr_worktree_problem
 
     written: list[Path] = []
+    fix = f"git -C {shlex.quote(str(fr_root))} merge --ff-only origin/{QUIET_BRANCH}"
 
     def record() -> str | None:
         nonlocal written
         problem = fr_worktree_problem(fr_root, dirty=False)
         if problem is not None:
-            raise CloseOutRefused(problem)
+            raise _Abort(refusal=CloseOutRefused(problem))
         try:
-            written = _record_writes(product_root, froot, feature, filed)
+            written = _under_lock(product_root, froot, fid, branch, plan, fix)
             outcome = commit_paths(fr_root, written, message)
         except BaseException:
             stealth.restore_files(fr_root, written)
             raise
         if not outcome.committed:
             stealth.restore_files(fr_root, written)
-            raise CloseOutRefused(f"the close-out was not committed: {outcome.reason}")
+            raise _Abort(refusal=CloseOutRefused(
+                f"the close-out was not committed: {outcome.reason}", filed=plan.filed_pairs()
+            ))  # fmt: skip
         return message
 
     try:
@@ -1011,40 +1180,62 @@ def _commit_quiet_close_out(
                                 record=record)  # fmt: skip
     except push_policy.PushRefusedError as e:
         raise CloseOutRefused(
-            f"the close-out of {froot.name} did not land ({e}); nothing of it is left on "
-            f"`{QUIET_BRANCH}`, so run it again"
+            f"the close-out of {fid} did not land ({e}); nothing of it is recorded on "
+            f"`{QUIET_BRANCH}`, so run it again",
+            filed=plan.filed_pairs(),
         ) from e
     done = git_answer(fr_root, "rev-parse", "HEAD")
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def _push_record(product_root: Path, fr_root: Path, fid: str) -> None:
-    """Push a close-out committed on the local `fr` whose push was refused (an earlier
-    run's): `CloseOutRefused` when it is refused again."""
+def _push_pending(product_root: Path, space: ArtifactSpace, fid: str) -> bool:
+    """Push a close-out committed on the placement worktree whose push never ran or was
+    refused (an earlier run's): True when something was pushed; `CloseOutRefused` when it
+    is refused again. Quiet: `atomic_push` with no record (a no-op when nothing is
+    pending). Stealth: `stealth.push_pending` (review p5-r8)."""
+    from fr.artifacts import paths
+    from fr.artifacts.commit import StealthPushError
     from fr.git_policy import push as push_policy
+    from fr.placement import stealth
     from fr.placement.quiet import QUIET_BRANCH
 
     try:
-        push_policy.atomic_push(product_root, fr_root, "origin", QUIET_BRANCH, code=False)
-    except push_policy.PushRefusedError as e:
+        if space.placement == paths.STEALTH:
+            found = stealth.marker_tracking(product_root)
+            if found is None:
+                raise CloseOutRefused("placement stealth: no tracking ref is recorded")
+            return stealth.push_pending(
+                found[0], stealth.tracking_root(space),
+                target_remote=stealth.origin_url(product_root), target_root=product_root,
+            )  # fmt: skip
+        pushed = push_policy.atomic_push(product_root, space.root, "origin", QUIET_BRANCH,
+                                         code=False)  # fmt: skip
+        return bool(pushed)
+    except (push_policy.PushRefusedError, StealthPushError, SettingsError) as e:
+        if isinstance(e, CloseOutRefused):
+            raise
         raise CloseOutRefused(
-            f"{fid} is closed out on the local `{QUIET_BRANCH}` branch, but its push was "
-            f"refused ({e}); run it again"
+            f"{fid} is closed out on the local placement branch, but its push was refused "
+            f"({e}); run it again"
         ) from e
 
 
 def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -> CloseOut:
     """Close feature *feature* (its id, or its branch) out under quiet or stealth (R8):
     check its Test Plan outcomes, file its runs' out-of-scope findings as issues, append
-    the `merged:` record and push the placement branch once. No product branch, no pull
-    request, no session.
+    the close-out's `merged:` record and push the placement branch once. No product
+    branch, no pull request, no session.
 
-    It first reads the `merged:` record and returns `already` when it agrees with the
-    merge: no commit, no push, no forge write. A step with no recorded outcome, or
-    anything it cannot read, returns `held` with one `Hold` per reason and writes nothing
-    (R9). `CloseOutRefused` for the `repo` placement, a feature id that is no path segment,
-    a feature with no root or no merge, and a write that did not land. Reads go through
-    the view (R1); every write lands below the feature's own root (R12).
+    It first reads the close-out's own `merged:` record (`closeout: true`; `fr archive
+    --branch` writes one without it) and returns `already` when it agrees with the merge:
+    no commit, no forge write (a record committed but never pushed is pushed). A step with
+    no recorded outcome, or anything it cannot read, returns `held` with one `Hold` per
+    reason and nothing recorded on the placement branch (R9). The filing, the second read
+    of the record and the writes run under the placement's lock, so two close-outs record
+    and file once. `CloseOutRefused` for the `repo` placement, a feature id that is no
+    path segment, a feature with no root or no merge, and a write that did not land
+    (naming any issue filed before it). Reads go through the view (R1); every write lands
+    below the feature's own root (R12).
 
     The caller decides when: the wave driver after a landing whose batch holds no gate,
     a gate walker when the last gate passes (phase 8)."""
@@ -1075,10 +1266,9 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
         )
     known, closed, pushed = _closed_already(view, space, root, fid, branch, froot)
     if closed and known is not None:
-        if pushed or placement != paths.QUIET:
+        if pushed or not _push_pending(root, space, fid):
             return CloseOut("already", fid, branch, known.sha)
-        _push_record(root, space.root, fid)  # committed on local `fr`, its push refused
-        note = f"pushed the merged record of {fid} committed earlier"
+        note = f"pushed the close-out of {fid} committed earlier"
         return CloseOut("already", fid, branch, known.sha, notices=(note,))
     mview = merged_features(space, root, forge=forge)
     merged = mview.get(fid)
@@ -1088,20 +1278,22 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
     if reading.holds:
         return CloseOut("held", fid, branch, merged.sha, holds=tuple(reading.holds),
                         notices=tuple(reading.notices))  # fmt: skip
-    filed, holds, notes = _filing(root, froot, reading.ends, forge)
-    notices = (*reading.notices, *notes)
-    if holds:
-        return CloseOut("held", fid, branch, merged.sha, holds=tuple(holds),
-                        filed=tuple((f.end.qid, str(f.url)) for f in filed),
-                        notices=notices)  # fmt: skip
-    sha = _commit_close_out(
-        root, space, froot, merged, filed,
-        f"chore(fr): close out {branch} merged at {merged.sha[:12]}",
-    )  # fmt: skip
-    return CloseOut(
-        "closed", fid, branch, merged.sha,
-        filed=tuple((f.end.qid, str(f.url)) for f in filed), commit=sha, notices=notices,
-    )  # fmt: skip
+    plan = _Plan(merged, reading.ends, forge, list(reading.notices))
+    message = f"chore(fr): close out {branch} merged at {merged.sha[:12]}"
+    try:
+        if space.placement == paths.STEALTH:
+            sha = _commit_stealth_close_out(root, space, froot, fid, branch, plan, message)
+        else:
+            sha = _commit_quiet_close_out(root, space.root, froot, fid, branch, plan, message)
+    except _Abort as stop:
+        if stop.refusal is not None:
+            raise stop.refusal from stop
+        assert stop.result is not None
+        if stop.result.state == "already":
+            _push_pending(root, space, fid)
+        return stop.result
+    return CloseOut("closed", fid, branch, merged.sha, filed=plan.filed_pairs(), commit=sha,
+                    notices=tuple(plan.notices))  # fmt: skip
 
 
 __all__ = [

@@ -29,11 +29,14 @@ and its ORDER come from its code branch's merge into the product's default ref.
   unmerged, and those commands say why.
 - **The cache.** `features/<feature-id>/merged.yaml` is a list of `{merged: <sha>,
   head: <sha>[, pr: <n>]}` records, appended by `fr archive --branch` (R25) and never
-  rewritten. A record agreeing with the truth is a cache hit; one disagreeing is ignored
-  with a notice. It never makes a feature merged on its own (review p5-r4): a git merge
-  is re-derived from the heads, and a forge merge's record (`pr:`) counts only when its
-  head is one fr recorded for the feature and neither it nor its merge commit is in
-  `BASE`.
+  rewritten. A record `fr closeout feature` writes also carries `closeout: true`: only such
+  a record says the feature is closed out (Test Plan outcomes checked, findings filed),
+  which `fr archive --branch`'s does not (review p5-r1). Every reader ignores a key it
+  does not know, so the flag reads under every fr. A record agreeing with the truth is a
+  cache hit; one disagreeing is ignored with a notice. It never makes a feature merged on
+  its own (review p5-r4): a git merge is re-derived from the heads, and a forge merge's
+  record (`pr:`) counts only when its head is one fr recorded for the feature and neither
+  it nor its merge commit is in `BASE`.
 """
 
 from __future__ import annotations
@@ -129,6 +132,8 @@ class CacheRecord:
     merged: str
     head: str | None
     pr: int | None = None
+    closeout: bool = False
+    """Written by `fr closeout feature` (`closeout: true`), not by `fr archive --branch`."""
 
 
 def merged_file(feature_root: Path) -> Path:
@@ -170,18 +175,23 @@ def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord],
                 entry["merged"].strip(),
                 head.strip() if isinstance(head, str) else None,
                 pr if isinstance(pr, int) and not isinstance(pr, bool) else None,
+                entry.get("closeout") is True,
             )
         )
     return out, None
 
 
-def record_text(sha: str, heads: tuple[str, ...], pr: int | None = None) -> str:
+def record_text(
+    sha: str, heads: tuple[str, ...], pr: int | None = None, *, closeout: bool = False
+) -> str:
     """The YAML appended for one record: a list item, so the file stays a valid list."""
     lines = [f"- merged: {sha}"]
     if heads:
         lines.append(f"  head: {heads[-1]}")
     if pr is not None:
         lines.append(f"  pr: {pr}")
+    if closeout:
+        lines.append("  closeout: true")
     return "\n".join(lines) + "\n"
 
 
@@ -195,10 +205,16 @@ def _append(path: Path, text: str) -> Path:
 
 
 def append_record(
-    feature_root: Path, sha: str, heads: tuple[str, ...], *, pr: int | None = None
+    feature_root: Path,
+    sha: str,
+    heads: tuple[str, ...],
+    *,
+    pr: int | None = None,
+    closeout: bool = False,
 ) -> Path:
-    """Append one `merged:` record to the feature's cache (R25: append-only)."""
-    return _append(merged_file(feature_root), record_text(sha, heads, pr))
+    """Append one `merged:` record to the feature's cache (R25: append-only); *closeout*
+    marks the close-out's own record."""
+    return _append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
 
 
 _FULL_SHA: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
