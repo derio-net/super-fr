@@ -173,3 +173,10 @@ Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on
 Step: pre-merge — CI: `fr validate artifacts` refuses a spec stamped 2 with an `R<n>.` line and one with a three-cell row, naming the line, and accepts a valid table spec and a stamped legacy-table spec (row `spec-requirements-table-valid`).
 
 Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_validate_artifacts.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-4 created=2026-12-08T18:11:59+00:00 -->
+### test-plan-step-4 · discovery · Test Plan step 4: ran
+
+Step: pre-merge — CI: `tests/unit/test_spec_requirements_prose.py` pins the fr-brainstorming §2 table wording, and the mirror tripwires stay green (row `spec-requirements-table-read`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_prose.py and the OpenCode and Hermes mirror tripwires passed
