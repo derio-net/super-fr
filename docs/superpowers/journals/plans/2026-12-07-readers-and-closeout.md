@@ -1436,3 +1436,8 @@ p9-r4: after the ops branch's code PR squash-merged, a rerun of stage 8 read own
 ### p9-artifact-paths-tripwire-red-resolved · finding [fixed] · resolves p9-artifact-paths-tripwire-red: test_tripwire_artifact_paths fails on journal/model.py:459, added by phase 8 (b2dc5fced) (phase 9)
 
 04280dfed: ledger_journal_path builds the ledger root's journals directory with fr.artifacts.paths.below(ledger_root(...), 'journal'), the resolver the tripwire names for a root that is already an artifact root by construction; no exemption added. tests/unit/test_tripwire_artifact_paths.py::test_no_placement_bound_directory_is_joined_to_a_raw_root was red before and is green.
+
+<!-- fr:journal kind=finding scope=plan id=p9-writing-standard-fails-resolved created=2026-12-08T18:43:07+00:00 phase=9 state=fixed resolves=p9-writing-standard-fails -->
+### p9-writing-standard-fails-resolved · finding [fixed] · resolves p9-writing-standard-fails: Five sentences earlier phases added fail the writing-standard check that CI's site-build runs (phase 9)
+
+5b2c050c0: the five sentences (gate-backfill.md:19, tester-gate.md:63/65/67, reference/acceptance-matrix.md:48) are split under 25 words, meaning kept; scripts/check-writing-standards.sh against the pinned blog-craft reports no FAIL (it failed on all five before).
