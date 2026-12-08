@@ -205,11 +205,18 @@ rows:
       - super-fr:tests/unit/test_closeout_quiet.py#test_a_second_close_out_changes_nothing_and_says_so
       - super-fr:tests/unit/test_closeout_quiet.py#test_quiet_files_findings_exactly_as_the_repo_close_out_files_them
       - super-fr:tests/unit/test_closeout_quiet.py#test_closing_out_a_leaves_every_file_of_b_byte_identical
-    status: unwired
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process_once
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_the_last_ops_stage_closes_the_feature_out_with_no_branch_and_no_pr
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_the_tester_walker_that_passes_the_last_instance_closes_the_feature_out
+      - super-fr:tests/unit/test_closeout_quiet.py#test_the_driver_reads_closed_out_only_from_the_close_outs_own_record
+    status: ci
     notes: close_out (fr closeout feature) is one commit and one push of fr with findings
-      filed and no product branch, a repeat says already closed out (phase 5); unwired
-      until the driver and the gate walkers call it (phase 8); tests/scenarios/quiet-closeout.sh
-      walks the verb on the installed candidate
+      filed and no product branch, a repeat says already closed out (phase 5); the wave
+      driver runs it in process for a landed ungated batch (no session, collected close-out
+      or PR) and the last gate walker runs it after pushing its evidence (phase 8);
+      tests/scenarios/quiet-closeout.sh walks the verb and the driver's ports on the
+      installed candidate
     scenario: tests/scenarios/quiet-closeout.sh
   - id: closeout-held-is-loud
     capability: close-out
