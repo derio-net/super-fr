@@ -1315,10 +1315,11 @@ def _acceptance_writes(
         split_ref,
         walked_error,
     )
-    from fr.artifacts.paths import artifact_root, outside_repo
+    from fr.artifacts.paths import artifact_root, below, outside_repo
 
+    # a ledger root is an artifact root by construction (R6), so `below` reads no placement
     froot = ledger.root if ledger is not None else artifact_root(repo_root)
-    folder = froot / FRAGMENTS_DIR
+    folder = below(froot, "acceptance-fragment")
     outside = outside_repo(repo_root) is not None
     if ledger is not None and any(
         not isinstance(i, AmendmentItem) and (i.capability or i.acceptance)
