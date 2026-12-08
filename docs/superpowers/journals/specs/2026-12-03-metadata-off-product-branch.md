@@ -1018,3 +1018,8 @@ The operator wrote '2. yes, refusal' in the session on 2026-12-07. Recorded by t
 
 <!-- fr:journal kind=decision scope=spec id=planrev2-note-2026-12-07-cutover created=2026-12-07T22:31:06+00:00 -->
 ### planrev2-note-2026-12-07-cutover · decision · second plan review of cutover after its rewrite: 2 blockers, 11 major, 6 minor, all applied; unverified: the copy-triage-state command sequence and the rehearsal's adopt command
+
+<!-- fr:journal kind=decision scope=spec id=d-quiet-one-way created=2026-12-08T05:30:57+00:00 -->
+### d-quiet-one-way · decision · repo -> quiet is one-way; moving back to repo is not supported
+
+Stated by the operator in the session's chat (not through the question tool), 2026-12-08, during plan readers-and-closeout phase 4 review: "repo -> quiet is one-way, undo is not supported"; the repo placement will be retired. Consequences owed to a spec amendment (not done in plan 1): the spec gains a requirement that retires the repo placement and states the move is one-way; `fr placement move --to repo` is no rollback; the undo lines that name it become none: cutover ops.yaml ops move-to-quiet and land-removal, and cleanup-and-default ops.yaml's org-rollout undo; R40/R41's notice is read in that light. In plan 1 (phase 4) a move away from quiet refuses while any feature has a ledger on fr instead of carrying it (plan decision p4-move-refuses-ledger).
