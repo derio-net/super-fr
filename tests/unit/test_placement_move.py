@@ -627,3 +627,19 @@ def test_a_move_refuses_a_ledger_file_that_is_no_fragment(tmp_path: Path) -> Non
     group = move.Group("feat__a", "feat/a", {})
     with pytest.raises(move.MoveError, match="not an acceptance fragment"):
         move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+
+
+def test_a_move_leaves_the_gate_pass_record_which_the_pr_comment_also_holds(
+    tmp_path: Path,
+) -> None:
+    """R7: `ledger/<fid>/gate-passes.yaml` repeats the merged PR's gate-pass comments (the
+    forge stays the gate ledger), so a move carries no copy of it and refuses nothing."""
+    from fr.artifacts.paths import ArtifactSpace
+
+    root = make_repo(tmp_path)
+    _write(root, "ledger/feat__a/gate-passes.yaml", "schema_version: 1\npasses: []\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ledger")
+    group = move.Group("feat__a", "feat/a", {})
+    move._carry_ledger(group, root, "HEAD", ArtifactSpace("quiet", root), "feat__a")
+    assert group.files == {}

@@ -45,12 +45,13 @@ from typing import Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
+from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
     validate_consumer_pipeline,
     validate_epic,
     validate_fragment,
+    validate_gate_pass,
     validate_isolation_allow,
     validate_journal,
     validate_matrix,
@@ -527,6 +528,17 @@ def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
 
 # --- the registry --------------------------------------------------------
 
+
+def _ledger_roots(repo_root: Path, _index: int) -> list[Path]:
+    """Where a ledger-root locator is globbed: the placement root under quiet and stealth
+    (`ledger/` sits beside `features/`), nowhere under `repo`, which has no ledger (R6)."""
+    from fr.artifacts.paths import outside_repo, space_for
+
+    if outside_repo(repo_root) is None:
+        return []
+    return [space_for(repo_root, create=False).root]
+
+
 ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
     kind.name: kind
     for kind in (
@@ -872,6 +884,20 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             write_version=_write_agents_stamp,
             validate=validate_agents,
             owns=_is_shipped_agent,
+        ),
+        ArtifactKind(
+            name="gate-pass",
+            # A merged feature's gate passes, in its ledger root on the placement branch
+            # (spec `2026-12-03-metadata-off-product-branch-design` R7): each `fr gate
+            # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
+            # the forge label stays the gate ledger. Born at 1, so it owes no migration.
+            current_version=1,
+            locator=f"{LEDGER_DIR}/*/gate-passes.yaml",
+            roots=_ledger_roots,
+            stamp="`schema_version` in the gate-passes yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_gate_pass,
         ),
         ArtifactKind(
             name="consumer-pipeline",

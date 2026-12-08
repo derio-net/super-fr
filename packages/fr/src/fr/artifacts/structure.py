@@ -444,6 +444,23 @@ def validate_fragment(path: Path) -> list[str]:
     return problems + _matrix_strategy_problems(fragment, path.parents[3])
 
 
+def validate_gate_pass(path: Path) -> list[str]:
+    """A feature's `ledger/<feature-id>/gate-passes.yaml` (spec
+    2026-12-03-metadata-off-product-branch R7) against its closed-world model
+    (`fr.verification.gate_passes`): every pass an instance, `walks` ran or owed, an owed
+    pass naming its tracker."""
+    from fr.verification.gate_passes import parse
+
+    data, problems = _load_mapping(path)
+    if problems or data is None:
+        return problems
+    try:
+        parse(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        return [str(e)]
+    return []
+
+
 # Each fragment file's `repo:`, keyed on (path, mtime_ns, size): validating every fragment
 # of a folder reads each sibling once instead of once per fragment, which made the
 # folder check quadratic in the fragment count. An edited file has a new key.

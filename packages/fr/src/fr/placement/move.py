@@ -623,8 +623,11 @@ def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace,
     with its group: each ledger fragment's amendments are appended, in order, to the
     feature's fragment of the same name (created with no rows when absent). The ledger is
     fr's own tree, never a foreign path, and the destination folds the amendments after the
-    frozen ones, as the source did. Any other ledger file has no home outside quiet and
-    stealth and is named, never dropped silently."""
+    frozen ones, as the source did. The gate-pass record (`gate-passes.yaml`, R7) repeats
+    the merged PR's gate-pass comments, and the forge stays the gate ledger, so it is not
+    carried. Any other ledger file has no home outside quiet and stealth and is named,
+    never dropped silently."""
+    from fr.verification.gate_passes import FILE_NAME as GATE_PASSES
     from fr.acceptance.edit import append_amendment, render_fragment
     from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
@@ -634,6 +637,8 @@ def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace,
     frag_dir = f"{paths.KIND_DIRS['acceptance-fragment']}/"
     for path, (mode, data) in sorted(got.items()):
         name = path.removeprefix(f"{rel}/")
+        if name == GATE_PASSES:
+            continue
         if not name.startswith(frag_dir) or foreign(name):
             raise MoveError(
                 f"fr placement move: refused: {path} in {fid}'s ledger root is not an "

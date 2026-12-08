@@ -520,3 +520,33 @@ def test_p4_r11_a_keep_pass_reuses_its_listing_and_comment_reads(tmp_path: Path)
     assert len([c for c in fake.calls if c[0] == "list_issues"]) == 1
     assert len([c for c in fake.calls if c[0] == "list_issue_comments"]) == 1
     assert len([c for c in fake.calls if c[0] == "viewer_login"]) <= 1
+
+
+# --- the gate-pass marker records whether its walks ran (spec 2026-12-03 R7) ------------
+
+
+def test_parse_gate_pass_reads_the_new_marker_and_the_old_one_and_nothing_else() -> None:
+    from fr.verification.labels import GatePass, gate_pass_comment, parse_gate_pass
+
+    owed = gate_pass_comment("tester", "n", walks="owed", tracker="derio-net/example#7")
+    assert owed.splitlines()[0] == (
+        "<!-- fr:gate-pass tester walks=owed tracker=derio-net/example#7 -->"
+    )
+    assert parse_gate_pass(owed) == GatePass("tester", "owed", "derio-net/example#7")
+    ran = gate_pass_comment("tester@prod", "n")
+    assert ran.splitlines()[0] == "<!-- fr:gate-pass tester@prod walks=ran -->"
+    assert parse_gate_pass(ran) == GatePass("tester@prod", "ran", None)
+    # the old marker meant the walks ran
+    assert parse_gate_pass("<!-- fr:gate-pass devops -->\nThe gate passed") == GatePass(
+        "devops", "ran", None
+    )
+    for body in (
+        "",
+        "the gate passed",
+        "<!-- fr:gate-pass qa -->",
+        "<!-- fr:gate-pass tester walks=maybe -->",
+        "<!-- fr:gate-pass tester walks=owed -->",  # owed names its tracker
+        "<!-- fr:gate-pass tester walks=owed tracker=not-a-ref -->",
+        "<!-- fr:gate-pass tester --> trailing",
+    ):
+        assert parse_gate_pass(body) is None, body
