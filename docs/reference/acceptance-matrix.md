@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/acceptance/**
   - packages/fr/src/fr/commands/acceptance_cmd.py
-reviewed: 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
+reviewed: 2026-12-08 metadata-off-product-branch, a merged feature's later status change goes to its ledger root, and a gated walk there needs the passed label (R6); 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
 ---
 
 # The acceptance matrix
@@ -36,9 +36,17 @@ request.
 
 The amendments of a merged feature apply in the order of the default branch's first-parent
 commit that merged it. They are read as they were pushed at that merge. A feature that is
-not merged yet adds its own amendments only to its own branch's view. An amendment that the
-feature writes after its merge is pending on its branch. `fr
-acceptance check` does not accept an in-place edit of its merged row.
+not merged yet adds its own amendments only to its own branch's view. `fr acceptance
+check` does not accept an in-place edit of its merged row.
+
+After a feature merges, its feature path is frozen. A later status change for that feature
+goes to its ledger root, `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml`.
+`fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.
+For a feature that is not merged, the command refuses and names the feature's branch. A
+ledger fragment holds amendments only. Every view applies them after the feature's frozen
+amendments, in the order that they were recorded. A `walked` amendment on a row whose
+strategy is a post-merge gate counts only when the merged pull request has
+`gate:<gate>-passed`. Until then, the row does not change and the fold tells you why.
 
 A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs
 that the branch's own fragments give. Other refs come from newer history on the default

@@ -103,6 +103,18 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   post-merge walk or issue link names the `--feature` it closes; fr's printed
   commands carry it). Each amendment names its row's revision (`base`, the count of
   amendments applied; default the current one).
+- **Under quiet and stealth, a merged feature's root is frozen** (spec
+  `2026-12-03-metadata-off-product-branch` R6). `set-status --feature <slug>` for a
+  feature that has merged writes its amendment to that feature's **ledger root**,
+  `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml` on the placement branch
+  (amendments only, no rows), and pushes it; for a feature that has not merged it
+  refuses and names the feature's own branch. Every view folds the ledger root after the
+  feature's frozen amendments, ordered by when each was recorded. A `walked` amendment on
+  a row whose strategy is a post-merge gate counts only once the merged PR carries
+  `gate:<gate>-passed`; until then the fold keeps the row and prints why. `fr gate pass
+  --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
+  close-out then records none of that gate's Test Plan steps as run and links the
+  tracker to each of its rows, which stay `walk-owed`.
 - **The stale-base rule** (R17). `fr acceptance check` and `deliver` first fetch
   the default ref (`check --no-fetch` offline; in CI a failed fetch, or a remote with no
   resolvable default ref, is a refusal: check out with `fetch-depth: 0`),

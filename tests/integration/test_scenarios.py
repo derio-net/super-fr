@@ -415,6 +415,10 @@ def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-merged-status", installed, tmp_path)
 
 
+def test_quiet_closeout(installed: Path, tmp_path: Path) -> None:
+    _scenario("quiet-closeout", installed, tmp_path)
+
+
 def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
     _scenario("quiet-readers", installed, tmp_path)
 

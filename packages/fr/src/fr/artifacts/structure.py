@@ -432,6 +432,13 @@ def validate_fragment(path: Path) -> list[str]:
         fragment = parse_fragment(path.read_text(), source=path.name)
     except AcceptanceError as e:
         return [str(e)]
+    if _in_ledger_root(path) and fragment.rows:
+        # spec 2026-12-03-metadata-off-product-branch R6: a ledger root records what changed
+        # after a merge, so it amends the feature's frozen rows and defines no rows
+        problems.append(
+            f"{path.name}: a ledger root's fragment holds amendments only, no rows "
+            f"({', '.join(r.id for r in fragment.rows)})"
+        )
     for sibling, theirs in _fragment_repos(path.parent):
         if sibling == path:
             continue
@@ -459,6 +466,15 @@ def validate_gate_pass(path: Path) -> list[str]:
     except ValueError as e:
         return [str(e)]
     return []
+
+
+def _in_ledger_root(path: Path) -> bool:
+    """Whether *path* is a fragment below a ledger root (`ledger/<fid>/docs/acceptance/
+    features/<slug>.yaml`, spec 2026-12-03 R6)."""
+    from fr.artifacts.paths import LEDGER_DIR
+
+    parents = Path(path).parents
+    return len(parents) > 5 and parents[4].name == LEDGER_DIR
 
 
 # Each fragment file's `repo:`, keyed on (path, mtime_ns, size): validating every fragment

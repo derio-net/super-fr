@@ -529,6 +529,14 @@ def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
 # --- the registry --------------------------------------------------------
 
 
+def _fragment_roots(repo_root: Path, index: int) -> list[Path]:
+    """The acceptance-fragment kind's roots: a ledger root's (index 0) at the placement
+    root, the feature fragments' (index 1) wherever `search_roots` finds them."""
+    if index == 0:
+        return _ledger_roots(repo_root, index)
+    return search_roots(repo_root, repo_glob("acceptance-fragment", "*.yaml"))
+
+
 def _ledger_roots(repo_root: Path, _index: int) -> list[Path]:
     """Where a ledger-root locator is globbed: the placement root under quiet and stealth
     (`ledger/` sits beside `features/`), nowhere under `repo`, which has no ledger (R6)."""
@@ -664,8 +672,17 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `local` status and its stamp (spec
             # `2026-11-14-acceptance-local-status-design` R7), migration
             # `fr.artifacts.fragment_local`, stamp only.
+            # Its second home (spec `2026-12-03-metadata-off-product-branch` R6): under
+            # quiet and stealth a merged feature's later amendments sit in its ledger root,
+            # `ledger/<fid>/docs/acceptance/features/<slug>.yaml`. No file changed shape,
+            # so the version stays: an older fr never lists that directory.
             current_version=2,
             locator=repo_glob("acceptance-fragment", "*.yaml"),
+            locators=(
+                f"{LEDGER_DIR}/*/{repo_glob('acceptance-fragment', '*.yaml')}",
+                repo_glob("acceptance-fragment", "*.yaml"),
+            ),
+            roots=_fragment_roots,
             stamp="`schema_version` in the fragment yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,

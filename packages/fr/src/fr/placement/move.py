@@ -627,10 +627,10 @@ def _carry_ledger(group: Group, top: Path, ref: str, space: paths.ArtifactSpace,
     the merged PR's gate-pass comments, and the forge stays the gate ledger, so it is not
     carried. Any other ledger file has no home outside quiet and stealth and is named,
     never dropped silently."""
-    from fr.verification.gate_passes import FILE_NAME as GATE_PASSES
     from fr.acceptance.edit import append_amendment, render_fragment
     from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
+    from fr.verification.gate_passes import FILE_NAME as GATE_PASSES
 
     rel = paths.ledger_root(space, fid).resolve().relative_to(top.resolve()).as_posix()
     got = _files(top, ref, f"{rel}/")

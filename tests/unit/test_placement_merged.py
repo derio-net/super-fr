@@ -894,3 +894,46 @@ def test_the_forge_read_carries_the_merged_prs_labels_or_says_unread(
         view["labels"] = labels
     (pr,) = ClientMergedPrs(_Client(view), "derio-net/widgets").merged_prs("feat/a")  # type: ignore[arg-type]
     assert pr.labels == read and pr.number == 7
+
+
+# --- T4.S3: a ledger fragment is an acceptance fragment validation reaches --------------
+
+
+def test_validation_reaches_a_ledger_fragment_and_accepts_it(quiet: Product) -> None:
+    from fr.artifacts.registry import artifact_kind, iter_paths_of
+    from fr.artifacts.validate import validate_repo
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    assert _walked(quiet).exit_code == 0
+    found = [p for p in iter_paths_of(quiet.root, artifact_kind("acceptance-fragment"))
+             if "ledger" in p.parts]  # fmt: skip
+    assert [p.name for p in found] == ["a.yaml"]
+    issues = [i for i in validate_repo(quiet.root).issues if "ledger" in str(i.path)]
+    assert issues == [], [str(i) for i in issues]
+
+
+@pytest.mark.parametrize(
+    ("body", "problem"),
+    [
+        ("rows:\n  - id: x\n", "no rows"),
+        ("feature: b\n", "file name"),
+    ],
+)
+def test_a_ledger_fragment_holds_amendments_only_under_its_own_name(
+    tmp_path: Path, body: str, problem: str
+) -> None:
+    from fr.artifacts.structure import validate_fragment
+
+    good = {"schema_version": 2, "feature": "a", "repo": REPO, "amendments": []}
+    path = tmp_path / "ledger/feat__a" / KIND_DIRS["acceptance-fragment"] / "a.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump(good, sort_keys=False))
+    assert validate_fragment(path) == []
+    data = {**good, **yaml.safe_load(body)}
+    if "rows" in data:
+        data["rows"] = [{"id": "x", "capability": "c", "acceptance": "a", "origin": ["spec:a"],
+                         "levels": {}, "status": "manual", "notes": "n"}]  # fmt: skip
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    found = validate_fragment(path)
+    assert found and problem in "\n".join(found), found
