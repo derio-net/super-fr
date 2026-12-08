@@ -2034,7 +2034,7 @@ def _collected_member(
     pr = batch_pr(batch, facts)
     passed = passed_gates(pr.labels or ()) if pr is not None else frozenset()
     evidence, passes = (
-        collected.gate_pass_read(client, _host_of(facts, repo), repo, pr.number, passed)
+        collected.gate_pass_read(client, _host_of(facts, repo), repo, pr.number, passed, facts)
         if passed and pr is not None
         else (None, ())
     )

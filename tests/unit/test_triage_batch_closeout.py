@@ -530,10 +530,12 @@ def test_the_gate_pass_read_returns_the_comment_url_and_each_parsed_pass() -> No
                                              tracker="derio-net/example#7")},
         {"id": 13, "body": gate_pass_comment("devops", "n")},
     ]  # fmt: skip
-    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"))
+    for c in fake.issue_comments[(REPO, 9)]:
+        c["author"] = fake.comment_author
+    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"), _facts())
     assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
     assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))
-    none_url, none = gate_pass_read(fake, "github.com", REPO, 9, ("tester@prod",))
+    none_url, none = gate_pass_read(fake, "github.com", REPO, 9, ("tester@prod",), _facts())
     assert (none_url, none) == (f"https://github.com/{REPO}/pull/9", ())
 
 
@@ -553,3 +555,30 @@ def test_the_closeout_read_names_each_missing_steps_gate_tag(tmp_path: Any) -> N
     assert read.missing == (2, 3)
     assert read.step_gates == ((2, "tester"),)
     assert read.feature == "s"
+
+
+def _facts() -> Any:
+    from fr.triage.model import Facts
+
+    return Facts(schema=14, scope="derio-net--super-fr", kind="repo",
+                 collected_at="2026-11-17T00:00:00+00:00", repos=[REPO], issues=[])  # fmt: skip
+
+
+def test_p4_r4_a_strangers_gate_pass_marker_sets_neither_evidence_nor_walks() -> None:
+    from fr.triage.batch_closeout import gate_pass_read
+    from fr.verification.labels import GatePass, gate_pass_comment
+
+    from tests.unit.fakes import FakeGhClient
+
+    fake = FakeGhClient()
+    fake.issue_comments[(REPO, 9)] = [
+        {"id": 11, "author": "stranger", "association": "NONE",
+         "body": gate_pass_comment("tester", "n")},  # planted: reads walks=ran
+        {"id": 12, "author": fake.comment_author,
+         "body": gate_pass_comment("tester", "n", walks="owed", tracker="derio-net/example#7")},
+        {"id": 13, "author": "maintainer", "association": "MEMBER",
+         "body": gate_pass_comment("devops", "n")},
+    ]  # fmt: skip
+    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"), _facts())
+    assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
+    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))

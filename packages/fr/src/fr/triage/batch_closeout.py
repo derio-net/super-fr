@@ -125,6 +125,8 @@ class GatePassComments(Protocol):
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]: ...
 
+    def viewer_login(self) -> str: ...
+
 
 class CloseoutForge(Protocol):
     """The forge write the close-out makes (the `GhClient` adapter's method)."""
@@ -294,19 +296,30 @@ def link_steps(m: Member) -> list[Step]:
 
 
 def gate_pass_read(
-    client: GatePassComments, host: str, repo: str, pr: int, gates: Iterable[str]
+    client: GatePassComments, host: str, repo: str, pr: int, gates: Iterable[str], facts: Facts
 ) -> tuple[str, tuple[GatePass, ...]]:
     """PR *pr*'s gate-pass comments for *gates* (R15 step 2's evidence, R7): the URL of the
     first, else the PR's own URL (a pass recorded with no comment still has a label), and
-    every pass they record, parsed, in comment order."""
+    every pass they record, parsed, in comment order. Only a comment by the viewer or a
+    trusted author counts (`fr.triage.claims.trusted_author` over *facts*' claim authors,
+    review p4-r4): a stranger's marker sets neither the evidence nor the walks."""
+    from fr.triage.batch import claim_authors
+    from fr.triage.claims import trusted_author
     from fr.verification.labels import parse_gate_pass
 
+    try:
+        me = client.viewer_login()
+    except Exception:  # a forge that cannot name the viewer: the trusted set alone
+        me = ""
+    allowed = {*claim_authors(repo, facts), *([me.lower()] if me else [])}
     wanted = set(gates)
     url: str | None = None
     found: list[GatePass] = []
     for c in client.list_issue_comments(repo, pr):
         read = parse_gate_pass(str(c.get("body") or ""))
         if read is None or read.gate not in wanted:
+            continue
+        if not (me and c.get("author") == me) and not trusted_author(c, allowed):
             continue
         found.append(read)
         if url is None and c.get("id"):
