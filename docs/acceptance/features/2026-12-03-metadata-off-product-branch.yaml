@@ -232,11 +232,16 @@ rows:
       - super-fr:tests/unit/test_closeout_quiet.py#test_the_verb_exits_non_zero_with_each_reason_when_held
       - super-fr:tests/unit/test_closeout_quiet.py#test_an_unreadable_journal_holds_rather_than_reading_no_outcomes
       - super-fr:tests/unit/test_run_deliver_nothing_to_walk.py#test_deliver_records_not_applicable_for_a_step_with_nothing_to_walk
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_held_close_out_is_recorded_once_and_retried_only_when_its_reasons_change
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_held_close_out_is_one_need_and_not_tried_again_for_the_same_reasons
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_held_close_out_whose_reasons_changed_is_tried_again
     status: ci
     notes: fr closeout feature returns held with one reason per step and its outcome
       command, exits 1, writes nothing; deliver records n/a for a Nothing to walk step
-      (phase 5). The driver's not-again-until-the-cause-changes is phase 8's; tests/scenarios/quiet-closeout.sh
-      walks it on the installed candidate
+      (phase 5). The wave driver records a held in-process close-out once as a closeout_hold
+      keyed on its reasons, shows one Need, and plans it again only when a read finds
+      different reasons (phase 8); tests/scenarios/quiet-closeout.sh walks it on the
+      installed candidate
     scenario: tests/scenarios/quiet-closeout.sh
   - id: triage-export-removed
     capability: triage
