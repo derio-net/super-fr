@@ -264,3 +264,24 @@ def test_a_refusal_where_the_worktree_is_here_is_raised_not_read_as_a_snapshot(
     monkeypatch.setattr(paths, "space_for", sticky)
     with pytest.raises(SettingsError, match="repo"):
         paths.read_space(quiet.root)
+
+
+def test_an_unreadable_origin_fr_tree_refuses_rather_than_reading_no_artifacts(
+    ci: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r11: a failed `ls-tree` of origin/fr read as "holds no artifacts", so the
+    checkout read as `repo` with nothing in it."""
+    import fr.placement.quiet as quiet_mod
+
+    _, clone, _home = ci
+    _post_9_2_shape(clone, config_fetched=False)
+    real = quiet_mod._git
+
+    def failing(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        if args[:1] == ("ls-tree",):
+            return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: bad object")
+        return real(root, *args)
+
+    monkeypatch.setattr(quiet_mod, "_git", failing)
+    problem = quiet_mod.unfetched_configuration(clone)
+    assert problem is not None and "bad object" in str(problem)

@@ -236,6 +236,27 @@ def test_a_git_failure_other_than_a_missing_ref_refuses_too(quiet: Product) -> N
         broken.files("run", branch="feat/a", commit="0" * 40)
 
 
+@pytest.mark.parametrize("where", ["gone", "not-a-repo"])
+def test_a_git_that_cannot_read_the_repo_is_named_not_read_as_an_unfetched_ref(
+    quiet: Product, where: str
+) -> None:
+    """l-errors-r12: `_tip`/`_commit` swallowed git's own error, so a missing stealth clone
+    or a git that could not run read as "the ref names no commit here, fetch it"."""
+    from dataclasses import replace
+
+    quiet.feature("a")
+    view = view_mod.view_for(quiet.root)
+    broken = replace(view, repo=quiet.root.parent / f"no-such-repo-{where}")
+    if where == "not-a-repo":
+        broken.repo.mkdir()
+    with pytest.raises(view_mod.ViewUnreachable) as caught:
+        broken.tip()
+    assert "names no commit" not in str(caught.value)
+    with pytest.raises(view_mod.ViewUnreachable) as caught:
+        broken.files("run", branch="feat/a", commit="0" * 40)
+    assert "is not a commit this repository has" not in str(caught.value)
+
+
 def test_the_refusal_is_a_settings_error(quiet: Product) -> None:
     from fr.settings import SettingsError
 

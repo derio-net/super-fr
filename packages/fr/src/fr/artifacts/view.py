@@ -45,9 +45,13 @@ class FeatureRef:
     branch: str | None
 
 
-def _git(repo: Path, args: list[str], stdin: bytes | None = None) -> bytes:
+def _git(
+    repo: Path, args: list[str], stdin: bytes | None = None, *, missing_ok: bool = False
+) -> bytes:
     """`git <args>` in *repo*, raw stdout; a run git could not make or a non-zero exit
-    raises `ViewUnreachable` with git's own words."""
+    raises `ViewUnreachable` with git's own words. *missing_ok*: a `rev-parse --verify
+    --quiet` that names nothing (exit 1, git silent) is empty stdout, the one failure that
+    means "no such commit"; any other is still raised (l-errors-r12)."""
     from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv
 
     try:
@@ -63,6 +67,8 @@ def _git(repo: Path, args: list[str], stdin: bytes | None = None) -> bytes:
         raise ViewUnreachable(f"cannot run `git {' '.join(args[:2])}` in {repo}: {e}") from e
     if done.returncode != 0:
         why = done.stderr.decode("utf-8", "replace").strip()
+        if missing_ok and done.returncode == 1 and not why:
+            return b""
         raise ViewUnreachable(f"`git {' '.join(args[:2])}` failed in {repo}: {why}")
     return done.stdout
 
@@ -131,13 +137,21 @@ class ArtifactView:
 
     @cached_property
     def _tip(self) -> str | None:
-        """The ref's commit, resolved once per view; None when it names none."""
+        """The ref's commit, resolved once per view; None when it names none. A git that
+        cannot run there (a missing clone, a timeout) is this view's refusal with git's own
+        words, never "names no commit" (l-errors-r12)."""
         if self.ref is None:
             return None
+        if not self.repo.is_dir():
+            raise self._refusal(f"the repository {self.repo} is not there")
         try:
-            out = _git(self.repo, ["rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}"])
-        except ViewUnreachable:
-            return None
+            out = _git(
+                self.repo,
+                ["rev-parse", "--verify", "--quiet", f"{self.ref}^{{commit}}"],
+                missing_ok=True,
+            )
+        except ViewUnreachable as e:
+            raise self._refusal(str(e)) from e
         return out.decode().strip() or None
 
     def tip(self) -> str:
@@ -172,9 +186,13 @@ class ArtifactView:
                 raise self._refusal("the ref names no commit here")
             return sha
         try:
-            out = _git(self.repo, ["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"])
-        except ViewUnreachable:
-            out = b""
+            out = _git(
+                self.repo,
+                ["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"],
+                missing_ok=True,
+            )
+        except ViewUnreachable as e:  # git itself failed: its words, not "no such commit"
+            raise self._refusal(str(e)) from e
         if not out.strip():
             raise self._refusal(f"commit {commit} is not a commit this repository has")
         return out.decode().strip()

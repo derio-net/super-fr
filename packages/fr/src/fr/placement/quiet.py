@@ -244,7 +244,14 @@ def unfetched_configuration(root: Path) -> SettingsError | None:
     if switch_texts(Path(root))[1] is not None:
         return None
     listed = _git(root, "ls-tree", "--name-only", "-z", fr_sha)
-    names = {n for n in listed.stdout.split("\0") if n} if listed.returncode == 0 else set()
+    if listed.returncode != 0:  # unread is never "holds no artifacts" (l-errors-r11)
+        why = " ".join((listed.stderr or "").split()) or f"exit {listed.returncode}"
+        return SettingsError(
+            f"placement quiet: cannot tell whether origin/fr ({fr_sha[:12]}) holds fr's "
+            f"artifacts: `git ls-tree` failed ({why}); fr will not read this repository as "
+            "if its artifacts were in the product branches (R3, R24)"
+        )
+    names = {n for n in listed.stdout.split("\0") if n}
     if not names & {paths.FEATURES_DIR, paths.LEDGER_DIR}:
         return None
     return SettingsError(
