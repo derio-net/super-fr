@@ -733,3 +733,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_conflicting_export_pr_goes_straight_to_needs_you_with_stop_key_export_repo
     why: 'R16: no export PR exists to conflict'
+  - row: triage-archive-pr-conflict-handed
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_export_pr_merged_or_closed_by_hand_clears_its_conflict_stop
+    why: 'R16: no export PR exists to conflict'
