@@ -32,7 +32,7 @@ import re
 import shlex
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate
 from fr.labels import held_gates
@@ -48,14 +48,19 @@ from fr.triage.batch_drive import (
     fact_ledgers,
     next_collected,
 )
+from fr.triage.batch_drive_types import GatedRow
 from fr.triage.gitseam import GitError
 from fr.triage.model import Batch, CollectedCloseout, Facts
+
+if TYPE_CHECKING:
+    from fr.verification.labels import GatePass
 
 __all__ = [
     "MEMBERS_MARKER",
     "CloseoutForge",
     "CloseoutResult",
     "CloseoutTree",
+    "GatePassComments",
     "Member",
     "Step",
     "closeout_owed",
@@ -64,19 +69,22 @@ __all__ = [
     "collected_branch",
     "collected_name",
     "execute",
+    "gate_pass_read",
     "handback_brief",
     "issues_to_close",
+    "link_steps",
     "member_steps",
     "migrate_args",
     "members_from_body",
     "next_collected",
     "owned_stale",
     "plan_lines",
+    "ran_steps",
     "recorded_closes",
     "step_ranges",
 ]
 
-StepKind = Literal["verify-merge", "outcome", "archive"]
+StepKind = Literal["verify-merge", "outcome", "link", "archive"]
 
 MEMBERS_MARKER = "<!-- fr:closeout-members "
 """How the housekeeping PR body's member block begins (`<!-- fr:closeout-members a,b -->`):
@@ -112,6 +120,12 @@ class CloseoutTree(Protocol):
     def push(self, branch: str, *, force: bool = False) -> None: ...
 
 
+class GatePassComments(Protocol):
+    """The forge read the gate-pass evidence makes (the `GhClient` adapter's method)."""
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]: ...
+
+
 class CloseoutForge(Protocol):
     """The forge write the close-out makes (the `GhClient` adapter's method)."""
 
@@ -126,7 +140,12 @@ class Member:
     merge and archives. `passed` are the merged PR's passed post-merge gates; `evidence`
     the gate-pass comment's URL; `missing` the Test Plan steps with no outcome yet;
     `closes` the issues (`owner/repo#n`) the passed gates' rows cite, narrowed ones
-    already removed (`issues_to_close`)."""
+    already removed (`issues_to_close`).
+
+    Spec 2026-12-03-metadata-off-product-branch R7: `owed` the passed gates whose pass
+    says the walks are still owed, each with its tracker; `step_gates` each missing step's
+    gate tag (an untagged step is absent); `rows` the run's gated rows; `feature` the
+    run's spec slug, which a link amendment names."""
 
     batch: str
     branch: str
@@ -135,6 +154,10 @@ class Member:
     evidence: str | None = None
     missing: tuple[int, ...] = ()
     closes: tuple[str, ...] = ()
+    owed: tuple[tuple[str, str], ...] = ()
+    step_gates: tuple[tuple[int, str], ...] = ()
+    rows: tuple[GatedRow, ...] = ()
+    feature: str | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +242,7 @@ def member_steps(m: Member, default: str) -> tuple[Step, ...]:
               "--default-branch", default)  # fmt: skip
     steps = [Step("verify-merge", verify)]
     if m.passed and m.run and m.evidence:
+        ran = ran_steps(m)
         steps += [
             Step(
                 "outcome",
@@ -234,10 +258,60 @@ def member_steps(m: Member, default: str) -> tuple[Step, ...]:
                     m.evidence,
                 ),
             )  # fmt: skip
-            for r in step_ranges(m.missing)
+            for r in step_ranges(ran)
         ]
+        steps += link_steps(m)
     steps.append(Step("archive", ("archive", "--branch", m.branch, "--no-issues")))
     return tuple(steps)
+
+
+def ran_steps(m: Member) -> list[int]:
+    """The missing steps the close-out records as run (R7): every one whose effective gate
+    (its tag, else the unscoped devops instance when devops passed, else tester's, as
+    `fr.ops.testplan.effective_step_gate`) is not a gate whose walks are owed."""
+    owed = {g for g, _ in m.owed}
+    if not owed:
+        return list(m.missing)
+    tags = dict(m.step_gates)
+    fallback = next((g for g in ("devops", "tester") if g in m.passed), None)
+    return [n for n in m.missing if tags.get(n, fallback) not in owed]
+
+
+def link_steps(m: Member) -> list[Step]:
+    """One link-only `fr acceptance set-status --issue <tracker>` per row of a gate whose
+    walks are owed (R7), unless the row already cites it: the row stays walk-owed, tracked.
+    Under quiet and stealth the amendment lands in the merged feature's ledger root (R6)."""
+    if not m.feature:
+        return []
+    out: list[Step] = []
+    for gate, tracker in m.owed:
+        for row in m.rows:
+            if row.gate == gate and tracker not in row.issues:
+                argv = ("acceptance", "set-status", "--id", row.id, "--issue", tracker,
+                        "--feature", m.feature)  # fmt: skip
+                out.append(Step("link", argv))
+    return out
+
+
+def gate_pass_read(
+    client: GatePassComments, host: str, repo: str, pr: int, gates: Iterable[str]
+) -> tuple[str, tuple[GatePass, ...]]:
+    """PR *pr*'s gate-pass comments for *gates* (R15 step 2's evidence, R7): the URL of the
+    first, else the PR's own URL (a pass recorded with no comment still has a label), and
+    every pass they record, parsed, in comment order."""
+    from fr.verification.labels import parse_gate_pass
+
+    wanted = set(gates)
+    url: str | None = None
+    found: list[GatePass] = []
+    for c in client.list_issue_comments(repo, pr):
+        read = parse_gate_pass(str(c.get("body") or ""))
+        if read is None or read.gate not in wanted:
+            continue
+        found.append(read)
+        if url is None and c.get("id"):
+            url = f"https://{host}/{repo}/pull/{pr}#issuecomment-{c['id']}"
+    return url or f"https://{host}/{repo}/pull/{pr}", tuple(found)
 
 
 def plan_lines(members: Sequence[Member], branch: str, default: str) -> list[str]:

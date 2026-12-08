@@ -465,3 +465,91 @@ def test_gh1569_only_a_stale_artifact_the_closeouts_own_migration_leaves_alone_i
     assert unowned_stale(stale, moves) == ["docs/superpowers/runs/other.yaml"]
     assert unowned_stale(stale[:2], moves) == []
     assert unowned_stale(stale, [["docs/superpowers/runs/r.yaml"], None]) is None
+
+
+# ------------------------- spec 2026-12-03 R7: a pass whose walks are owed records no run
+
+
+def _owed_member(walks_owed: bool) -> Member:
+    from fr.triage.batch_drive_types import GatedRow
+
+    return Member(
+        batch="o", branch="feat/batch-o", run="r-o", passed=("devops", "tester"),
+        evidence=EVIDENCE, missing=(1, 2, 3, 4),
+        step_gates=((1, "tester"), (2, "tester"), (3, "devops")),
+        owed=(("tester", "derio-net/example#7"),) if walks_owed else (),
+        rows=(GatedRow("r-walk", "tester", False, (f"{REPO}#3",)),
+              GatedRow("r-ops", "devops", True)),
+        feature="s",
+    )  # fmt: skip
+
+
+def test_an_owed_gate_records_no_ran_outcome_for_its_steps_and_links_its_tracker() -> None:
+    steps = member_steps(_owed_member(True), "main")
+    outcomes = [s.argv for s in steps if s.kind == "outcome"]
+    # steps 1-2 are the tester's (owed); 3 is devops'; 4, untagged, falls to devops (the
+    # effective gate of an untagged step when the run holds devops)
+    assert outcomes == [
+        ("closeout", "outcome", "--run", "r-o", "--step", "3-4", "--ran", "--evidence", EVIDENCE),
+    ]
+    links = [s.argv for s in steps if s.kind == "link"]
+    assert links == [
+        ("acceptance", "set-status", "--id", "r-walk", "--issue", "derio-net/example#7",
+         "--feature", "s"),
+    ]  # fmt: skip
+    assert [s.kind for s in steps] == ["verify-merge", "outcome", "link", "archive"]
+
+
+def test_a_ran_gate_records_every_missing_step_as_today() -> None:
+    outcomes = [s.argv for s in member_steps(_owed_member(False), "main") if s.kind == "outcome"]
+    assert outcomes == [
+        ("closeout", "outcome", "--run", "r-o", "--step", "1-4", "--ran", "--evidence", EVIDENCE),
+    ]
+
+
+def test_a_row_already_citing_the_tracker_gets_no_second_link() -> None:
+    from dataclasses import replace
+
+    from fr.triage.batch_drive_types import GatedRow
+
+    m = replace(_owed_member(True), rows=(GatedRow("r-walk", "tester", False,
+                                                   ("derio-net/example#7",)),))  # fmt: skip
+    assert [s for s in member_steps(m, "main") if s.kind == "link"] == []
+
+
+def test_the_gate_pass_read_returns_the_comment_url_and_each_parsed_pass() -> None:
+    from fr.triage.batch_closeout import gate_pass_read
+    from fr.verification.labels import GatePass, gate_pass_comment
+
+    from tests.unit.fakes import FakeGhClient
+
+    fake = FakeGhClient()
+    fake.issue_comments[(REPO, 9)] = [
+        {"id": 11, "body": "unrelated"},
+        {"id": 12, "body": gate_pass_comment("tester", "n", walks="owed",
+                                             tracker="derio-net/example#7")},
+        {"id": 13, "body": gate_pass_comment("devops", "n")},
+    ]  # fmt: skip
+    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"))
+    assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
+    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))
+    none_url, none = gate_pass_read(fake, "github.com", REPO, 9, ("tester@prod",))
+    assert (none_url, none) == (f"https://github.com/{REPO}/pull/9", ())
+
+
+def test_the_closeout_read_names_each_missing_steps_gate_tag(tmp_path: Any) -> None:
+    from fr.triage.ledger import closeout_read
+
+    from tests.unit.test_triage_exit_gates_drive import _git
+
+    checkout = _closeout_repo(tmp_path)
+    clone = checkout.path
+    spec = clone / "docs/superpowers/specs/s.md"
+    spec.write_text(spec.read_text().replace("2. Two.", "2. [tester] Two."))
+    _git(clone, "commit", "--quiet", "-am", "tag")
+    _git(clone, "push", "--quiet", "origin", "HEAD:main")
+    _git(clone, "fetch", "--quiet", "origin")
+    read = closeout_read(checkout, "origin/main", "feat/batch-b1", REPO)
+    assert read.missing == (2, 3)
+    assert read.step_gates == ((2, "tester"),)
+    assert read.feature == "s"

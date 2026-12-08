@@ -402,6 +402,11 @@ class CloseoutRead:
     missing: tuple[int, ...] = ()
     rows: tuple[GatedRow, ...] = ()
     narrowed: tuple[str, ...] = ()
+    step_gates: tuple[tuple[int, str], ...] = ()
+    """Each missing step's gate tag, from the Test Plan (spec 2026-12-03 R7); an untagged
+    step is absent (its effective gate is the run's)."""
+    feature: str | None = None
+    """The run's spec slug: the feature a link amendment names (R7)."""
 
 
 def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> CloseoutRead:
@@ -434,9 +439,13 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
             with triage_errors():
                 view.snapshot(paths, root, branch=branch, commit=commit_for(view, ref))
             missing: tuple[int, ...] = ()
+            tags: tuple[tuple[int, str], ...] = ()
+            feature = spec_slug_of(Path(spec)) if spec else None
             journals: list[Path] = []
             if spec and (root / spec).is_file():
-                missing = tuple(s.n for s in missing_outcomes(root, root / spec))
+                owed = missing_outcomes(root, root / spec)
+                missing = tuple(s.n for s in owed)
+                tags = tuple((s.n, s.gate) for s in owed if s.gate is not None)
                 journals.append(resolve_journal_read_path(root, "spec", spec_slug_of(root / spec)))
             if plan:
                 journals.append(resolve_journal_read_path(root, "plan", Path(plan).name))
@@ -452,4 +461,4 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
                         ]  # fmt: skip
     except (RunStateError, JournalParseError, OSError, ValueError, TestPlanHeadingError) as exc:
         raise TriageError(f"run {run} cannot be read for its close-out: {exc}") from exc
-    return CloseoutRead(run, missing, rows, tuple(dict.fromkeys(narrowed)))
+    return CloseoutRead(run, missing, rows, tuple(dict.fromkeys(narrowed)), tags, feature)

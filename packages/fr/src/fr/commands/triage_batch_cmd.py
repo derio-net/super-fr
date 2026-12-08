@@ -266,7 +266,6 @@ from fr.triage.wave_queue import (
 )
 from fr.triage.wave_report import render_markdown as render_wave_report
 from fr.triage.wave_report import wave_report
-from fr.verification.labels import GATE_PASS_MARKER
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
@@ -2023,35 +2022,28 @@ def batch_merge_command(
 # ------------------------------------------------- collected close-out (exit-gates R15)
 
 
-def gate_pass_url(client: GhClient, host: str, repo: str, pr: int, gates: Iterable[str]) -> str:
-    """The URL of PR *pr*'s first gate-pass comment for one of *gates* (R15 step 2's
-    evidence), else the PR's own URL: a pass recorded with no comment still has a label."""
-    wanted = tuple(f"{GATE_PASS_MARKER}{g} -->" for g in sorted(gates))
-    for c in client.list_issue_comments(repo, pr):
-        if str(c.get("body") or "").lstrip().startswith(wanted) and c.get("id"):
-            return f"https://{host}/{repo}/pull/{pr}#issuecomment-{c['id']}"
-    return f"https://{host}/{repo}/pull/{pr}"
-
-
 def _collected_member(
     batch: Batch, facts: Facts, client: GhClient, checkout: Checkout, ref: str, repo: str
 ) -> collected.Member:
     """One batch as R15 needs it: its run, missing Test Plan steps and passed gates' rows
     from the default branch (`closeout_read`), its passed gates from the merged PR's
-    labels, and the gate-pass comment as evidence."""
+    labels, and the gate-pass comment as evidence (with whether its walks ran, spec
+    2026-12-03 R7: an owed gate's rows close no issue and its steps are not recorded run)."""
     branch = recorded_branch(batch)
     read = closeout_read(checkout, ref, branch, repo)
     pr = batch_pr(batch, facts)
     passed = passed_gates(pr.labels or ()) if pr is not None else frozenset()
-    evidence = (
-        gate_pass_url(client, _host_of(facts, repo), repo, pr.number, passed)
+    evidence, passes = (
+        collected.gate_pass_read(client, _host_of(facts, repo), repo, pr.number, passed)
         if passed and pr is not None
-        else None
+        else (None, ())
     )
-    cited = [i for r in read.rows if r.gate in passed for i in r.issues]
+    owed = tuple(dict.fromkeys((p.gate, p.tracker) for p in passes if p.tracker))
+    cited = [i for r in read.rows if r.gate in passed - {g for g, _ in owed} for i in r.issues]
     return collected.Member(
         batch=batch.id, branch=branch, run=read.run, passed=tuple(sorted(passed)),
-        evidence=evidence, missing=read.missing,
+        evidence=evidence, missing=read.missing, owed=owed, step_gates=read.step_gates,
+        rows=read.rows, feature=read.feature,
         closes=collected.issues_to_close(cited, narrowed=read.narrowed),
     )  # fmt: skip
 
