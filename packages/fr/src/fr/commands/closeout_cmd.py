@@ -126,8 +126,14 @@ def outcome(
     passing walk on each, in the same commit (spec 2026-11-27-ops-gate-truth R9):
     harness `--harness` (default `operator`), model `--model` (default `human`).
     """
-    from fr.archive import display_path, outcome_id, recorded_outcomes, spec_slug_of
-    from fr.journal.model import owed_body, resolve_journal_read_path
+    from fr.archive import OUTCOME_PREFIX, display_path, outcome_id, spec_slug_of
+    from fr.journal.model import (
+        journal_entries,
+        ledger_journal_path,
+        owed_body,
+        resolve_journal_read_path,
+    )
+    from fr.ops.holds import fold_step_outcomes
     from fr.record import apply as engine
     from fr.record.model import JournalItem, Resolution, StepRecord
     from fr.spec import TestPlanHeadingError, test_plan_steps
@@ -168,8 +174,12 @@ def outcome(
     numbers = _parse_range(step, len(steps))
     slug = spec_slug_of(spec_path)
     journal = resolve_journal_read_path(root, "spec", slug)
-    done = recorded_outcomes(journal)
-    effective = _effective_outcomes(journal)
+    ledger = _merged_ledger(root)  # R8a: after the merge the outcome is the ledger root's
+    if ledger is not None:
+        journal = ledger_journal_path(root, "spec", slug) or journal
+    folded = journal_entries(root, "spec", slug)  # the frozen root, then the ledger root
+    done = {e.id for e in folded if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)}
+    effective = fold_step_outcomes(folded)
     already = [outcome_id(n) for n in numbers if effective.get(n) is not None and not supersede]
     if already:
         raise _refuse(f"already recorded: {', '.join(already)} (--supersede records over it)")
@@ -184,9 +194,19 @@ def outcome(
     selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
     discharged, entries_before = (
         _owed_to_discharge(journal, numbers)
-        if kind in ("ran", "na") and pr_head is None and not no_discharge
+        if kind in ("ran", "na") and pr_head is None and not no_discharge and ledger is None
         else ({}, [])
     )
+    if ledger is not None and kind in ("ran", "na") and not no_discharge:
+        # its owed entry is in the frozen root, which no write after the merge touches
+        owed_steps = [n for n in numbers if effective.get(n) == "owed"]
+        if owed_steps:
+            typer.echo(
+                f"note: step(s) {', '.join(map(str, owed_steps))} were owed at the merge; "
+                "that owed "
+                "entry stays in the merged feature's frozen root, and the outcome recorded "
+                "now in its ledger root supersedes it; close any issue it was filed as by hand"
+            )
     items = []
     for n in numbers:
         what = steps[n - 1].text
@@ -241,6 +261,7 @@ def outcome(
                 message=f"chore(fr): closeout {slug} — Test Plan step(s) {step} {kind}",
                 feature=walks.feature if walks else None,
                 discharges_owed=bool(discharged),
+                ledger=ledger,
             ),
         )
     except engine.RecordRefusedError as e:
@@ -351,6 +372,18 @@ def _print_filed(filed: tuple[tuple[str, str], ...], *, err: bool) -> None:
             err_console.print(escape(line), soft_wrap=True)
         else:
             typer.echo(line)
+
+
+def _merged_ledger(root: Path) -> Any:
+    """The merged feature's ledger root this checkout's outcomes go to (spec 2026-12-03
+    R6, R8a, review p8-r3), or None: under `repo`, and while the feature has not merged."""
+    from fr.placement import ledger
+    from fr.settings import SettingsError
+
+    try:
+        return ledger.own_merged(root)
+    except SettingsError as e:
+        raise _refuse(f"cannot tell whether this feature has merged: {e}") from e
 
 
 def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path) -> None:

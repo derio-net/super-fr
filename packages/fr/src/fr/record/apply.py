@@ -117,6 +117,11 @@ class RecordTarget:
     acceptance_repo: str | None = None
     """`<org>/<repo>` for the first fragment of a repo whose fragments name none and
     whose origin remote does not say (`fr acceptance add --repo`)."""
+    ledger: Any = None
+    """A merged feature's ledger root (`fr.placement.ledger.LedgerTarget`) every write of
+    this verb record goes to, committed and pushed there (`fr closeout outcome` after the
+    merge, spec 2026-12-03 R8a, review p8-r3); None derives it from the acceptance write
+    alone, as before."""
     feature: str | None = None
     """The feature (spec slug) whose fragment a verb record's amendments are written
     to (`fr acceptance amend|set-status --feature`, else the branch's run; spec
@@ -1700,7 +1705,8 @@ def apply_record(
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
     counts.update(_plan_writes(ctx, record, overlay))
-    ledger = _ledger_target(repo_root, record, ctx.feature) if run_id is None else None
+    ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
+              if run_id is None else None)  # fmt: skip
     row_counts, row_lines = _acceptance_writes(
         record,
         overlay,

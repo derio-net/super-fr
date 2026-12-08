@@ -313,16 +313,24 @@ uv workspace monorepo, version lockstepped across every manifest (see
     --branch`'s), the filing and the writes run under the placement's lock. A held one
     returns `held` with its reasons (exit 1) and records nothing on the placement branch,
     naming any issue it filed first. The driver calls it in process (a `closeout-fr` action,
-    `batch_closeout.quiet_closeout`; ports `close_out_here`, `close_out_reasons`) once a
-    landed batch with no post-merge gate is due: no session, no collected close-out, no
+    `batch_closeout.quiet_closeout`; ports `close_out_here`, `close_out_inputs_changed`) once
+    a landed batch with no post-merge gate is due: no session, no collected close-out, no
     one-per-repo wait; a closed one is recorded as the batch's archived `closeout` event,
-    and `Snapshot.placements` decides the path. A held one is one `closeout_hold` event
-    (`item` the feature id, `reason` the sorted reasons joined by `; `) and a Need; it is
-    tried again only once `close_out_reasons` reads different reasons (under `repo` the
-    hold still waits for `fr triage batch closeout <id>`). The gate walker that passes the
-    last held instance runs `fr closeout feature` after pushing its evidence to the
-    placement branch (`ops.placement_writes.archive_record`); neither walker pushes a
-    product branch or opens a PR.
+    and `Snapshot.placements` decides the path. `WaveDriver._placement_of` is the one
+    placement reader of a pass: unreadable settings are `unread: <why>` (a Need, nothing
+    started), an unreadable clone `unread clone: <why>` (gh#991's handling), never `repo`.
+    Each held attempt is one `closeout_hold` event (`item` the feature id, `reason`
+    `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
+    feature's root or ledger root on the placement ref has a commit newer than the hold
+    (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
+    closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
+    batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
+    outcome, a walk) goes to its ledger root: `fr.placement.ledger.own_merged`,
+    `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
+    feature's journal, then the ledger root's. The gate walker that passes the last held
+    instance closes out in process through the `Gate.close_out` port after pushing its
+    evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
+    stops the walk with exit 1; neither walker pushes a product branch or opens a PR.
     **One merge path** (2026-11-19 spec `wave-merge-queue`, R22, R23, R32): the per-merge
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,

@@ -772,6 +772,16 @@ def _journal(
     return None
 
 
+def _ledger_journal(view: ArtifactView, fid: str, slug: str) -> list[JournalEntry]:
+    """The entries of spec journal *slug* in feature *fid*'s ledger root at the view's ref:
+    the outcomes recorded after the merge (spec 2026-12-03 R6, R8a, review p8-r3), read
+    after the feature's own. `JournalParseError` for one that does not parse."""
+    from fr.journal.model import parse_journal
+
+    text = view.ledger("journal-specs", feature=fid).get(f"{slug}.md")
+    return parse_journal(text) if text is not None else []
+
+
 def _run_spec(
     view: ArtifactView, branch: str, plan_kind: str, plan_name: str
 ) -> tuple[str | None, str | None]:
@@ -886,15 +896,16 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
+                after = _ledger_journal(view, froot.name, slug) if steps else []
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
                 continue
             except JournalParseError as e:
                 out.holds.append(Hold(f"the spec journal {slug} cannot be read: {e}"))
                 continue
-            done = {
+            done = {  # the frozen root's outcomes, then the ledger root's (R6, R8a)
                 e.id
-                for e in (read[0] if read else [])
+                for e in [*(read[0] if read else []), *after]
                 if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)
             }
             for step in steps:

@@ -64,16 +64,42 @@ def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:
     return {fid: owners.get(fid) for fid in sorted(found)}
 
 
+def own_merged(repo_root: Path) -> LedgerTarget | None:
+    """The ledger root of the feature the checkout at *repo_root* writes, once that feature
+    has merged (spec 2026-12-03 R6, R8a, review p8-r3): its own root is frozen at the merge,
+    so what a walker or the operator records for it afterwards (a Test Plan outcome, a walk)
+    goes there. None under `repo`, for a checkout that writes no feature, and while the
+    feature has not merged."""
+    if paths.outside_repo(repo_root) is None:
+        return None
+    space = paths.space_for(repo_root)
+    if space.feature is None:
+        return None
+    from fr.placement.merged import forge_for, merged_features
+
+    found = merged_features(space, repo_root).get(space.feature)
+    if found is None:
+        forge, _ = forge_for(repo_root)
+        if forge is not None:
+            found = merged_features(space, repo_root, forge=forge).get(space.feature)
+    if found is None:
+        return None
+    from fr.placement.quiet import owner_of
+
+    return LedgerTarget(space, space.feature, owner_of(space.root, space.feature))
+
+
 def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
     """The ledger root a status change for feature *slug* goes to, or None (it goes to the
-    caller's own feature root, as before R6). Under `repo` always None."""
+    caller's own feature root, as before R6). Under `repo` always None. The caller's own
+    feature goes there too once it has merged (`own_merged`, review p8-r3)."""
     if slug is None or paths.outside_repo(repo_root) is None:
         return None
     space = paths.space_for(repo_root)
     owners = _features_of_slug(repo_root, slug)
     others = {fid: b for fid, b in owners.items() if fid != space.feature}
     if not others:
-        return None
+        return own_merged(repo_root) if space.feature in owners else None
     from fr.placement.merged import forge_for, merged_features
 
     view = merged_features(space, repo_root)
@@ -174,4 +200,4 @@ def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: 
     return outcome.sha
 
 
-__all__ = ["LedgerRefused", "LedgerTarget", "commit", "commit_stealth", "target"]
+__all__ = ["LedgerRefused", "LedgerTarget", "commit", "commit_stealth", "own_merged", "target"]

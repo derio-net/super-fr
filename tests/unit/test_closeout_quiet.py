@@ -914,3 +914,72 @@ def test_the_close_outs_inputs_change_only_with_the_features_own_files(
     assert later is not None and later > first
 
 
+# --- review p8-r3: after the merge, outcomes land in the ledger root (R6, R8a) ----------
+
+
+def _ledger_journal(name: str) -> str:
+    return f"ledger/feat__{name}/{KIND_DIRS['journal-specs']}/{_slug(name)}.md"
+
+
+def test_a_walkers_outcome_after_the_merge_lands_in_the_ledger_root(
+    quiet: Product, pushes: list[str]
+) -> None:
+    """R8a: a walker records a Test Plan outcome for its merged feature from a checkout that
+    acts for it (`fr closeout outcome`). The outcome lands in `ledger/<feature-id>/` on `fr`,
+    pushed; the merged feature's own root stays byte-identical (R6: it is frozen)."""
+    from fr.closeout import close_out
+    from fr.journal import journal_entries
+
+    merged(quiet, outcomes=(1,), finding=False)
+    frozen = git(quiet.root, "rev-parse", "origin/fr:features/feat__a").strip()
+    git(quiet.root, "checkout", "-q", "feat/a")  # the checkout acts for the merged feature
+
+    result = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran",
+                  "--evidence", "the log is clean")  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    git(quiet.root, "fetch", "-q", "origin")
+    assert pushes == ["fr"]
+    ledger = git(quiet.root, "show", f"origin/fr:{_ledger_journal('a')}")
+    assert "test-plan-step-2" in ledger and "the log is clean" in ledger
+    assert git(quiet.root, "rev-parse", "origin/fr:features/feat__a").strip() == frozen
+    # every reader of this checkout's outcomes folds the ledger root after the feature's own
+    ids = {e.id for e in journal_entries(quiet.root, "spec", _slug("a"))}
+    assert {"test-plan-step-1", "test-plan-step-2"} <= ids
+    # a second record of the same step is refused: the fold already holds it
+    again = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran", "--evidence", "x")
+    assert again.exit_code == 2 and "already recorded" in again.output
+
+    git(quiet.root, "checkout", "-q", quiet.home)
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+    assert out.state == "closed", out  # close_out folds the ledger root's outcome
+    git(quiet.root, "fetch", "-q", "origin")
+    assert (
+        git(quiet.root, "rev-parse", "origin/fr:features/feat__a/docs").strip()
+        == git(quiet.root, "rev-parse", f"{frozen}:docs").strip()
+    )  # only the close-out's own merged.yaml was added beside it
+
+
+def test_a_ledger_outcome_is_read_after_the_features_frozen_ones(quiet: Product) -> None:
+    """R6's order: the feature's frozen journal first, then its ledger root, so a ledger
+    outcome recorded over an owed one is the step's effective outcome."""
+    from fr.closeout import close_out
+
+    froot = merged(quiet, outcomes=(1,), finding=False)
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    append_journal_entry(journal, _slug("a"), _entry("test-plan-step-2", "Test Plan step 2 owed",
+                                                    "owed", kind="owed"))  # fmt: skip
+    quiet.fr_commit("a", "chore(fr): step 2 owed at the merge")
+    git(quiet.root, "fetch", "-q", "origin")
+    git(quiet.root, "checkout", "-q", "feat/a")
+    result = _cli(quiet.root, "outcome", "--run", "ra", "--step", "2", "--ran", "--evidence",
+                  "walked after the merge", "--supersede", "--no-discharge")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    from fr.journal import journal_entries
+    from fr.ops.holds import fold_step_outcomes
+
+    git(quiet.root, "fetch", "-q", "origin")
+    assert "test-plan-step-2-2" in git(quiet.root, "show", f"origin/fr:{_ledger_journal('a')}")
+    assert fold_step_outcomes(journal_entries(quiet.root, "spec", _slug("a")))[2] == "discovery"
+    git(quiet.root, "checkout", "-q", quiet.home)
+    assert close_out(quiet.root, feature="feat__a", forge=FakeForge()).state == "closed"

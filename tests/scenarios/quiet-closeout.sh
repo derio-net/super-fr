@@ -21,7 +21,8 @@
 # the candidate wires them (`command_ports()`), read when e's files on fr last changed with
 # no write (a held close-out's retry is keyed on it, review p8-r5), and its
 # pure pass plans one in-process `closeout-fr` action for e (no collected close-out, no
-# session item); its in-process close-out is held, then, once the step is recorded, closes
+# session item); its in-process close-out is held, then, once the step is recorded (in e's
+# ledger root, as an outcome recorded after the merge is: R8a), closes
 # e out in exactly one commit on origin's `fr` with no other ref of origin moved. A full
 # drive pass and a gate walker need a forge, which a scenario never reaches: their wiring
 # is unit-tested with fakes (test_triage_collected_closeout_drive, test_ops_gate_quiet).
@@ -287,11 +288,16 @@ out="$(drive closeout)" || fail "the driver's close-out port: $out"
 expect_grep '^state: held .*Test Plan step 2' "$out" "the driver's close-out of e is held"
 [ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "a held close-out wrote"
 
+# R8a (review p8-r3): e has merged, so the outcome recorded for it now goes to its ledger
+# root on origin's fr, pushed by the verb itself; e's own root stays as it was
 cd "$ews" || fail "cd $ews"
-run_fr out journal add --scope spec --slug "$eslug" --kind discovery --id test-plan-step-2 \
-  --title "Test Plan step 2: ran" --body "Evidence: the log is clean"
+frozen_e="$(git --git-dir="$origin" rev-parse fr:features/feat__e)"
+run_fr out closeout outcome --run re --step 2 --ran --evidence "the log is clean"
 require_exit 0 "$out"
-git -C "$frwt" push -q origin fr || fail "push e's outcome"
+git --git-dir="$origin" show "fr:ledger/feat__e/docs/superpowers/journals/specs/$eslug.md" \
+  | grep -q 'test-plan-step-2' || fail "e's outcome is not in its ledger root on origin's fr"
+[ "$(git --git-dir="$origin" rev-parse fr:features/feat__e)" = "$frozen_e" ] \
+  || fail "recording e's outcome after the merge changed e's own root"
 cd "$base" || fail "cd $base"
 git fetch -q origin || fail "fetch"
 fr_before="$(git --git-dir="$origin" rev-parse fr)"
