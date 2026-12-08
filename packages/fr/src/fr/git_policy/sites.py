@@ -119,7 +119,16 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             # exempt `_atomic_push` below; stealth pushes nothing): ungated by design, as
             # fr's own bookkeeping. Only the product-branch path, the ops branch, asks.
             ("fr.ops.gate", "Gate.publish"): "terminal-ask",
+            # under quiet and stealth, the ops branch's code PR when an op changed product
+            # files (spec 2026-12-03-metadata-off-product-branch R8a): approved first
+            # through `Gate.approve_remote`, which stealth always sets to ask
+            ("fr.ops.product_pr", "_push"): "terminal-ask",
         },
+    ),
+    ("fr.ops.product_pr", "_open"): Posture(
+        "terminal-ask",
+        "the DevOps stage's code PR from chore/ops-<slug> under quiet and stealth (R8a), "
+        "approved first through `Gate.approve_remote` on the operator's terminal",
     ),
     # ---------------------------------------------------------------- unattended-refused
     ("fr.triage.gitseam", "Checkout.push_leased"): Posture(
