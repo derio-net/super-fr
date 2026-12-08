@@ -896,6 +896,22 @@ def suite_temp_root(checkout: Path) -> Path:
     return Path(tempfile.gettempdir()) / f"fr-suite-{digest}"
 
 
+def private_dir(path: Path) -> Path | None:
+    """*path*, created if missing, when it is a real directory (no link) owned by this
+    user that no one else can enter; else None. Its name is predictable, and a temp dir
+    may be shared with other users."""
+    import stat
+
+    try:
+        path.mkdir(mode=0o700, exist_ok=True)
+        st = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return None
+    return path
+
+
 def pytest_configure(config: pytest.Config) -> None:
     records_audit.register(config)
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
@@ -908,9 +924,9 @@ def pytest_configure(config: pytest.Config) -> None:
         and not config.option.basetemp
         and "PYTEST_DEBUG_TEMPROOT" not in os.environ
     ):
-        root = suite_temp_root(config.rootpath)
-        root.mkdir(mode=0o700, exist_ok=True)
-        os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
+        root = private_dir(suite_temp_root(config.rootpath))
+        if root is not None:
+            os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
     deadline = config.getoption("--fr-scope-deadline")
     if deadline is not None:
         if config.getoption("--fr-scope") is None:

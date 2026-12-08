@@ -43,3 +43,19 @@ def test_the_checkout_root_is_stable_and_distinct(tmp_path: Path) -> None:
 
     assert suite_temp_root(tmp_path / "a") == suite_temp_root(tmp_path / "a")
     assert suite_temp_root(tmp_path / "a") != suite_temp_root(tmp_path / "b")
+
+
+def test_a_root_that_is_not_safely_ours_is_not_used(tmp_path: Path) -> None:
+    """A fixed name in a shared temp dir could be planted: a link, or a directory others
+    can write, is refused and pytest's own default stays in force."""
+    from tests.conftest import private_dir
+
+    mine = tmp_path / "mine"
+    assert private_dir(mine) == mine and mine.is_dir()
+    link = tmp_path / "link"
+    link.symlink_to(mine)
+    assert private_dir(link) is None
+    shared = tmp_path / "shared"
+    shared.mkdir(mode=0o777)
+    shared.chmod(0o777)
+    assert private_dir(shared) is None
