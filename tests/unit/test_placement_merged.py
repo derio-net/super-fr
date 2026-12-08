@@ -937,3 +937,128 @@ def test_a_ledger_fragment_holds_amendments_only_under_its_own_name(
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     found = validate_fragment(path)
     assert found and problem in "\n".join(found), found
+
+
+# --- review p4-r1, r2, r3, r6: the gate condition is judged before, by the owner, closed ---
+
+
+def _set(row: str, base: int, status: str, **extra: Any) -> dict[str, Any]:
+    return {**_amend(row, base, status), **extra}
+
+
+def _prs(quiet: Product, labels: dict[str, tuple[str, ...]], shas: dict[str, str]) -> FakeForge:
+    return FakeForge({
+        f"feat/{n}": [MergedPr(7 + i, git(quiet.root, "rev-parse", f"feat/{n}").strip(), shas[n],
+                               labels=labels[n])]
+        for i, n in enumerate(sorted(labels))
+    })  # fmt: skip
+
+
+def _st(folded: Any, row: str = ROW) -> str:
+    return {r.id: r.status for r in folded.matrix.rows}[row]
+
+
+@pytest.mark.parametrize(
+    "amendments",
+    [
+        [_set(ROW, 0, "manual")],  # leaves the debt status, not to walked
+        [_set(ROW, 0, "ci")],
+        [{"row": ROW, "op": "retire", "base": 0, "notes": "n", "why": "w"}],
+    ],
+    ids=["manual", "ci", "retire"],
+)
+def test_p4_r1_every_ledger_change_that_clears_a_gated_row_needs_the_label(
+    quiet: Product, amendments: list[dict[str, Any]]
+) -> None:
+    quiet.feature("a", rows=[_gated()])
+    sha = quiet.merge("a")
+    _ledger_write(quiet, "a", amendments)
+    held = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester",)))
+    assert ROW in {r.id for r in held.matrix.rows} and _st(held) == "not-implemented"
+    assert any(ROW in n and "gate:tester-passed" in n for n in held.notices), held.notices
+    passed = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester-passed",)))
+    assert ROW not in {r.id for r in passed.matrix.rows} or _st(passed) != "not-implemented"
+
+
+def test_p4_r1_a_ledger_amendment_never_moves_a_gated_rows_strategy(quiet: Product) -> None:
+    """Two steps: drop the strategy, then clear the row. The first never counts, even with
+    the label, so the second is still judged against the gated strategy."""
+    quiet.feature("a", rows=[_gated()])
+    sha = quiet.merge("a")
+    _ledger_write(quiet, "a", [_set(ROW, 0, "walk-owed", verify="none"),
+                               _set(ROW, 0, "manual")])  # fmt: skip
+    held = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester",)))
+    row = {r.id: r for r in held.matrix.rows}[ROW]
+    assert (row.verify, row.status) == ("live", "not-implemented")
+    assert any("may not change its strategy" in n for n in held.notices), held.notices
+    passed = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester-passed",)))
+    row = {r.id: r for r in passed.matrix.rows}[ROW]
+    assert row.verify == "live", "a passed label does not let the ledger move the strategy"
+
+
+def test_p4_r2_a_ledger_root_cannot_clear_another_features_row_with_its_own_label(
+    quiet: Product,
+) -> None:
+    quiet.feature("a", rows=[_gated()])
+    sha_a = quiet.merge("a")
+    quiet.feature("b")
+    sha_b = quiet.merge("b")
+    _ledger_write(quiet, "b", [_set(ROW, 0, "manual")])
+    forge = _prs(quiet, {"a": ("gate:tester",), "b": ("gate:tester-passed",)},
+                 {"a": sha_a, "b": sha_b})  # fmt: skip
+    held = _fold(quiet.root, forge)
+    assert _st(held) == "not-implemented"
+    assert any("feat/a" in n and "gate:tester-passed" in n for n in held.notices), held.notices
+    owner_passed = _prs(quiet, {"a": ("gate:tester-passed",), "b": ("gate:tester",)},
+                        {"a": sha_a, "b": sha_b})  # fmt: skip
+    assert _st(_fold(quiet.root, owner_passed)) == "manual"
+
+
+def test_p4_r3_a_strategy_that_does_not_resolve_fails_closed(quiet: Product) -> None:
+    quiet.feature("a", rows=[{**_row(ROW), "verify": "no-such-strategy"}])
+    sha = quiet.merge("a")
+    _ledger_write(quiet, "a", [_set(ROW, 0, "manual")])
+    folded = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester-passed",)))
+    assert _st(folded) == "not-implemented"
+    assert any("cannot be resolved" in n for n in folded.notices), folded.notices
+
+
+def test_p4_r6_a_ledger_fragment_that_defines_rows_is_dropped_with_a_notice(
+    quiet: Product,
+) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    ledger = quiet.space.root / "ledger" / "feat__a"
+    frag = ledger / KIND_DIRS["acceptance-fragment"] / "a.yaml"
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    frag.write_text(yaml.safe_dump({
+        "schema_version": 1, "feature": "a", "repo": REPO,
+        "rows": [_row(ROW), _row("planted")], "amendments": [_set(ROW, 0, "manual")],
+    }, sort_keys=False))  # fmt: skip
+    git(quiet.wt, "add", "-A", "--", str(ledger.relative_to(quiet.wt)))
+    git(quiet.wt, "commit", "-q", "-m", "chore(fr): planted rows")
+    git(quiet.wt, "push", "-q", quiet.fr_push[0], f"HEAD:{quiet.fr_push[1]}")
+    folded = _fold(quiet.root)  # a duplicate id would raise; the fragment is dropped
+    assert {r.id for r in folded.matrix.rows} == {ROW} and _st(folded) == "not-implemented"
+    assert any("amendments only" in n and "planted" in n for n in folded.notices)
+
+
+def test_p4_r8_an_unreadable_placement_ref_refuses_never_writes_to_the_own_root(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.view import ArtifactView, ViewUnreachable
+    from fr.placement import ledger
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+
+    def unreachable(self: Any, kind: str) -> Any:
+        raise ViewUnreachable("cannot read origin/fr")
+
+    monkeypatch.setattr(ArtifactView, "every", unreachable)
+    with pytest.raises(ledger.LedgerRefused, match="quiet placement's ref"):
+        ledger.target(quiet.root, "a")
+    result = _walked(quiet)
+    assert result.exit_code == 2, result.output
+    own = quiet.space.root / "features" / "feat__view" / KIND_DIRS["acceptance-fragment"]
+    assert not own.exists() or not list(own.glob("*.yaml"))

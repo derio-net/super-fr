@@ -53,8 +53,11 @@ def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:
         frags = view.every("acceptance-fragment")
         specs = view.every("spec")
         owners = {f.id: f.branch for f in view.features()}
-    except SettingsError:
-        return {}
+    except SettingsError as e:  # ViewUnreachable among them: never "no feature" (p4-r8)
+        raise LedgerRefused(
+            f"cannot tell which feature {slug} is: the {view.placement} placement's ref "
+            f"{view.ref or '(none)'} cannot be read ({e}), so nothing was written"
+        ) from e
     names = {f"{slug}.md", f"{slug}-design.md"}
     found = {fid for fid, files in frags.items() if f"{slug}.yaml" in files}
     found |= {fid for fid, files in specs.items() if names & set(files)}

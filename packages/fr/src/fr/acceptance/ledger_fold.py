@@ -9,11 +9,17 @@ amendments after the feature's frozen ones:
   amendment of a feature merged at or before that commit's time, before those of a feature
   merged later, and among ledger amendments in commit order. A ledger amendment's `base`
   was computed against exactly that state, so R17's base rule holds for it as on `repo`.
-- **The gate condition.** A ledger amendment that moves a row whose strategy is gated by a
-  post-merge gate to `walked` counts only when the feature's merged PR carries that gate's
-  passed label (`Admission`): the forge label is the gate ledger, and the `fr` branch, which
-  has no review, cannot pass a gate by itself. Otherwise the row keeps its status and the
-  fold says which row and which label.
+- **The gate condition.** The gate is judged from the row BEFORE the amendment. On a row
+  whose strategy is gated by a post-merge gate, a ledger amendment that leaves a debt status
+  (to `walked`, `manual`, `ci`, any status outside `DEBT_STATUSES`) or retires the row
+  counts only when the merged PR that owns the row carries every passed label of that gate
+  (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
+  does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
+  branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
+  status and the fold says which row and which label.
+- **Rows.** A ledger root holds amendments only. A ledger fragment that defines rows is
+  dropped whole with a notice, as an unreadable ledger root is reported: the `fr` branch is
+  unreviewed, so its rows never enter the matrix, and a duplicate id cannot break the fold.
 
 Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty ledger.
 """
@@ -129,6 +135,12 @@ def read_ledgers(
         for name in sorted(tips):
             key = f"{LEDGER_DIR}/{feature.feature}/{name.removeprefix(f'{rel}/')}"
             frag = parse_fragment(tips[name], source=key)
+            if frag.rows:
+                notices.append(
+                    f"{key}: a ledger root holds amendments only, and this fragment defines "
+                    f"rows ({', '.join(r.id for r in frag.rows)}); none of it is read"
+                )
+                continue
             fragments[key] = frag
             history = [
                 (i, _amendments_of(versions[(name, i)], key))
@@ -200,47 +212,78 @@ class Admission:
         self._labels[feature.feature] = result
         return result
 
-    def __call__(self, path: str, amendment: Amendment, row: Row) -> str | None:
-        """Why the ledger amendment at *path* does not count, or None when it does."""
-        if amendment.op != "set-status" or row.status != "walked":
+    def __call__(
+        self,
+        path: str,
+        amendment: Amendment,
+        before: Row,
+        after: Row,
+        *,
+        owner: str | None = None,
+        amenders: frozenset[str] = frozenset(),
+    ) -> str | None:
+        """Why the ledger amendment at *path*, taking the row from *before* to *after*, does
+        not count, or None when it does. *owner* is the feature id whose fragment defines the
+        row; *amenders* the feature ids whose frozen fragments amend it."""
+        from fr.acceptance.model import DEBT_STATUSES
+        from fr.verification.model import StrategyError
+
+        clears = amendment.op == "retire" or (
+            after.status != before.status and after.status not in DEBT_STATUSES
+        )
+        moves_verify = after.verify != before.verify
+        if not (clears or moves_verify):
             return None
-        gate = _row_gate(self.root, row)
+        stays = f"{path}: row {before.id} stays as it was"
+        try:
+            gate = _row_gate(self.root, before)
+        except StrategyError as e:
+            return (
+                f"{stays}: its strategy {before.verify} cannot be resolved ({e}), so the "
+                "change does not count"
+            )
         if gate is None:
             return None
+        if moves_verify:
+            return (
+                f"{stays}: the {gate} gate holds it, and a ledger amendment may not change "
+                "its strategy"
+            )
         fid = path.split("/")[1]
-        feature = self.view.get(fid)
+        # the labels of the PR that owns the row: the ledger's own feature only when that
+        # feature created the row or its frozen fragments amend it
+        source = owner if owner is not None and owner != fid and fid not in amenders else fid
+        feature = self.view.get(source)
         if feature is None:
-            return f"{path}: row {row.id}: {fid} is not merged; its ledger does not count"
+            return f"{stays}: {source}, whose PR would carry the {gate} label, is not merged"
         label = f"gate:{gate}-passed"
         labels, what = self._labels_of(feature)
-        branch = feature.branch or fid
+        branch = feature.branch or source
         if labels is None:
             return (
-                f"{path}: row {row.id} stays as it was: the walk claims the {gate} gate, and "
-                f"the label {label} of {branch}'s merged PR could not be read ({what})"
+                f"{stays}: the change claims the {gate} gate, and the label {label} of "
+                f"{branch}'s merged PR could not be read ({what})"
             )
         missing = _missing(labels, gate)
         if missing is not None:
             return (
-                f"{path}: row {row.id} stays as it was: the walk claims the {gate} gate, and "
-                f"{branch}'s merged {what} does not carry {missing}"
+                f"{stays}: the change claims the {gate} gate, and {branch}'s merged {what} "
+                f"does not carry {missing}"
             )
         return None
 
 
 def _row_gate(root: Path, row: Row) -> str | None:
-    """The post-merge gate *row*'s strategy names, or None (no strategy, `none`, a
-    pre-merge one, or one that does not resolve)."""
+    """The post-merge gate *row*'s strategy names, or None (no strategy, `none`, or a
+    pre-merge one). A strategy that does not resolve raises `StrategyError`: the caller
+    must not read it as ungated (it fails closed)."""
     from fr.gates import POST_MERGE_GATES
-    from fr.verification.model import RESERVED, StrategyError
+    from fr.verification.model import RESERVED
     from fr.verification.resolve import resolve_strategy
 
     if row.verify is None or row.verify == RESERVED:
         return None
-    try:
-        gate = resolve_strategy(row.verify, root).gate
-    except StrategyError:
-        return None
+    gate = resolve_strategy(row.verify, root).gate
     return gate if gate in POST_MERGE_GATES else None
 
 

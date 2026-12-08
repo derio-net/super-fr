@@ -36,7 +36,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from fr.acceptance.fragment import FRAGMENTS_DIR, Amendment, Fragment, SetStatus, parse_fragment
 from fr.acceptance.model import LEVELS, AcceptanceError, LocalStamp, Matrix, Row
@@ -96,6 +96,32 @@ class Effective:
     stale_pending: tuple[StalePending, ...] = ()
     """The branch's own amendments whose `base` is not the row's revision when they
     apply (R17): `check` and `deliver` refuse them."""
+    refused: tuple[tuple[str, int, str], ...] = ()
+    """The ledger amendments the gate condition kept out (R6): (ledger path, index in its
+    fragment, why). A placement move carries none of them."""
+
+
+class Admit(Protocol):
+    """Whether a merged ledger amendment counts (`fr.acceptance.ledger_fold.Admission`)."""
+
+    def __call__(
+        self,
+        path: str,
+        amendment: Amendment,
+        before: Row,
+        after: Row,
+        *,
+        owner: str | None = ...,
+        amenders: frozenset[str] = ...,
+    ) -> str | None: ...
+
+
+def _feature_id(path: str) -> str | None:
+    """The feature id of a fragment key below `features/<id>/`, else None."""
+    from fr.artifacts.paths import FEATURES_DIR
+
+    parts = path.split("/")
+    return parts[1] if len(parts) > 2 and parts[0] == FEATURES_DIR else None
 
 
 def git_runner(root: Path) -> GitRunner:
@@ -747,7 +773,7 @@ def _fold_from(
     intro: Mapping[tuple[str, int], int | Position],
     working: dict[str, str],
     *,
-    admit: Callable[[str, Amendment, Row], str | None] | None = None,
+    admit: Admit | None = None,
 ) -> Effective:
     """The fold of *merged* fragments (their amendments ordered by *intro*, the
     introducing position of each `(path, index)`) and the branch's *working* ones.
@@ -818,6 +844,13 @@ def _fold_from(
         raise FoldError(f"fragments disagree on `repo:`: {listed}")
 
     state = {rid: row for rid, (row, _, _) in rows.items()}
+    amenders: dict[str, frozenset[str]] = {}
+    for path, frag in merged.items():
+        fid = _feature_id(path)
+        if fid is not None:
+            for a in frag.amendments:
+                amenders[a.row] = amenders.get(a.row, frozenset()) | {fid}
+    refused: list[tuple[str, int, str]] = []
     revisions = dict.fromkeys(state, 0)
     contested: set[str] = set()
     retired: dict[str, Row] = {}
@@ -835,9 +868,15 @@ def _fold_from(
             )
             continue
         if admit is not None and is_merged and path.startswith("ledger/") and rid in state:
-            why = admit(path, amendment, apply_amendment(state[rid], amendment))
+            # judged from the row BEFORE the amendment (review p4-r1), with the owner's
+            # labels (p4-r2)
+            why = admit(
+                path, amendment, state[rid], apply_amendment(state[rid], amendment),
+                owner=_feature_id(rows[rid][1]), amenders=amenders.get(rid, frozenset()),
+            )  # fmt: skip
             if why is not None:
                 notices.append(why)
+                refused.append((path, index, why))
                 continue
         # A retired row keeps R17's base rule (plan journal
         # `fold-retired-rows-keep-the-base-rule`): every amendment naming it, pending
@@ -894,4 +933,5 @@ def _fold_from(
         pending=tuple(a for _, _, a, _ in pending),
         notices=tuple(notices),
         stale_pending=tuple(stale),
+        refused=tuple(refused),
     )
