@@ -181,3 +181,22 @@ def test_the_layout_guard_copies_nothing_in_a_workspace_and_reads_a_detached_che
     require_migrated_layout(clone)
     assert copies == [clone]
     assert len(git(clone, "worktree", "list").splitlines()) == 1
+
+
+def test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr(
+    ci: tuple[Path, Path, Path], quiet: Product
+) -> None:
+    """The staleness guard judges the merged features' specs against the fold, and the
+    branch's own; an unmerged feature on `origin/fr` has rows nobody folded yet (review
+    p7-r2)."""
+    _, clone, home = ci
+    spec = quiet.feature_root("b") / "docs/superpowers/specs/2026-01-02-b-design.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("# b\n\n## Test Plan\n\n1. [unit] b works\n")
+    quiet.feature("b")
+    git(quiet.root, "checkout", "-q", "feat/a")
+    quiet.fr_commit("b", "chore(fr): b's spec")
+    git(clone, "fetch", "-q", "origin")
+    code, out = _run(clone, home, ["acceptance", "check"])
+    assert "staleness" not in out, out
+    assert "2026-01-02-b" not in out, out

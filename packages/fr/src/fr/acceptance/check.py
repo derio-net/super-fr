@@ -418,8 +418,14 @@ def check(
 
     space = read_space(root)
     # With no feature of its own (CI's detached checkout, read from the artifact branch)
-    # every feature's specs are judged against the fold, which holds every merged row.
-    aroots = list(roots) if space.feature is None and space.root != root else [feature_root(space)]
+    # the MERGED features' specs are judged against the fold, which holds every merged row;
+    # an in-flight feature's rows are not folded yet (review p7-r2).
+    if space.feature is None and space.root != root:
+        from fr.placement.merged import merged_features
+
+        aroots = [f.root for f in merged_features(space, root).features]
+    else:
+        aroots = [feature_root(space)]
     for aroot in aroots:
         for spec_dir in SPEC_DIRS:
             for spec in sorted((aroot / spec_dir).glob("*.md")):
