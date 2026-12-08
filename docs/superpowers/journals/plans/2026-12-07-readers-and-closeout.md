@@ -1223,3 +1223,8 @@ plan's code-PR rule (gates-and-queue).
 ### no-refactor-p8-t1 · discovery · no-refactor-because P8.T1 (phase 8)
 
 the in-process path was written as separate units from the start (fr.closeout's three read/run helpers, batch_closeout.quiet_closeout, the reads mixin's _quiet/_quiet_reasons, the archive mixin's _close_out_fr) with one-line delegates in the held files; the walker change replaced archive_record's body in place, so nothing duplicated was left to fold
+
+<!-- fr:journal kind=decision scope=plan id=p8-r3-outcomes-in-the-ledger-root created=2026-12-08T17:01:10+00:00 phase=8 -->
+### p8-r3-outcomes-in-the-ledger-root · decision · After the merge, every Test Plan outcome goes to the feature's ledger root, read after its frozen root (review p8-r3) (phase 8)
+
+Supersedes p8-r8a-where-outcomes-land, which kept walker outcomes in the merged feature's own root. R8a says every outcome a walker records goes to the ledger root, and R6 freezes the feature root at the merge. Under quiet and stealth, `fr closeout outcome` for a merged feature (fr.placement.ledger.own_merged) writes the spec journal at ledger/<feature-id>/docs/superpowers/journals/specs/<slug>.md and commits and pushes it through the ledger commit (RecordTarget.ledger). journal_entries, journal_read_problem and close_out read the feature's journal first, then the ledger root's. ledger.target returns the caller's own merged feature too, so a walk recorded from its branch also lands there. An owed entry in the frozen root is not discharged after the merge; the later outcome supersedes it and the verb names the steps.
