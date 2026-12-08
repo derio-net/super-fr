@@ -267,9 +267,16 @@ rows:
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R19
     - spec:2026-12-03-metadata-off-product-branch#R20
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-readers.sh on the installed
+    levels:
+      unit:
+      - super-fr:tests/unit/test_spec_show.py#test_quiet_reads_the_fr_branch_and_links_below_features
+      - super-fr:tests/unit/test_tripwire_prose_paths.py#test_no_page_or_rule_cites_a_spec_by_path
+      - super-fr:tests/unit/test_tripwire_prose_paths.py#test_the_prose_names_no_placement_bound_path
+      - super-fr:tests/unit/test_briefs_name_resolved_paths.py#test_pickup_names_no_literal_path
+    status: ci
+    notes: fr spec show finds a live or archived spec by slug under repo, quiet and
+      stealth; no skill, brief or page names a placement-bound path or cites a spec
+      by path; walked before merge by tests/scenarios/quiet-readers.sh on the installed
       candidate
     scenario: tests/scenarios/quiet-readers.sh
   - id: config-change-by-app
