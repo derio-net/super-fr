@@ -278,7 +278,8 @@ A forge's checkout action leaves a detached checkout and an empty home folder. N
 worktree exists there, and fr does not make one. The commands a CI job runs, such as
 `fr validate artifacts`, `fr acceptance check` and `fr debt`, read the fetched
 `origin/fr` branch through git instead. They copy what they need to a temporary folder
-that is removed when the command ends. If the branch is not fetched, the command stops and
+that is removed when the command ends. The check that stale artifacts get migrated runs
+first, as in any other command, and finds nothing of this checkout's own to migrate there. If the branch is not fetched, the command stops and
 names the fetch to run, `git fetch origin fr`. It never answers as if no artifact existed.
 
 To find a spec by its name under any placement, run `fr spec show <slug>`. It prints the

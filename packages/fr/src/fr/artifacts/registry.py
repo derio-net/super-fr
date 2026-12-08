@@ -991,10 +991,14 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     belongs to another branch's workspace, which may be editing it, and R23 ties each
     commit's one feature path to the branch making it. Its stale artifacts are reported
     and migrated when that workspace next runs fr. Validation still reads every root.
-    Everything is this checkout's under `repo`."""
-    from fr.artifacts.paths import FEATURES_DIR, REPO, feature_root, space_for
+    Everything is this checkout's under `repo`. A detached checkout with no `fr` worktree
+    (a forge's CI, spec 2026-12-03-metadata-off-product-branch R24, review p7-r1) is
+    read through `read_space`: its feature-less snapshot holds no feature of its own, so
+    only the repo configuration in the product checkout is migrated there, and the gate
+    neither refuses nor makes a worktree."""
+    from fr.artifacts.paths import FEATURES_DIR, REPO, feature_root, read_space
 
-    space = space_for(repo_root)
+    space = read_space(repo_root)
     if space.placement == REPO:
         return lambda _path: True
     features = (space.root / FEATURES_DIR).resolve()

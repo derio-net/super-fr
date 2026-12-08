@@ -45,8 +45,12 @@ def ci(quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple
 
 
 def _run(cwd: Path, home: Path | None, argv: list[str]) -> tuple[int, str]:
-    env = {**os.environ, "FR_REPO_ROOT": str(cwd)}
+    env: dict[str, str | None] = {**os.environ, "FR_REPO_ROOT": str(cwd)}
     if home is not None:
+        # The CI checkout runs with the CLI-entry migration gate LIVE (review p7-r1): it
+        # resolves the artifact space before any command, and must not refuse a detached
+        # checkout. (The suite's autouse skip hides it; the workspace is the baseline.)
+        env["FR_SKIP_MIGRATION"] = None
         env.update({"HOME": str(home), "CI": "true"})
     runner = CliRunner()
     prev = Path.cwd()

@@ -124,17 +124,19 @@ require_exit 2 "$out"
 expect_grep 'placement quiet' "$out" "an unknown slug names the placement"
 
 # R24: a forge's checkout (a detached head, an empty HOME, no fr worktree) answers from the
-# fetched fr branch and makes no worktree
+# fetched fr branch and makes no worktree. The CLI-entry migration gate is LIVE here
+# (`_common.sh` skips it; a real runner does not, review p7-r1): `env -u` below.
 ci="$(mktemp -d)/ci"
 git clone -q "$origin" "$ci" || fail "clone for ci"
 git -C "$ci" checkout -q --detach origin/main || fail "detach"
 cihome="$(mktemp -d)"
-ci_out="$(cd "$ci" && HOME="$cihome" CI=true fr validate artifacts 2>&1)"; ci_rc=$?
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr validate artifacts 2>&1)"; ci_rc=$?
 [ "$ci_rc" -le 1 ] || fail "fr validate artifacts on a detached checkout exited $ci_rc: $ci_out"
 refuse_grep 'detached HEAD' "$ci_out" "a detached checkout names no workspace branch"
 expect_grep 'artifact' "$ci_out" "fr validate artifacts reads the fr branch's artifacts"
-ci_out="$(cd "$ci" && HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
 refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers on a detached checkout"
+refuse_grep 'cannot tell whether the artifacts' "$ci_out" "the migration gate does not refuse a detached checkout"
 [ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree under its HOME"
 [ "$(git -C "$ci" worktree list | wc -l | tr -d ' ')" = 1 ] || fail "CI left a linked worktree"
 
