@@ -527,3 +527,8 @@ Review p4-r6: the fr branch is unreviewed, so a ledger fragment that defines row
 ### p4-move-refuses-ledger · decision · A move away from quiet refuses while a ledger exists (phase 4)
 
 Operator, 2026-12-08: a move back to the repo placement was never agreed and the repo placement will be retired; a move away from quiet refuses while a ledger exists instead of carrying it. Supersedes p4-move-carries-ledger and p4-move-carries-only-what-the-fold-counts.
+
+<!-- fr:journal kind=discovery scope=plan id=repo-placement-retirement-unspecified created=2026-12-08T05:28:55+00:00 phase=4 -->
+### repo-placement-retirement-unspecified · discovery · The spec does not retire the repo placement; the cleanup undo moves to repo (phase 4)
+
+Operator, 2026-12-08: the repo placement will be retired, but spec 2026-12-03-metadata-off-product-branch does not say so, and the cleanup-and-default plan's ops.yaml undo runs fr placement move --to repo, which now refuses once any feature has a ledger. Owed to a spec change, not to this PR.
