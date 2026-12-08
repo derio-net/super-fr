@@ -745,3 +745,10 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_board_views.py#test_an_export_conflict_need_holds_only_while_its_pr_is_open_at_the_stop_head
     why: 'R16: no export PR exists to conflict'
+  - row: triage-archive-pr-conflict-handed
+    op: reword
+    base: 5
+    acceptance: 'A conflicting archive PR is never merge-attempted: it is handed to
+      its batch''s close-out session, then listed under Needs you now as an archive
+      conflict with a recorded stop.'
+    why: 'R16: the driver opens no export PR, so the export clause is gone'
