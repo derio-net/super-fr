@@ -87,8 +87,8 @@ def show_cmd(
     is read from the artifact branch, with no worktree). An unknown slug, or one two
     features hold, exits 2.
     """
-    from fr.spec_locate import SpecLookupError, locate_spec
     from fr.settings import SettingsError
+    from fr.spec_locate import SpecLookupError, locate_spec
 
     try:
         found = locate_spec(Path.cwd(), slug)

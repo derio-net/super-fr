@@ -41,7 +41,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space, space_for
+from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,

@@ -64,9 +64,7 @@ def test_the_step_brief_names_no_literal_path(quiet_run: tuple[Path, Path, str])
     assert "<resolved>/" in _bare(out)  # the path was there, resolved
 
 
-def test_pickup_names_no_literal_path(
-    quiet_run: tuple[Path, Path, str], tmp_path: Path
-) -> None:
+def test_pickup_names_no_literal_path(quiet_run: tuple[Path, Path, str], tmp_path: Path) -> None:
     worktree, fr_root, _ = quiet_run
     phases = tmp_path / "phases.yaml"
     phases.write_text(
@@ -76,7 +74,9 @@ def test_pickup_names_no_literal_path(
     )
     spec = fr_root / "features" / FEATURE / KIND_DIRS["spec"] / f"{SLUG}-design.md"
     spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text("# Q\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n")
+    spec.write_text(
+        "# Q\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
+    )
     code, out = _fr(
         worktree, "plan", "create", "--slug", SLUG, "--target-repo", "o/r",
         "--spec", str(spec), "--phases-file", str(phases),

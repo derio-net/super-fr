@@ -61,7 +61,9 @@ def test_repo_prints_the_path_and_the_url_of_a_live_and_an_archived_spec(
     assert Path(path).resolve() == (live / NAME).resolve()
     assert url == f"url: {LINK}/{head}/{KIND_DIRS['spec']}/{NAME}"
     old = _show("2026-11-01-old")
-    assert Path(_lines(old.stdout)[0]).resolve() == (archived / "2026-11-01-old-design.md").resolve()
+    assert (
+        Path(_lines(old.stdout)[0]).resolve() == (archived / "2026-11-01-old-design.md").resolve()
+    )
     assert f"/{KIND_DIRS['spec-archived']}/" in old.stdout
     assert _lines(_show(SLUG, "--path").stdout) == [path]  # the path alone
 
