@@ -46,3 +46,72 @@ tests/conftest.py: a session (not an xdist worker, no --basetemp, no PYTEST_DEBU
 ### d-import-cost · discovery · Importing fr.cli costs ~0.9 s on this host, paid by every fr subprocess a test starts
 
 python -X importtime: fr.cli 0.91 s cumulative at load ~30, spread over pydantic model modules (fr.triage.model 53 ms self, fr.types 17 ms, ...). Not changed here: making it cheaper is a lazy-import refactor of the CLI, not a fast-tier fix.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-08T09:19:42+00:00 -->
+### review-1 · review · One independent reviewer over the fast-tier fix: 8 findings, all in scope
+
+The reviewer read the diff b99813631..HEAD (tests/, .fr/ci.yaml, AGENTS.md) read-only. It found the collection filter, the xdist plumbing, the deadline and private_dir sound, and raised d-r1..d-r8.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · within_budget can cut a near (rank 1-2) file and the budget line names only counts
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · per-checkout fr-suite-<hash> roots are never reaped with their worktree
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · _is_code drops run-artifact file-name selection with no line naming it
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · AGENTS.md says the light lane takes neither flag but its --fr-scope changes behaviour
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · --fr-scope-budget without --fr-scope is refused only from collection hooks (in workers)
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · the temp-root test fails whenever the root is legitimately not used
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · own_artifacts-only files rank last under a budget
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-08T09:19:42+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · no test covers the deadline across xdist workers
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: within_budget can cut a near (rank 1-2) file and the budget line names only counts
+
+budget_line names up to three cut files of rank 1-2 (+N more); pinned by test_the_budget_line_names_the_near_files_it_cut. c6188aade
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: per-checkout fr-suite-<hash> roots are never reaped with their worktree
+
+claim_root records the checkout in the root; reap_gone_roots deletes, at the next session start, a private fr-suite-* root whose recorded checkout no longer exists. Pinned by test_a_root_whose_checkout_is_gone_is_reaped. c6188aade
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-08T09:19:42+00:00 state=refuted resolves=d-r3 -->
+### d-r3-resolved · finding [refuted] · resolves d-r3: _is_code drops run-artifact file-name selection with no line naming it
+
+fr's run artifacts (docs/superpowers/, docs/acceptance/) are not code by design: unreached() already leaves them out (spec 2026-11-19-local-suite-cost R6's own test test_changed_paths_no_test_reaches_are_named excludes a run cursor), and every test that reads them carries own_artifacts, which a docs/ change still selects. Selecting the 94 files that mention _meta.yaml reached nothing the run changed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: AGENTS.md says the light lane takes neither flag but its --fr-scope changes behaviour
+
+AGENTS.md now says the light lane shares the collection filter, the run-artifact rule and the summary lines. c6188aade
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: --fr-scope-budget without --fr-scope is refused only from collection hooks (in workers)
+
+Both flags are checked in pytest_configure, in the controller; pinned by test_a_budget_without_the_fast_tier_is_refused_under_xdist (exit 4). c6188aade
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: the temp-root test fails whenever the root is legitimately not used
+
+The root is recorded on the config (and handed to xdist workers); the test skips when the session was given its root. c6188aade
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-08T09:19:42+00:00 state=refuted resolves=d-r7 -->
+### d-r7-resolved · finding [refuted] · resolves d-r7: own_artifacts-only files rank last under a budget
+
+On a docs-only change the own_artifacts files are the only selected files, so they get the whole budget; they rank last only beside tests that import changed code, which are nearer to a code change. Each tier run names the count cut.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-08T09:19:42+00:00 state=fixed resolves=d-r8 -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: no test covers the deadline across xdist workers
+
+test_the_deadline_is_counted_under_xdist runs the session repo at -n 2 with deadline 0: 4 skipped and the count line. c6188aade
