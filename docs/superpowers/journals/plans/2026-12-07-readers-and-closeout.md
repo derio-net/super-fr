@@ -1506,3 +1506,213 @@ ledger_journal_path builds through paths.below(ledger_root(...)); the tripwire p
 ### p9-r6-resolved · finding [fixed] · resolves p9-r6: five sentences on this branch exceed the ste 25-word limit, failing CI's writing-standard check (phase 9)
 
 The five sentences split; scripts/check-writing-standards.sh against the pinned blog-craft reports no FAIL (5b2c050c0).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · pasted spec text in the PR body tracked fences differently from GitHub, so a Fixes #N could stay live and close an arbitrary issue at merge
+
+pr_body._neutralise_closing vs _prose_lines(as_github=True).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-acceptance.md described R7's owed-walks close-out under quiet, but quiet close_out never read gate-passes.yaml and held on every step
+
+A code gap against R7 (plan phase 4), not a docs error.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md named only the feature's own files as the held close-out's retry trigger
+
+The ledger root is also read.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · the reviewed history was copied twice on seven pages
+
+Left by the earlier merge of main.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · the run shape file left out six new modules and put close_out's first read under the lock
+
+Shape file.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a ledger write whose push was refused was restored in the worktree while its commit stayed, so a rerun duplicated it
+
+record/apply.py with placement/ledger.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · close_out_here dropped why there was no forge
+
+closeout.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · an unknown merge state read as unmerged in ledger.own_merged and target
+
+placement/ledger.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · the PR body rendered an unreadable spec as no spec and a Test Plan heading error as no Test Plan
+
+record/pr_body.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · an unreadable journal or owed identity made the Owed section say not applicable
+
+record/pr_body.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · an unparseable merged record read as not closed out
+
+closeout.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · the driver dropped close-out notices and a refusal's filed issues, and a refusal never became a Need
+
+wave_driver_archive.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · _quiet_inputs_moved swallowed every exception as unchanged
+
+wave_driver_reads.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · read_space swallowed every SettingsError from space_for and read the snapshot
+
+artifacts/paths.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · read_ledgers skipped a ledger whose ref could not be read
+
+acceptance/ledger_fold.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · unfetched_configuration read a failed ls-tree as no artifacts
+
+placement/quiet.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r12 · finding [open] (reviewer: in scope) · the view turned git's own failure into ref not fetched
+
+artifacts/view.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r13 · finding [open] (reviewer: in scope) · fr spec show hid that the artifact branch was not read
+
+spec_locate.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r14 · finding [open] (reviewer: in scope) · the close-out hold Need dropped each step's exact command
+
+wave_driver_archive.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15 created=2026-12-08T19:48:47+00:00 state=open review_scope=in -->
+### l-errors-r15 · finding [open] (reviewer: in scope) · the shape file put close_out's first read under the lock
+
+Same as l-docs-accuracy-r4.
+
+<!-- fr:journal kind=decision scope=plan id=sec-pr-body-redaction created=2026-12-08T19:48:47+00:00 -->
+### sec-pr-body-redaction · decision · PR-body lines built from an error carry no credential, local path or stealth file name
+
+An automated security review of the lens fixes flagged that owed_identity quoted the raw origin URL (a token could ride in its userinfo) and that OSError text with absolute paths reached the public PR body. Fixed in 2ae718722: fr._hosts.redact_url drops userinfo inside owed_identity; every PR-body line from an error goes through unknown_line/unread_line and public_text (redact, checkout path dropped); under stealth one generic line; the detail goes to stderr. Tests in test_debt_owed.py and test_pr_body_review.py, red first. Nothing had been pushed with the leak.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-08T19:48:47+00:00 -->
+### review-lenses · review · lens review: docs-accuracy 4, errors 15, security 1; all in scope, all fixed
+
+Three independent reviewers over the feature diff from merge-base 5fb0aafe7, one per lens, each reading the shape file. Fixes in 6a23beed7 and 278e8efd2..2ae718722, then origin/main merged (b28cad95f, clean). Touched files plus every tripwire 1255 passed; bounded fast tier green; ruff, mypy, fr acceptance check, fr docs check and the writing-standard check clean.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: pasted spec text in the PR body tracked fences differently from GitHub, so a Fixes #N could stay live and close an arbitrary issue at merge
+
+Pasted text is read with GitHub's fence rules (_prose_lines(as_github=True)); both reproductions yield no closing ref; owed Closes lines still close. Red first. (278e8efd2)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-acceptance.md described R7's owed-walks close-out under quiet, but quiet close_out never read gate-passes.yaml and held on every step
+
+close_out reads ledger/<fid>/gate-passes.yaml: a gate whose latest pass is owed leaves its steps open with a notice and links the tracker to its rows by one ledger amendment before the close-out commit; unreadable rows or a failed link hold. Under stealth fr gate pass --yes is refused, which the page now says. Red first; row gate-pass-walks-owed gained the test. (8d70ef895, b5dea1069)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md named only the feature's own files as the held close-out's retry trigger
+
+Page names both roots and the refused close-out Need. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: the reviewed history was copied twice on seven pages
+
+Each history appears once, newest first, checked against origin/main. (f977565af)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the run shape file left out six new modules and put close_out's first read under the lock
+
+Tree lists product_pr, gate_passes, runview, usage/features and gatebackfill/features; the diagram reads first and locks only the re-check, filing and write. (6a23beed7)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a ledger write whose push was refused was restored in the worktree while its commit stayed, so a rerun duplicated it
+
+The commit stays and is reported as push pending (LedgerPushPending). Red first. (63caaeb47)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: close_out_here dropped why there was no forge
+
+Holds and refusals name the reason. Red first. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: an unknown merge state read as unmerged in ledger.own_merged and target
+
+Refuses naming why the merge cannot be told. Red first. (63caaeb47)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: the PR body rendered an unreadable spec as no spec and a Test Plan heading error as no Test Plan
+
+Both render as Unknown. Red first. (2673cbb4d)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: an unreadable journal or owed identity made the Owed section say not applicable
+
+Renders as Unknown. Red first. (2673cbb4d)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: an unparseable merged record read as not closed out
+
+Refuses; the driver shows a Need. Red first. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: the driver dropped close-out notices and a refusal's filed issues, and a refusal never became a Need
+
+A refusal is recorded once as a hold, shown as a Need, notices and filed issues reach the operator. Red first. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: _quiet_inputs_moved swallowed every exception as unchanged
+
+An unreadable input is reported once. Red first. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: read_space swallowed every SettingsError from space_for and read the snapshot
+
+A refusal where the fr worktree exists is raised. Red first. (63caaeb47)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: read_ledgers skipped a ledger whose ref could not be read
+
+FoldError, as the module's contract says. Red first. (63caaeb47)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: unfetched_configuration read a failed ls-tree as no artifacts
+
+Refuses. Red first. (db6f1c0c2)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r12 -->
+### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: the view turned git's own failure into ref not fetched
+
+Names git's failure. Red first. (db6f1c0c2)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r13 -->
+### l-errors-r13-resolved · finding [fixed] · resolves l-errors-r13: fr spec show hid that the artifact branch was not read
+
+Says the branch was not read. Red first. (b31e9bd3e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r14 -->
+### l-errors-r14-resolved · finding [fixed] · resolves l-errors-r14: the close-out hold Need dropped each step's exact command
+
+Commands and notices reach the operator. Red first. (aeb07240e)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15-resolved created=2026-12-08T19:48:47+00:00 state=fixed resolves=l-errors-r15 -->
+### l-errors-r15-resolved · finding [fixed] · resolves l-errors-r15: the shape file put close_out's first read under the lock
+
+Fixed with l-docs-accuracy-r4. (6a23beed7)
