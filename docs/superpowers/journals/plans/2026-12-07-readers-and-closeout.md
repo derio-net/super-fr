@@ -849,3 +849,8 @@ README now says it is a frozen copy; the export-drift stop row is no longer rend
 ### no-refactor-p6-t1 · discovery · no-refactor-because P6.T1 (phase 6)
 
 the task deleted code (export planning, execution, landed import) and moved the archive-conflict methods into their own mixin; nothing was left to clean
+
+<!-- fr:journal kind=decision scope=plan id=p6-r1-rows-amended created=2026-12-08T13:50:10+00:00 phase=6 -->
+### p6-r1-rows-amended · decision · p6-r1: 18 stale acceptance refs amended, three rows retired (phase 6)
+
+Retired driver-imports-landed-state, drive-exports-finished-wave and export-drift-driver-need (R16 removes the capability); dropped the deleted levels from four rows, re-pointed the renamed tests; fr acceptance check --no-fetch exits 0. Fixes p6-r9 and p6-r7's row in the same pass.
