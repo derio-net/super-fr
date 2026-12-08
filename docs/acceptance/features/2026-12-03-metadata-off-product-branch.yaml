@@ -782,3 +782,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_no_export_pr.py#test_the_pure_pass_has_no_export_action_kind
     why: a source regex, not behaviour; re-pointed to the behavioural test
+  - row: triage-export-removed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive.py#test_a_finished_wave_plans_no_export_action_and_no_export_entry
+    why: 'behavioural pin: a finished wave plans nothing for export'
