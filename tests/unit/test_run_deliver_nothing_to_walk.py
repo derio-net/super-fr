@@ -94,3 +94,59 @@ def test_a_step_already_recorded_is_left_alone(tmp_path: Path, live: dict[str, s
     assert out.exit_code == 0, out.output
     ids = [e.id for e in parse_journal((root / JOURNAL).read_text())]
     assert ids.count("test-plan-step-1") == 1 and "test-plan-step-1-2" not in ids
+
+
+def test_under_quiet_the_n_a_outcome_lands_in_the_feature_root_on_fr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p5-r9: the R10 write goes where the run's artifacts live. Under quiet that is
+    the feature root of the `fr` worktree, committed there; the product checkout is not
+    touched."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    from fr.artifacts.paths import KIND_DIRS, artifact_root
+    from fr.run import deliver
+    from fr.run.model import parse_run_state
+    from fr.run.writes import RUN_WRITES, RunWrites
+
+    from tests.unit.test_placement_quiet import quiet_repo_both as quiet_repo
+
+    root = quiet_repo(tmp_path)
+    froot = artifact_root(root)
+    assert froot.resolve() != root.resolve()
+    spec_rel = f"{KIND_DIRS['spec']}/2026-12-01-q-design.md"
+    spec = froot / spec_rel
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text(
+        "# Q\n\n## Test Plan\n\n1. Run the widget.\n2. Nothing to walk: internal.\n"
+        "3. [tester] Nothing to walk, says the author.\n"
+    )
+    cursor = froot / KIND_DIRS["run"] / "rq.yaml"
+    cursor.parent.mkdir(parents=True, exist_ok=True)
+    cursor.write_text(
+        "run: rq\nworkflow: fr-goal@1\nbranch: feat/q\nstarted: '2026-12-01T09:00:00Z'\n"
+        f"cursor: deliver\nsteps:\n  brainstorm:\n    state: done\n"
+        f"    emitted: {{spec: {spec_rel}}}\n"
+    )
+    git(froot, "add", "-A", "--", ".")
+    git(froot, "commit", "-qm", "chore(fr): the run and its spec")
+    state = parse_run_state(cursor.read_text())
+
+    writes = RunWrites(verb="resolve")
+    token = RUN_WRITES.set(writes)
+    try:
+        deliver.deliver_na_outcomes_write(root, state)
+        outcome = writes.commit()
+    finally:
+        RUN_WRITES.reset(token)
+
+    assert outcome is not None and outcome.committed, outcome
+    journal = froot / KIND_DIRS["journal-specs"] / "2026-12-01-q.md"
+    entries = {e.id: e for e in parse_journal(journal.read_text())}
+    assert entries["test-plan-step-2"].title == "Test Plan step 2: n/a"
+    assert "test-plan-step-1" not in entries and "test-plan-step-3" not in entries
+    assert journal.name in git(froot, "show", "--name-only", "--format=", "HEAD")
+    assert git(froot, "status", "--porcelain", "--", ".").strip() == ""
+    assert not (root / KIND_DIRS["journal-specs"]).exists()
+    assert git(root, "status", "--porcelain").strip() == "", "the product is untouched"
