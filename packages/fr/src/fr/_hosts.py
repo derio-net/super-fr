@@ -100,6 +100,21 @@ def origin_hostname(repo_root: Path) -> str | None:
 _REMOTE_PATH_RE = re.compile(r"^(?:[\w+.-]+://)?(?:[^@/]+@)?[^/:]+(?::\d+)?[:/](.+?)(?:\.git)?/?$")
 
 
+def redact_url(url: str) -> str:
+    """*url* with any userinfo (`user:password@`, `x-access-token:<token>@`) dropped, host
+    and path kept: the one spelling of a remote URL in a message fr shows or publishes
+    (sec-redact-remote-url). An scp-like `git@host:path` carries no secret and is kept."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<a remote URL fr cannot parse>"
+    if parts.scheme and "@" in parts.netloc:
+        return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    return url
+
+
 def slug_from_url(url: str) -> str | None:
     """The `owner/repo` path of a remote URL (https, ssh://, scp-like)."""
     m = _REMOTE_PATH_RE.match(url.strip()) if url.strip() else None

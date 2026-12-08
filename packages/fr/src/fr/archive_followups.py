@@ -480,7 +480,7 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     url = done.stdout.strip() if done.returncode == 0 else ""
     slug = _hosts.slug_from_url(url) if url else None
     if not slug or not _SAFE_REPO.match(slug) or (slug.count("/") != 1 and not allow_nested):
-        return None, f"the origin remote {url!r} does not name an owner/repo"
+        return None, f"the origin remote {_hosts.redact_url(url)!r} does not name an owner/repo"
     matrix = _matrix_identity(repo_root)
     if matrix is not None and matrix.lower() != slug.lower():
         return None, f"the acceptance fragments name {matrix} but the origin remote is {slug}"

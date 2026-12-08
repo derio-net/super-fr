@@ -815,6 +815,68 @@ def run_held_issues(repo_root: Path, state: RunState) -> dict[str, str]:
     )
 
 
+_STEALTH_UNKNOWN = "Unknown: a recorded input could not be read."
+"""What the public body says under stealth, which names none of fr's files."""
+
+
+class _JournalUnreadError(UnreadableDischargeError):
+    """A feature journal that cannot be read: its path and the error, kept apart so that
+    only a sanitised reason reaches the body (sec-sanitise-pr-body-errors)."""
+
+    def __init__(self, path: Path, error: BaseException) -> None:
+        super().__init__(f"{path} cannot be read: {error}")
+        self.path = path
+        self.error = error
+
+
+def _public_reason(repo_root: Path, error: BaseException) -> str:
+    """What the public body may say about *error*: an OSError's own words (`strerror`),
+    never its message, which carries the absolute path; a Test Plan heading's message,
+    which names the spec repo-relative; otherwise the error's class."""
+    from fr.spec import TestPlanHeadingError
+
+    if isinstance(error, OSError):
+        return error.strerror or type(error).__name__
+    if isinstance(error, TestPlanHeadingError):
+        return public_text(repo_root, str(error))
+    return type(error).__name__
+
+
+def public_text(repo_root: Path, text: str) -> str:
+    """*text* fit for a public body: credentials, token-shaped strings and home paths
+    redacted (`fr.debt.render.redact`), and the checkout's absolute path dropped."""
+    from fr.debt.render import redact
+
+    return redact(text.replace(f"{Path(repo_root)}/", "").replace(str(Path(repo_root)), "."))
+
+
+def unknown_line(repo_root: Path, public: str, detail: str) -> str:
+    """One PR-body line built from something fr could not read (sec-sanitise-pr-body-errors):
+    the full *detail* goes to the operator on stderr, the body gets `Unknown: <public>`
+    made safe by `public_text`, or under stealth one generic line that names no fr file."""
+    import sys
+
+    from fr.artifacts.paths import STEALTH, outside_repo
+
+    sys.stderr.write(f"fr: PR body: {detail}\n")
+    if outside_repo(repo_root) == STEALTH:
+        return _STEALTH_UNKNOWN
+    return f"Unknown: {public_text(repo_root, public)}."
+
+
+def unread_line(
+    repo_root: Path, what: str, rel: str, error: BaseException, path: Path | None = None
+) -> str:
+    """`unknown_line` for one file that could not be read: *what* and its repo-relative
+    *rel* (or its bare name, for a file outside the checkout) and `_public_reason`."""
+    detail = f"{what} {path or rel} could not be read: {error}"
+    shown = rel if not Path(rel).is_absolute() else Path(rel).name
+    return unknown_line(
+        repo_root, f"{what} `{shown}` could not be read ({_public_reason(repo_root, error)})",
+        detail,
+    )  # fmt: skip
+
+
 def _closed_in_feature_root(repo_root: Path) -> list[str]:
     """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
     entries the feature's own journals, read from its root, hold fixed with an issue of this
@@ -836,7 +898,7 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
             try:
                 entries = parse_journal(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, JournalParseError) as e:
-                raise UnreadableDischargeError(f"{path.name} cannot be read: {e}") from e
+                raise _JournalUnreadError(path, e) from e
             filed = owed_filed_as(entries)
             settled = sorted(_fixed_filed(entries))
             if settled and own is None:
@@ -862,13 +924,19 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     if not discharge_travels(repo_root):
         try:
             closed = _closed_in_feature_root(repo_root)
+        except _JournalUnreadError as e:
+            return unread_line(repo_root, "this feature's journal", e.path.name, e.error, e.path)
         except UnreadableDischargeError as e:
-            return f"Unknown: fr could not tell what this feature's journals settled — {e}."
+            return unknown_line(
+                repo_root, f"fr could not tell what this feature's journals settled — {e}", str(e)
+            )
         return "\n".join(closed) if closed else OWED_NOT_APPLICABLE
     try:
         items = discharged_owed(repo_root)
     except UnreadableDischargeError as e:
-        return f"Unknown: fr could not tell what this branch discharged — {e}."
+        return unknown_line(
+            repo_root, f"fr could not tell what this branch discharged — {e}", str(e)
+        )
     if not items:
         return "None."
     try:
@@ -1792,8 +1860,10 @@ def _details(summary: str, body: str, link: list[str]) -> str:
 class _SpecUnreadError(Exception):
     """The run names a spec that cannot be read: never "this run has none" (l-errors-r4)."""
 
-    def __init__(self, rel: str, why: str) -> None:
-        super().__init__(f"the spec `{rel}` cannot be read ({why})")
+    def __init__(self, rel: str, error: BaseException) -> None:
+        super().__init__(f"the spec `{rel}` cannot be read ({error})")
+        self.rel = rel
+        self.error = error
 
 
 def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
@@ -1807,7 +1877,7 @@ def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
     try:
         return rel, emitted_path(repo_root, rel).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
-        raise _SpecUnreadError(rel, str(e)) from e
+        raise _SpecUnreadError(rel, e) from e
 
 
 def _fence_pointer(repo_root: Path, rel: str) -> str:
@@ -1826,7 +1896,7 @@ def _requirements(repo_root: Path, state: RunState) -> str:
     try:
         spec = _run_spec_text(repo_root, state)
     except _SpecUnreadError as e:
-        return f"Unknown: {e}, so its requirements are not shown."
+        return unread_line(repo_root, "the spec", e.rel, e.error, emitted_path(repo_root, e.rel))
     if spec is None:
         return "No spec: this run has none, so there are no requirements to show."
     rel, text = spec
@@ -1849,14 +1919,14 @@ def _test_plan(repo_root: Path, state: RunState) -> str:
     try:
         spec = _run_spec_text(repo_root, state)
     except _SpecUnreadError as e:
-        return f"Unknown: {e}, so its Test Plan is not shown."
+        return unread_line(repo_root, "the spec", e.rel, e.error, emitted_path(repo_root, e.rel))
     if spec is None:
         return "No spec: this run has none."
     rel, text = spec
     try:
         section = test_plan_section(text, source=rel)
     except TestPlanHeadingError as e:  # a heading it cannot read is no "has none" (r4)
-        return f"Unknown: the Test Plan of `{rel}` cannot be read: {e}"
+        return unread_line(repo_root, "the Test Plan of", rel, e, emitted_path(repo_root, rel))
     if section is None or not section.strip():
         return f"The spec `{rel}` has no Test Plan."
     if leaves_fence_open(section):

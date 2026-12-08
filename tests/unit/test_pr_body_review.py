@@ -464,3 +464,19 @@ def test_the_shape_points_at_its_own_file_and_lenses_and_tests_at_the_cursor(rep
     assert shape.endswith(".shape.md") or shape == "the files under the feature root"
     lens = pr_body._cut_link(repo, _state(), pr_body.HEADING_REVIEW_LENSES)  # type: ignore[arg-type]
     assert lens.startswith("the run's cursor: ")
+
+
+def test_an_unreadable_spec_puts_no_local_path_in_the_body(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """sec-sanitise-pr-body-errors: `_SpecUnreadError` carried the raw OSError text, with the
+    absolute path, into the public body. The body gets the repo-relative path and the
+    error's own words; the full detail goes to stderr."""
+    (repo / SPEC_REL).unlink()
+    (repo / SPEC_REL).mkdir()
+    body = render_pr_body(repo, _state())  # type: ignore[arg-type]
+    for heading in (HEADING_REQUIREMENTS, HEADING_TEST_PLAN):
+        text = _section(body, heading)
+        assert str(repo) not in text and "[Errno" not in text, text
+        assert SPEC_REL in text, text
+    assert str(repo / SPEC_REL) in capsys.readouterr().err
