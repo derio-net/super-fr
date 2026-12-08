@@ -501,6 +501,9 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
     """(the placement repo's toplevel, its pushed ref): `origin/fr` under quiet, the
     tracking branch's remote ref under stealth. A merged feature is read from what was
     PUSHED, never from a host's unpushed commits."""
+    source = paths.snapshot_source(feature_root)
+    if source is not None:  # a `read_space` copy: the repository it was read from
+        return (source.repo, source.ref) if source.ref else None
     top = _Git(feature_root).out("rev-parse", "--show-toplevel")
     if not top:
         return None
@@ -515,6 +518,9 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
 
 
 def _rel(feature_root: Path, top: Path) -> str:
+    source = paths.snapshot_source(feature_root)
+    if source is not None:
+        return source.rel(feature_root)
     return Path(feature_root).resolve().relative_to(top.resolve()).as_posix()
 
 

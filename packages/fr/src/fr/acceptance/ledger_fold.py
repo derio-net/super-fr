@@ -95,7 +95,7 @@ def read_ledgers(
     fragment directory (nested, or not `.yaml`)."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
-    from fr.placement.merged import _Git, pushed_ref
+    from fr.placement.merged import _Git, _rel, pushed_ref
 
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
@@ -117,7 +117,7 @@ def read_ledgers(
         if tip is None:
             notices.append(f"{feature.feature}: {ref} names no commit; its ledger is not read")
             continue
-        rel = ledger_root(space, feature.feature).resolve().relative_to(top.resolve()).as_posix()
+        rel = _rel(ledger_root(space, feature.feature), top)
         base = f"{rel}/{frag_rel}/"
         try:
             listed = _ls(top, tip, base)

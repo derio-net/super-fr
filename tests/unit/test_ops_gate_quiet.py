@@ -216,13 +216,16 @@ def test_the_gate_commands_name_stealth_for_an_unknown_run(quiet_gate: Path, gro
     assert "--stealth" in result.output
 
 
-def test_another_writer_still_refuses_under_quiet(quiet_gate: Path) -> None:
+def test_the_archive_sweep_is_a_no_op_under_quiet(quiet_gate: Path) -> None:
+    """R24, R8: the weekly job runs `fr debt archive-pr --yes` on every repo; under quiet it
+    has nothing to push (it was a refusal, which failed the job)."""
     from fr.cli import app
     from typer.testing import CliRunner
 
-    result = CliRunner().invoke(app, ["debt", "archive-pr"])
-    assert result.exit_code != 0
-    assert "not available under placement quiet" in result.output
+    for argv in (["debt", "archive-pr"], ["debt", "archive-pr", "--yes"]):
+        result = CliRunner().invoke(app, argv)
+        assert result.exit_code == 0, result.output
+        assert "skipped: nothing to archive by pull request under placement quiet" in result.output
 
 
 # ------------------------------------------- --yes runs under quiet (spec R14, R17)

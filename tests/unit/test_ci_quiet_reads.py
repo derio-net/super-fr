@@ -1,0 +1,153 @@
+"""CI's fr commands read a quiet repo from fetched refs on a detached checkout, with no
+worktree (spec 2026-12-03-metadata-off-product-branch R24).
+
+A forge's checkout action leaves a detached HEAD, an empty HOME and no `fr` worktree. The
+commands CI runs must answer there as they do in a workspace of the same repo, create no
+worktree, and refuse (naming the ref and the fetch) when `origin/fr` or `origin/fr-config`
+was not fetched. Every repo is a local sandbox with a bare origin.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+import pytest
+from fr.cli import app
+from typer.testing import CliRunner
+
+from tests.unit.settings_repo import git
+from tests.unit.test_placement_merged import ROW, Product, _home, _row, quiet
+
+__all__ = ["_home", "quiet"]
+
+
+@pytest.fixture
+def ci(quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+    """(workspace, ci checkout, ci home): a fresh clone with full history at a detached
+    commit, an empty HOME, `CI=true`."""
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    git(quiet.root, "checkout", "-q", "feat/a")  # the workspace of the merged feature
+    workspace = quiet.root
+    origin = git(workspace, "remote", "get-url", "origin").strip()
+    clone = tmp_path / "ci" / "widgets"
+    clone.parent.mkdir()
+    git(clone.parent, "clone", "-q", origin, str(clone))
+    git(clone, "config", "user.name", "t")
+    git(clone, "config", "user.email", "t@example.invalid")
+    git(clone, "checkout", "-q", "--detach", "origin/main")
+    home = tmp_path / "ci-home"
+    home.mkdir()
+    return workspace, clone, home
+
+
+def _run(cwd: Path, home: Path | None, argv: list[str]) -> tuple[int, str]:
+    env = {**os.environ, "FR_REPO_ROOT": str(cwd)}
+    if home is not None:
+        env.update({"HOME": str(home), "CI": "true"})
+    runner = CliRunner()
+    prev = Path.cwd()
+    os.chdir(cwd)
+    try:
+        result = runner.invoke(app, argv, env=env)
+    finally:
+        os.chdir(prev)
+    out = result.output
+    if result.exception is not None and not isinstance(result.exception, SystemExit):
+        import traceback
+
+        out += "".join(traceback.format_exception(result.exception))
+    return result.exit_code, out
+
+
+def _norm(out: str, *roots: Path) -> str:
+    """*out* with every root, and every other absolute path, made one token: where a
+    command printed its files is not what is compared."""
+    for root in roots:
+        for spelling in {str(root), str(root.resolve())}:
+            out = out.replace(spelling, "<root>")
+    out = re.sub(r"(?<![\w.~<>-])/[^\s\"'`)\]:,]+", "<path>", out)
+    out = re.sub(r"<root>(?:/[^\s\"'`)\]:,]*)?", "<path>", out)
+    out = re.sub(r'"generated_at": "[^"]*"', '"generated_at": "<time>"', out)
+    # The old switch's copy (`settings.yaml` at the `fr` branch's root, read before fr 9.2)
+    # is validated where a worktree holds it; a checkout with none counts one artifact less.
+    out = re.sub(r"of \d+ artifact\(s\)", "of N artifact(s)", out)
+    return re.sub(r"\d+ artifact\(s\) checked", "N artifact(s) checked", out).strip()
+
+
+def _commands(sha: str, facts: Path) -> list[list[str]]:
+    return [
+        ["validate", "artifacts"],
+        ["validate", "artifacts", "--allow-migratable"],
+        ["acceptance", "check"],
+        ["acceptance", "summary"],
+        ["acceptance", "report", "--link-mode", "github", "--ref", sha],
+        ["acceptance", "pages-check"],
+        ["docs", "check"],
+        ["release", "status", "--from-json", str(facts), "--json"],
+        ["debt", "--json", "--offline"],
+        ["debt", "issue"],  # CI also runs it with --yes, which writes to the forge
+    ]
+
+
+def _argv_id(argv: list[str]) -> str:
+    return " ".join(argv[:3])
+
+
+@pytest.fixture
+def facts(tmp_path: Path) -> Path:
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps({"prs": [], "tags": [], "hold": None}))
+    return path
+
+
+@pytest.mark.parametrize("index", range(10), ids=lambda i: str(i))
+def test_each_ci_command_answers_as_in_a_workspace_with_no_worktree(
+    ci: tuple[Path, Path, Path], facts: Path, index: int
+) -> None:
+    workspace, clone, home = ci
+    sha = git(clone, "rev-parse", "HEAD").strip()
+    argv = _commands(sha, facts)[index]
+    want_code, want_out = _run(workspace, None, argv)
+    got_code, got_out = _run(clone, home, argv)
+    assert got_code == want_code, (argv, got_out)
+    assert _norm(got_out, clone, home) == _norm(want_out, workspace, home), argv
+    assert not (home / ".cache/fr/worktrees").exists(), "CI made a worktree"
+    assert len(git(clone, "worktree", "list").splitlines()) == 1, "CI left a linked worktree"
+
+
+ARTIFACT_READERS = (0, 1, 2, 3, 4, 8)
+"""The `_commands` that read fr's artifacts (the others read settings or the forge alone)."""
+
+
+@pytest.mark.parametrize("index", ARTIFACT_READERS, ids=lambda i: str(i))
+def test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch(
+    ci: tuple[Path, Path, Path], facts: Path, index: int
+) -> None:
+    """The branch is gone from the checkout's refs: the answer is a refusal, never "no
+    artifacts" (R3). A missing `origin/fr-config` is not tested here: before fr 9.2 the old
+    switch copy on `origin/fr` still names quiet, and the refusal for a repo that has only
+    that arrives with the end of the transition."""
+    _, clone, home = ci
+    git(clone, "update-ref", "-d", "refs/remotes/origin/fr")
+    sha = git(clone, "rev-parse", "HEAD").strip()
+    code, out = _run(clone, home, _commands(sha, facts)[index])
+    assert code == 2, out
+    flat = " ".join(out.split())
+    assert "origin/fr" in flat and "git fetch origin fr" in flat, out
+    assert not (home / ".cache/fr/worktrees").exists()
+
+
+def test_the_archive_sweep_is_a_no_op_on_a_quiet_ci_checkout(
+    ci: tuple[Path, Path, Path],
+) -> None:
+    _, clone, home = ci
+    before = git(clone, "for-each-ref").strip()
+    code, out = _run(clone, home, ["debt", "archive-pr", "--yes"])
+    assert code == 0, out
+    assert "skipped: nothing to archive" in out
+    assert git(clone, "for-each-ref").strip() == before  # no branch, no push
+    assert not (home / ".cache/fr/worktrees").exists()

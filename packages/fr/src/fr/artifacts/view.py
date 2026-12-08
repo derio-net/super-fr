@@ -332,6 +332,27 @@ class ArtifactView:
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
         return dest
 
+    def materialise(self, dest: Path, *, commit: str | None = None) -> Path:
+        """Every file of the artifact tree at the ref, written below *dest* as a placement's
+        checkout lays it out: `features/…` and `ledger/…` (and any root file) beside each
+        other, with the part of the path above them (a stealth target's directory)
+        dropped. What a reader that needs FILES (the registry's walkers, the fold) reads
+        when no worktree holds them (R24)."""
+        sha = self._commit(commit)
+        base = self.prefix.rpartition("/")[0]
+        with self._reading():
+            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+        dest = Path(dest)
+        dest.mkdir(parents=True, exist_ok=True)
+        top = dest.resolve()
+        for name, text in texts.items():
+            target = (top / name.removeprefix(f"{base}/" if base else "")).resolve()
+            if not target.is_relative_to(top):
+                raise SettingsError(f"{name!r} would land outside {dest}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(text.encode("utf-8", "surrogateescape"))
+        return dest
+
 
 def view_for(repo_root: Path) -> ArtifactView:
     """The view of the checkout at *repo_root*. Reads the placement without creating

@@ -233,13 +233,13 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
     """`plan_sweep` under quiet and stealth: every feature root's plans, merged when
     their feature is (`fr.placement.merged`, R17's clause), and archived once a `merged:`
     record agrees (R25: archive moves nothing, so the record is what "archived" means)."""
-    from fr.artifacts.paths import feature_roots, space_for
+    from fr.artifacts.paths import feature_roots, read_space
     from fr.parser import PlanSchemaError, parse
     from fr.placement.merged import merged_features
     from fr.placement.quiet import owner_of
     from fr.render import plan_locally_complete
 
-    space = space_for(repo_root)
+    space = read_space(repo_root)
     view = merged_features(space, repo_root)
     sweep = PlanSweep(evidence, [], [], [], [])
     for froot in feature_roots(space):

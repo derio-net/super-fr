@@ -348,14 +348,16 @@ def _fr_plan_times(repo_root: Path, plan_dir: Path) -> list[datetime | None]:
     """Under quiet and stealth (review p5-r8): a plan's activity is the history of ITS
     path in the fr (or tracking) worktree, local and pushed; the product's history holds
     no fr file."""
-    from fr.artifacts.paths import outside_repo
-    from fr.placement.merged import pushed_ref
+    from fr.artifacts.paths import outside_repo, snapshot_source
+    from fr.placement.merged import _rel, pushed_ref
 
     found = pushed_ref(plan_dir, outside_repo(repo_root) or "")
     if found is None:
         return []
     top, pushed = found
-    rel = plan_dir.resolve().relative_to(top.resolve()).as_posix()
+    rel = _rel(plan_dir, top)
+    if snapshot_source(plan_dir) is not None:  # read from the ref: there is no local HEAD
+        return [_last_commit(top, pushed, rel)]
     return [_last_commit(top, "HEAD", rel), _last_commit(top, pushed, rel)]
 
 

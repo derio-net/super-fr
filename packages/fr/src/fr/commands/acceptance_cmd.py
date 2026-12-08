@@ -14,7 +14,15 @@ from rich.markup import escape
 
 from fr.acceptance.fragment import FRAGMENTS_DIR
 from fr.acceptance.model import AcceptanceError, Matrix, Row, Walk
-from fr.artifacts.paths import KIND_DIRS, artifact_root, kind_dir, space_for
+from fr.artifacts.paths import (
+    KIND_DIRS,
+    artifact_root,
+    feature_root,
+    is_snapshot,
+    kind_dir,
+    read_space,
+    space_for,
+)
 from fr.commands.common import resolve_repo_root
 
 if TYPE_CHECKING:
@@ -68,7 +76,7 @@ def _load_effective(root: Path) -> Effective:
     reader that needs more than the matrix (its retired rows)."""
     from fr.acceptance.fold import effective, has_fragments
 
-    if not has_fragments(root) and not (artifact_root(root) / FRAGMENTS_DIR).is_dir():
+    if not has_fragments(root) and not (feature_root(read_space(root)) / FRAGMENTS_DIR).is_dir():
         err_console.print(
             f"no acceptance fragments under {FRAGMENTS_DIR}/ "
             "(run `fr acceptance init` to scaffold, then `fr acceptance add`)"
@@ -257,9 +265,11 @@ def report_cmd(
     matrix = _load(root)
     # The default lands at the artifact root: under quiet the fr worktree, never the
     # product checkout, where no `.gitignore` line keeps it out of `git add -A` (p3-r1).
-    out_path = (
-        (root / out) if out is not None else (artifact_root(root) / REPORT_OUTPUTS[fmt])
-    ).resolve()
+    # With no `fr` worktree (CI on a detached checkout) it lands in the checkout, where the
+    # workflow collects it: the report is derived, git-ignored there, and never written to
+    # the temporary copy `read_space` made (R24).
+    home = root if is_snapshot(read_space(root)) else artifact_root(root)
+    out_path = ((root / out) if out is not None else (home / REPORT_OUTPUTS[fmt])).resolve()
     try:
         text = render_report(matrix, root, out_path.parent, sibling_root, link_mode, ref, fmt)
     except AcceptanceError as e:

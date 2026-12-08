@@ -576,9 +576,9 @@ def quiet_root(root: Path) -> Path | None:
 
 def _quiet_root(root: Path) -> Path | None:
     """This checkout's feature root when it is not the checkout itself (quiet), else None."""
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.paths import feature_root, read_space
 
-    froot = artifact_root(root)
+    froot = feature_root(read_space(root))  # a reader: never makes the `fr` worktree (R24)
     return None if froot.resolve() == root.resolve() else froot
 
 
@@ -641,9 +641,9 @@ def _outside_fold(
     each; a gated walk among them counts only with the merged PR's passed label. *ledger*
     replaces the named features' ledger fragments (a writer's validation)."""
     from fr.acceptance.ledger_fold import UNSET, Admission, read_ledgers
-    from fr.artifacts.paths import FEATURES_DIR, LEDGER_DIR, feature_root, space_for
+    from fr.artifacts.paths import FEATURES_DIR, LEDGER_DIR, feature_root, read_space
 
-    space = space if space is not None else space_for(root)
+    space = space if space is not None else read_space(root)
     view, frozen, notices = _merged_outside(root, space)
 
     def own() -> dict[str, str]:
@@ -744,11 +744,11 @@ def own_merged_fragments(root: Path) -> tuple[dict[str, str], dict[str, str], st
     """Under quiet and stealth, when this branch's own feature is merged: (its fragments
     frozen at the merge, its working ones, the default ref), keyed relative to the
     feature root. None otherwise. What `check`'s in-place-edit refusal reads (R16)."""
-    from fr.artifacts.paths import feature_root, space_for
+    from fr.artifacts.paths import feature_root, read_space
 
     if _quiet_root(root) is None:
         return None
-    space = space_for(root)
+    space = read_space(root)
     if space.feature is None:
         return None
     view, frozen, _ = _merged_outside(root, space)

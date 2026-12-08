@@ -540,11 +540,11 @@ def _fragment_roots(repo_root: Path, index: int) -> list[Path]:
 def _ledger_roots(repo_root: Path, _index: int) -> list[Path]:
     """Where a ledger-root locator is globbed: the placement root under quiet and stealth
     (`ledger/` sits beside `features/`), nowhere under `repo`, which has no ledger (R6)."""
-    from fr.artifacts.paths import outside_repo, space_for
+    from fr.artifacts.paths import outside_repo, read_space
 
     if outside_repo(repo_root) is None:
         return []
-    return [space_for(repo_root, create=False).root]
+    return [read_space(repo_root).root]
 
 
 ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {

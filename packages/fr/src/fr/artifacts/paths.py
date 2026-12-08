@@ -26,7 +26,7 @@ switch (quiet, `fr.placement.quiet`), then `repo`.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -582,6 +582,107 @@ def space_for(repo_root: Path, *, create: bool = True) -> ArtifactSpace:
     return ArtifactSpace(REPO, root, None)
 
 
+_SNAPSHOTS: dict[tuple[str, str], ArtifactSpace] = {}
+"""`read_space`'s materialised trees, by (checkout, commit): one per process and commit."""
+
+
+@dataclass(frozen=True)
+class SnapshotSource:
+    """Where a `read_space` copy came from: its root, the git repository and ref it was
+    read from, and the directory of that ref's tree its root stands for (empty under
+    quiet, `<target>` under stealth)."""
+
+    root: Path
+    repo: Path
+    ref: str
+    base: str
+
+    def rel(self, path: Path) -> str:
+        """*path* (inside the copy) as a path of the ref's tree."""
+        below = Path(path).resolve().relative_to(self.root).as_posix()
+        below = "" if below == "." else below
+        return f"{self.base}/{below}".strip("/") if self.base else below
+
+
+_SOURCES: dict[Path, SnapshotSource] = {}
+"""A materialised tree's resolved root -> where it came from."""
+
+
+def snapshot_source(path: Path) -> SnapshotSource | None:
+    """The `read_space` copy that holds *path*, or None when *path* is in no such copy:
+    what lets a reader that asks git about a feature root (the fr commit a merged feature
+    is frozen at) ask the placement repository, not the temporary copy."""
+    resolved = Path(path).resolve()
+    for root, source in _SOURCES.items():
+        if resolved == root or root in resolved.parents:
+            return source
+    return None
+
+
+def read_space(repo_root: Path) -> ArtifactSpace:
+    """The artifact space a READER of the checkout at *repo_root* uses (spec
+    2026-12-03-metadata-off-product-branch R24). It never creates a worktree. Under `repo`
+    it is `space_for`. Under quiet and stealth it is the placement's own space when that
+    checkout is there and HEAD names a branch; otherwise (a forge's detached checkout with
+    no `fr` worktree: CI) the artifact branch at its fetched ref, read through the view
+    and materialised once into a temporary directory, as a feature-less space, which
+    every cross-feature reader (`feature_roots`) walks. A ref that was not fetched
+    refuses, naming it and the fetch (`ViewUnreachable`). A writer keeps `space_for`."""
+    root = Path(repo_root)
+    placement = outside_repo(root)
+    if placement is None:
+        return space_for(root)
+    from fr.placement.quiet import branch_of
+
+    live = None
+    if placement == QUIET:
+        if branch_of(root) is not None:
+            live = _existing(lambda: space_for(root, create=False))
+    elif placement == STEALTH:
+        live = _existing(lambda: space_for(root, create=False))
+    if live is not None:
+        return live
+    return _snapshot(root)
+
+
+def is_snapshot(space: ArtifactSpace) -> bool:
+    """Whether *space* is a `read_space` materialisation: a temporary copy no writer may
+    write into, and where nothing durable (a report) belongs."""
+    return any(space is s for s in _SNAPSHOTS.values())
+
+
+def _existing(compute: Callable[[], ArtifactSpace]) -> ArtifactSpace | None:
+    """The space *compute* names when its root exists on disk, else None (its worktree
+    was never made here, and a reader must not make it)."""
+    from fr.settings import SettingsError
+
+    try:
+        space = compute()
+    except SettingsError:
+        return None
+    return space if space.root.is_dir() else None
+
+
+def _snapshot(root: Path) -> ArtifactSpace:
+    import atexit
+    import shutil
+    import tempfile
+
+    from fr.artifacts.view import view_for
+
+    view = view_for(root)
+    key = (str(root.resolve()), view.tip())
+    if key not in _SNAPSHOTS:
+        tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-"))
+        atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+        view.materialise(tmp)
+        _SOURCES[tmp.resolve()] = SnapshotSource(
+            tmp.resolve(), view.repo, view.ref or "", view.prefix.rpartition("/")[0]
+        )
+        _SNAPSHOTS[key] = ArtifactSpace(view.placement, tmp, None)
+    return _SNAPSHOTS[key]
+
+
 def outside_repo(repo_root: Path) -> str | None:
     """`quiet` or `stealth` when the checkout's artifacts live off its product branches,
     None under `repo`. Reads the marker and the switch only: no worktree is created and
@@ -611,7 +712,7 @@ def search_roots(repo_root: Path, rel: str) -> list[Path]:
     toplevel for repo configuration and under `repo`; every feature root otherwise."""
     if not placement_bound(rel):
         return [Path(repo_root)]
-    return list(feature_roots(space_for(Path(repo_root))))
+    return list(feature_roots(read_space(Path(repo_root))))
 
 
 def repo_glob(kind: str, pattern: str) -> str:

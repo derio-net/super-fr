@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.paths import KIND_DIRS, kind_dir, read_space, space_for
 
 if TYPE_CHECKING:
     from fr.diff import Diff
@@ -91,7 +91,7 @@ def require_migrated_layout(repo_root: Path | None = None, *, create: bool = Tru
     syncing it.
     """
     root = repo_root if repo_root is not None else resolve_repo_root()
-    sp = kind_dir("superpowers", space_for(root, create=create))
+    sp = kind_dir("superpowers", read_space(root) if create else space_for(root, create=False))
     legacy_dirs = [d for d in (sp / "archived-plans", sp / "archived-specs") if d.is_dir()]
     if legacy_dirs:
         import typer

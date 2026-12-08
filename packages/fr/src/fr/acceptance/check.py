@@ -414,22 +414,26 @@ def check(
     # feature root, never in the product checkout (debug journal
     # 2026-11-13-placement-plan-paths). Only this feature's own: another in-flight
     # feature's rows are not in this branch's fold.
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.paths import feature_root, read_space
 
-    aroot = artifact_root(root)
-    for spec_dir in SPEC_DIRS:
-        for spec in sorted((aroot / spec_dir).glob("*.md")):
-            has_plan, problem = spec_test_plan(root, spec)
-            if problem:
-                result.errors.append(f"test-plan heading: {problem}")
-            if not has_plan or rows_off:
-                continue
-            rel = str(spec.relative_to(aroot))
-            if rel not in referenced:
-                result.errors.append(
-                    f"staleness: {rel} has a Test Plan but no matrix row cites it "
-                    f"(add rows or fold it into an existing origin)"
-                )
+    space = read_space(root)
+    # With no feature of its own (CI's detached checkout, read from the artifact branch)
+    # every feature's specs are judged against the fold, which holds every merged row.
+    aroots = list(roots) if space.feature is None and space.root != root else [feature_root(space)]
+    for aroot in aroots:
+        for spec_dir in SPEC_DIRS:
+            for spec in sorted((aroot / spec_dir).glob("*.md")):
+                has_plan, problem = spec_test_plan(root, spec)
+                if problem:
+                    result.errors.append(f"test-plan heading: {problem}")
+                if not has_plan or rows_off:
+                    continue
+                rel = str(spec.relative_to(aroot))
+                if rel not in referenced:
+                    result.errors.append(
+                        f"staleness: {rel} has a Test Plan but no matrix row cites it "
+                        f"(add rows or fold it into an existing origin)"
+                    )
 
     result.warnings.extend(_workflow_coverage_warnings(matrix, root, own))
     # R10: a pipeline pinned to an older fr is a warning, never a failure.
