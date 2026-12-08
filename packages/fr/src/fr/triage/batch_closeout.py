@@ -48,11 +48,12 @@ from fr.triage.batch_drive import (
     fact_ledgers,
     next_collected,
 )
-from fr.triage.batch_drive_types import GatedRow
+from fr.triage.batch_drive_types import Action, GatedRow
 from fr.triage.gitseam import GitError
 from fr.triage.model import Batch, CollectedCloseout, Facts
 
 if TYPE_CHECKING:
+    from fr.triage.batch_drive import Snapshot
     from fr.verification.labels import GatePass
 
 __all__ = [
@@ -80,6 +81,7 @@ __all__ = [
     "owed_gates",
     "owned_stale",
     "plan_lines",
+    "quiet_closeout",
     "ran_steps",
     "recorded_closes",
     "step_ranges",
@@ -586,3 +588,31 @@ def execute(
     for m in done:
         record(m.batch, branch)
     return CloseoutResult(branch, tuple(ids), tuple(held), pr, head, tuple(skipped))
+
+
+# ------------------------------------------ the close-out under quiet and stealth (R8, R9)
+
+
+def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action], int]:
+    """What `drive_pass` plans for a landed, ungated batch of a quiet or stealth repo (spec
+    2026-12-03-metadata-off-product-branch R8, R9), and whether it is held (0 or 1).
+
+    The close-out is one in-process write to the placement branch (`fr.closeout.close_out`,
+    run by the executor as a `closeout-fr` action): no session, no branch, no pull request,
+    no wave or repo to wait for. Not before it is due (`closeout_due`, as under `repo`). A
+    `closeout_hold` the executor recorded for it is a Need, and the close-out is planned
+    again only once the reasons a read finds now (`Snapshot.closeout_reasons`, "" for none)
+    differ from the ones it recorded; reasons that were not read keep the hold."""
+    from fr.triage.batch import recorded_branch
+
+    if not due:
+        return [], 0
+    hold = closeout_hold(batch)
+    if hold is not None and snap.closeout_reasons.get(batch.id, hold.reason) == hold.reason:
+        detail = (f"close-out of {recorded_branch(batch)} held: {hold.reason}; record each "
+                  "outcome with `fr closeout outcome`, and the driver closes it out once the "
+                  "reasons change")  # fmt: skip
+        return [Action("closeout-held", batch.id, detail, key=hold.item)], 1
+    feature = recorded_branch(batch)
+    detail = f"close {feature} out in process: one write to the placement branch"
+    return [Action("closeout-fr", batch.id, detail, key=feature)], 0

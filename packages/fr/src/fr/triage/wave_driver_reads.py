@@ -236,13 +236,27 @@ class ReadsMixin(DriverState):
         if not self.yes:
             self._clone_unread.setdefault(repo, str(exc))
 
-    def _archived(self, repo: str, merge_commit: str) -> bool | None:
+    def _archived(self, repo: str, merge_commit: str, branch: str | None = None) -> bool | None:
         """Whether the batch merged by *merge_commit* was closed out already: the run
         artifacts it added are all gone from `origin/<default>` (`is_archived`), as
-        `fr archive` leaves them, whether a driver or a hand ran the close-out. None in
-        plan mode when the clone cannot be read: unknown, never "not archived" (gh#991)."""
+        `fr archive` leaves them, whether a driver or a hand ran the close-out. Under quiet
+        and stealth (*branch*: the batch's branch) nothing ever leaves the default branch,
+        so it is the close-out's own `merged:` record of the feature, read through the
+        view (R8, `fr.closeout.closed_out_at`). None in plan mode when the clone cannot be
+        read: unknown, never "not archived" (gh#991)."""
+        from fr.artifacts.view import ViewUnreachable
+        from fr.closeout import closed_out_at
+
         try:
             checkout = self._fetched_reader(repo)
+            if branch is not None:
+                view = self.view_of_repo(repo)
+                if view is None:
+                    raise TriageError(f"no clone of {repo} to read its close-out record")
+                try:
+                    return closed_out_at(view, branch)
+                except ViewUnreachable as exc:
+                    raise TriageError(str(exc)) from exc
             tip = f"origin/{checkout.default_branch()}"
             return is_archived(
                 checkout.added_paths(merge_commit), lambda p: checkout.exists_at(tip, p)
@@ -272,6 +286,8 @@ class ReadsMixin(DriverState):
         not hold has its checks read live, never assumed pending (R7). An open one this
         batch owns, the only kind the archive step merges, is judged between two fresh
         reads of its head (`_pinned`)."""
+        if self._quiet(repo):  # R8: no archive PR under quiet and stealth
+            return []
         client = self.client(facts, repo)
         allowed = allowed_authors(repo, facts)
         ci_none = self._ci_none(repo)
@@ -306,6 +322,31 @@ class ReadsMixin(DriverState):
                 verdict, failing = _judge(client, repo, p, counts.get(p.number), ci_none)
                 judged.append(replace(p, checks=verdict, failing=failing))
         return judged
+
+    def _quiet(self, repo: str) -> bool:
+        """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), as
+        its clone's view says; a repo with no clone, or one whose view cannot be located,
+        reads `repo` (the old path, refused elsewhere where it matters)."""
+        try:
+            view = self.view_of_repo(repo)
+        except TriageError:
+            return False
+        return view is not None and view.placement != "repo"
+
+    def _quiet_reasons(self, repo: str, batch: Batch) -> dict[str, str]:
+        """R9: for a quiet batch whose in-process close-out the driver recorded as held, the
+        reasons a close-out would be held now (`fr.closeout.close_out_reasons`, a read that
+        writes nothing), joined as the hold records them; {} when it holds none, or when
+        they cannot be read (the hold stands)."""
+        from fr.triage.batch_drive import closeout_hold
+
+        if closeout_hold(batch) is None or (path := self.path_of(repo)) is None:
+            return {}
+        try:
+            found = self.ports.close_out_reasons(path, feature=recorded_branch(batch))
+        except Exception:  # noqa: BLE001 - unread reasons keep the hold
+            return {}
+        return {batch.id: "; ".join(found)}
 
     def _existing(
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
@@ -394,7 +435,7 @@ class ReadsMixin(DriverState):
         out: dict[str, str] = {}
         by_repo: dict[str, list[Batch]] = {}
         for b in due:
-            if b.id in repos:
+            if b.id in repos and not self._quiet(repos[b.id]):  # R8: nothing archived
                 by_repo.setdefault(repos[b.id], []).append(b)
         for repo, batches in sorted(by_repo.items()):
             where = self.target / "closeout-wait" / repo.replace("/", "--")

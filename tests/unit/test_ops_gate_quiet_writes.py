@@ -197,11 +197,13 @@ def test_the_archive_records_the_merge_and_opens_no_pr(
 ) -> None:
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
-    tree.fr_archive_moves = False  # under quiet `fr archive --branch` moves nothing
     held = gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
     assert held == []  # the plan directory is not checked: it stays in place
-    archives = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
-    assert archives == [["archive", "--branch", "feat/x"]]
+    # spec 2026-12-03 R8: the close-out records the merge, `fr archive` is not run
+    closes = [
+        c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] in (["archive"], ["closeout"])
+    ]
+    assert closes == [["closeout", "feature", "--feature", "feat/x"]]
     assert not [c for c in forge.calls if c[0] == "pr_create"]
     assert _product_writes(tree) == []
     assert placed.commits and placed.pushes == 1  # evidence first, then the placement's push
@@ -214,10 +216,17 @@ def test_a_failed_archive_is_the_stages_failure(
 ) -> None:
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
-    tree.archive_code = 2
-    with pytest.raises(StageFailed, match="fr archive --branch feat/x"):
+    real = tree.fr
+
+    def refused(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        if list(args)[:2] == ["closeout", "feature"]:
+            return 2, "refused"
+        return real(args, terminal=terminal)
+
+    tree.fr = refused  # type: ignore[method-assign]
+    with pytest.raises(StageFailed, match="fr closeout feature --feature feat/x"):
         gate_mod.archive_and_publish(gate, tree, _hk(), open_when_held=True)
-    assert placed.pushes == 0
+    assert placed.pushes == 1  # the evidence was pushed first: the close-out reads it there
 
 
 def test_stage_8_under_quiet_records_the_stage_with_no_housekeeping_pr(
@@ -262,8 +271,10 @@ def test_the_tester_walkers_last_publish_archives_through_the_placement(
     result = tg._publish(gate, tree, "tester")
     assert result.ok, result.why
     assert _product_writes(tree) == []
-    archives = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
-    assert archives == [["archive", "--branch", "feat/x"]]
+    closes = [
+        c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] in (["archive"], ["closeout"])
+    ]
+    assert closes == [["closeout", "feature", "--feature", "feat/x"]]  # spec 2026-12-03 R8
     assert not forge.open_prs
     assert placed.commits and placed.pushes == 1
 

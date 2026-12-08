@@ -312,8 +312,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     push, no PR; the second read of its record (`closeout: true`, never `fr archive
     --branch`'s), the filing and the writes run under the placement's lock. A held one
     returns `held` with its reasons (exit 1) and records nothing on the placement branch,
-    naming any issue it filed first. The driver and the gate walkers still use the
-    collected close-out until they call it.
+    naming any issue it filed first. The driver calls it in process (a `closeout-fr` action,
+    `batch_closeout.quiet_closeout`; ports `close_out_here`, `close_out_reasons`) once a
+    landed batch with no post-merge gate is due: no session, no collected close-out, no
+    one-per-repo wait; a closed one is recorded as the batch's archived `closeout` event,
+    and `Snapshot.placements` decides the path. A held one is one `closeout_hold` event
+    (`item` the feature id, `reason` the sorted reasons joined by `; `) and a Need; it is
+    tried again only once `close_out_reasons` reads different reasons (under `repo` the
+    hold still waits for `fr triage batch closeout <id>`). The gate walker that passes the
+    last held instance runs `fr closeout feature` after pushing its evidence to the
+    placement branch (`ops.placement_writes.archive_record`); neither walker pushes a
+    product branch or opens a PR.
     **One merge path** (2026-11-19 spec `wave-merge-queue`, R22, R23, R32): the per-merge
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,

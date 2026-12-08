@@ -17,8 +17,8 @@ on a product branch, so every write goes through the placement instead:
 - `push_placement` pushes it: under quiet `fr` alone (`atomic_push`, never forced: a push
   another feature raced is replayed, so no lease is needed); under stealth nothing, the
   tracking clone's commit already pushed with compare-and-swap;
-- `archive_record` is stage 8's archive: `fr archive --branch <feature>` (the `merged.yaml`
-  record, committed and pushed by that command), and no housekeeping PR.
+- `archive_record` is the last walker's close-out (spec 2026-12-03-metadata-off-product-branch
+  R8, R8a): `fr closeout feature`, one write to the placement branch, and no housekeeping PR.
 
 Kept apart from `fr.ops.gate` and `fr.tester.gate`, which only call in here.
 """
@@ -173,24 +173,30 @@ def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:
 
 
 def archive_record(gate: Gate, tree: OpsTree, co: ArtifactCheckout, scope: str) -> list[str]:
-    """Stage 8's archive under quiet and stealth (R14): the evidence committed first (the
-    record's commit refuses a dirty `fr` worktree), then `fr archive --branch <feature>` in
-    the ops workspace, which appends the feature's `merged.yaml` record and pushes it, then
-    the placement's push. No housekeeping PR, and no plan-directory check: under quiet and
-    stealth nothing moves. Never held: `[]`."""
+    """The last walker's close-out under quiet and stealth (spec
+    2026-12-03-metadata-off-product-branch R8, R8a): the evidence committed and pushed
+    first, because the close-out reads it at the placement ref, then `fr closeout feature`
+    in the workspace, which checks every Test Plan outcome, files the out-of-scope
+    findings, appends the close-out's own `merged.yaml` record and pushes the placement
+    branch once. No housekeeping PR, and nothing of the product workspace's branch is
+    pushed. A held close-out (exit 1) returns its reasons as `held:` lines, nothing
+    recorded, so a rerun closes out again; any other failure is the stage's."""
     from fr.ops.gate import StageFailed, push_branch
 
     t = gate.target
-    commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the archive")
-    argv = ["archive", "--branch", t.feature_branch]
+    commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the close-out")
+    push_branch(gate, tree)
+    argv = ["closeout", "feature", "--feature", t.feature_branch]
     code, out = tree.fr(argv)
     if out.strip():
         gate.say(out.rstrip())
+    if code == 1:
+        reasons = [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("- ")]
+        return [f"held: {r}" for r in reasons] or ["held: `fr closeout feature` held it"]
     if code != 0:
         raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
-    push_branch(gate, tree)
     gate.say(
-        f"no housekeeping PR under placement {t.placement}: the evidence and the merge record "
+        f"no housekeeping PR under placement {t.placement}: the evidence and the close-out "
         "are on the artifact branch"
     )
     return []

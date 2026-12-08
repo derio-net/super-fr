@@ -405,6 +405,8 @@ class Snapshot:
     # close-out's own R16 migration does not (gh#1569): `fr archive` would be refused, so
     # none starts until then.
     closeout_waits: Mapping[str, str] = field(default_factory=dict)
+    # batch id -> its close-out's hold reasons now, read under quiet and stealth (R9)
+    closeout_reasons: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1484,6 +1486,12 @@ def drive_pass(snap: Snapshot) -> Pass:
             actions.extend(_gate_actions(batch, snap, labelled))
             continue
         closing += 1
+        if snap.placements.get(snap.repos.get(batch.id, ""), "repo") != "repo":  # R8, R9
+            from fr.triage.batch_closeout import quiet_closeout
+
+            plan, held = quiet_closeout(batch, snap, due)
+            actions, closing, closeouts_held = actions + plan, closing - held, closeouts_held + held
+            continue
         if (
             owed
             and snap.repos.get(batch.id) in snap.post_merge_repos

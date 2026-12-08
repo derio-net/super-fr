@@ -1296,6 +1296,44 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
                     notices=tuple(plan.notices))  # fmt: skip
 
 
+def closed_out_at(view: ArtifactView, branch: str) -> bool:
+    """Whether *branch*'s feature holds the close-out's own `merged:` record (`closeout:
+    true`) at the view's ref: what the wave driver reads as "archived" under quiet and
+    stealth (R8), where no artifact ever leaves the product's default branch. A record
+    `fr archive --branch` wrote does not count (review p5-r1). `ViewUnreachable` when the
+    ref cannot be read: never "not closed out"."""
+    from fr.placement.merged import parse_cache
+
+    at_ref, _ = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    return any(r.closeout for r in at_ref)
+
+
+def close_out_reasons(root: Path, *, feature: str) -> tuple[str, ...]:
+    """The reasons a close-out of *feature* would be held now, sorted; () when none would
+    be. Read through the view, writing nothing: the wave driver asks it for a feature it
+    recorded a hold for, and starts the close-out again only when the reasons changed
+    (R9). Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out` would."""
+    from fr.artifacts import paths
+    from fr.artifacts.view import view_for
+
+    if paths.outside_repo(Path(root)) is None:
+        raise CloseOutRefused("under the repo placement no close-out is read here")
+    fid = _close_out_id(feature)
+    view = view_for(Path(root))
+    branch = {f.id: f.branch for f in view.features()}.get(fid)
+    if branch is None:
+        raise CloseOutRefused(f"{fid} has no owning branch at {view.ref}")
+    reading = _read_feature(Path(root), view, branch, Path(paths.FEATURES_DIR) / fid)
+    return tuple(sorted(h.reason for h in reading.holds))
+
+
+def close_out_here(root: Path, *, feature: str) -> CloseOut:
+    """`close_out` with the forge of the checkout at *root* (`close_out_forge`), as the
+    wave driver calls it in process (R8): no session, no branch, no pull request."""
+    forge, _ = close_out_forge(Path(root))
+    return close_out(Path(root), feature=feature, forge=forge)
+
+
 __all__ = [
     "ArtifactKind",
     "BranchArtifact",
@@ -1312,6 +1350,9 @@ __all__ = [
     "branch_artifacts",
     "close_out",
     "close_out_forge",
+    "close_out_here",
+    "close_out_reasons",
+    "closed_out_at",
     "journal_scope_and_slug",
     "owed_artifacts",
     "plan_sweep",

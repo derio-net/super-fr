@@ -46,6 +46,7 @@ ActionKind = Literal[
     "closeout-pr-closed",
     "closeout-needs-review",
     "closeout-abandoned",
+    "closeout-fr",
     "ci-rerun",
 ]
 

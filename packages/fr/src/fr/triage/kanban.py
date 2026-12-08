@@ -154,6 +154,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "ledger-unread": "gate labels unread; close-out waits",
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
+    "closeout-fr": "close-out due: one write to the placement branch",
     "closeout-handback": "close-out PR handed back",
     "eject-handback": "eject hand-back owed to its session",
     "closeout-stuck": "close-out PR stuck",

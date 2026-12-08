@@ -1672,3 +1672,76 @@ def test_queue_landed_by_repo_scopes_each_landing_to_its_repo() -> None:
     got = queue_landed_by_repo([_landed_by_queue("x", "y"), other])
     assert got == {REPO: frozenset({"x", "y"}), "derio-net/other": frozenset({"z"})}
     assert queue_landed_by_repo([]) == {}
+
+
+# ------------------------------------- quiet: the close-out runs in process (R8, R9)
+
+
+def _quiet_landed(*bids: str, **kw: Any) -> Snapshot:
+    batches = [_dispatched(b, i, events=kw.pop(f"{b}_events", [])) for i, b in enumerate(bids, 1)]
+    kw.setdefault("merged_at", {b: NOW - timedelta(hours=1) for b in bids})
+    kw.setdefault("placements", {REPO: "quiet"})
+    return _snap(batches, dict.fromkeys(bids, "merged"), **kw)
+
+
+def _quiet_hold(reason: str) -> dict[str, Any]:
+    return {"kind": "closeout_hold", "at": "2026-10-02T11:30:00Z", "item": "feat__batch-a",
+            "reason": reason}  # fmt: skip
+
+
+def test_quiet_a_landed_batch_is_closed_out_in_process() -> None:
+    plan = drive_pass(_quiet_landed("a", "b"))
+    inline = [a for a in plan.actions if a.kind == "closeout-fr"]
+    assert [(a.batch, a.key) for a in inline] == [("a", "feat/batch-a"), ("b", "feat/batch-b")]
+    # no session, no collected close-out and no one-per-repo wait: each feature at once
+    assert not [a for a in plan.actions if a.kind == "closeout"]
+    assert plan.summary.closing == 2
+
+
+def test_quiet_a_gated_batch_is_not_closed_out_by_the_driver() -> None:
+    from fr.triage.batch_drive import GateLedger
+
+    snap = _quiet_landed("a", ledgers={"a": GateLedger(pr=7, labels=frozenset({"gate:tester"}))})
+    assert not [a for a in drive_pass(snap).actions if a.kind in ("closeout-fr", "closeout")]
+
+
+def test_quiet_a_close_out_not_yet_due_waits() -> None:
+    snap = _quiet_landed("a", merged_at={"a": NOW - timedelta(minutes=1)})
+    assert not [a for a in drive_pass(snap).actions if a.kind == "closeout-fr"]
+
+
+def test_quiet_a_held_close_out_is_one_need_and_not_tried_again_for_the_same_reasons() -> None:
+    reason = "a.md: Test Plan step 2 has no recorded outcome: Read the log."
+    snap = _quiet_landed("a", a_events=[_quiet_hold(reason)],
+                         closeout_reasons={"a": reason})  # fmt: skip
+    plan = drive_pass(snap)
+    assert not [a for a in plan.actions if a.kind == "closeout-fr"]
+    (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
+    assert reason in held.detail and "fr triage batch closeout" not in held.detail
+    assert plan.summary.closing == 0
+
+
+def test_quiet_a_held_close_out_whose_reasons_changed_is_tried_again() -> None:
+    old = "a.md: Test Plan step 1 has no recorded outcome: Run it."
+    snap = _quiet_landed("a", a_events=[_quiet_hold(old)], closeout_reasons={"a": ""})
+    plan = drive_pass(snap)
+    assert [a.batch for a in plan.actions if a.kind == "closeout-fr"] == ["a"]
+    assert not [a for a in plan.actions if a.kind == "closeout-held"]
+
+
+def test_quiet_unread_reasons_keep_the_hold() -> None:
+    snap = _quiet_landed("a", a_events=[_quiet_hold("held for a reason")])
+    plan = drive_pass(snap)
+    assert not [a for a in plan.actions if a.kind == "closeout-fr"]
+    assert [a.batch for a in plan.actions if a.kind == "closeout-held"] == ["a"]
+
+
+def test_repo_placement_keeps_the_verbs_hold_until_it_is_named() -> None:
+    # under repo the reader `closeout_hold` keeps its meaning: never again until
+    # `fr triage batch closeout <id>`, whatever the reasons now are
+    snap = _quiet_landed("a", a_events=[_quiet_hold("old")], placements={},
+                         closeout_reasons={"a": ""})  # fmt: skip
+    plan = drive_pass(snap)
+    (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
+    assert "fr triage batch closeout a --yes" in held.detail
+    assert not [a for a in plan.actions if a.kind in ("closeout-fr", "closeout")]

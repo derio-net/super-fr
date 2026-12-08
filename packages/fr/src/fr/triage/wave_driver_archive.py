@@ -1,5 +1,7 @@
-"""The wave driver's archive-conflict section (merge-truth R12, section E): a conflicting
-archive PR is handed back to its close-out, then held for the operator.
+"""The wave driver's archive section: a conflicting archive PR is handed back to its
+close-out, then held for the operator (merge-truth R12, section E); and under quiet and
+stealth the close-out itself, one in-process write to the placement branch (spec
+2026-12-03-metadata-off-product-branch R8, R9).
 
 Split out of the retired export section (spec 2026-12-03-metadata-off-product-branch R16
 removed the state export beside it). The methods are `WaveDriver`'s own; every command-layer
@@ -13,7 +15,12 @@ from datetime import UTC, datetime
 
 from fr.triage.batch import batch_workflow
 from fr.triage.batch_dispatch import archive_conflict_brief
-from fr.triage.batch_drive import closeout_event, closeout_item_id
+from fr.triage.batch_drive import (
+    ARCHIVED_BY_UNKNOWN_PR,
+    closeout_event,
+    closeout_hold,
+    closeout_item_id,
+)
 from fr.triage.batch_drive_types import Action
 from fr.triage.driver import Mailbox
 from fr.triage.handback_rules import (
@@ -22,12 +29,57 @@ from fr.triage.handback_rules import (
     takes_message,
 )
 from fr.triage.merge_stops import MergeStop, archive_stop_key, record_stop
-from fr.triage.model import ArchiveConflictEvent, Batch, ConflictDelivery, Facts, Judgements
+from fr.triage.model import (
+    ArchiveConflictEvent,
+    Batch,
+    CloseoutEvent,
+    CloseoutHoldEvent,
+    ConflictDelivery,
+    Facts,
+    Judgements,
+)
 from fr.triage.wave_driver_ports import DriverState
 
 
 class ArchiveConflictMixin(DriverState):
-    """Archive-conflict hand-back."""
+    """Archive-conflict hand-back, and the quiet close-out."""
+
+    def _close_out_fr(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]:
+        """R8: close the batch's feature out in process (`fr.closeout.close_out`): one
+        commit and one push of the placement branch; no session, no branch, no PR. Closed
+        (or already) is recorded as the batch's close-out, archived; a hold (R9) as one
+        `closeout_hold` event keyed on its reasons, only when they differ from the one it
+        stands on, so the next pass shows one Need and plans nothing until they change. A
+        refusal writes nothing and is planned again next pass."""
+        from fr.settings import SettingsError
+
+        if (path := self.path_of(repo)) is None:
+            return f"no clone of {repo}: its close-out is planned again next pass", False
+        try:
+            result = self.ports.close_out_here(path, feature=action.key)
+        except SettingsError as exc:  # CloseOutRefused, ViewUnreachable: nothing written
+            return f"close-out of {action.key} refused, planned again next pass: {exc}", False
+        filed = "".join(f"; filed {url}" for _, url in getattr(result, "filed", ()))
+        if result.state == "held":
+            reason = "; ".join(sorted(h.reason for h in result.holds))
+            standing = closeout_hold(batch)
+            if standing is None or standing.reason != reason:
+                held = CloseoutHoldEvent(kind="closeout_hold", at=self.ports.now_after(batch),
+                                         item=result.feature, reason=reason)  # fmt: skip
+                self._append(judgements, facts, batch, held)
+            return f"close-out of {result.feature} held: {reason}{filed}", True
+        self._append(
+            judgements, facts, batch,
+            CloseoutEvent(kind="closeout", at=self.ports.now_after(batch), runner="hand",
+                          handle=f"fr closeout feature {result.feature}",
+                          archived=ARCHIVED_BY_UNKNOWN_PR),
+        )  # fmt: skip
+        if result.state == "already":
+            return f"already closed out: {result.feature}", True
+        return (f"closed out {result.feature} on the placement branch in one commit; no "
+                f"session, no branch, no PR{filed}", True)  # fmt: skip
 
     def _archive_conflict(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str

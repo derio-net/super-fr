@@ -2276,8 +2276,12 @@ def stage_8(gate: Gate) -> None:
     )
     # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
-    if ops_placement.artifact_checkout(gate) is not None:
-        gate.finish(tree, 8, "merge recorded by `fr archive --branch`; no housekeeping PR")
+    if ops_placement.artifact_checkout(gate) is not None:  # R8, R9: the close-out on fr
+        if held:  # nothing recorded: a rerun of this stage closes out once the hold clears
+            gate.say("close-out held:\n" + "\n".join(f"  {line}" for line in held))
+            gate.finish(tree, 8, f"close-out held ({'; '.join(held)})", done=False)
+            return
+        gate.finish(tree, 8, "closed out by `fr closeout feature`; no housekeeping PR")
         return
     if held:
         archived = "archive held (" + "; ".join(held) + ")"

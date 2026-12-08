@@ -959,3 +959,151 @@ def test_a_missed_marker_on_closeout_adopt_says_so_and_reopens_nothing(
     assert did is False and "reopened:" not in line
     assert "not found" in line and "nothing reopened" in line
     assert load_judgements(state / "judgements.yaml").closeouts[0].closed is True
+
+
+# ------------------------- quiet and stealth: an in-process close-out (spec 2026-12-03 R8, R9)
+
+
+class QuietCloseOuts:
+    """The two close-out ports of a quiet repo (`close_out_here`, `close_out_reasons`), with
+    every call recorded; `fr.closeout`'s own behaviour is tested in test_closeout_quiet."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.reads: list[str] = []
+        self.holds: tuple[str, ...] = ()  # what a close-out is held for now
+        self.closed: set[str] = set()
+
+    def close_out_here(self, root: Path, *, feature: str) -> Any:
+        from fr.closeout import CloseOut, Hold
+
+        self.calls.append(feature)
+        fid = feature.replace("/", "__")
+        if self.holds:
+            return CloseOut("held", fid, feature, "m101", holds=tuple(Hold(r) for r in self.holds))
+        state = "already" if fid in self.closed else "closed"
+        self.closed.add(fid)
+        return CloseOut(state, fid, feature, "m101", commit="c" * 40)  # type: ignore[arg-type]
+
+    def close_out_reasons(self, root: Path, *, feature: str) -> tuple[str, ...]:
+        self.reads.append(feature)
+        return tuple(sorted(self.holds))
+
+
+@pytest.fixture
+def quiet_closeouts(monkeypatch: pytest.MonkeyPatch, checkout: DriveCheckout) -> QuietCloseOuts:
+    """REPO keeps fr's artifacts on `fr` (quiet): the driver reads its placement from the
+    clone, and the close-out record through the view."""
+    import fr.closeout
+    from fr.commands import triage_batch_cmd
+
+    fake = QuietCloseOuts()
+    monkeypatch.setattr(triage_batch_cmd, "close_out_here", fake.close_out_here)
+    monkeypatch.setattr(triage_batch_cmd, "close_out_reasons", fake.close_out_reasons)
+    monkeypatch.setattr(WaveDriver, "_placements", lambda self, repos, skip: {REPO: "quiet"})
+    monkeypatch.setattr(WaveDriver, "_quiet", lambda self, repo: True)
+    monkeypatch.setattr(
+        fr.closeout, "closed_out_at", lambda view, branch: branch.replace("/", "__") in fake.closed
+    )
+    return fake
+
+
+def _quiet_merged(world: World, tmp_path: Path, checkout: DriveCheckout) -> None:
+    from tests.unit.test_triage_batch_drive_cmd import _merged
+
+    _merged(world, tmp_path)
+    world.prs[101]["merge_commit"] = "m101"
+    checkout.released = True
+
+
+def test_quiet_a_landed_batch_is_closed_out_in_process_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    quiet_closeouts: QuietCloseOuts,
+) -> None:  # fmt: skip
+    _quiet_merged(world, tmp_path, checkout)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code == 0, out
+    assert quiet_closeouts.calls == ["feat/batch-b1"]
+    (line,) = _lines(out, "closeout-fr")
+    assert "closed out feat__batch-b1 on the placement branch" in line, out
+    # no session, no collected close-out marker, no branch and no PR on the product
+    assert runner.dispatched == [] and not _lines(out, "closeout")
+    assert load_judgements(tmp_path / "judgements.yaml").closeouts == []
+    assert not [c for c in world.calls if "pr_create" in c or "chore/" in c]
+    batch = load_judgements(tmp_path / "judgements.yaml").batches[0]
+    event = closeout_event(batch)
+    assert event is not None and event.archived == 0 and event.runner == "hand"
+
+    code, out = _drive(tmp_path, "--once", "--yes")  # finished: nothing again
+    assert code == 0, out
+    assert quiet_closeouts.calls == ["feat/batch-b1"] and not _lines(out, "closeout-fr")
+
+
+def test_quiet_a_close_out_recorded_on_fr_by_hand_is_adopted(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    quiet_closeouts: QuietCloseOuts,
+) -> None:  # fmt: skip
+    _quiet_merged(world, tmp_path, checkout)
+    quiet_closeouts.closed.add("feat__batch-b1")  # `fr closeout feature` ran by hand
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code == 0, out
+    assert quiet_closeouts.calls == [] and _lines(out, "adopt")
+    event = closeout_event(load_judgements(tmp_path / "judgements.yaml").batches[0])
+    assert event is not None and event.archived == 0
+
+
+def test_quiet_a_held_close_out_is_recorded_once_and_retried_only_when_its_reasons_change(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    quiet_closeouts: QuietCloseOuts,
+) -> None:  # fmt: skip
+    from fr.triage.batch_drive import closeout_hold
+
+    _quiet_merged(world, tmp_path, checkout)
+    quiet_closeouts.holds = ("a.md: Test Plan step 2 has no recorded outcome: Read the log.",)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    (line,) = _lines(out, "closeout-fr")
+    assert "held" in line and "step 2" in line
+    hold = closeout_hold(load_judgements(tmp_path / "judgements.yaml").batches[0])
+    assert hold is not None and hold.item == "feat__batch-b1"
+    assert hold.reason == quiet_closeouts.holds[0]
+
+    code, out = _drive(tmp_path, "--once", "--yes")  # the same reasons: a Need, no attempt
+    assert code == 3, out  # blocked: the Need is the operator's
+    assert quiet_closeouts.calls == ["feat/batch-b1"]
+    assert quiet_closeouts.reads == ["feat/batch-b1"]
+    (need,) = _lines(out, "closeout-held")
+    assert "step 2" in need
+    events = load_judgements(tmp_path / "judgements.yaml").batches[0].events
+    assert [e.kind for e in events].count("closeout_hold") == 1
+
+    quiet_closeouts.holds = ()  # the outcome was recorded: the reasons changed
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert quiet_closeouts.calls == ["feat/batch-b1", "feat/batch-b1"]
+    assert "closed out feat__batch-b1" in _lines(out, "closeout-fr")[0]
+
+
+def test_quiet_no_archive_pr_and_no_migration_wait_is_read(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    quiet_closeouts: QuietCloseOuts,
+) -> None:  # fmt: skip
+    from fr.commands import triage_batch_cmd
+    from fr.triage.model import CloseoutEvent
+
+    _quiet_merged(world, tmp_path, checkout)
+    driver = triage_batch_cmd.build_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, batch_ids=None, checkout=None,
+        max_inflight=1, yes=True,
+    )  # fmt: skip
+    (batch,) = load_judgements(tmp_path / "judgements.yaml").batches
+    event = CloseoutEvent(kind="closeout", at=NOW, runner="fake", handle="h",
+                          archive="chore/archive-p")  # fmt: skip
+    assert driver._archive_prs(world.facts(), REPO, batch, event) == []
+    assert driver._closeout_waits([batch], {batch.id: REPO}) == {}
+    assert checkout.trials == 0 and checkout.removed == []

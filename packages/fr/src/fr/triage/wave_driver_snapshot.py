@@ -156,6 +156,11 @@ class SnapshotMixin(DriverState):
         archives: dict[str, tuple[LivePr, ...]] = {}
         due: list[Batch] = []
         stale: list[Batch] = []  # recorded close-outs old enough to ask the runner about
+        reasons: dict[str, str] = {}  # R9: a quiet close-out's hold reasons, read now
+        # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
+        qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
+                              facts.repos)  # fmt: skip
+        placements = self._placements(qrepos, {*unread, *carried})
         try:
             for e in queue:
                 repo = repos[e.batch.id]
@@ -209,6 +214,7 @@ class SnapshotMixin(DriverState):
                     continue
                 mine = b.id in ids
                 event = closeout_of(b, judgements.closeouts)  # a closed collected PR: owed
+                quiet = placements.get(repos[b.id], "repo") != "repo"  # R8: no PR, no session
                 if event is None:
                     repo = repos[b.id]
                     pr = batch_pr(b, facts)
@@ -218,14 +224,14 @@ class SnapshotMixin(DriverState):
                         if pr is not None
                         else ""
                     )  # fmt: skip
-                    gone = self._archived(repo, merge)
+                    gone = self._archived(repo, merge, recorded_branch(b) if quiet else None)
                     if gone is None:  # plan mode, an unreadable clone (gh#991)
                         unverified.add(b.id)
                         continue
                     if gone:
                         archived.add(b.id)
                         continue
-                    hand = self._hand_closeout(facts, repo, b)
+                    hand = None if quiet else self._hand_closeout(facts, repo, b)
                     if hand is not None and (mine or hand.state == "MERGED"):
                         adopted[b.id] = hand
                         continue
@@ -241,7 +247,10 @@ class SnapshotMixin(DriverState):
                         released.add(b.id)
                     if closeout_due(released=b.id in released, merged_at=merged_at[b.id], now=now,
                                     queued=b.id in queued.get(repo, frozenset())):  # fmt: skip
-                        due.append(b)
+                        if quiet:  # in process: no runner item, no collected wait
+                            reasons.update(self._quiet_reasons(repo, b))
+                        else:
+                            due.append(b)
                     continue
                 if event.archived is not None or not mine:
                     continue  # its archive PR was merged by the driver: finished
@@ -254,9 +263,6 @@ class SnapshotMixin(DriverState):
                 if now - event.at >= STALE_CLOSEOUT:  # is its tab still live? (gh#1025)
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
-            # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
-            qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
-                                  facts.repos)  # fmt: skip
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
             queue_reads["queue_housekeeping"] = self._housekeeping_reads(
                 facts, judgements, qrepos, {*unread, *carried}
@@ -350,7 +356,8 @@ class SnapshotMixin(DriverState):
             )
             if self.adapter.kind == "host"
             else frozenset(),
-            placements=self._placements(qrepos, {*unread, *carried}),
+            placements=placements,
+            closeout_reasons=reasons,
             **queue_reads,
             **claim_plan,
         )

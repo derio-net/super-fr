@@ -70,8 +70,8 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 planned again next pass, never fatal to the pass."""
 
 _LIVE_READ_ACTIONS = frozenset(
-    {"closeout", "archive-conflict", "adopt", "settle", "post-merge", "closeout-adopt"}
-)
+    {"closeout", "closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"}
+) | {"closeout-adopt"}
 
 
 class ExecuteMixin(DriverState):
@@ -675,6 +675,8 @@ class ExecuteMixin(DriverState):
         if action.kind == "closeout-handback":
             line, did = self._closeout_hand_back(action, facts, judgements, repo)
             return line, did, in_flight
+        if action.kind == "closeout-fr":  # R8, R9: in process, one write to the placement branch
+            return (*self._close_out_fr(action, facts, judgements, batch, repo), in_flight)
         if action.kind == "closeout" and action.items:
             outcome, did = self._collected_close_out(action, facts, judgements, repo)
             return outcome, did, in_flight

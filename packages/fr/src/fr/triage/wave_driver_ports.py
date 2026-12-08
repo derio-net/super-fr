@@ -277,7 +277,11 @@ class DriverState(Protocol):
 
     def _ci_none(self, repo: str) -> bool: ...
 
-    def _archived(self, repo: str, merge_commit: str) -> bool | None: ...
+    def _archived(self, repo: str, merge_commit: str, branch: str | None = None) -> bool | None: ...
+
+    def _quiet(self, repo: str) -> bool: ...
+
+    def _quiet_reasons(self, repo: str, batch: Batch) -> dict[str, str]: ...
 
     def _released(self, repo: str, merge_commit: str) -> bool | None: ...
 
@@ -344,6 +348,10 @@ class DriverState(Protocol):
     def _once(self, key: str, line: str, *, again: str = "") -> str: ...
 
     def _archive_conflict(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _close_out_fr(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
     ) -> tuple[str, bool]: ...
 
@@ -495,6 +503,10 @@ class DriverPorts:
     write_origins: Callable[..., Any]
     write_architecture: Callable[..., Any]
     write_history: Callable[..., Any]
+    # R8, R9 under quiet and stealth: the in-process close-out (`fr.closeout.close_out_here`,
+    # a `CloseOut`, read as Any) and the reasons it would be held now (a read, no write)
+    close_out_here: Callable[..., Any]
+    close_out_reasons: Callable[..., tuple[str, ...]]
 
     # -- output
     say: Callable[[str], None]

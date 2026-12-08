@@ -869,3 +869,39 @@ def test_a_stealth_close_out_committed_but_not_pushed_is_pushed_by_the_next_call
     assert out.state == "already", out
     bare = Path(git(stealthy.wt, "remote", "get-url", "origin").strip())
     assert git(bare, "rev-parse", stealthy.fr_push[1]).strip() == local
+
+
+# --- phase 8: what the wave driver reads (R8, R9) -------------------------------------
+
+
+def test_the_driver_reads_closed_out_only_from_the_close_outs_own_record(
+    quiet: Product,
+) -> None:
+    from fr.artifacts.view import view_for
+    from fr.closeout import close_out, closed_out_at
+
+    merged(quiet, finding=False)
+    assert closed_out_at(view_for(quiet.root), "feat/a") is False  # owed, never "archived"
+    assert close_out(quiet.root, feature="feat__a", forge=FakeForge()).state == "closed"
+    git(quiet.root, "fetch", "-q", "origin")
+    assert closed_out_at(view_for(quiet.root), "feat/a") is True
+
+
+def test_the_hold_reasons_are_read_without_writing(quiet: Product, pushes: list[str]) -> None:
+    from fr.closeout import close_out, close_out_reasons
+
+    froot = merged(quiet, outcomes=(1,), finding=False)
+    head = git(quiet.space.root, "rev-parse", "HEAD")
+    held = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+    assert held.state == "held"
+
+    reasons = close_out_reasons(quiet.root, feature="feat__a")
+
+    assert reasons == tuple(sorted(h.reason for h in held.holds))
+    assert git(quiet.space.root, "rev-parse", "HEAD") == head and pushes == []
+    journal = froot / KIND_DIRS["journal-specs"] / f"{_slug('a')}.md"
+    step = _entry("test-plan-step-2", "Test Plan step 2: ran", "Step: s\n\nEvidence: it ran")
+    append_journal_entry(journal, _slug("a"), step)
+    quiet.fr_commit("a", "chore(fr): step 2 walked")
+    git(quiet.root, "fetch", "-q", "origin")
+    assert close_out_reasons(quiet.root, feature="feat__a") == ()
