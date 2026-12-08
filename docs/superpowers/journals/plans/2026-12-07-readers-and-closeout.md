@@ -944,3 +944,63 @@ A pasted Test Plan or Requirements text that leaves a fence open is replaced by 
 ### p6-r14-resolved · finding [fixed] · resolves p6-r14: cut Shape, Review lenses and Tests linked to the run cursor, not their own file as documented (phase 6)
 
 Shape links runs/<run>.shape.md; lenses and tests name the run's cursor; docstring and explainer match (19185d5f1).
+
+<!-- fr:journal kind=decision scope=plan id=p7-read-space-snapshot created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-read-space-snapshot · decision · read_space serves a detached CI checkout from a feature-less temporary copy of origin/fr (phase 7)
+
+`paths.read_space` is `space_for` under repo, and under quiet/stealth the placement's own space when HEAD names a branch and its worktree exists. Otherwise it materialises the artifact branch at its fetched ref (`ArtifactView.materialise`, no worktree, no network) into one temporary directory per process and commit, as `ArtifactSpace(placement, tmp, None)`: a feature-less space, which every cross-feature reader already walks through `feature_roots`. `snapshot_source` lets the readers that ask git about a feature root (`merged.pushed_ref` and `_rel`, the ledger fold, the debt plan times) ask the repository the copy was read from. Readers converted: `require_migrated_layout`, `search_roots`, the registry's ledger roots, the fold (`_quiet_root`, `own_merged_fragments`, `_outside_fold`), `feature_roots_of`, the acceptance check's staleness guard, `fr acceptance report`'s default output (lands in the checkout when the space is a copy), validate's records-dir and migratable trial, the close-out plan sweep. Writers keep `space_for`.
+
+<!-- fr:journal kind=decision scope=plan id=p7-archive-pr-no-op created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-archive-pr-no-op · decision · fr debt archive-pr is a no-op under quiet and stealth, not a refusal (phase 7)
+
+The weekly job runs `fr debt archive-pr --yes` on every repo; under quiet it refused with "not available under placement quiet", which fails the job (R24 covers every command a CI job runs). An archive moves nothing under quiet (R8, R25), so it now prints `skipped: nothing to archive by pull request under placement <p>` and exits 0. The old test that used it as "another writer that refuses" became `test_the_archive_sweep_is_a_no_op_under_quiet`, and the matrix row gate-stages-quiet-stealth (a merged row) was amended: drop-level and add-level, by `fr acceptance amend`.
+
+<!-- fr:journal kind=decision scope=plan id=p7-fr-spec-show-source created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-fr-spec-show-source · decision · fr spec show reads the placement's artifact branch at its fetched ref, the checkout under repo (phase 7)
+
+Under repo it looks in the working tree's live and archived specs and links the file at HEAD when it is committed there; under quiet and stealth it lists `spec` and `spec-archived` for every feature through the view, so a spec not yet pushed to `origin/fr` is not found (the path it would have is printed only for a pushed one). `--path` prints the path alone, which the explainer's `fr plan create --spec "$(fr spec show <slug> --path)"` example uses. `render.spec_url` and `blob_url` now share `_hosts.blob_link`.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-missing-fr-config-not-refused created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-missing-fr-config-not-refused · discovery · an unfetched origin/fr-config is not refused before fr 9.2 (phase 7)
+
+With `origin/fr-config` absent from a quiet CI checkout, the old switch copy on `origin/fr` still names quiet (the transition's fallback), so the commands answer from `origin/fr` and exit as usual. The unfetched-branch test therefore covers `origin/fr` only; a repo whose only switch is the missing fr-config reads as `repo` once 9.2's transition ends, which is the placement resolver's to refuse, not read_space's. Not built here.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-settings-location-not-validated-in-ci created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-settings-location-not-validated-in-ci · discovery · the old settings copy at the root of origin/fr is not validated on a checkout with no fr worktree (phase 7)
+
+`fr validate artifacts` counts the legacy `settings.yaml` (the `settings-location` kind) only where a worktree holds it, so a detached CI checkout reports one artifact fewer than a workspace of the same repo. The registry's `_legacy_settings_dir` also serves the migration runners, which must never write into a temporary copy, so it was left alone. The test normalises the count and says why.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-t4-spec-show-written-before-its-test created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-t4-spec-show-written-before-its-test · discovery · fr spec show and its tests were written together, so its red run was not observed (phase 7)
+
+T4.S1's prose and brief tests were red first against the 16 literal lines (the prose test) and the 12 spec citations (the page test); `fr spec show` and tests/unit/test_spec_show.py were written in one pass and passed on first run. The brief test passes today: `fr run advance` and `fr pickup` print only resolved absolute paths, and the batch dispatch brief names none. The R19 literal count was 16 lines in the four files and 12 in the pages, rules and AGENTS.md (the plan said about 14).
+
+<!-- fr:journal kind=discovery scope=plan id=p7-pending-readers-remaining created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-pending-readers-remaining · discovery · PENDING_READERS after phase 7 (phase 7)
+
+Unchanged at six modules, none converted here: fr/acceptance/fold.py (own-tip fragment listing), fr/archive.py, fr/commands/acceptance_cmd.py (the retired matrix at a ref), fr/commands/push_cmd.py, fr/isolation/local.py (held module) and fr/isolation/preserve.py. They belong to the later plans with dispatch reachability (R42) and the scripts of R25-R27; the plan journal's owed entries pending-readers-unplanned and pending-readers-unplanned-fold name them.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-ci-debt-issue-needs-a-forge created=2026-12-08T15:13:04+00:00 phase=7 -->
+### p7-ci-debt-issue-needs-a-forge · discovery · fr debt issue answers only with a forge identity, so its unfetched-ref refusal is not in the test (phase 7)
+
+`fr debt issue` (CI runs it with --yes) refuses on "the origin remote does not name an owner/repo" before it reads any artifact, in the local sandbox. It is in the answers-as-a-workspace test (same refusal in both) but not in the unfetched-ref list.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t1 created=2026-12-08T15:13:04+00:00 phase=7 -->
+### no-refactor-p7-t1 · discovery · no-refactor-because P7.T1 (phase 7)
+
+the fix is one glob over two kinds and one derivation of the feature from the path; nothing duplicated was left
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t2 created=2026-12-08T15:13:04+00:00 phase=7 -->
+### no-refactor-p7-t2 · discovery · no-refactor-because P7.T2 (phase 7)
+
+publish gained one read and two branches; the real tree's remote_head is three lines beside push, nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t3 created=2026-12-08T15:13:04+00:00 phase=7 -->
+### no-refactor-p7-t3 · discovery · no-refactor-because P7.T3 (phase 7)
+
+is_switch_branch was replaced outright by fr_branch_problem and its one caller updated; no dead code remains
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t4 created=2026-12-08T15:13:04+00:00 phase=7 -->
+### no-refactor-p7-t4 · discovery · no-refactor-because P7.T4 (phase 7)
+
+the prose edits are rewrites, and the blob URL is now built in one helper (blob_link) shared by blob_url and spec_url

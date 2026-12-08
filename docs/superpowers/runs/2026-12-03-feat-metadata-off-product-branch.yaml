@@ -241,7 +241,7 @@ steps:
           visual: none
           findings: p6-r10,p6-r11,p6-r12,p6-r13,p6-r14
       phase/7/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-08T14:17:08+00:00'
           agent: fr-phase-executor
@@ -251,6 +251,10 @@ steps:
           tier: standard
           bound: claude-sonnet-5
           session: 77261dce-ad64-43c5-9e1c-4a7a286f3342
+          returned: '2026-12-08T15:13:06+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
