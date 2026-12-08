@@ -36,3 +36,8 @@ tests/fr_scope.py gains rank/file_costs/within_budget/order_key/may_collect; tes
 Pinned by tests/unit/test_fr_scope.py (ranking, budget, deadline, collection, xdist lines, run-artifact mentions) and tests/unit/test_tests_mode.py::test_this_repo_declares_its_own_fast_tier.
 
 Measured on this host: a change to the 44 widely imported modules the other run touches took 4 min 18 s (load 21-33): 1,561 tests run, 22 left by the deadline. Before, the same selection at a 300 CI-s budget took 26 min (load 36-47) and the unbudgeted tier 32-72 min. This branch's own tier: 3 min 12 s, 5,843 passed. Not run locally any more: the selected files beyond the budget, listed by count each run; CI's full lane still runs every test.
+
+<!-- fr:journal kind=finding scope=debug id=f-temp-root created=2026-12-08T09:14:03+00:00 state=fixed -->
+### f-temp-root · finding [fixed] · pytest sessions and the pytests tests start no longer clean the host's shared temp root
+
+tests/conftest.py: a session (not an xdist worker, no --basetemp, no PYTEST_DEBUG_TEMPROOT given) uses $TMPDIR/fr-suite-<hash of the checkout>, only when it is a real directory owned by this user with no group/other access (private_dir); the session fixture points PYTEST_DEBUG_TEMPROOT for child processes at a dir inside the session's basetemp. Pinned by tests/unit/test_suite_child_temproot.py.
