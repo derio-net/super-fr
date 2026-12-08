@@ -91,8 +91,8 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
             state = parse_run_state(text)
         except (RunStateError, OSError) as exc:
             _refuse(
-                f"cannot read run cursor {feature + '/' if feature else ''}{run_id}: {exc}; it "
-                "may be this PR's run, so no run is assumed: fix it, or pass --run <id>"
+                f"cannot read run cursor {feature + '/' if feature else ''}{run_id}.yaml: "
+                f"{exc}; it may be this PR's run, so no run is assumed: fix it, or pass --run <id>"
             )
         if head_ref and state.branch == head_ref:
             found.append(state)

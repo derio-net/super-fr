@@ -505,7 +505,9 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     return owed
 
 
-_FEATURE_KINDS = ("journal", "spec", "spec-archived", "plan-archived", "run")
+_LIVE_KINDS = ("journal", "spec")
+_ARCHIVED_KINDS = ("spec-archived", "plan-archived")
+_FEATURE_KINDS = (*_LIVE_KINDS, *_ARCHIVED_KINDS, "run")
 """The kinds whose files the owed predicates read: a merged feature's tree is laid out
 from them as under `repo`."""
 
