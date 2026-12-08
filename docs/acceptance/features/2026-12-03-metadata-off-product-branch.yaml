@@ -764,3 +764,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_driver_layering.py#test_the_wave_driver_composes_the_mixins_in_order
     why: the renamed test
+  - row: placement-merged-status
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_placement_merged.py#test_a_merged_features_later_amendment_is_pending_on_its_branch
+    why: R6 phase renamed the test
