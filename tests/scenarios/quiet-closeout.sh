@@ -17,6 +17,14 @@
 # with no other ref of origin changed (no chore/archive-* or chore/closeout-* branch), and
 # a second run prints `already closed out` and changes nothing.
 #
+# Phase 8 (R8, R9): feat/e merges with step 2 unrecorded. The wave driver's own ports, as
+# the candidate wires them (`command_ports()`), read e's hold reasons with no write, and its
+# pure pass plans one in-process `closeout-fr` action for e (no collected close-out, no
+# session item); its in-process close-out is held, then, once the step is recorded, closes
+# e out in exactly one commit on origin's `fr` with no other ref of origin moved. A full
+# drive pass and a gate walker need a forge, which a scenario never reaches: their wiring
+# is unit-tested with fakes (test_triage_collected_closeout_drive, test_ops_gate_quiet).
+#
 # Row pr-body-renders-spec (R17): with the candidate's own renderer, d's PR body holds the
 # spec's requirements table whole, in a collapsed block, and its link names the file below
 # features/feat__d/ at the very commit of `fr` that `fr push` pushed. The fixture's origin
@@ -217,4 +225,82 @@ run_fr out closeout feature --feature feat__d
 require_exit 0 "$out"
 expect_grep 'already closed out' "$out" "a second close-out says so"
 [ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_after" ] || fail "a second close-out wrote"
+# --- phase 8 (R8, R9): the driver's in-process close-out, through its own ports ----------
+eslug=2026-12-08-e
+enter feat/e
+ews="$(pwd)"
+eroot="$frwt/features/feat__e"
+mkdir -p "$eroot/docs/superpowers/specs" "$eroot/docs/superpowers/runs"
+sed "s/^# D$/# E/" "$droot/docs/superpowers/specs/$dslug-design.md" \
+  > "$eroot/docs/superpowers/specs/$eslug-design.md"
+sed -e "s/^run: rd$/run: re/" -e "s#feat/d#feat/e#" -e "s/$dslug/$eslug/" \
+  "$droot/docs/superpowers/runs/rd.yaml" > "$eroot/docs/superpowers/runs/re.yaml"
+run_fr out journal add --scope spec --slug "$eslug" --kind discovery --id test-plan-step-1 \
+  --title "Test Plan step 1: ran" --body "Evidence: it spun"
+require_exit 0 "$out"
+git -C "$frwt" add -A -- features/feat__e && git -C "$frwt" commit -qm "chore(fr): e's run and spec" \
+  || fail "commit e's run and spec"
+run_fr out push
+require_exit 0 "$out"
+merge feat/e
+
+cd "$base" || fail "cd $base"
+git fetch -q origin || fail "fetch"
+drive() {
+  "$(candidate_python)" -P - "$1" <<'PY'
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fr.commands.triage_batch_cmd import command_ports
+from fr.triage.batch_drive import Snapshot, drive_pass
+from fr.triage.model import Batch
+
+ports, root, step = command_ports(), Path.cwd(), sys.argv[1]
+if step == "reasons":
+    print("reasons:", " | ".join(ports.close_out_reasons(root, feature="feat/e")))
+elif step == "plan":
+    now = datetime.now(UTC)
+    batch = Batch.model_validate({"id": "e", "title": "e", "ids": ["q#1"], "events": [
+        {"kind": "dispatch", "at": (now - timedelta(hours=2)).isoformat(), "runner": "fake",
+         "handle": "h", "branch": "feat/e"}]})
+    snap = Snapshot(batches=(batch,), stages={"e": "merged"}, queue=(), live={},
+                    repos={"e": "derio-net/q"}, now=now, max_inflight=1,
+                    merged_at={"e": now - timedelta(hours=1)},
+                    placements={"derio-net/q": "quiet"})
+    for a in drive_pass(snap).actions:
+        print("action:", a.kind, a.batch, a.key, a.items)
+else:
+    result = ports.close_out_here(root, feature="feat/e")
+    print("state:", result.state, "; ".join(h.reason for h in result.holds))
+PY
+}
+fr_before="$(git --git-dir="$origin" rev-parse fr)"
+out="$(drive reasons)" || fail "the driver's reasons port: $out"
+expect_grep '^reasons: .*Test Plan step 2' "$out" "the driver reads e's hold reasons"
+[ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "reading the reasons wrote"
+out="$(drive plan)" || fail "the driver's pass: $out"
+expect_grep '^action: closeout-fr e feat/e ' "$out" "the pass plans one in-process close-out of e"
+refuse_grep '^action: closeout ' "$out" "the pass plans no collected close-out under quiet"
+out="$(drive closeout)" || fail "the driver's close-out port: $out"
+expect_grep '^state: held .*Test Plan step 2' "$out" "the driver's close-out of e is held"
+[ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "a held close-out wrote"
+
+cd "$ews" || fail "cd $ews"
+run_fr out journal add --scope spec --slug "$eslug" --kind discovery --id test-plan-step-2 \
+  --title "Test Plan step 2: ran" --body "Evidence: the log is clean"
+require_exit 0 "$out"
+git -C "$frwt" push -q origin fr || fail "push e's outcome"
+cd "$base" || fail "cd $base"
+git fetch -q origin || fail "fetch"
+fr_before="$(git --git-dir="$origin" rev-parse fr)"
+refs_before="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/fr ')"
+out="$(drive closeout)" || fail "the driver's close-out port: $out"
+expect_grep '^state: closed' "$out" "the driver closes e out in process"
+[ "$(git --git-dir="$origin" rev-list --count "$fr_before..$(git --git-dir="$origin" rev-parse fr)")" = 1 ] \
+  || fail "the driver's close-out is not exactly one commit on origin's fr"
+refs_after="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/fr ')"
+[ "$refs_after" = "$refs_before" ] || fail "the driver's close-out moved another ref of origin"
+git --git-dir="$origin" for-each-ref --format='%(refname)' | grep -q 'chore/\(archive\|closeout\)-' \
+  && fail "the driver's close-out made a housekeeping branch"
 echo "ok: quiet-closeout"
