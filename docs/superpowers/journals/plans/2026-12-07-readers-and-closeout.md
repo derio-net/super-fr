@@ -417,3 +417,93 @@ Printed commands name <spec> or <plan-dir> plus a comment naming the owning feat
 ### p3-r7-resolved · finding [fixed] · resolves p3-r7: tracker bodies printed gate pass --run <id> for another feature's run, which gate pass refused (phase 3)
 
 _run_for falls back to every_cursor when find_run misses; test test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass (37f013a4a).
+
+<!-- fr:journal kind=decision scope=plan id=p4-ledger-slug-to-feature created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-ledger-slug-to-feature · decision · A spec slug names a merged feature by the fragment or spec that feature holds at the placement ref (phase 4)
+
+`fr.placement.ledger.target` maps `--feature <slug>` to the feature whose root holds
+`<slug>.yaml` (fragment) or `<slug>[-design].md` (spec), read through the artifact
+view. A slug no other feature holds stays on today's path (the caller's own root);
+a feature that holds it but has not merged is refused, naming its branch.
+
+<!-- fr:journal kind=decision scope=plan id=p4-ledger-verb-path-only created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-ledger-verb-path-only · decision · Ledger routing applies to the verb path (run_id None), never to a run's step record (phase 4)
+
+`apply_record` routes to a ledger root only for `fr acceptance set-status/amend`
+without a run; a run's step record keeps writing its own feature's fragment, which
+is pending on its own branch until it merges.
+
+<!-- fr:journal kind=decision scope=plan id=p4-ledger-order-by-record-time created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-ledger-order-by-record-time · decision · A ledger amendment is ordered by its fr commit's time against the product's first-parent line (phase 4)
+
+Position = (first-parent index of the last product commit at or before the fr
+commit's time, floored at the feature's merge position, 1, commit time, commit
+index); frozen amendments are (pos, 0, 0, 0). Placing every ledger amendment only
+"after the feature's frozen ones" would let a later-merged feature's frozen
+amendment overwrite a walk that was recorded before it merged (and contest it
+wrongly). The R17 base/contested rules run unchanged over that order.
+
+<!-- fr:journal kind=decision scope=plan id=p4-gated-walk-every-instance created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-gated-walk-every-instance · decision · A ledger walk on a gated row counts only when every held instance of its gate is passed (phase 4)
+
+The fold cannot tell which environment instance a ledger walk belongs to, so it is
+conservative: a PR holding instances of the gate must have all of them passed; a PR
+holding none needs `gate:<g>-passed`. Unread labels (no forge, a failed read) keep
+the row as it was with a notice saying they could not be read.
+
+<!-- fr:journal kind=decision scope=plan id=p4-move-carries-ledger created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-move-carries-ledger · decision · A placement move to repo appends a feature's ledger amendments to its fragment; gate-passes.yaml is not carried (phase 4)
+
+`_carry_ledger` appends each ledger fragment's amendments after the frozen ones in
+the feature's same-named fragment (created with no rows when absent) and refuses any
+other ledger file, except `gate-passes.yaml`, which repeats the merged PR's
+gate-pass comments (the forge stays the gate ledger). After a move to `repo`, a
+carried walked amendment no longer faces the label check: the repo fold has no
+ledger to gate.
+
+<!-- fr:journal kind=decision scope=plan id=p4-walks-owed-closeout created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-walks-owed-closeout · decision · An owed gate closes no issue its rows cite, and an untagged step falls to the run's effective gate (phase 4)
+
+`_collected_member` excludes an owed gate's rows from the issues the close-out PR
+closes, since their walks are still owed and the tracker carries them. `ran_steps`
+gives an untagged step the effective gate `fr.ops.testplan.effective_step_gate`
+would (devops when it passed, else tester), reading the merged PR's passed gates
+as the run's exit gates. `--walks owed` on `fr gate pass` is held only by ops,
+never by the gate's rows or steps.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-fragment-kind-second-home-no-bump created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-fragment-kind-second-home-no-bump · discovery · The acceptance-fragment kind gained the ledger locator with no version bump (phase 4)
+
+No file changed shape: a ledger fragment is an ordinary fragment with no rows, and
+an older fr never lists `ledger/`, so it refuses nothing. The kind lists the ledger
+locator first and the feature-root locator last (`locators`, content stamp, order
+meaningless) with a `roots` callable; `validate_fragment` refuses rows in a ledger
+root.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-t1-red-only created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-t1-red-only · discovery · P4.T1.S1's "today's behaviour first" substep was not run on its own (phase 4)
+
+The wanted-behaviour tests were written directly and seen to fail (RED) before the
+ledger root existed; the separate pass-on-today's-code substep was skipped.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-files-at-refuses created=2026-12-08T04:58:53+00:00 phase=4 -->
+### p4-files-at-refuses · discovery · Owed p1-r6 done: files_at raises ViewUnreachable on an unreadable ref (phase 4)
+
+`fr.placement.merged.files_at` now refuses with ViewUnreachable when the pushed ref
+is absent or the read fails, instead of returning {}; the fold turns it into a
+FoldError. Test: tests/unit/test_placement_merged.py.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-08T04:58:53+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+fr.placement.ledger is new and holds the target and commit seam alone; apply.py's change is one branch on the verb path, and its fragment folder was later moved onto the resolver's `below` (tripwire) in the T4.S3 commit series
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-08T04:58:53+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+the ledger read and the gate admission live in their own module, fr.acceptance.ledger_fold, so fold.py only gained the position normalisation and one admit hook; nothing duplicated to fold together
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-12-08T04:58:53+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+the three marker readers now share parse_gate_pass, which removed the prefix matching each kept; the gate-pass file model sits in fr.verification.gate_passes beside the marker it repeats
