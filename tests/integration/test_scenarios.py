@@ -230,6 +230,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "alacarte-settings",
         "epics",
         "placement-merged-status",
+        "quiet-closeout",
         "quiet-readers",
         "placement-fr-enabled",
         "placement-move-and-drift",

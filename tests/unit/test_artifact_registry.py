@@ -62,7 +62,13 @@ CONTENT_KINDS = {"consumer-pipeline"}
 2026-12-02-consumer-ci-pin R3): covered by `test_consumer_pipeline_kind.py`."""
 
 
-BORN_AFTER = {"epic"}
+LEDGER_KINDS = {"gate-pass"}
+"""Kinds that live only in a merged feature's ledger root, beside `features/` on the
+placement branch (spec 2026-12-03-metadata-off-product-branch R7): `repo` has no ledger, so
+no resolver directory holds them. Covered by `test_validate_artifacts.py` and
+`test_gate_cmd.py`."""
+
+BORN_AFTER = {"epic", *LEDGER_KINDS}
 """Kinds registered after the resolver took the locators over: they never had a
 pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
@@ -71,7 +77,7 @@ pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
 
 def test_registry_covers_every_stamped_kind() -> None:
-    assert set(ARTIFACT_KINDS) == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS
+    assert set(ARTIFACT_KINDS) == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS | LEDGER_KINDS
 
 
 def test_each_entry_carries_version_locator_and_callables() -> None:
@@ -817,7 +823,9 @@ _PRE_RESOLVER_LOCATORS = {
 _REPO_CONFIG_KINDS = {"profiles", "agents", "consumer-pipeline"}
 
 
-@pytest.mark.parametrize("name", sorted(set(ARTIFACT_KINDS) - _REPO_CONFIG_KINDS - MOVED_KINDS))
+@pytest.mark.parametrize(
+    "name", sorted(set(ARTIFACT_KINDS) - _REPO_CONFIG_KINDS - MOVED_KINDS - LEDGER_KINDS)
+)
 def test_every_locator_is_the_resolvers_repo_output(name: str) -> None:
     from fr.artifacts.paths import KIND_DIRS, ArtifactSpace, kind_dir
 
