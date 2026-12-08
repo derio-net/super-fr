@@ -87,11 +87,13 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     space = paths.space_for(repo_root)
     if space.feature is None:
         return None
-    if _merged_or_unknown(repo_root, space, [space.feature], space.feature) == []:
-        return None
     from fr.placement.quiet import owner_of
 
-    return LedgerTarget(space, space.feature, owner_of(space.root, space.feature))
+    branch = owner_of(space.root, space.feature)
+    shown = branch or space.feature
+    if _merged_or_unknown(repo_root, space, [space.feature], shown, branch=branch) == []:
+        return None
+    return LedgerTarget(space, space.feature, branch)
 
 
 def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
@@ -105,44 +107,63 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
     others = {fid: b for fid, b in owners.items() if fid != space.feature}
     if not others:
         return own_merged(repo_root) if space.feature in owners else None
-    merged = _merged_or_unknown(repo_root, space, list(others), slug)
+    fid, branch = next(iter(others.items()))
+    own = (
+        f"run `fr acceptance set-status ... --feature {slug}` on its own branch "
+        f"{branch or '(unknown)'}, where it is a pending amendment of that feature (R6)"
+    )
+    merged = _merged_or_unknown(
+        repo_root, space, list(others), f"feature {slug} (branch {branch or '(unknown)'})",
+        branch=branch, unmerged=f"If it has not merged, {own}",
+    )  # fmt: skip
     if merged:
         fid = merged[0]
         return LedgerTarget(space, fid, others[fid])
-    fid, branch = next(iter(others.items()))
     raise LedgerRefused(
         f"feature {slug} ({fid}) has not merged, so a status change for it is no ledger "
-        f"entry: run `fr acceptance set-status ... --feature {slug}` on its own branch "
-        f"{branch or '(unknown)'}, where it is a pending amendment of that feature (R6)"
+        f"entry: {own}"
     )
 
 
 def _merged_or_unknown(
-    repo_root: Path, space: paths.ArtifactSpace, fids: list[str], name: str
+    repo_root: Path,
+    space: paths.ArtifactSpace,
+    fids: list[str],
+    name: str,
+    *,
+    branch: str | None = None,
+    unmerged: str = "",
 ) -> list[str]:
     """The features of *fids* that have merged, read by git and, when git finds none, by
     the forge (a squash or rebase merge is found only there). `LedgerRefused` when git
     finds none and the forge could not be read: whether *name* merged is unknown, and
-    unknown is no answer either way (R3, l-errors-r3)."""
-    from fr.placement.merged import forge_for, merged_features
+    unknown is no answer either way (R3, l-errors-r3). A repo whose origin names no forge
+    at all (`NO_FORGE`) has nothing besides git that could record a merge, so there git
+    finding none is the answer. The refusal names *branch* and, as
+    *unmerged*, what to do if the feature has in fact not merged."""
+    from fr.placement.merged import NO_FORGE, forge_for, merged_features
 
     view = merged_features(space, repo_root)
     merged = [fid for fid in fids if view.get(fid) is not None]
     if merged:
         return merged
+    on = view.ref or "the default ref"
+    then = f" {unmerged}" if unmerged else ""
     forge, why = forge_for(repo_root)
+    if forge is None and why == NO_FORGE:
+        return []
     if forge is None:
         raise LedgerRefused(
-            f"cannot tell whether {name} has merged: git finds no merge of it on "
-            f"{view.ref or 'the default ref'}, and the forge, which alone finds a squash "
-            f"merge, was {why}; nothing was written. Make the forge readable and retry"
+            f"cannot tell whether {name} has merged: git finds no merge of "
+            f"{branch or 'it'} on {on}, and the forge, which alone finds a squash merge, "
+            f"was {why}; nothing was written. Make the forge readable and retry.{then}"
         )
     view = merged_features(space, repo_root, forge=forge)
     if view.forge != "read":
         raise LedgerRefused(
-            f"cannot tell whether {name} has merged: git finds no merge of it on "
-            f"{view.ref or 'the default ref'}, and the forge was {view.forge}; nothing was "
-            "written. Retry once the forge can be read"
+            f"cannot tell whether {name} has merged: git finds no merge of "
+            f"{branch or 'it'} on {on}, and the forge was {view.forge}; nothing was "
+            f"written. Retry once the forge can be read.{then}"
         )
     return [fid for fid in fids if view.get(fid) is not None]
 

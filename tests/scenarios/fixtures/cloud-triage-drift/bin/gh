@@ -5,7 +5,7 @@ Answers the routes one `fr triage drive pass` reads for `derio-net/super-fr` in 
 of three open batch PRs (feat/batch-b1..b3) and no open issue. Every answer comes from
 tests/fixtures/github_rest (captured live 2026-10-08, that directory's README):
 
-- verbatim: the viewer (`user`), the repo record, `.fr/triage.yaml` at HEAD, the latest
+- verbatim: the viewer (`user`), the repo record, the latest
   release (`v5.17.1`), PR 1080's reviews, the check runs, combined status and Actions
   runs of its head 095092b8, and any other route the index holds (`branches/main`...);
 - DERIVED from captured draft PR 1080 (itself a triage batch PR): each batch PR is that
@@ -14,6 +14,8 @@ tests/fixtures/github_rest (captured live 2026-10-08, that directory's README):
   head sha and therefore its captured CI;
 - the run cursors at that head are fr's own artifact (a run cursor), written by the
   scenario into $DRIFT_CURSORS/r-bN.yaml, not a forge record;
+- DERIVED from the captured `.fr/triage.yaml`: the same file less its `export:` block,
+  which spec 2026-12-03-metadata-off-product-branch R16 refuses (`without_export`);
 - DERIVED from the captured contents 404 (`docs/no-such-path`): the read of
   `.fr/settings.yaml` at `fr-config` (the quiet switch probe, spec 2026-11-19 R1), which
   this repo has no branch for, answers that same not-found.
@@ -58,11 +60,28 @@ def files(n: int) -> list:
     return entries
 
 
+def without_export(text: str) -> str:
+    """The captured `.fr/triage.yaml` less its `export:` block (and that block's comment
+    line): spec 2026-12-03-metadata-off-product-branch R16 refuses the key, and this
+    repo's own file dropped it. Every other byte is the capture's."""
+    out, skipping = [], False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("# Triage state export"):
+            continue
+        if line.startswith("export:"):
+            skipping = True
+            continue
+        if skipping and line.startswith((" ", "\t")):
+            continue
+        skipping = False
+        out.append(line)
+    return "".join(out)
+
+
 def answer(line: str) -> str | None:
     fixed = {
         "user": "user.json",
         R: "repo.json",
-        f"{RAW}{R}/contents/.fr/triage.yaml?ref=HEAD": "repo_contents_.fr_triage.yaml-ref-HEAD.txt",
         f"{R}/releases/latest": "repo_releases_latest.json",
         f"{R}/commits/{SHA}/status": f"repo_commits_{SHA}_status.json",
         f"{R}/commits/{SHA}/check-runs?per_page=100&page=1":
@@ -72,6 +91,8 @@ def answer(line: str) -> str | None:
     }
     if line in fixed:
         return cap(fixed[line])
+    if line == f"{RAW}{R}/contents/.fr/triage.yaml?ref=HEAD":
+        return without_export(cap("repo_contents_.fr_triage.yaml-ref-HEAD.txt"))
     if line == f"{RAW}{R}/contents/.fr/settings.yaml?ref=fr-config":
         err = json.loads(cap("repo_contents_docs_no-such-path.error.json"))
         sys.stdout.write(err["stdout"])

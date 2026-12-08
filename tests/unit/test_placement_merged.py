@@ -760,6 +760,28 @@ def test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged(
     assert not (quiet.space.root / "ledger").exists()
 
 
+def test_a_repo_with_no_forge_reads_git_as_the_whole_answer(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repo whose origin names no forge repository has nothing besides git that could
+    record a merge: git finding none is "has not merged", naming the branch, never
+    "cannot tell" (the walk's quiet-closeout and placement-stealth regressions of r3)."""
+    import fr.placement.merged
+
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    quiet.feature("b", rows=[_row("beta-spins")])
+    monkeypatch.setattr(
+        fr.placement.merged, "forge_for", lambda root: (None, fr.placement.merged.NO_FORGE)
+    )
+    result = _walked(quiet, "b")
+    assert result.exit_code == 2, result.output
+    out = " ".join(result.output.split())
+    assert "has not merged, so" in out and "on its own branch feat/b" in out, out
+    assert "cannot tell" not in out
+    assert not (quiet.space.root / "ledger").exists()
+
+
 def test_a_ledger_write_whose_merge_cannot_be_told_refuses_naming_why(
     quiet: Product, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -777,11 +799,16 @@ def test_a_ledger_write_whose_merge_cannot_be_told_refuses_naming_why(
     result = _walked(quiet, "b")
     assert result.exit_code == 2, result.output
     out = " ".join(result.output.split())
-    assert "cannot tell whether b has merged" in out and "HTTP 401" in out
-    assert "has not merged" not in out
+    assert "cannot tell whether feature b (branch feat/b) has merged" in out, out
+    assert "HTTP 401" in out
+    assert "has not merged, so" not in out  # unknown is never "not merged"
+    # the operator can act either way: the branch, and what to run if it has not merged
+    assert "If it has not merged, run `fr acceptance set-status" in out
+    assert "on its own branch feat/b" in out
     monkeypatch.setattr(fr.placement.merged, "forge_for", lambda root: (FakeForge(fail=True), ""))
     out = " ".join(_walked(quiet, "b").output.split())
-    assert "cannot tell whether b has merged" in out and "HTTP 401" in out
+    assert "cannot tell whether feature b (branch feat/b) has merged" in out and "HTTP 401" in out
+    assert "on its own branch feat/b" in out
     assert not (quiet.space.root / "ledger").exists()
 
 

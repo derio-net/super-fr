@@ -601,14 +601,20 @@ class ClientMergedPrs:
         return out
 
 
+NO_FORGE = "not read (no origin remote names a forge repository)"
+"""`forge_for`'s reason when the repo has no forge at all: then git is the only record of
+a merge there is, so git finding none is "not merged", never "cannot tell"."""
+
+
 def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
     """The forge merged status may read for *product_root*, or (None, why not). Never
-    raises: a forge that cannot be built is "not read", and the caller says so."""
+    raises: a forge that cannot be built is "not read", and the caller says so;
+    `NO_FORGE` when the origin names no forge repository at all."""
     from fr import _hosts
 
     slug = _hosts.origin_slug(Path(product_root))
     if not slug:
-        return None, "not read (no origin remote names a forge repository)"
+        return None, NO_FORGE
     try:
         from fr.hostclient import client_for
 
@@ -620,6 +626,7 @@ def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
 
 __all__ = [
     "MERGED_FILE",
+    "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",
     "MergedFeature",
