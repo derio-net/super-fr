@@ -770,3 +770,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_placement_merged.py#test_a_merged_features_later_amendment_is_pending_on_its_branch
     why: R6 phase renamed the test
+  - row: placement-merged-status
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_placement_merged.py#test_a_merged_features_frozen_root_edited_after_its_merge_counts_nowhere
+    why: the renamed test
