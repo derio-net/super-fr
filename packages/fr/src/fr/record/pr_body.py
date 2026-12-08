@@ -819,15 +819,15 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
     """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
     entries the feature's own journals, read from its root, hold fixed with an issue of this
     repo. `fr journal resolve` closed each at once, so no line is a `Closes` keyword; each says
-    so. Empty when none, or when the journals or the repo's owed identity cannot be read."""
+    so. Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
+    identity that a settled entry needs, cannot be read: never "not applicable"
+    (l-errors-r5)."""
     from fr.archive_followups import owed_identity
     from fr.artifacts.paths import artifact_root
     from fr.journal.model import owed_filed_as
     from fr.owed_refs import own_issue
 
-    own, _why = owed_identity(repo_root)
-    if own is None:
-        return []
+    own: str | None = None
     root = artifact_root(repo_root)
     found: list[str] = []
     seen: set[str] = set()
@@ -835,10 +835,16 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
         for path in sorted((root / rel).rglob("*.md")):
             try:
                 entries = parse_journal(path.read_text(encoding="utf-8"))
-            except OSError, UnicodeDecodeError, JournalParseError:
-                continue
+            except (OSError, UnicodeDecodeError, JournalParseError) as e:
+                raise UnreadableDischargeError(f"{path.name} cannot be read: {e}") from e
             filed = owed_filed_as(entries)
-            for eid in sorted(_fixed_filed(entries)):
+            settled = sorted(_fixed_filed(entries))
+            if settled and own is None:
+                own, why = owed_identity(repo_root)
+                if own is None:
+                    raise UnreadableDischargeError(f"whose issues these are cannot be told: {why}")
+            for eid in settled:
+                assert own is not None
                 target = own_issue(repo_root, filed[eid], own)
                 key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
                 if key and key.lower() not in seen:
@@ -854,7 +860,10 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     from fr.owed_refs import discharge_travels
 
     if not discharge_travels(repo_root):
-        closed = _closed_in_feature_root(repo_root)
+        try:
+            closed = _closed_in_feature_root(repo_root)
+        except UnreadableDischargeError as e:
+            return f"Unknown: fr could not tell what this feature's journals settled — {e}."
         return "\n".join(closed) if closed else OWED_NOT_APPLICABLE
     try:
         items = discharged_owed(repo_root)
@@ -1780,9 +1789,16 @@ def _details(summary: str, body: str, link: list[str]) -> str:
     )
 
 
+class _SpecUnreadError(Exception):
+    """The run names a spec that cannot be read: never "this run has none" (l-errors-r4)."""
+
+    def __init__(self, rel: str, why: str) -> None:
+        super().__init__(f"the spec `{rel}` cannot be read ({why})")
+
+
 def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
-    """`(spec rel, its text)` for the run's spec, or None when it has none or it cannot be
-    read."""
+    """`(spec rel, its text)` for the run's spec, or None when it has none. `_SpecUnreadError`
+    when it names one that cannot be read."""
     from fr.requirements import run_spec
 
     rel = run_spec(state)
@@ -1790,8 +1806,8 @@ def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
         return None
     try:
         return rel, emitted_path(repo_root, rel).read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
-        return None
+    except (OSError, UnicodeDecodeError) as e:
+        raise _SpecUnreadError(rel, str(e)) from e
 
 
 def _fence_pointer(repo_root: Path, rel: str) -> str:
@@ -1807,7 +1823,10 @@ def _requirements(repo_root: Path, state: RunState) -> str:
     the spec file. A run with no spec, and a spec with no table, say so in one line."""
     from fr.requirements import requirements_text
 
-    spec = _run_spec_text(repo_root, state)
+    try:
+        spec = _run_spec_text(repo_root, state)
+    except _SpecUnreadError as e:
+        return f"Unknown: {e}, so its requirements are not shown."
     if spec is None:
         return "No spec: this run has none, so there are no requirements to show."
     rel, text = spec
@@ -1827,14 +1846,17 @@ def _test_plan(repo_root: Path, state: RunState) -> str:
     """The `## Test Plan` body: the spec's Test Plan, collapsed, with the link."""
     from fr.spec import TestPlanHeadingError, test_plan_section
 
-    spec = _run_spec_text(repo_root, state)
+    try:
+        spec = _run_spec_text(repo_root, state)
+    except _SpecUnreadError as e:
+        return f"Unknown: {e}, so its Test Plan is not shown."
     if spec is None:
         return "No spec: this run has none."
     rel, text = spec
     try:
         section = test_plan_section(text, source=rel)
-    except TestPlanHeadingError:
-        section = None
+    except TestPlanHeadingError as e:  # a heading it cannot read is no "has none" (r4)
+        return f"Unknown: the Test Plan of `{rel}` cannot be read: {e}"
     if section is None or not section.strip():
         return f"The spec `{rel}` has no Test Plan."
     if leaves_fence_open(section):

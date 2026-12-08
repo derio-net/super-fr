@@ -188,6 +188,25 @@ def test_a_run_with_no_spec_says_so_and_is_not_refused(repo: Path) -> None:
     assert missing_sections(body) == []
 
 
+def test_an_unreadable_spec_and_a_near_miss_test_plan_are_unknown_never_none(
+    repo: Path,
+) -> None:
+    """l-errors-r4: a spec the run names that cannot be read rendered as "No spec: this run
+    has none", and a near-miss Test Plan heading as "has no Test Plan"."""
+    from fr.record.pr_body import HEADING_TEST_PLAN
+
+    (repo / SPEC_REL).write_text("# Widgets\n\n## Test plan\n\n1. walk it\n")
+    body = render_pr_body(repo, _state())  # type: ignore[arg-type]
+    plan = _section(body, HEADING_TEST_PLAN).strip()
+    assert plan.startswith("Unknown:") and "has no Test Plan" not in plan, plan
+    (repo / SPEC_REL).unlink()
+    (repo / SPEC_REL).mkdir()  # named by the run, and no file fr can read
+    body = render_pr_body(repo, _state())  # type: ignore[arg-type]
+    for heading in (HEADING_REQUIREMENTS, HEADING_TEST_PLAN):
+        text = _section(body, heading).strip()
+        assert text.startswith("Unknown:") and "No spec" not in text, text
+
+
 def test_a_spec_with_no_requirements_table_says_so(repo: Path) -> None:
     (repo / SPEC_REL).write_text("# Widgets\n\n## Verification\n\nstrategy: candidate\n")
     body = render_pr_body(repo, _state())  # type: ignore[arg-type]

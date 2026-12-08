@@ -753,3 +753,30 @@ def test_under_stealth_the_pr_body_section_does_not_apply_and_deliver_asks_nothi
     assert section == pr_body.OWED_NOT_APPLICABLE and section != "None."
     assert pr_body.discharged_owed(stealth_branch) == []
     refuse_unclosed_owed(stealth_branch, state, "a body that closes nothing", "1", "body.md")
+
+
+def test_under_quiet_an_unreadable_journal_or_identity_is_unknown_not_inapplicable(
+    quiet_branch: Path,
+) -> None:
+    """l-errors-r5: an unreadable journal, or an owed identity a settled entry needs, read as
+    "not applicable"."""
+    import subprocess
+
+    from fr.record import pr_body
+    from fr.run.model import RunState
+
+    state = RunState(run="run-1", workflow="fr-goal@1", branch="feat/x",
+                     started="2026-11-15T00:00:00+00:00", cursor="deliver", steps={})  # fmt: skip
+    owed = _owed()
+    filed = _filed(owed, f"{OWN}#12")
+    fixed = resolution_entry(target=owed, scope=owed.scope, taken={owed.id, filed.id},
+                             created="2026-10-11T12:00:00+00:00", state="fixed",
+                             body="done")  # fmt: skip
+    path = _journal(quiet_branch, [owed, filed, fixed])
+    subprocess.run(["git", "-C", str(quiet_branch), "config", "--unset", "remote.origin.url"],
+                   check=True)  # fmt: skip
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section.startswith("Unknown:") and section != pr_body.OWED_NOT_APPLICABLE, section
+    path.write_bytes(b"\xff\xfe not utf-8")
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section.startswith("Unknown:") and "cannot be read" in section, section
