@@ -672,3 +672,32 @@ def test_the_workspace_reads_the_remote_head_of_a_branch(tmp_path: Path) -> None
     assert ws.remote_head("chore/ops-p") is None
     ws.push("chore/ops-p")
     assert ws.remote_head("chore/ops-p") == run(clone, "rev-parse", "HEAD")
+
+
+def test_the_workspace_tells_a_default_branch_commit_from_one_this_run_added(
+    tmp_path: Path,
+) -> None:
+    """`in_default` is `git merge-base --is-ancestor <sha> origin/<default>` (review p7-r5)."""
+    import subprocess
+
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+
+    def run(cwd: Path, *argv: str) -> str:
+        done = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *argv],
+            cwd=cwd, capture_output=True, text=True, check=True,
+        )  # fmt: skip
+        return done.stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    run(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    clone = tmp_path / "clone"
+    run(tmp_path, "clone", "-q", str(origin), str(clone))
+    run(clone, "commit", "-q", "--allow-empty", "-m", "on main")
+    run(clone, "push", "-q", "origin", "HEAD:refs/heads/main")
+    on_main = run(clone, "rev-parse", "HEAD")
+    run(clone, "commit", "-q", "--allow-empty", "-m", "ops work")
+    ops = run(clone, "rev-parse", "HEAD")
+    ws = OpsWorkspace(clone)
+    assert ws.in_default(on_main, "main") is True
+    assert ws.in_default(ops, "main") is False

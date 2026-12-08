@@ -117,6 +117,7 @@ class FakeTree:
         self.merge_conflict: tuple[str, ...] = ()  # paths a merge_commit conflicts on
         self.on_merge: Any = None  # called on a clean merge: what the merge brings in
         self.contains: set[str] = set()  # commits the ops branch already holds
+        self.default_contains: set[str] = set()  # commits the default branch holds
         self.tip_files: dict[str, str] = {}  # what the default branch's tip carries, by path
         self.head_sha = HEAD  # the ops branch's own head
         self.merged_head: str | None = None  # the head a clean merge_commit leaves
@@ -245,6 +246,9 @@ class FakeTree:
 
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
+
+    def in_default(self, sha: str, default: str) -> bool:
+        return sha in self.default_contains
 
     def merge_commit(self, ref: str, message: str) -> str:
         self.calls.append(("merge", (ref, message)))
@@ -3030,6 +3034,17 @@ def test_r14_a_remote_head_this_run_added_is_the_lease(ops_root: Path) -> None:
     gate.publish(tree)
     assert tree.leases == ["c" * 40]
     assert _host(ops_root).pushed() == tree.head()
+
+
+def test_r14_a_remote_head_on_the_default_branch_is_never_adopted(ops_root: Path) -> None:
+    """A branch someone else made at a default-branch commit is in the local head's history
+    too, and was not pushed by this run: it keeps the first-push refusal (review p7-r5)."""
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "d" * 40
+    tree.contains.add("d" * 40)
+    tree.default_contains.add("d" * 40)
+    gate.publish(tree)
+    assert tree.leases == [None]  # the real tree refuses a first push over a head fr never pushed
 
 
 def test_r14_any_other_remote_head_keeps_the_recorded_lease(ops_root: Path) -> None:

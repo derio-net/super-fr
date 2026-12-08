@@ -188,6 +188,11 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
+    def in_default(self, sha: str, default: str) -> bool:
+        """Whether *sha* is in the history of `origin/<default>`: a commit the default branch
+        already holds, which no push of this run added."""
+        ...
+
     def merge_commit(self, sha: str, message: str) -> str:
         """Merge exactly the commit *sha* (a full object id, the one the refresh diffed and
         the operator confirmed; never a ref a later fetch could move, review p1-sec-r1) into
@@ -707,8 +712,16 @@ class Gate:
             # a stage that died after its push, before it recorded it (R14): record, push nothing
             self.state.set_pushed(remote)
             return
-        if remote is not None and remote != lease and tree.is_ancestor(remote):
-            lease = remote  # a push this run made earlier and never recorded
+        if (
+            remote is not None
+            and remote != lease
+            and tree.is_ancestor(remote)
+            and not tree.in_default(remote, self.default)
+        ):
+            # a push this run made earlier and never recorded: the head holds commits of
+            # this run's own. A default-branch commit is in the history too, but a branch
+            # someone else made there is not fr's to replace (review p7-r5)
+            lease = remote
         self.approve_remote(RemoteWrite("push", self.branch))
         tree.push(self.branch, lease=lease)
         self.state.set_pushed(tree.head())
