@@ -870,20 +870,22 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
 def _closed_already(
     view: ArtifactView, space: ArtifactSpace, product_root: Path, fid: str, branch: str,
     froot: Path,
-) -> tuple[MergedFeature | None, bool]:  # fmt: skip
-    """`(the merged feature, closed)`: read first (R8), the `merged:` records at the ref and
-    in the placement worktree; when either holds one, merged status (git, or a corroborated
-    record: no forge) says whether one agrees with the merge."""
+) -> tuple[MergedFeature | None, bool, bool]:  # fmt: skip
+    """`(the merged feature, closed, pushed)`: read first (R8), the `merged:` records at the
+    ref and in the placement worktree; when either holds one, merged status (git, or a
+    corroborated record: no forge) says whether one agrees with the merge. *pushed*: the
+    agreeing record is on the ref, not only committed on the local branch."""
     from fr.placement.merged import merged_features, parse_cache, read_cache
 
     at_ref, _ = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
     local, _ = read_cache(froot)
     if not at_ref and not local:
-        return None, False
+        return None, False, False
     feature = merged_features(space, product_root).get(fid)
     if feature is None:
-        return None, False
-    return feature, feature.cached or any(r.merged == feature.sha for r in at_ref)
+        return None, False, False
+    pushed = any(r.merged == feature.sha for r in at_ref)
+    return feature, feature.cached or pushed, pushed
 
 
 def _filing(
@@ -1016,6 +1018,21 @@ def _commit_quiet_close_out(
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def _push_record(product_root: Path, fr_root: Path, fid: str) -> None:
+    """Push a close-out committed on the local `fr` whose push was refused (an earlier
+    run's): `CloseOutRefused` when it is refused again."""
+    from fr.git_policy import push as push_policy
+    from fr.placement.quiet import QUIET_BRANCH
+
+    try:
+        push_policy.atomic_push(product_root, fr_root, "origin", QUIET_BRANCH, code=False)
+    except push_policy.PushRefusedError as e:
+        raise CloseOutRefused(
+            f"{fid} is closed out on the local `{QUIET_BRANCH}` branch, but its push was "
+            f"refused ({e}); run it again"
+        ) from e
+
+
 def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -> CloseOut:
     """Close feature *feature* (its id, or its branch) out under quiet or stealth (R8):
     check its Test Plan outcomes, file its runs' out-of-scope findings as issues, append
@@ -1056,9 +1073,13 @@ def close_out(root: Path, *, feature: str, forge: CloseOutForge | None = None) -
             f"{fid} has no owning branch at {view.ref} (fetch the placement branch: "
             f"`git fetch origin {'fr' if placement == paths.QUIET else '<branch>'}`)"
         )
-    known, closed = _closed_already(view, space, root, fid, branch, froot)
+    known, closed, pushed = _closed_already(view, space, root, fid, branch, froot)
     if closed and known is not None:
-        return CloseOut("already", fid, branch, known.sha)
+        if pushed or placement != paths.QUIET:
+            return CloseOut("already", fid, branch, known.sha)
+        _push_record(root, space.root, fid)  # committed on local `fr`, its push refused
+        note = f"pushed the merged record of {fid} committed earlier"
+        return CloseOut("already", fid, branch, known.sha, notices=(note,))
     mview = merged_features(space, root, forge=forge)
     merged = mview.get(fid)
     if merged is None:

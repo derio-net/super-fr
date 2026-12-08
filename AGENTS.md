@@ -303,6 +303,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     fast-forwards and runs the repo's `post_merge` argument list through
     `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
     `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
+    Under quiet and stealth a close-out is `fr.closeout.close_out` (`fr closeout feature`,
+    spec `2026-12-03-metadata-off-product-branch` R8-R12): Test Plan outcomes checked, the
+    run's out-of-scope findings filed by `archive_followups`' own code, the `merged:` record
+    and the feature's own repriced usage files in one commit on the placement branch, one
+    push, no PR; a held one returns `held` with its reasons (exit 1) and writes nothing. The
+    driver and the gate walkers still use the collected close-out until they call it.
     **One merge path** (2026-11-19 spec `wave-merge-queue`, R22, R23, R32): the per-merge
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,

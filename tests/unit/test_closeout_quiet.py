@@ -582,3 +582,27 @@ def test_repricing_from_bs_workspace_writes_below_a_only(
         (froot_a / KIND_DIRS["usage"] / "ra.yaml").resolve()
     ]
     assert _tree_bytes(quiet, b_dirs) == before
+
+
+def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
+    quiet: Product, pushes: list[str]
+) -> None:
+    """An earlier close-out whose push was refused left its commit on local `fr` (or a
+    `fr archive --branch` did): the next call pushes it and writes nothing new."""
+    from fr.closeout import close_out
+
+    merged(quiet, finding=False)
+    assert git(quiet.root, "rev-parse", "origin/fr") == git(quiet.space.root, "rev-parse", "HEAD")
+    from fr.placement.merged import append_record
+
+    sha = git(quiet.root, "rev-parse", "origin/main").strip()
+    append_record(quiet.feature_root("a"), sha, (git(quiet.root, "rev-parse", "feat/a").strip(),))
+    git(quiet.space.root, "add", "-A", "--", "features/feat__a")
+    git(quiet.space.root, "commit", "-qm", "chore(fr): record a merged")
+    head = git(quiet.space.root, "rev-parse", "HEAD").strip()
+
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert out.state == "already"
+    assert pushes == ["fr"]
+    assert _origin_fr(quiet) == head

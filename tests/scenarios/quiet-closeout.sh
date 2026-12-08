@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rows post-merge-status-in-fold and gate-pass-walks-owed (spec
 # 2026-12-03-metadata-off-product-branch R6, R7; plan 2026-12-07-readers-and-closeout
-# phase 4).
+# phase 4), then closeout-no-pr and closeout-held-is-loud (R8, R9; phase 5).
 #
 # A quiet repo (origin/fr-config says placement: quiet) with a local bare origin. feat/a
 # adds a row and merges into main by a merge commit, which freezes features/feat__a/ on
@@ -10,6 +10,12 @@
 # as it was, and writes nothing below feat/c's root. A second clone of origin, which never
 # ran fr, reads the row as walked. The same change for feat/b, which has not merged, is
 # refused and names feat/b. Nothing reaches a forge: the fake `gh` refuses every call.
+#
+# Then feat/d merges with a two-step Test Plan, one step recorded. `fr closeout feature`
+# exits 1 naming the unrecorded step and the command that records it, and writes nothing;
+# once the step is recorded it closes d out in exactly one new commit on origin's `fr`,
+# with no other ref of origin changed (no chore/archive-* or chore/closeout-* branch), and
+# a second run prints `already closed out` and changes nothing.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -103,4 +109,85 @@ require_exit 0 "$out"
 expect_grep 'walked: 1' "$out" "the second clone folds the ledger amendment"
 run_fr out validate artifacts
 require_exit 0 "$out"
+
+# --- R8, R9: the close-out is one push of fr, held loudly ------------------------------
+cd "$base" || fail "cd $base"
+frwt="$HOME/.cache/fr/worktrees/$repo/fr"
+dslug=2026-12-08-d
+enter feat/d
+dws="$(pwd)"
+droot="$frwt/features/feat__d"
+mkdir -p "$droot/docs/superpowers/specs" "$droot/docs/superpowers/runs"
+cat > "$droot/docs/superpowers/specs/$dslug-design.md" <<MD
+# D
+
+## Requirements
+
+| ID | Requirement |
+|---|---|
+| R1 | It spins. |
+
+## Test Plan
+
+1. Run the widget and see it spin.
+2. Read the log.
+MD
+cat > "$droot/docs/superpowers/runs/rd.yaml" <<YAML
+run: rd
+workflow: fr-goal@1
+branch: feat/d
+started: '2026-12-08T09:00:00Z'
+cursor: deliver
+steps:
+  brainstorm:
+    state: done
+    emitted:
+      spec: docs/superpowers/specs/$dslug-design.md
+  deliver: {state: done}
+YAML
+run_fr out journal add --scope spec --slug "$dslug" --kind discovery --id test-plan-step-1 \
+  --title "Test Plan step 1: ran" --body "Evidence: it spun"
+require_exit 0 "$out"
+git -C "$frwt" add -A -- features/feat__d && git -C "$frwt" commit -qm "chore(fr): d's run and spec" \
+  || fail "commit d's run and spec"
+run_fr out push
+require_exit 0 "$out"
+merge feat/d
+
+cd "$base" || fail "cd $base"
+run_fr out closeout feature --feature feat__d
+require_exit 1 "$out"
+flat="$(printf '%s' "$out" | tr '\n' ' ')"
+expect_grep 'Test Plan step 2' "$flat" "the held close-out names the step with no outcome"
+expect_grep 'fr closeout outcome --run rd --step 2 --ran' "$flat" "and the command that records it"
+refuse_grep 'closed out' "$flat" "a held close-out never says closed out"
+git --git-dir="$origin" cat-file -e fr:features/feat__d/merged.yaml 2>/dev/null \
+  && fail "a held close-out wrote the merged record"
+
+cd "$dws" || fail "cd $dws"
+run_fr out journal add --scope spec --slug "$dslug" --kind discovery --id test-plan-step-2 \
+  --title "Test Plan step 2: ran" --body "Evidence: the log is clean"
+require_exit 0 "$out"
+git -C "$frwt" push -q origin fr || fail "push d's outcome"
+
+cd "$base" || fail "cd $base"
+git fetch -q origin || fail "fetch"
+fr_before="$(git --git-dir="$origin" rev-parse fr)"
+refs_before="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/fr ')"
+run_fr out closeout feature --feature feat__d
+require_exit 0 "$out"
+expect_grep 'closed out: feat__d' "$out" "the close-out says it closed d out"
+fr_after="$(git --git-dir="$origin" rev-parse fr)"
+[ "$(git --git-dir="$origin" rev-list --count "$fr_before..$fr_after")" = 1 ] \
+  || fail "the close-out is not exactly one commit on origin's fr"
+refs_after="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/fr ')"
+[ "$refs_after" = "$refs_before" ] || fail "the close-out moved another ref of origin: $refs_after"
+git --git-dir="$origin" for-each-ref --format='%(refname)' | grep -q 'chore/\(archive\|closeout\)-' \
+  && fail "the close-out opened a housekeeping branch"
+git --git-dir="$origin" cat-file -e fr:features/feat__d/merged.yaml || fail "no merged record on fr"
+
+run_fr out closeout feature --feature feat__d
+require_exit 0 "$out"
+expect_grep 'already closed out' "$out" "a second close-out says so"
+[ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_after" ] || fail "a second close-out wrote"
 echo "ok: quiet-closeout"
