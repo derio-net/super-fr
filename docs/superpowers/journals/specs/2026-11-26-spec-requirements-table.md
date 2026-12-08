@@ -180,3 +180,10 @@ Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on
 Step: pre-merge — CI: `tests/unit/test_spec_requirements_prose.py` pins the fr-brainstorming §2 table wording, and the mirror tripwires stay green (row `spec-requirements-table-read`).
 
 Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_prose.py and the OpenCode and Hermes mirror tripwires passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-08T18:12:03+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: pre-merge — candidate: `tests/scenarios/spec-requirements-table.sh` installs the branch through `.fr/candidate-install`, migrates a fixture repo holding a list spec with a wrapped requirement, and checks that the spec is now a stamped table, that the installed `fr`'s `fr.requirements` reads it to the same ids and joined text as before, and that `fr validate artifacts` passes on it (row `spec-requirements-table-migrate`).
+
+Evidence: tests/scenarios/spec-requirements-table.sh passed via test_scenarios.py::test_spec_requirements_table on main f2612ec9f
