@@ -879,3 +879,8 @@ No closing keyword; the quiet path emits no Closes line at all (discharge does n
 ### p6-r6-r8-verbatim-facts · decision · p6-r6, p6-r8: list-form requirements verbatim; old facts.json export key dropped on read (phase 6)
 
 requirements_text uses the list walk's own first and last line; load_facts pops config.<repo>.export, the refusal stays for .fr/triage.yaml.
+
+<!-- fr:journal kind=decision scope=plan id=p6-r10-r14-ladder created=2026-12-08T14:07:28+00:00 phase=6 -->
+### p6-r10-r14-ladder · decision · p6-r10..r14: size ladder, spec decision, code spans, open fences, cut links (phase 6)
+
+Cut ladder: cuttable sections, then Findings, then Requirements, then a PrBodyRefused naming forge.pr_body: minimal; Closes and historical lines never cut. Spec journal decision p6-r18-cut-rule records the rule (R18 wording amendment owed with d-quiet-one-way). Neutralising skips code spans and fenced lines; pasted blocks that leave a fence open become a pointer; Shape links <run>.shape.md, lenses and tests say the run's cursor.
