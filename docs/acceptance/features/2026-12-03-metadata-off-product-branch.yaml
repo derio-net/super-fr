@@ -727,3 +727,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_green_recorded_export_pr_is_merged_at_its_recorded_head_and_recorded
     why: 'R16: the export PR is no longer a queue entry the driver opens'
+  - row: triage-archive-pr-conflict-handed
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_conflicting_export_pr_goes_straight_to_needs_you_with_stop_key_export_repo
+    why: 'R16: no export PR exists to conflict'
