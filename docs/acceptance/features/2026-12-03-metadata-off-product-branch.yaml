@@ -169,9 +169,13 @@ rows:
       linked to the tracker; only a pass whose walks ran records them walked.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_cmd.py#test_walks_owed_passes_with_its_tracker_in_the_marker
+      - super-fr:tests/unit/test_triage_batch_closeout.py#test_an_owed_gate_records_no_ran_outcome_for_its_steps_and_links_its_tracker
+    status: ci
+    notes: the walks field in the gate-pass marker and the close-out's skip-and-link
+      unit-pinned
   - id: closeout-no-pr
     capability: close-out
     acceptance: With artifacts on the fr branch, a landed batch is closed out by one
