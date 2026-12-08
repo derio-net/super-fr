@@ -74,7 +74,19 @@ def _ls(repo: Path, commit: str, prefix: str, *, recursive: bool = True) -> list
     base = prefix.rstrip("/")
     out = _git(repo, [*args, "--end-of-options", commit, "--", f"{base}/" if base else "."])
     names = [raw.decode("utf-8", "surrogateescape") for raw in out.split(b"\0") if raw]
+    for name in names:
+        if unsafe_path(name):
+            raise ViewUnreachable(
+                f"{name!r} at {commit[:12]} in {repo} has a component (empty, `.`, `..` or "
+                "`.git`) that would write outside a copy of the tree; refusing to read it"
+            )
     return [n for n in names if not base or n.startswith(f"{base}/")]
+
+
+def unsafe_path(rel: str) -> bool:
+    """A tree path no copy of the tree may be written from: a component that is empty, `.`
+    or `..` (it leaves the root) or that casefolds to `.git` (it plants git's own files)."""
+    return any(part in ("", ".", "..") or part.casefold() == ".git" for part in rel.split("/"))
 
 
 def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:

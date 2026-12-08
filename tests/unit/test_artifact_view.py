@@ -322,3 +322,31 @@ def test_files_below_reads_only_that_folder_of_the_kind(quiet: Product) -> None:
     assert set(view.files("plan", branch="feat/a")) == {"p1/01.yaml", "p2/01.yaml"}
     with pytest.raises(view_mod.ViewUnreachable):
         view.files("plan", branch="feat/a", below="../run")
+
+
+def _crafted_commit(root: Path, *entries: tuple[str, str]) -> str:
+    """A commit whose root tree holds *entries* (name, blob text) with names `git add`
+    would refuse (`..`, `.git`), built with `hash-object --literally` as a hostile remote could."""
+    import subprocess
+
+    def run(*args: str, data: bytes | None = None) -> str:
+        done = subprocess.run(["git", *args], cwd=root, input=data, capture_output=True, check=True)
+        return done.stdout.decode().strip()
+
+    body = b""
+    for name, text in entries:
+        blob = run("hash-object", "-w", "--stdin", data=text.encode())
+        body += b"100644 " + name.encode() + b"\0" + bytes.fromhex(blob)
+    tree = run("hash-object", "-t", "tree", "-w", "--stdin", "--literally", data=body)
+    return run(
+        "-c", "user.name=t", "-c", "user.email=t@example.com", "commit-tree", tree, "-m", "x"
+    )
+
+
+@pytest.mark.parametrize("name", ["..", ".git", ".GIT", "."])
+def test_p3_r1_a_tree_path_that_leaves_the_root_or_plants_dot_git_is_refused(
+    quiet: Product, name: str
+) -> None:
+    commit = _crafted_commit(quiet.root, (name, "owned"), ("ok.txt", "fine"))
+    with pytest.raises(view_mod.ViewUnreachable, match="refusing to read"):
+        view_mod._ls(quiet.root, commit, "")
