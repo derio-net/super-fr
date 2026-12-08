@@ -24,8 +24,8 @@ from tests.unit.test_usage_compare import (
     NO_USAGE_CURSOR,
     V4_CURSOR,
     V8_CURSOR,
-    _finding,
     _fig,
+    _finding,
     _journal,
     _usage,
 )
