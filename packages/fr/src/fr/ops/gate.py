@@ -211,11 +211,14 @@ class OpsTree(Protocol):
         (`--force-with-lease`); without, only as a new branch (refusing an existing one)."""
         ...
 
-    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
         """What the ops changed in the product (spec 2026-12-03-metadata-off-product-branch
-        R8a), after a fetch: the paths the ops branch's own commits changed since it forked
-        from `origin/<default>` that still differ from that tip, and the paths uncommitted
-        in the workspace (untracked ones included), each sorted."""
+        R8a), after a fetch: the paths the ops branch's own commits changed since *since*
+        (the head an earlier code PR carried), else since it forked from `origin/<default>`,
+        that still differ from that tip, and the paths uncommitted in the workspace
+        (untracked ones included), each sorted."""
         ...
 
 
@@ -237,6 +240,10 @@ class GateForge(Protocol):
     def open_pr_for_head(self, repo: str, branch: str) -> dict[str, Any] | None: ...
 
     def pr_create(self, repo: str, *, head: str, base: str, title: str, body: str) -> int: ...
+
+    def create_pr(
+        self, repo: str, *, head: str, base: str, title: str, body: str, draft: bool
+    ) -> dict[str, Any]: ...
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]: ...
 
@@ -318,6 +325,10 @@ class GateState(Protocol):
 
     def set_pushed(self, sha: str) -> None: ...
 
+    def carried(self) -> str | None: ...
+
+    def set_carried(self, sha: str) -> None: ...
+
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None: ...
 
     def reopened(self) -> tuple[frozenset[str], frozenset[str]]: ...
@@ -392,6 +403,16 @@ class HostGateState:
 
     def set_pushed(self, sha: str) -> None:
         self._write({**self._data(), "pushed": sha})
+
+    def carried(self) -> str | None:
+        """The ops branch's head the last code PR carried under quiet and stealth (spec
+        2026-12-03-metadata-off-product-branch R8a, p9-r4): what came before it is never
+        carried again."""
+        carried = self._data().get("carried")
+        return str(carried) if carried is not None else None
+
+    def set_carried(self, sha: str) -> None:
+        self._write({**self._data(), "carried": sha})
 
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None:
         data = self._data()
@@ -565,6 +586,13 @@ def valid_sha(sha: str, what: str) -> str:
 # ------------------------------------------------------------------------- context
 
 
+def own_remote(gate: Gate, tree: OpsTree, remote: str) -> bool:
+    """Whether the remote ops branch at *remote* is a push of fr's own: a commit the ops
+    branch holds that is not a default-branch commit (a branch someone else made at a
+    default-branch commit is not fr's to move; review p7-r5, p9-r2)."""
+    return tree.is_ancestor(remote) and not tree.in_default(remote, gate.default)
+
+
 @dataclass(frozen=True)
 class GateTarget:
     """What the command resolved: the run, its PR, its plan and the ops profile."""
@@ -724,12 +752,7 @@ class Gate:
             # a stage that died after its push, before it recorded it (R14): record, push nothing
             self.state.set_pushed(remote)
             return
-        if (
-            remote is not None
-            and remote != lease
-            and tree.is_ancestor(remote)
-            and not tree.in_default(remote, self.default)
-        ):
+        if remote is not None and remote != lease and own_remote(self, tree, remote):
             # a push this run made earlier and never recorded: the head holds commits of
             # this run's own. A default-branch commit is in the history too, but a branch
             # someone else made there is not fr's to replace (review p7-r5)

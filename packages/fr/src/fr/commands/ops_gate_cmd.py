@@ -159,10 +159,13 @@ class OpsWorkspace:
         out = git(["ls-remote", "origin", f"refs/heads/{branch}"], self.path).split()
         return out[0] if out else None
 
-    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
         """R8a (spec 2026-12-03-metadata-off-product-branch): what the ops branch's own
-        commits changed since it forked from `origin/<default>` and that still differs from
-        that tip (a change the default branch already holds is not carried again), and the
+        commits changed since *since* (the head an earlier code PR carried, p9-r4), else since
+        it forked from `origin/<default>`, and that still differs from that tip (a change the
+        default branch already holds is not carried again), and the
         workspace's uncommitted paths, untracked ones included. NUL-separated, quoting off,
         renames off, so a moved file names both sides."""
         from fr.triage.gitseam import git, git_bytes
@@ -173,8 +176,12 @@ class OpsWorkspace:
 
         git(["fetch", "--quiet", "origin"], self.path)
         base = f"origin/{default}"
-        own = entries("diff", "-z", "--name-only", "--no-renames", "--merge-base",
-                      "--end-of-options", base, "HEAD")  # fmt: skip
+        if since is None:
+            own = entries("diff", "-z", "--name-only", "--no-renames", "--merge-base",
+                          "--end-of-options", base, "HEAD")  # fmt: skip
+        else:
+            own = entries("diff", "-z", "--name-only", "--no-renames", "--end-of-options",
+                          since, "HEAD")  # fmt: skip
         differs = entries("diff", "-z", "--name-only", "--no-renames", "--end-of-options",
                           base, "HEAD")  # fmt: skip
         status = entries("status", "-z", "--porcelain", "--untracked-files=all", "--no-renames")

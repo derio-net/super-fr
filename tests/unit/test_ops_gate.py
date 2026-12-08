@@ -254,8 +254,11 @@ class FakeTree:
     def in_default(self, sha: str, default: str) -> bool:
         return sha in self.default_contains
 
-    def product_changes(self, default: str) -> tuple[list[str], list[str]]:
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
         self.calls.append(("product_changes", default))
+        self.since = since
         return list(self.product_committed), list(self.product_uncommitted)
 
     def merge_commit(self, ref: str, message: str) -> str:
@@ -495,6 +498,13 @@ class FakeForge:
         self.calls.append(("pr_create", {"head": head, "base": base}))
         self.open_prs[head] = 9
         return 9
+
+    def create_pr(
+        self, repo: str, *, head: str, base: str, title: str, body: str, draft: bool
+    ) -> dict[str, Any]:
+        self.calls.append(("create_pr", {"head": head, "base": base, "draft": draft}))
+        self.open_prs[head] = 9
+        return {"number": 9, "url": "u"}
 
 
 class FakePrompt:
