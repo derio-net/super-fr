@@ -522,3 +522,8 @@ Supersedes p4-gated-walk-every-instance after review p4-r1..r3. On a row whose s
 ### p4-ledger-bad-files-dropped · decision · A ledger file the fold cannot trust is dropped whole with a notice, never a FoldError (phase 4)
 
 Review p4-r6: the fr branch is unreviewed, so a ledger fragment that defines rows, does not parse, names another repo or a feature its owner's frozen root does not hold, or sits nested or not as .yaml, is dropped with a notice (as an unreadable ledger root already was) and listed in Effective.ledger_dropped; raising would let one planted file break every view.
+
+<!-- fr:journal kind=decision scope=plan id=p4-move-refuses-ledger created=2026-12-08T05:31:21+00:00 phase=4 -->
+### p4-move-refuses-ledger · decision · A move away from quiet refuses while a ledger exists (phase 4)
+
+Operator, 2026-12-08 (spec decision d-quiet-one-way: repo -> quiet is one-way, moving back to repo is not supported): a move away from quiet refuses while a ledger exists instead of carrying it. Supersedes p4-move-carries-ledger and p4-move-carries-only-what-the-fold-counts.
