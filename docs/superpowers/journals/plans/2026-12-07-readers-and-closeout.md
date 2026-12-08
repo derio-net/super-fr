@@ -1099,3 +1099,127 @@ test_the_phase_dispatch_brief_names_no_literal_path builds the implement-phase b
 ### p7-r9-resolved · finding [fixed] · resolves p7-r9: the spec-path-to-slug rewrite left doubled 'the spec' wording in AGENTS.md and docs pages (phase 7)
 
 Doubled wording removed at AGENTS.md:836, docs/cloud-setup.md, docs/merge-protection.md and docs/ops.md; a regex over every branch-changed file finds no more (70fae296a).
+
+<!-- fr:journal kind=decision scope=plan id=p8-path-from-placements created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-path-from-placements · decision · The pass chooses the in-process close-out from the existing Snapshot.placements, and the snapshot reads it before the landed loop (phase 8)
+
+`Snapshot.placements` (repo -> placement, read from the clone's settings by
+`_placements`) already existed for the queue; the pass reuses it instead of a new field
+(`placements.get(repo, "repo") != "repo"`), so batch_drive.py grows by one field
+(`closeout_reasons`) and one branch with a lazy import. The snapshot now computes
+`qrepos` and `placements` before the landed loop, so a quiet batch reads no hand
+close-out PR, never joins `due` (no runner probe, no collected read, no migration wait)
+and asks `_archived` for the close-out record. A repo whose settings cannot be read is
+`repo`, as before.
+
+<!-- fr:journal kind=decision scope=plan id=p8-closeout-fr-action created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-closeout-fr-action · decision · A new action kind closeout-fr; closed or already is recorded as the batch's archived closeout event (phase 8)
+
+`batch_closeout.quiet_closeout` plans `closeout-fr` (key: the batch branch) for a
+landed, ungated, due batch of a quiet or stealth repo: no wave or repo wait. The
+executor (`ArchiveConflictMixin._close_out_fr`, one-line delegate in `_act`) calls the
+port `close_out_here` (`fr.closeout.close_out` with `close_out_forge`). `closed` and
+`already` append `CloseoutEvent(runner="hand", handle="fr closeout feature <id>",
+archived=ARCHIVED_BY_UNKNOWN_PR)`, which `is_finished` and the queue's drain already
+read as finished. A refusal writes nothing and is planned again next pass. The ports
+are named `close_out_here` and `close_out_reasons` (not `close_out`): the ports
+tripwire pins each field to the command module name it reads.
+
+<!-- fr:journal kind=decision scope=plan id=p8-hold-reasons-probe created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-hold-reasons-probe · decision · A quiet hold is retried only when close_out_reasons, a read that writes nothing, finds different reasons (phase 8)
+
+A held result appends one `CloseoutHoldEvent` (item = feature id, reason = sorted
+reasons joined by `; `) only when it differs from the standing hold. For a due quiet
+batch with a hold, the snapshot asks the port `close_out_reasons`
+(`fr.closeout.close_out_reasons`: `_read_feature` through the view, no write) and stores
+the joined reasons in `Snapshot.closeout_reasons` ("" for none). The pass plans the
+close-out again only when they differ; reasons that were not read keep the hold, which
+is one `closeout-held` Need. A hold the read cannot see (a filing failure inside the
+lock) therefore reads as changed and is retried each pass, with no new event while the
+reason is the same. Under `repo` the reader `closeout_hold` is unchanged.
+
+<!-- fr:journal kind=decision scope=plan id=p8-walker-runs-the-verb created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-walker-runs-the-verb · decision · The last gate walker pushes its evidence, then runs fr closeout feature in its workspace (phase 8)
+
+`ops.placement_writes.archive_record` (stage 8, and the tester walker's last publish)
+commits the stage's evidence, pushes the placement branch (the close-out reads the
+outcomes at the ref), then runs `fr closeout feature --feature <branch>` instead of
+`fr archive --branch`. Exit 1 returns the printed reasons as `held:` lines: the tester
+walk exits 1 with the instance unfinished, and stage 8 is left unrecorded
+(`finish(done=False)`), so a rerun closes out once the hold clears. Exit 2 is the
+stage's failure. Three phase-4-era tests in test_ops_gate_quiet_writes that asserted
+`fr archive --branch` were rewritten to the new behaviour.
+
+<!-- fr:journal kind=decision scope=plan id=p8-r8a-where-outcomes-land created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-r8a-where-outcomes-land · decision · R8a read as - Test Plan outcomes stay in the feature root's spec journal on fr; walks and gate passes are the ledger root's (phase 8)
+
+`close_out` reads each run's Test Plan outcomes from the spec journal in the feature
+root at the placement ref, so the walkers' `fr closeout outcome` writes stay there
+(committed by `commit_evidence`, pushed by `push_placement`). Row walks already reach
+`ledger/<feature-id>/` through `fr acceptance set-status --feature` (phase 4), and gate
+passes through `gate-passes.yaml`. Nothing new is written to the ledger root here. The
+reviewer should confirm this reading of "every outcome ... in the feature's ledger root".
+
+<!-- fr:journal kind=decision scope=plan id=p8-no-product-branch created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-no-product-branch · decision · Under quiet the walkers still bring up a local workspace branch; it never reaches the product remote (phase 8)
+
+The tester walker's `chore/archive-<slug>` and the DevOps stage's `chore/ops-<slug>` are
+local fr worktrees acting for the feature: every `fr` command the walk runs needs a
+checkout whose space is the feature's root. Under quiet and stealth neither is ever
+committed or pushed (`publish` pushes the placement branch only, spec 2026-12-01 R14),
+and no PR is opened, so no branch or PR reaches the product remote. The tests assert no
+product commit or push and no pr_create. Removing the local worktree as well would need
+a different workspace for the walk; not done here.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-unconverted-helpers created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-unconverted-helpers · discovery · archive_allowed, attributed and Worktree.archive_moves were not converted; under quiet they are never reached (phase 8)
+
+Under quiet the snapshot reads no archive PR (`_archive_prs` returns []), no hand
+close-out PR and no migration wait (`_closeout_waits` skips the repo), and plans no
+collected close-out, so `archive_allowed`, `attributed` and `archive_moves` (only called
+on those paths) see no quiet input. `is_archived` keeps its repo meaning; the quiet
+answer is `fr.closeout.closed_out_at` through the view, called from `_archived`. None of
+the touched modules was in PENDING_READERS, so that list did not change.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-held-files created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-held-files · discovery · Held modules grew within budget, wave_driver_execute stays under 1,000 lines (phase 8)
+
+batch_drive.py 1836 -> 1844 (budget 1900): the `closeout_reasons` field and the quiet
+branch with its lazy import. triage_batch_cmd.py 2964 -> 2968 (budget 2972): two
+re-export imports and two `_late` ports. wave_driver_execute.py 980 -> 982 (layering
+limit 1000). The new logic lives in batch_closeout.py, wave_driver_archive.py,
+wave_driver_reads.py and fr/closeout.py.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-red-order created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-red-order · discovery · Which tests were seen red first (phase 8)
+
+The pure-pass tests (test_triage_batch_drive quiet_*) and the four walker tests in
+test_ops_gate_quiet were run and seen failing before the code. The closeout read-helper
+tests (test_closeout_quiet) and the driver-level drive tests
+(test_triage_collected_closeout_drive quiet_*) were written after the code they test and
+only seen green. test_repo_placement_keeps_the_verbs_hold_until_it_is_named is a pin.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-scenario-substitution created=2026-12-08T16:17:17+00:00 phase=8 -->
+### p8-scenario-substitution · discovery · The scenario drives the driver's ports and pure pass, not a full drive pass or a walker (phase 8)
+
+A drive pass and both gate walkers need a forge (PR views, labels, gate passes), and a
+scenario reaches none (as p2-r4 found). tests/scenarios/quiet-closeout.sh now merges a
+feat/e with an unrecorded step and, with the installed candidate's
+`command_ports()`, reads its hold reasons (no write), runs `drive_pass` on a quiet
+snapshot (one `closeout-fr`, no collected close-out), gets a held in-process close-out,
+then after the outcome is recorded closes e out in exactly one commit of origin's fr with
+no other ref moved. The executor and the walkers are covered by unit tests with fakes.
+
+<!-- fr:journal kind=finding scope=plan id=p8-ops-product-files-pr created=2026-12-08T16:17:17+00:00 phase=8 state=open review_scope=out -->
+### p8-ops-product-files-pr · finding [open] (reviewer: out of scope) · R8a's chore/ops PR for ops that changed product files is not implemented under quiet (phase 8)
+
+R8a: "When an op did change product files, chore/ops-<slug> holds only those and is a
+code PR like any other." Under quiet and stealth the DevOps stage never pushes the ops
+branch (spec 2026-12-01 R14), so an op's product change made in the ops workspace is not
+carried to any PR. Plan phase 8's steps do not name this part; it belongs with the queue
+plan's code-PR rule (gates-and-queue).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t1 created=2026-12-08T16:17:17+00:00 phase=8 -->
+### no-refactor-p8-t1 · discovery · no-refactor-because P8.T1 (phase 8)
+
+the in-process path was written as separate units from the start (fr.closeout's three read/run helpers, batch_closeout.quiet_closeout, the reads mixin's _quiet/_quiet_reasons, the archive mixin's _close_out_fr) with one-line delegates in the held files; the walker change replaced archive_record's body in place, so nothing duplicated was left to fold
