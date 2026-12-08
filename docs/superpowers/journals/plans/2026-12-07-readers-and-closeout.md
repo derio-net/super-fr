@@ -512,3 +512,8 @@ the three marker readers now share parse_gate_pass, which removed the prefix mat
 ### p4-move-carries-only-what-the-fold-counts · decision · A placement move carries exactly the ledger fragments and amendments the quiet fold counts, else refuses (supersedes p4-move-carries-ledger) (phase 4)
 
 Supersedes p4-move-carries-ledger, which as built appended every ledger amendment and dropped ledger rows silently, so an unlabelled gated walk counted after a move to repo (review p4-r7). The move carries the fold's own verdict: the ledger fragments read_ledgers parsed and admitted, minus the amendments the gate condition refused, never bytes re-read from the moving ref. It refuses, naming each file or row and why, while any of a feature's ledger files was dropped or not read, or had an amendment kept out. gate-passes.yaml is still not carried: it repeats the PR's gate-pass record.
+
+<!-- fr:journal kind=decision scope=plan id=p4-ledger-gate-judged-before-by-owner created=2026-12-08T05:21:44+00:00 phase=4 -->
+### p4-ledger-gate-judged-before-by-owner · decision · The ledger gate is judged from the row before the amendment, with the owning PR's labels, failing closed (supersedes p4-gated-walk-every-instance) (phase 4)
+
+Supersedes p4-gated-walk-every-instance after review p4-r1..r3. On a row whose strategy before the amendment names a post-merge gate, a ledger amendment that leaves a debt status or retires the row counts only when the merged PR owning the row has passed every instance of that gate it holds; one that changes verify never counts; a strategy that does not resolve counts as gated. The labels are the ledger feature's own only when that feature created the row or its frozen fragments amend it, else the owning feature's.
