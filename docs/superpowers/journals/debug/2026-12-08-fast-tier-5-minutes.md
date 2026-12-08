@@ -22,3 +22,8 @@ Tested 09:10-09:18 (load 13-50; the other run's 8 workers busy): a random 40-fil
 ### rc-child-temproot · root-cause · A pytest started by a test cleans the host's shared 13 GB temp root at exit while the test waits
 
 Every pytest process runs _pytest.pathlib.cleanup_numbered_dir over $TMPDIR/pytest-of-<user>/ at exit, deleting the old numbered dirs that no live session locks. On this host that root held 13 GB from earlier full runs. On 2026-12-08 08:34-09:04 an inner pytest started by tests/unit/test_suite_isolation_inherited_columns.py spent ~30 min in atexit_callfuncs (sampled), holding one xdist worker; the same command run standalone took 9 s. Reproduced in a private root: a trivial pytest deleted pytest-1 and pytest-2, two other sessions' dirs, at exit. Seven test files start an inner pytest.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-selection created=2026-12-08T08:18:16+00:00 -->
+### rc-selection · root-cause · --fr-scope keeps most of the suite for a branch touching widely imported modules, and collects all of it in every worker
+
+For feat/metadata-off-product-branch: 612 of 1,086 test files, ~4,490 CI-s. Direct importers of changed modules alone are ~2,490 CI-s, so no import rule can reach 5 minutes; the tier needs a time budget. Two smaller leaks: a run artifact (a plan's _meta.yaml, 01.yaml) selected every test that names that file name (94 files each), and every xdist worker collected all 24,698 items (~40 s each) before deselecting.
