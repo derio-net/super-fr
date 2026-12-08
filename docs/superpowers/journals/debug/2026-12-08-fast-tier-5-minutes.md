@@ -115,3 +115,8 @@ On a docs-only change the own_artifacts files are the only selected files, so th
 ### d-r8-resolved · finding [fixed] · resolves d-r8: no test covers the deadline across xdist workers
 
 test_the_deadline_is_counted_under_xdist runs the session repo at -n 2 with deadline 0: 4 skipped and the count line. c6188aade
+
+<!-- fr:journal kind=discovery scope=debug id=d-changed-test-cost created=2026-12-08T09:30:37+00:00 -->
+### d-changed-test-cost · discovery · A changed test file always runs, so editing an expensive one costs its full time
+
+This branch's own tier at load 12-17: 195 passed in 10 min 22 s, nearly all of it test_dispatch_lint_corpus.py (101 s in CI, several minutes on an efficiency core), which the branch edits (its timeout). Rank 0 (a test file the change wrote or edited) is kept whatever it costs, by design: those are the tests the change is about. The deadline cuts only tests not yet started, so one long test sets the floor.
