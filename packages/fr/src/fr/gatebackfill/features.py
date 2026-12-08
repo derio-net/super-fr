@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts.paths import KIND_DIRS, outside_repo
-from fr.artifacts.view import view_for
+from fr.artifacts.view import unsafe_path, view_for
+from fr.settings import SettingsError
 
 _scratch: list[Path] = []
 
@@ -68,10 +69,15 @@ def held(root: Path, kinds: tuple[str, ...], *, folders: bool = False) -> list[H
 def materialised(kind: str, entry: Held, *, folder: bool = False) -> Path:
     """The path of *entry* of *kind* in the scratch directory: the file, or with *folder* the
     folder holding its files. Rewritten at each call, so it is never staler than the read."""
-    base = _scratch_dir() / kind / entry.feature
+    top = _scratch_dir().resolve()
+    base = top / kind / entry.feature
     target = base / entry.name
     for rel, text in entry.files.items():
         path = target / rel if folder else base / rel
+        if not path.resolve().is_relative_to(top) or unsafe_path(
+            f"{entry.feature}/{entry.name}/{rel}"
+        ):
+            raise SettingsError(f"{rel!r} of {entry.feature}/{entry.name} would land outside {top}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", errors="surrogateescape")
     if folder:
@@ -95,3 +101,32 @@ def history_path(root: Path, feature: str, kind: str, name: str) -> tuple[Path, 
     view = view_for(root)
     rel = f"{view.prefix}/{feature}/{KIND_DIRS[kind]}/{name}"
     return view.repo, view.ref or "", rel
+
+
+def scratch_feature(path: str | Path) -> str | None:
+    """The feature id a `materialised` path belongs to, or None for any other path: such a
+    path is a local temp file, deleted at exit, and is never printed (it would be posted
+    into forge tracker bodies)."""
+    if not _scratch:
+        return None
+    try:
+        parts = Path(path).resolve().relative_to(_scratch[0].resolve()).parts
+    except ValueError:
+        return None
+    return parts[1] if len(parts) > 2 else None
+
+
+def owner_note(root: Path, feature: str) -> str:
+    """A shell comment naming the feature that owns an artifact the printed command acts
+    on, and the branch its `OWNER` names: the artifact is on the placement's ref, not in
+    this checkout, so the command runs in that feature's workspace."""
+    branch = next((f.branch for f in view_for(root).features() if f.id == feature), None)
+    who = f"feature {feature}" + (f" (branch {branch})" if branch else "")
+    return f"# the artifact belongs to {who}: run this in that feature's workspace"
+
+
+def printable(root: Path, path: str, placeholder: str) -> tuple[str, str]:
+    """`(what to print, note)` for *path*: a scratch path becomes *placeholder* with the
+    owner's note; any other path is printed as is, with no note."""
+    fid = scratch_feature(path)
+    return (path, "") if fid is None else (placeholder, owner_note(root, fid))

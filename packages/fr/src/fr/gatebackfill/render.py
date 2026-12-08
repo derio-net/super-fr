@@ -52,6 +52,28 @@ def _unticked(root: Path, name: str, phase: int) -> tuple[list[str], str | None]
     return [], f"plan {name} has no phase {phase}"
 
 
+def spec_ref(root: Path, spec: str) -> tuple[str, str]:
+    """`(argument, owner note)` to print for a spec `find_spec` found: outside `repo` another
+    feature's spec is read from a scratch copy that no printed command may name, so it
+    prints as `<spec>` with a note naming the feature that owns it."""
+    from fr.gatebackfill import features
+
+    return features.printable(root, spec, "<spec>")
+
+
+def plan_ref(root: Path, name: str) -> tuple[str, str]:
+    """`(shell-quoted plan directory, owner note)` for the `fr plan edit` of plan *name*.
+    Outside `repo` a plan this checkout does not hold belongs to another feature: it prints
+    as `<plan-dir>` with a note naming that feature, never a path absent from the caller."""
+    from fr.gatebackfill import features
+
+    if features.outside(root) and not (artifact_root(root) / PLANS_REL / name).is_dir():
+        found = features.find_plan(root, name)
+        if found is not None:
+            return "<plan-dir>", features.owner_note(root, found[0])
+    return shlex.quote((PLANS_REL / name).as_posix()), ""
+
+
 def decision_commands(entry: PlanEntry, root: Path) -> tuple[list[str], str | None]:
     """`(commands, refusal)` for a `tick` or `na` decision (R11's table); any other decision
     prints nothing. A refusal names the decisions the key's kind accepts."""
@@ -67,20 +89,22 @@ def decision_commands(entry: PlanEntry, root: Path) -> tuple[list[str], str | No
         steps, why = _unticked(root, name, n)
         if why:
             return [], f"{entry.key}: {kind} refused: {why}{accepted}"
-        plan_dir = shlex.quote((PLANS_REL / name).as_posix())
+        plan_dir, owner = plan_ref(root, name)
+        tail = f"  {owner}" if owner else ""
         if kind == "tick":
-            return [f"fr plan edit {plan_dir} --tick {sid}" for sid in steps], None
+            return [f"fr plan edit {plan_dir} --tick {sid}{tail}" for sid in steps], None
         note = shlex.quote(f"n/a: {reason}")
         return [
-            f"fr plan edit {plan_dir} --tick {sid} --state - --note {note}" for sid in steps
+            f"fr plan edit {plan_dir} --tick {sid} --state - --note {note}{tail}" for sid in steps
         ], None
     if kind == "na" and k == "spec" and n is not None:
         spec = find_spec(root, name)
         if spec is None:
             return [], f"{entry.key}: spec not found in this checkout{accepted}"
+        arg, owner = spec_ref(root, spec)
         return [
-            f"fr closeout outcome --spec {shlex.quote(spec)} --step {n} --na "
-            f"--reason {shlex.quote(reason)} --supersede"
+            f"fr closeout outcome --spec {shlex.quote(arg)} --step {n} --na "
+            f"--reason {shlex.quote(reason)} --supersede" + (f"  {owner}" if owner else "")
         ], None
     if kind == "na" and k == "row":
         return [
@@ -89,10 +113,10 @@ def decision_commands(entry: PlanEntry, root: Path) -> tuple[list[str], str | No
         ], None
     hint = ""
     if k == "spec" and n is not None:
-        spec = find_spec(root, name) or "<spec>"
+        arg, owner = spec_ref(root, find_spec(root, name) or "<spec>")
         hint = (
-            f"; record it ran: fr closeout outcome --spec {shlex.quote(spec)} --step {n} "
-            '--ran --evidence "<what>" --supersede'
+            f"; record it ran: fr closeout outcome --spec {shlex.quote(arg)} --step {n} "
+            '--ran --evidence "<what>" --supersede' + (f"  {owner}" if owner else "")
         )
     return [], f"{entry.key}: {kind} refused: no command for this kind{hint}{accepted}"
 

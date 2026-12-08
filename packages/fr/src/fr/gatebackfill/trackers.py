@@ -203,13 +203,14 @@ def _journal_resolve(root: Path, key: str) -> str | None:
         parse_journal,
     )
 
-    def found(scope: str, slug: str, entries: list[Any]) -> str | None:
+    def found(scope: str, slug: str, entries: list[Any], note: str = "") -> str | None:
         still = set(open_owed_ids(entries))
         for e in entries:
             if e.kind == "owed" and e.id in still and owed_key(e) == key:
                 return (
-                    f"fr journal resolve --scope {scope} --slug {shlex.quote(slug)} "
+                    f"fr journal resolve --scope {shlex.quote(scope)} --slug {shlex.quote(slug)} "
                     f'--id {shlex.quote(e.id)} --state fixed --note "<why it is done>"'
+                    + (f"  {note}" if note else "")
                 )
         return None
 
@@ -220,7 +221,12 @@ def _journal_resolve(root: Path, key: str) -> str | None:
 
         by_dir = {sub: scope for scope, sub in SCOPE_DIRS.items()}
         for path, entries in read_journals(root).entries.items():
-            hit = found(by_dir.get(path.parent.name, path.parent.name), path.stem, entries)
+            scope = by_dir.get(path.parent.name)
+            if scope is None:  # a directory that is no journal scope is never a `--scope`
+                continue
+            mine = (below(artifact_root(root), "journal") / path.parent.name / path.name).is_file()
+            note = "" if mine else features.owner_note(root, path.parts[0])
+            hit = found(scope, path.stem, entries, note)
             if hit is not None:
                 return hit
         return None
@@ -243,8 +249,8 @@ def _journal_resolve(root: Path, key: str) -> str | None:
 def discharge_command(key: str, *, repo_root: Path) -> str:
     """The command(s) that discharge the owed *key* itself (spec §H step 4), one per line. Pure
     over the checkout; never raises: a key it has no command for says how to close it by hand."""
-    from fr.gatebackfill.candidates import PLANS_REL, find_spec, split_key
-    from fr.gatebackfill.render import _unticked
+    from fr.gatebackfill.candidates import find_spec, split_key
+    from fr.gatebackfill.render import _unticked, plan_ref, spec_ref
 
     journal = _journal_resolve(repo_root, key)
     if journal is not None:
@@ -257,16 +263,17 @@ def discharge_command(key: str, *, repo_root: Path) -> str:
             '--strategy "<strategy>" --notes "<what passed>" ' + feature_flag(repo_root, name)
         )
     if kind == "spec" and n is not None:
-        spec = find_spec(repo_root, name) or "<spec>"
+        arg, owner = spec_ref(repo_root, find_spec(repo_root, name) or "<spec>")
         return (
-            f"fr closeout outcome --spec {shlex.quote(spec)} --step {n} --ran "
-            '--evidence "<what>" --supersede'
+            f"fr closeout outcome --spec {shlex.quote(arg)} --step {n} --ran "
+            '--evidence "<what>" --supersede' + (f"  {owner}" if owner else "")
         )
     if kind == "plan" and n is not None:
         steps, why = _unticked(repo_root, name, n)
         if steps:
-            plan_dir = shlex.quote((PLANS_REL / name).as_posix())
-            return "\n".join(f"fr plan edit {plan_dir} --tick {sid}" for sid in steps)
+            plan_dir, owner = plan_ref(repo_root, name)
+            tail = f"  {owner}" if owner else ""
+            return "\n".join(f"fr plan edit {plan_dir} --tick {sid}{tail}" for sid in steps)
         return f"{key}: nothing to tick ({why or 'every step is ticked'}); close it by hand"
     ref = key.partition(":")[2]
     return f"close {ref or key} by hand"

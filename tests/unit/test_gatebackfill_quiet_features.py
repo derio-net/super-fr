@@ -16,7 +16,7 @@ import pytest
 from fr.acceptance.fold import clear_fold_cache
 from fr.artifacts.paths import KIND_DIRS
 from fr.cli import app
-from fr.gatebackfill import candidates, delivery, trackers
+from fr.gatebackfill import candidates, delivery, render, trackers
 from fr.gatebackfill.candidates import Candidate
 from fr.gatebackfill.forge import Git
 from fr.run.cursors import every_cursor
@@ -71,7 +71,9 @@ def test_status_lists_another_features_owed_artifacts_and_its_archive_command(
     flat = " ".join(result.output.split())
     assert "fr archive --branch feat/b" in flat  # the archivable plan of feature b
     assert "fr archive docs/superpowers/plans" not in flat
-    assert "owed (4)" in flat  # feature a's debug journal, spec, orphan journal and run
+    # feature a's debug journal, spec, orphan journal and run, and feature b's run: a merged
+    # feature owes its live artifacts until its `merged:` record (R25), which neither has
+    assert "owed (5)" in flat
     assert flat.count("fr archive --branch feat/a") == 4
 
 
@@ -168,3 +170,50 @@ def test_an_unreadable_fr_branch_refuses_the_cursor_read(quiet: Product) -> None
 
     with pytest.raises(ViewUnreachable, match="git fetch origin fr"):
         every_cursor(quiet.root)
+
+
+def test_p3_r2_a_materialised_file_cannot_leave_the_scratch_directory() -> None:
+    from fr.gatebackfill.features import Held, materialised
+    from fr.settings import SettingsError
+
+    for rel in ("../../escape.md", "sub/.git/config"):
+        with pytest.raises(SettingsError, match="outside"):
+            materialised("spec", Held("a", "x.md", {rel: "owned"}), folder=True)
+
+
+def test_p3_r3_a_journal_in_a_directory_that_is_no_scope_prints_no_command(
+    quiet: Product,
+) -> None:
+    from fr.journal.model import append_journal_entry, owed_body
+
+    from tests.unit.test_debt_quiet_features import _entry
+
+    _world(quiet)
+    quiet.feature("c")
+    key = "spec:2026-12-01-evil#step1"
+    body = owed_body(what="w", why="y", how="h", key=key)
+    path = quiet.feature_root("c") / KIND_DIRS["journal"] / "$(touch pwned)" / "z.md"
+    append_journal_entry(path, "z", _entry("owed", "spec", "z-step1", body))
+    quiet.fr_commit("c", "chore(fr): evil")
+    quiet.merge("c")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    assert trackers._journal_resolve(quiet.root, key) is None
+    assert "$(" not in (trackers._journal_resolve(quiet.root, KEY) or "")
+
+
+def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> None:
+    _world(quiet)
+    _with_plan(quiet)
+
+    spec_cmd = trackers.discharge_command(f"spec:{SLUG}#step9", repo_root=quiet.root)
+    journal_cmd = trackers._journal_resolve(quiet.root, KEY) or ""
+    plan_dir, plan_note = render.plan_ref(quiet.root, PLAN)
+
+    for text in (spec_cmd, journal_cmd, plan_dir, plan_note):
+        assert "fr-features-" not in text
+        assert "/tmp" not in text and "/var/" not in text
+    assert "--spec '<spec>'" in spec_cmd
+    assert "feature feat__a" in spec_cmd and "feat/a" in spec_cmd
+    assert "feature feat__a" in journal_cmd  # another feature's journal: say whose it is
+    assert (plan_dir, "feat__b" in plan_note) == ("<plan-dir>", True)
