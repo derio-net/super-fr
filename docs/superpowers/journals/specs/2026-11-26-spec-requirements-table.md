@@ -166,3 +166,10 @@ Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on
 Step: pre-merge — CI: `tests/unit/test_spec_requirements_table_migration.py` rewrites a list spec (including wrapped requirements and a CRLF file) to the table, keeps every other line and the line endings, and stamps it; only stamps a table spec, a legacy-table spec, a prose-only section and a spec with no section; folds a multi-paragraph requirement (paragraphs and bullets) into its cell with `<br>`; leaves byte-identical, and reports with file, line, cause and hand fix, a spec with a malformed id such as `R09.` and one whose round trip fails; never locates an archived spec; and reaches 2 from 1 hop by hop (row `spec-requirements-table-migrate`).
 
 Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_spec_requirements_table_migration.py passed
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-08T18:11:55+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: pre-merge — CI: `fr validate artifacts` refuses a spec stamped 2 with an `R<n>.` line and one with a three-cell row, naming the line, and accepts a valid table spec and a stamped legacy-table spec (row `spec-requirements-table-valid`).
+
+Evidence: PR #1783 CI green on merged head 8726db810 (run 46207725911); rerun on main f2612ec9f: tests/unit/test_validate_artifacts.py passed
