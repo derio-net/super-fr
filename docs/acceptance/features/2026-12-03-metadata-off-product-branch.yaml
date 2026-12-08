@@ -752,3 +752,9 @@ amendments:
       its batch''s close-out session, then listed under Needs you now as an archive
       conflict with a recorded stop.'
     why: 'R16: the driver opens no export PR, so the export clause is gone'
+  - row: triage-driver-in-fr-triage
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_layering.py#test_the_wave_driver_composes_the_seven_mixins_in_order
+    why: the test is renamed when the export mixin left
