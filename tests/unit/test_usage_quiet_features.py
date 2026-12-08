@@ -34,6 +34,7 @@ __all__ = ["_home", "quiet"]
 
 OLD, NEW, BARE = "2026-09-01-feat-old", "2026-10-01-feat-new", "2026-10-02-feat-bare"
 LIVE = "2026-10-03-feat-live"
+OPEN = "2026-10-04-feat-open"
 
 
 def _put(product: Product, name: str, kind: str, rel: str, text: str) -> None:
@@ -69,12 +70,17 @@ def world(quiet: Product, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Pr
         quiet, "b", "journal", "plans/2026-10-01-new-thing.md",
         _journal("2026-10-01-new-thing", [_finding("a", 1), _finding("b", 2)]),
     )  # fmt: skip
-    _put(quiet, "c", "run-archived", f"{BARE}.yaml", NO_USAGE_CURSOR)
-    # an archived run whose usage file is still live (not yet archived): backfill leaves it
-    _put(quiet, "c", "run-archived", f"{LIVE}.yaml", NO_USAGE_CURSOR.replace(BARE, LIVE))
+    # `c` is merged: quiet moves nothing when a feature merges (R25), so its runs stay in
+    # `runs/` and its usage files in `usage/`. A run with no usage file is backfilled in
+    # place; one that has it is left. `d` is not merged: its run is live work, never touched.
+    _put(quiet, "c", "run", f"{BARE}.yaml", NO_USAGE_CURSOR)
+    _put(quiet, "c", "run", f"{LIVE}.yaml", NO_USAGE_CURSOR.replace(BARE, LIVE))
     _put(quiet, "c", "usage", f"{LIVE}.yaml", _usage(LIVE, [new]))
-    for name in "abc":
+    quiet.feature("d")
+    _put(quiet, "d", "run", f"{OPEN}.yaml", NO_USAGE_CURSOR.replace(BARE, OPEN))
+    for name in "abcd":
         quiet.fr_commit(name, f"chore(fr): seed {name}")
+    quiet.merge("c")
     git(quiet.root, "fetch", "-q", "origin")
     return quiet
 
@@ -88,7 +94,9 @@ def _tree(root: Path) -> dict[str, str]:
 
 
 def test_the_runs_of_every_feature_are_selected(world: Product) -> None:
-    assert select_runs(world.root, "2026-12-01", before=True) == sorted([OLD, NEW, BARE, LIVE])
+    assert select_runs(world.root, "2026-12-01", before=True) == sorted(
+        [OLD, NEW, BARE, LIVE, OPEN]
+    )
     assert select_runs(world.root, "2026-10-01T00:00:00Z", before=True) == [OLD]
     assert select_runs(world.root, NEW, before=False) == [NEW]
 
@@ -112,18 +120,19 @@ def test_backfill_writes_the_missing_usage_file_below_its_owning_feature_only(
 ) -> None:
     before = {n: _tree(world.feature_root(n)) for n in "ab"}
     froot_c = world.feature_root("c")
-    target = froot_c / KIND_DIRS["usage-archived"] / f"{BARE}.yaml"
+    target = froot_c / KIND_DIRS["usage"] / f"{BARE}.yaml"
     assert not target.exists()
-    cursor_before = (froot_c / KIND_DIRS["run-archived"] / f"{BARE}.yaml").read_bytes()
+    cursor_before = (froot_c / KIND_DIRS["run"] / f"{BARE}.yaml").read_bytes()
 
     report = backfill(world.root, {"FR_HOSTNAME": "laptop.example.invalid"})
 
     assert report.written == [target]
     assert load_usage(target) is not None
     assert {n: _tree(world.feature_root(n)) for n in "ab"} == before
-    assert (froot_c / KIND_DIRS["run-archived"] / f"{BARE}.yaml").read_bytes() == cursor_before
+    assert (froot_c / KIND_DIRS["run"] / f"{BARE}.yaml").read_bytes() == cursor_before
+    assert not (world.feature_root("d") / KIND_DIRS["usage"] / f"{OPEN}.yaml").exists()
     assert git(world.root, "status", "--porcelain", "--untracked-files=all").strip() == ""
-    # the other two archived runs already had a usage file (archived, live): left alone
+    # the other two runs already had a usage file (archived, live): left alone
     assert sorted(report.skipped) == [OLD, LIVE]
 
 
@@ -143,3 +152,17 @@ def test_an_unreadable_fr_branch_refuses_every_read(world: Product) -> None:
         load_run_inputs(world.root, OLD)
     with pytest.raises(ViewUnreachable):
         backfill(world.root, {})
+
+
+def test_p3_r5_the_run_of_a_feature_merged_after_the_move_is_backfilled_not_silently_skipped(
+    world: Product,
+) -> None:
+    """A run in `runs/` of a merged feature is archived for backfill; an unmerged feature's
+    is not (it is live work)."""
+    from fr.usage.backfill import _archived_runs
+
+    runs = {(a.feature, a.run): a.usage_kind for a in _archived_runs(world.root)}
+
+    assert runs[("feat__c", BARE)] == "usage"
+    assert ("feat__d", OPEN) not in runs and ("feat__b", NEW) not in runs
+    assert runs[("feat__a", OLD)] == "usage-archived"

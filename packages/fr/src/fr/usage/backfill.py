@@ -80,23 +80,43 @@ class _Archived:
     run: str
     text: str
     target: Path
+    usage_kind: str = "usage-archived"
+    """The kind its usage file is of: a merged feature's run stays where it was written
+    (quiet moves nothing, R25), so its usage file is the live `usage` one."""
 
 
 def _archived_runs(repo_root: Path) -> list[_Archived]:
-    """Every archived run cursor. Outside `repo` (R5), those of every feature, read through the
-    view, each with its target in the owning feature's root of the placement worktree."""
+    """Every archived run cursor. Outside `repo` (R5) that is, for every feature, a cursor of
+    `run-archived` and every run of a feature `merged_features` reports merged (quiet never
+    moves a merged feature's run into an archive folder, so a merge is what archived means
+    there), read through the view, each with its target in the owning feature's root of the
+    placement worktree."""
     if features.outside(repo_root):
-        return [
-            _Archived(
-                fid,
-                name.removesuffix(".yaml"),
-                text,
-                below(features.feature_root(repo_root, fid), "usage-archived") / name,
-            )  # fmt: skip
-            for fid, texts in features.every(repo_root, "run-archived").items()
-            for name, text in texts.items()
-            if name.endswith(".yaml") and "/" not in name
-        ]
+        from fr.artifacts.paths import space_for
+        from fr.placement.merged import merged_features
+
+        merged = {f.feature for f in merged_features(space_for(repo_root), repo_root).features}
+        out: list[_Archived] = []
+        for kind, usage_kind in (("run-archived", "usage-archived"), ("run", "usage")):
+            for fid, texts in features.every(repo_root, kind).items():
+                if kind == "run" and fid not in merged:
+                    continue
+                out += [
+                    _Archived(
+                        fid,
+                        name.removesuffix(".yaml"),
+                        text,
+                        below(features.feature_root(repo_root, fid), usage_kind) / name,
+                        usage_kind,
+                    )
+                    for name, text in texts.items()
+                    if name.endswith(".yaml")
+                    and "/" not in name
+                    and not any(
+                        o.feature == fid and o.run == name.removesuffix(".yaml") for o in out
+                    )
+                ]
+        return out
     runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
     return [
         _Archived("", p.stem, p.read_text(), archived_usage_path(repo_root, p.stem))
@@ -206,7 +226,7 @@ def _existing_usage(repo_root: Path, run: _Archived) -> UsageFile | None:
     found = load_usage(run.target)
     if found is not None or not features.outside(repo_root):
         return found
-    text = features.every(repo_root, "usage-archived").get(run.feature, {}).get(f"{run.run}.yaml")
+    text = features.every(repo_root, run.usage_kind).get(run.feature, {}).get(f"{run.run}.yaml")
     return parse_usage(text) if text is not None else None
 
 
@@ -244,7 +264,7 @@ def refresh_archived(
     report = BackfillReport()
     for archived in _archived_runs(repo_root):
         run_id, target = archived.run, archived.target
-        if not target.exists() and not _held_usage(repo_root, archived, "usage-archived"):
+        if not target.exists() and not _held_usage(repo_root, archived, archived.usage_kind):
             continue
         try:
             usage = _existing_usage(repo_root, archived)
@@ -274,7 +294,7 @@ def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:
     report = refresh_archived(repo_root, env)
     for archived in _archived_runs(repo_root):
         run_id, target = archived.run, archived.target
-        if target.exists() or _held_usage(repo_root, archived, "usage-archived"):
+        if target.exists() or _held_usage(repo_root, archived, archived.usage_kind):
             continue
         live = (
             _held_usage(repo_root, archived, "usage")
