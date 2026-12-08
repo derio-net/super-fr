@@ -1349,7 +1349,11 @@ def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
     worktree (any feature), or refuse naming where fr looked."""
     wt = worktree_path(root, ref)
     base = wt / target_dir(root) / paths.FEATURES_DIR
-    found = sorted(base.glob(f"*/{paths.KIND_DIRS['run']}/{run_id}{PLACEMENT_SUFFIX}"))
+    found = sorted(
+        hit
+        for kind in ("run", "run-archived")
+        for hit in base.glob(f"*/{paths.KIND_DIRS[kind]}/{run_id}{PLACEMENT_SUFFIX}")
+    )
     if len(found) != 1:
         raise SettingsError(
             f"placement stealth: {ref.text} holds {len(found) or 'no'} run {run_id!r} for "

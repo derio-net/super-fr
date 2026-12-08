@@ -139,3 +139,52 @@ def test_apply_to_is_refused_under_stealth_naming_the_placement(
     result = _fr(root, "apply", "--to", "vk")
     assert result.exit_code == 2, result.output
     assert "placement stealth" in " ".join(result.output.split())
+
+
+# --- R13 (#1882): an archived run is found -------------------------------------------
+
+
+def _archive_in_tracking_worktree(root: Path, track: Path) -> Path:
+    """Move r1's cursor and state file below `implemented/runs/` in the tracking worktree,
+    as `fr archive` leaves them. Returns the feature root."""
+    ref = stealth.parse_ref(f"{track}@main")
+    wt = stealth.worktree_path(root, ref) / stealth.target_dir(root)
+    feature = next((wt / "features").iterdir())
+    live = feature / "docs/superpowers/runs"
+    archived = feature / "docs/superpowers/implemented/runs"
+    archived.mkdir(parents=True)
+    for name in ("r1.yaml", "r1.stealth.json"):
+        (live / name).rename(archived / name)
+    return feature
+
+
+def test_find_run_finds_an_archived_run(started: tuple[Path, Path, Path]) -> None:
+    root, track, _ = started
+    feature = _archive_in_tracking_worktree(root, track)
+    ref = stealth.parse_ref(f"{track}@main")
+    found = stealth.find_run(root, ref, "r1")
+    assert found == feature / "docs/superpowers/implemented/runs/r1.stealth.json"
+
+
+def test_locate_run_names_the_feature_of_an_archived_run(
+    started: tuple[Path, Path, Path],
+) -> None:
+    from fr.ops.placement import locate_run
+
+    root, track, _ = started
+    feature = _archive_in_tracking_worktree(root, track)
+    located = locate_run(root, "r1", stealth.parse_ref(f"{track}@main"))
+    assert located.feature_id == feature.name
+    assert located.feature_root == feature
+
+
+def test_a_run_both_live_and_archived_is_refused_as_two(
+    started: tuple[Path, Path, Path],
+) -> None:
+    root, track, _ = started
+    feature = _archive_in_tracking_worktree(root, track)
+    live = feature / "docs/superpowers/runs"
+    live.mkdir(parents=True, exist_ok=True)
+    (live / "r1.stealth.json").write_text("{}")
+    with pytest.raises(stealth.SettingsError, match="holds 2 run 'r1'"):
+        stealth.find_run(root, stealth.parse_ref(f"{track}@main"), "r1")

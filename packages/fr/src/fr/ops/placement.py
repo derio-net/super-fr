@@ -104,7 +104,6 @@ def _quiet(root: Path, run_id: str) -> Located:
 def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     from fr.placement import stealth
     from fr.run.cursors import RunLookupError
-    from fr.run.model import RUNS_REL
     from fr.settings import SettingsError
 
     try:
@@ -112,7 +111,10 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
     path = placement_file.with_name(f"{run_id}.yaml")
-    feature = path.parents[len(RUNS_REL.parts)]  # <space root>/features/<fid>
+    # <space root>/features/<fid>: the first segment below `features/`, whether the run is
+    # live or archived (the two sit at different depths).
+    features = next(p for p in path.parents if p.name == paths.FEATURES_DIR)
+    feature = features / path.relative_to(features).parts[0]
     return Located(
         path,
         _parse(path),
