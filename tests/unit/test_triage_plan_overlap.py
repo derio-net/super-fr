@@ -560,3 +560,67 @@ def test_a_real_clone_reads_the_cursor_plan_and_phase_files(tmp_path: Path) -> N
     assert read_plan_paths(got, "feat/batch-x") == PlanPaths(
         ("a.py", "tests/**/*.py", "b.py"), PLAN
     )
+
+
+# ----------------------------------------------------------------- batch_plans (spec 2026-11-29 R1)
+
+
+def test_batch_plans_reads_only_dispatched_and_pr_open_batches() -> None:
+    from fr.triage.plan_overlap import batch_plans
+
+    cancel = {"kind": "cancel", "at": "2026-10-01T12:00:00Z"}
+    no_branch = {**dispatch("b4"), "branch": ""}
+    f, jd = state(
+        [
+            batch("b1", [1], events=[dispatch("b1")]),
+            batch("b2", [2]),  # proposed: no dispatch event
+            batch("b3", [3], events=[dispatch("b3"), cancel]),  # cancelled
+            batch("b4", [4], events=[no_branch]),  # dispatched, but no branch recorded
+        ]
+    )
+    asked: list[str] = []
+
+    def source_for(repo: str) -> FakeSource:
+        asked.append(repo)
+        return world("feat/batch-b1", {"1": ["x.py"]})
+
+    assert batch_plans(jd, f, source_for) == {"b1": frozenset({"x.py"})}
+    assert asked == [REPO]
+
+
+def test_batch_plans_skips_a_batch_whose_pr_already_lists_files() -> None:
+    """R1: a PR's changed files win over its plan, so the plan is never read (review p1-r2)."""
+    from fr.triage.plan_overlap import batch_plans
+
+    jd = state([batch("b1", [1], events=[dispatch("b1")])])[1]
+    with_files = state(
+        [batch("b1", [1], events=[dispatch("b1")])],
+        prs=[pr(7, "feat/batch-b1", files=["a.py"])],
+    )[0]
+    asked: list[str] = []
+
+    def source_for(repo: str) -> FakeSource:
+        asked.append(repo)
+        return world("feat/batch-b1", {"1": ["x.py"]})
+
+    assert batch_plans(jd, with_files, source_for) == {}
+    assert asked == []
+    no_files = state([batch("b1", [1], events=[dispatch("b1")])], prs=[pr(7, "feat/batch-b1")])[0]
+    assert batch_plans(jd, no_files, source_for) == {"b1": frozenset({"x.py"})}
+
+
+def test_batch_plans_never_raises_and_says_why_a_plan_was_not_read() -> None:
+    from fr.triage.plan_overlap import batch_plans
+
+    f, jd = state([batch("b1", [1], events=[dispatch("b1")])])
+
+    def boom(repo: str) -> FakeSource:
+        raise RuntimeError("clone  went\naway")
+
+    assert batch_plans(jd, f, boom) == {"b1": Unread("clone went away")}
+    assert batch_plans(jd, f, lambda repo: "no clone of it here") == {
+        "b1": Unread("no clone of it here")
+    }
+    git_broke = world("feat/batch-b1", {"1": ["x.py"]}, plan=None)
+    got = batch_plans(jd, f, lambda repo: git_broke)
+    assert isinstance(got["b1"], Unread)

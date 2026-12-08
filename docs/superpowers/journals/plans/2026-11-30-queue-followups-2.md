@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-queue-followups-2
 
 <!-- fr:journal kind=discovery scope=plan id=p1-overlap-case-unreachable created=2026-12-01T00:00:15+00:00 phase=1 -->

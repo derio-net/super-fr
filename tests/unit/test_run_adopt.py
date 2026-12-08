@@ -1214,6 +1214,36 @@ def test_adoption_leaves_a_phase_with_an_unauthorized_fix_pending(
     assert any("phase 2" in n and "f-2" in n and "without the operator" in n for n in notes)
 
 
+def test_adoption_leaves_a_leftovers_phase_with_an_open_carried_finding_pending(
+    tmp_path: Path, repo_root: Path
+) -> None:
+    """Spec 2026-12-01-run-leftovers-phase R9: a generated leftovers phase counts the
+    findings its marker carries, each folded in its own journal, before it is inferred
+    reviewed."""
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+    from fr.test_support import build_plan_journal
+
+    repo, shipped = _repo(tmp_path, repo_root)
+    _write_spec(repo)
+    plan_dir = _write_plan(repo, phases=2, complete=2)
+    marker = {"kind": "decision", "id": "leftovers-phase", "phase": 2, "title": "m",
+              "body": "Phase 2 carries:\n\n- spec/carried/s1"}  # fmt: skip
+    build_plan_journal(repo, PLAN_SLUG, [_review_entry(1), _review_entry(2), marker])
+    append_journal_entry(
+        journal_path(repo, "spec", "carried"), "carried",
+        JournalEntry(kind="finding", scope="spec", id="s1", created="2026-12-01T00:00:00",
+                     title="carried", state="open"),
+    )  # fmt: skip
+    notes: list[str] = []
+
+    state = adopt_run(repo, plan_dir, branch=BRANCH, shipped_root=shipped, notes=notes)
+
+    record = state.steps["implement"]
+    assert units.unit_state(record, "phase/1/review-phase") == "done"
+    assert units.unit_state(record, "phase/2/review-phase") in (None, "pending")
+    assert any("phase 2" in n and "spec/carried/s1" in n for n in notes), notes
+
+
 def test_adoption_leaves_a_phase_with_no_review_entry_pending(
     tmp_path: Path, repo_root: Path
 ) -> None:

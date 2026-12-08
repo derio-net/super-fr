@@ -1,0 +1,2 @@
+bump: minor
+summary: Consumer acceptance pipelines that install fr from @main or check out shallow migrate to a pinned fr release with full history, and fr acceptance check fails on one that has not; fr run start and the new fr acceptance repin move an older pin forward (never back), and fr push names GitHub's workflow-permission refusal (#1910)

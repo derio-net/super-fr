@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-27-arch-shared-helpers
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-27T09:02:49+00:00 input=true -->

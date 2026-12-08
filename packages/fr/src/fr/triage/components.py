@@ -758,12 +758,10 @@ class Linker:
     @classmethod
     def from_facts(cls, facts: Facts) -> Linker:
         def held() -> Iterator[tuple[str, int, str]]:
+            for pr in facts.collected_prs():
+                yield pr.repo, pr.number, pr.url
             for issue in facts.issues:
                 yield issue.repo, issue.number, issue.url
-                for pr in issue.prs:
-                    yield pr.repo, pr.number, pr.url
-            for pr in (*facts.prs, *facts.batch_prs, *facts.judged_prs):
-                yield pr.repo, pr.number, pr.url
 
         single = facts.repos[0].lower() if facts.kind == "repo" and len(facts.repos) == 1 else None
         return cls._of(held(), single)

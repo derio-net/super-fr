@@ -155,8 +155,8 @@ def test_journal_entries_reads_active_then_archived_and_treats_bad_as_empty(
     """R3: the one journal read of self-review (spec scope) and the refactor gate
     (plan scope): a missing journal and an unparseable one hold no entries, and an
     archived journal is read when no active one exists."""
+    from fr.journal import journal_entries
     from fr.journal.model import archived_journal_path, journal_path
-    from fr.plan_review.journal import journal_entries
 
     assert journal_entries(tmp_path, scope, "s") == []  # type: ignore[arg-type]
 

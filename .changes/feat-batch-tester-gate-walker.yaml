@@ -1,2 +1,0 @@
-bump: minor
-summary: fr tester gate walks the tester gate's Test Plan; gates can be scoped to environments (gate:tester@staging)

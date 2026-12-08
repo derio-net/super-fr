@@ -1,0 +1,254 @@
+schema_version: 2
+run: 2026-11-30-feat-batch-opencode-child-guard
+captures:
+- host: h-bb71c209
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-02T15:11:37+00:00'
+  at:
+  - resolve:brainstorm
+  - deliver
+  - closeout
+  sessions:
+  - session: 080ff3c4-4ce2-4ddc-a414-1310b3334cc7
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 240
+        cache_write: 577574
+        cache_read: 22860957
+        output: 87509
+        usd: 10.5528494
+        usd_source: exact
+      claude-sonnet-5-5:
+        input: 142
+        cache_write: 497445
+        cache_read: 7671688
+        output: 39970
+        usd: 2.4107653000000013
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.006217800000000001
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 3.9935551348874285
+        turns: 75
+      other:
+        usd: 3.9123249343966995
+        turns: 62
+      paperwork:
+        usd: 5.0639524307158785
+        turns: 49
+    steps:
+      (outside run):
+        usd: 0.8847449917826552
+        turns: 4
+        input: 10
+        cache_write: 113407
+        cache_read: 764968
+        output: 2294
+      brainstorm:
+        usd: 2.413446404079355
+        turns: 21
+        input: 44
+        cache_write: 221919
+        cache_read: 3401007
+        output: 16159
+      spec-review:
+        usd: 1.710361308059303
+        turns: 26
+        input: 54
+        cache_write: 142858
+        cache_read: 3050742
+        output: 23955
+      plan:
+        usd: 0.8339163535522894
+        turns: 9
+        input: 20
+        cache_write: 22496
+        cache_read: 2006190
+        output: 10635
+      implement:
+        usd: 3.519478395353282
+        turns: 75
+        input: 158
+        cache_write: 292285
+        cache_read: 11762579
+        output: 45565
+      lens-review:
+        usd: 2.326675883626807
+        turns: 30
+        input: 68
+        cache_write: 266186
+        cache_read: 5625365
+        output: 21844
+      deliver:
+        usd: 1.281209163546312
+        turns: 13
+        input: 28
+        cache_write: 15868
+        cache_read: 3921794
+        output: 7027
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.8785271917826551
+          turns: 4
+          input: 10
+          cache_write: 113407
+          cache_read: 764968
+          output: 2294
+        brainstorm:
+          usd: 2.413446404079355
+          turns: 21
+          input: 44
+          cache_write: 221919
+          cache_read: 3401007
+          output: 16159
+        spec-review:
+          usd: 0.39944461049875396
+          turns: 4
+          input: 10
+          cache_write: 12500
+          cache_read: 806476
+          output: 7494
+        plan:
+          usd: 0.8339163535522894
+          turns: 9
+          input: 20
+          cache_write: 22496
+          cache_read: 2006190
+          output: 10635
+        implement:
+          usd: 1.7465206798081974
+          turns: 20
+          input: 44
+          cache_write: 33053
+          cache_read: 4944322
+          output: 13045
+        lens-review:
+          usd: 1.68886829917189
+          turns: 17
+          input: 40
+          cache_write: 27973
+          cache_read: 4771934
+          output: 14394
+        deliver:
+          usd: 1.281209163546312
+          turns: 13
+          input: 28
+          cache_write: 15868
+          cache_read: 3921794
+          output: 7027
+      subagent:
+        spec-review:
+          usd: 1.310916697560549
+          turns: 22
+          input: 44
+          cache_write: 130358
+          cache_read: 2244266
+          output: 16461
+        implement:
+          usd: 1.7729577155450844
+          turns: 55
+          input: 114
+          cache_write: 259232
+          cache_read: 6818257
+          output: 32520
+        lens-review:
+          usd: 0.6378075844549173
+          turns: 13
+          input: 28
+          cache_write: 238213
+          cache_read: 853431
+          output: 7450
+    units:
+      step/spec-review:
+        orchestrator:
+          usd: 0.39944461049875396
+          turns: 4
+          input: 10
+          cache_write: 12500
+          cache_read: 806476
+          output: 7494
+        agent:
+          usd: 1.310916697560549
+          turns: 22
+          input: 44
+          cache_write: 130358
+          cache_read: 2244266
+          output: 16461
+      step/plan:
+        orchestrator:
+          usd: 0.8339163535522894
+          turns: 9
+          input: 20
+          cache_write: 22496
+          cache_read: 2006190
+          output: 10635
+      phase/1/implement-phase:
+        orchestrator:
+          usd: 0.47863046703828543
+          turns: 6
+          input: 14
+          cache_write: 6924
+          cache_read: 1417242
+          output: 3183
+        executor:
+          usd: 1.5075874119909825
+          turns: 51
+          input: 108
+          cache_write: 156711
+          cache_read: 6618639
+          output: 27162
+      phase/1/review-phase:
+        orchestrator:
+          usd: 1.2678902127699123
+          turns: 14
+          input: 30
+          cache_write: 26129
+          cache_read: 3527080
+          output: 9862
+        reviewer:
+          usd: 0.29068629161837894
+          turns: 5
+          input: 10
+          cache_write: 103161
+          cache_read: 355689
+          output: 5413
+      step/lens-review:
+        orchestrator:
+          usd: 1.68886829917189
+          turns: 17
+          input: 40
+          cache_write: 27973
+          cache_read: 4771934
+          output: 14394
+      step/deliver:
+        orchestrator:
+          usd: 1.281209163546312
+          turns: 13
+          input: 28
+          cache_write: 15868
+          cache_read: 3921794
+          output: 7027
+      (unattributed):
+        subagent:
+          usd: 0.6124915963906398
+          turns: 12
+          input: 24
+          cache_write: 237573
+          cache_read: 697360
+          output: 7395
+    briefs:
+      step/spec-review: 1846
+      phase/1/implement-phase: 2990
+      phase/1/review-phase: 3019
+      af4bf2ee64f7e38f3: 2304
+      ab8f93f2113ba944b: 2410
+      ae1708ca2cc654e8d: 2397

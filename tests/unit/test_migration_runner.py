@@ -463,10 +463,11 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
         paths["spec"].read_text() == "---\nfr_schema: 3\n---\n# A spec\n\n## Implementation Plans\n"
     )
     # The journal moved 1 -> 2 (spec 2026-10-11-debt-engine §E) and 2 -> 3
-    # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B):
-    # a stamp line is prepended, and nothing else of the body moves.
+    # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B)
+    # and 4 -> 5 (spec 2026-11-29-epics-architect R5): a stamp line is prepended,
+    # and nothing else of the body moves.
     assert paths["journal"].read_text() == (
-        "<!-- fr:journal-schema=4 -->\n"
+        "<!-- fr:journal-schema=5 -->\n"
         "<!-- fr:journal kind=discovery scope=plan id=d created=2026-08-30 -->\n"
     )
     # And the closed-world models still parse — the failure mode the finding
@@ -514,6 +515,7 @@ def test_the_run_kind_is_reachable_from_version_one() -> None:
     assert chain[-1].to_version == ARTIFACT_KINDS["run"].current_version
 
 
+@pytest.mark.reads_records
 def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
     """The runner against super-fr itself: nothing archived, nothing closed-world.
     The only live actions it may plan are plan repairs and the spec 1 -> 2 rewrite.

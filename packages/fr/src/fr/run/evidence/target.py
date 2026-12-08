@@ -132,6 +132,16 @@ def evidence_target(step: Step, phase: int | None) -> EvidenceTarget | None:
     return None
 
 
+def review_target(step: Step, phase: int | None) -> EvidenceTarget | None:
+    """The journal a REVIEW unit reviews, or `None` when `step` is no review step.
+    A review step is one that names its reviewer (`reviewer` evidence): the phase,
+    spec, debug and lens reviews. The write-time owner of a reviewer grammar
+    (review p1-r2), read from the manifest, never from a step id."""
+    if "reviewer" not in step.evidence:
+        return None
+    return evidence_target(step, phase)
+
+
 def reviews_the_feature(target: EvidenceTarget | None) -> bool:
     """Whether the unit is a review of the whole feature (the lens review). Only
     a step declaring `lenses` gets that target (`evidence_target`)."""

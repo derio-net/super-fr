@@ -13,12 +13,19 @@
 // carried. tests/unit/test_sentinel_lifecycle.py asserts the key set against
 // the Python reader so the two cannot drift.
 //
+// Keyed by the ROOT session when a child completes a pipeline skill and the
+// ancestor walk reached a root (spec 2026-12-01-opencode-child-guard R7, R7a:
+// only a root is ever bound, so only a root-keyed file is stamped by `fr isolation
+// up`/`attach` and cleared by `down`); an incomplete walk keys the child itself.
+// R7b: a child in another repo's base clone re-points the root's sentinel.
+//
 // NEVER THROWS. This runs after a skill call completed; an exception out of it
 // would be this plugin breaking the session it protects.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git";
+import type { Ancestry, WalkStop } from "./session";
 
 const PIPELINE_SKILLS = new Set(["fr-goal", "fr-brainstorming", "fr-execute"]);
 const GC_AGE_MS = 48 * 3600 * 1000;
@@ -35,6 +42,96 @@ export function sentinelDir(): string {
 
 export function sentinelPath(sessionID: string): string {
   return join(sentinelDir(), `${sessionID}.json`);
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** The session whose sentinel judges a call of `id`: its own when that is a
+ * file, else the nearest ancestor's (R1, R3); `undefined` when none holds one. */
+export function armedSession(id: string, ancestors: readonly string[]): string | undefined {
+  if (isFile(sentinelPath(id))) return id;
+  return ancestors.find((ancestor) => isFile(sentinelPath(ancestor)));
+}
+
+/** True when the sentinel directory holds a `*.json` file; false on any error (R6). */
+export function anySentinel(): boolean {
+  let dir: ReturnType<typeof opendirSync> | undefined;
+  try {
+    dir = opendirSync(sentinelDir());
+    // Stop at the first match: the shell hot path pays one entry, not the listing (p1-r2).
+    for (let entry = dir.readSync(); entry !== null; entry = dir.readSync()) {
+      if (entry.name.endsWith(".json")) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    try {
+      dir?.closeSync();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** The id the shell gate and the push guard judge a call of `id` with: its own
+ * when armed; else, only while some sentinel exists, the nearest armed ancestor
+ * (walked lazily through `ancestry`); else its own (they then allow). Never throws. */
+export async function gatingSession(
+  id: string,
+  ancestry: (id: string) => Promise<Ancestry>
+): Promise<string> {
+  try {
+    if (isFile(sentinelPath(id)) || !anySentinel()) return id;
+    const walked = await ancestry(id);
+    const armed = armedSession(id, walked.ancestors);
+    if (armed) return armed;
+    // Only here does a failed walk change a decision: say so (l-errors-r1).
+    if (!walked.complete) {
+      announceWalkStop(id, walked.stopped ?? "lookup", "its shell and push calls are judged without an ancestor's pipeline sentinel");
+    }
+    return id;
+  } catch {
+    return id;
+  }
+}
+
+/** `globalThis` key for the once-per-session memory of announced walk stops. */
+export const SHARED_ANNOUNCED = Symbol.for("super-fr.fr-opencode-plugin.sentinel.announced");
+
+export function sharedAnnounced(): Set<string> {
+  const slot = globalThis as Record<symbol, Set<string> | undefined>;
+  return (slot[SHARED_ANNOUNCED] ??= new Set<string>());
+}
+
+const STOP_TEXT: Record<WalkStop, string> = {
+  lookup: "a session lookup failed, timed out or answered about another session",
+  cycle: "its parent links form a cycle",
+  cap: "its parent chain is longer than 16 sessions",
+};
+
+/** One line on stderr per session and consequence: the walk fell short, so the
+ * guards FAIL OPEN for it. An unannounced fail-open reads as a verified allow
+ * (gh#1221's rule, warnIfGitUnresolved in index.ts). Never throws. */
+export function announceWalkStop(id: string, stopped: WalkStop, consequence: string): void {
+  try {
+    const key = `${id}\u0000${consequence}`;
+    const announced = sharedAnnounced();
+    if (announced.has(key)) return;
+    announced.add(key);
+    console.error(
+      `super-fr: could not read the parent chain of OpenCode session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` +
+        `${consequence} — the guards FAIL OPEN for it. See spec 2026-12-01-opencode-child-guard.`
+    );
+  } catch {
+    // never throws
+  }
 }
 
 /** The cache-relative workspace entries a sentinel records — strings only. */
@@ -165,6 +262,12 @@ function skillName(input: unknown): string {
   return "";
 }
 
+/** True for a completed `skill` call naming a pipeline skill — the only call the
+ * writer acts on, so the only one worth an ancestry walk (p1-r1). */
+export function isPipelineSkillCall(event: SkillCallEvent | null | undefined): boolean {
+  return !!event && event.tool === "skill" && event.status === "completed" && isPipelineSkill(skillName(event.input));
+}
+
 function isPipelineSkill(skill: string): boolean {
   const bare = skill.includes(":") ? skill.slice(skill.lastIndexOf(":") + 1) : skill;
   return PIPELINE_SKILLS.has(bare);
@@ -205,8 +308,9 @@ function gc(dir: string): void {
   }
 }
 
-/** `execute.after` for a completed `skill` call in `cwd`. Never throws. */
-export function writePipelineSentinel(event: SkillCallEvent | null | undefined, cwd: string): void {
+/** `execute.after` for a completed `skill` call in `cwd`. `key` names the
+ * sentinel file (default: the event's session). Never throws. */
+export function writePipelineSentinel(event: SkillCallEvent | null | undefined, cwd: string, key?: string): void {
   try {
     if (!event || event.tool !== "skill" || event.status !== "completed") return;
     const skill = skillName(event.input);
@@ -225,7 +329,8 @@ export function writePipelineSentinel(event: SkillCallEvent | null | undefined, 
     mkdirSync(dir, { recursive: true });
     gc(dir);
 
-    const sentinel = join(dir, `${sessionID}.json`);
+    // The file is named by `key` (a child's ROOT session, R7) or the event's own id.
+    const sentinel = join(dir, `${key || sessionID}.json`);
     // The bash writer waits up to ~60s and then writes anyway; this one runs in
     // the OpenCode server and waits ~1s — the outcome (arm the pipeline) is the
     // same, without stalling every session the server holds.

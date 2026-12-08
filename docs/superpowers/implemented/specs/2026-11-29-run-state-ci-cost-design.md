@@ -99,13 +99,18 @@ Verification: `strategy: none` with live post-merge rows, gate `tester`.
 | R9 | **The CI witness and settle request too.** `verify_ci` (for a phase's `tests: ci` and for `deliver`'s) and `fr pr settle`, finding the head's gate check cancelled or, on a deferred run, absent, with nothing running on the CI sha, run R7 when the repo declares a request label. A deferred run cancels itself before `ci-ok` starts, so its head carries no gate check at all: the gate counts as absent-but-stranded when the head's `ci.yml` `pull_request` run ended cancelled (its conclusion, or its cancelled `defer` check), and R7 re-runs that run (journal finding `p3-absent-ci-ok-not-requested`, captured on PR 1807). An absent gate with no cancelled `ci.yml` run keeps today's absent refusal. The witness returns pending (exit 75) only when R7 started a re-run: a label alone starts no run, because `ci.yml` does not take `labeled` (review p3-r2); otherwise it refuses as today. Settle reads such a gate as the witness does (lens findings l-errors-r1, l-errors-r3): pending (exit 75), saying a new run is on its way, only when R7 started a re-run; otherwise a refusal (exit 2) whose message names the cause, the label and `fr pr request-ci`. A mismatch, a failed request, a label-only request and an unreadable `.fr/ci.yaml` all refuse (l-errors-r2). With no request label declared, settle keeps ci-economy's rule: a cancelled check reads as pending. Wherever R7 cannot act, their refusal names the label and `fr pr request-ci` instead of a plain re-run, because a plain re-run of a deferred run on an unlabelled draft defers again. |
 | R10 | A new command `fr pr request-ci [--pr <n>]` runs R7 for the current branch's PR, or for PR `<n>`, and prints R7's report. It is for a person or an agent outside a run, and for a person's own drafts: a same-repo draft nobody requests CI for stays deferred until it is marked ready or this command runs. That is intended. |
 | R11 | `classify` chooses a fifth lane, `bookkeeping`, for a `pull_request` run that is not `deferred`. It applies when the code tree of the commit the run tests (the PR merge commit, by fr's code-tree definition) equals the tested code tree an earlier run recorded (R12). The earlier run must be of `ci.yml` (`path`), triggered by `pull_request` for this PR (`pull_requests[].number`), from the base repository (`head_repository`), and its latest attempt's `ci-ok` must have succeeded in the `full` or `light` lane. The code tree of the earlier run's PR head (its `head_sha`, as GitHub reports it) must also equal the code tree of this run's PR head. The recorded tree comes from the earlier run's own code, so this check is what makes it believable: equal head code trees mean that run used this same `ci.yml` and `ci_lane.py`. `classify` reads at most the 50 newest `ci.yml` runs of this PR's branch. The code-tree definition in `ci_lane.py` (stdlib) excludes the same prefixes as `fr.run.code_tree.FR_ARTIFACT_PREFIXES` plus the marker, and hashes the same way; a test pins the two equal over a fixture repo. A commit with a path that holds a carriage return or is not UTF-8 has no code tree in `ci_lane.py`, because fr reads such a path differently. Any failed read, any recorded tree that cannot be read, and either PR head that cannot be read give no `bookkeeping` lane. |
-| R12 | Every `ci.yml` run of a pull request that is not deferred records `<lane> <tested code tree>` as a `notice` annotation on its `ci-ok` check run, written before the verdict. A later run reads it with `checks: read`. A `bookkeeping` run records its lane too and is never trusted itself, so every chain of trust ends at one `full` or `light` run. |
-| R13 | In the `bookkeeping` lane, CI runs `classify`, `validate-artifacts`, `docs-check`, `site-build`, a new `artifact-tests` job and `ci-ok`. `artifact-tests` runs every test marked `own_artifacts`, which are the tests that read this checkout (ci-economy R19, R20), with `uv run pytest -o addopts="--strict-markers" -m own_artifacts --no-cov -n auto`: the repo's `addopts` coverage floor does not apply to a subset. Every other job is skipped, because each one reads only the code tree, which equals the trusted run's: `lint`, `typecheck`, `plan`, `collect`, `test`, `split-check`, `coverage`, `scoped-tests`, `opencode-plugin-test`, `version-sync` and `change-fragment`. `docs-check` and `site-build` stay, because a page may link to an artifact path that this push deleted. `ci-ok`'s log names the run it trusts. |
-| R14 | `ci_lane.py verdict` reads all five lanes. `deferred`: never passes. `bookkeeping`: `classify`, `validate-artifacts`, `docs-check`, `site-build` and `artifact-tests` must have succeeded. In every lane, a needed job that failed or was cancelled fails `ci-ok`. `full`, `light` and `landed` keep their current rules (ci-economy R17). |
-| R15 | A green `ci-ok` in the `bookkeeping` lane is valid `tests: ci` evidence for `deliver` and for a phase. The run it trusts tested an equal code tree, so `verify_ci` does not read the lane. The stated limit in `fr.run.code_tree`'s docstring ("CI still runs the suite on the PR") is reworded: the PR runs only the `own_artifacts` tests over an artifact-only change, and the queue's full run on the combination is what runs the whole suite before a landing. |
+| R12 | Every `ci.yml` run of a pull request that is not deferred records `<lane> <tested code tree> <tested merge tree>` as a `notice` annotation (the third token, the merge commit's full tree `git rev-parse <sha>^{tree}`, added 2026-11-30 for R23; a two-token notice from before stays readable and is trusted for `bookkeeping` only) on its `ci-ok` check run, written before the verdict. A later run reads it with `checks: read`. A `bookkeeping` run records its lane too and is never trusted itself, so every chain of trust ends at one `full` or `light` run. |
+| R13 | In the `bookkeeping` lane, CI runs `classify`, `validate-artifacts`, `docs-check`, `site-build`, a new `artifact-tests` job (`timeout-minutes: 10`, amended 2026-11-30 from 20) and `ci-ok`. `artifact-tests` runs every test marked `reads_records` (R19), the tests that read this checkout's own records, with `uv run pytest -o addopts="--strict-markers" -m reads_records --no-cov -n 4 --timeout=120`: the repo's `addopts` coverage floor does not apply to a subset, and the per-test timeout is R22's. Every other job is skipped, because each one reads only the code tree, which equals the trusted run's: `lint`, `typecheck`, `plan`, `collect`, `test`, `split-check`, `coverage`, `scoped-tests`, `opencode-plugin-test`, `version-sync` and `change-fragment`. `docs-check` and `site-build` stay, because a page may link to an artifact path that this push deleted. `ci-ok`'s log names the run it trusts. (Amended 2026-11-30: the job first ran every `own_artifacts` test, about 7,600 tests and 2,400 worker-seconds on one 4-worker job; on PR 1807 it hung near 97% and was cancelled at its 20-minute limit, failing `ci-ok`.) |
+| R14 | `ci_lane.py verdict` reads all six lanes (`reused`, R23, added 2026-11-30). `deferred`: never passes. `bookkeeping`: `classify`, `validate-artifacts`, `docs-check`, `site-build` and `artifact-tests` must have succeeded. In every lane, a needed job that failed or was cancelled fails `ci-ok`. `full`, `light` and `landed` keep their current rules (ci-economy R17). |
+| R15 | A green `ci-ok` in the `bookkeeping` lane is valid `tests: ci` evidence for `deliver` and for a phase. The run it trusts tested an equal code tree, so `verify_ci` does not read the lane. The stated limit in `fr.run.code_tree`'s docstring ("CI still runs the suite on the PR") is reworded: the PR runs only the `reads_records` tests (R19; `own_artifacts` before the 2026-11-30 amendment) over an artifact-only change, and the queue's full run on the combination is what runs the whole suite before a landing. |
 | R16 | `merge_group` runs and pushes to `main` and `fr-queue/**` never take `deferred` or `bookkeeping`. `landed` and `full` keep their rules, so the queue's landing gate and the release are unchanged. |
 | R17 | Token scope. `classify` holds `contents`, `actions`, `checks` and `pull-requests` read, and on a same-repo `pull_request` run it now gets a token (`GH_TOKEN`). That reverses ci-economy's "a pull request's own `ci_lane.py` gets no token" for reads only, and only where the checkout is this repository's code: a fork PR's `ci_lane.py` is the fork's, so it gets none (`github.event.pull_request.head.repo.full_name == github.repository`, lens finding l-security-r1); its reads fail, so it never defers. No PR-run job but `defer` holds a write scope, and `defer` runs no checked-out code. |
-| R18 | The fr-goal and fr-debugging skills say that a draft's CI is deferred until `deliver` under a declared request label. A cancelled `ci-ok` on a draft is expected, not red, and nobody waits on it. `docs/merge-protection.md` describes CI on demand for any repo: the safety rule (cancelled or missing, never skipped; `force-cancel`, never `cancel`), the request label, `fr pr request-ci`, and the bookkeeping lane. Its `covers:` gains `scripts/ci_lane.py` and `.github/workflows/ci.yml`. |
+| R18 | The fr-goal and fr-debugging skills say that a draft's CI is deferred until `deliver` under a declared request label. A cancelled `ci-ok` on a draft is expected, not red, and nobody waits on it. `docs/merge-protection.md` describes CI on demand for any repo: the safety rule (cancelled or missing, never skipped; `force-cancel`, never `cancel`), the request label, `fr pr request-ci`, and the bookkeeping lane. Its `covers:` gains `scripts/ci_lane.py` and `.github/workflows/ci.yml`. Amended 2026-11-30: `docs/merge-protection.md` also states the `reads_records` selection and its runtime audit (R19, R20), the job's per-test timeout (R22), and the `reused` lane with its trust rule (R23); `ci.yml`'s comments on the lanes and on `artifact-tests` say the same. |
+| R19 | **A narrow marker for the bookkeeping lane** (amendment 2026-11-30). A test that reads a file or lists a directory under this checkout's `docs/superpowers/` or `docs/acceptance/` carries the marker `reads_records` (registered in `pyproject.toml`), on the test, its class or its module. These are the only paths a `bookkeeping` push changes (R11), so they are the only tests whose result such a push can move. `own_artifacts` keeps its meaning and its own tripwire: it selects tests for the `--fr-scope` fast tier when any checkout file changes, and the lane no longer reads it. A test that builds those paths inside a temporary fixture repository does not read this checkout and does not carry the marker. |
+| R20 | **The marker's tripwire is a runtime audit.** `tests/conftest.py` installs one audit hook (`sys.addaudithook`) per process, guarded at module level, because a hook cannot be removed. It acts on `open`, `os.listdir` and `os.scandir` and returns after one membership test for every other event; on those three it returns, before any `os.getcwd` or `os.path.realpath`, unless the path's text names `superpowers` or `acceptance` (amended 2026-12-01, lens l-tests-r5). Both the event's path (resolved against the working directory) and the checkout root are made real paths (`os.path.realpath`) before comparing against the checkout's `docs/superpowers/` and `docs/acceptance/`. A read while a test runs (setup, call, teardown) is charged to that test; a read while a module is collected (a module-level read, a parametrize list built at import) is charged to every item of that module. A charged item without `reads_records` fails, at teardown for a test's own read and at collection for a module's, with an error that names the path and the marker, also when the test's teardown raised (amended 2026-12-01). What a read is charged to is process-wide, so a read from a test's own worker thread is charged to it; the hook's guard against its own calls is per thread, so one thread inside the hook never blinds another (amended 2026-12-01). The audit runs in every session, so the full lane's shards and a local run both enforce it. Its stated limits: a read made by a subprocess (fr reads merged records through `git`); a check that only stats a path (`Path.exists`, `is_file`, `is_dir`), since `os.stat` raises no audit event; a record reached by a path whose text names neither `superpowers` nor `acceptance` (a symlink of another name, a relative path opened from inside a record tree); a read made once and cached by a module- or session-scoped fixture or a process cache, which is charged only to the first test that triggered it in that worker (so the failing test can differ between shards); and a read by a thread an earlier test left running, which is charged to the test running then (the last four amended 2026-12-01). A test that reads records only in those ways is marked by hand. The hook's own tests run their inner sessions in a subprocess (`pytester.runpytest_subprocess`), so no test stacks a second hook into a worker. |
+| R21 | **A budget guard.** A unit test reads `artifact-tests`' job-level `timeout-minutes` from `.github/workflows/ci.yml` (never a copy of the number) and lists the lane's tests the way the lane selects them: a `pytest --collect-only -q -o addopts="--strict-markers" -m reads_records` subprocess, which replaces `addopts` so a `scenario`-marked reader is counted, and in which the audit module writes `{node id: timeout or null}` for every `reads_records` item to the file `FR_RECORDS_LIST` names (amended 2026-12-01). It sums their durations from `.test_durations` (a test missing from the file counts as the file's median) and fails when the sum is above half of `timeout-minutes × 60 × 4` worker-seconds (four workers), naming the sum, the budget and the five slowest tests. The half allows for runner speed and contention: the two slowest readers ran 2.8 to 4 times their recorded durations on a busy shard. At `timeout-minutes: 10` the budget is 1,200 worker-seconds against about 136 for the selection's 53 tests (measured 2026-12-01; the test prints the sum, which leaves out the lane's own collection time), and the old `own_artifacts` selection (about 2,390) would fail it. |
+| R22 | **A per-test timeout.** `pytest-timeout` is a dev dependency. `artifact-tests` passes `--timeout=120`, so a test that hangs fails with its own name and a stack dump, instead of the job being cancelled with no name. A `reads_records` test that needs longer says so in its marker, `@pytest.mark.reads_records(timeout=<seconds>)`, and `tests/conftest.py` adds `pytest.mark.timeout(<seconds>)` to it only in a session that passes `--timeout`, so no other job, the release suite and no local run gets a per-test limit. `tests/unit/test_validate_artifacts.py::test_this_repos_own_artifacts_are_structurally_valid` (66 s recorded, 188 s on a busy shard) and `tests/unit/test_dispatch_lint_corpus.py::test_the_dispatch_gate_scores_zero_on_this_repos_own_plans` (38 s recorded, 155 s) carry `timeout=300`, inside the job's 10 minutes. R21 counts them at their recorded durations. Amended 2026-12-01 (lens l-tests-r4): the timeout is a rule over R21's list, not a pin of those two ids: every `reads_records` test whose `.test_durations` value times 4 (the measured contention factor) exceeds the job's `--timeout` carries a `timeout` at least that large and below the job's limit in seconds, or the budget test fails naming it. |
+| R23 | **A sixth lane, `reused`.** `classify` chooses it for a `pull_request` run that is not `deferred` when an earlier run qualifies as R11's trusted run and, in addition, ran on the identical PR head sha (`head_sha`) that this run tests and recorded the identical full merge tree (R12's third token) that this run's merge commit has. The full tree includes the records, so a base that moved, by code or by records alone, gives no `reused`; R11 and the diff lanes apply as before. The newest completed `ci.yml` `pull_request` run of this PR on that head sha whose notice records that merge tree must be the green one: a newer red run on identical inputs is never masked by an older green one. Any event qualifies, such as `ready_for_review` and `reopened`. A deferred draft has no green run of its head, so marking it ready still starts its real run. In the `reused` lane every job except `classify` and `ci-ok` is skipped, `validate-artifacts` included. `ci-ok` records the lane (R12), is never trusted itself (like `bookkeeping`), and names the run it reuses. `verdict` passes `reused` when `classify` succeeded and no job failed or was cancelled. `reused` is chosen before `bookkeeping`, and on any failed read (a git read, the forge, a `ci-ok` record, whose cause the log names) neither is chosen. Amended 2026-12-01 (lens l-security-r1): a re-run (`GITHUB_RUN_ATTEMPT` above 1) never takes `reused`, since "Re-run all jobs" keeps the run's id and the walk, which skips this run, would reach an older green run while this one's earlier attempt was red; and a cancelled or skipped candidate is passed over only when its `run_attempt` is 1, otherwise it blocks reuse (its earlier attempt may have been red). `merge_group` runs and pushes to `main` and `fr-queue/**` never take it (R16). |
 
 ## Design shape
 
@@ -126,7 +131,7 @@ scripts/ci_lane.py
   + code_tree(rev) / ARTIFACT_PREFIXES      (mirror of fr.run.code_tree)           (R11)
   + bookkeeping_run(runs_json, annotations, pr, tree, head_tree, head_tree_of)
       -> trusted run id | None                                                     (R11, R12)
-  ~ verdict: five lanes                                                            (R14)
+  ~ verdict: six lanes (reused: amendment 2026-11-30)                               (R14, R23)
 .fr/ci.yaml                + request_label: "ci:run"                               (R6)
 packages/fr/src/fr/
   run/ci_evidence.py       + declared_request_label(repo_root)  (repo placement only) (R6)
@@ -162,6 +167,40 @@ deliver opens ──► fr adds ci:run ──► fr push ──► classify: not
                                                    └─ else ──► light | full (unchanged)
 nothing pushed, head deferred ──► verify_ci / settle ──► request_ci (label + re-run) ──► 75
 queue combination (fr-queue/**) ──► full (unchanged) ──► main push ──► landed (unchanged)
+```
+
+Amendment 2026-11-30 (R19-R23):
+
+```
+.github/workflows/ci.yml
+  ~ artifact-tests: timeout-minutes 10; pytest -m reads_records -n 4 --timeout=120 (was -m own_artifacts) (R13, R22)
+  ~ the lane comments (classify's header, artifact-tests)                          (R18)
+  ~ every job's `if`: skipped in the reused lane                                   (R23)
+scripts/ci_lane.py
+  + REUSED lane: R11's trusted run AND same head sha AND same full merge tree,
+                 the newest such run green                         (before bookkeeping) (R23)
+  ~ record: notice `<lane> <code tree> <merge tree>`; parse_notice reads 2 or 3 tokens (R12)
+  ~ verdict: reused passes on classify alone; ci-ok names the reused run          (R14, R23)
+pyproject.toml, uv.lock    + marker reads_records; + dev dep pytest-timeout          (R19, R22)
+docs/merge-protection.md   ~ reads_records + audit, per-test timeout, reused lane   (R18)
+packages/fr/src/fr/run/code_tree.py  ~ docstring names reads_records              (R15)
+tests/conftest.py          + audit hook (once per process): open/listdir/scandir under
+                             docs/superpowers|acceptance by an unmarked test -> error (R20)
+                           + reads_records(timeout=N) -> mark.timeout only under --timeout (R22)
+tests/unit/
+  + test_records_budget.py     sum(.test_durations of -m reads_records) <= timeout*60*4/2 (R21)
+  ~ test_ci_lane_bookkeeping.py   reused lane, verdict, workflow shape             (R23)
+  + test_records_audit.py      the hook, over runpytest_subprocess fixtures        (R20)
+  ~ the record readers the audit names: + reads_records (two with timeout=300)    (R19, R22)
+```
+
+```
+PR run ──► classify ──► deferred? ──► (unchanged)
+                         └─ a green full/light run of this PR
+                              ├─ same head sha ∧ same full merge tree ∧ newest such run green
+                              │                                   ──► reused: classify, ci-ok (names it)
+                              ├─ same code trees, new head       ──► bookkeeping: + reads_records tests
+                              └─ none                            ──► light | full
 ```
 
 ## Design
@@ -261,9 +300,10 @@ reads each one's latest-attempt `ci-ok` and its annotation, and stops at the fir
 succeeded in `full` or `light` with an equal tree and an equal head code tree.
 
 **What still runs, and why the rest may skip.** `validate-artifacts` checks the structure of
-every artifact. `artifact-tests` runs the `own_artifacts` tests, the ones that read this
-checkout, which ci-economy's R20 tripwire keeps marked. A test that reaches the checkout only
-through a subprocess is that tripwire's stated limit; here the queue's full run on the
+every artifact. `artifact-tests` runs the `reads_records` tests, the ones that read this
+checkout's records, which R20's runtime audit keeps marked (amended 2026-11-30; it first ran
+every `own_artifacts` test, see E). A test that reaches the records only through a subprocess
+is the audit's stated limit; here the queue's full run on the
 combination still runs it before anything lands. `docs-check` and `site-build` read
 documentation that may link into the artifact trees. Every other job reads only the code tree
 (R13). `acceptance-report.yml` is a separate workflow and runs as today.
@@ -285,6 +325,50 @@ These figures are estimates from #1748's measurements. The plan measures them on
 
 A 10-step run would cost about one `full` run and a few `bookkeeping` runs, against about ten
 `full` runs if every step pushed to the PR branch.
+
+### E. Amendment 2026-11-30: a narrow selection and a reused lane (R19-R23)
+
+**What went wrong.** R13 ran every `own_artifacts` test. That mark means "reads any file of
+this checkout" (ci-economy R19): 293 modules, about 7,600 tests and 2,400 worker-seconds by
+`.test_durations`, including the whole `scenario` tier. On one 4-worker job that left no
+margin. On PR 1807's `ready_for_review` run the job stalled near 97%: for its last five
+minutes fewer than 72 tests finished, one worker held a `bash` → `bash` → `fr` chain (a scenario
+script), and the job was cancelled at 20 minutes with no test named, failing `ci-ok`. A local
+re-run of the same selection with a 600 s per-test limit named the cause: the
+`placement-quiet` and `placement-stealth` scenarios (`test_scenarios.py::test_placement_quiet`,
+`::test_placement_stealth`), which take 92 to 136 s on a full-lane shard, ran past 600 s each
+under four busy workers. They were not deadlocked: each was waiting on its scenario's
+subprocess, and they slow down under contention far more than any other test. A path-mention
+rule is no better: 92 modules name `docs/superpowers` or `docs/acceptance`, about 2,976 tests,
+mostly inside temporary fixture repositories, and it misses tests that read records through an
+fr API given only the root.
+
+**The selection is what a test reads, measured at run time (R19, R20).** An audit of that same
+run (`open`, `os.listdir`, `os.scandir` under the two trees, per test) found 25 tests in 14
+modules that read this checkout's records, about 120 worker-seconds by `.test_durations`: under
+half a minute on four workers. No scenario test is among them, so the two placement scenarios
+leave the lane. A bookkeeping push changes only files under the checkout's `docs/superpowers/` and `docs/acceptance/`, so the
+only tests it can move are those that read those files in this checkout. The audit hook sees
+exactly that, including reads through fr's own loaders, and the full lane's shards run it on
+every pull request, so a new unmarked reader fails the PR that adds it. A subprocess's reads
+are invisible to it, as to `own_artifacts`' tripwire.
+
+**A budget, guarded structurally (R21, R22).** The lane's cost is a sum over a list the repo
+already keeps (`.test_durations`), so a test can hold it to half of the job's limit at authoring
+time. The job's limit drops from 20 to 10 minutes, so the guard binds: the old selection would
+fail it. The per-test timeout turns the remaining failure mode, a hang, into a named failure, and
+it stays out of every other session, because a loaded local host runs these tests several
+times slower than CI.
+
+**The audit's cost.** One membership test per audit event, plus two `realpath` calls per
+`open` while a test runs. The implementing phase compares the full lane's shard durations with
+and without the hook and records them in the PR; a slowdown above 5% is a finding.
+
+**Marking a green draft ready costs nothing (R23).** A `ready_for_review` run re-tests a head
+that already passed. When the head sha and the full merge tree (records included) both equal a green full or light
+run's, and no newer run on those inputs failed, nothing a job could check has changed, so no job runs: `ci-ok`
+passes on `classify`'s proof and names the run. A deferred draft never had such a run, so its
+first real run still happens when it is marked ready, as R2 promised.
 
 ## Out of scope
 
@@ -313,6 +397,10 @@ gate: tester
 - state-pushes-untriggered: none — the R1 tripwire reads this repo's workflow files in CI, and fixture workflows (unscoped push, `branches: ['**']`, a `branches-ignore` that admits `fr`, a tags-only push that must pass) prove its rule
 - ci-deferred-drafts: live — only GitHub shows a real draft's step push ending with `ci-ok` cancelled or absent (never failed, skipped or green) after `force-cancel`; `ci_lane.py` classify/verdict for `deferred`, the `defer` job and the workflow shape are unit-tested
 - ci-request-on-demand: none — CI unit tests of `request_ci` and its call sites (`fr push`, `fr pr create`, `fr debt`'s opener, `verify_ci`, `fr pr settle`, `fr pr request-ci`) over a fake GhClient
+- records-marker-audit: none — CI unit tests of the audit hook over fixture tests (an unmarked reader errors at teardown naming the path; a marked one and a fixture-repo reader pass), and the audit itself runs in every full-lane shard
+- bookkeeping-lane-budget: none — the budget guard runs in CI and reads the timeout from `ci.yml`
+- bookkeeping-test-timeout: none — workflow-shape tests pin `--timeout=120` and the two overrides; a fixture test proves a hang fails with its name
+- ci-ready-reuse: live — only GitHub shows a real PR marked ready after a green full run taking the `reused` lane with `ci-ok` green and naming that run; classify's choice, the verdict and the workflow shape are unit-tested
 - ci-bookkeeping-lane: live — only a real PR shows a post-`deliver` state-only push running the bookkeeping jobs, green, naming the run it trusts; the tree comparison, the trusted-run search over recorded payloads, the verdict and the workflow shape are unit-tested
 
 ## Test Plan
@@ -322,6 +410,11 @@ gate: tester
 - pre-merge — CI: `request_ci` over a fake GhClient adds the label (creating it) and re-runs the run holding an unreplaced cancelled gate check; it leaves a labelled PR with a live gate check alone; it writes nothing under `forge.labels: off`, stealth, quiet or a GitLab remote, printing the label and re-run; `fr push` at `deliver` adds the label after its refusals and before it pushes, and warns and pushes when the label write fails; `fr pr create` labels at `deliver` and for no run, and not for a run before `deliver`; `fr debt`'s sweep PR is labelled; `verify_ci` and `fr pr settle` return pending only when the request changed something, and otherwise refuse, naming the label and `fr pr request-ci`; `fr pr request-ci` prints its report; `.fr/ci.yaml`'s `request_label` and `ci.yml`'s read agree (row `ci-request-on-demand`).
 - pre-merge — CI: `ci_lane.py`'s code tree equals `fr.run.code_tree`'s over a fixture repo; `bookkeeping_run` trusts the newest successful `full`/`light` run of the same PR with an equal recorded tree, and never a `bookkeeping` run, another PR's run, a fork's run, an unreadable annotation or a failed list; `verdict` for `bookkeeping`; workflow shape of `artifact-tests` (its command) and of the annotation written before the verdict (row `ci-bookkeeping-lane`).
 - pre-merge — CI: the skill-sync tripwires pass after the fr-goal and fr-debugging edits, and `fr docs check` passes with `docs/merge-protection.md` covering `ci_lane.py` and `ci.yml` (R18; prose checked by review, not by a row).
+- pre-merge — CI: the audit hook, over fixture sessions run in a subprocess, errors an unmarked test that opens or lists a path under the checkout's `docs/superpowers/` or `docs/acceptance/` (through a symlinked root too), errors every item of a module that reads one at collection, and passes a marked test and a fixture-repo reader; every `reads_records` test passes in the full lane (row `records-marker-audit`).
+- pre-merge — CI: the budget guard reads `artifact-tests`' `timeout-minutes` from `ci.yml` and holds the `reads_records` durations under half of it on 4 workers; over a fixture durations file and a fixture workflow it fails naming the sum, the budget and the five slowest tests (row `bookkeeping-lane-budget`).
+- pre-merge — CI: `artifact-tests` runs `-m reads_records` with `--timeout=120` and `timeout-minutes: 10`; a fixture test that sleeps past a short timeout fails naming itself; the two slow readers carry `reads_records(timeout=300)`, which becomes a `timeout` mark only in a session that passes `--timeout` (row `bookkeeping-test-timeout`).
+- pre-merge — CI: `classify` picks `reused` for a run whose head sha and merge tree equal a green full/light run's, `bookkeeping` for an equal tree on a new head, and neither on a failed read, a deferred run, a push or a merge group; not `reused` when only the code tree is equal (a base moved by records), nor when a newer run on the same head and merge tree failed; a two-token notice is trusted for `bookkeeping` and never for `reused`; `verdict` passes `reused` on `classify` alone and `ci-ok` names the reused run; every job but `classify` and `ci-ok`, `validate-artifacts` included, is skipped in `reused` (row `ci-ready-reuse`).
+- [tester] (rows: ci-ready-reuse) post-merge — operator-driven: mark a draft ready whose head already has a green full run; the new run takes `reused`, runs only `classify` and `ci-ok`, and `ci-ok` is green naming the full run.
 - [tester] (rows: ci-deferred-drafts) post-merge — operator-driven: on the next batch draft PR, a step push before `deliver` shows `classify` and `defer` and nothing else, `ci-ok` cancelled or absent, and GitHub refuses the merge; record which conclusion GitHub shows.
 - [tester] (rows: ci-bookkeeping-lane) post-merge — operator-driven: on the same PR, after `deliver`'s open ran a full CI, the `done` push shows the bookkeeping jobs and a green `ci-ok` naming the full run it trusts.
 
@@ -330,3 +423,4 @@ gate: tester
 | Plan | Repo | File | Depends on |
 |---|---|---|---|
 | 2026-11-29-run-state-ci-cost | `derio-net/super-fr` | `2026-11-29-run-state-ci-cost` | — |
+| 2026-11-30-bookkeeping-lane-cost | `derio-net/super-fr` | `2026-11-30-bookkeeping-lane-cost` | — |

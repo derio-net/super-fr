@@ -24,10 +24,11 @@ from fr.journal.model import (
     SCOPE_DIRS,
     TRACKED_BY_RE,
     JournalEntry,
-    JournalParseError,
     append_journal_entry,
     effective_finding_states,
+    entries_at,
     journal_now,
+    leftover_ids,
     parse_journal,
     resolution_entry,
     resolve_journal_read_path,
@@ -44,6 +45,9 @@ __all__ = [
     "file_open_ends",
     "journals_from_log",
     "marker",
+    "marker_for",
+    "existing_markers",
+    "inert_comments",
     "open_ends",
     "select",
     "write_back",
@@ -77,6 +81,9 @@ class OpenEnd:
     body: str
     state: str
     path: Path
+    leftover: bool = False
+    """A leftover of the run (spec 2026-12-01-run-leftovers-phase R5): filed at archive,
+    when nothing can be fixed any more, and its issue says so."""
 
     @property
     def qid(self) -> str:
@@ -100,25 +107,22 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
     return found
 
 
-def _entries(path: Path) -> list[JournalEntry]:
-    if not path.is_file():
-        return []
-    try:
-        return parse_journal(path.read_text())
-    except JournalParseError, OSError:
-        return []
-
-
 def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    entries = _entries(path)
+    entries = entries_at(path)
     states = effective_finding_states(entries)
+    leftovers = set(leftover_ids(entries))
     ends: list[OpenEnd] = []
     for e in entries:
         if e.kind != "finding" or e.resolves is not None:
             continue
         if states.get(e.id) in _OPEN_STATES and not any(x.id == e.id for x in ends):
-            ends.append(OpenEnd(scope, slug, e.id, e.title, e.body, str(states[e.id]), path))
+            ends.append(
+                OpenEnd(
+                    scope, slug, e.id, e.title, e.body, str(states[e.id]), path,
+                    leftover=e.id in leftovers,
+                )
+            )  # fmt: skip
     return ends
 
 
@@ -170,7 +174,24 @@ def _resolve_token(
 
 def marker(end: OpenEnd) -> str:
     """The body marker that identifies an end's issue (R11)."""
-    return f"<!-- fr:journal {end.qid} -->"
+    return marker_for(end.qid)
+
+
+def marker_for(qid: str) -> str:
+    """The body marker of the issue filed for the qualified id *qid*."""
+    return f"<!-- fr:journal {qid} -->"
+
+
+def inert_comments(text: str) -> str:
+    """*text* with every HTML comment opener and closer escaped (`&lt;!--`, `--&gt;`):
+    text quoted into an issue body cannot plant an `fr:journal` marker that a later
+    lookup reads back as fr's own (review l-security-r3). It still reads the same."""
+    return text.replace("<!--", "&lt;!--").replace("-->", "--&gt;")
+
+
+def existing_markers(gh: GhClient, repo: str) -> MarkerLookup:
+    """The open issues this account filed, by the marker their body ends in."""
+    return _existing_markers(gh, repo)
 
 
 @dataclass(frozen=True)
@@ -186,7 +207,14 @@ def _issue_body(end: OpenEnd, repo_root: Path, context: list[str]) -> str:
         journal = end.path.relative_to(repo_root).as_posix()
     except ValueError:
         journal = end.path.as_posix()
-    lines = [end.body.strip() or end.title, "", f"Journal: `{journal}`"]
+    lines = [inert_comments(end.body.strip() or end.title), "", f"Journal: `{journal}`"]
+    if end.leftover:
+        lines[:0] = [
+            "**An unauthorized leftover of the run:** this change's own work (a reviewer's "
+            "in-scope finding, or the run's own note) was moved out of scope without the "
+            "operator and the run delivered without fixing it.",
+            "",
+        ]
     lines.extend(f"Context: `{c}`" for c in context)
     lines += ["", marker(end)]
     return "\n".join(lines)
@@ -368,7 +396,7 @@ def owed_ends(repo_root: Path, journals: list[tuple[str, str]]) -> list[OwedEnd]
     out: list[OwedEnd] = []
     for scope, slug in journals:
         path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-        entries = _entries(path)
+        entries = entries_at(path)
         filed = owed_filed_as(entries)
         still = set(open_owed_ids(entries))
         for e in entries:

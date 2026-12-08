@@ -343,7 +343,8 @@ class HerdrRunner:
 
     def restart_idle(self, *, exclude: Sequence[str] = ()) -> RestartSummary:
         """Restart every idle claude pane via the engine, `yes=True` (spec
-        2026-10-06-driver-sessions §B); its report becomes a `RestartSummary`."""
+        2026-10-06-driver-sessions §B); its report becomes a `RestartSummary`, lost names
+        and unreadable ages included (2026-12-01-restart-fresh-sessions R4)."""
         from fr_dispatch.protocols import RestartSummary
 
         report = restart.restart_idle(yes=True, exclude=exclude)
@@ -355,6 +356,14 @@ class HerdrRunner:
                 (ln.pane_id, f"{ln.detail}; recover with: {ln.resume}" if ln.resume else ln.detail)
                 for ln in report.lines
                 if ln.verdict == "fail"
+            ),
+            unnamed=tuple(
+                (ln.pane_id, ln.note.removeprefix("name not restored: "))
+                for ln in report.lines
+                if ln.verdict == "ok" and ln.note
+            ),
+            age_unreadable=sum(
+                1 for ln in report.lines if ln.verdict == "skip" and ln.detail == "age unreadable"
             ),
         )
 

@@ -1,2 +1,0 @@
-bump: patch
-summary: the scaffolded Gitea matrix job builds and uploads no report (the summary carries it), and CI default-branch detection reads the branch the CI names

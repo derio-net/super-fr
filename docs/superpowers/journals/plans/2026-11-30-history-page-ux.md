@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-history-page-ux
 
 <!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-11-30T10:59:52+00:00 lens=security step=plan -->

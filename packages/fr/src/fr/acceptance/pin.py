@@ -114,7 +114,8 @@ def stale_pin_warning(root: Path, running: str) -> str | None:
     """One warning when a scaffolded pipeline pins an fr older than `running` (R10).
 
     Reads the install line `INSTALL_LINE` writes, at each CI type's scaffold path. An
-    unpinned (`@main`) or absent pipeline, and an equal or newer pin, give None."""
+    unpinned (`@main`) or absent pipeline, and an equal or newer pin, give None. The remedy
+    is `fr acceptance repin` (spec 2026-12-02-consumer-ci-pin R8)."""
     from packaging.version import InvalidVersion, Version
 
     from fr.acceptance.ci import SCAFFOLD_PATHS
@@ -141,5 +142,167 @@ def stale_pin_warning(root: Path, running: str) -> str | None:
         return None
     return (
         f"{oldest[2]} installs fr {oldest[1]}, older than the running fr {running}; "
-        "run `fr acceptance init --refresh-ci` to move the pin"
+        "run `fr acceptance repin` to move the pin"
     )
+
+
+def _committed_text(root: Path, rel: str) -> str | None:
+    """The blob of `rel` at `HEAD`, or the working tree's file when there is no `HEAD`,
+    the file is untracked, or git cannot be read; None when neither exists."""
+    try:
+        done = subprocess.run(
+            ["git", "show", f"HEAD:./{rel}"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+            timeout=_LS_REMOTE_TIMEOUT,
+        )
+    except OSError, subprocess.SubprocessError:
+        done = None
+    if done is not None and done.returncode == 0:
+        try:
+            return done.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    try:
+        return (root / rel).read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+
+
+def consumer_pipeline_errors(root: Path) -> list[str]:
+    """One error per consumer pipeline whose COMMITTED content is version 1 (spec
+    2026-12-02-consumer-ci-pin R8): an unpinned install or a shallow checkout.
+
+    The blob at `HEAD` is read, not the working tree, because the CLI-entry gate migrates
+    a stale pipeline in place in CI and commits nothing; the working tree stands in only
+    when there is no `HEAD` or the file is untracked. Ownership is judged on the same text."""
+    from fr.artifacts.pipeline_text import facts_of_file
+    from fr.artifacts.registry import artifact_kind
+
+    errors: list[str] = []
+    for rel in artifact_kind("consumer-pipeline").all_locators:
+        text = _committed_text(root, rel)
+        if text is None:
+            continue
+        facts = facts_of_file(Path(rel), text)
+        if facts is None or not facts.owned or facts.version == 2:
+            continue
+        why = []
+        if facts.unpinned:
+            why.append("installs fr unpinned")
+        if facts.shallow:
+            why.append(f"checks out shallow ({', '.join(facts.shallow)})")
+        errors.append(
+            f"{rel}: {' and '.join(why)}; run `fr migrate artifacts --yes` "
+            "(spec 2026-12-02-consumer-ci-pin R8)"
+        )
+    return errors
+
+
+def _older_lines(root: Path, running: str) -> list[tuple[Path, list[int]]]:
+    """`(path, [line index])` of every install line, in a version-2 consumer pipeline,
+    whose own tag is older than `running` (R5). Equal, newer and unreadable tags are
+    left out, and so is a version-1 file: moving it is the migration's job."""
+    from packaging.version import InvalidVersion, Version
+
+    from fr.artifacts.pipeline_text import facts_of_file
+    from fr.artifacts.registry import iter_artifact_paths, read_verbatim
+
+    try:
+        current = Version(running)
+    except InvalidVersion:
+        return []
+    found: list[tuple[Path, list[int]]] = []
+    for path in iter_artifact_paths(root, "consumer-pipeline"):
+        try:
+            _bom, text = read_verbatim(path)
+        except OSError, UnicodeDecodeError:
+            continue
+        facts = facts_of_file(path, text)
+        if facts is None or not facts.owned or facts.version != 2:
+            continue
+        older: list[int] = []
+        for inst in facts.installs:
+            m = PIN_RE.search(facts.lines[inst.index])
+            if m is None:
+                continue
+            try:
+                if Version(m["tag"].lstrip("v")) < current:
+                    older.append(inst.index)
+            except InvalidVersion:
+                continue
+        if older:
+            found.append((path, older))
+    return found
+
+
+def older_pins(root: Path, running: str) -> bool:
+    """Whether some consumer pipeline under `root` pins an fr older than `running`."""
+    return bool(_older_lines(root, running))
+
+
+def repin(
+    root: Path, running: str | None = None, *, ls_remote: LsRemote | None = None
+) -> list[str]:
+    """Move every consumer-pipeline install line older than `running` (default: this fr)
+    to `running`'s pinned line, and return the repo-relative paths it changed (spec
+    2026-12-02-consumer-ci-pin R5, R7).
+
+    The pin never moves backward: an equal or newer tag, and a tag `packaging` cannot
+    read, stay byte-identical. The release commit is resolved once, and only when some
+    line is older; a failed read raises `FrPinError` before a byte moves. Every new text
+    is built first, then each file is written once; a failed write puts back the files
+    already written and raises `FrPinError`."""
+    from fr.artifacts.registry import read_verbatim, split_lines
+
+    if running is None:
+        import fr
+
+        running = fr.__version__
+    targets = _older_lines(root, running)
+    if not targets:
+        return []
+    pin = resolve_fr_pin(running, ls_remote=ls_remote or default_ls_remote)
+    # Only the pin's own span moves (`super-fr@<sha>#subdirectory=packages/fr"  # <tag>`);
+    # the command, key, list marker and anything after the tag stay as they are.
+    moved = f'super-fr@{pin.sha}#subdirectory=packages/fr"  # {pin.tag}'
+    writes: list[tuple[Path, str]] = []
+    for path, indexes in targets:
+        bom, text = read_verbatim(path)
+        raw = split_lines(text)
+        for i in indexes:
+            body = raw[i].rstrip("\r\n")
+            ending = raw[i][len(body) :]
+            m = PIN_RE.search(body)
+            if m is None:
+                continue
+            raw[i] = body[: m.start()] + moved + body[m.end() :] + ending
+        new = "".join(raw)
+        if new != text:
+            writes.append((path, bom + new))
+    from fr.artifacts import atomic
+
+    done: list[tuple[Path, bytes]] = []
+    for path, new in writes:
+        before = path.read_bytes()
+        try:
+            atomic.write_text_atomic(path, new)
+        except OSError as e:
+            # A write that fails part-way puts back every file already moved (p2-r3); a
+            # restore that fails too is named, never hidden behind a traceback (l-errors-r2).
+            stuck: list[str] = []
+            for moved_path, old in done:
+                try:
+                    moved_path.write_bytes(old)
+                except OSError:
+                    stuck.append(moved_path.relative_to(root).as_posix())
+            rel = path.relative_to(root).as_posix()
+            if stuck:
+                raise FrPinError(
+                    f"cannot write {rel}: {e}; these could not be put back and still carry "
+                    f"the new pin: {', '.join(stuck)}"
+                ) from e
+            raise FrPinError(f"cannot write {rel}: {e}; every pipeline was left as it was") from e
+        done.append((path, before))
+    return [path.relative_to(root).as_posix() for path, _ in writes]

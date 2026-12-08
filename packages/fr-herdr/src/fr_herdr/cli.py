@@ -11,11 +11,27 @@ a herdr session, or herdr could not be asked).
 from __future__ import annotations
 
 import argparse
+import math
 import sys
+
+from fr.session_age import FRESH_SESSION_GRACE
 
 from fr_herdr import restart
 from fr_herdr._herdr import HerdrError
 from fr_herdr.runner import HerdrRunner
+
+
+def _grace(text: str) -> float:
+    """`--grace`: a finite number of seconds, at least 0. Only `0` turns the age check off
+    (spec 2026-12-01-restart-fresh-sessions R3), so a negative or non-finite value is
+    refused, never read as `0`."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number of seconds: {text!r}") from None
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(f"must be a finite number of seconds, 0 or more: {text!r}")
+    return value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -29,6 +45,13 @@ def _parser() -> argparse.ArgumentParser:
     idle.add_argument(
         "--exclude", action="append", default=[], metavar="PANE", help="skip this pane (repeatable)"
     )
+    idle.add_argument(
+        "--grace",
+        type=_grace,
+        default=FRESH_SESSION_GRACE.total_seconds(),
+        metavar="SECONDS",
+        help="skip a claude process younger than this (default 600; 0 turns the check off)",
+    )
     return parser
 
 
@@ -40,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fr-herdr: {refusal}", file=sys.stderr)
         return 2
     try:
-        report = restart.restart_idle(yes=args.yes, exclude=tuple(args.exclude))
+        report = restart.restart_idle(yes=args.yes, exclude=tuple(args.exclude), grace=args.grace)
     except HerdrError as exc:
         print(f"fr-herdr: {exc}", file=sys.stderr)
         return 2

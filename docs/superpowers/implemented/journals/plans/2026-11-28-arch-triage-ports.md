@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-28-arch-triage-ports
 
 <!-- fr:journal kind=decision scope=plan id=p1-ports-47-fields created=2026-11-28T19:58:24+00:00 phase=1 -->

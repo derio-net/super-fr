@@ -203,8 +203,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "triage-closed-recovery",
+        "run-leftovers",
         "s1-followups",
         "acceptance-reports-derived-published",
+        "consumer-ci-pin",
         "herdr-closed-recovery-live",
         "verification-strategy-resolution",
         "shipped-verification-strategies",
@@ -226,9 +228,11 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-quiet",
         "placement-stealth",
         "alacarte-settings",
+        "epics",
         "placement-merged-status",
         "placement-fr-enabled",
         "placement-move-and-drift",
+        "push-settings-gate",
         "opencode-store-v2",
         "opencode-plugin-v2",
         "closeout-owed",
@@ -402,6 +406,10 @@ def test_alacarte_settings(installed: Path, tmp_path: Path) -> None:
     _scenario("alacarte-settings", installed, tmp_path)
 
 
+def test_epics(installed: Path, tmp_path: Path) -> None:
+    _scenario("epics", installed, tmp_path)
+
+
 def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-merged-status", installed, tmp_path)
 
@@ -412,6 +420,10 @@ def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_move_and_drift(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-move-and-drift", installed, tmp_path)
+
+
+def test_push_settings_gate(installed: Path, tmp_path: Path) -> None:
+    _scenario("push-settings-gate", installed, tmp_path)
 
 
 def test_repo_settings_git_policy(installed: Path, tmp_path: Path) -> None:
@@ -630,6 +642,12 @@ def test_review_lenses_shown_on_pr(installed: Path, tmp_path: Path) -> None:
     _scenario("review-lenses-shown-on-pr", installed, tmp_path)
 
 
+def test_run_leftovers(installed: Path, tmp_path: Path) -> None:
+    """Rows run-leftovers-phase and run-leftovers-lens-return (spec
+    2026-12-01-run-leftovers-phase R6–R10)."""
+    _scenario("run-leftovers", installed, tmp_path)
+
+
 def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> None:
     _scenario("docs-check-default-base-readonly", installed, tmp_path)
 
@@ -652,6 +670,11 @@ def test_acceptance_local_status(installed: Path, tmp_path: Path) -> None:
 
 def test_acceptance_reports_derived_published(installed: Path, tmp_path: Path) -> None:
     _scenario("acceptance-reports-derived-published", installed, tmp_path)
+
+
+def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:
+    """Row consumer-pipeline-migrates (spec 2026-12-02-consumer-ci-pin R4, R8)."""
+    _scenario("consumer-ci-pin", installed, tmp_path)
 
 
 # The scenario tier (spec 2026-11-19-local-suite-cost R5): every test above drives

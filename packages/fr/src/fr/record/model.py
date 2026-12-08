@@ -178,6 +178,12 @@ class JournalItem(_Strict):
     lens: StrictStr | None = None
     """On a `lens` item: the effective lens the step adds to the feature (spec
     2026-11-12-review-lenses R4). fr assigns the entry's id and stamps its step."""
+    supersedes: StrictStr | None = None
+    imported: StrictStr | None = None
+    """An epic decision's provenance tokens (spec 2026-11-29-epics-architect R5), for
+    `fr journal add --scope epic`'s one-entry record. They move no record version:
+    `JournalEntry` accepts them on an epic-scope decision only, and no workflow step
+    emits `journal:epic`, so no record file this fr accepts can carry them."""
 
     @model_validator(mode="after")
     def _lens_coupling(self) -> JournalItem:

@@ -34,6 +34,13 @@ enter() {
   cd "$HOME/.cache/fr/worktrees/$repo/${1//\//__}" || fail "no worktree for $1: $out"
 }
 
+# require_clean <what> <output>: the add committed itself, so nothing is left uncommitted
+require_clean() {
+  local left
+  left="$(git status --porcelain)"
+  [ -z "$left" ] || fail "$1 left the worktree dirty: $left (output: $2)"
+}
+
 # feat/old: an archived spec and an acceptance row, merged into main
 enter feat/old
 mkdir -p docs/superpowers/implemented/specs
@@ -44,6 +51,7 @@ require_exit 0 "$out"
 run_fr out acceptance add --id old-row --capability c --acceptance "the old feature holds" \
   --origin spec:2026-11-13-old#R1 --feature 2026-11-13-old --status manual --notes n --repo derio-net/m
 require_exit 0 "$out"
+require_clean "acceptance add old-row" "$out"
 run_fr out push
 require_exit 0 "$out"
 ( cd "$base" && git fetch -q origin && git merge -q --no-ff -m "Merge feat/old" origin/feat/old \
@@ -55,6 +63,7 @@ run_fr out acceptance add --id live-row --capability c --acceptance "the live fe
   --origin spec:2026-11-13-live#R1 --feature 2026-11-13-live --status not-implemented \
   --notes n --repo derio-net/m
 require_exit 0 "$out"
+require_clean "acceptance add live-row" "$out"
 run_fr out push
 require_exit 0 "$out"
 

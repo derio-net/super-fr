@@ -101,7 +101,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr init` | Repo initialization: devcontainer profile scaffolding (driven by fr-init). |
 | `fr cloud` | Claude Code cloud sessions: check the environment, print its setup script. |
 | `fr repos` | Instrument locally-checked-out repos (driven by the operator's collection). |
-| `fr journal` | Scope-keyed durable run-state (spec\|plan\|debug): add / render / check. |
+| `fr journal` | Scope-keyed durable run-state (spec\|plan\|debug\|epic): add / render / check. |
 | `fr models` | Tier→model bindings for fr-goal subagent dispatch (harness-keyed). |
 | `fr harness` | Declared harness-parity matrix: which surfaces are wired on which harness. |
 | `fr hermes` | Install/uninstall super-fr into a Hermes Agent home. |
@@ -116,6 +116,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr placement` | Move fr's artifacts between placements: move, migrate-branch. |
 | `fr docs` | Docs currency: pages must keep up with the code they cover (read-only). |
 | `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only). |
+| `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, close). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest. |
 | `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |

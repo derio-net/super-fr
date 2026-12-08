@@ -150,7 +150,7 @@ class Supervisor:
         except (OSError, TriageError) as err:
             if what not in self._unwritten:
                 self._unwritten.add(what)
-                self._say("transient", f"{what} not recorded: {err or type(err).__name__}")
+                self._say("transient", f"{what} not recorded: {str(err) or type(err).__name__}")
 
     def _record(self, child_pid: int | None) -> None:
         self._best_effort("the driver record", lambda: driver_record.record_supervisor(
@@ -168,8 +168,9 @@ class Supervisor:
         if self.on_refusal is not None:
             try:
                 self.on_refusal()
-            except Exception:  # noqa: BLE001 - the board is a view
-                pass
+            except Exception as err:  # noqa: BLE001 - the board is a view
+                why = str(err) or type(err).__name__
+                self._say("transient", f"the board was not rendered after the refusal: {why}")
 
     def _ledger(self, kind: FailureKind, cause: str, message: str) -> None:
         self._best_effort("the driver failure ledger", lambda: driver_record.record_failure(

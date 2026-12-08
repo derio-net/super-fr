@@ -61,10 +61,10 @@ from fr.plan_validator_wrapper import (
     validator_wrapper_path,
 )
 from fr.spec_table import (
-    _SPEC_TABLE_HEADER_RE,
-    _append_spec_row,
-    _ensure_section_text,
-    _validate_spec_section,
+    SPEC_TABLE_HEADER_RE,
+    append_spec_row,
+    ensure_section_text,
+    validate_spec_section,
 )
 from fr.types import PHASE_TIERS
 from fr.version_floor import admits
@@ -282,7 +282,7 @@ def create(
 
             candidate = emitted_path(repo_root, spec_str).resolve()
         if candidate.exists():
-            _validate_spec_section(candidate)
+            validate_spec_section(candidate)
             spec_path = candidate
         # If the spec file doesn't exist yet, we skip the row — the operator
         # can add it by hand when they create the spec file.
@@ -360,9 +360,9 @@ def create(
 
     if spec_path is not None:
         spec_text = spec_path.read_text()
-        if not _SPEC_TABLE_HEADER_RE.search(spec_text):
-            write_text_atomic(spec_path, _ensure_section_text(spec_text))
-        _append_spec_row(
+        if not SPEC_TABLE_HEADER_RE.search(spec_text):
+            write_text_atomic(spec_path, ensure_section_text(spec_text))
+        append_spec_row(
             spec_path,
             plan_name=slug,
             repo=target_repo,
@@ -464,6 +464,16 @@ def _same_spec(a: object, b: object, repo_root: Path) -> bool:
     if not isinstance(a, str) or not isinstance(b, str):
         return False
     return refs.canonical_spec_ref(a, repo_root) == refs.canonical_spec_ref(b, repo_root)
+
+
+def phase_text(ps: PhaseSpec) -> str:
+    """One phase file's text, as `create()` writes it — the writer the generated
+    leftovers phase reuses (spec 2026-12-01-run-leftovers-phase R8). Raises
+    `ValueError` on the pre-flight errors `create()` refuses."""
+    error = _preflight_phase_error(ps)
+    if error is not None:
+        raise ValueError(error)
+    return _yaml_dump(_build_phase_doc(ps))
 
 
 def _build_phase_doc(ps: PhaseSpec) -> dict[str, Any]:

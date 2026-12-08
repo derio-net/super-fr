@@ -34,9 +34,11 @@ from pathlib import Path
 from typing import Literal
 
 from fr.artifacts.paths import KIND_DIRS
-from fr.run.telemetry import Round, answered_rounds_since
+from fr.run.telemetry import Round
+from fr.run.telemetry import answered_rounds_since as answered_rounds_since  # the seam tests patch
 
-RequestKind = Literal["push", "pr"]
+RequestKind = Literal["push", "pr", "leftovers"]
+"""`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12)."""
 ApprovalScope = Literal["spec", "debug"]
 
 
@@ -170,10 +172,17 @@ def answers_to(round_: Round, request_id: str) -> list[str] | None:
     return [a for q, a in round_.answer_pairs if request_id in q]
 
 
+def chose(question_answers: list[str], request_id: str, label: str) -> bool:
+    """Every answer is exactly `<label> <request_id>` after trimming whitespace: the one
+    comparison for a request's options (`Approve`, and the leftovers ask's `Grow` and
+    `Hand off`). No answer chooses nothing."""
+    option = f"{label} {request_id}"
+    return bool(question_answers) and all(a.strip() == option for a in question_answers)
+
+
 def approves(question_answers: list[str], request_id: str) -> bool:
     """Exactly the label, after trimming whitespace: nothing else approves."""
-    label = approval_label(request_id)
-    return bool(question_answers) and all(a.strip() == label for a in question_answers)
+    return chose(question_answers, request_id, "Approve")
 
 
 def require_approval(
@@ -261,3 +270,11 @@ def require_approval(
 
 def stored(git_dir: Path, kind: RequestKind, branch: str) -> RemoteWriteRequest | None:
     return _load(_store(git_dir, kind, branch))
+
+
+def save(git_dir: Path, request: RemoteWriteRequest, key: str) -> None:
+    """Keep *request* in the git dir under *key* (what `stored(git_dir, kind, key)` reads):
+    never committed, so the request does not move HEAD and its own id."""
+    path = _store(git_dir, request.kind, key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(asdict(request)))

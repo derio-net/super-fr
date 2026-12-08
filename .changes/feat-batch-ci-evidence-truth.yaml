@@ -1,2 +1,0 @@
-bump: minor
-summary: "tests ci waits on HEAD's CI and reads a cancelled run as superseded; acceptance check skips refs a behind branch does not hold; every dispatched reviewer's review-findings block is checked; fr pr settle caps exit-75 re-runs; a round-2 trigger answer-reopened-scope"

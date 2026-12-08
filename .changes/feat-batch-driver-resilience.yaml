@@ -1,2 +1,0 @@
-bump: patch
-summary: The wave driver restarts on new code a post_merge installed, stops or restarts on state a newer fr wrote, releases its lease without reading that state, and re-runs CI that failed only on cancelled jobs once before handing it back

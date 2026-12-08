@@ -1,0 +1,202 @@
+schema_version: 12
+run: 2026-12-02-feat-batch-queue-overlap-authority
+workflow: fr-goal@1
+branch: feat/batch-queue-overlap-authority
+started: '2026-12-02T08:56:11+00:00'
+cursor: deliver
+steps:
+  brainstorm:
+    state: done
+    at: '2026-12-02T08:57:02+00:00'
+    answered_by: agent
+    emitted:
+      spec: docs/superpowers/specs/2026-11-29-queue-overlap-authority-design.md
+  spec-review:
+    state: done
+    at: '2026-12-02T09:04:26+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-02T08:57:04+00:00'
+          agent: a85423d787cd1f7fe
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          model: claude-opus-5-5
+          tier: hard
+          bound: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:04:26+00:00'
+          outcome: done
+        evidence:
+          review: spec-review-2
+          reviewer: a85423d787cd1f7fe
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20,s21,s22,s23,s24
+  plan:
+    state: done
+    at: '2026-12-02T09:07:07+00:00'
+    emitted:
+      plan: docs/superpowers/plans/2026-12-02-queue-overlap-authority
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-02T09:04:39+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:07:07+00:00'
+          outcome: done
+  plan-review:
+    state: done
+    at: '2026-12-02T09:07:12+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
+  implement:
+    state: done
+    at: '2026-12-02T10:25:39+00:00'
+    members:
+    - implement-phase
+    - review-phase
+    units:
+      phase/1/implement-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T09:07:13+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: standard
+          bound: claude-sonnet-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:07:34+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-02T09:07:34+00:00'
+          agent: afebfb6d6d27fbc77
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          model: claude-sonnet-5-5
+          tier: standard
+          bound: claude-sonnet-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:20:50+00:00'
+          outcome: done
+        evidence:
+          visual: none
+      phase/1/review-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T09:20:50+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T09:24:26+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: a6ea9754ab88d7578
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4
+      phase/2/implement-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T09:24:27+00:00'
+          agent: afb3f6e224fbf6662
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          model: claude-opus-5-5
+          tier: hard
+          bound: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:01:24+00:00'
+          outcome: done
+        evidence:
+          visual: none
+      phase/2/review-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T10:01:24+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:17:02+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: ab1a8fdf3edb525c9
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4
+      phase/3/implement-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T10:17:02+00:00'
+          agent: a563b0e7a0fa51725
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          model: claude-sonnet-5-5
+          tier: standard
+          bound: claude-sonnet-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:22:31+00:00'
+          outcome: done
+        evidence:
+          visual: none
+      phase/3/review-phase:
+        state: done
+        attempts:
+        - dispatched: '2026-12-02T10:22:31+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:25:39+00:00'
+          outcome: done
+        evidence:
+          review: p3-review
+          reviewer: a5c4e662e30913258
+          visual: none
+          findings: p3-r1,p3-r2,p3-r3,p3-r4
+  journal-check:
+    state: done
+    at: '2026-12-02T10:25:41+00:00'
+    exit: 0
+    stdout: |
+      3 out-of-scope finding(s): p1-r4, p2-r2, p3-r4
+  lens-review:
+    state: done
+    at: '2026-12-02T10:52:58+00:00'
+    units:
+      step/lens-review:
+        attempts:
+        - dispatched: '2026-12-02T10:25:42+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T10:52:58+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: docs-accuracy=a6572ac9e0b12fce5,errors=aacc6bb3188cf8053,tests=aa021ea65cb733ff7
+          findings: l-errors-r1,l-errors-r2,l-errors-r3,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
+          lenses: docs-accuracy=14:none;errors=19:l-errors-r1,l-errors-r2,l-errors-r3;tests=32:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6
+  deliver:
+    state: done
+    at: '2026-12-02T11:21:59+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/1909
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-02T10:52:59+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: d3e2a926-43f4-4208-9a38-7541e4340ab4
+          returned: '2026-12-02T11:21:31+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c6a9e72296b3dd83ab7b8f2c15292946cfd2d563+8f48bb7bda3b2ba5a3f302b71158978543574171;tree=f5044f94f39fb5f69232b8a517fd3cb4c803d2ad10f5581506f34e6025325927
+          walk: 20261202T112029Z.log@1ea095928e0e
+          proportionality: 8f48bb7bda3b2ba5a3f302b71158978543574171:0091d0d4dd005b52421dd0a3ea22aa783255f47ecb58febe659c978901ea03bc
+          docs: 8f48bb7bda3b2ba5a3f302b71158978543574171:b6352a53e66e9ba4d276fe2a26fa3cc486eceae3fffaee26eeb4a8d4ce943a31
+          visual: none
+          settle: managed
+fr_version: 9.1.0rc12
+issue: 1677
+pr: https://github.com/derio-net/super-fr/pull/1909

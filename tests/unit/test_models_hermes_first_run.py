@@ -19,7 +19,8 @@ import pytest
 from fr.models import load_models
 from fr.models import resolve as resolve_binding
 
-pytestmark = pytest.mark.own_artifacts
+# `REPO_MODELS.exists()` is a stat, which the records audit cannot see (R20): marked by hand.
+pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REPO_MODELS = REPO_ROOT / "docs" / "superpowers" / "models.yaml"

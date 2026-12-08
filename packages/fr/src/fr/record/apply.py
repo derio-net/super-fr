@@ -31,6 +31,7 @@ add/set-status`) hand it a one-entry record. Either way it:
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -44,6 +45,7 @@ import yaml
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import emitted_path
 from fr.git import git_argv
+from fr.journal.leftovers import reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -119,6 +121,10 @@ class RecordTarget:
     """The feature (spec slug) whose fragment a verb record's amendments are written
     to (`fr acceptance amend|set-status --feature`, else the branch's run; spec
     2026-11-04 R16). A run record uses the run's spec."""
+    review_grammars: tuple[re.Pattern[str], ...] | None = None
+    """The reviewer grammars this verb record may journal a finding under (review
+    p1-r2): those of the branch's running review units, `()` when none runs, `None`
+    when the branch has no run and there is nothing to judge."""
 
 
 @dataclass
@@ -205,6 +211,10 @@ class _Context:
     feature: str | None = None
     """The run's spec as a fragment slug: the feature a new acceptance row of this
     record belongs to when its origins name no single spec (spec 2026-11-04 R16)."""
+    review_grammars: tuple[re.Pattern[str], ...] | None = None
+    """The reviewer grammars this record may journal a finding under (review p1-r2):
+    its own review step's, `()` for any other step, `None` when not judged."""
+    review_who: str = "this record"
 
 
 def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Context, Any]:
@@ -271,6 +281,9 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         and clears_gate(step, current, "done" if record.outcome == "done" else "failed")
         else None
     )
+    from fr.run.evidence.target import review_target
+    from fr.run.review_return import owned_id_grammars
+
     context = _Context(
         scope=scope,
         slug=slug,
@@ -282,6 +295,8 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         gate_answer=gate_answer,
         identity=_repo_identity(repo_root) if gate_answer is not None else None,
         feature=_feature_of_spec(run_spec_rel),
+        review_grammars=owned_id_grammars(review_target(step, phase)),
+        review_who=f"the {record.step} record",
     )
     return context, state
 
@@ -397,6 +412,7 @@ def _journal_writes(
     refactor = dict(record.refactor)
     if not record.journal and not record.resolves and not refactor:
         return [], counts, notices
+    _check_reviewer_ids(ctx, record)
     scope = ctx.scope or ("plan" if refactor else None)
     slug = ctx.slug or (ctx.plan_dir.name if refactor and ctx.plan_dir is not None else None)
     if scope is None or slug is None:
@@ -412,6 +428,11 @@ def _journal_writes(
     stamp = _stamp()
 
     def add(entry: JournalEntry) -> None:
+        if reserved_marker_id(entry.id):
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
+                "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
+            )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
             if there is not None and _same_entry(there, entry, ignore=_STAMP):
@@ -539,6 +560,8 @@ def _journal_writes(
                 narrows=item.narrows,
                 decided_by=decided_by,  # type: ignore[arg-type]
                 remainder_tracked_by=item.tracked_by if decision else None,
+                supersedes=item.supersedes,
+                imported=item.imported,
             )
         except ValueError as e:
             raise RecordRefusedError(f"invalid journal entry {eid!r}: {e}") from e
@@ -602,6 +625,24 @@ def _journal_writes(
     if text is not None:
         overlay.put(path, text)
     return new, counts, notices
+
+
+def _check_reviewer_ids(ctx: _Context, record: StepRecord) -> None:
+    """Refuse a finding journaled under a reviewer grammar the record's step does not
+    own (spec 2026-12-01-run-leftovers-phase R1a, closed at write time: review p1-r2).
+    Before any write, so a refusal leaves nothing behind."""
+    if ctx.review_grammars is None:
+        return
+    from fr.run.review_return import reviewer_id_refusal, unowned_reviewer_ids
+
+    ids = [
+        item.id
+        for item in record.journal
+        if item.kind == "finding" and item.resolves is None and item.id is not None
+    ]
+    foreign = unowned_reviewer_ids(ids, ctx.review_grammars)
+    if foreign:
+        raise RecordRefusedError(reviewer_id_refusal(foreign, ctx.review_who))
 
 
 def _lens_entry(
@@ -1634,6 +1675,8 @@ def apply_record(
             emits_ticks=target.plan_dir is not None,
             discharges_owed=target.discharges_owed,
             feature=target.feature,
+            review_grammars=target.review_grammars,
+            review_who="this run's running unit",
         )
 
     overlay = _Overlay()

@@ -63,6 +63,7 @@ from typing import Any, Literal, TypeGuard
 from fr.harness.detect import detect_harness
 from fr.harness.model import HarnessError
 from fr.usage.classify import canonical_tool
+from fr.utc_time import parse_as_utc
 
 CLAUDE_CODE_PROJECTS = Path(".claude") / "projects"
 """Where Claude Code writes transcripts, under `$HOME`."""
@@ -231,19 +232,12 @@ def parse_timestamp(value: object) -> _dt.datetime | None:
     """An ISO 8601 instant as an aware UTC `datetime`, or `None`.
 
     Transcripts write `...Z` with milliseconds; the run cursor writes
-    `+00:00` at second precision. Both are `fromisoformat`-parseable on the
-    Python this package requires; a naive value is read as UTC, because every
-    producer here writes UTC.
+    `+00:00` at second precision. `fr.utc_time.parse_as_utc` reads both, and a
+    naive value as UTC, because every producer here writes UTC; the result is
+    converted to UTC.
     """
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = _dt.datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=_dt.UTC)
-    return parsed.astimezone(_dt.UTC)
+    at = parse_as_utc(value)
+    return None if at is None else at.astimezone(_dt.UTC)
 
 
 def session_dir(session: Path) -> Path:

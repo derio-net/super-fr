@@ -13,7 +13,7 @@ from fr.plan_review.checks import (
 )
 from fr.plan_review.journal import (
     _spec_journal_entries,
-    _spec_journal_slug,
+    plan_spec_journal_slug,
 )
 from fr.types import PHASE_TIERS
 from fr.version_floor import CEILING_VERSION
@@ -22,12 +22,24 @@ _SPLIT_WAIVERS_HINT = "tier:, risk-first:, review-size:"
 _SPLIT_ALL_HINT = "ask: (it serves an ask of its own), tier:, risk-first:, review-size:"
 
 
+def _generated_phases(plan: Plan) -> set[int]:
+    """The phases a leftovers marker in the plan journal names (spec
+    2026-12-01-run-leftovers-phase R8): fr generated them, so they need no split reason."""
+    from fr.journal import journal_entries
+    from fr.journal.leftovers import generated_phases
+
+    if plan.repo_root is None:
+        return set()
+    entries = journal_entries(plan.repo_root, "plan", plan.meta.plan)
+    return generated_phases(entries, plan.dir, plan.repo_root)
+
+
 def _split_record_hint(plan: Plan, split_id: str, reasons: str) -> str:
     """The `fr journal add` line that records a split decision. `split_id` is
     the NEXT FREE id (`fr.phase_sizing.next_split_id`): `journal add` refuses
     a taken one, so naming the bare id after a decision exists would wedge
     plan-review (review r1)."""
-    slug = _spec_journal_slug(plan) or "<spec-journal-slug>"
+    slug = plan_spec_journal_slug(plan) or "<spec-journal-slug>"
     return (
         f"`fr journal add --scope spec --slug {slug} --kind decision "
         f'--id {split_id} --title "<reason>: …"` '
@@ -164,8 +176,11 @@ def _phase_sizing_issues(plan: Plan) -> list[ReviewIssue]:
     def _waives(d: SplitDecision | None) -> bool:
         return d is not None and d.reason in WAIVING
 
+    generated = _generated_phases(plan)
     for k, h in enumerate(agentic, start=1):
         n = h.number
+        if n in generated:
+            continue  # fr generated it to fix the run's leftovers: no split, no ask (R8)
         d = decisions.get(n)
         if d is not None and d.malformed:
             continue  # reported above; never read as absent
@@ -304,7 +319,10 @@ def _tier_issues(plan: Plan) -> list[ReviewIssue]:
     ]
     if above:
         reasoned = tier_reasons(_spec_journal_entries(plan), plan.meta.plan)
-        slug = _spec_journal_slug(plan)
+        # A generated leftovers phase takes the plan's highest tier (R8): the reason
+        # recorded for that phase is its reason.
+        reasoned |= _generated_phases(plan)
+        slug = plan_spec_journal_slug(plan)
         for h in above:
             if h.number in reasoned:
                 continue

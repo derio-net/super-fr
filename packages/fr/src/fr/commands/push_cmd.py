@@ -208,6 +208,7 @@ def push_cmd() -> None:
         push_moves_remote,
         squash,
         unpushed,
+        workflow_permission_hint,
     )
     from fr.git_policy.templates import run_issue
     from fr.placement.drift import refuse
@@ -263,5 +264,6 @@ def push_cmd() -> None:
         if settings.git.push == "ask":
             consume(git_dir, "push", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:
-        raise _fail(f"fr push: {e}") from e
+        hint = workflow_permission_hint(str(e)) if isinstance(e, PushRefusedError) else None
+        raise _fail(f"fr push: {e}" + (f"\n{hint}" if hint else "")) from e
     console.print(f"pushed {' and '.join(pushed) or 'nothing'} to {remote}", soft_wrap=True)

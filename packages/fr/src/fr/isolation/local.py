@@ -811,7 +811,11 @@ class LocalWorktreeDevcontainerTarget:
                     f"`fr isolation up --branch {checked_out}`.",
                 ),
             )
-        status = self.run(["git", "status", "--porcelain"], cwd=state.worktree)
+        # spec 2026-12-02-test-flakes R1: a background sweep must not take a
+        # workspace's index lock
+        status = self.run(
+            ["git", "--no-optional-locks", "status", "--porcelain"], cwd=state.worktree
+        )
         if status.returncode != 0:
             return ReapHazard(
                 kind="unverifiable",

@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -24,10 +23,11 @@ import yaml
 
 from fr.artifacts.paths import KIND_DIRS
 from fr.triage import gitseam
-from fr.triage.batch import batch_repo, derive_batch_stage, last_dispatch
+from fr.triage.batch import batch_pr, batch_repo, derive_batch_stage, last_dispatch
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Judgements
+from fr.triage.path_match import Expected, Unread, matches, shared_paths
 
 RUNS_DIR = KIND_DIRS["run"]
 _PHASE_FILE = re.compile(r"^\d+\.yaml$")
@@ -48,11 +48,6 @@ class PlanSource(Protocol):
 class PlanPaths:
     paths: tuple[str, ...]
     plan: str
-
-
-@dataclass(frozen=True)
-class Unread:
-    reason: str
 
 
 @dataclass(frozen=True)
@@ -166,30 +161,13 @@ def read_plan_paths(source: PlanSource, branch: str) -> PlanPaths | Unread:
 # ------------------------------------------------------------------ the rule
 
 
-def _is_glob(path: str) -> bool:
-    # `[` alone is no glob: real paths carry it (route segments such as `app/[id]/page.tsx`).
-    return any(c in path for c in "*?")
-
-
-def _matches(path: str, globs: Sequence[str]) -> bool:
-    """`fnmatchcase`, where `*` spans `/`, except that a `**/` segment also matches no
-    directory at all (`tests/**/*.py` matches `tests/x.py`), as plan authors mean it."""
-    return any(
-        fnmatchcase(path, g) or ("**/" in g and fnmatchcase(path, g.replace("**/", "")))
-        for g in globs
-    )
-
-
 def _shared(a: Entry, b: Entry, ignore: Sequence[str]) -> tuple[str, ...]:
     """Literal paths both name, plus each side's literals matched by the other's globs.
     Two globs never share a path."""
-    lit_a = {p for p in a.paths if not _is_glob(p)}
-    lit_b = {p for p in b.paths if not _is_glob(p)}
-    glob_a = [p for p in a.paths if _is_glob(p)]
-    glob_b = [p for p in b.paths if _is_glob(p)]
-    common = (lit_a & lit_b) | {p for p in lit_b if _matches(p, glob_a)}
-    common |= {p for p in lit_a if _matches(p, glob_b)}
-    return tuple(sorted(p for p in common if not _matches(p, ignore)))
+    common = shared_paths(
+        Expected(frozenset(a.paths), "plan"), Expected(frozenset(b.paths), "plan")
+    )
+    return tuple(p for p in common if not matches(p, ignore))
 
 
 def overlaps(entries: Sequence[Entry], *, ignore: Sequence[str]) -> list[Overlap]:
@@ -263,6 +241,45 @@ def plan_overlap_report(
         ignore = [g for r in sorted({e.repo for e in mine}) for g in _ignore_globs(facts, r)]
         found.extend(overlaps(mine, ignore=ignore))
     return OverlapReport(tuple(found), tuple(unread))
+
+
+def batch_plans(
+    judgements: Judgements,
+    facts: Facts,
+    source_for: Callable[[str], PlanSource | str],
+) -> dict[str, frozenset[str] | Unread]:
+    """Batch id -> the files its plan names (or why it was not read), for each dispatched
+    or PR-open batch (R1). Never raises: overlap reports never refuse (R2)."""
+    out: dict[str, frozenset[str] | Unread] = {}
+    for batch in judgements.batches:
+        try:
+            event = last_dispatch(batch)
+            if derive_batch_stage(batch, facts) not in _READ_STAGES or event is None:
+                continue
+            if not event.branch:
+                continue
+            live = batch_pr(batch, facts)
+            if live is not None and live.files:
+                continue  # R1: its PR's files win, so the plan would go unread (review p1-r2)
+            repo = batch_repo(batch, facts)
+            source = source_for(repo) if repo else "repo of batch unknown"
+            read = read_plan_paths(source, event.branch) if not isinstance(source, str) else None
+        except Exception as exc:  # noqa: BLE001 - advisory read, falls back to cited paths
+            out[batch.id] = Unread(" ".join(str(exc).split()) or type(exc).__name__)
+            continue
+        if read is None:
+            out[batch.id] = Unread(str(source))
+        elif isinstance(read, Unread):
+            out[batch.id] = read
+        else:
+            out[batch.id] = frozenset(read.paths)
+    return out
+
+
+def cwd_plans(judgements: Judgements, facts: Facts) -> dict[str, frozenset[str] | Unread]:
+    """`batch_plans` read through the clones of the working directory, as `fr triage check`
+    reads them: what the batch verbs compare (R1)."""
+    return batch_plans(judgements, facts, source_for_clones(Path.cwd(), None))
 
 
 ALL_BATCHES = "(all batches)"

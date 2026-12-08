@@ -242,7 +242,7 @@ def test_an_older_pin_warns_once_naming_the_remedy(tmp_path: Path, ci: str) -> N
 
     _pinned_repo(tmp_path, ci, "v8.0.0")
     msg = stale_pin_warning(tmp_path, "8.1.5")
-    assert msg is not None and "fr acceptance init --refresh-ci" in msg and "v8.0.0" in msg
+    assert msg is not None and "fr acceptance repin" in msg and "v8.0.0" in msg
 
 
 @pytest.mark.parametrize("tag", ["v8.1.5", "v9.0.0"])
@@ -291,13 +291,13 @@ def test_acceptance_check_reports_an_older_pin_as_a_warning_and_exits_zero(
     monkeypatch.setattr(fr, "__version__", "8.1.5")
     folded = effective(root)
     result = check(folded.matrix, root, retired=folded.retired)
-    stale = [w for w in result.warnings if "--refresh-ci" in w]
+    stale = [w for w in result.warnings if "fr acceptance repin" in w]
     assert len(stale) == 1 and "v1.0.0" in stale[0]
-    assert not any("--refresh-ci" in e for e in result.errors)
+    assert not any("fr acceptance repin" in e for e in result.errors)
     assert result.errors == []
 
     monkeypatch.setenv("FR_REPO_ROOT", str(root))
     out = CliRunner().invoke(app, ["acceptance", "check", "--no-fetch"])
     assert out.exit_code == 0, out.output
-    warning = [ln for ln in out.output.splitlines() if "--refresh-ci" in ln]
+    warning = [ln for ln in out.output.splitlines() if "fr acceptance repin" in ln]
     assert len(warning) == 1 and warning[0].startswith("::warning ")

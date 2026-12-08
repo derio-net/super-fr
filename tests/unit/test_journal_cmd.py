@@ -1924,9 +1924,25 @@ class TestResolveOutOfScope:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         root = _init_repo(tmp_path)
-        self._open(root, monkeypatch)
+        monkeypatch.chdir(root)
+        # A reviewer's finding tagged `out` (a run-authored or `in` one moved out of
+        # scope is a leftover, which --require-reviews refuses: spec
+        # 2026-12-01-run-leftovers-phase R3, tests/unit/test_run_leftovers_gate.py).
+        res = _add(
+            root,
+            *("--scope", "plan", "--slug", "S", "--kind", "finding", "--id", "p1-r1"),
+            *("--state", "open", "--title", "old bug", "--phase", "1", "--review-scope", "out"),
+        )
+        assert res.exit_code == 0, res.output
         TestCheckRequireReviews()._write_plan(root, "S")
-        assert self._resolve("--state", "out-of-scope", "--note", "x").exit_code == 0
+        res = runner.invoke(
+            app,
+            [
+                *("journal", "resolve", "--scope", "plan", "--slug", "S", "--id", "p1-r1"),
+                *("--state", "out-of-scope", "--note", "x"),
+            ],
+        )
+        assert res.exit_code == 0, res.output
         res = runner.invoke(
             app, ["journal", "check", "--scope", "plan", "--slug", "S", "--require-reviews"]
         )

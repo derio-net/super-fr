@@ -12,9 +12,9 @@ from pathlib import Path
 from fr.artifacts.atomic import write_text_atomic
 from fr.plan_errors import PlanEditError
 
-_SPEC_TABLE_HEADER_RE = re.compile(r"^## Implementation Plans\s*$", re.MULTILINE)
+SPEC_TABLE_HEADER_RE = re.compile(r"^## Implementation Plans\s*$", re.MULTILINE)
 
-# `_append_spec_row` writes `| name | \`repo\` | \`file\` | depends_on |` into
+# `append_spec_row` writes `| name | \`repo\` | \`file\` | depends_on |` into
 # columns 2-4 unconditionally — it never reads the header text. A table whose
 # header labels those columns differently (e.g. a hand-authored spec with
 # `Phases | Status | Created`) still accepts the append silently, producing a
@@ -60,7 +60,7 @@ def _check_table_header(spec_path: Path, text: str, m: re.Match[str]) -> None:
         )
 
 
-def _ensure_section_text(text: str) -> str:
+def ensure_section_text(text: str) -> str:
     """Return `text` with the canonical `## Implementation Plans` header appended.
 
     Pure. Blank-line separated from any prose; the caller must only use it when
@@ -73,21 +73,21 @@ def _ensure_section_text(text: str) -> str:
     )
 
 
-def _validate_spec_section(spec_path: Path) -> None:
+def validate_spec_section(spec_path: Path) -> None:
     """Pre-flight: confirm an existing Implementation Plans table is appendable.
 
     Read-only. A missing section is accepted — `create` writes it right before
     appending the row. A present-but-malformed table raises the same errors
-    `_append_spec_row` would, BEFORE any folder is created (#133).
+    `append_spec_row` would, BEFORE any folder is created (#133).
     """
     text = spec_path.read_text()
-    m = _SPEC_TABLE_HEADER_RE.search(text)
+    m = SPEC_TABLE_HEADER_RE.search(text)
     if not m:
         return
     _check_table_header(spec_path, text, m)
 
 
-def _append_spec_row(
+def append_spec_row(
     spec_path: Path,
     *,
     plan_name: str,
@@ -100,7 +100,7 @@ def _append_spec_row(
     Idempotent: if a row with `file == file` already exists, no-op.
     """
     text = spec_path.read_text()
-    m = _SPEC_TABLE_HEADER_RE.search(text)
+    m = SPEC_TABLE_HEADER_RE.search(text)
     if not m:
         raise PlanEditError(
             f"{spec_path}: no '## Implementation Plans' section found. "

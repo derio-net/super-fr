@@ -100,7 +100,7 @@ def test_two_closeouts_in_one_pass_restart_once_after_both_started(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert len(rrunner.dispatched) == 1  # one collected close-out takes both (R15)
-    assert rrunner.restarts == [()]
+    assert rrunner.restarts == [("w2:p1K",)]  # the close-out it just started is spared
     last_dispatch = max(i for i, c in enumerate(rrunner.calls) if c == "dispatch")
     assert rrunner.calls.index("restart_idle") > last_dispatch
     assert "restart: 2 ok, 1 skipped, 0 failed" in out
@@ -385,3 +385,106 @@ def test_a_refusal_stop_still_names_unpushed_state(
     assert result.exit_code == 2, result.output
     assert execs == []
     assert asked == [1]
+
+
+# ------------------------------------------- spec 2026-12-01-restart-fresh-sessions R1, R2
+
+
+def test_the_restart_excludes_the_closeout_the_same_pass_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
+) -> None:
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    rrunner.handle = "w1:p6"
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    (exclude,) = rrunner.restarts
+    assert "w1:p6" in exclude
+
+
+def test_a_pass_longer_than_the_grace_still_excludes_what_it_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    clock = [NOW]
+    monkeypatch.setattr(triage_batch_cmd, "_now", lambda: clock[0])
+    real_dispatch = rrunner.dispatch
+
+    def _slow(item: Any) -> Any:
+        handle = real_dispatch(item)
+        clock[0] = NOW + timedelta(minutes=20)  # the rest of the pass outlives the grace
+        return handle
+
+    rrunner.dispatch = _slow  # type: ignore[method-assign]
+    rrunner.handle = "w1:p6"
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    (exclude,) = rrunner.restarts
+    assert "w1:p6" in exclude
+
+
+def test_an_unreadable_state_at_restart_time_restarts_nothing_and_says_so(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage import fresh_sessions
+    from fr.triage.errors import TriageError
+
+    def _unreadable(path: Any) -> Any:
+        raise TriageError("judgements.yaml: truncated")
+
+    monkeypatch.setattr(fresh_sessions, "load_judgements", _unreadable)
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert rrunner.restarts == []
+    assert out.count("no session restarted") == 1
+    assert "judgements.yaml: truncated" in out
+
+
+# ------------------------------------------- spec 2026-12-01-restart-fresh-sessions R4, R5
+
+
+def test_a_lost_name_is_named_and_counted_on_the_summary_line(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
+) -> None:
+    from fr_dispatch.protocols import RestartSummary
+
+    rrunner.summary = RestartSummary(
+        ok=3, skipped=0, unnamed=(("w1:p2", "name still other"), ("w1:p3", "pane w1:p3 not listed"))
+    )
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert "restart: 3 ok, 0 skipped, 0 failed, 2 name(s) not restored" in out
+    assert "restart: name not restored w1:p2: name still other" in out
+    assert "restart: name not restored w1:p3: pane w1:p3 not listed" in out
+
+
+def test_unreadable_ages_are_said_once_per_process(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from fr_dispatch.protocols import RestartSummary
+
+    rrunner.summary = RestartSummary(ok=0, skipped=2, age_unreadable=2)
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    driver = _driver(tmp_path, named=["b1"])
+    driver.run_pass()
+    driver.named = ["b2"]  # a second pass whose post_merge is owed again
+    driver.run_pass()
+    seen = capsys.readouterr()
+    said = seen.out + seen.err
+    assert len(rrunner.restarts) == 2
+    assert said.count("age could not be read") == 1
+    assert "2 pane(s)" in said

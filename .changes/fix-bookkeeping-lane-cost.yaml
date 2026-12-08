@@ -1,0 +1,2 @@
+bump: patch
+summary: CI's bookkeeping lane runs only the tests marked reads_records (kept true by a runtime audit), in a 10-minute job with a per-test timeout and a budget test, and a new reused lane skips every job when a green run already tested the same head and merge tree.

@@ -969,6 +969,30 @@ def test_r7_the_summary_failure_reason_names_the_recovery(
     )
 
 
+def test_the_summary_carries_lost_names_and_unreadable_ages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """spec 2026-12-01-restart-fresh-sessions R4: an `ok` line's note is a lost name, and each
+    `age unreadable` skip is counted."""
+    from fr_dispatch.protocols import RestartSummary
+    from fr_herdr import restart as restart_mod
+
+    def _engine(*, yes: bool, exclude: object = ()) -> restart_mod.RestartReport:
+        return restart_mod.RestartReport(
+            lines=[
+                restart_mod.PaneLine("p1", "t", "ok", "", note="name not restored: gone"),
+                restart_mod.PaneLine("p2", "t", "skip", "age unreadable"),
+                restart_mod.PaneLine("p3", "t", "skip", "age unreadable"),
+                restart_mod.PaneLine("p4", "t", "skip", "fresh"),
+            ],
+            dry_run=False,
+        )
+
+    monkeypatch.setattr(restart_mod, "restart_idle", _engine)
+    summary = HerdrRunner.from_env().restart_idle()
+    assert summary == RestartSummary(ok=1, skipped=3, unnamed=(("p1", "gone"),), age_unreadable=2)
+
+
 # ------------------------------------------------- session adoption (spec 2026-10-06 §E)
 #
 # The fixtures are one live capture (tests/fixtures/herdr/README.md): `wT:t1` is a

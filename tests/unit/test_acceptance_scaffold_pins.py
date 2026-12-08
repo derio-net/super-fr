@@ -78,3 +78,43 @@ def test_every_action_a_template_names_has_a_pin() -> None:
 
 def test_gitea_pins_no_upload_artifact() -> None:
     assert ("actions/upload-artifact", "gitea-actions") not in ACTION_PINS
+
+
+# --- every scaffold is a current consumer pipeline (spec 2026-12-02-consumer-ci-pin R10)
+
+
+def _current(path: Path) -> None:
+    from fr.artifacts.registry import artifact_kind
+
+    kind = artifact_kind("consumer-pipeline")
+    assert kind.owns is not None and kind.owns(path)
+    assert kind.read_version(path) == 2
+    assert kind.validate(path) == []
+
+
+@pytest.mark.parametrize(("ci", "debt", "pages", "comment"), _combos())
+def test_every_rendered_pipeline_reads_as_current(
+    tmp_path: Path, ci: str, debt: bool, pages: bool, comment: bool
+) -> None:
+    from fr.acceptance.ci import SCAFFOLD_PATHS
+
+    path = tmp_path / SCAFFOLD_PATHS[ci]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_workflow(ci, debt=debt, pages=pages, comment=comment, fr_pin=PIN))
+    _current(path)
+
+
+@pytest.mark.parametrize("ci", ["github-actions", "gitea-actions"])
+def test_a_refreshed_pipeline_reads_as_current(tmp_path: Path, ci: str) -> None:
+    from fr.acceptance.ci import SCAFFOLD_PATHS
+    from fr.acceptance.scaffold import refresh_ci
+
+    path = tmp_path / SCAFFOLD_PATHS[ci]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = REPO_ROOT / "tests/fixtures/consumer-pipeline" / f"{ci.split('-')[0]}-2026-shallow.yml"
+    path.write_text(old.read_text())
+
+    outcome = refresh_ci(tmp_path, ci, debt=True, fr_pin=PIN)
+
+    assert outcome.status == "rewritten"
+    _current(path)

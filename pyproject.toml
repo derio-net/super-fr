@@ -3,7 +3,7 @@
 # both plugin manifests; the version-sync CI job checks the set.
 [project]
 name = "super-fr-workspace"
-version = "9.1.0rc12"
+version = "9.1.0"
 description = "super-fr workspace root (fr / fr-dispatch / fr-cncd / fr-herdr / fr-claude-cloud)"
 requires-python = ">=3.14"
 dependencies = ["fr", "fr-dispatch", "fr-cncd", "fr-herdr", "fr-claude-cloud"]
@@ -36,6 +36,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "pytest-split>=0.11.0",
     "markdown>=3.5",
+    "pytest-timeout>=2.4.0",
 ]
 
 [tool.ruff]
@@ -59,6 +60,7 @@ addopts = "--strict-markers --cov --cov-report=term-missing --cov-fail-under=75 
 markers = [
     "scenario: drives an installed fr or install.sh end to end; deselected locally, run by CI and the release",
     "smoke: one CLI round trip per top-level fr command group; always run by --fr-scope",
+    "reads_records: reads this checkout's docs/superpowers/ or docs/acceptance/ files; the bookkeeping lane runs exactly these (run-state-ci-cost R19); optional timeout=<s>, R22",
     "own_artifacts: reads this checkout's own tracked files (docs/, .fr/, .changes/, root *.md); --fr-scope selects them when those change",
     "s1_open: runs on the pre-9.2 side of S1's transition gate (fr.config.transition.refusing forced False; spec 2026-11-28-s1-followups R10)",
     "s1_open_subprocess: drives an fr subprocess on the pre-9.2 side of S1's transition gate; skipped once the gate has ended or under --fr-ended (spec 2026-11-28-s1-followups R10)",

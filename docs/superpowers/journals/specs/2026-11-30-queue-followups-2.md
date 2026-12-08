@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-30-queue-followups-2
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-30T22:30:59+00:00 input=true -->

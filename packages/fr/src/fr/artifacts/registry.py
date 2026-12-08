@@ -48,6 +48,8 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
+    validate_consumer_pipeline,
+    validate_epic,
     validate_fragment,
     validate_isolation_allow,
     validate_journal,
@@ -126,10 +128,12 @@ class ArtifactKind:
     `2026-11-04-repo-feature-settings-design` R19, the matrix). Any file still
     under the locator is stale, and `fr validate artifacts` says so."""
     locators: tuple[str, ...] = ()
-    """A kind that MOVED (spec 2026-11-19-event-driven-a-la-carte S1 §D): every locator
-    it has had, oldest first, the last one equal to `locator`. Empty for a kind that
-    never moved, whose `locator` is its one place. A location-stamped kind
-    (`location_stamp`) reads its version from which of them a file matched."""
+    """Every path this kind is globbed at, the last one equal to `locator`; empty for a
+    kind whose `locator` is its one place. A kind that MOVED (spec
+    2026-11-19-event-driven-a-la-carte S1 §D) lists every locator it has had, oldest
+    first, and a location-stamped kind (`location_stamp`) reads its version from which
+    of them a file matched. A kind with a content stamp may list several fixed paths,
+    whose order means nothing (`consumer-pipeline`, spec 2026-12-02-consumer-ci-pin R2)."""
     roots: Callable[[Path, int], list[Path]] | None = None
     """Where `locators[i]` (or `locator`, as index 0, for a kind with no `locators`) is
     globbed for the checkout at the given repo root; None reads `search_roots`. A moved
@@ -427,6 +431,23 @@ def _write_spec_stamp(path: Path, version: int) -> None:
     _write_front_matter_key(path, _SPEC_KEY, version)
 
 
+# --- epic: YAML front matter, like a spec ----------------------------------
+#
+# An epic (spec `2026-11-29-epics-architect-design` R1) is a Markdown file whose
+# front matter always exists (`issue:` lives there), stamped by the same key a
+# spec uses.
+
+_EPIC_KEY = "fr_schema"
+
+
+def _read_epic_stamp(path: Path) -> int | None:
+    return _read_front_matter_key(path, _EPIC_KEY)
+
+
+def _write_epic_stamp(path: Path, version: int) -> None:
+    _write_front_matter_key(path, _EPIC_KEY, version)
+
+
 # --- agents: the repo's copy of fr's two dispatched agents ----------------
 #
 # `.claude/agents/fr-spec-reviewer.md` and `fr-phase-executor.md` (spec
@@ -450,6 +471,58 @@ def _read_agents_stamp(path: Path) -> int | None:
 
 def _write_agents_stamp(path: Path, version: int) -> None:
     _write_front_matter_key(path, AGENTS_STAMP_KEY, version, append=True)
+
+
+# --- consumer-pipeline: a consumer repo's scaffolded acceptance pipeline ----
+#
+# The pipeline `fr acceptance init` wrote at one of `fr.acceptance.ci.SCAFFOLD_PATHS`
+# (spec `2026-12-02-consumer-ci-pin-design` R2, R3). Its version is read from its
+# content, never from a stamp key: 2 when every super-fr install line is pinned
+# (`fr.acceptance.pin.PIN_RE`) and the file checks out full history, else 1. The text
+# model is `fr.artifacts.pipeline_text`; the 1 -> 2 migration
+# `fr.artifacts.consumer_pipeline`.
+
+
+def _consumer_pipeline_paths() -> tuple[str, ...]:
+    from fr.acceptance.ci import SCAFFOLD_PATHS
+
+    return (
+        SCAFFOLD_PATHS["github-actions"],
+        SCAFFOLD_PATHS["gitea-actions"],
+        SCAFFOLD_PATHS["gitlab-ci"],
+    )
+
+
+def _consumer_pipeline_facts(path: Path) -> Any:
+    from fr.artifacts.pipeline_text import facts_of_file
+
+    return facts_of_file(path, read_utf8(path))
+
+
+def _is_consumer_pipeline(path: Path) -> bool:
+    """A pipeline fr scaffolded: the header or the GitLab job, plus a super-fr install
+    line (R2). Any other file at a scaffold path is never the kind's."""
+    try:
+        facts = _consumer_pipeline_facts(path)
+    except OSError, UnicodeDecodeError:
+        return False
+    return facts is not None and bool(facts.owned)
+
+
+def _read_consumer_pipeline_stamp(path: Path) -> int | None:
+    """2 when every install line is pinned and the file checks out full history (R3)."""
+    facts = _consumer_pipeline_facts(path)
+    if facts is None:
+        raise ArtifactStampError(f"{path}: not at a consumer pipeline's scaffold path")
+    return int(facts.version)
+
+
+def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
+    """The content is the stamp, so nothing is written: the file must already read as
+    `version`, or the migration that claims to have moved it did not finish."""
+    got = _read_consumer_pipeline_stamp(path)
+    if got != version:
+        raise ArtifactStampError(f"{path}: reads as consumer-pipeline {got}, not {version}")
 
 
 # --- the registry --------------------------------------------------------
@@ -479,7 +552,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # migration `fr.artifacts.journal_op` — stamp-only.
             # 4: the `lens` entry kind (spec `2026-11-12-review-lenses-design`
             # §3.B, R4), migration `fr.artifacts.journal_lens` — stamp-only.
-            current_version=4,
+            # 5: the `epic` scope and its `supersedes`/`imported` decision tokens (spec
+            # `2026-11-29-epics-architect-design` R5), migration
+            # `fr.artifacts.journal_epic_scope` — stamp-only.
+            current_version=5,
             locator=repo_glob("journal", "**/*.md"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
             read_stamp=_read_journal_stamp,
@@ -598,6 +674,18 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
             validate=validate_spec,
+        ),
+        ArtifactKind(
+            name="epic",
+            # A design that spans several features (spec
+            # `2026-11-29-epics-architect-design` R1, R4). Born at 1 with no
+            # migration; a later shape change follows artifact-versioning.md.
+            current_version=1,
+            locator=repo_glob("epic", "*.md"),
+            stamp="`fr_schema:` in the front matter",
+            read_stamp=_read_epic_stamp,
+            write_version=_write_epic_stamp,
+            validate=validate_epic,
         ),
         ArtifactKind(
             name="usage",
@@ -776,13 +864,32 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 7: fr-spec-reviewer checks the spec's `## Design shape` (show-me-visuals R13).
             # 8: fr-spec-reviewer ends its return with a `review-findings` block of its
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
-            current_version=8,
+            # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
+            current_version=9,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,
             write_version=_write_agents_stamp,
             validate=validate_agents,
             owns=_is_shipped_agent,
+        ),
+        ArtifactKind(
+            name="consumer-pipeline",
+            # A consumer repo's acceptance pipeline, scaffolded by `fr acceptance init`
+            # (spec `2026-12-02-consumer-ci-pin-design` R2, R3). Born at 2: version 1 is
+            # the pre-pin era (an `@main` install or a shallow checkout), recognised
+            # from content, and the 1 -> 2 hop pins the install and adds full history
+            # (`fr.artifacts.consumer_pipeline`). The stamp is the content, so writing
+            # it only re-reads the file.
+            current_version=2,
+            locator=_consumer_pipeline_paths()[-1],
+            locators=_consumer_pipeline_paths(),
+            roots=lambda root, _i: [root],
+            stamp="the pipeline's content: a pinned fr install line and full history",
+            read_stamp=_read_consumer_pipeline_stamp,
+            write_version=_verify_consumer_pipeline_stamp,
+            validate=validate_consumer_pipeline,
+            owns=_is_consumer_pipeline,
         ),
     )
 }

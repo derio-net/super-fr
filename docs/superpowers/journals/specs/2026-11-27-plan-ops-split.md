@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-27-plan-ops-split
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-27T09:07:31+00:00 input=true -->

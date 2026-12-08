@@ -230,3 +230,26 @@ amendments:
     ref: super-fr:tests/unit/test_spec_requirements_table_migration.py#test_the_kind_reaches_three_from_one_hop_by_hop
     why: the spec and ops artifact kinds moved to version 3 (tester-gate-walker), so
       the chain-endpoint test was renamed
+  - row: tgw-live-walk
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-01T08:08:58Z'
+      evidence: 'Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+    why: 'walked by Test Plan step 1: https://github.com/derio-net/super-fr/pull/1809#issuecomment-7304786355'
+  - row: tgw-live-walk
+    op: set-status
+    base: 1
+    status: walk-owed
+    notes: 'gate passed with the walk owed (#1809); live walk tracked in #1872 (corrected:
+      collected close-out #1873 recorded the gate-pass comment as a walk)'
+    issues:
+    - derio-net/super-fr#1872
+    why: 'gate passed with the walk owed (#1809); live walk tracked in #1872 (corrected:
+      collected close-out #1873 recorded the gate-pass comment as a walk)'

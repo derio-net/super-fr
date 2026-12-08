@@ -25,6 +25,7 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     effective_finding_states,
+    leftover_ids,
     parse_journal,
     resolve_journal_read_path,
     spec_journal_slug,
@@ -47,6 +48,7 @@ __all__ = [
     "DURABLE_PR_BODY_SUFFIX",
     "HEADING_OWED_DISCHARGED",
     "HEADING_SHAPE",
+    "HEADING_TESTS",
     "OWED_NOT_APPLICABLE",
     "DischargedOwed",
     "UnreadableDischargeError",
@@ -61,6 +63,7 @@ __all__ = [
     "discharged_owed",
     "durable_pr_body_path",
     "fr_markers",
+    "handwritten_after_merge",
     "held_issues",
     "holds_open_for_run",
     "issue_refs",
@@ -84,6 +87,9 @@ __all__ = [
 PR_BODY_NAME = "pr-body.md"
 
 HEADING_SHAPE = "## Shape of the change"
+
+HEADING_TESTS = "## Tests"
+"""Rendered when the run recorded suite evidence; never required."""
 
 REQUIRED_SECTIONS = (
     "## Findings",
@@ -186,6 +192,48 @@ def fr_markers(body: str) -> list[str]:
     """The lines of *body* that carry an fr marker, stripped, in order."""
     lines = body.splitlines()
     return [line.strip() for line in lines if any(p in line for p in FR_MARKER_PREFIXES)]
+
+
+_HEADING_LINE = re.compile(r"^#{1,6}\s")
+_BOLD_LEAD = re.compile(r"^\s*\*\*([^*]+)\*\*")
+
+
+def _rendered_headings() -> frozenset[str]:
+    """Every heading fr renders into a PR body, from fr's own constants (R4)."""
+    from fr.run.historical import HISTORICAL_HEADING
+
+    return frozenset(
+        (
+            *REQUIRED_SECTIONS,
+            HEADING_REVIEW_LENSES,
+            HEADING_OWED_DISCHARGED,
+            HISTORICAL_HEADING,
+            HEADING_TESTS,
+        )
+    )
+
+
+def handwritten_after_merge(body: str, *, minimal: bool) -> list[str]:
+    """The lines of a live PR body that open a hand-written after-merge section (spec
+    2026-12-01-post-merge-steps R4): a Markdown heading, or a line led by a bold label,
+    whose text names an after-merge step (`fr.ops.prose.PR_BODY_STEP_WORDS`). fr's own
+    rendered headings are allowed; fenced text is not searched; under `forge.pr_body:
+    full` only the part above fr's render marker is, under `minimal` the whole body."""
+    from fr.ops.prose import PR_BODY_STEP_WORDS, names_step
+
+    allowed = _rendered_headings()
+    found: list[str] = []
+    for item in _prose_lines(body, as_github=minimal):
+        if item is None:
+            continue
+        line = item[0].strip()
+        if line in allowed:
+            continue
+        bold = _BOLD_LEAD.match(line)
+        text = line if _HEADING_LINE.match(line) else (bold.group(1) if bold else None)
+        if text is not None and names_step(text, PR_BODY_STEP_WORDS):
+            found.append(line)
+    return found
 
 
 def _one_ref_per_link(match: re.Match[str]) -> str:
@@ -867,11 +915,15 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
                 return f"fr journal file --scope {scope} --slug {slug} --id {eid}"
 
             states = effective_finding_states(entries)
+            # A leftover is fixed or answered, never filed (spec 2026-12-01 R4): the
+            # leftover gate asks for it, so this one does not.
+            leftovers = set(leftover_ids(entries))
             for e in entries:
                 if (
                     e.kind == "finding"
                     and e.resolves is None
                     and states.get(e.id) == "out-of-scope"
+                    and e.id not in leftovers
                 ):
                     out.append(Leftover("finding", e.id, f"out of scope: {e.title}", file(e.id)))
             filed = owed_filed_as(entries)
@@ -955,6 +1007,13 @@ def _journals(
     return out
 
 
+def run_journals(repo_root: Path, state: RunState) -> list[tuple[str, str, list[JournalEntry]]]:
+    """`(scope, slug, entries)` of every journal the run owns, strictly read: what the
+    `deliver` gates judge (a journal that does not parse raises
+    `UnreadableJournalError`)."""
+    return _journals(repo_root, state, strict=True)
+
+
 def _finding_line(scope: str, entry: JournalEntry, state: str, where: str | None) -> str:
     phase = f", phase {entry.phase}" if entry.phase is not None else ""
     tail = f" → {where}" if where else ""
@@ -967,10 +1026,15 @@ def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str]]:
     for scope, _slug, entries in _journals(repo_root, state):
         states = effective_finding_states(entries)
         tracked = {e.resolves: e.tracked_by for e in entries if e.resolves and e.tracked_by}
+        # A leftover is the run's own work, never out of scope (spec
+        # 2026-12-01-run-leftovers-phase R4): listed among the change's findings.
+        leftovers = set(leftover_ids(entries))
         for e in entries:
             if e.kind != "finding" or e.resolves is not None:
                 continue
-            verdict = states.get(e.id, e.state or "open")
+            verdict: str = states.get(e.id, e.state or "open")
+            if e.id in leftovers:
+                verdict = "leftover"
             line = _finding_line(scope, e, verdict, tracked.get(e.id))
             (outside if verdict in _CLOSED_OUT else inside).append(line)
     return inside, outside
@@ -1630,7 +1694,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
     ]
     tests = _tests(repo_root, state)
     if tests is not None:
-        parts += ["## Tests", tests]
+        parts += [HEADING_TESTS, tests]
     if "## Proportionality" in required:
         parts += ["## Proportionality", _proportionality(repo_root, state)]
     if "## Cost" in required:

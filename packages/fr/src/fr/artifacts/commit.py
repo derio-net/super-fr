@@ -171,26 +171,26 @@ def _classify_failure(what: str, done: subprocess.CompletedProcess[str]) -> NoRe
 def _default_branch(root: Path, *, unborn: bool) -> str | None | GitRefusal:
     """The repository's default branch — or a refusal rather than a guess.
 
-    Four sources, in this order, each answering a strictly weaker question
-    than the one above (review r5-c3, which found the previous order wrong in
-    two ordinary configurations):
+    The sources, in this order, each answering a strictly weaker question than the one
+    above (review r5-c3, which found the previous order wrong in two ordinary
+    configurations):
 
-    1. `<remote>/HEAD` — what the HOST says, and the only authority. Ignored
-       when it points at a ref that no longer exists (a deleted branch leaves
-       a dangling symbolic-ref behind).
-    2. `refs/remotes/<remote>/{main,master,trunk,develop}` — a remote WITHOUT
-       a HEAD. This has to beat the two local sources: a repo whose trunk is
-       `trunk` and which also has a local `main` was previously reported as
-       `main`, so an automatic commit landed on the real trunk.
+    1. `fr.git.remote_default_ref`, the remote's own answer and the only authority; its
+       docstring lists the sources it reads. It has to beat the local sources below: a
+       repo whose trunk is `trunk` and which also has a local `main` was previously
+       reported as `main`, so an automatic commit landed on the real trunk.
+    2. For an unborn HEAD (`unborn=True`), the branch HEAD names: it IS the default by
+       construction, and asking `init.defaultBranch` instead made the answer depend on
+       host git config (review r5-ci1).
     3. `init.defaultBranch`, **only if that branch exists locally**. Trusted
-       unconditionally before, so a global `init.defaultBranch = main` in a
-       repo that only has `master` reported `main` — and the guard that is
-       supposed to refuse on the default branch let a commit onto `master`.
-    4. Local well-known names.
+       unconditionally before, so a global `init.defaultBranch = main` in a repo that only
+       has `master` reported `main` — and the guard that is supposed to refuse on the
+       default branch let a commit onto `master`.
+    4. The local well-known names.
 
-    When a remote exists and none of the four resolves, this REFUSES. The
-    caller is deciding whether to commit automatically; "I could not tell
-    which branch is protected" must never read as "none is".
+    When a remote exists and none of them resolves, this REFUSES. The caller is deciding
+    whether to commit automatically; "I could not tell which branch is protected" must
+    never read as "none is".
     """
     remote = remote_name(root)
     if isinstance(remote, GitRefusal):
@@ -200,7 +200,7 @@ def _default_branch(root: Path, *, unborn: bool) -> str | None | GitRefusal:
     if isinstance(tracking, GitRefusal):
         return tracking
     if tracking is not None and remote is not None:
-        # Steps 1–2 live in `fr.git.remote_default_ref` (one definition, shared
+        # Source 1 lives in `fr.git.remote_default_ref` (one definition, shared
         # with `fr.archive.merge_evidence`); it answers `<remote>/<branch>`.
         # Strip the remote prefix once, so `release/main` survives.
         return tracking.removeprefix(f"{remote}/")

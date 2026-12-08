@@ -195,3 +195,14 @@ def test_a_huge_backoff_neither_overflows_nor_grows_past_the_cap() -> None:
 def test_a_negative_backoff_is_treated_as_zero() -> None:
     pace, _ = quota.after_rate_limit(_budget(900), NOW, PacingState(backoff=-7), 120)
     assert pace.until == NOW + timedelta(seconds=120)
+
+
+def test_budget_from_json_reads_naive_as_utc_and_converts_an_offset() -> None:
+    base = {"resource": "core", "remaining": 5, "limit": 10}
+    naive = quota.budget_from_json({**base, "reset": "2026-12-01T10:00:00"})
+    assert naive is not None and naive.reset == datetime(2026, 12, 1, 10, tzinfo=UTC)
+    offset = quota.budget_from_json({**base, "reset": "2026-12-01T12:00:00+02:00"})
+    assert offset is not None
+    assert offset.reset == datetime(2026, 12, 1, 10, tzinfo=UTC)
+    assert offset.reset.utcoffset() == timedelta(0)
+    assert quota.budget_from_json({**base, "reset": "nope"}) is None

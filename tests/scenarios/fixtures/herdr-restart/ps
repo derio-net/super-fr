@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# A fake `ps` for tests/scenarios/herdr-restart-idle.sh: the captured process-info names
+# pids of the capturing host, so the engine's age read (`ps -o etime= -p <pid>`,
+# spec 2026-12-01-restart-fresh-sessions R3) answers here: every process an hour old,
+# except $HERDR_FAKE_YOUNG_PID, which started 30 seconds ago.
+pid="${@: -1}"
+if [ -n "${HERDR_FAKE_YOUNG_PID:-}" ] && [ "$pid" = "$HERDR_FAKE_YOUNG_PID" ]; then
+  echo "00:30"
+else
+  echo "01:00:00"
+fi

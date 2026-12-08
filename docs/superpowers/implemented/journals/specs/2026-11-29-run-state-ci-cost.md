@@ -306,6 +306,163 @@ run_kind: none
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1824.
 
+<!-- fr:journal kind=discovery scope=spec id=input-bookkeeping-lane-cost created=2026-11-30T21:36:45+00:00 input=true -->
+### input-bookkeeping-lane-cost · discovery · Operator brief: make the bookkeeping lane cheap and safe, and marking a green PR ready free
+
+Verbatim (no third-party identity to redact):
+
+Follow-up to #1807 (spec 2026-11-29-run-state-ci-cost), operator-approved 2026-11-30: make the bookkeeping lane cheap and safe, and make marking a PR ready free when its head is already green. Start a NEW fr-isolation workspace on branch fix/bookkeeping-lane-cost from current origin/main (#1807 is merged); amend the spec rather than writing a new one if that fits the spec rules.
+
+Problem, measured: the bookkeeping lane's artifact-tests job runs `pytest -m own_artifacts` on one 4-worker job with timeout-minutes 20. `own_artifacts` is a module-level mark meant for the --fr-scope fast tier: 296 modules carry it (any module that names REPO_ROOT), about 7,620 tests and 2,390 worker-seconds by .test_durations, including all 156 scenario tests. On #1807's ready_for_review run it stalled near 97% and was cancelled at 20 minutes, failing ci-ok. Only ~71 of those modules even mention docs/superpowers or docs/acceptance, and most of those use the path in a tmp fixture repo. The lane exists for pushes that change only docs/superpowers/** and docs/acceptance/** (the code tree is unchanged), so it should run only what reads THIS checkout's files there.
+
+Operator decisions (do not re-ask):
+1. Replace the selection with a NARROW marker (name it, e.g. `reads_records`) for tests that read this checkout's own docs/superpowers/ or docs/acceptance/ files, plus a tripwire like tests/unit/test_tripwire_own_artifacts.py that fails a module which reads those checkout paths without it. The lane runs `-m <marker>` only. Expect a few dozen tests, about a minute. validate-artifacts already does most of the real work; keep it.
+2. Structural guard: a unit test that sums the lane's selected tests' durations from .test_durations and fails when they exceed half of the job's timeout-minutes on 4 workers (read the timeout from ci.yml, do not duplicate the number).
+3. A per-test timeout on that job (pytest-timeout or equivalent, e.g. 120 s), so a hang fails with the test's name instead of a silent job cancel.
+4. In scripts/ci_lane.py classify: a `ready_for_review` event on a head that already has a successful ci-ok from a full or light run of this PR reuses that run (ci-ok names it, like the landed lane) instead of running any lane again. A deferred draft with no green run still gets its real run when marked ready.
+Also finish naming the test that hung (your repro), and say in the PR whether the new selection still includes it.
+
+Update the acceptance rows (ci-bookkeeping-lane and any new ones) in the same PR, add a change fragment, keep docs current (fr docs check). Deliver as one draft PR and tell me its number; do not merge, the coordinating session lands it through the merge queue.
+
+<!-- fr:journal kind=decision scope=spec id=d-amend-spec created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-amend-spec · decision · Amend spec 2026-11-29-run-state-ci-cost (R13, R14, R15 reworded; R19-R23 added) rather than a new spec
+
+The operator asked to amend when the spec rules allow. They do: a requirement the spec does not state is a spec defect, fixed in the spec, and the rows that change (ci-bookkeeping-lane) belong to this spec's feature. This run's plan adds a second row to the spec's Implementation Plans table, so `fr archive`'s spec sweep keeps the spec live until this plan is archived too, whichever close-out runs first. decider: agent (operator's stated preference); rule: fr-goal §1, spec-is-the-contract.
+
+<!-- fr:journal kind=decision scope=spec id=d-tripwire-runtime-audit created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-tripwire-runtime-audit · decision · The reads_records tripwire is a runtime audit hook in tests/conftest.py (operator, round 1 q1)
+
+Answer: Runtime audit (recommended). An audit hook on open/os.listdir/os.scandir errors an unmarked test at teardown; it runs in every session, so the full lane enforces it. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-slow-readers-override created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-slow-readers-override · decision · The two slow record readers get reads_records plus a per-test timeout override (operator, round 1 q2)
+
+Answer: Mark + per-test override (recommended). test_validate_artifacts' own-artifacts test and test_dispatch_lint_corpus's corpus test carry @pytest.mark.timeout; the job default stays 120 s. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-reuse-rule created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-reuse-rule · decision · Reuse needs the same head sha and merge code tree as a green full/light run, on any PR event (operator, round 1 q3)
+
+Answer: Same head and merge tree, any PR event (recommended). New lane `reused`; a moved base gives a new merge tree and the normal lanes. decider: operator.
+
+<!-- fr:journal kind=decision scope=spec id=d-verification created=2026-11-30T21:36:45+00:00 decided_by=operator -->
+### d-verification · decision · Verification: strategy none, gate tester; ci-ready-reuse is a live post-merge row (operator, round 1 q4)
+
+Answer: none + tester walk (recommended). decider: operator.
+
+<!-- fr:journal kind=discovery scope=spec id=disc-hang-named created=2026-11-30T21:36:45+00:00 -->
+### disc-hang-named · discovery · The bookkeeping stall: the placement-quiet and placement-stealth scenarios, slow under contention, not deadlocked
+
+CI (run 46477961510 attempt 1, artifact-tests): 96% at 18:02:56, 97% at 18:06:48, then no progress line (under 72 tests) until the 20-minute cancel at 18:12:09; at the kill one worker held a bash -> bash -> fr chain. Locally, the 156 `own_artifacts and scenario` tests alone passed in 13.5 min (placement_stealth 382 s, placement_quiet 232 s). The full `-m own_artifacts` selection on 4 workers with pytest-timeout 600 s failed exactly three: test_scenarios.py::test_placement_quiet and ::test_placement_stealth (each waiting on its scenario subprocess, past 600 s; 92-136 s on a CI shard) and test_dispatch_lint_corpus's corpus test (slow, partly the measuring hook's overhead). An audit of that run found 25 record-reading tests in 14 modules (about 120 worker-seconds); no scenario test is among them, so the new selection excludes both placement scenarios.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-2 created=2026-11-30T21:36:45+00:00 lens=security step=brainstorm -->
+### lens-security-2 · lens · the reused lane lets ci-ok pass on a run it did not execute: the merge gate's trust rule
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-11-30T21:36:45+00:00 lens=tests step=brainstorm -->
+### lens-tests-1 · lens · the audit hook is a tripwire the whole suite runs under; its false negatives and its cost need checking
+
+<!-- fr:journal kind=finding scope=spec id=s2-r1 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r1 · finding [open] (reviewer: in scope) · R23: reuse compares the merge CODE tree, which a base move of records alone leaves equal, so reused skips every records check over a new records combination
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r2 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r2 · finding [open] (reviewer: in scope) · R21's budget at the current 20-minute timeout is 2,400 worker-seconds and would have passed the selection that failed (~2,390)
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r3 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r3 · finding [open] (reviewer: in scope) · R22's cited durations (188 s / 155 s) disagree with .test_durations (66 s / 38 s), which R21 sums; the corpus test is unnamed; the markers act in every session
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r4 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r4 · finding [open] (reviewer: in scope) · R20's audit misses reads at collection time, through scoped fixtures and caches, and depends on test order under xdist and pytest-split
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r5 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r5 · finding [open] (reviewer: in scope) · R20 leaves unstated that an audit hook cannot be removed, and its 'no measurable time' claim contradicts disc-hang-named and has no check
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r6 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r6 · finding [open] (reviewer: in scope) · docs/merge-protection.md still describes artifact-tests as the own_artifacts tests, and neither R18 nor the amendment's Design shape covers the reused lane or the new selection
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r7 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r7 · finding [open] (reviewer: in scope) · Test Plan gaps for R21-R23: merge_group, ci-ok naming the reused run, the two timeout overrides, the five slowest names, validate-artifacts skipped in reused
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r8 created=2026-11-30T21:44:33+00:00 state=open review_scope=in -->
+### s2-r8 · finding [open] (reviewer: in scope) · reused (and bookkeeping) can trust an older green run while ignoring a newer red run on identical inputs
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r9 created=2026-11-30T21:44:33+00:00 state=open review_scope=out -->
+### s2-r9 · finding [open] (reviewer: out of scope) · AGENTS.md's CI lanes paragraph names only light, landed and full
+
+See the spec-review return (s2-review); target: spec.
+
+<!-- fr:journal kind=review scope=spec id=s2-review created=2026-11-30T21:44:33+00:00 -->
+### s2-review · review · independent spec review (amendment 2026-11-30): 9 findings, 8 in scope
+
+Reviewer checked the amendment (R12-R15, R18-R23, design shape, Design E, Verification, Test Plan) against the 2026-11-30 decisions and the code (scripts/ci_lane.py, ci.yml, pyproject.toml, tests/conftest.py, the tripwire, .test_durations, fold.py, merge-protection.md). Findings s2-r1..s2-r8 in scope, s2-r9 out. Trust rule: with an identical head sha, ci.yml, ci_lane.py and the head's records are byte-identical to the trusted run's; the only way to a green ci-ok without testing the merged inputs was a base moved by records alone (s2-r1), now closed.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r1-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r1 -->
+### s2-r1-resolved · finding [fixed] · resolves s2-r1: R23: reuse compares the merge CODE tree, which a base move of records alone leaves equal, so reused skips every records check over a new records combination
+
+Spec amended: R12's notice gains a third token, the merge commit's full tree; R23 requires the identical head sha AND the identical full merge tree, so a base moved by records alone gives no reuse; a two-token notice is trusted for bookkeeping only. Design E, the picture and the Test Plan say the same.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r2-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r2 -->
+### s2-r2-resolved · finding [fixed] · resolves s2-r2: R21's budget at the current 20-minute timeout is 2,400 worker-seconds and would have passed the selection that failed (~2,390)
+
+Spec amended: artifact-tests' timeout-minutes drops to 10 (R13), so R21's budget is 1,200 worker-seconds and the old ~2,390 selection fails it; R21 names the collection mechanism (a --collect-only subprocess with addopts replaced, so scenario-marked readers count).
+
+<!-- fr:journal kind=finding scope=spec id=s2-r3-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r3 -->
+### s2-r3-resolved · finding [fixed] · resolves s2-r3: R22's cited durations (188 s / 155 s) disagree with .test_durations (66 s / 38 s), which R21 sums; the corpus test is unnamed; the markers act in every session
+
+Spec amended: R21 states it trusts .test_durations and why the half covers the measured 2.8-4x slowdown; R22 names both tests by node id with recorded and shard figures, uses reads_records(timeout=300), and conftest turns that into a timeout mark only in a session that passes --timeout, so no other job or local run gets a per-test limit.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r4-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r4 -->
+### s2-r4-resolved · finding [fixed] · resolves s2-r4: R20's audit misses reads at collection time, through scoped fixtures and caches, and depends on test order under xdist and pytest-split
+
+Spec amended: R20 charges collection-time reads to every item of the module, realpaths both sides, and states the cached-fixture/process-cache limit (charged to the first test in a worker, so the failing test can differ between shards) beside the subprocess limit. Flagging subprocess cwd was considered and not taken: most tests run git in the checkout, and a records reader through fr's API also opens working-tree files in process, which the hook sees.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r5-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r5 -->
+### s2-r5-resolved · finding [fixed] · resolves s2-r5: R20 leaves unstated that an audit hook cannot be removed, and its 'no measurable time' claim contradicts disc-hang-named and has no check
+
+Spec amended: one hook per process behind a module-level guard; the hook's tests use runpytest_subprocess; the 'no measurable time' claim is replaced by its stated cost and a measured comparison of the full lane's shard durations with and without the hook, recorded in the PR (above 5% is a finding).
+
+<!-- fr:journal kind=finding scope=spec id=s2-r6-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r6 -->
+### s2-r6-resolved · finding [fixed] · resolves s2-r6: docs/merge-protection.md still describes artifact-tests as the own_artifacts tests, and neither R18 nor the amendment's Design shape covers the reused lane or the new selection
+
+Spec amended: R18 now requires docs/merge-protection.md and ci.yml's lane comments to state the reads_records selection and audit, the per-test timeout and the reused lane's trust rule; the Design shape lists merge-protection.md, code_tree.py's docstring and uv.lock.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r7-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r7 -->
+### s2-r7-resolved · finding [fixed] · resolves s2-r7: Test Plan gaps for R21-R23: merge_group, ci-ok naming the reused run, the two timeout overrides, the five slowest names, validate-artifacts skipped in reused
+
+Spec amended: the Test Plan covers merge_group, ci-ok naming the reused run (unit), the two timeout overrides, the budget guard's failure message, validate-artifacts skipped in reused, the records-only base move and the two-token notice.
+
+<!-- fr:journal kind=finding scope=spec id=s2-r8-resolved created=2026-11-30T21:44:33+00:00 state=fixed resolves=s2-r8 -->
+### s2-r8-resolved · finding [fixed] · resolves s2-r8: reused (and bookkeeping) can trust an older green run while ignoring a newer red run on identical inputs
+
+Spec amended: R23 requires that the newest completed ci.yml pull_request run of the PR on the same head sha and full merge tree be the green one, so a newer red run on identical inputs is never masked; bookkeeping's older behaviour is unchanged (out of this amendment).
+
+<!-- fr:journal kind=finding scope=spec id=s2-r9-resolved created=2026-11-30T21:44:33+00:00 state=open resolves=s2-r9 out_of_scope=true -->
+### s2-r9-resolved · finding [out-of-scope] · resolves s2-r9: AGENTS.md's CI lanes paragraph names only light, landed and full
+
+AGENTS.md's CI lanes paragraph already omitted deferred and bookkeeping after PR 1807 merged; this amendment did not cause the gap. Filed at deliver.
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-11-30-bookkeeping-lane-cost-p1 created=2026-11-30T21:46:15+00:00 -->
+### tier-2026-11-30-bookkeeping-lane-cost-p1 · decision · hard: the phase changes what ci-ok trusts (the reused lane, R23) and installs an audit hook every test session runs under (R20)
+
+<!-- fr:journal kind=finding scope=spec id=s2-r9-resolved-2 created=2026-12-01T10:20:55+00:00 state=open resolves=s2-r9 tracked_by=https://github.com/derio-net/super-fr/issues/1875 -->
+### s2-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1875] · resolves s2-r9: AGENTS.md's CI lanes paragraph names only light, landed and full
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1875.
+
 <!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-01T07:33:38+00:00 -->
 ### test-plan-step-1 · discovery · Test Plan step 1: n/a
 

@@ -1,2 +1,0 @@
-bump: patch
-summary: fr.plan_ops.tick and complete_phase are removed; plan ticks and completions are written only by the step-record engine

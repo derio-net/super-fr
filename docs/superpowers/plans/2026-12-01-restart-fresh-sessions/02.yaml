@@ -1,0 +1,99 @@
+schema_version: 2
+phase:
+  number: 2
+  title: One Facts accessor for collected PRs; operator entries that close an issue
+    are admitted; the PR-history warning (#1857)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - operator-entry-closing-issue-admitted
+  - pr-history-warning-wording
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/operator_entries.py
+  - packages/fr/src/fr/triage/wave_driver_snapshot.py
+  - packages/fr/src/fr/triage/wave_driver_reads.py
+  - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/triage/kanban.py
+  - packages/fr/src/fr/triage/snapshot.py
+  - packages/fr/src/fr/triage/check.py
+  - packages/fr/src/fr/triage/components.py
+  - packages/fr/src/fr/triage/batch.py
+  - packages/fr/src/fr/triage/probe.py
+  - tests/unit/test_triage_collected_prs.py
+  - tests/unit/test_tripwire_collected_prs.py
+  - tests/unit/test_operator_reads.py
+  - tests/unit/test_triage_collect*.py
+  - docs/acceptance/features/2026-12-01-restart-fresh-sessions.yaml
+  estimate_lines: 450
+tasks:
+- number: 1
+  title: The accessors (R10)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: add tests/unit/test_triage_collected_prs.py over `Facts.collected_prs(repo=None)` and `Facts.find_pr(repo, number)`: a PR found in each of `prs`, an issue's `prs`, `batch_prs`, `judged_prs`, `gated_prs`; the order is that order; a PR in two lists appears once and the first copy wins; the repo filter is case-blind; closed and merged PRs are returned (callers filter state); `find_pr` returns None for an unknown number and for the same number in another repo. Run: fails.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: add both methods to `Facts` in packages/fr/src/fr/triage/model.py (methods only; no field, no schema change). Re-run: green.
+- number: 2
+  title: Readers switch; the operator entry that closes an issue is admitted (R11)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: in tests/unit/test_operator_reads.py (follow its fixtures) add a test where an operator queue entry names PR #N that collect filed only under an in-scope issue's `prs`, by an allowed author, same repo: the entry is admitted (not refused with "its author and origin were never read"). Add one for the pending-entry `closed` set: a closed PR filed under an issue is not pending. Run: fail.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: switch every reader in spec Design E's "switch" rows to `facts.collected_prs(...)`/`facts.find_pr(...)`, keeping each site's own state filter: operator_entries.py (entry lookup, pending `closed`, carried heads, housekeeping), wave_driver_snapshot.py (close-out check lookup), wave_driver_reads.py (export orphans, keyed by (repo, number), and the archive-PR chain), views.py, kanban.py, snapshot.py, check.py's two any-collected chains, components.py `Linker.from_facts`, batch.py `_branch_prs` (members' issue PRs first, then `facts.collected_prs()`), probe.py archive heads. Re-run the new tests and the touched modules' tests (`uv run pytest --fr-scope origin/main -n 2 -q --no-cov`): green.
+- number: 3
+  title: The tripwire (R12)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED then GREEN: add tests/unit/test_tripwire_collected_prs.py: parse every module under packages/fr/src/fr/triage/ with `ast`; flag an Attribute `.prs`/`.batch_prs`/`.judged_prs`/`.gated_prs` whose value is the Name `facts`, and an Attribute `.prs` whose value is a Name bound as the target of a comprehension or for-loop iterating `facts.issues`; allow model.py's `Facts.collected_prs` and the `(module, function)` allowlist from spec Design E (check.py unranked set, render.py board PR section, collect.py, approval.py label drop, origins.py and components.py `Linker.from_origins` — `OriginsFacts`), each entry with its reason string; an allowlist entry that matches no read fails too. Add a self-test that the scanner flags a synthetic source with each forbidden shape. Run: green; temporarily revert one switched site to confirm it fails, then restore.
+- number: 4
+  title: The PR-history warning (R13), rows, fast tier
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED then GREEN: add a test (in the existing Truncation test file; find it with `grep -rln "Truncation" tests/unit`) that `Truncation(source="prs", target="o/r", limit=200).describe("o/r")` names the all-state PR history (open and closed), says open PRs are listed separately, and names `--pr-limit`; the other sources' sentences are unchanged. Implement the `prs` branch in `Truncation.describe`. Green.
+  - id: P2.T4.S2
+    text: |-
+      Move `operator-entry-closing-issue-admitted` and `pr-history-warning-wording` to `ci` with `uv run fr acceptance set-status ... --status ci --notes ... --level unit=super-fr:tests/unit/<file>.py#<test>`; run `uv run fr acceptance check --no-fetch`, `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, mypy on packages/fr/src, and last the fast tier `uv run pytest --fr-scope origin/main -n 2 -q --no-cov`: green.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T4.S1:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+    P2.T4.S2:
+      state: x
+      ticked_at: '2026-12-01T19:55:50+00:00'
+      note: null
+  completion:
+    at: '2026-12-01T19:55:50+00:00'
+    note: null
+    observed_prs: []

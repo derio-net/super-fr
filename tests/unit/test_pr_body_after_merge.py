@@ -1,0 +1,117 @@
+"""A hand-written after-merge section in the live PR body is refused (spec
+2026-12-01-post-merge-steps R4, R5)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fr.record.pr_body import (
+    HEADING_OWED_DISCHARGED,
+    HEADING_REVIEW_LENSES,
+    REQUIRED_SECTIONS,
+    handwritten_after_merge,
+)
+from fr.run.historical import HISTORICAL_HEADING
+from fr.run.verdict import RunRefusal
+
+MARKER = "<!-- rendered by fr for run r1; edit above this line only -->"
+
+
+def _body(above: str, below: str = "") -> str:
+    return f"Summary.\n\n{above}\n\n{MARKER}\n\n{below}\n"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "## After merge (operator)",
+        "**After merge:** run x",
+        "**Post-merge**",
+        "### Rollout",
+        "  **Operator action:** do y",
+        "# roll-out",
+    ],
+)
+def test_a_hand_written_after_merge_line_is_returned(line: str) -> None:
+    assert handwritten_after_merge(_body(line), minimal=False) == [line.strip()]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "## Deployment notes",
+        "The rollout is automatic.",
+        "- **Note:** after merge nothing happens",
+    ],
+)
+def test_a_summary_line_is_not_returned(line: str) -> None:
+    assert handwritten_after_merge(_body(line), minimal=True) == []
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        *REQUIRED_SECTIONS,
+        HEADING_REVIEW_LENSES,
+        HEADING_OWED_DISCHARGED,
+        HISTORICAL_HEADING,
+        "## Tests",
+    ],
+)
+def test_fr_rendered_headings_are_allowed(heading: str) -> None:
+    assert handwritten_after_merge(_body(heading, heading), minimal=True) == []
+
+
+def test_a_line_inside_a_fence_is_not_searched() -> None:
+    assert handwritten_after_merge(_body("```\n## After merge\n```"), minimal=True) == []
+
+
+def test_full_searches_above_the_marker_only_and_minimal_the_whole_body() -> None:
+    body = _body("Nothing here.", "## After merge (operator)")
+    assert handwritten_after_merge(body, minimal=False) == []
+    assert handwritten_after_merge(body, minimal=True) == ["## After merge (operator)"]
+
+
+# -- deliver (R4) --------------------------------------------------------------------------
+
+STATE: Any = SimpleNamespace(run="r1", branch="feat/x", pr=None, steps={})
+
+
+def _deliver(mp: pytest.MonkeyPatch, tmp_path: Path, live: str) -> None:
+    import fr.run.deliver as deliver
+
+    from tests.unit.test_run_verdict_deliver import _pr_gate
+
+    _pr_gate(live=live)(mp, deliver, tmp_path)
+    deliver.deliver_pr_gate(tmp_path, STATE, "https://example.com/o/r/pull/3", lambda _s: None)
+
+
+def _sections() -> str:
+    return "\n".join(REQUIRED_SECTIONS) + "\n"
+
+
+def test_deliver_refuses_a_live_body_with_an_after_merge_section(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    live = "## After merge (operator)\n\nRun `x`.\n\n" + MARKER + "\n\n" + _sections()
+    with pytest.raises(RunRefusal) as raised:
+        _deliver(monkeypatch, tmp_path, live)
+    assert raised.value.exit_code == 2
+    text = " ".join(say.text for say in raised.value.lines)
+    for part in ("## After merge (operator)", "ops.yaml", "## Manual operations", "EDIT-PR"):
+        assert part in text, part
+
+
+def test_deliver_passes_the_same_body_without_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _deliver(monkeypatch, tmp_path, "Summary.\n\n" + MARKER + "\n\n" + _sections())
+
+
+@pytest.mark.parametrize("line", ["## Post-mortem", "## Merge notes", "**Deploy target:** x"])
+def test_near_misses_in_a_summary_are_not_returned(line: str) -> None:
+    """l-tests-r5: a heading that only resembles a step word is not refused."""
+    assert handwritten_after_merge(_body(line), minimal=True) == []

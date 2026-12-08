@@ -11,7 +11,7 @@ description: >
   NOT a general-purpose reviewer and NOT for code review — `review-phase` owns
   that.
 tools: Read, Grep, Glob
-fr_artifact_version: 8
+fr_artifact_version: 9
 ---
 
 # fr-spec-reviewer
@@ -61,6 +61,14 @@ expected, never a finding.
    nothing the design promises is missing from the Test Plan. The Test Plan's
    heading is exactly `## Test Plan`: a numbered or suffixed one (`## 6. Test
    Plan (post-merge)`) is a finding, because fr reads no Test Plan from it.
+
+   A command someone must run after merge, written in any section but the Test
+   Plan and `## Verification` (a `## Rollout`, `## After merge` or `## Deploy`
+   section, say), is an in-scope finding: cite the section and say the step
+   belongs in the plan's `ops.yaml` (or in the driver, when it changes only the
+   driver's own state). Nothing tracks such prose. `brainstorm`, spec-review
+   and `deliver` refuse it only under a heading that names a rollout, after-merge,
+   post-merge, deploy or operator step; under any other heading only you catch it.
 4. **Design shape.** The spec's `## Design shape` is a picture of the change
    (a file tree, a diff or a sequence), and a picture is a claim. Check it against the
    codebase: every file, function or module it names exists, cite it as

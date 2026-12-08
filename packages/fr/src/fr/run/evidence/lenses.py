@@ -25,6 +25,7 @@ from fr.run.evidence.review import (
     dispatches_since,
     return_refusal,
     return_unobserved,
+    unreturned_since,
     verify_reviewer,
 )
 from fr.run.evidence.target import EvidenceTarget
@@ -189,7 +190,11 @@ def check_lens_returns(
         lens_finding_ids,
         parse_review_lens,
     )
-    from fr.run.review_return import ReviewFindingsBlockError, parse_review_findings
+    from fr.run.review_return import (
+        ReviewFindingsBlockError,
+        parse_review_findings,
+        unreturned_problem,
+    )
 
     journaled = {
         e.id: e
@@ -262,6 +267,10 @@ def check_lens_returns(
                     "end with one (`none` when it raised nothing)"
                 )
         ids = [fid for fid, _scope, _summary in rows or ()]
+        if rows is not None:
+            minted = unreturned_since(entries, mine.match, since, ids)
+            if minted:
+                mine_problems.append(unreturned_problem(minted, f"the lens {lens_id} reviewer"))
         absent = [fid for fid in ids if fid not in journaled]
         if absent:
             mine_problems.append(

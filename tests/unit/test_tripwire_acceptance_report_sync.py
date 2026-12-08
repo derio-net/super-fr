@@ -18,7 +18,9 @@ from pathlib import Path
 import pytest
 from fr.acceptance.report import REPORT_PATHS
 
-pytestmark = pytest.mark.own_artifacts
+# `git ls-files` over docs/acceptance/ runs in a subprocess, which the records audit cannot see
+# (R20): marked by hand.
+pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

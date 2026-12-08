@@ -760,6 +760,53 @@ def test_a_halt_lifts_when_the_default_branch_moves_and_the_queue_rebuilds() -> 
     assert _one(plan, "queue-rebuild").base == "m1" * 20
 
 
+CHECK_PENDING = (
+    "the default branch refused the queue's push (`git push ...` failed in /w: remote: error: "
+    "GH013: Repository rule violations found for refs/heads/main. remote: Review all "
+    "repository rules at https://github.com/o/r/rules?ref=refs%2Fheads%2Fmain remote: remote: "
+    '- Required status check "ci-ok" is expected. remote: To https://github.com/o/r ! [remote '
+    "rejected] abc -> main (push declined due to repository rule violations)). Under ..."
+)
+MIXED = CHECK_PENDING.replace(
+    "remote: - Required",
+    "remote: - Changes must be made through a pull request. remote: - Required",
+)
+
+
+def test_a_halt_for_a_required_check_still_expected_stops_nothing() -> None:
+    """gh#1905: a halt an older fr recorded for a pending required check clears by itself:
+    the planner lands the green combination again, with no Need."""
+    events = (_built(1, "s1", "a"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert "queue-need" not in _kinds(plan)
+    assert _one(plan, "queue-land").entries == ("a",)
+
+
+def test_a_real_halt_before_a_pending_check_halt_still_stops_the_queue() -> None:
+    events = (_built(1, "s1", "a"), _halt("held"), _halt("held", detail=CHECK_PENDING))
+    plan = plan_queue(_abc(*events, slots=_green("s1")))
+    assert _kinds(plan) == ["queue-need"]
+    assert "GH013" in _one(plan, "queue-need").detail
+
+
+def test_a_halt_naming_a_rule_besides_a_pending_check_still_stops_the_queue() -> None:
+    """Review d-r1: a refusal that also names a rule that never clears by itself is a halt."""
+    plan = plan_queue(_abc(_built(1, "s1", "a"), _halt("held", detail=MIXED), slots=_green("s1")))
+    assert _kinds(plan) == ["queue-need"]
+
+
+def test_is_check_pending_reads_every_violation_line() -> None:
+    from fr.triage.wave_queue import is_check_pending
+
+    assert is_check_pending(CHECK_PENDING)
+    assert not is_check_pending(MIXED)
+    assert not is_check_pending(REFUSED)
+    two = "error: GH013: Repository rule violations found for refs/heads/main.\n" + (
+        '- Required status checks "a" and "b" are expected.\nTo /tmp/o.git\n ! [remote rejected]'
+    )
+    assert is_check_pending(two)
+
+
 def test_a_halt_is_a_blocked_action_of_the_pass_so_needs_you_lists_it() -> None:
     from fr.triage.queue_reports import queue_reports as _queue_reports
 
@@ -1087,3 +1134,110 @@ def test_a_stated_workflow_still_waits_release_wait_hours() -> None:
     plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
                           hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
     assert plan.actions == ()
+
+
+# ------------------------------- overlap-aware order (2026-11-29-queue-overlap-authority R3, R4)
+
+
+def _files(snap: QueueSnapshot, **files: Sequence[str]) -> QueueSnapshot:
+    """*snap* with each named entry's PR changing *files*."""
+    from dataclasses import replace
+
+    live = {k: replace(v, files=tuple(files.get(k, v.files))) for k, v in snap.live.items()}
+    return replace(snap, live=live)
+
+
+def test_an_unbuilt_entry_sharing_a_file_with_one_ahead_goes_behind_one_that_shares_none() -> None:
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=["pkg/x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "c", "b")
+    assert _one(plan, "queue-build").entries == ("a", "c")
+
+
+def test_ahead_means_built_or_earlier_and_not_itself_behind() -> None:
+    # R3's example: b shares with a, c only with b, so c is not behind (b is not ahead of it)
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=["x.py", "y.py"], c=["y.py"]))
+    assert plan.entries == ("a", "c", "b")
+
+
+def test_a_built_entry_is_never_moved_and_an_unbuilt_one_sharing_with_it_goes_behind() -> None:
+    built = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    plan = plan_queue(_files(built, a=["x.py"], b=["x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "b", "c")  # b shares with a, but it is built: it stays
+    plan = plan_queue(_files(_abc(_built(1, "s1", "a")), a=["x.py"], b=["x.py"], c=["z.py"]))
+    assert plan.entries == ("a", "c", "b")
+
+
+def test_the_closeout_stays_last_though_it_shares_nothing_while_another_entry_shares() -> None:
+    entry, live = _o("closeout", 9, wave=1, batch="a", at="2026-11-20T09:05:00Z")
+    snap = _abc(stages={"a": "pr-open", "b": "pr-open", "c": "dispatched"})
+    from dataclasses import replace
+
+    snap = replace(snap, live={**snap.live, **live}, others=(entry,), closeout_landed=False)
+    plan = plan_queue(_files(snap, a=["x.py"], b=["x.py"], **{"closeout#9": ["notes.md"]}))
+    assert plan.entries == ("a", "b", "closeout#9")
+
+
+def test_an_entry_whose_files_are_unread_overlaps_nothing() -> None:
+    plan = plan_queue(_files(_abc(), a=[], b=["x.py"], c=["x.py"]))
+    assert plan.entries == ("a", "b", "c")  # a unread: b is not behind; c is behind b
+    plan = plan_queue(_files(_abc(), a=["x.py"], b=[], c=["z.py"]))
+    assert plan.entries == ("a", "b", "c")
+
+
+def test_an_entry_whose_files_are_unread_is_said_once_per_entry_and_head() -> None:
+    """Review l-errors-r3: R3 orders it as sharing nothing, and the planner says so once,
+    a `queue-warn` keyed on (entry, head) that the driver adds to `warned`."""
+    from dataclasses import replace
+
+    snap = _files(_abc(), a=[], b=["x.py"], c=["x.py"])
+    (warn,) = [a for a in plan_queue(snap).actions if a.kind == "queue-warn"]
+    assert warn.detail == (
+        "a: its PR's changed files were not read; it is ordered as sharing nothing"
+    )
+    said = replace(snap, warned=frozenset({warn.key}))
+    assert "queue-warn" not in _kinds(plan_queue(said))
+    assert warn.key.endswith(f"\0a\0{snap.live['a'].head}")  # a new head is said again
+    # nothing read at all: there is no overlap order to warn about
+    assert "queue-warn" not in _kinds(plan_queue(_abc()))
+
+
+def test_generated_and_version_files_are_not_shared() -> None:
+    cfg = QueueConfig(generated=("*.lock",), versioned=("pyproject.toml",))
+    snap = _abc(config=cfg)
+    plan = plan_queue(_files(snap, a=["uv.lock", "pkg/pyproject.toml", "a.py"],
+                             b=["uv.lock", "pyproject.toml", "b.py"], c=["c.py"]))  # fmt: skip
+    assert plan.entries == ("a", "b", "c")
+
+
+def test_the_between_waves_queue_keeps_its_one_entry() -> None:
+    files = {"x": _live(100, "head-x", files=("x.py",)),
+             "y": _live(101, "head-y", files=("x.py",))}  # fmt: skip
+    plan = _loose({"x": "pr-open", "y": "pr-open"}, live=files,
+                  approvals={"x": First("head-x"), "y": First("head-y")})  # fmt: skip
+    assert plan.entries == ("x",)
+
+
+def test_the_order_changes_no_wave_batch_or_approval() -> None:
+    """R4: only the order moves; the same snapshot without files plans the same things."""
+    for events in ((), (_built(1, "s1", "a"),)):
+        bare = plan_queue(_abc(*events))
+        moved = plan_queue(_files(_abc(*events), a=["x.py"], b=["x.py"], c=["z.py"]))
+        assert (moved.wave, moved.phase, moved.waiting) == (bare.wave, bare.phase, bare.waiting)
+        assert sorted(moved.entries) == sorted(bare.entries)
+        assert _kinds(moved) == _kinds(bare)
+        assert {a.wave for a in moved.actions} == {a.wave for a in bare.actions}
+
+
+def test_the_queue_config_carries_the_repos_generated_and_version_files() -> None:
+    """R3: the order reads the repo's own `generated:` globs and `version.files`."""
+    from fr.triage.model import QueueBlock, TriageConfig
+    from fr.triage.queue_exec import queue_config
+
+    repo = TriageConfig.model_validate({
+        "generated": ["*.lock"],
+        "version": {"source": {"file": "pyproject.toml", "key": "version"},
+                    "files": ["pyproject.toml"], "set": "true"},
+    })  # fmt: skip
+    got = queue_config(QueueBlock(ci="push"), repo)
+    assert (got.generated, got.versioned) == (("*.lock",), ("pyproject.toml",))
+    assert queue_config(QueueBlock(ci="push")).generated == ()

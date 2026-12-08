@@ -51,6 +51,8 @@ GATED: dict[str, str] = {
         "archive_cmd / journal_cmd file / run.closeout: require_forge(issues, labels)",
     "fr/src/fr/archive_followups.py::file_owed_ends":
         "archive_cmd / journal_cmd file / run.closeout: require_forge(issues, labels)",
+    "fr/src/fr/run/leftovers.py::hand_off":
+        "hand_off itself: require_forge(issues, labels) first; quiet files nothing",
     "fr/src/fr/commands/acceptance_cmd.py::comment_cmd":
         "forge.report_comment must be on, and forge_block(comments) refuses; --yes writes",
     "fr/src/fr/commands/debt_cmd.py::issue_cmd":

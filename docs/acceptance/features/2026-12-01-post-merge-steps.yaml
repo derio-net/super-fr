@@ -1,0 +1,87 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-01-post-merge-steps
+repo: derio-net/super-fr
+rows:
+  - id: spec-post-merge-prose-refused
+    capability: fr-goal spec gates
+    acceptance: A spec that gives the operator a command to run after merge in a rollout/after-merge/post-merge/deploy
+      section (Test Plan and Verification aside) is refused at brainstorm, spec-review
+      and deliver, naming ops.yaml and fr ops.
+    origin:
+    - spec:2026-12-01-post-merge-steps#R1
+    - spec:2026-12-01-post-merge-steps#R2
+    - spec:2026-12-01-post-merge-steps#R3
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_prose.py#test_an_inline_command_under_rollout_is_one_step
+      - super-fr:tests/unit/test_ops_prose.py#test_the_test_plan_and_verification_are_never_searched
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_brainstorm_refuses_a_spec_with_a_rollout_command
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_spec_review_refuses_a_spec_that_gained_a_rollout_command
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_deliver_prose_gate_refuses_the_same_spec
+    status: ci
+    notes: CI unit tests over post_merge_prose and the brainstorm, spec-review and deliver
+      refusals (spec 2026-12-01-post-merge-steps R1-R3)
+    verify: none
+  - id: pr-body-after-merge-refused
+    capability: fr-goal deliver PR body
+    acceptance: deliver refuses a live PR body with a hand-written heading or bold lead-in
+      naming an after-merge or operator-action step; the only after-merge section is
+      fr's rendered Manual operations.
+    origin:
+    - spec:2026-12-01-post-merge-steps#R4
+    - spec:2026-12-01-post-merge-steps#R5
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_body_after_merge.py#test_a_hand_written_after_merge_line_is_returned
+      - super-fr:tests/unit/test_pr_body_after_merge.py#test_deliver_refuses_a_live_body_with_an_after_merge_section
+      - super-fr:tests/unit/test_forge_quiet_pr_body.py#test_minimal_refuses_a_hand_written_after_merge_section
+      - super-fr:tests/unit/test_forge_quiet_pr_body.py#test_frs_own_render_holds_no_after_merge_section_it_would_refuse
+    status: ci
+    notes: CI unit tests over handwritten_after_merge and deliver's refusal under full
+      and minimal, and fr's own render passing it (R4, R5)
+    verify: none
+  - id: post-merge-step-guidance
+    capability: fr-goal guidance
+    acceptance: The spec reviewer flags post-merge operator prose as an in-scope finding,
+      and the fr-goal, fr-debugging and fr-brainstorming skills and docs/ops.md say
+      a post-merge step is an ops.yaml op or the driver's, never prose.
+    origin:
+    - spec:2026-12-01-post-merge-steps#R6
+    - spec:2026-12-01-post-merge-steps#R7
+    levels:
+      unit:
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_the_spec_reviewer_flags_post_merge_prose_in_check_three
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_each_skill_says_where_a_post_merge_step_goes
+      - super-fr:tests/unit/test_post_merge_step_guidance.py#test_docs_ops_has_the_section
+    status: ci
+    notes: CI tripwire over the reviewer agent, three skills and docs/ops.md (R6, R7)
+    verify: none
+  - id: driver-imports-landed-state
+    capability: triage wave driver
+    acceptance: After a queue landing (other than its own export PR) that changes <export
+      path>/<scope>/ of a scope it drives and owns, the driver imports exactly those
+      paths into its state, removing ones the repo dropped, and says what it imported;
+      a failure is a warning and the drift stop remains the backstop.
+    origin:
+    - spec:2026-12-01-post-merge-steps#R8
+    - spec:2026-12-01-post-merge-steps#R9
+    - spec:2026-12-01-post-merge-steps#R10
+    - spec:2026-12-01-post-merge-steps#R11
+    - spec:2026-12-01-post-merge-steps#R12
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_batch_landing_imports_added_and_removed_paths
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_mixed_landing_imports_only_the_batch_entry
+      - super-fr:tests/unit/test_triage_landed_import.py#test_another_scopes_owner_imports_nothing
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_failure_after_the_import_wrote_restores_the_state
+      - super-fr:tests/unit/test_triage_landed_import.py#test_a_real_git_checkout_round_trip
+      - super-fr:tests/unit/test_triage_landed_import.py#test_queue_landed_returns_normally_when_the_import_fails
+    status: ci
+    notes: CI unit tests over landed_state_paths and _import_landed with a fake and
+      a real git checkout, the call site and the layering (R8-R12)
+    verify: none

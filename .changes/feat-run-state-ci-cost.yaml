@@ -1,2 +1,0 @@
-bump: minor
-summary: "CI on demand: a same-repo draft without the declared request label (`.fr/ci.yaml` `request_label`) takes a deferred CI lane, fr requests CI at deliver (fr push, fr pr create, the CI witness, fr pr settle) and on demand with the new `fr pr request-ci`, and an artifact-only push after a green run takes a bookkeeping lane"

@@ -17,6 +17,7 @@ from typing import Any
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.triage.batch_drive import Summary
+from fr.utc_time import parse_as_utc
 
 PACING_FILE = "pacing.json"
 
@@ -58,8 +59,10 @@ def _stamp(value: datetime | None) -> str | None:
 def _parsed(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
-    when = datetime.fromisoformat(value)
-    return when if when.tzinfo else when.replace(tzinfo=UTC)
+    when = parse_as_utc(value)
+    if when is None:
+        raise ValueError(f"not a time: {value!r}")
+    return when
 
 
 def _parsed_or_none(value: object) -> datetime | None:

@@ -60,8 +60,10 @@ from fr.triage.model import (
     QueueRecord,
     QueueSlotLostEvent,
     QueueTrustedEvent,
+    TriageConfig,
     VersionBlock,
 )
+from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
@@ -77,6 +79,7 @@ from fr.triage.wave_queue import (
     entry_key,
     hold_halt_live,
     hold_message,
+    is_check_pending,
     parse_hold,
     replay,
     slot_leases,
@@ -596,9 +599,11 @@ class LandResult:
     """What a landing did: `landed` (main is *main*), `lease` (a lease failed, nothing
     moved: rebuilt next pass), `held` (the repo cannot land this way, R22, R34) or
     `stopped` (a forge merge refused or left an untested tree, R11) or `transient` (the push
-    failed in transport and the remote holds none of it: a skipped pass, no halt)."""
+    failed in transport and the remote holds none of it: a skipped pass, no halt) or `wait`
+    (the default branch refused it only because a check it requires has not reported on the
+    pushed commit yet: no halt, tried again next pass, gh#1905)."""
 
-    outcome: Literal["landed", "lease", "held", "stopped", "transient"]
+    outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
     detail: str = ""
 
@@ -750,6 +755,13 @@ def land_push(
     except TransientPushError as exc:
         return LandResult("transient", detail=f"the landing push did not complete: {exc}")
     except (AtomicUnsupportedError, PushRefusedError) as exc:
+        if isinstance(exc, PushRefusedError) and is_check_pending(str(exc)):
+            # gh#1905: the rule wants a check on this very commit, and that check has not
+            # reported yet. It clears by itself, so it is a wait, never a halt.
+            return LandResult(
+                "wait",
+                detail=f"{default} requires a check that has not reported on {tip[:12]} yet",
+            )
         return LandResult("held", detail=refusal_reason(exc))
     if record is not None:
         record(land_event(landings, tip, (now or _utcnow)()))
@@ -876,9 +888,14 @@ def forge_refusal(client: object) -> str | None:
 # ------------------------------------------------------------------ config and refusals (R7)
 
 
-def queue_config(block: QueueBlock) -> QueueConfig:
-    """`.fr/triage.yaml`'s `queue:` block as the planner reads it."""
+def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueConfig:
+    """`.fr/triage.yaml`'s `queue:` block as the planner reads it; with the whole *repo*
+    config, its `generated:` globs and `version.files` too, which the order ignores
+    (queue-overlap-authority R3)."""
+    version = repo.version if repo is not None else None
     return QueueConfig(
+        generated=tuple(repo.generated) if repo is not None else (),
+        versioned=tuple(version.files) if version is not None else (),
         ci=block.ci, depth=block.depth, land=block.land,
         check_wait_minutes=block.check_wait_minutes,
         release="workflow" if block.release is None else block.release,
@@ -1276,6 +1293,43 @@ def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
     )
 
 
+def merge_ref_trust_allowed(
+    client: Any,
+    repo: str,
+    default: str,
+    land: str,
+    report: Callable[[str, str], Any] | None = None,
+) -> bool:
+    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks (gh#1905). Under
+    `queue.land: merge` the forge judges the PR's head, so yes. Under `queue.land: push` the
+    default branch's rules judge the pushed commit itself: when they require any check
+    (`required_check_names`: classic protection and rulesets), a combination proven only by its
+    PR's merge ref is refused until its own run of that check reports, so the shortcut is off
+    and the slot waits for its own checks. A read that fails turns it off too (fail closed),
+    said once through *report*."""
+    if land != "push":
+        return True
+    failures: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    try:
+        names = client.required_check_names(repo, default)
+    except failures as exc:
+        cause = " ".join(str(exc).split()) or type(exc).__name__
+        if report is not None:
+            report(
+                f"merge-ref-rules\0{repo}\0{cause}",
+                f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
+                f"not be read ({cause}); each slot waits for its own checks",
+            )
+        return False
+    if names and report is not None:
+        report(
+            f"merge-ref-required\0{repo}",
+            f"{repo}: merge-ref trust is off: {default} requires {', '.join(sorted(names))} on "
+            "the pushed commit under `queue.land: push`, so each slot waits for its own checks",
+        )
+    return not names
+
+
 def read_proven_slots(
     client: ProvingForge,
     checkout: Checkout,
@@ -1417,6 +1471,10 @@ class QueuePorts:
     # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
     # `read_back_pause` for a driver they cannot reach.
     sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
+    # queue-overlap-authority R5, R8: a `queue-trial`'s merge of its head onto its target in a
+    # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
+    # naming the cause when git failed. None (no port): no trial runs.
+    trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
 
 
 class QueueExecutor:
@@ -1427,6 +1485,16 @@ class QueueExecutor:
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
         self.conflicts: dict[str, BuildConflict] = {}
+        # queue-overlap-authority R5, R6: (batch, head, target) -> a trial's conflicted paths,
+        # the next pass's `QueueSnapshot.trials`; each (head, target) is tried once (R5)
+        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
+        self._tried: set[tuple[str, str]] = set()
+        self._trial_warned: set[tuple[str, str]] = set()
+        # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
+        # make a pass count as having acted
+        self.quiet: set[str] = set()
+        # gh#1905 review d-r2: when this process first waited on each tip's required check
+        self._waits: dict[str, datetime] = {}
         self._leases: dict[int, str | None] = {}
         # The landings whose PRs all read merged: never read back again (l-errors-r3).
         self._merged_landings: set[tuple[datetime, str]] = set()
@@ -1764,6 +1832,7 @@ class QueueExecutor:
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
         self._leases = slot_leases(list(history) or ([record] if record else []))
+        self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -1800,6 +1869,10 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject" and record is not None:
                 lines.append(f"{line}: {self._eject(action, record)}")
+            elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
+                if said := self._trial(action):
+                    lines.append(f"{line}: {said}")
+                    self.quiet.add(lines[-1])
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
@@ -1818,6 +1891,24 @@ class QueueExecutor:
             else:  # queue-hold, queue-cleared: the hold handshake
                 lines.append(f"{line}: {self._hold_action(action, record)}")
         return lines
+
+    def _trial(self, action: QueueAction) -> str:
+        """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
+        git could not run keeps nothing and holds nothing: said once per (entry, head)."""
+        if self.ports.trial is None or (action.head, action.base) in self._tried:
+            return ""
+        paths = self.ports.trial(action)
+        if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
+            self._tried.add((action.head, action.base))
+            self.trials[(action.batch, action.head, action.base)] = paths
+            return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
+                    "and target hold" if paths
+                    else "clean: it waits for its build")  # fmt: skip
+        if (action.batch, action.head) in self._trial_warned:
+            return ""
+        self._trial_warned.add((action.batch, action.head))
+        return (f"the trial could not run ({paths.reason}): {action.batch} "
+                "waits as if it were clean")  # fmt: skip
 
     def _build(self, action: QueueAction, queue_base: str) -> str:
         p = self.ports
@@ -1880,6 +1971,20 @@ class QueueExecutor:
             return result, "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
+        if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
+            since = self._waits.setdefault(action.sha, p.now())
+            limit = p.config.check_wait_minutes
+            if p.now() - since < timedelta(minutes=limit):
+                return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+            # review d-r2: a check that never reports on the pushed commit is the operator's
+            self._waits.pop(action.sha, None)
+            detail = (
+                f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
+                f"the check {p.default} requires never reported on the commit the queue pushes"
+            )
+            self._halt("held", detail)
+            return result, f"held: {detail}"
+        self._waits.pop(action.sha, None)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
             self._halt(result.outcome, result.detail, result.main)

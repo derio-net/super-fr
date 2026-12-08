@@ -13,7 +13,7 @@ covers:
   - plugins/super-fr/skills/fr-debugging/SKILL.md
   - packages/fr/src/fr/journal/**
   - packages/fr/src/fr/commands/journal_cmd.py
-reviewed: 2026-11-30 closeout-across-release phase 2, fr archive --branch also archives a debug run's cursor; still true; 2026-12-01 still true; the journal module gained journal_read_rels, the read paths without a checkout, for the artifact pin (gate-blockers-shared R7, R8); 2026-11-30 still true after forge-text-redaction (fr-debugging reads an issue through fr triage issue show); 2026-11-30 fr pr settle exits 2 after 45 minutes pending on one head (batch-ci-evidence-truth R11-R13); 2026-11-29 fr checks the reviewer's returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true
+reviewed: '2026-11-30 closeout-across-release phase 2, fr archive --branch also archives a debug run''s cursor; still true; 2026-12-03 still true after epics phase 1 (the journal gains an epic scope and journal 5; the debug scope this page shows is unchanged) (read again after merging main with run-leftovers-phase); 2026-12-02 deliver and fr journal file refuse the run''s own leftovers, and a d-r<k> no reviewer returned is refused (run-leftovers-phase); 2026-12-02 still true after the hygiene sweep (internal readers, guards and one supervisor log line; no behaviour this page states); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step belongs in ops.yaml and deliver refuses a hand-written after-merge PR-body section (post-merge-steps R4, R7); 2026-12-01 lens l-docs-accuracy-r1 and r2, asked before the first write whose setting asks; fr debt archive-pr skips and exits 0 with no terminal; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 under ask the commands that write outside a session ask on the terminal and the triage driver holds the repo (push-settings-gate R10); 2026-12-01 still true; the journal module gained journal_read_rels, the read paths without a checkout, for the artifact pin (gate-blockers-shared R7, R8); 2026-11-30 still true after forge-text-redaction (fr-debugging reads an issue through fr triage issue show); 2026-11-30 fr pr settle exits 2 after 45 minutes pending on one head (batch-ci-evidence-truth R11-R13); 2026-11-29 fr checks the reviewer''s returned d-r<k> list against the debug journal (batch-ci-evidence-truth R8, R9); 2026-11-29 still true; the skill now says a draft''s CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 under stealth every code push asks, nothing is pushed before deliver, with its resume and transcript limits (alacarte R10); 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 a reused workspace starts a run only when its branch has none, fr run stays on the host, the review entry goes through the step record; 2026-11-25 the skill starts the shipped fr-debugging run (debug, review, deliver) and resolves each step with a record (batch-merge-readiness R10, R11); 2026-11-23 fr pr settle warns on a branch with two debug journals and applies the repo setting (lens review); 2026-11-23 the last step waits for the PR to settle, with three fix rounds at most (pr-readiness-wait R10); 2026-11-15 owed-archive-side-effects phase 1, owed issues are closed by reading the one issue; the page is still true'
 ---
 
 ## Why is "just try something" the expensive path?
@@ -99,6 +99,17 @@ wrote it, so resuming on another host before `deliver` does not bring it along. 
 can only check your approval where it can read the session's transcript. On a harness
 where it cannot, a stealth session stops at `deliver` and tells you.
 
+The same settings also stop commands that write outside a session. `fr placement move`
+and `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt archive-pr`,
+`fr ops gate` and `fr tester gate` ask you on the terminal, once, before their first
+write whose setting is `ask`. For `fr ops gate` and `fr tester gate` under `git.pr: ask`
+alone, that write is the housekeeping pull request, after their pushes. With no terminal
+six of them refuse. `fr debt archive-pr` instead says why, writes nothing and exits 0, so
+its scheduled job stays green. The unattended triage driver does not ask:
+in such a repo it pushes no branch and opens no pull request (it still pushes its own lease
+and state). It holds the merge queue, and
+the close-outs and the state export wait.
+
 ## When does it stop and ask you?
 
 Like fr-goal, it runs to a reviewed PR with no approval gates on the way. The exceptions
@@ -159,7 +170,12 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    finding is still open. The reviewer ends what it returns with a short list of its
    `d-r<k>` findings, each marked in or out of scope. fr reads that list back and refuses
    the step while a finding on it is missing from the debug journal or carries the other
-   mark there, so a finding cannot be dropped on the way.
+   mark there, so a finding cannot be dropped on the way. A finding marked in scope is
+   fixed. If the agent files it as out of scope anyway, or files one of its own notes
+   there, it is a **leftover**, and `deliver` refuses it until it is fixed or you say it
+   can stay. A fix has no phase loop, so no extra phase is added for it. The agent's own
+   notes use ids that do not look like a reviewer's, and fr refuses a `d-r<k>` that the
+   reviewer did not return.
 5. **Push on the host**, and confirm that `git rev-list --count @{u}..HEAD` prints `0`.
    Every journal entry is a local commit that nothing pushes. Left unpushed, the PR merges
    without its review record.

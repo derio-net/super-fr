@@ -315,7 +315,7 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     if event is None or repo is None:
         return []
     pool = [p for issue in _members(batch, facts) for p in issue.prs]
-    pool += [*facts.prs, *facts.batch_prs]
+    pool += facts.collected_prs()
     seen: set[int] = set()
     out: list[PullRequest] = []
     for p in pool:

@@ -209,11 +209,16 @@ class SessionMessenger(Protocol):
 @dataclass(frozen=True)
 class RestartSummary:
     """What `SessionRestarter.restart_idle` did: sessions restarted, left alone, and the
-    (pane, reason) of each that failed."""
+    (pane, reason) of each that failed. `unnamed` is the (pane, reason) of each restarted
+    session whose agent name was not restored, and `age_unreadable` the sessions left alone
+    because their age could not be read (spec 2026-12-01-restart-fresh-sessions R4); a
+    runner that never sets them reports none."""
 
     ok: int
     skipped: int
     failed: tuple[tuple[str, str], ...] = ()
+    unnamed: tuple[tuple[str, str], ...] = ()
+    age_unreadable: int = 0
 
 
 @runtime_checkable

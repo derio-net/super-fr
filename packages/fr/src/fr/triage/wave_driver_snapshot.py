@@ -192,6 +192,7 @@ class SnapshotMixin(DriverState):
                         mergeable=str(view.get("mergeable") or ""),  # R17: the conflict probe
                         merge_state=str(view.get("merge_state") or ""),
                         url=e.pr.url,
+                        files=tuple(e.pr.files),  # queue-overlap-authority §B: the order
                     ),
                     batch_handed_back(e.batch.events, e.pr.number, head),
                 )
@@ -447,6 +448,8 @@ class SnapshotMixin(DriverState):
         narrowed: dict[str, frozenset[str] | None] = {}
         pushed: set[str] = set()
         reopened: dict[str, LivePr] = {}
+        revived: dict[str, LivePr] = {}
+        revived_extra: dict[str, tuple[int, ...]] = {}
         approvals: dict[str, ApprovalVerdict] = {}
         asked: set[str] = set()
         probes: dict[str, list[Any]] = {}
@@ -500,6 +503,12 @@ class SnapshotMixin(DriverState):
                                   and p.number == m.pr), None)  # fmt: skip
                     if again is not None:
                         reopened[m.item] = again
+                    late = sorted((p for p in found if p.state == "OPEN" and p.trusted),
+                                  key=lambda p: -p.number)  # fmt: skip
+                    if m.pr is None and late:  # R7: ended with no PR, its session pushed later
+                        revived[m.item] = late[0]
+                        if len(late) > 1:
+                            revived_extra[m.item] = tuple(p.number for p in late[1:])
                     continue
                 mine = [p for p in found if p.trusted]
                 pick = next(
@@ -525,7 +534,7 @@ class SnapshotMixin(DriverState):
                         approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
                                                                     pick.number, view)  # fmt: skip
                     key = (m.repo, pick.number)
-                    fact = next((p for p in facts.prs if (p.repo, p.number) == key), None)
+                    fact = facts.find_pr(*key)
                     # p6b-r2: only results for the head that will merge; none is pending
                     counts = (
                         (fact.checks or {}) if fact is not None and fact.head_oid == head else {}
@@ -564,6 +573,7 @@ class SnapshotMixin(DriverState):
             "collected_migration": migration,
             "collected_body_closes": body_closes, "collected_narrowed": narrowed,
             "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
+            "collected_revived": revived, "collected_revived_extra": revived_extra,
             "collected_approvals": approvals,
             "live": frozenset(live), "asked": frozenset(asked),
         }  # fmt: skip

@@ -94,3 +94,47 @@ def test_a_record_the_supervisor_cannot_write_is_said_once(
     sup._ledger("crash", "crash:1", "the driver ended with 1")
     err = capsys.readouterr().err
     assert err.count("disk full") == 1
+
+
+def test_a_board_render_failure_after_a_refusal_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.triage.supervise import Supervisor
+
+    def render() -> None:
+        raise RuntimeError("render broke")
+
+    sup = Supervisor(lambda pid: [], tmp_path, now=lambda: NOW, on_refusal=render)
+    sup._refuse("crash-loop", "the driver keeps crashing")  # no exception escapes
+    lines = [x for x in capsys.readouterr().err.splitlines() if x.startswith("transient:")]
+    assert len(lines) == 1
+    assert "board" in lines[0] and "render broke" in lines[0]
+    logged = (tmp_path / "drive.log").read_text()
+    assert "transient" in logged and "render broke" in logged
+
+
+def test_a_board_render_failure_with_no_message_names_the_exception(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.triage.supervise import Supervisor
+
+    def render() -> None:
+        raise RuntimeError()
+
+    sup = Supervisor(lambda pid: [], tmp_path, now=lambda: NOW, on_refusal=render)
+    sup._refuse("crash-loop", "the driver keeps crashing")
+    err = capsys.readouterr().err
+    assert "board" in err and "RuntimeError" in err
+
+
+def test_a_record_write_failing_with_no_message_names_the_exception(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.triage.supervise import Supervisor
+
+    def write() -> None:
+        raise OSError()
+
+    sup = Supervisor(lambda pid: [], tmp_path, now=lambda: NOW)
+    sup._best_effort("the driver record", write)
+    assert "OSError" in capsys.readouterr().err

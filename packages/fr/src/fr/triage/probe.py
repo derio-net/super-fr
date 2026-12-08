@@ -71,7 +71,7 @@ def _live_heads(facts: Facts, judgements: Judgements) -> dict[str, list[str]]:
         pr = batch_pr(batch, facts)
         if pr is not None and pr.state == "OPEN" and pr.head_oid:
             heads[repo].append(pr.head_oid)
-    for pr in facts.prs:
+    for pr in facts.collected_prs():
         if pr.state == "OPEN" and pr.head_ref.startswith(ARCHIVE_PREFIXES):
             heads.setdefault(pr.repo, [])
             if pr.head_oid:

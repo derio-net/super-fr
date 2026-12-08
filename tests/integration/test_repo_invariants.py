@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 
@@ -53,6 +54,7 @@ def test_agents_md_has_bridge_audit_rule():
     )
 
 
+@pytest.mark.reads_records
 def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
     """
     GIVEN this spec doc on disk

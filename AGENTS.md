@@ -16,8 +16,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
   observe → diff → apply, single mutation path in `apply.py`, dry-run by
   default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`.
   - **`fr journal`** (`fr/journal/`, `commands/journal_cmd.py`) — scope-keyed
-    (`spec|plan|debug`) durable run-state under
-    `docs/superpowers/journals/{specs,plans,debug}/` (one subdir per scope so
+    (`spec|plan|debug|epic`) durable run-state under
+    `docs/superpowers/journals/{specs,plans,debug,epics}/` (one subdir per scope so
     the tree is glanceable; archived to `implemented/journals/<scope>/`).
     `add` (create-only on `--id` — re-adding an existing id fails loudly and
     directs the caller to `resolve`) / `resolve` (appends a
@@ -30,12 +30,36 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 4: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 5: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
     reason, id `lens-<id>-<n>` assigned by fr) adds a review lens to the feature; it
-    is append-only and nothing resolves it.
+    is append-only and nothing resolves it. Version 5 (spec `2026-11-29-epics-architect`
+    R5) adds the `epic` scope (an epic's decision log, `journals/epics/<slug>.md`) and
+    two header tokens valid only on an epic-scope `decision`: `supersedes=<entry id>`
+    (the decision it replaces) and `imported=<scope>:<slug>#<entry id>` (the entry it
+    was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
+    entry, or one carrying either token, stamps the journal 5 on write.
+  - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
+    (`docs/superpowers/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
+    at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
+    structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
+    (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
+    rules, R9, one function per rule group; `check_spec_links`, the repo-wide spec keys,
+    read once per command; `Problem`), `ready.py` (`IssueStates`, the
+    one port through which an issue's state enters, `OfflineIssues`, `delivered`,
+    `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
+    `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
+    spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
+    group (`create`, `check`, `status`, `close`; `render` and `publish` come with the forge
+    plan) and adapts the forge client to `IssueStates`; every verb refuses outside the
+    `repo` placement first (R1), and `close --yes` reads `default_branch_answer`, where
+    "cannot tell" refuses. `epic` is a logical reference kind
+    (`fr.acceptance.logical`, `epic:<slug>#D<n>|#S<n>`, the anchor checked, R8). Pure:
+    `fr.epic` imports no `typer`, no `rich.console`, no `fr.commands`
+    (`tests/unit/test_epic_layering.py`). Not in `READ_ONLY_COMMANDS`: the artifact
+    trigger gates it. Author doc: `docs/epics.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
@@ -586,7 +610,27 @@ is the only placeholder; fr ships no fast tier, so a repo without the key gets
 the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accepted).
 `tests: ci` needs valid `gate_checks` in the same file. `--fr-scope` also names, on
 one line, the changed paths no test reaches beyond the smoke set, and on another the
-test files `ast` could not parse.
+test files `ast` could not parse. A file that is neither selected nor names a marker the
+tier keeps is not collected at all, and a change to fr's own run artifacts (a plan's
+`_meta.yaml`, a cursor) selects nothing by its file name.
+**The fast tier is bounded** (gh#1940): a branch touching widely imported modules reaches
+most of the suite, so `fast_tier` adds `--fr-scope-budget 120` (keep the nearest selected
+files that fit 120 s of CI time, priced from `.test_durations`: changed test files always,
+then importers named for the changed module, other direct importers, the rest) and
+`--fr-scope-deadline 240` (nearest first; a test not started 240 s after the session began
+is skipped). Each prints one line naming how much it left to CI, which runs everything,
+and the budget's line names the cut files nearest the change. The light lane's `--fr-scope`
+takes neither flag; it does share the collection filter, the run-artifact rule and the
+summary lines, which now print under `-n` too. A stale `.test_durations` misprices the budget:
+refresh it as above. Measured 2026-12-08 on the operator's host (12 cores, load 21–33, a
+second fr-goal run's suite and a Time Machine backup running): the tier over 44 widely
+imported changed modules took 4 min 18 s, 1,561 tests run and 22 left by the deadline. The
+same work cost ~7x its CI seconds there, mostly kernel time. Every pytest deletes, at exit,
+its temp root's old unlocked `pytest-<n>` dirs, so `tests/conftest.py` gives a session its
+checkout's own root (`$TMPDIR/fr-suite-<hash>`, used only when private to the user; the
+next session deletes the root of a checkout that no longer exists) and a pytest a test
+starts one inside the session's: on the host's shared root one inner pytest spent ~30
+minutes deleting other sessions' gigabytes.
 **CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
 `2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,

@@ -15,6 +15,7 @@ Verbs:
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -31,6 +32,7 @@ from fr.journal.model import (
     EffectiveFindingState,
     JournalEntry,
     JournalParseError,
+    JournalScope,
     effective_finding_states,
     journal_now,
     journal_path,
@@ -57,7 +59,7 @@ console = Console(highlight=False)
 err_console = Console(stderr=True, highlight=False)
 
 journal_app = typer.Typer(
-    help="Scope-keyed durable run-state (spec|plan|debug): add / render / check.",
+    help="Scope-keyed durable run-state (spec|plan|debug|epic): add / render / check.",
     no_args_is_help=True,
 )
 
@@ -74,10 +76,10 @@ def _load(path: Path) -> list[JournalEntry]:
 
 
 def _validate_scope(scope: str) -> None:
-    if scope not in {"spec", "plan", "debug"}:
-        err_console.print(
-            f"[red]invalid journal scope: {scope!r} (expected spec, plan, or debug)[/red]"
-        )
+    scopes = get_args(JournalScope)
+    if scope not in scopes:
+        expected = ", ".join(scopes[:-1]) + f", or {scopes[-1]}"
+        err_console.print(f"[red]invalid journal scope: {scope!r} (expected {expected})[/red]")
         raise typer.Exit(2)
 
 
@@ -144,7 +146,7 @@ def _validate_answered_by(answered_by: str | None) -> None:
 
 
 def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: bool) -> str | None:
-    """Why a spec/plan journal for `slug` would be an orphan, or None (gh#639).
+    """Why a spec/plan/epic journal for `slug` would be an orphan, or None (gh#639).
 
     A journal filed under a slug that names no spec or plan (a run id, say) is
     read by nothing and archived by nothing. A debug journal owns its slug.
@@ -152,9 +154,15 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
     (`--input`) is recorded before exploring, so before its spec exists
     (fr-brainstorming); it starts the journal the spec then joins.
     """
-    if scope == "debug" or path.exists() or (scope == "spec" and is_input):
+    # An epic's brief, like a spec's, is recorded before its file exists (spec
+    # 2026-11-29-epics-architect R22); every other epic entry needs the epic.
+    if scope == "debug" or path.exists() or (scope in ("spec", "epic") and is_input):
         return None
-    if scope == "spec":
+    if scope == "epic":
+        epics = kind_dir("epic", space_for(root))
+        known = sorted(p.stem for p in epics.glob("*.md"))
+        where = f"{KIND_DIRS['epic']}/{slug}.md"
+    elif scope == "spec":
         specs = kind_dir("spec", space_for(root))
         known = sorted({spec_journal_slug(p.stem) for p in specs.glob("*.md")})
         where = f"{KIND_DIRS['spec']}/{slug}-design.md"
@@ -172,8 +180,8 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
 
 @journal_app.command("add")
 def add(
-    scope: str = typer.Option(..., "--scope", help="spec | plan | debug."),
-    slug: str = typer.Option(..., "--slug", help="Journal slug (spec/plan/debug slug)."),
+    scope: str = typer.Option(..., "--scope", help="spec | plan | debug | epic."),
+    slug: str = typer.Option(..., "--slug", help="Journal slug (spec/plan/debug/epic slug)."),
     kind: str = typer.Option(..., "--kind", help="Entry kind (see spec §A)."),
     title: str = typer.Option(..., "--title", help="One-line entry title."),
     body: str = typer.Option("", "--body", help="Entry body (Markdown)."),
@@ -213,7 +221,7 @@ def add(
     is_input: bool = typer.Option(
         False,
         "--input",
-        help="--scope spec --kind discovery only: this entry is the operator's brief, "
+        help="--scope spec|epic --kind discovery only: this entry is the operator's brief, "
         "verbatim after third-party redaction, stored for the record at brainstorm.",
     ),
     gate: str | None = typer.Option(
@@ -233,6 +241,17 @@ def add(
         "--lens",
         help="--kind lens only: the effective lens (`fr lenses list`) to add to the "
         "feature; --title is the reason. fr assigns the id (lens-<id>-<n>).",
+    ),
+    supersedes: str | None = typer.Option(
+        None,
+        "--supersedes",
+        help="--scope epic --kind decision only: the id of the decision this one replaces.",
+    ),
+    imported: str | None = typer.Option(
+        None,
+        "--imported",
+        help="--scope epic --kind decision only: the entry it was copied from, "
+        "<scope>:<slug>#<entry id>.",
     ),
 ) -> None:
     """Append one entry to ``docs/superpowers/journals/<slug>.md``."""
@@ -326,6 +345,8 @@ def add(
             gate=gate,
             narrows=narrowed,
             lens=lens,
+            supersedes=supersedes,
+            imported=imported,
         )
     except ValueError as e:
         err_console.print(f"[red]invalid entry:[/red] {escape(str(e))}")
@@ -374,6 +395,8 @@ def add(
             "input": is_input,
             "gate": gate,
             "narrows": narrowed,
+            "supersedes": supersedes,
+            "imported": imported,
         }
     )
     outcome = _apply(
@@ -383,12 +406,35 @@ def add(
         slug=slug,
         path=path,
         message=_add_message(root, path, scope, slug, entry),
+        review_grammars=_running_review_grammars(root)
+        if kind == "finding" and resolves is None
+        else None,
     )
     if kind == "lens" and not outcome.entries:
         typer.echo(f"already recorded: lens {lens} with that reason in {scope}/{slug}")
         return
     added = outcome.entries[0].id if outcome.entries else entry.id
     typer.echo(f"added {entry.kind} {added} to {scope}/{slug}")
+
+
+def _running_review_grammars(root: Path) -> tuple[re.Pattern[str], ...] | None:
+    """The reviewer grammars `fr journal add` may journal a finding under (review
+    p1-r2): those of every review unit running in a run on this branch
+    (`fr.run.running.running_review_targets`), `()` when none runs, `None` when the
+    branch has no run. A run fr cannot judge refuses, exit 2."""
+    from fr.run.review_return import owned_id_grammars
+    from fr.run.running import running_review_targets
+    from fr.run.verdict import RunRefusal
+
+    try:
+        targets = running_review_targets(root)
+    except RunRefusal as r:
+        for line in r.lines:
+            err_console.print(line.text, markup=False, soft_wrap=True)
+        raise typer.Exit(r.exit_code) from r
+    if targets is None:
+        return None
+    return tuple(dict.fromkeys(rx for t in targets for rx in owned_id_grammars(t)))
 
 
 def _add_message(root: Path, path: Path, scope: str, slug: str, entry: JournalEntry) -> str:
@@ -413,6 +459,7 @@ def _apply(
     path: Path,
     message: str,
     discharges_owed: bool = False,
+    review_grammars: tuple[re.Pattern[str], ...] | None = None,
 ) -> Any:
     """Hand a one-entry record to the engine; a refusal is exit 2, as before.
     Returns the engine's `ApplyOutcome`."""
@@ -429,6 +476,7 @@ def _apply(
                 journal_file=path,
                 message=message,
                 discharges_owed=discharges_owed,
+                review_grammars=review_grammars,
             ),
         )
     except engine.RecordRefusedError as e:
@@ -643,7 +691,7 @@ def file_cmd(
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
-    plan = jf.plan_filing(entries, ids)
+    plan = jf.plan_filing(entries, ids, scope=scope, slug=slug)
     if plan.refusals:
         err_console.print(
             "refused, nothing filed: " + "; ".join(plan.refusals), markup=False, soft_wrap=True
@@ -1056,6 +1104,8 @@ def check(
             for p in plan.phases
             if plan_locally_complete(p) and p.phase.tag != "manual"
         }
+        if _leftovers_fail(root, plan, resolved_slug, entries):
+            failed = True
         missing = sorted(owed - reviewed_phases(entries))
         if missing:
             phases_str = ", ".join(str(n) for n in missing)
@@ -1081,6 +1131,36 @@ def check(
             failed = True
     if failed:
         raise typer.Exit(1)
+
+
+def _leftovers_fail(root: Path, plan: Any, slug: str, entries: list[JournalEntry]) -> bool:
+    """Spec 2026-12-01-run-leftovers-phase R3: print every leftover of the plan journal
+    and of the journal of the spec its `_meta.yaml` names, with both ways out; True
+    when there is one (or the spec journal does not parse)."""
+    from fr.journal.leftovers import LEFTOVER_RULE, leftover_lines
+    from fr.plan_review.journal import plan_spec_journal_slug
+
+    lines = leftover_lines("plan", slug, entries)
+    spec_slug = plan_spec_journal_slug(plan) if plan.repo_root is not None else None
+    if spec_slug is not None:
+        spec_path = resolve_journal_read_path(root, "spec", spec_slug)
+        try:
+            spec_entries = _load(spec_path)
+        except JournalParseError as e:
+            err_console.print(
+                f"cannot check the spec journal {spec_slug} for leftovers: {e}",
+                markup=False,
+                soft_wrap=True,
+            )
+            return True
+        lines += leftover_lines("spec", spec_slug, spec_entries)
+    if not lines:
+        return False
+    count = sum(1 for line in lines if not line.startswith(" "))
+    err_console.print(f"{count} leftover(s) — {LEFTOVER_RULE}:", markup=False, soft_wrap=True)
+    for line in lines:
+        err_console.print(f"  {line}", markup=False, soft_wrap=True)
+    return True
 
 
 @journal_app.command("handoff")

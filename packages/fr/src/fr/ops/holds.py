@@ -20,6 +20,7 @@ from fr.acceptance.model import Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.paths import emitted_path
 from fr.gates import GateInstance
+from fr.journal import journal_entries
 from fr.journal.model import JournalEntry
 from fr.ops.testplan import steps_gated
 from fr.spec import Step
@@ -84,22 +85,13 @@ def effective_step_entries(
     return {n: e for n, (e, _) in _latest_step_entries(entries, exclude).items()}
 
 
-def _journal_entries(repo_root: Path, spec: Path) -> list[JournalEntry]:
-    from fr.archive import spec_slug_of
-    from fr.journal.model import JournalParseError, parse_journal, resolve_journal_read_path
-
-    journal = resolve_journal_read_path(repo_root, "spec", spec_slug_of(spec))
-    if not journal.is_file():
-        return []
-    try:
-        return parse_journal(journal.read_text())
-    except JournalParseError, OSError:
-        return []
-
-
 def _step_outcomes(repo_root: Path, spec: Path, exclude: Set[str] = frozenset()) -> dict[int, str]:
     """Step number -> the kind of its effective outcome (`fold_step_outcomes`)."""
-    return fold_step_outcomes(_journal_entries(repo_root, spec), exclude=exclude)
+    from fr.archive import spec_slug_of
+
+    return fold_step_outcomes(
+        journal_entries(repo_root, "spec", spec_slug_of(spec)), exclude=exclude
+    )
 
 
 @dataclass(frozen=True)

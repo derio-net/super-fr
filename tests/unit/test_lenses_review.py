@@ -78,3 +78,15 @@ def test_a_file_named_twice_is_examined_once() -> None:
     text = "```review-lens\nlens: tests\nexamined: src/app.py, src/app.py, src/b.py\n```\n"
 
     assert parse_review_lens(text) == ("tests", ("src/app.py", "src/b.py"))
+
+
+def test_the_rule_numbers_ids_after_the_highest_already_journaled() -> None:
+    """R10a (spec 2026-12-01-run-leftovers-phase): a second lens review never
+    reuses an id, so k continues after the plan journal's highest l-<lens>-r<k>,
+    worded as the spec and debug rules are."""
+    rule = " ".join(lens_review_rule("tests").split())
+    assert "k from 1)" not in rule
+    assert (
+        "ids l-tests-r<k> with k continuing after the highest l-tests-r<k> already in "
+        "the plan journal (k from 1 when it has none" in rule
+    )

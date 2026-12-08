@@ -26,7 +26,7 @@ run_fr out migrate artifacts --yes --path "$journals/one.md"
 require_exit 0 "$out"
 expect_grep 'migrated: .*one\.md' "$out" "the named file is migrated"
 refuse_grep 'two\.md' "$out" "the second is not named"
-expect_grep '^<!-- fr:journal-schema=4 -->' "$(head -1 "$journals/one.md")" "its stamp moved to 4"
+expect_grep '^<!-- fr:journal-schema=5 -->' "$(head -1 "$journals/one.md")" "its stamp moved to 5"
 [ "$(cksum < "$journals/two.md")" = "$two_before" ] || fail "the second stale file was touched"
 refuse_grep 'in-flight plan' "$out" "a per-file run offers no adoption"
 

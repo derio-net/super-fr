@@ -258,11 +258,11 @@ def test_a_push_that_fails_mid_copy_leaves_state_a_rerun_completes(
     real = move._push_branch
     calls = {"n": 0}
 
-    def flaky(root_: Path, ref: str) -> None:
+    def flaky(root_: Path, ref: str, *ctx: Any) -> None:
         calls["n"] += 1
         if calls["n"] == 1:
             raise SettingsError("origin refused the push")
-        real(root_, ref)
+        real(root_, ref, *ctx)
 
     monkeypatch.setattr(move, "_push_branch", flaky)
     with pytest.raises(SettingsError):
@@ -401,10 +401,15 @@ def test_move_back_to_repo_copies_through_a_branch_and_switches_by_a_new_commit(
 def test_move_to_stealth_puts_every_feature_in_the_tracking_repo_and_nothing_fr_on_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from tests.unit.test_placement_move_push_gate import FakePrompt
+
+    prompt = FakePrompt()  # a move into stealth asks before its removal push (#1770)
+    monkeypatch.setattr(move, "_prompt", lambda: prompt)
     root = repo_with_artifacts(tmp_path)
     bare = make_tracking(tmp_path)
     main_before = git(root, "rev-parse", "origin/main").strip()
     out = "\n".join(_run(root, "stealth", tracking=f"{bare}@main"))
+    assert len(prompt.asked) == 1 and "git.push: ask" in prompt.asked[0]
 
     listed = git(bare, "ls-tree", "-r", "--name-only", "main").splitlines()
     target = stealth.target_dir(root)

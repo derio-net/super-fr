@@ -27,10 +27,13 @@ regenerated.
 
 Left out on purpose, because fr rebuilds them: `facts.json`, `origins-facts.json` and the
 rendered pages (`backlog.html`, `issues.html`, `batches.html`, `origins.html`,
-`architecture.html` and `history.html`). `fr triage state export|import` copies exactly the rest, except `drive-pages.json` and `dwell.json` (the Batches page's dwell ledger), which only the state ref carries.
-That rest includes the Backlog's and Issues' fragment directories, `backlog/` and `issues/`,
-and the older `board/` they fall back to; the state ref `refs/heads/fr-triage/<scope-id>`
-carries the same directories.
+`architecture.html` and `history.html`). `fr triage state export|import` copies only the durable set
+(`fr.triage.state_sync.DURABLE_FILES` and `DURABLE_DIRS`): the files `judgements.yaml`,
+`origins.yaml` and `subsystems.yaml`, and the directories `board/`, `backlog/`, `issues/`,
+`origins/`, `architecture/`, `history/`, `snapshots/` and `authored-src/`. The state ref
+`refs/heads/fr-triage/<scope-id>` carries the same files and directories, and more: everything
+else in the state directory stays out of the export, and `drive-pages.json` and `dwell.json`
+(the Batches page's dwell ledger), for two, travel only in the state ref.
 
 ### authored-src/
 

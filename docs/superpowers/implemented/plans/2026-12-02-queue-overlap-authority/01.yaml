@@ -1,0 +1,112 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Plan files in the expected set; one path matcher (R1, R2)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - queue-overlap-plan-paths
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/path_match.py
+  - packages/fr/src/fr/triage/plan_overlap.py
+  - packages/fr/src/fr/triage/wave_overlap.py
+  - packages/fr/src/fr/triage/batch_dispatch.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - tests/unit/test_wave_overlap.py
+  - tests/unit/test_triage_plan_overlap.py
+  - tests/unit/test_path_match.py
+  - tests/unit/test_triage_batch*.py
+  - tests/unit/test_batch_dispatch*.py
+  - docs/acceptance/features/2026-11-29-queue-overlap-authority.yaml
+  - .changes/feat-batch-queue-overlap-authority.yaml
+  estimate_lines: 420
+tasks:
+- number: 1
+  title: 'Smoke: path_match exists and plan_overlap''s rule is unchanged'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: add tests/unit/test_path_match.py with one trivial import test of `fr.triage.path_match` (`Expected`, `shared_paths`, `Unread`) and a test that `fr.triage.plan_overlap.Unread is fr.triage.path_match.Unread` (re-export). Run `uv run pytest tests/unit/test_path_match.py -q --no-cov`: FAILS (no module).
+  - id: P1.T1.S2
+    text: |-
+      GREEN: create packages/fr/src/fr/triage/path_match.py; MOVE `Unread`, `_is_glob`, `_matches` out of plan_overlap.py (plan_overlap.py:54, :169, :174) into it and re-export them from plan_overlap (keep the names importable from both). Re-run the new test and the whole `uv run pytest tests/unit/test_triage_plan_overlap.py -q --no-cov`: green, unchanged. Commit `refactor(triage): path_match holds the overlap glob rule (#1677)`.
+- number: 2
+  title: 'shared_paths: one matcher for both overlap modules (R2, spec §A)'
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in tests/unit/test_path_match.py, table-test `shared_paths(a: Expected, b: Expected)`: equal literals match; a suffix (`src/x.py` vs `x.py`) matches when either side is `pr` or `cited` and does NOT match when both sides are `plan`; a literal matches a glob of the other side under plan_overlap's rule (`*` spans `/`, `**/` may match no directory, only `*`/`?` make a glob); two globs never match; the result is sorted and each shared file is reported in its longer spelling (as `wave_overlap._shared` does today). Run: FAILS.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: add `Expected(paths: frozenset[str], source: Literal["pr","plan","cited"])` (frozen dataclass) and `shared_paths` to path_match.py. It matches only, filters nothing. Make `plan_overlap._shared` (plan_overlap.py:183) call it with two `plan` sides and keep its after-match drop of generated/version paths; make `wave_overlap._shared` (wave_overlap.py:56) call it. Run tests/unit/test_path_match.py, tests/unit/test_triage_plan_overlap.py and tests/unit/test_wave_overlap.py: green with no existing assertion changed (R2: check and the board report what they report today).
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: confirm neither overlap module imports the other (`grep -n "import" packages/fr/src/fr/triage/{wave,plan}_overlap.py`), and that path_match imports neither. Commit `feat(triage): one path matcher for plan and wave overlap (#1677)`.
+- number: 3
+  title: expected_paths reads the plan; every surface names each side's source (R1,
+    R2)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_wave_overlap.py add: (a) `expected_paths(batch, judgements, facts, plan=frozenset({...}))` for a batch with no PR returns `Expected(<plan files minus generated/version>, "plan")`; with `plan=Unread(...)` or `None` it returns `Expected(<cited>, "cited")`; with a PR that has files it returns `Expected(<PR files>, "pr")` whatever the plan; (b) `wave_overlaps(..., plans={"b1": frozenset({"src/**/*.py"})})` finds an overlap between b1's plan glob and b2's literal PR path; (c) `overlap_lines` / `overlap_brief_lines` name each side's source (`PR`, `plan`, `cited`) on each overlap line. Run: FAILS.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: change `expected_paths` (wave_overlap.py:31) to take `plan: frozenset[str] | Unread | None = None` and return `Expected`; thread `plans: Mapping[str, frozenset[str] | Unread] = {}` (keyed by batch id) through `wave_overlaps`, `overlap_lines` and `overlap_brief_lines`, adding the sources to the `Overlap` record and the rendered lines. Keep the case-insensitive repo comparison (:75, #1739). Module stays pure. Fix every caller the type checker names (`uv run mypy packages/fr/src`). Re-run tests/unit/test_wave_overlap.py: green.
+  - id: P1.T3.S3
+    text: |-
+      RED then GREEN (CLI): add tests (in the test module that already covers `batch suggest`/`create --wave`/`edit --wave` overlap output; find it with `grep -ln overlap tests/unit/test_triage_batch*.py`) over a fixture clone whose dispatched batch has a plan with `files:` and no PR: the overlap line names the `plan` side. Implement: at triage_batch_cmd.py:765, :857 and :1167 build the plans map through `plan_overlap.source_for_clones(Path.cwd(), None)` (as triage_cmd.py:964 does) for batches at stage `dispatched` or `pr-open`, and pass it to `overlap_lines`. Keep the held-module budget (test_tripwire_module_budget.py: 2972): put the map-building in one helper in wave_overlap.py or plan_overlap.py if the three sites would repeat it. Run the test: green.
+  - id: P1.T3.S4
+    text: |-
+      RED then GREEN (dispatch brief): a test of `render_brief(..., plans=...)` (batch_dispatch.py:232) whose overlap brief line names a plan side; then make `dispatch_batch` (batch_dispatch.py:725) read the plans through the checkout it holds (:793) and pass them to `render_brief` (:818) and on to `overlap_brief_lines`. A plan read that fails is `Unread` and falls back to cited paths, never a refusal (R2: overlap never refuses). Keep batch_dispatch.py under the 1000-line cap (tests/unit/test_triage_driver_layering.py). Run: green. Commit `feat(triage): overlap reports read the plan's files (#1677)`.
+  - id: P1.T3.S5
+    text: |-
+      Add `.changes/feat-batch-queue-overlap-authority.yaml` (`bump: minor`, `summary: The wave queue orders entries that overlap one ahead behind the rest, hands a real conflict back by a trial merge before its build, and overlap reports read a dispatched batch's plan files`). Move row `queue-overlap-plan-paths` to `ci` in this phase's step record (`acceptance:` entry, or `uv run fr acceptance set-status --id queue-overlap-plan-paths --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_wave_overlap.py#<test>` with further `--level` refs for test_path_match.py and the CLI test). Run the fast tier last: `uv run pytest --fr-scope -n 2 -q --no-cov`.
+state:
+  steps:
+    P1.T1.S1:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T1.S2:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T2.S1:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T2.S2:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T2.S3:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T3.S1:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T3.S2:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T3.S3:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T3.S4:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+    P1.T3.S5:
+      state: x
+      ticked_at: '2026-12-02T09:20:49+00:00'
+      note: null
+  completion:
+    at: '2026-12-02T09:20:49+00:00'
+    note: null
+    observed_prs: []

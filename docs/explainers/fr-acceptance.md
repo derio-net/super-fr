@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/commands/acceptance_cmd.py
   - packages/fr/src/fr/acceptance/**
   - .claude/rules/acceptance-matrix.md
-reviewed: 2026-11-29 still true; check skips refs only newer default-ref history holds when a branch is behind (batch ci-evidence-truth); 2026-11-29 batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); 2026-11-28 still true; a row counts as walked for a gate only when its latest walk passed, and `fr closeout outcome` can record a walk too (ops-gate-truth R9, R10); the statuses here are unchanged; 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9), and the skill's fixture plumbing names `FR_SHIPPED_DEFAULTS_DIR` (R16); 2026-11-25 still true after the scaffolded GitLab debt job started logging glab in before its fr commands (gh#1691); 2026-11-19 still true after the scaffolded Gitea matrix job stopped keeping its checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 the scaffolded CI now pins its actions and fr by commit (consumer-delivery); 2026-11-17 still true after the origin-only reword and -design fragment fixes (gh#1439, gh#1461); 2026-11-15 still true after deliver started stamping merged local rows by amendment (gh#1462)
+reviewed: 2026-12-03 epics, `epic:` joins `spec:` and `plan:` as a logical kind, rows still cite a spec; page still true (read again after merging main with consumer-ci-pin); 2026-12-02 consumer-ci-pin, a consumer pipeline pins the fr that last wrote the repo, `fr migrate artifacts` moves an `@main` or shallow one, `fr run start` and `fr acceptance repin` move an older pin forward, `fr push` names the workflow-permission refusal; 2026-11-29 still true; check skips refs only newer default-ref history holds when a branch is behind (batch ci-evidence-truth); 2026-11-29 batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); 2026-11-28 still true; a row counts as walked for a gate only when its latest walk passed, and `fr closeout outcome` can record a walk too (ops-gate-truth R9, R10); the statuses here are unchanged; 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9), and the skill's fixture plumbing names `FR_SHIPPED_DEFAULTS_DIR` (R16); 2026-11-25 still true after the scaffolded GitLab debt job started logging glab in before its fr commands (gh#1691); 2026-11-19 still true after the scaffolded Gitea matrix job stopped keeping its checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 the scaffolded CI now pins its actions and fr by commit (consumer-delivery); 2026-11-17 still true after the origin-only reword and -design fragment fixes (gh#1439, gh#1461); 2026-11-15 still true after deliver started stamping merged local rows by amendment (gh#1462)
 ---
 
 ## What does the matrix record?
@@ -263,8 +263,36 @@ can move.
 
 A moving branch could change what your CI runs between two runs. A commit cannot. To move
 the pins, run `fr acceptance init --refresh-ci`. On GitLab, `--refresh-ci` prints the jobs to
-paste over the old ones. It never rewrites `.gitlab-ci.yml`. `fr acceptance check` warns
-when the pin is older than the `fr` you run, and never fails because of it.
+paste over the old ones. It never rewrites `.gitlab-ci.yml`.
+
+### Which fr does your pipeline run?
+
+Your pipeline runs the release of the `fr` that last wrote your repo. When that `fr` is a
+release candidate, the pin is its release candidate tag. Why that one? Each `fr` writes its files in a
+shape it can read, and an older `fr` refuses a file a newer one wrote. A pipeline that
+installed `main` had the opposite problem: it ran rules that nobody had moved your repo to
+yet.
+
+Old pipelines that install `main`, or check out only the latest commit, move once. The
+next `fr` command in a workspace (or `fr migrate artifacts --yes`) rewrites the install
+line to the pinned one and adds full history, and changes nothing else in the file.
+Until you commit that change, `fr acceptance check` fails and names the command.
+
+After that, the pin moves forward with the `fr` you use. `fr run start` moves an older pin
+to its own release and commits that as its own commit, before the run's first commit.
+`fr acceptance repin` does the same on demand. Neither moves a pin back: a pin that is
+equal to or newer than your `fr` stays as it is. When fr cannot read the release tag (no
+network, or nobody has pushed the tag yet), it writes nothing: `fr run start` stops
+before it makes a workspace, and `FR_SKIP_MIGRATION=1` starts the run without the move.
+`fr acceptance check` warns when the pin is older than the `fr` you run, and never fails
+because of it.
+
+On GitHub, a push that changes a file under `.github/workflows/` needs a credential that
+may change workflows. When git refuses the push for that reason, `fr push` says so and
+names the fix: `gh auth refresh -s workflow`, or a token with workflows permission.
+
+super-fr's own CI is not one of these pipelines. It installs `fr` from its own checkout,
+so each pull request tests the code it changes.
 
 The weekly debt job needs a token that can push and open a pull request. Name it
 `FR_DEBT_TOKEN`. On Gitea and GitLab, the debt job installs its own pinned CLI. On GitLab,

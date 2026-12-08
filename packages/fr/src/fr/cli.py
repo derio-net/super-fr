@@ -35,6 +35,7 @@ from fr.commands.closeout_cmd import closeout_app
 from fr.commands.cloud_cmd import cloud_app
 from fr.commands.debt_cmd import debt_app
 from fr.commands.docs_cmd import docs_app
+from fr.commands.epic_cmd import epic_app
 from fr.commands.gate_cmd import gate_app
 from fr.commands.harness_cmd import harness_app
 from fr.commands.hermes_cmd import hermes_app
@@ -131,6 +132,7 @@ app.add_typer(settings_app, name="settings")
 app.add_typer(placement_app, name="placement")
 app.add_typer(docs_app, name="docs")
 app.add_typer(lenses_app, name="lenses")
+app.add_typer(epic_app, name="epic")
 app.add_typer(gate_app, name="gate")
 app.add_typer(ops_app, name="ops")
 app.add_typer(tester_app, name="tester")

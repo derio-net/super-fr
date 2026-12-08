@@ -17,6 +17,7 @@ with a subject fr composes through the templates. The final tree never changes.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -39,6 +40,24 @@ _TIMEOUT = 120
 
 class PushRefusedError(Exception):
     """`fr push` will not push; the message names what and why."""
+
+
+# GitHub's own phrase; "workflow" alone also matches a branch name (review p2-r5).
+_WORKFLOW_REFUSAL = re.compile(r"refusing to allow .{0,80}? to create or update workflow", re.I)
+
+
+def workflow_permission_hint(stderr: str) -> str | None:
+    """What to do when GitHub refused the push because the credential may not create or
+    update workflow files (spec 2026-12-02-consumer-ci-pin R11), else None. GitHub says
+    `refusing to allow an OAuth App … without `workflow` scope` or `… a GitHub App …
+    without `workflows` permission`; Gitea and GitLab have no such rule."""
+    if _WORKFLOW_REFUSAL.search(stderr) is None:
+        return None
+    return (
+        "this branch changes a workflow file, and the credential git pushed with may not "
+        "create or update workflows: push with a credential that has workflow permission, "
+        "for example `gh auth refresh -s workflow`, or a token with workflows permission"
+    )
 
 
 def run_git(

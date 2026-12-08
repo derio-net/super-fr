@@ -121,6 +121,7 @@ def test_no_driver_module_grows_past_its_cap() -> None:
         ("execute", "ExecuteMixin"),
         ("recovery", "RecoveryMixin"),
         ("queue", "QueueMixin"),
+        ("landed", "LandedImportMixin"),
     ],
 )
 def test_each_mixin_lives_in_the_triage_package_and_the_driver_uses_it(
@@ -156,3 +157,12 @@ def test_the_wave_driver_composes_the_seven_mixins_in_order() -> None:
     )
     assert (TRIAGE_DIR / "wave_driver.py") in checked_modules()
     assert (TRIAGE_DIR / "wave_driver_items.py") in checked_modules()
+
+
+def test_the_queue_mixin_inherits_the_landed_import_and_the_bases_stay_seven() -> None:
+    from fr.triage.wave_driver import WaveDriver
+    from fr.triage.wave_driver_landed import LandedImportMixin
+    from fr.triage.wave_driver_queue import QueueMixin
+
+    assert issubclass(QueueMixin, LandedImportMixin)
+    assert len(WaveDriver.__bases__) == 7

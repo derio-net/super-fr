@@ -41,6 +41,7 @@ from fr.triage.claims import held_line
 from fr.triage.components import page
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
+from fr.triage.fresh_sessions import age_unreadable_line, restart_exclude, restart_lines
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.merge_stops import MergeStop, record_stop
 from fr.triage.model import (
@@ -69,7 +70,9 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again next pass, never fatal to the pass."""
 
-_LIVE_READ_ACTIONS = frozenset({"closeout", "archive-conflict", "adopt", "settle", "post-merge"})
+_LIVE_READ_ACTIONS = frozenset(
+    {"closeout", "archive-conflict", "adopt", "settle", "post-merge", "closeout-adopt"}
+)
 
 
 class ExecuteMixin(DriverState):
@@ -136,6 +139,7 @@ class ExecuteMixin(DriverState):
         pass ends there; a partial one collects only the changed repos and reads nothing
         live for the carried ones; an essential-only one dispatches nothing and leaves
         the board as it was."""
+        self._pass_started = self.ports.now()  # the restart spares what this pass starts (R1)
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
@@ -188,7 +192,7 @@ class ExecuteMixin(DriverState):
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
-        self._ctx_checked, self._ctx_held = set(), {}
+        self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
         self._unknown_said = set()
@@ -279,7 +283,7 @@ class ExecuteMixin(DriverState):
                         try:
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
-                                acted = True
+                                acted = acted or line not in executor.quiet  # p2-r3
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "
@@ -366,7 +370,15 @@ class ExecuteMixin(DriverState):
         """Restart idle sessions once per recorded runner, after every close-out this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
-        and none of it holds the drive or changes `--once`'s exit code."""
+        and none of it holds the drive or changes `--once`'s exit code. Every session the
+        state records as freshly started is excluded (2026-12-01-restart-fresh-sessions R1)."""
+        if not self._restart:
+            return
+        try:
+            exclude = restart_exclude(self.target, self._pass_started, self.ports.now())
+        except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
+            self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
+            return
         for name, probe in self._restart.items():
             runner = self._try_runner(name)
             if runner is None:
@@ -382,7 +394,7 @@ class ExecuteMixin(DriverState):
                         f"runner `{name}` cannot restart sessions: {refusal}",
                     )
                     continue
-                result = runner.restart_idle()
+                result = runner.restart_idle(exclude=exclude)
             except Exception as exc:  # noqa: BLE001 - upkeep, never the drive's work
                 self.ports.err_console(
                     f"[yellow]warning:[/yellow] restarting `{escape(name)}` sessions failed: "
@@ -390,11 +402,12 @@ class ExecuteMixin(DriverState):
                     soft_wrap=True,
                 )
                 continue
-            self.ports.say(
-                f"restart: {result.ok} ok, {result.skipped} skipped, {len(result.failed)} failed"
-            )
-            for pane, reason in result.failed:
-                self.ports.say(f"restart failed {pane}: {reason}")
+            for line in restart_lines(result.ok, result.skipped, result.failed, result.unnamed):
+                self.ports.say(line)  # lost names named and counted (R5)
+            if result.age_unreadable:
+                self._report_once(
+                    f"restart-age\0{name}", age_unreadable_line(result.age_unreadable)
+                )
 
     def _write_board(self) -> None:
         """Render the Batches page from what this pass left on disk (R11). A board that cannot
@@ -659,9 +672,17 @@ class ExecuteMixin(DriverState):
         if action.kind == "post-merge":
             outcome, did = self._post_merge(facts, judgements, batch, repo)
             return outcome, did, in_flight
-        if action.kind == "closeout-reopened":
+        if action.kind in ("closeout-reopened", "closeout-duplicate"):  # a Need: writes nothing
             self.warned.add(action.head)
             return action.detail, False, in_flight
+        if action.kind == "closeout-adopt":  # R8: reopened, an ordinary open close-out again
+            marker = next((c for c in judgements.closeouts if c.item == action.key), None)
+            if marker is not None:
+                self.ports.save_marker(self.target, marker.branch, closed=False)
+            if marker is None:
+                return (f"close-out marker {action.key} not found; nothing reopened",
+                        False, in_flight)  # fmt: skip
+            return action.detail, True, in_flight
         if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
             return self._collected_record(action, facts, judgements, repo), True, in_flight
         if action.kind == "closeout-handback":

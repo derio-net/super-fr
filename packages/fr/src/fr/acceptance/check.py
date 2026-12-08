@@ -438,6 +438,11 @@ def check(
 
     if (stale := stale_pin_warning(root, fr.__version__)) is not None:
         result.warnings.append(stale)
+    # A consumer pipeline still installing `@main` or checking out shallow, as COMMITTED
+    # (spec 2026-12-02-consumer-ci-pin R8): the gate's in-place CI migration cannot hide it.
+    from fr.acceptance.pin import consumer_pipeline_errors
+
+    result.errors.extend(consumer_pipeline_errors(root))
 
     # Reports are derived from the fold, never committed (spec 2026-11-04 R20): a
     # tracked one is a second copy that drifts, so it is refused, naming the file.

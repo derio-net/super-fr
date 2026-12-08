@@ -104,6 +104,7 @@ def test_a_negative_estimate_is_refused() -> None:
         PhaseHeader(number=1, title="t", tag="agentic", estimate_lines=-1)
 
 
+@pytest.mark.reads_records
 def test_an_archived_plans_headers_still_validate_without_the_fields() -> None:
     """Round-trip over real, frozen plan files: every archived phase header
     validates on the widened model and gains neither field when dumped

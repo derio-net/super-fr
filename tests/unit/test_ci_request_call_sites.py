@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fr.ci_request import RequestReport, reached_deliver
 from fr.cli import app
+from fr.debt import sweep as _sweep
 from fr.git_policy import push as push_mod
 from typer.testing import CliRunner
 
@@ -273,7 +274,16 @@ def test_the_debt_sweep_pr_is_labelled_at_creation(
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
     monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
 
-    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+    debt_cmd._open_or_refresh(
+        repo,
+        fake,
+        SLUG,
+        "main",
+        object(),
+        30,
+        False,
+        existing=fake.open_pr_in_repo(SLUG, _sweep.BRANCH),
+    )
 
     names = [c[0] for c in fake.calls]
     assert names[:2] == ["open_pr_in_repo", "create_pr"] or names[0] == "create_pr"
@@ -291,7 +301,16 @@ def test_the_debt_sweep_warns_when_the_label_fails(
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
     monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
 
-    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+    debt_cmd._open_or_refresh(
+        repo,
+        fake,
+        SLUG,
+        "main",
+        object(),
+        30,
+        False,
+        existing=fake.open_pr_in_repo(SLUG, _sweep.BRANCH),
+    )
 
     err = capsys.readouterr().err
     assert "fr debt: warning: fr could not request CI" in err
@@ -409,7 +428,16 @@ def test_the_debt_sweep_warning_names_request_ci(
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
     monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
 
-    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+    debt_cmd._open_or_refresh(
+        repo,
+        fake,
+        SLUG,
+        "main",
+        object(),
+        30,
+        False,
+        existing=fake.open_pr_in_repo(SLUG, _sweep.BRANCH),
+    )
 
     err = capsys.readouterr().err
     assert "run `fr pr request-ci --pr 100` to ask again" in err
@@ -429,7 +457,16 @@ def test_the_debt_sweep_requests_again_when_it_refreshes(
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: SLUG)
     monkeypatch.setattr("fr.debt.sweep.pr_body", lambda result, **kw: "body")
 
-    debt_cmd._open_or_refresh(repo, fake, SLUG, "main", object(), 30, False)
+    debt_cmd._open_or_refresh(
+        repo,
+        fake,
+        SLUG,
+        "main",
+        object(),
+        30,
+        False,
+        existing=fake.open_pr_in_repo(SLUG, _sweep.BRANCH),
+    )
 
     assert fake.pr_labels[(SLUG, 12)] == {"ci:run"}
 

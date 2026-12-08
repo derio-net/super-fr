@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-28-arch-triage-ports
 
 <!-- fr:journal kind=discovery scope=spec id=operator-brief created=2026-11-28T19:05:57+00:00 input=true -->

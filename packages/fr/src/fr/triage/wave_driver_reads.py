@@ -178,7 +178,6 @@ class ReadsMixin(DriverState):
         about (the recorded head, or the orphan's) against `origin/<default>`; an
         unreadable head reads as no files, which the decision refuses. An orphan's
         content is never read: the export reuses the PR, never its head (p4-r12)."""
-        collected = {pr.number: pr for pr in facts.prs}
         prs: dict[tuple[str, str], LivePr] = {}
         orphans: dict[str, tuple[LivePr, ...]] = {}
         try:
@@ -188,9 +187,8 @@ class ReadsMixin(DriverState):
                 recorded = {e.pr for e in judgements.exports if e.repo == repo and not e.closed}
                 found = tuple(
                     self._orphan(self.client(facts, repo), repo, pr, allowed)
-                    for pr in facts.prs
-                    if pr.repo == repo
-                    and pr.state == "OPEN"
+                    for pr in facts.collected_prs(repo)
+                    if pr.state == "OPEN"
                     and export_wave_of(pr.head_ref, scope_id(self.scope)) is not None
                     and pr.cross_repo is not True  # a fork never stalls the export
                     and pr.number not in recorded
@@ -223,7 +221,7 @@ class ReadsMixin(DriverState):
                     files=self._export_files(repo, done.head or ""),
                 )
                 if pick.state == "OPEN":
-                    pr = collected.get(pick.number)
+                    pr = facts.find_pr(repo, pick.number)
                     verdict, failing = checks_verdict(
                         client.pr_required_checks(repo, pick.number),
                         (pr.checks if pr is not None else None) or {},
@@ -395,11 +393,9 @@ class ReadsMixin(DriverState):
         ci_none = self._ci_none(repo)
         out: dict[int, LivePr] = {}
         counts: dict[int, Mapping[str, int]] = {}  # the collected checks, at the facts' head
-        linked = [p for issue in facts.issues for p in issue.prs]
-        for pr in (*facts.prs, *linked):
+        for pr in facts.collected_prs(repo):
             if (
-                pr.repo != repo
-                or pr.state != "OPEN"
+                pr.state != "OPEN"
                 or not pr.head_ref.startswith(ARCHIVE_PREFIXES)
                 or pr.number in out
             ):

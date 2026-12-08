@@ -21,8 +21,10 @@ def _report(*lines: restart.PaneLine, dry_run: bool = True) -> restart.RestartRe
 def _fake(monkeypatch: pytest.MonkeyPatch, report: restart.RestartReport) -> list[dict]:
     seen: list[dict] = []
 
-    def fake(*, yes: bool, exclude: tuple[str, ...] = ()) -> restart.RestartReport:
-        seen.append({"yes": yes, "exclude": tuple(exclude)})
+    def fake(
+        *, yes: bool, exclude: tuple[str, ...] = (), grace: float = 600.0
+    ) -> restart.RestartReport:
+        seen.append({"yes": yes, "exclude": tuple(exclude), "grace": grace})
         return report
 
     monkeypatch.setattr(restart, "restart_idle", fake)
@@ -45,7 +47,7 @@ def test_prints_one_line_per_pane_then_a_summary(
     assert out[1] == "skip draft  w2:p2  beta"
     assert out[-1] == "1 would restart, 1 skipped, 0 failed"
     assert any("--yes" in line for line in out)  # a dry run says how to execute
-    assert seen == [{"yes": False, "exclude": ()}]
+    assert seen == [{"yes": False, "exclude": (), "grace": 600.0}]
 
 
 def test_a_failed_pane_exits_one_and_prints_the_resume_command(
@@ -71,7 +73,30 @@ def test_yes_and_repeated_exclude_reach_the_engine(
 ) -> None:
     seen = _fake(monkeypatch, _report(dry_run=False))
     assert cli.main(["restart-idle", "--yes", "--exclude", "w2:p1", "--exclude", "w2:p2"]) == 0
-    assert seen == [{"yes": True, "exclude": ("w2:p1", "w2:p2")}]
+    assert seen == [{"yes": True, "exclude": ("w2:p1", "w2:p2"), "grace": 600.0}]
+
+
+def test_grace_reaches_the_engine_and_zero_turns_the_age_check_off(
+    inside_herdr: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-01-restart-fresh-sessions R3: `--grace SECONDS`, default the constant."""
+    seen = _fake(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes", "--grace", "0"]) == 0
+    assert cli.main(["restart-idle", "--yes"]) == 0
+    assert [s["grace"] for s in seen] == [0.0, 600.0]
+
+
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "soon"])
+def test_a_grace_that_is_not_a_finite_non_negative_number_is_refused(
+    inside_herdr: None, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """Only `0` turns the age check off (R3; review p1-r1): a negative grace is refused,
+    never read as `0`, and the engine is never asked."""
+    seen = _fake(monkeypatch, _report(dry_run=False))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["restart-idle", "--yes", "--grace", value])
+    assert exc.value.code == 2
+    assert seen == []
 
 
 def test_outside_herdr_it_refuses_with_exit_two(

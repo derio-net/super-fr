@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn
 
@@ -242,13 +242,18 @@ def check_returned_findings(
     ```review-findings fence; each owes a well-formed block (`none` when it
     raised nothing). Any other child — a helper dispatched while receiving the
     review — owes nothing. The journal may hold MORE findings than the blocks
-    (the orchestrator's own), never fewer. Where fr cannot read the session, or
-    the named reviewer's return, the check is noted `unobserved=reviewer-return`
-    and warned, never silently skipped."""
+    (the orchestrator's own), never fewer — but not under the reviewers' own ids:
+    a finding journaled since the step opened in this review's grammar that no
+    block returned is refused (spec 2026-12-01-run-leftovers-phase R1a), so the
+    orchestrator's notes take ids outside the reviewer grammars. Where fr cannot
+    read the session, or the named reviewer's return, the check is noted
+    `unobserved=reviewer-return` and warned, never silently skipped."""
     from fr.run.review_return import (
         ReviewFindingsBlockError,
         id_grammar_for,
+        owned_id_grammars,
         parse_review_findings,
+        unreturned_problem,
     )
 
     id_re, id_hint = id_grammar_for(target)
@@ -260,10 +265,13 @@ def check_returned_findings(
         return
     problems: list[str] = []
     returned: dict[str, tuple[str, str]] = {}  # id -> (scope, reviewer)
+    unreadable = noted = malformed = False
     for d in dispatched:
         named = reviewer is not None and d.agent_id == reviewer
         if d.returned is None:
+            unreadable = True
             if named:
+                noted = True
                 return_unobserved(
                     key, f"reviewer {d.agent_id}", "its return is not readable yet", warn=warn
                 )
@@ -284,9 +292,11 @@ def check_returned_findings(
                 )
                 continue
             problems.append(f"{d.agent_id}: {e}")
+            malformed = True  # refused below; its re-dispatch is judged afresh
             continue
         if rows is None:
             if named:
+                malformed = True
                 problems.append(
                     f"reviewer {d.agent_id} returned no review-findings block — its return "
                     "must end with one (`none` when it raised nothing)"
@@ -305,6 +315,19 @@ def check_returned_findings(
                 )
                 continue
             returned[fid] = (scope, d.agent_id)
+    owned = owned_id_grammars(target)
+    minted = unreturned_since(
+        entries, lambda fid: any(rx.match(fid) for rx in owned), since, returned
+    )
+    if minted and not unreadable and not malformed:
+        problems.append(unreturned_problem(minted, "this review's reviewers"))
+    elif minted and unreadable and not noted:
+        return_unobserved(
+            key,
+            "a child dispatched since the review opened",
+            "its return is not readable",
+            warn=warn,
+        )
     journaled = _journaled_findings(entries, target, since)
     missing = [fid for fid in returned if fid not in journaled]
     if missing:
@@ -348,19 +371,46 @@ def _journaled_findings(
     phase = target.phase
     if phase is not None:
         return {e.id: e for e in findings if e.phase is not None and e.phase >= phase}
+    return {e.id: e for e in created_since(findings, since) if e.phase is None}
+
+
+def created_since(entries: list[JournalEntry], since: str | None) -> list[JournalEntry]:
+    """The entries created at or after `since` (to the second); none without a `since`."""
     from fr.journal.model import journal_stamp_as_utc
     from fr.run.telemetry import parse_timestamp
 
     opened = parse_timestamp(since) if since else None
     if opened is None:
-        return {}
+        return []
     floor = opened.replace(microsecond=0)
-    kept: dict[str, JournalEntry] = {}
-    for e in findings:
+    kept: list[JournalEntry] = []
+    for e in entries:
         created = parse_timestamp(journal_stamp_as_utc(e.created))
-        if e.phase is None and created is not None and created >= floor:
-            kept[e.id] = e
+        if created is not None and created >= floor:
+            kept.append(e)
     return kept
+
+
+def unreturned_since(
+    entries: list[JournalEntry],
+    owns: Callable[[str], object],
+    since: str | None,
+    returned: Collection[str],
+) -> list[str]:
+    """The reverse direction of the reviewer-return check (spec
+    2026-12-01-run-leftovers-phase R1a): findings journaled since the step opened
+    whose id is in the step's own grammar (`owns`) and that no observed block
+    returned. A finding already resolved `refuted` is the cure, so it is not
+    listed."""
+    from fr.journal.model import effective_finding_states
+
+    states = effective_finding_states(entries)
+    findings = [e for e in entries if e.kind == "finding" and e.resolves is None]
+    return [
+        e.id
+        for e in created_since(findings, since)
+        if owns(e.id) and e.id not in returned and states.get(e.id) != "refuted"
+    ]
 
 
 def _foreign_block(text: str, own: re.Pattern[str]) -> bool:

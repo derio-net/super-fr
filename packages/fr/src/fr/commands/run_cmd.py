@@ -72,6 +72,7 @@ from fr.models import (
 )
 from fr.run import deliver, units
 from fr.run import liveness as _liveness
+from fr.run import repin as run_repin
 from fr.run.adopt import MANUAL_ITEM, AdoptError, Superseded, adopt_run
 from fr.run.brief import (
     PHASE_TIER_SENTINEL,
@@ -139,6 +140,7 @@ from fr.shape import shown_path
 if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
 from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
+from fr.run import leftovers as _leftovers
 from fr.run.evidence.ci import ci_tests_witness as _ci_tests_witness
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
@@ -654,12 +656,13 @@ def _verified_evidence(
         checks_return = "reviewer" in step.evidence and not historical and not target.feature
 
         def findings_witness() -> str | None:
-            if checks_return:
-                with _refusals():
+            with _refusals():
+                if checks_return:
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
-            return _settle(_closed_findings_witness(key, slug, entries, findings_target))
+                carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
+            return _settle(_closed_findings_witness(key, slug, entries, findings_target, carried))
 
         derive("findings", findings_witness)
     if state_value == "done" and lenses is not None and "lenses" in step.evidence:
@@ -1019,6 +1022,8 @@ def _advance_group(
         running if redispatch else next((key for key in expected if items.get(key) != "done"), None)
     )
     if pending is None:
+        if _leftovers_generated(repo_root, state, step).phase:  # R6: the group gains a unit
+            return _advance_group(repo_root, state, manifest, step, record)
         # `_complete_step` copies the PRIOR record's items, so the manual
         # markers have to be on the record before it runs or a group that
         # completes here would lose them.
@@ -1082,6 +1087,15 @@ def _advance_group(
     resolved_tier = _phase_tier(repo_root, state, phase_n)
     _print_member_dispatch(step, member, item, state, resolved_tier, repo_root)
     return "brief"
+
+
+def _leftovers_generated(repo_root: Path, state: RunState, step: Step) -> _leftovers.GroupOutcome:
+    """R6, R10: the one leftovers decision before a phase group or lens review completes."""
+    with _refusals():
+        outcome = _leftovers.before_step_completes(repo_root, state, step)
+    for line in outcome.says:
+        _say(line)
+    return outcome
 
 
 def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> str | None:
@@ -1185,9 +1199,11 @@ def _refuse_spec_policy(
 def _refuse_spec_shape(step_id: str, spec_rel: str, spec: Path) -> None:
     """Spec 2026-11-24-show-me-visuals R8: the same steps refuse a spec with no valid
     `## Design shape`, naming it and the two forms, before anything is written."""
+    from fr.ops.prose import spec_prose_refusal  # post-merge-steps R2
     from fr.shape import spec_shape_refusal
 
-    if (refusal := spec_shape_refusal(step_id, spec_rel, spec)) is not None:
+    refusal = spec_shape_refusal(step_id, spec_rel, spec) or spec_prose_refusal(spec_rel, spec)
+    if refusal is not None:
         err_console.print(f"[red]{escape(refusal)}[/red]", soft_wrap=True)
         raise typer.Exit(2)
 
@@ -1258,6 +1274,15 @@ def _fetch_switch_or_refuse(
         fetch_switch(repo_root, no_fetch=no_fetch, command="fr run start")
     except SettingsError as e:
         err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
+
+
+def _repin_or_exit(step: Callable[..., Any], *args: Any) -> Any:
+    """`step(*args)`, or exit 2 naming the tag (spec 2026-12-02-consumer-ci-pin R7)."""
+    try:
+        return step(*args)
+    except run_repin.FrPinError as e:
+        err_console.print(f"[red]{escape(run_repin.refusal(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
 
 
@@ -1358,6 +1383,7 @@ def start_cmd(
         # A disabled shape provisions nothing (alacarte R2).
         _refuse_disabled_shape(workflow, repo_root)
 
+    pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(
             repo_root,
@@ -1450,6 +1476,7 @@ def start_cmd(
         )
         raise typer.Exit(2)
 
+    _repin_or_exit(run_repin.apply, workspace, pin)  # its own commit, before the run's
     steps = {
         s.id: StepRecord(state="pending", members=[m.id for m in s.steps] or None)
         for s in manifest.steps
@@ -2544,7 +2571,8 @@ def _resolve_member(
         _save_run_state(repo_root, _complete_step(updated, manifest, group.id, "failed"))
         console.print(f"{member.id} {item}: failed")
         return
-    if all(items.get(k) == "done" for k in expected):
+    done = all(items.get(k) == "done" for k in expected)
+    if done and not _leftovers_generated(repo_root, updated, group).phase:
         _save_run_state(
             repo_root, _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
         )
@@ -3080,6 +3108,7 @@ def _resolve_body(
         with _refusals():
             deliver.deliver_placement_gate(repo_root)
             deliver.deliver_acceptance_gate(repo_root, _say)
+            deliver.deliver_run_leftovers_gate(repo_root, state)
             deliver.deliver_leftovers_gate(repo_root, state)
             local_stamps = deliver.deliver_local_stamp_plan(
                 repo_root,
@@ -3111,6 +3140,11 @@ def _resolve_body(
         console.print(f"{step_id}: run rebound onto {state.workflow}", soft_wrap=True)
     if state_value == "done" and step_id in _spec_review_ids(repo_root, state):
         _queue_exit_baseline(repo_root, state)
+    if state_value == "done" and (generated := _leftovers_generated(repo_root, state, step)).phase:
+        with _refusals():  # R6: the group stays open; R10: the lens review returns the run
+            state = _leftovers.after_generated(repo_root, state, manifest, step, generated)
+        _save_run_state(repo_root, state)
+        return
     new_state = _complete_step(
         state,
         manifest,
@@ -3818,50 +3852,11 @@ def _idle_reading(repo_root: Path, state: RunState) -> _liveness.Idle:
 
 
 def _runs_on_this_branch(repo_root: Path) -> list[RunState]:
-    """Every readable run whose `branch` is the one checked out here.
+    """Every readable run on the checked-out branch (`fr.run.running.runs_on_branch`); an
+    unreadable file is skipped here, where it must not become a reason to act or fail."""
+    from fr.run.running import runs_on_branch
 
-    `state.branch`, never "every file in the runs dir": a workspace is a
-    checkout of `main` and carries every cursor merged and not yet archived
-    (`_existing_run_for_workflow` learned this the hard way), and somebody
-    else's advanceable cursor is nobody's stall. An unreadable file is
-    skipped — it is a different problem, and `fr validate artifacts` reports
-    it; here it must not become a reason to act, or to fail.
-    """
-    from fr.run.adopt import current_branch
-
-    branch = current_branch(repo_root)
-    runs_dir = artifact_root(repo_root) / RUNS_REL
-    if branch is None or not runs_dir.is_dir():
-        return []
-    found: list[RunState] = []
-    for candidate in sorted(runs_dir.glob("*.yaml")):
-        try:
-            state = read_run_state(candidate)
-        except RunStateError, OSError:
-            continue
-        if state.branch == branch:
-            found.append(state)
-    return found
-
-
-def _stalled_payload(stalled: list[_liveness.StalledAttempt]) -> list[dict[str, Any]]:
-    return [
-        {
-            "step": s.step,
-            "unit": s.unit,
-            "dispatched": s.attempt.dispatched,
-            "age_minutes": s.age_minutes,
-        }
-        for s in stalled
-    ]
-
-
-def _stalled_line(s: _liveness.StalledAttempt) -> str:
-    return (
-        f"{s.step}: {s.unit} has been held for {_liveness.render_age(s.age_minutes)} "
-        f"(dispatched {s.attempt.dispatched}) — reported, never failed: fr cannot "
-        "tell a long phase from a dead agent"
-    )
+    return runs_on_branch(repo_root)[0]
 
 
 def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: str) -> None:
@@ -3916,7 +3911,7 @@ def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: st
                     "cursor": state.cursor,
                     "position": _liveness.position(state),
                     "next_command": next_command,
-                    "stalled": _stalled_payload(stalled),
+                    "stalled": _liveness.stalled_payload(stalled),
                 }
             )
         )
@@ -3924,7 +3919,7 @@ def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: st
         verdict = "idle" if reading.idle else f"not idle ({reading.reason})"
         console.print(f"{state.run}: {verdict} — {reading.detail}", soft_wrap=True, markup=False)
         for s in stalled:
-            console.print(_stalled_line(s), soft_wrap=True, markup=False)
+            console.print(_liveness.stalled_line(s), soft_wrap=True, markup=False)
         if next_command is not None:
             console.print(f"  next: {next_command}", soft_wrap=True, markup=False)
     if reading.idle:
@@ -4028,7 +4023,7 @@ def check_cmd(
     for stalled in _liveness.stalled_attempts(
         state, now=_dt.datetime.now(_dt.UTC), after_minutes=stalled_after
     ):
-        console.print(_stalled_line(stalled), soft_wrap=True, markup=False)
+        console.print(_liveness.stalled_line(stalled), soft_wrap=True, markup=False)
     # Reviews resolved before the evidence gate existed (§4.E). Reported, never
     # failed, and deliberately NOT part of the exit code below: an obligation
     # cannot be enforced backwards in time, and doing so here would turn every

@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/acceptance/**
   - packages/fr/src/fr/commands/acceptance_cmd.py
-reviewed: 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
+reviewed: 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
 ---
 
 # The acceptance matrix
@@ -60,7 +60,9 @@ origins of a merged row are history: for such a row, `--origin` stops with an er
 Rows cite fr's own artifacts **logically**: `spec:<slug>#R<n>` for a spec requirement,
 `plan:<slug>` for a plan. The slug is the spec's file name without `-design.md`. So the
 slug is the same before and after `fr archive` moves the spec, and an archive never
-rewrites a row. An origin can use the whole file stem, `spec:<slug>-design#R<n>`. It names
+rewrites a row. `epic:<slug>#D<n>` and `epic:<slug>#S<n>` name an epic's decision or
+sub-feature. Unlike a spec anchor, an epic anchor is checked, and an id the epic does not
+hold does not resolve. An origin can use the whole file stem, `spec:<slug>-design#R<n>`. It names
 the same spec, and fr stores it as `spec:<slug>#R<n>` in that spec's fragment. Code keeps
 its path form, `<repo>:<path>#<test>`.
 
@@ -208,8 +210,32 @@ commit with `git ls-remote`. If the read fails, `init` exits 2 and writes nothin
 
 To move the pins, run `fr acceptance init --refresh-ci`. If the read of the tag fails, it
 also exits 2 and writes nothing. On GitLab, `--refresh-ci` prints the jobs to paste over the
-old ones. It never rewrites `.gitlab-ci.yml`. `fr acceptance check` warns when
-the pinned `fr` is older than the running one. The warning never fails the check.
+old ones. It never rewrites `.gitlab-ci.yml`.
+
+The scaffolded pipeline is the `consumer-pipeline` artifact kind. Its version comes from
+its content:
+
+- Version 1: an `fr` install line names a branch (for example `@main`), or a checkout does
+  not fetch full history.
+- Version 2: every `fr` install line is pinned, every GitHub or Gitea checkout sets
+  `fetch-depth: 0`, and every GitLab job that installs `fr` sets `GIT_DEPTH: "0"`.
+
+`fr migrate artifacts --yes` (or the CLI-entry gate) moves a version 1 pipeline to
+version 2. It changes only those lines. `fr acceptance check` reports an error for each
+version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
+
+To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
+the same move before it writes the run, as a separate commit. Neither command moves a pin
+to an older release.
+
+If the read of the tag fails, `fr acceptance repin` exits 2 and `fr run start` stops
+before it makes the workspace. Nothing is written. `FR_SKIP_MIGRATION=1` makes
+`fr run start` skip the move. `fr acceptance check` warns when the pinned `fr` is older
+than the current one. The warning never fails the check.
+
+On GitHub, a push that changes a workflow file needs a credential with workflow
+permission. If GitHub does not accept the push for this reason, `fr push` names the fix:
+`gh auth refresh -s workflow`, or a token with workflows permission.
 
 ## Credentials of the weekly debt job
 

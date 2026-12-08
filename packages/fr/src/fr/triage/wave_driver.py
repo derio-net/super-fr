@@ -113,6 +113,7 @@ class WaveDriver(
         # per pass: runner name -> the close-out probe, for every runner whose close-out
         # followed a successful `post_merge` in a repo that opted in (driver-sessions sr-7)
         self._restart: dict[str, Any] = {}
+        self._pass_started: datetime = ports.now()  # reset where each pass begins (R1)
         self._merge: dict[str, MergeContext] = {}
         # The wave merge queue: repo -> its executor (it outlives a pass), and per pass the
         # live PRs the snapshot read and each repo's Needs from its combinations' checks.
@@ -132,6 +133,7 @@ class WaveDriver(
         # per pass (triage-intake R9): repos whose origin this pass checked, and those held
         self._ctx_checked: set[str] = set()
         self._ctx_held: dict[str, DefaultBranchUnknown] = {}
+        self._under_ask: dict[str, str | None] = {}  # per pass: git.push/pr ask (R8)
         # The waves this process's previous pass found unfinished; None before its first
         # pass, so a wave already finished at start is never reported (R10).
         self._unfinished: frozenset[str] | None = None

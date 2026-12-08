@@ -165,6 +165,8 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "closeout-stuck": "close-out PR stuck",
     "closeout-unrecorded": "close-out pushed, nothing recorded",
     "closeout-reopened": "close-out PR reopened: needs approval",
+    "closeout-adopt": "close-out PR opened late: adopted",
+    "closeout-duplicate": "duplicate close-out PRs: close one",
     "closeout-merged": "close-out PR merged",
     "closeout-pr-closed": "close-out PR closed unmerged",
     "closeout-needs-review": "close-out PR needs review",
@@ -207,8 +209,8 @@ def _archive_prs(batch_repo_: str, facts: Facts, ci_none: Collection[str] = ()) 
     *ci_none* as the driver judges it."""
     allowed = allowed_authors(batch_repo_, facts)
     out: dict[int, LivePr] = {}
-    for p in (*facts.prs, *(q for issue in facts.issues for q in issue.prs)):
-        if p.repo != batch_repo_ or not p.head_ref.startswith(ARCHIVE_PREFIXES):
+    for p in facts.collected_prs(batch_repo_):
+        if not p.head_ref.startswith(ARCHIVE_PREFIXES):
             continue
         if p.number in out:
             continue

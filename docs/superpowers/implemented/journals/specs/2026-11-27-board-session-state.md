@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=4 -->
+<!-- fr:journal-schema=5 -->
 # Journal: 2026-11-27-board-session-state
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-11-27T19:57:09+00:00 input=true -->

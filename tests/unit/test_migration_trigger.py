@@ -261,6 +261,23 @@ def test_fr_skip_migration_exempts_and_zero_does_not() -> None:
     )
 
 
+@pytest.mark.parametrize("value", [None, "", "0", "false", " FALSE ", "no", "off", "Off"])
+def test_a_falsy_fr_skip_migration_does_not_skip(value: str | None) -> None:
+    env = {} if value is None else {"FR_SKIP_MIGRATION": value}
+    assert not trigger.is_exempt(argv=["apply"], invoked_subcommand="apply", env=env)
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes", "on", "anything"])
+def test_a_truthy_fr_skip_migration_skips(value: str) -> None:
+    assert trigger.is_exempt(
+        argv=["apply"], invoked_subcommand="apply", env={"FR_SKIP_MIGRATION": value}
+    )
+
+
+def test_the_skip_check_keeps_no_falsy_list_of_its_own() -> None:
+    assert not hasattr(trigger, "_SKIP_FALSY")
+
+
 def test_an_ordinary_command_is_not_exempt() -> None:
     assert not trigger.is_exempt(argv=["apply"], invoked_subcommand="apply", env={})
     assert not trigger.is_exempt(argv=["plan", "edit"], invoked_subcommand="plan", env={})
@@ -1413,3 +1430,9 @@ def test_the_carry_line_names_the_migrate_command_to_run_in_the_new_workspace() 
     assert "`fr migrate artifacts --yes`" in flat
     assert "not read-only" in flat
     assert "the next fr command" not in flat
+
+
+def test_epic_writes_a_registered_kind_so_the_artifact_trigger_gates_it() -> None:
+    """Spec 2026-11-29-epics-architect R26: `fr epic` is not a read-only command."""
+    assert "epic" not in trigger.READ_ONLY_COMMANDS
+    assert "epic" not in trigger.EXEMPT_COMMANDS

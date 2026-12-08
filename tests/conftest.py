@@ -1,13 +1,18 @@
 """Shared pytest fixtures."""
 
+import json
 import os
 import subprocess
+import time
 import tomllib
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from tests import records_audit
 from tests.unit.fixture_templates import (
     FixtureTemplates,
     build_paths,
@@ -18,6 +23,8 @@ from tests.unit.fixture_templates import (
 from tests.unit.fixture_templates import install as install_templates
 
 REPO_ROOT = Path(__file__).parent.parent
+records_audit.install(REPO_ROOT)
+"""Every session audits reads of this checkout's records (spec run-state-ci-cost R20)."""
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 OPERATOR_HOME = Path(os.environ.get("HOME") or Path.home())
 """The home the suite started with: the operator's own, which no test may write
@@ -90,6 +97,10 @@ def _session_home_off_the_operators_machine(
     sandbox = home_sandbox(
         tmp_path_factory.mktemp("session-home"), OPERATOR_GIT_IDENTITY, OPERATOR_HOME
     )
+    # A pytest a test starts cleans its temp root at exit: give it one inside this
+    # session's, never the host's shared root, where it would delete other sessions'
+    # gigabytes while the test waits (gh#1940, tests/unit/test_suite_child_temproot.py).
+    sandbox["PYTEST_DEBUG_TEMPROOT"] = str(tmp_path_factory.mktemp("child-pytest-root"))
     saved = {k: os.environ.get(k) for k in sandbox}
     os.environ.update(sandbox)
     try:
@@ -876,6 +887,138 @@ def _fr_release_pin_never_hits_the_network(monkeypatch: pytest.MonkeyPatch) -> N
 # -- the fast advisory tier and its advisory line (spec 2026-11-19-local-suite-cost R6, R7)
 
 
+def suite_temp_root(checkout: Path) -> Path:
+    """This checkout's own pytest temp root, `$TMPDIR/fr-suite-<hash of its path>`."""
+    import hashlib
+    import tempfile
+
+    digest = hashlib.sha256(str(checkout.resolve()).encode()).hexdigest()[:12]
+    return Path(tempfile.gettempdir()) / f"fr-suite-{digest}"
+
+
+def private_dir(path: Path) -> Path | None:
+    """*path*, created if missing, when it is a real directory (no link) owned by this
+    user that no one else can enter; else None. Its name is predictable, and a temp dir
+    may be shared with other users."""
+    import stat
+
+    try:
+        path.mkdir(mode=0o700, exist_ok=True)
+        st = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return None
+    return path
+
+
+_ROOT_CHECKOUT = ".checkout"
+
+
+def claim_root(root: Path, checkout: Path) -> Path | None:
+    """*root*, private (`private_dir`), recording the checkout it serves; else None."""
+    if private_dir(root) is None:
+        return None
+    record = root / _ROOT_CHECKOUT
+    try:
+        if not record.is_file():
+            record.write_text(str(checkout.resolve()), encoding="utf-8")
+    except OSError:
+        return None
+    return root
+
+
+def reap_gone_roots(parent: Path) -> None:
+    """Delete every `fr-suite-*` root under *parent* that this user owns and whose
+    recorded checkout no longer exists (a reaped worktree): per-checkout roots would
+    otherwise pile up, each holding up to three sessions' fixture repositories. A root
+    with no record, or one another user owns, is left alone."""
+    import shutil
+
+    try:
+        candidates = list(parent.glob("fr-suite-*"))
+    except OSError:
+        return
+    for root in candidates:
+        if private_dir(root) is None:
+            continue
+        try:
+            checkout = Path((root / _ROOT_CHECKOUT).read_text(encoding="utf-8").strip())
+        except OSError:
+            continue
+        if checkout.is_absolute() and not checkout.exists():
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    records_audit.register(config)
+    # pytest deletes, at exit, every old numbered dir of its temp root that no live
+    # session locks. The default root is shared by every session on the host, so each
+    # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session
+    # of this suite uses its checkout's own root, unless told otherwise. A worker takes
+    # the controller's basetemp and needs none.
+    if (
+        getattr(config, "workerinput", None) is None
+        and not config.option.basetemp
+        and "PYTEST_DEBUG_TEMPROOT" not in os.environ
+    ):
+        reap_gone_roots(suite_temp_root(config.rootpath).parent)
+        root = claim_root(suite_temp_root(config.rootpath), config.rootpath)
+        if root is not None:
+            os.environ["PYTEST_DEBUG_TEMPROOT"] = str(root)
+            config._fr_suite_root = root  # type: ignore[attr-defined]
+    for flag in ("--fr-scope-budget", "--fr-scope-deadline"):
+        if config.getoption(flag) is not None and config.getoption("--fr-scope") is None:
+            raise pytest.UsageError(f"{flag} needs --fr-scope")
+    deadline = config.getoption("--fr-scope-deadline")
+    if deadline is not None:
+        # One wall-clock deadline for the whole session: an xdist worker takes the
+        # controller's (`pytest_configure_node`), so all of them stop together.
+        workerinput = getattr(config, "workerinput", None)
+        if workerinput is not None and "fr_scope_deadline_at" in workerinput:
+            at = float(workerinput["fr_scope_deadline_at"])
+        else:
+            at = time.time() + deadline
+        config._fr_scope_deadline_at = at  # type: ignore[attr-defined]
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """xdist: hand each worker the controller's deadline and its temp root."""
+    at = getattr(node.config, "_fr_scope_deadline_at", None)
+    if at is not None:
+        node.workerinput["fr_scope_deadline_at"] = at
+    root = getattr(node.config, "_fr_suite_root", None)
+    if root is not None:
+        node.workerinput["fr_suite_root"] = str(root)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Past `--fr-scope-deadline`, a test that has not started is skipped (gh#1940)."""
+    at = getattr(item.config, "_fr_scope_deadline_at", None)
+    if at is not None and time.time() > at:
+        from tests.fr_scope import DEADLINE_REASON
+
+        pytest.skip(DEADLINE_REASON)
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """xdist: a worker sends the fast tier's summary lines to the controller, which
+    collects nothing and so would print none of them."""
+    workeroutput = getattr(session.config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["fr_scope_lines"] = list(getattr(session.config, "_fr_scope_unreached", []))
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    """xdist: the controller prints one worker's fast-tier lines (all workers agree)."""
+    lines = getattr(node, "workeroutput", {}).get("fr_scope_lines")
+    if lines and not getattr(node.config, "_fr_scope_unreached", None):
+        node.config._fr_scope_unreached = list(lines)
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     from tests.fr_scope import DEFAULT_BASE
 
@@ -892,6 +1035,28 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         ),
     )
     parser.addoption(
+        "--fr-scope-budget",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "with --fr-scope: run only the nearest selected test files that fit SECONDS "
+            "of CI time (.test_durations), changed test files and the smoke set always; "
+            "names how many it left to CI (tests/fr_scope.py, gh#1940)"
+        ),
+    )
+    parser.addoption(
+        "--fr-scope-deadline",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "with --fr-scope: run the kept tests nearest first and skip every test not "
+            "started SECONDS after the session began; names how many it left to CI "
+            "(tests/fr_scope.py, gh#1940)"
+        ),
+    )
+    parser.addoption(
         "--fr-ended",
         action="store_true",
         default=False,
@@ -903,15 +1068,26 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+@dataclass(frozen=True)
+class _FrScope:
+    index: Any
+    changed: set[str]
+    selected: set[str]
+    own_artifacts: bool
+
+
+def _fr_scope(config: pytest.Config) -> _FrScope | None:
+    """The fast tier's selection, computed once per process (None without `--fr-scope`)."""
     value = config.getoption("--fr-scope")
     if value is None:
-        return
+        return None
+    cached = getattr(config, "_fr_scope", None)
+    if cached is not None:
+        return cached
     from tests.fr_scope import (
         ImportIndex,
         ScopeError,
         changed_paths,
-        keep_item,
         resolve_base,
         touches_own_artifacts,
         unparseable_line,
@@ -926,20 +1102,127 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     except ScopeError as exc:
         raise pytest.UsageError(str(exc)) from exc
     index = ImportIndex.build(root)
-    selected = scope_select(index, changed)
+    scope = _FrScope(index, changed, scope_select(index, changed), touches_own_artifacts(changed))
     # Printed in the terminal summary: what this tier covers with the smoke set alone.
     lines = (unreached_line(unreached(index, changed)), unparseable_line(index))
     config._fr_scope_unreached = [line for line in lines if line]  # type: ignore[attr-defined]
-    own_artifacts = touches_own_artifacts(changed)
+    config._fr_scope = scope  # type: ignore[attr-defined]
+    return scope
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Under `--fr-scope`, a test file the tier cannot keep is not collected (gh#1940)."""
+    if config.getoption("--fr-scope") is None or not collection_path.name.startswith("test_"):
+        return None
+    if collection_path.suffix != ".py":
+        return None
+    scope = _fr_scope(config)
+    if scope is None:
+        return None
+    from tests.fr_scope import may_collect
+
+    try:
+        rel = collection_path.relative_to(config.rootpath).as_posix()
+    except ValueError:
+        return None
+    if may_collect(rel, scope.index, scope.selected, own_artifacts=scope.own_artifacts):
+        return None
+    return True
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    scope = _fr_scope(config)
+    if scope is None:
+        return
+    from tests.fr_scope import keep_item
+
+    root = config.rootpath
     kept, dropped = [], []
     for item in items:
         rel = item.path.relative_to(root).as_posix()
         marks = [m.name for m in item.iter_markers()]
-        keep = keep_item(rel, marks, selected, own_artifacts=own_artifacts)
+        keep = keep_item(rel, marks, scope.selected, own_artifacts=scope.own_artifacts)
         (kept if keep else dropped).append(item)
+    budget = config.getoption("--fr-scope-budget")
+    if budget is not None:
+        kept, cut = _fr_scope_budget(
+            config, scope.index, scope.changed, scope.selected, kept, budget
+        )
+        dropped += cut
+    if budget is not None or config.getoption("--fr-scope-deadline") is not None:
+        kept = _nearest_first(config, scope, kept)
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def _durations(config: pytest.Config) -> dict[str, float]:
+    """`.test_durations` (pytest-split's per-test CI seconds), or nothing."""
+    try:
+        loaded = json.loads((config.rootpath / ".test_durations").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _nearest_first(
+    config: pytest.Config, scope: _FrScope, kept: list[pytest.Item]
+) -> list[pytest.Item]:
+    """The kept items, smoke first, then nearest file first (`tests.fr_scope.order_key`),
+    so a deadline leaves the farthest ones to CI. A file's own order is kept."""
+    from tests.fr_scope import file_costs, order_key, rank
+
+    root = config.rootpath
+    ranks = rank(scope.index, scope.changed, scope.selected)
+    costs = file_costs((i.nodeid for i in kept), _durations(config))
+
+    def key(item: pytest.Item) -> tuple[bool, tuple[int, float, str]]:
+        rel = item.path.relative_to(root).as_posix()
+        return (item.get_closest_marker("smoke") is None, order_key(rel, ranks, costs))
+
+    return sorted(kept, key=key)
+
+
+def _fr_scope_budget(
+    config: pytest.Config,
+    index: object,
+    changed: set[str],
+    selected: set[str],
+    kept: list[pytest.Item],
+    budget: float,
+) -> tuple[list[pytest.Item], list[pytest.Item]]:
+    """Cut the fast tier's items to *budget* CI seconds (gh#1940): smoke items always
+    stay; every other file is ranked (`tests.fr_scope.rank`, a file kept only for its
+    `own_artifacts` tests last) and kept nearest first while it fits."""
+    from tests.fr_scope import budget_line, file_costs, rank, within_budget
+
+    root = config.rootpath
+    durations = _durations(config)
+    ranks: dict[str, int] = dict(rank(index, changed, selected))  # type: ignore[arg-type]
+    budgeted = [i for i in kept if not i.get_closest_marker("smoke")]
+    files = {i.path.relative_to(root).as_posix() for i in budgeted}
+    ranks = {rel: ranks.get(rel, 4) for rel in files}
+    costs = file_costs((i.nodeid for i in budgeted), durations)
+    keep_files = within_budget(ranks, costs, budget)
+    out: list[pytest.Item] = []
+    cut: list[pytest.Item] = []
+    for item in kept:
+        rel = item.path.relative_to(root).as_posix()
+        (out if item.get_closest_marker("smoke") or rel in keep_files else cut).append(item)
+    cut_near = sorted(
+        (r for r in files if r not in keep_files and ranks[r] <= 2),
+        key=lambda r: (ranks[r], r),
+    )
+    line = budget_line(
+        budget,
+        kept_files=len(keep_files),
+        selected_files=len(files),
+        kept_cost=sum(costs.get(r, 0.0) for r in keep_files),
+        selected_cost=sum(costs.values()),
+        cut_near=cut_near,
+    )
+    config._fr_scope_unreached.append(line)  # type: ignore[attr-defined]
+    return out, cut
 
 
 def pytest_terminal_summary(terminalreporter: object, config: pytest.Config) -> None:
@@ -947,6 +1230,14 @@ def pytest_terminal_summary(terminalreporter: object, config: pytest.Config) -> 
 
     for line in getattr(config, "_fr_scope_unreached", []):
         terminalreporter.write_line(line)  # type: ignore[attr-defined]
+    deadline = config.getoption("--fr-scope-deadline")
+    if deadline is not None:
+        from tests.fr_scope import DEADLINE_REASON, deadline_line
+
+        skipped = terminalreporter.stats.get("skipped", [])  # type: ignore[attr-defined]
+        not_run = sum(1 for report in skipped if DEADLINE_REASON in str(report.longrepr))
+        if not_run:
+            terminalreporter.write_line(deadline_line(deadline, not_run))  # type: ignore[attr-defined]
     reasons = session_reasons(config)
     if reasons:
         # The reasons on a line of their own, then the fixed line fr matches whole.

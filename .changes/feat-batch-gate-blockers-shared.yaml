@@ -1,2 +1,0 @@
-bump: minor
-summary: The wave driver passes a post-merge gate only when its recorded Test Plan steps, ops and rows all close it, as fr gate pass does; fr ops gate and fr tester gate run under quiet and stealth.

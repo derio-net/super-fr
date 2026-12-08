@@ -18,14 +18,16 @@ deterministically parseable; the body below is what a human reads.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root
 from fr.gates import GATES
 from fr.run.model import AnsweredBy
+from fr.run.review_return import reviewer_id_grammars
 
 JournalKind = Literal[
     "decision",
@@ -50,7 +52,8 @@ JournalKind = Literal[
     # the title is the reason. Nothing resolves it. Journal kind 4.
     "lens",
 ]
-JournalScope = Literal["spec", "plan", "debug"]
+# `epic` (journal kind 5, spec 2026-11-29-epics-architect R5): an epic's decisions log.
+JournalScope = Literal["spec", "plan", "debug", "epic"]
 FindingState = Literal["fixed", "refuted", "open"]
 # The reviewer's classification of a finding it raised (spec 2026-09-24 §A).
 ReviewScope = Literal["in", "out"]
@@ -92,13 +95,25 @@ OP_RESULTS = ("done", "na", "open", "failed", "attested", "proof")
 # that appends one stamps the journal in the same write (`_at_current_stamp`).
 _STAMPING_KINDS = frozenset({"owed", "op", "lens"})
 
+
+def is_epic_material(entry: JournalEntry) -> bool:
+    """Whether *entry* needs journal schema 5 (spec 2026-11-29-epics-architect R5): an
+    epic-scope entry, or one carrying `supersedes=` or `imported=`. The one test the
+    4 -> 5 hop, the structure validator and the stamping writer share."""
+    return entry.scope == "epic" or entry.supersedes is not None or entry.imported is not None
+
+
 JOURNALS_REL = Path(KIND_DIRS["journal"])
 IMPLEMENTED_JOURNALS_REL = Path(KIND_DIRS["journal-archived"])
 
 # Each scope gets its own subdirectory so a bare `ls journals/` tells you which
 # journal is which at a glance (a debug-slug and a plan-slug can otherwise look
 # identical). Mirrors the `specs/` + `plans/` split of the parent tree.
-SCOPE_DIRS: dict[str, str] = {"spec": "specs", "plan": "plans", "debug": "debug"}
+# Derived from `JournalScope` (a type-level vocabulary), so the scopes are listed once
+# and no runtime literal re-enumerates artifact kinds (test_tripwire_artifact_kinds.py).
+SCOPE_DIRS: dict[str, str] = {
+    scope: scope if scope == "debug" else f"{scope}s" for scope in get_args(JournalScope)
+}
 
 # Specs are written `<YYYY-MM-DD-slug>-design.md`, but the spec-scope journal is
 # keyed by the bare feature slug (`journals/specs/<slug>.md`). Own the suffix in
@@ -190,15 +205,41 @@ class JournalEntry(BaseModel):
     # tokens `lens=` and `step=`, appended last, serialized only when set.
     lens: str | None = None
     step: str | None = None
+    # An EPIC decision's provenance (journal kind 5, spec 2026-11-29-epics-architect
+    # R5, R7): `supersedes=<entry id>` names the decision this one replaces, and
+    # `imported=<scope>:<slug>#<entry id>` the entry in another journal it was copied
+    # from (a copied decision was not answered here, so it may not claim
+    # `decided_by=operator`). Header tokens, appended last, serialized only when set.
+    supersedes: str | None = None
+    imported: str | None = None
 
     @model_validator(mode="after")
     def _one_kind_tokens(self) -> JournalEntry:
         """Tokens valid on one entry kind only (`input`, `lens`, `step`), from one table."""
-        for token, (kind, scope, why) in _ONE_KIND_TOKENS.items():
+        for token, (kind, scopes, why) in _ONE_KIND_TOKENS.items():
             if getattr(self, token) in (None, False):
                 continue
-            if self.kind != kind or (scope is not None and self.scope != scope):
+            if self.kind != kind or (scopes is not None and self.scope not in scopes):
                 raise ValueError(f"`{token}` is only valid on {why}")
+        if self.supersedes is not None and (
+            not self.supersedes
+            or any(c.isspace() for c in self.supersedes)
+            or self.supersedes == self.id
+        ):
+            raise ValueError(
+                "`supersedes` must name another entry of this journal by its "
+                f"whitespace-free id, got {self.supersedes!r}"
+            )
+        if self.imported is not None and not IMPORTED_RE.match(self.imported):
+            raise ValueError(
+                "`imported` must be <scope>:<slug>#<entry id> with a scope of "
+                f"{', '.join(get_args(JournalScope))}, got {self.imported!r}"
+            )
+        if self.imported is not None and self.decided_by is not None:
+            raise ValueError(
+                "`imported` and `decided_by` are exclusive: a decision copied from another "
+                "journal was not answered here, so it says where it came from instead"
+            )
         if self.kind == "lens":
             from fr.lenses.model import LENS_ID_RE
 
@@ -328,17 +369,32 @@ class JournalEntry(BaseModel):
         return self
 
 
-_ONE_KIND_TOKENS: dict[str, tuple[str, str | None, str]] = {
+_ONE_KIND_TOKENS: dict[str, tuple[str, tuple[str, ...] | None, str]] = {
     "input": (
         "discovery",
-        "spec",
-        "a spec-scope `discovery` entry: it holds the operator's input, which only a "
-        "spec journal carries",
+        ("spec", "epic"),
+        "a spec- or epic-scope `discovery` entry: it holds the operator's input, which only "
+        "a spec or an epic journal carries",
     ),
     "lens": ("lens", None, "a `lens` entry: it names the lens the entry adds"),
     "step": ("lens", None, "a `lens` entry: it names the step that added the lens"),
+    "supersedes": (
+        "decision",
+        ("epic",),
+        "an epic-scope `decision` entry: it names the epic decision this one replaces",
+    ),
+    "imported": (
+        "decision",
+        ("epic",),
+        "an epic-scope `decision` entry: it names the journal entry the decision was copied from",
+    ),
 }
-"""Token → (the one kind it is valid on, the one scope or `None` for any, the reason)."""
+"""Token → (the one kind it is valid on, the scopes or `None` for any, the reason)."""
+
+IMPORTED_RE = re.compile(
+    rf"^({'|'.join(map(re.escape, get_args(JournalScope)))}):[\w.][\w.-]*#[^\s#]+$"
+)
+"""`imported=<scope>:<slug>#<entry id>` (spec 2026-11-29-epics-architect R5)."""
 
 
 def journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
@@ -390,6 +446,26 @@ def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -
     return active
 
 
+def entries_at(path: Path) -> list[JournalEntry]:
+    """The entries of the journal file at *path*, read leniently: a path that is not a
+    file, one that cannot be read and one that does not parse all hold no entries (the
+    journal's own `fr journal check` and `fr validate artifacts` report a malformed
+    file). A reader that must fail closed uses `resolve_journal_read_path` and
+    `parse_journal` itself."""
+    if not path.is_file():
+        return []
+    try:
+        return parse_journal(path.read_text())
+    except JournalParseError, OSError:
+        return []
+
+
+def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[JournalEntry]:
+    """The entries of the *scope* journal *slug*, read-resolved (active else archived,
+    like `render`/`check`), read leniently as `entries_at` says."""
+    return entries_at(resolve_journal_read_path(repo_root, scope, slug))
+
+
 # --- serialization -------------------------------------------------------
 
 _DELIM_PREFIX = "<!-- fr:journal "
@@ -419,6 +495,8 @@ _HEADER_FIELDS = (
     "remainder_tracked_by",
     "lens",
     "step",
+    "supersedes",
+    "imported",
 )
 
 
@@ -532,6 +610,8 @@ def parse_journal(text: str) -> list[JournalEntry]:
                 remainder_tracked_by=fields.get("remainder_tracked_by"),
                 lens=fields.get("lens"),
                 step=fields.get("step"),
+                supersedes=fields.get("supersedes"),
+                imported=fields.get("imported"),
             )
             if entry.id in entry_ids:
                 raise JournalParseError(f"duplicate journal entry id: {entry.id!r}")
@@ -687,22 +767,35 @@ def finding_states_and_reopens(
     finding is re-opened when a record says `open` for a finding whose
     effective state at that point was closed (fixed, refuted, deferred or
     out-of-scope). In first-reopen order, each id once."""
-    states, _flagged, reopened = _fold_full(entries)
-    return states, reopened
+    fold = _fold_full(entries)
+    return fold.states, fold.reopened
 
 
 def _fold(
     entries: list[JournalEntry],
 ) -> tuple[dict[str, EffectiveFindingState], list[str]]:
-    states, flagged, _reopened = _fold_full(entries)
-    return states, flagged
+    fold = _fold_full(entries)
+    return fold.states, fold.flagged
 
 
-def _fold_full(
-    entries: list[JournalEntry],
-) -> tuple[dict[str, EffectiveFindingState], list[str], list[str]]:
+@dataclass(frozen=True)
+class _Fold:
+    """What the ONE walk learns: each finding's effective state, the
+    unauthorized fixes, the re-opened ids, whether the last record that set
+    `out-of-scope` carried the operator, each finding's reviewer tag, and the
+    finding ids in first-appearance order."""
+
+    states: dict[str, EffectiveFindingState]
+    flagged: list[str]
+    reopened: list[str]
+    out_by_operator: dict[str, bool]
+    review_scope: dict[str, ReviewScope | None]
+    order: list[str]
+
+
+def _fold_full(entries: list[JournalEntry]) -> _Fold:
     """The ONE walk over a journal's finding records: (effective states,
-    unauthorized fixes). Both public readers are projections of it, so the
+    unauthorized fixes, ...). Every public reader is a projection of it, so the
     state a gate sees and the guard on how it got there cannot disagree about
     which record came last. Every write path lands here equally — `fr journal
     resolve`, `fr journal add --resolves`, or a hand edit.
@@ -710,23 +803,38 @@ def _fold_full(
     states: dict[str, EffectiveFindingState] = {}
     flagged: dict[str, None] = {}  # insertion-ordered set
     reopened: dict[str, None] = {}
+    out_by_operator: dict[str, bool] = {}
+    review_scope: dict[str, ReviewScope | None] = {}
+    order: dict[str, None] = {}
     for e in entries:
         if e.resolves is None:
             if e.kind == "finding" and e.state is not None:
                 states[e.id] = e.state
+                review_scope.setdefault(e.id, e.review_scope)
+                order.setdefault(e.id, None)
             continue
         fid = e.resolves
         new = _record_state(e)
         if new is None:
             continue
+        order.setdefault(fid, None)
         if new != "fixed" or e.answered_by == "operator":
             flagged.pop(fid, None)
         elif states.get(fid) == "out-of-scope":
             flagged[fid] = None
         if new == "open" and states.get(fid, "open") != "open":
             reopened[fid] = None
+        if new == "out-of-scope":
+            out_by_operator[fid] = e.answered_by == "operator"
         states[fid] = new
-    return states, list(flagged), list(reopened)
+    return _Fold(
+        states=states,
+        flagged=list(flagged),
+        reopened=list(reopened),
+        out_by_operator=out_by_operator,
+        review_scope=review_scope,
+        order=list(order),
+    )
 
 
 def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
@@ -745,6 +853,32 @@ def unauthorized_fixes(entries: list[JournalEntry]) -> list[str]:
     that moves the finding off `fixed`.
     """
     return _fold(entries)[1]
+
+
+def _reviewer_returned(fid: str) -> bool:
+    """Is `fid` in a reviewer's grammar (phase, debug, spec — its frozen legacy
+    spelling too — or lens)? The patterns are read from the one list,
+    `fr.run.review_return.reviewer_id_grammars`, never re-spelled."""
+    return any(rx.match(fid) is not None for rx in reviewer_id_grammars())
+
+
+def leftover_ids(entries: list[JournalEntry]) -> list[str]:
+    """The run's own LEFTOVERS, in first-appearance order (spec
+    2026-12-01-run-leftovers-phase R1): findings whose effective state is
+    `out-of-scope`, whose last out-of-scope record does not carry
+    `answered_by=operator`, and which the reviewer tagged `in` or the run
+    authored (an id outside every reviewer grammar). A reviewer-grammar id
+    tagged `out` is a true out-of-scope finding, not a leftover.
+
+    THE one definition: journal-check, deliver and both filers read it."""
+    fold = _fold_full(entries)
+    return [
+        fid
+        for fid in fold.order
+        if fold.states.get(fid) == "out-of-scope"
+        and not fold.out_by_operator.get(fid, False)
+        and (fold.review_scope.get(fid) == "in" or not _reviewer_returned(fid))
+    ]
 
 
 def open_finding_ids(entries: list[JournalEntry]) -> list[str]:
@@ -903,7 +1037,7 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
     block = serialize_entry(entry)
     if prior is None:
         return f"{journal_header(slug)}\n{block}"
-    if entry.kind in _STAMPING_KINDS:
+    if entry.kind in _STAMPING_KINDS or is_epic_material(entry):
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block

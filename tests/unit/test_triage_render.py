@@ -245,6 +245,7 @@ def _render_cmd(tmp_path: Path, *extra: str) -> Any:
     )
 
 
+@pytest.mark.reads_records
 def test_backlog_writes_backlog_html_and_exits_0(tmp_path: Path) -> None:
     facts, judgements = _state(tmp_path)
     result = _render_cmd(tmp_path)
@@ -258,6 +259,7 @@ def test_backlog_writes_backlog_html_and_exits_0(tmp_path: Path) -> None:
         assert stamp.sub("", written) == render_page(facts, judgements, present=pages)
 
 
+@pytest.mark.reads_records
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -270,6 +272,7 @@ def test_render_open_hands_the_file_uri_to_webbrowser_once(
     assert opened == [(tmp_path / "backlog.html").resolve().as_uri()]
 
 
+@pytest.mark.reads_records
 def test_render_without_judgements_renders_everything_unranked(tmp_path: Path) -> None:
     _state(tmp_path)
     (tmp_path / "judgements.yaml").unlink()
@@ -533,7 +536,12 @@ def _warned(source: str, target: str) -> Callable[[dict[str, Any]], None]:
 @pytest.mark.parametrize(
     ("source", "target", "words", "fix"),
     [
-        ("prs", "derio-net/super-fr", "PR list", "raise it with --pr-limit"),
+        (
+            "prs",
+            "derio-net/super-fr",
+            "PR history (open and closed PRs)",
+            "raise it with --pr-limit",
+        ),
         ("issues", "derio-net/super-fr", "issue list", "no flag raises this limit"),
         ("repos", "derio-net", "repo list", "no flag raises this limit"),
     ],

@@ -375,3 +375,28 @@ def test_a_named_reviewer_still_running_is_noted_unobserved(
     evidence = lens_evidence(repo)
     assert evidence["lenses"] == "security=2:l-security-r1;tests=unobserved:none"
     assert "reviewer-return" in evidence["unobserved"].split(",")
+
+
+def test_a_second_review_continues_the_lens_ids(tmp_path: Path) -> None:
+    """R10a: after a first review's l-tests-r1 and r2, a second review returns
+    l-tests-r3 and the lens evidence check takes it."""
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+
+    from tests.unit.lens_review_support import PLAN
+
+    repo, shipped, opened = at_lens_review(tmp_path, lenses=("tests",))
+    for fid in ("l-tests-r1", "l-tests-r2"):
+        for e in finding(fid, "in"):
+            append_journal_entry(
+                journal_path(repo, "plan", PLAN),
+                PLAN,
+                JournalEntry(scope="plan", created="2020-01-01T00:00:00+00:00", **e),  # type: ignore[arg-type]
+            )
+    plan_journal(repo, REVIEW, *finding("l-tests-r3", "in"))
+    returns = {"ses_gen1": review_lens_return("tests", ("src/app.py",), "l-tests-r3 | in | x")}
+    db = _review_window(tmp_path, opened, returns)
+
+    result = _resolve(repo, shipped, opencode_env(db), "review=lens-rev", "reviewer=tests=ses_gen1")
+
+    assert result.exit_code == 0, result.output
+    assert lens_evidence(repo)["lenses"] == "tests=1:l-tests-r3"

@@ -91,7 +91,7 @@ def test_create_rejects_existing_folder_with_mismatched_content(tmp_path):
 
 
 def test_create_appends_row_even_when_spec_body_backticks_the_slug(tmp_path):
-    """Regression: `_append_spec_row`'s idempotence guard used to scan the WHOLE
+    """Regression: `append_spec_row`'s idempotence guard used to scan the WHOLE
     spec, so a spec whose prose mentions its own plan slug in backticks (e.g. a
     `**Slug:** `<slug>`` header, exactly what fr-goal emits) matched, and the
     function returned early having written NO row — while `create` still
@@ -133,7 +133,7 @@ def test_append_spec_row_idempotent_within_table(tmp_path):
     """The scoped guard must still be idempotent: re-appending the same file
     row is a no-op (exactly one data row), and a same-named row OUTSIDE the
     table must not suppress the append."""
-    from fr.spec_table import _append_spec_row
+    from fr.spec_table import append_spec_row
 
     repo = _make_repo(tmp_path)
     spec_path = repo / "docs" / "superpowers" / "specs" / "s.md"
@@ -144,8 +144,8 @@ def test_append_spec_row_idempotent_within_table(tmp_path):
         "|------|------|------|------------|\n"
     )
     kw = dict(plan_name="plan-x", repo="derio-net/test", file="plan-x", depends_on="—")
-    _append_spec_row(spec_path, **kw)
-    _append_spec_row(spec_path, **kw)  # idempotent
+    append_spec_row(spec_path, **kw)
+    append_spec_row(spec_path, **kw)  # idempotent
 
     table = spec_path.read_text().split("## Implementation Plans", 1)[1]
     assert table.count("| plan-x |") == 1, "second append must be a no-op, not a duplicate"
@@ -182,12 +182,12 @@ def test_create_appends_missing_section_with_header_and_row(tmp_path, body):
 
 
 def test_validate_spec_section_is_read_only_on_missing_section(tmp_path):
-    from fr.spec_table import _validate_spec_section
+    from fr.spec_table import validate_spec_section
 
     spec_path = tmp_path / "spec.md"
     spec_path.write_text("# S\n\nprose\n")
     before = spec_path.read_bytes()
-    _validate_spec_section(spec_path)
+    validate_spec_section(spec_path)
     assert spec_path.read_bytes() == before
 
 
@@ -211,7 +211,7 @@ def test_create_rerun_adds_missing_section_once(tmp_path):
 
 def test_create_rejects_spec_with_mislabeled_table_header(tmp_path):
     """A header that doesn't match 'Plan | Repo | File | Depends on' must fail
-    preflight — `_append_spec_row` writes repo/file/depends-on into columns
+    preflight — `append_spec_row` writes repo/file/depends-on into columns
     2-4 unconditionally, so a differently-labeled header (e.g. a stray
     'Phases | Status | Created') would silently mislabel the appended row."""
     from fr.plan_ops import PhaseSpec, PlanEditError, create
@@ -274,23 +274,23 @@ def test_create_no_table_error_names_the_header_and_creates_nothing(tmp_path):
 
 def test_append_spec_row_no_table_error_names_the_header(tmp_path):
     from fr.plan_ops import PlanEditError
-    from fr.spec_table import _append_spec_row
+    from fr.spec_table import append_spec_row
 
     spec_path = tmp_path / "spec.md"
     spec_path.write_text("# S\n\n## Implementation Plans\n\nprose\n")
     with pytest.raises(PlanEditError) as exc:
-        _append_spec_row(spec_path, plan_name="p", repo="r", file="f", depends_on="-")
+        append_spec_row(spec_path, plan_name="p", repo="r", file="f", depends_on="-")
     assert _HEADER in str(exc.value)
 
 
 def test_append_spec_row_missing_section_error_names_the_header(tmp_path):
     from fr.plan_ops import PlanEditError
-    from fr.spec_table import _append_spec_row
+    from fr.spec_table import append_spec_row
 
     spec_path = tmp_path / "spec.md"
     spec_path.write_text("# S\n\nprose\n")
     with pytest.raises(PlanEditError) as exc:
-        _append_spec_row(spec_path, plan_name="p", repo="r", file="f", depends_on="-")
+        append_spec_row(spec_path, plan_name="p", repo="r", file="f", depends_on="-")
     assert _HEADER in str(exc.value)
 
 
@@ -508,10 +508,16 @@ def test_tick_marks_step_and_records_timestamp(tmp_path):
     assert s.ticked_at is not None
 
 
-def test_tick_idempotent(tmp_path):
+def test_tick_idempotent(tmp_path, monkeypatch):
+    import itertools
+
+    import fr.plan_ops
     from fr import parse
 
     from tests.plan_state import tick
+
+    counter = itertools.count(1)
+    monkeypatch.setattr(fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00")
 
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     dest = tmp_path / "v2_plan_minimal"
@@ -519,6 +525,7 @@ def test_tick_idempotent(tmp_path):
 
     tick(dest, "P1.T1.S1")
     first_ts = parse(dest).phases[0].state.steps["P1.T1.S1"].ticked_at
+    assert "2026-01-01" in str(first_ts) and "00:00:01" in str(first_ts)
     tick(dest, "P1.T1.S1")  # idempotent
     second_ts = parse(dest).phases[0].state.steps["P1.T1.S1"].ticked_at
     assert first_ts == second_ts

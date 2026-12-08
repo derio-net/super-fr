@@ -311,3 +311,12 @@ def test_complete_phase_verb_refuses_a_task_with_no_refactor_reason(repo: Path) 
     assert _fr(repo, why).exit_code == 0
     done = _fr(repo, ["plan", "edit", str(plan), "--complete-phase", "1"])
     assert done.exit_code == 0, done.output
+
+
+def test_journal_add_with_no_run_journals_a_reviewer_grammar_id(repo: Path) -> None:
+    """Review p1-r2: with no run on the branch the verb has nothing to judge a
+    reviewer-grammar id against, so a standalone journal keeps working."""
+    argv = [*JOURNAL_ADD[:-4], "--id", "p1-r9", "--title", "a standalone finding"]
+    line = _one_line(_fr(repo, argv))
+
+    assert "p1-r9" in line

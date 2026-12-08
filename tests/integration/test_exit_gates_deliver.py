@@ -63,17 +63,17 @@ def _as_github(root: Path) -> None:
 
 
 def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
+    # `p1-r2` is a phase reviewer's id tagged `out`: truly out of scope, so filed. A
+    # run-authored id (or a reviewer's `in`) moved out of scope would be a leftover (spec
+    # 2026-12-01-run-leftovers-phase R1), which deliver refuses outright. Only the
+    # review-phase record may journal a reviewer's id (review p1-r2).
     root = started_run(tmp_path)
     _as_github(root)
     impl = implement_record(
         journal=[
             {"kind": "finding", "id": "p1-f1", "title": "edge case", "review_scope": "in"},
-            {"kind": "finding", "id": "p1-f2", "title": "old debt", "review_scope": "out"},
         ],
-        resolves=[
-            {"id": "p1-f1", "state": "fixed", "body": "covered"},
-            {"id": "p1-f2", "state": "out-of-scope", "body": "predates this change"},
-        ],
+        resolves=[{"id": "p1-f1", "state": "fixed", "body": "covered"}],
     )
     step = ["run", "resolve", RUN, "--step"]
     rec = write_record(root, impl)
@@ -81,7 +81,11 @@ def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
     assert out.exit_code == 0, out.output
     review = {
         "run": RUN, "step": "review-phase", "item": "phase/1", "outcome": "done",
-        "journal": [{"kind": "review", "id": "r-p1", "title": "review", "body": "clean"}],
+        "journal": [
+            {"kind": "review", "id": "r-p1", "title": "review", "body": "one out"},
+            {"kind": "finding", "id": "p1-r2", "title": "old debt", "review_scope": "out"},
+        ],
+        "resolves": [{"id": "p1-r2", "state": "out-of-scope", "body": "predates this change"}],
         "evidence": {"review": "r-p1", "reviewer": "reviewer-1"},
     }  # fmt: skip
     rec = write_record(root, review)
@@ -107,14 +111,14 @@ def test_deliver_refuses_leftovers_then_passes_after_journal_file(
 
     assert out.exit_code == 2, out.output
     text = " ".join(out.output.split())
-    assert f"fr journal file --scope plan --slug {SLUG} --id p1-f2" in text
+    assert f"fr journal file --scope plan --slug {SLUG} --id p1-r2" in text
     assert f"--row {SEEDED_ROW} --gate tester" in text
     assert load_run_state(root, RUN).steps["deliver"].state == "running"
 
-    filed = fr(root, ["journal", "file", "--scope", "plan", "--slug", SLUG, "--id", "p1-f2"])
+    filed = fr(root, ["journal", "file", "--scope", "plan", "--slug", SLUG, "--id", "p1-r2"])
     assert filed.exit_code == 0, filed.output
     entries = parse_journal(journal_path(root, "plan", SLUG).read_text())
-    assert effective_finding_states(entries)["p1-f2"] == "deferred"
+    assert effective_finding_states(entries)["p1-r2"] == "deferred"
     created = [kw for name, kw in forge.calls if name == "create_issue"]
     assert [c["labels"] for c in created] == [frozenset({"follow-up"})]
 
@@ -164,7 +168,7 @@ def test_p3_r9_under_tracking_none_an_unfiled_out_of_scope_finding_delivers_and_
     assert "unaccounted" not in out.output, out.output
     body = _body(root).read_text()
     out_of_scope = body.split("## Out-of-scope findings")[1].split("## ")[0]
-    assert "p1-f2" in out_of_scope
+    assert "p1-r2" in out_of_scope
     live["body"] = body
 
     _rec, out = _deliver(root)

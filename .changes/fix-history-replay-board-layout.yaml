@@ -1,2 +1,0 @@
-bump: patch
-summary: "triage: the History replay board uses the Batches board's columns, so it fits the page width and each column folds; every column header on both boards shows how many issues it holds; each replay card carries its wave's colour"
