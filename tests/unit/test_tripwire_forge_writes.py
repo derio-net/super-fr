@@ -159,6 +159,10 @@ GATED: dict[str, str] = {
     "fr/src/fr/ops/gate.py::archive_and_publish":
         "the housekeeping PR of the DevOps stage and `fr tester gate`, both terminal-only at "
         "the operator's command: R12's named internal opener",
+    "fr/src/fr/ops/product_pr.py::_open":
+        "the DevOps stage's code PR from chore/ops-<slug> under quiet and stealth (spec "
+        "2026-12-03-metadata-off-product-branch R8a), terminal-only at the operator's command, "
+        "asked through Gate.approve_remote (git.pr; stealth forces ask)",
     "fr/src/fr/commands/debt_cmd.py::_open_or_refresh":
         "the debt sweep's bot-owned branch PR, opened at the operator's command",
 }  # fmt: skip
