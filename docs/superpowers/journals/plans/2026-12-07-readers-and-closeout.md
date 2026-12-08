@@ -859,3 +859,8 @@ Retired driver-imports-landed-state, drive-exports-finished-wave and export-drif
 ### p6-r2-cut-keeps-required · decision · p6-r2: size cut touches only sections deliver never reads (phase 6)
 
 _CUTTABLE = Test Plan, Plan, Shape, Review lenses, Tests; each cut line links its own file, else a plain pointer, never an empty link. Findings, Historical reviews, owed Closes lines and the rest are never cut, at any size.
+
+<!-- fr:journal kind=decision scope=plan id=p6-r3-neutralise-pasted created=2026-12-08T13:50:15+00:00 phase=6 -->
+### p6-r3-neutralise-pasted · decision · p6-r3: closing words in pasted spec text get backticked refs (phase 6)
+
+Only the Requirements and Test Plan text is changed; fr's own Closes lines are untouched (tested both ways with closing_refs(as_github=True)).
