@@ -21,7 +21,7 @@ from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.paths import emitted_path
 from fr.gates import GateInstance
 from fr.journal import journal_entries
-from fr.journal.model import JournalEntry
+from fr.journal.model import JournalEntry, journal_read_problem
 from fr.ops.testplan import steps_gated
 from fr.spec import Step
 
@@ -42,6 +42,28 @@ def _spec_file(repo_root: Path, spec_rel: str) -> Path | None:
 _OUTCOME_ID = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
 
 
+def _latest_step_entries(
+    entries: Iterable[JournalEntry], exclude: Set[str]
+) -> dict[int, tuple[JournalEntry, str]]:
+    """Step number -> `(latest outcome entry, its effective kind)`; the one walk
+    `fold_step_outcomes` and `effective_step_entries` share."""
+    latest: dict[int, tuple[JournalEntry, str]] = {}
+    for e in entries:
+        if e.id in exclude:
+            continue
+        if e.resolves is not None:
+            m = _OUTCOME_ID.match(e.resolves)
+            if m and e.state == "fixed":
+                n = int(m.group(1))
+                if n in latest and latest[n][0].id == e.resolves:
+                    latest[n] = (latest[n][0], "discovery")
+            continue
+        m = _OUTCOME_ID.match(e.id)
+        if m:
+            latest[int(m.group(1))] = (e, e.kind)
+    return latest
+
+
 def fold_step_outcomes(
     entries: Iterable[JournalEntry], *, exclude: Set[str] = frozenset()
 ) -> dict[int, str]:
@@ -50,21 +72,17 @@ def fold_step_outcomes(
     `test-plan-step-<n>-<k>` that `fr closeout outcome` writes over an owed one), and an
     owed entry a later record resolves `fixed` reads closed (`discovery`). Entries whose
     id is in *exclude* (those the PR head carries, inside the DevOps stage) are skipped."""
-    latest: dict[int, tuple[str, str]] = {}
-    for e in entries:
-        if e.id in exclude:
-            continue
-        if e.resolves is not None:
-            m = _OUTCOME_ID.match(e.resolves)
-            if m and e.state == "fixed":
-                n = int(m.group(1))
-                if latest.get(n, ("", ""))[0] == e.resolves:
-                    latest[n] = (e.resolves, "discovery")
-            continue
-        m = _OUTCOME_ID.match(e.id)
-        if m:
-            latest[int(m.group(1))] = (e.id, e.kind)
-    return {n: kind for n, (_, kind) in latest.items()}
+    return {n: kind for n, (_, kind) in _latest_step_entries(entries, exclude).items()}
+
+
+def effective_step_entries(
+    entries: Iterable[JournalEntry], *, exclude: Set[str] = frozenset()
+) -> dict[int, JournalEntry]:
+    """Step number -> the outcome entry `fold_step_outcomes` read as its latest (spec
+    2026-11-29-closeout-across-release R7), as written: an owed one is still `owed`
+    here, whether or not a record resolved it, so a caller that discharges one reads
+    the same entry the fold did."""
+    return {n: e for n, (e, _) in _latest_step_entries(entries, exclude).items()}
 
 
 def _step_outcomes(repo_root: Path, spec: Path, exclude: Set[str] = frozenset()) -> dict[int, str]:
@@ -74,6 +92,23 @@ def _step_outcomes(repo_root: Path, spec: Path, exclude: Set[str] = frozenset())
     return fold_step_outcomes(
         journal_entries(repo_root, "spec", spec_slug_of(spec)), exclude=exclude
     )
+
+
+def _spec_journal_problem(repo_root: Path, state: RunState) -> str | None:
+    """`journal_read_problem` for the run's spec journal, the one `_step_outcomes` reads;
+    None when the run names no spec or none is found."""
+    from fr.archive import spec_slug_of
+    from fr.requirements import run_spec
+
+    spec_rel = run_spec(state)
+    spec = _spec_file(repo_root, spec_rel) if spec_rel else None
+    return journal_read_problem(repo_root, "spec", spec_slug_of(spec)) if spec else None
+
+
+def _unreadable(problem: str) -> str:
+    """The reason an item holds when the journal recording it cannot be read: it stays
+    held (no entry of an unreadable journal closes anything), and says why."""
+    return f"journal unreadable, so nothing it records counts ({problem})"
 
 
 @dataclass(frozen=True)
@@ -140,6 +175,7 @@ def gate_items(
     plan_dir = run_plan_dir(repo_root, state) if instance.gate == "devops" else None
     if plan_dir is not None:
         journal = JournalEvidence(repo_root, plan_dir.name)
+        plan_problem = journal_read_problem(repo_root, "plan", plan_dir.name)
         for lo in load_ops(plan_dir, repo_root).ops:
             if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
                 continue
@@ -153,13 +189,19 @@ def gate_items(
                 out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", False, why))
                 continue
             closed = recorded_close(lo, ev) is not None
-            out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, recorded_state(lo, ev)))
+            state_why = recorded_state(lo, ev)
+            if not closed and plan_problem:  # #1886: unreadable, never "never checked"
+                state_why = _unreadable(plan_problem)
+            out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
+    spec_problem = _spec_journal_problem(repo_root, state)
     for step, kind in _gated_steps(
         repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
     ):
         if kind == "discovery":  # `ran` or `n/a` (fr-ops R14); `owed` does not close it
             why = "recorded ran or n/a"
+        elif kind is None and spec_problem:  # #1886: unreadable, never "no recorded outcome"
+            why = _unreadable(spec_problem)
         else:
             why = "recorded owed, which does not close it" if kind else "no recorded outcome"
         out.append(

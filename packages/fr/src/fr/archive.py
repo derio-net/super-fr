@@ -76,6 +76,7 @@ __all__ = [
     "missing_outcomes",
     "outcome_hold",
     "plan_spec_path",
+    "run_branch",
     "run_spec_path",
 ]
 
@@ -751,6 +752,16 @@ def deliver_done(cursor: Path) -> bool:
         return False
     record = state.steps.get("deliver")
     return record is not None and record.state == "done"
+
+
+def run_branch(cursor: Path) -> str | None:
+    """The `branch` `cursor` records, read like `deliver_done` (any cursor
+    version). `None` when unreadable, not a cursor, or it records none."""
+    try:
+        state = _read_any_version(cursor.read_text())
+    except OSError:
+        return None
+    return getattr(state, "branch", None) if state is not None else None
 
 
 def _read_any_version(text: str) -> RunState | RunStateV6 | RunStateV4 | None:

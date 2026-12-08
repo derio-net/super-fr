@@ -869,8 +869,8 @@ COMMIT_NOTICE_PREFIX: Final = "fr: migrated and committed"
 """The one line the session hooks relay (spec §D, R11) — keep it a prefix match."""
 
 CARRY_LINE: Final = (
-    "  carry it:  fr isolation up --branch <branch>   "
-    "(the next fr command there migrates and commits it alone)"
+    "  carry it:  fr isolation up --branch <branch>, then `fr migrate artifacts --yes` "
+    "there (or any fr command there that is not read-only migrates and commits it alone)"
 )
 
 

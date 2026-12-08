@@ -13,6 +13,7 @@ holds a plan whose spec has a step with no outcome (R19).
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -94,6 +95,12 @@ def outcome(
         "operator", "--harness", help="--ran: the harness a named row's walk ran on."
     ),
     model: str = typer.Option("human", "--model", help="--ran: the model that walked it."),
+    no_discharge: bool = typer.Option(
+        False,
+        "--no-discharge",
+        hidden=True,
+        help="Record over an owed step without resolving it (the DevOps stage).",
+    ),
     pr_head: str | None = typer.Option(
         None,
         "--pr-head",
@@ -122,7 +129,7 @@ def outcome(
     from fr.archive import display_path, outcome_id, recorded_outcomes, spec_slug_of
     from fr.journal.model import owed_body, resolve_journal_read_path
     from fr.record import apply as engine
-    from fr.record.model import JournalItem, StepRecord
+    from fr.record.model import JournalItem, Resolution, StepRecord
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
     chosen = [name for name, on in (("ran", ran), ("owed", owed), ("na", na)) if on]
@@ -151,6 +158,7 @@ def outcome(
         except RunElsewhereError as e:
             raise _refuse(str(e)) from e
     spec_path = _spec_of_run(root, run) if run is not None else _spec_arg(root, spec or "")
+    _require_housekeeping_workspace(root, run, spec_path)
     try:
         steps = test_plan_steps(spec_path.read_text(), source=display_path(root, spec_path))
     except TestPlanHeadingError as e:
@@ -173,14 +181,20 @@ def outcome(
             sid = f"{outcome_id(n)}-{k}"
         ids[n] = sid
 
+    selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
+    discharged, entries_before = (
+        _owed_to_discharge(journal, numbers)
+        if kind in ("ran", "na") and pr_head is None and not no_discharge
+        else ({}, [])
+    )
     items = []
     for n in numbers:
         what = steps[n - 1].text
         sid = ids[n]
         if kind == "owed":
             how = (
-                f"fr journal resolve --scope spec --slug {slug} --id {sid} --state fixed "
-                '--note "<evidence>"'
+                f"fr closeout outcome {selector} --step {n} --ran "
+                "--evidence '<what it showed>' --supersede"
             )
             body = owed_body(what=what, why=text, how=how, key=f"spec:{slug}#step{n}")
             items.append(
@@ -212,19 +226,32 @@ def outcome(
         applied = engine.apply_record(
             root,
             None,
-            StepRecord(journal=tuple(items), acceptance=walks.items if walks else ()),
+            StepRecord(
+                journal=tuple(items),
+                resolves=tuple(
+                    Resolution(id=owed_entry.id, state="fixed", body=text)
+                    for owed_entry in discharged.values()
+                ),
+                acceptance=walks.items if walks else (),
+            ),
             target=engine.RecordTarget(
                 journal_scope="spec",
                 journal_slug=slug,
                 journal_file=journal,
                 message=f"chore(fr): closeout {slug} — Test Plan step(s) {step} {kind}",
                 feature=walks.feature if walks else None,
+                discharges_owed=bool(discharged),
             ),
         )
     except engine.RecordRefusedError as e:
         raise _refuse(str(e)) from e
     for n in numbers:
         typer.echo(f"{ids[n]}: {'n/a' if kind == 'na' else kind}")
+    if discharged:
+        from fr.commands.journal_cmd import discharge_filed
+
+        for owed_entry in discharged.values():
+            discharge_filed(root, entries_before, owed_entry, text)
     if not applied.committed:
         # Review p3-r3(b): the outcome is written but git does not hold it, and
         # `fr archive` refuses to move a spec journal with uncommitted outcomes. Said
@@ -234,6 +261,9 @@ def outcome(
             f"warning: {rel} is uncommitted — fr archive will hold the plan until it is "
             "committed (commit it on a branch, not the default branch)"
         )
+    if kind == "ran" and walks is None:
+        for line in _walk_hints(root, run, spec_path, text, harness, model):
+            typer.echo(line)
     if walks:
         from fr.acceptance.model import AcceptanceError
         from fr.acceptance.walks import close_commands
@@ -323,6 +353,49 @@ def _print_filed(filed: tuple[tuple[str, str], ...], *, err: bool) -> None:
             typer.echo(line)
 
 
+def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path) -> None:
+    """R6: under placement `repo` the outcome is committed with the close-out, and the
+    default branch takes no such commit, so refuse there (or where fr cannot tell, as
+    `fr archive` does, #1486) before anything is written."""
+    from fr.archive import spec_slug_of
+    from fr.artifacts.paths import outside_repo
+    from fr.git import default_branch_answer
+
+    if outside_repo(root) is not None:
+        return
+    on_default = default_branch_answer(root)
+    if on_default is False:
+        return
+    if run is not None:
+        from fr.run.closeout import run_housekeeping_branch
+
+        try:
+            housekeeping = run_housekeeping_branch(root, run)
+        except (ValueError, OSError) as e:
+            raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
+    else:
+        housekeeping = f"chore/closeout-{spec_slug_of(spec_path)}"
+    isolation = (
+        f"  fr isolation up --branch {escape(housekeeping)}   "
+        "# then run this command again inside it"
+    )
+    if on_default is None:  # l-errors-r1: an unreadable default ref, not the default branch
+        err_console.print(
+            "[red]refusing to record: fr cannot tell whether HEAD is the default branch (its "
+            "default ref or git cannot be read), and the outcome must be committed with the "
+            "close-out.[/red]\n"
+            "  git remote set-head origin -a   # or set checkout.defaultRemote\n" + isolation,
+            soft_wrap=True,
+        )
+        raise typer.Exit(2)
+    err_console.print(
+        "[red]refusing to record on the default branch: the outcome must be committed "
+        "with the close-out.[/red]\n" + isolation,
+        soft_wrap=True,
+    )
+    raise typer.Exit(2)
+
+
 @dataclass(frozen=True)
 class _RowWalks:
     """What `--ran` adds for the rows its steps name (R9): one acceptance item per row,
@@ -352,31 +425,18 @@ def _row_walks(
     import datetime as _dt
 
     from fr.acceptance.fragment import fragment_slug_for_spec
-    from fr.acceptance.model import AcceptanceError, Walk
+    from fr.acceptance.model import Walk
     from fr.acceptance.walks import owed_harnesses, walk_verified
-    from fr.archive import display_path
     from fr.record.model import AcceptanceItem
-    from fr.requirements import load_spec_matrix, rows_citing
-    from fr.settings import SettingsError, disabled
     from fr.verification.model import RESERVED
-    from fr.verification.rows import spec_verification
-    from fr.verification.spec_section import SectionError
 
     named = {rid: n for n in reversed(numbers) for rid in steps[n - 1].rows}
     if not named:
         return None
-    try:
-        if disabled(root, "acceptance"):
-            return None
-    except SettingsError as e:
-        raise _refuse(str(e)) from e
-    spec_rel = display_path(root, spec_path)
-    try:
-        matrix, spec_ref = load_spec_matrix(root, spec_rel)
-        verification = spec_verification(root, spec_rel, _shape_default(root, run))
-    except (AcceptanceError, SectionError) as e:
-        raise _refuse(str(e)) from e
-    citing = {r.id: r for r in rows_citing(matrix, spec_ref)}
+    loaded = _spec_rows(root, run, spec_path)
+    if loaded is None:
+        return None
+    spec_rel, citing, verification = loaded
     head = _head_walks(root, pr_head) if pr_head else {}
     for rid, walks in _pin_walks(root, artifact_pin).items():  # review p4-r4
         head.setdefault(rid, set()).update(walks)
@@ -404,6 +464,82 @@ def _row_walks(
         items.append(AcceptanceItem(id=rid, status=status, notes=notes, walk=walk))
         before.append(row)
     return _RowWalks(tuple(items), fragment_slug_for_spec(spec_rel), tuple(before), tuple(lines))
+
+
+def _spec_rows(
+    root: Path, run: str | None, spec_path: Path, *, strict: bool = True
+) -> tuple[str, dict[str, Any], Any] | None:
+    """`(spec path, the rows citing the spec by id, its verification)`, or `None` when
+    acceptance is off (R8). Refuses on an unreadable settings, matrix or Verification
+    section; with `strict=False` (the walk hints, printed after the outcome is recorded)
+    that is `None` after one warning line (l-errors-r3)."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.archive import display_path
+    from fr.requirements import load_spec_matrix, rows_citing
+    from fr.settings import SettingsError, disabled
+    from fr.verification.rows import spec_verification
+    from fr.verification.spec_section import SectionError
+
+    spec_rel = display_path(root, spec_path)
+
+    def unreadable(e: Exception) -> None:
+        if strict:
+            raise _refuse(str(e)) from e
+        # l-errors-r3: the outcome is recorded; say the hints could not be read
+        typer.echo(
+            f"warning: fr could not read the rows citing {spec_rel} ({e}); check walk-owed "
+            "rows with fr acceptance status"
+        )
+
+    try:
+        if disabled(root, "acceptance"):
+            return None
+    except SettingsError as e:
+        unreadable(e)
+        return None
+    try:
+        matrix, spec_ref = load_spec_matrix(root, spec_rel)
+        verification = spec_verification(root, spec_rel, _shape_default(root, run))
+    except (AcceptanceError, SectionError) as e:
+        unreadable(e)
+        return None
+    return spec_rel, {r.id: r for r in rows_citing(matrix, spec_ref)}, verification
+
+
+def _walk_hints(
+    root: Path, run: str | None, spec_path: Path, evidence: str, harness: str, model: str
+) -> list[str]:
+    """R9: for a `--ran` whose steps name no rows, one `fr acceptance set-status` line per
+    row citing the spec that is `walk-owed`, to run if the step did walk it. Moves no row;
+    prints nothing under `acceptance: off` or for a row on strategy `none`."""
+    from fr.acceptance.amend import feature_flag
+    from fr.acceptance.walks import owed_harnesses
+    from fr.verification.model import RESERVED
+
+    loaded = _spec_rows(root, run, spec_path, strict=False)
+    if loaded is None:
+        return []
+    spec_rel, citing, verification = loaded
+    feature = feature_flag(root, spec=spec_rel)
+    lines: list[str] = []
+    for rid, row in sorted(citing.items()):
+        if row.status != "walk-owed":
+            continue
+        strategy = verification.strategy(row)
+        if strategy is None or strategy == RESERVED:
+            continue
+        others = [h for h in owed_harnesses(row) if h != harness]
+        status = row.status if others else "walked"
+        lines.append(f"row {rid} is walk-owed; if this step walked it, record it:")
+        if others:  # review p2-r3: a walk here leaves the row owed elsewhere
+            lines.append(f"  (it stays {row.status}: still owed on {', '.join(others)})")
+        lines.append(
+            f"  fr acceptance set-status --id {rid} --status {status} "
+            f"--walk {shlex.quote(evidence)} --harness {shlex.quote(harness)} "
+            f"--model {shlex.quote(model)} --strategy {strategy} --walk-outcome pass "
+            f"--notes '<what the walk proved>' {feature}"
+        )
+    return lines
 
 
 def _pin_walks(root: Path, sha: str | None) -> dict[str, set[Any]]:
@@ -481,6 +617,23 @@ def _shape_default(root: Path, run: str | None) -> str | None:
         return shape_default(root, parse_run_state(run_path(root, run).read_text()))
     except (RunStateError, OSError) as e:
         raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
+
+
+def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any], list[Any]]:
+    """Step -> the owed entry its effective outcome is (R7), for each step of *numbers*
+    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`; with the
+    journal's entries as read here, before the write (`discharge_filed`'s input). A journal
+    that cannot be read refuses, before anything is written (l-errors-r4): read as empty,
+    an owed step would be recorded over and never discharged."""
+    from fr.journal.model import JournalParseError, parse_journal
+    from fr.ops.holds import effective_step_entries, fold_step_outcomes
+
+    try:
+        entries = parse_journal(journal.read_text()) if journal.is_file() else []
+    except (JournalParseError, OSError) as e:
+        raise _refuse(f"the spec journal {journal.name} cannot be read: {e}") from e
+    kinds, latest = fold_step_outcomes(entries), effective_step_entries(entries)
+    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}, entries
 
 
 def _effective_outcomes(journal: Path) -> dict[int, str]:

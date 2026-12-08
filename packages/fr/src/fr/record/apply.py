@@ -96,8 +96,9 @@ class RecordTarget:
     message: str | None = None
     """The commit subject a verb record commits under."""
     discharges_owed: bool = False
-    """`fr journal resolve`'s target: a `fixed` resolution may name an `owed`
-    entry (review p3-r6). Every other caller is refused one."""
+    """`fr journal resolve`'s and `fr closeout outcome`'s target: a `fixed` resolution
+    may name an `owed` entry (review p3-r6; closeout-across-release R7). Every other
+    caller is refused one."""
     acceptance_drops: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
     """Refs to remove from existing rows before the record's `levels` are
     merged in: row id → level → refs (gh#624). Verb-only — fed by
@@ -194,8 +195,9 @@ class _Context:
     completes_phase: bool
     emits_ticks: bool
     discharges_owed: bool = False
-    """Only `fr journal resolve` discharges an owed entry: it closes the issue
-    the entry was filed as, which a step record's `resolves:` never does."""
+    """Only `fr journal resolve` and `fr closeout outcome` (R7) discharge an owed entry:
+    they close the issue the entry was filed as, which a step record's `resolves:`
+    never does."""
     gate_answer: Any = None
     """When this record clears an operator gate (the brainstorm record): who the
     gate's DERIVED provenance says answered it (`fr.run.provenance.derive_gate_answer`,

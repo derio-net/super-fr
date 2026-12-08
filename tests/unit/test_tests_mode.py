@@ -214,6 +214,8 @@ def test_this_repo_declares_its_own_fast_tier() -> None:
     assert declared_tests_mode(root) == "ci"
     tier = declared_fast_tier(root)
     assert tier is not None and "--fr-scope {base}" in tier
+    # gh#1940: the tier a phase runs is bounded in CI time and in wall clock
+    assert "--fr-scope-budget " in tier and "--fr-scope-deadline " in tier
 
 
 # --- lens-review fixes (l-errors-r1, l-errors-r4) ------------------------------------

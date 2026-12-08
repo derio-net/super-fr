@@ -19,14 +19,19 @@ from tests.fr_scope import (
     ImportIndex,
     ScopeError,
     advisory_reasons,
+    budget_line,
     changed_paths,
+    file_costs,
     keep_item,
+    may_collect,
+    rank,
     resolve_base,
     select,
     session_reasons,
     touches_own_artifacts,
     unparseable_line,
     unreached,
+    within_budget,
 )
 
 pytestmark = pytest.mark.own_artifacts
@@ -504,7 +509,9 @@ def test_the_fast_tier_collects_exactly_the_dependents_and_the_smoke_set(
         "tests/unit/test_scen.py::test_plain",
         "tests/unit/test_smoke_set.py::test_smoke",
     }, done.stdout
-    assert "4/8 tests collected (4 deselected)" in done.stdout, done.stdout
+    # gh#1940: test_other.py and test_own_files.py hold nothing the tier keeps, so
+    # they are not even collected; the scenario test and the non-smoke one are deselected
+    assert "4/6 tests collected (2 deselected)" in done.stdout, done.stdout
 
 
 @pytest.mark.parametrize("path", ["docs/page.md", "AGENTS.md"])
@@ -559,3 +566,231 @@ def test_the_whole_suite_prints_no_advisory_line(session_repo: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
     assert ADVISORY_LINE not in _summary_lines(done.stdout)
     assert not [line for line in _summary_lines(done.stdout) if "advisory because" in line]
+
+
+# --- the time budget (gh#1940) ---------------------------------------------------------
+
+
+def test_a_run_artifact_selects_nothing_by_its_file_name(tmp_path: Path) -> None:
+    """gh#1940: a plan's `_meta.yaml` or a run cursor is fr's own artifact, not code;
+    naming its file name in a test reaches nothing it changed. Before, a plan file
+    selected every test that mentions `_meta.yaml` (94 files in this repo)."""
+    _write(tmp_path, {**FILES, "tests/unit/test_meta.py": 'META = "_meta.yaml"\n'})
+    index = ImportIndex.build(tmp_path)
+    assert select(index, {"docs/superpowers/plans/2026-01-01-x/_meta.yaml"}) == set()
+    assert select(index, {"plugins/super-fr/x/_meta.yaml"}) == {"tests/unit/test_meta.py"}
+
+
+RANKED = {
+    **FILES,
+    "tests/unit/test_a_cheap.py": "from fr.a import X\n",
+    "tests/unit/test_a_dear.py": "from fr.a import X\n",
+    "tests/unit/test_uses_a.py": "from fr.a import X\n",
+    "tests/unit/a_helper.py": "from fr.a import X\n",
+    "tests/unit/test_far.py": "from tests.unit.a_helper import X\n",
+}
+
+
+def test_the_selection_is_ranked_nearest_first(tmp_path: Path) -> None:
+    """gh#1940: a changed test file, then the tests named for the changed module that
+    import it, then its other importers, then what a `tests/` helper carries."""
+    _write(tmp_path, RANKED)
+    index = ImportIndex.build(tmp_path)
+    changed = {"packages/fr/src/fr/a.py", "tests/unit/test_top.py"}
+    ranks = rank(index, changed, select(index, changed))
+    assert ranks["tests/unit/test_top.py"] == 0
+    assert ranks["tests/unit/test_a.py"] == ranks["tests/unit/test_a_cheap.py"] == 1
+    assert ranks["tests/unit/test_uses_a.py"] == 1
+    assert ranks["tests/unit/test_far.py"] == 3
+
+
+def test_a_name_match_outranks_a_plain_importer(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            **FILES,
+            "tests/unit/test_b_direct.py": "from fr.b import Y\n",
+            "tests/unit/test_other.py": "from fr.b import Y\n",
+        },
+    )
+    index = ImportIndex.build(tmp_path)
+    changed = {"packages/fr/src/fr/b.py"}
+    ranks = rank(index, changed, select(index, changed))
+    assert ranks["tests/unit/test_b_direct.py"] == 1
+    assert ranks["tests/unit/test_other.py"] == 2
+    assert ranks["tests/unit/test_via_helper.py"] == 3
+
+
+def test_the_budget_keeps_the_nearest_tests_that_fit() -> None:
+    ranks = {"t/test_0.py": 0, "t/test_1.py": 1, "t/test_1b.py": 1, "t/test_3.py": 3}
+    cost = {"t/test_0.py": 5.0, "t/test_1.py": 8.0, "t/test_1b.py": 2.0, "t/test_3.py": 1.0}
+    kept = within_budget(ranks, cost, 9.0)
+    # rank 0 first (5), then the cheaper rank-1 file (2), the dearer one no longer
+    # fits (8), the rank-3 file still does (1)
+    assert kept == {"t/test_0.py", "t/test_1b.py", "t/test_3.py"}
+
+
+def test_a_changed_test_file_is_kept_whatever_it_costs() -> None:
+    """The tests the change itself wrote always run: rank 0 is never cut."""
+    kept = within_budget(
+        {"t/test_new.py": 0, "t/test_x.py": 1}, {"t/test_new.py": 50.0, "t/test_x.py": 1.0}, 10.0
+    )
+    assert kept == {"t/test_new.py"}
+
+
+def test_the_budget_line_names_what_ci_runs_instead() -> None:
+    line = budget_line(10.0, kept_files=3, selected_files=7, kept_cost=9.5, selected_cost=40.0)
+    assert line == (
+        "fr-scope: budget 10 s of CI time: ran 3 of 7 selected test files (~10 of ~40 s); "
+        "the other 4 run in CI"
+    )
+    assert budget_line(10.0, kept_files=2, selected_files=2, kept_cost=3, selected_cost=3) == (
+        "fr-scope: budget 10 s of CI time: ran all 2 selected test files (~3 s)"
+    )
+
+
+def test_the_budget_line_names_the_near_files_it_cut() -> None:
+    """d-r1: a file named for, or importing, the changed module that did not fit is
+    named, so the phase knows its nearest test went to CI."""
+    line = budget_line(
+        10.0,
+        kept_files=1,
+        selected_files=5,
+        kept_cost=9.0,
+        selected_cost=90.0,
+        cut_near=["t/test_a.py", "t/test_b.py", "t/test_c.py", "t/test_d.py"],
+    )
+    assert line.endswith(
+        "the other 4 run in CI; near ones among them: "
+        "t/test_a.py, t/test_b.py, t/test_c.py, +1 more"
+    )
+
+
+def test_file_costs_read_ci_durations_and_price_the_unknown() -> None:
+    durations = {"t/test_a.py::test_1": 2.0, "t/test_a.py::test_2": 1.0, "t/test_b.py::x": 4.0}
+    items = ["t/test_a.py::test_1", "t/test_a.py::test_2", "t/test_c.py::new"]
+    assert file_costs(items, durations) == {"t/test_a.py": 3.0, "t/test_c.py": 2.0}
+
+
+def test_a_budget_without_the_fast_tier_is_refused(session_repo: Path) -> None:
+    done = _session(session_repo, "--collect-only", "--fr-scope-budget", "10")
+    assert done.returncode != 0
+    assert "--fr-scope-budget needs --fr-scope" in done.stdout + done.stderr
+
+
+def test_the_budget_cuts_the_fast_tier_end_to_end(session_repo: Path) -> None:
+    """A zero budget keeps only the changed test files and the smoke set, and says so."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(session_repo, "-m", "", "--fr-scope", "HEAD", "--fr-scope-budget", "0")
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = _summary_lines(done.stdout)
+    assert "1 passed" in done.stdout, done.stdout  # the smoke test alone
+    assert any(
+        line.startswith("fr-scope: budget 0 s of CI time: ran 0 of 3 selected") for line in lines
+    ), lines
+    at = lines.index(ADVISORY_LINE)
+    assert "--fr-scope-budget" in lines[at - 1]
+
+
+def test_only_files_that_can_hold_a_kept_test_are_collected(tmp_path: Path) -> None:
+    """gh#1940: a file neither selected nor naming a marker the tier keeps is never
+    imported, so a worker does not collect the whole suite to keep a few files."""
+    _write(
+        tmp_path,
+        {
+            **FILES,
+            "tests/unit/test_smokey.py": (
+                "import pytest\n\n@pytest.mark.smoke\ndef test_s(): pass\n"
+            ),
+            "tests/unit/test_reads.py": "import pytest\npytestmark = pytest.mark.own_artifacts\n",
+        },
+    )
+    index = ImportIndex.build(tmp_path)
+    selected = select(index, {"packages/fr/src/fr/a.py"})
+    assert may_collect("tests/unit/test_a.py", index, selected, own_artifacts=False)
+    assert may_collect("tests/unit/test_smokey.py", index, selected, own_artifacts=False)
+    assert not may_collect("tests/unit/test_top.py", index, selected, own_artifacts=False)
+    assert not may_collect("tests/unit/test_reads.py", index, selected, own_artifacts=False)
+    assert may_collect("tests/unit/test_reads.py", index, selected, own_artifacts=True)
+
+
+def test_a_deadline_without_the_fast_tier_is_refused(session_repo: Path) -> None:
+    done = _session(session_repo, "--collect-only", "--fr-scope-deadline", "10")
+    assert done.returncode != 0
+    assert "--fr-scope-deadline needs --fr-scope" in done.stdout + done.stderr
+
+
+def test_the_deadline_skips_what_has_not_started_and_says_so(session_repo: Path) -> None:
+    """gh#1940: a deadline already passed runs nothing, skips every kept test with a
+    reason naming CI, and the summary counts them."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(session_repo, "-m", "", "--fr-scope", "HEAD", "--fr-scope-deadline", "0")
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "4 skipped" in done.stdout, done.stdout
+    lines = _summary_lines(done.stdout)
+    assert "fr-scope: deadline 0 s reached: 4 tests not run; CI runs them" in lines, lines
+    at = lines.index(ADVISORY_LINE)
+    assert "--fr-scope-deadline 0" in lines[at - 1]
+
+
+def test_the_kept_items_run_nearest_first() -> None:
+    from tests.fr_scope import order_key
+
+    ranks = {"t/test_far.py": 3, "t/test_near.py": 0, "t/test_mid.py": 2}
+    cost = {"t/test_far.py": 1.0, "t/test_near.py": 9.0, "t/test_mid.py": 1.0}
+    ids = ["t/test_far.py::a", "t/test_mid.py::b", "t/test_near.py::c", "t/test_near.py::d"]
+    ordered = sorted(ids, key=lambda n: order_key(n.split("::")[0], ranks, cost))
+    assert ordered == [
+        "t/test_near.py::c",
+        "t/test_near.py::d",
+        "t/test_mid.py::b",
+        "t/test_far.py::a",
+    ]
+
+
+def test_the_fast_tier_lines_print_under_xdist(session_repo: Path) -> None:
+    """gh#1940: under `-n`, only workers collect, so the lines they compute travel to the
+    controller (`workeroutput`); before, a parallel fast tier printed none of them."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(session_repo, "-n", "2", "--fr-scope", "HEAD", "--fr-scope-budget", "0")
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = _summary_lines(done.stdout)
+    assert any(line.startswith("fr-scope: budget 0 s of CI time: ran 0 of") for line in lines), (
+        lines
+    )
+
+
+def test_the_deadline_is_counted_under_xdist(session_repo: Path) -> None:
+    """d-r8: the workers share the controller's deadline and their skips are counted."""
+    module = session_repo / "packages/demo/src/demo_mod.py"
+    module.write_text("VALUE = 3\n")
+    try:
+        done = _session(
+            session_repo, "-n", "2", "-m", "", "--fr-scope", "HEAD", "--fr-scope-deadline", "0"
+        )
+    finally:
+        module.write_text(SESSION_TESTS["packages/demo/src/demo_mod.py"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "4 skipped" in done.stdout, done.stdout
+    assert "fr-scope: deadline 0 s reached: 4 tests not run; CI runs them" in _summary_lines(
+        done.stdout
+    )
+
+
+def test_a_budget_without_the_fast_tier_is_refused_under_xdist(session_repo: Path) -> None:
+    """d-r5: refused at configure, in the controller, not as a worker collection error."""
+    done = _session(session_repo, "-n", "2", "--fr-scope-budget", "10")
+    assert done.returncode == 4, done.stdout + done.stderr
+    assert "--fr-scope-budget needs --fr-scope" in done.stdout + done.stderr

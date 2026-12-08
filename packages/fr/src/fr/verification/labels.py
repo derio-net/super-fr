@@ -26,6 +26,7 @@ from fr.labels import (
     LabelDef,
     gate_label,
     held_gates,
+    malformed_holds,
     verification_label,
 )
 
@@ -263,6 +264,13 @@ def order_refusal(
     an environment no declared order holds refuses, and so does an instance earlier in R3's
     order that the labels still hold, naming it and the command that walks it (*run*)."""
     target = GateInstance.parse(instance)
+    if bad := malformed_holds(labels):
+        # super-fr#1833: a mistyped hold is no instance, so its place in the order cannot be
+        # read and it may come before *instance*: nothing passes until it is relabelled
+        return (
+            f"{', '.join(bad)} is not a gate instance, so where it falls in the gate order "
+            "cannot be read: relabel it `gate:<gate>` or `gate:<gate>@<env>` first"
+        )
     held = held_gates(labels)
     named = [GateInstance.parse(h) for h in sorted(held | {str(target)})]
     scoped = [i for i in named if i.env is not None]

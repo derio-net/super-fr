@@ -253,3 +253,10 @@ amendments:
     - derio-net/super-fr#1872
     why: 'gate passed with the walk owed (#1809); live walk tracked in #1872 (corrected:
       collected close-out #1873 recorded the gate-pass comment as a walk)'
+  - row: tgw-ledger-instances
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_labels.py#test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate
+    why: 'super-fr#1833: a malformed gate label of a post-merge gate holds its gate
+      in every ledger reader (held_gates, pre_merge_held)'
