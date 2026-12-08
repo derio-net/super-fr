@@ -64,6 +64,8 @@ class MergedPr:
     number: int
     head: str | None
     merge_commit: str
+    labels: tuple[str, ...] | None = None
+    """Its labels, the gate ledger (spec 2026-12-03 R6); None when they were not read."""
 
 
 class MergedPrs(Protocol):
@@ -513,19 +515,24 @@ def frozen_commit(
 
 def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[str, str]:
     """Every file below *sub* of *feature_root* at the placement repo's *commit*, keyed
-    relative to the feature root."""
+    relative to the feature root. A placement repo or a commit that cannot be read raises
+    `ViewUnreachable` (review p1-r6): never an empty answer that reads as "no files"."""
+    from fr.artifacts.view import ViewUnreachable, _cat, _ls
+
     found = pushed_ref(feature_root, placement)
     if found is None:
-        return {}
-    from fr.artifacts.view import _cat, _ls
-    from fr.settings import SettingsError
-
+        raise ViewUnreachable(
+            f"{feature_root} is in no git repository, so its files at {commit[:12]} cannot be read"
+        )
     top = found[0]
     rel = _rel(feature_root, top)
     try:
         texts = _cat(top, commit, _ls(top, commit, f"{rel}/{sub}"))
-    except SettingsError:
-        return {}
+    except ViewUnreachable as e:
+        raise ViewUnreachable(
+            f"cannot read {rel}/{sub} at {commit[:12]} in {top}: {e}. Fetch the placement "
+            "branch and run the command again"
+        ) from e
     return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
 
 
@@ -556,7 +563,9 @@ class ClientMergedPrs:
             commit = str(view.get("merge_commit") or "")
             if commit:
                 head = view.get("head_oid") or pr.get("headRefOid") or None
-                out.append(MergedPr(number, str(head) if head else None, commit))
+                read = view.get("labels")
+                labels = tuple(str(n) for n in read) if isinstance(read, list) else None
+                out.append(MergedPr(number, str(head) if head else None, commit, labels))
         return out
 
 

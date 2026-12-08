@@ -497,17 +497,20 @@ def test_the_fold_reports_an_ignored_record(quiet: Product) -> None:
 # --- review p5-r5: a merged feature's fragments are frozen at its merge -------------
 
 
-def test_a_merged_features_later_amendment_is_pending_on_its_branch(quiet: Product) -> None:
+def test_a_merged_features_frozen_root_edited_after_its_merge_counts_nowhere(
+    quiet: Product,
+) -> None:
+    """R6: a merged feature's own root is frozen at its merge. An amendment written into it
+    later is no status change of the merged feature in any view, its own branch's
+    included: that change belongs in the ledger root (`set-status --feature`)."""
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
     quiet.write_fragment("a", [_row(ROW)], [_amend(ROW, 0, "ci")])
     quiet.fr_commit("a", "chore(fr): a amends after its merge")  # pushed, but later
-    assert _status(quiet.root) == "not-implemented"  # another view: not merged
+    assert _status(quiet.root) == "not-implemented"
     git(quiet.root, "checkout", "-q", "feat/a")
     try:
-        folded = effective(quiet.root)
-        assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "ci"  # its own: pending
-        assert len(folded.pending) == 1
+        assert _status(quiet.root) == "ci"  # still its own branch's pending entry
     finally:
         git(quiet.root, "checkout", "-q", quiet.home)
 
@@ -749,3 +752,145 @@ def test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged(quiet: Produ
     out = " ".join(result.output.split())
     assert "fr acceptance set-status" in out and "feat/b" in out
     assert not (quiet.space.root / "ledger").exists()
+
+
+# --- R6: every view folds the ledger root ------------------------------------------------
+
+
+def _ledger_write(product: Product, name: str, amendments: list[dict[str, Any]], *,
+                  push: bool = True) -> None:  # fmt: skip
+    """Append *amendments* to feature *name*'s ledger fragment and commit it on the
+    placement branch, as `fr acceptance set-status --feature` does."""
+    ledger = product.space.root / "ledger" / f"feat__{name}"
+    frag = ledger / KIND_DIRS["acceptance-fragment"] / f"{name}.yaml"
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    old = yaml.safe_load(frag.read_text()) if frag.is_file() else None
+    data = old or {"schema_version": 1, "feature": name, "repo": REPO, "amendments": []}
+    data["amendments"] = [*data["amendments"], *amendments]
+    frag.write_text(yaml.safe_dump(data, sort_keys=False))
+    tick()
+    git(product.wt, "add", "-A", "--", str(ledger.relative_to(product.wt)))
+    git(product.wt, "commit", "-q", "-m", f"chore(fr): ledger {name}")
+    if push:
+        git(product.wt, "push", "-q", product.fr_push[0], f"HEAD:{product.fr_push[1]}")
+
+
+def _fold(root: Path, forge: FakeForge | None = None):  # type: ignore[no-untyped-def]
+    clear_fold_cache()
+    return effective(root, forge=forge)
+
+
+def test_a_ledger_status_change_counts_in_every_view(quiet: Product) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    quiet.feature("b")
+    assert _walked(quiet).exit_code == 0
+    assert _status(quiet.root) == "walked"  # feat/view
+    for branch in ("feat/b", "feat/a", "main"):  # another feature, its own, the base clone
+        git(quiet.root, "checkout", "-q", branch)
+        try:
+            assert _status(quiet.root) == "walked", branch
+        finally:
+            git(quiet.root, "checkout", "-q", quiet.home)
+
+
+def test_ledger_amendments_apply_in_the_order_of_their_fr_commits(quiet: Product) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "unwired")])
+    _ledger_write(quiet, "a", [_amend(ROW, 1, "ci")])
+    folded = _fold(quiet.root)
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "ci"
+    assert ROW not in folded.contested and folded.revisions[ROW] == 2
+
+
+def test_a_ledger_amendment_with_a_passed_base_marks_the_row_contested(quiet: Product) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "unwired")])
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "ci")])  # written against base 0, as on repo
+    folded = _fold(quiet.root)
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "ci"
+    assert ROW in folded.contested
+
+
+def test_an_unpushed_ledger_commit_does_not_count(quiet: Product) -> None:
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "ci")], push=False)
+    assert _status(quiet.root) == "not-implemented"
+
+
+def _gated(row_id: str = ROW) -> dict[str, Any]:
+    return {**_row(row_id), "verify": "live"}  # `live` is the tester gate's strategy
+
+
+def _merged_pr(quiet: Product, sha: str, labels: tuple[str, ...] | None) -> FakeForge:
+    head = git(quiet.root, "rev-parse", "feat/a").strip()
+    return FakeForge({"feat/a": [MergedPr(7, head, sha, labels=labels)]})
+
+
+def test_a_gated_walk_in_the_ledger_counts_only_with_the_passed_label(quiet: Product) -> None:
+    quiet.feature("a", rows=[_gated()])
+    sha = quiet.merge("a")
+    assert _walked(quiet).exit_code == 0
+    passed = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester-passed",)))
+    assert {r.id: r.status for r in passed.matrix.rows}[ROW] == "walked"
+    held = _fold(quiet.root, _merged_pr(quiet, sha, ("gate:tester",)))
+    assert {r.id: r.status for r in held.matrix.rows}[ROW] == "not-implemented"
+    assert any(ROW in n and "gate:tester-passed" in n for n in held.notices), held.notices
+    unread = _fold(quiet.root, _merged_pr(quiet, sha, None))
+    assert {r.id: r.status for r in unread.matrix.rows}[ROW] == "not-implemented"
+    assert any(ROW in n and "could not be read" in n for n in unread.notices), unread.notices
+
+
+def test_a_gated_walk_in_the_ledger_does_not_count_with_no_forge(quiet: Product) -> None:
+    quiet.feature("a", rows=[_gated()])
+    quiet.merge("a")
+    assert _walked(quiet).exit_code == 0
+    folded = _fold(quiet.root)  # no origin names a forge: none is read
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "not-implemented"
+    assert any(ROW in n and "could not be read" in n for n in folded.notices), folded.notices
+
+
+def test_stealth_folds_the_ledger_root_in_every_view(stealthy: Product) -> None:
+    stealthy.feature("a", rows=[_row(ROW)])
+    stealthy.merge("a")
+    assert _walked(stealthy).exit_code == 0
+    assert _status(stealthy.root) == "walked"
+
+
+def test_files_at_refuses_a_commit_it_cannot_read(quiet: Product) -> None:
+    """Owed p1-r6: an unreadable placement commit is a refusal, never "no files"."""
+    from fr.artifacts.view import ViewUnreachable
+    from fr.placement.merged import files_at
+
+    quiet.feature("a", rows=[_row(ROW)])
+    with pytest.raises(ViewUnreachable, match="cannot read"):
+        files_at(quiet.feature_root("a"), "quiet", "0" * 40, KIND_DIRS["acceptance-fragment"])
+
+
+class _Client:
+    def __init__(self, view: dict[str, Any]) -> None:
+        self.view = view
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        return [{"number": 7, "mergedAt": "2026-12-01T00:00:00Z", "headRefName": branch}]
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return self.view
+
+
+@pytest.mark.parametrize(
+    ("labels", "read"), [(["gate:tester-passed"], ("gate:tester-passed",)), (None, None)]
+)
+def test_the_forge_read_carries_the_merged_prs_labels_or_says_unread(
+    labels: list[str] | None, read: tuple[str, ...] | None
+) -> None:
+    from fr.placement.merged import ClientMergedPrs
+
+    view: dict[str, Any] = {"merge_commit": "c" * 40, "head_oid": "h" * 40}
+    if labels is not None:
+        view["labels"] = labels
+    (pr,) = ClientMergedPrs(_Client(view), "derio-net/widgets").merged_prs("feat/a")  # type: ignore[arg-type]
+    assert pr.labels == read and pr.number == 7

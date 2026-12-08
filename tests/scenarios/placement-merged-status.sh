@@ -13,7 +13,10 @@
 # merged by git, and `fr archive --branch feat/e` refuses saying a squash needs the
 # forge readable (no forge here: origin is a local path, review p5-r2). feat/a, deleted
 # everywhere after its merge, stays merged and archives by the heads `fr push` recorded
-# (review p5-r3). Nothing reaches a forge.
+# (review p5-r3). A status change made after feat/a merged, from feat/c with
+# `set-status --feature`, lands in `ledger/feat__a/` on `fr`, leaves feat/a's own root as it
+# was, and every view folds it (spec 2026-12-03-metadata-off-product-branch R6). Nothing
+# reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo
@@ -181,4 +184,23 @@ expect_grep '^merged: feat__a at [0-9a-f]{12}, feat__b at' "$out" "a deleted bra
 run_fr out archive --branch feat/a
 require_exit 0 "$out"
 expect_grep 'recorded: feat/a merged at' "$out" "a deleted branch archives by its recorded heads"
+# R6: a status change for the merged feat/a goes to its ledger root and counts in every view
+cd "$HOME/.cache/fr/worktrees/$repo/feat__c" || fail "cd feat__c"
+frozen_a="$(git --git-dir="$origin" rev-parse fr:features/feat__a)"
+run_fr out acceptance set-status --id m-row --status manual --notes "after the merge" \
+  --feature legacy
+require_exit 0 "$out"
+git --git-dir="$origin" show fr:ledger/feat__a/docs/acceptance/features/legacy.yaml \
+  | grep -q 'status: manual' || fail "origin fr lacks the ledger amendment"
+[ "$(git --git-dir="$origin" rev-parse fr:features/feat__a)" = "$frozen_a" ] \
+  || fail "the ledger write changed feat/a's frozen root"
+git --git-dir="$origin" cat-file -e fr:features/feat__c/docs/acceptance 2>/dev/null \
+  && fail "the ledger write landed in the caller's own root"
+run_fr out acceptance status
+require_exit 0 "$out"
+expect_grep 'manual: 1' "$out" "the ledger amendment counts in another feature's view"
+cd "$base" || fail "cd $base"
+run_fr out acceptance status
+require_exit 0 "$out"
+expect_grep 'manual: 1' "$out" "the ledger amendment counts in the base clone"
 echo "ok: placement-merged-status"
