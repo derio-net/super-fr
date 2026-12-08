@@ -28558,6 +28558,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-08T14:40:55.023616Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-08T14:41:20.318029Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -36290,6 +36305,17 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-08T14:40:59.822790Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-08T14:41:20.318029Z'
+    keys:
+    - super-fr#1591
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -36515,6 +36541,13 @@ batches:
     handle: w4A:p2
     run: 2026-11-29-feat-batch-closeout-across-release
     archive: chore/closeout-2026-12-08-1
+  - kind: closeout
+    at: '2026-12-08T14:41:09.423382Z'
+    runner: herdr
+    handle: w4A:p2
+    run: 2026-11-29-feat-batch-closeout-across-release
+    archive: chore/closeout-2026-12-08-1
+    archived: 1945
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
@@ -37086,6 +37119,18 @@ batches:
     - docs/reference/cli.md
     delivered: session
     handle: derio-net/super-fr/run/batch-gate-truth-2
+  - kind: closeout
+    at: '2026-12-08T14:41:04.631823Z'
+    runner: hand
+    handle: archived
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-08T14:41:20.318029Z'
+    keys:
+    - super-fr#1833
+    - super-fr#1869
+    - super-fr#1880
+    - super-fr#1886
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
@@ -38870,6 +38915,7 @@ closeouts:
   planned:
   - closeout-across-release
   pr: 1945
+  merged: true
   head: e5bf207ec443c719aeae38ad5080ae40672b18c3
   members:
   - closeout-across-release
@@ -40188,6 +40234,9 @@ queues:
     entries:
     - pr: 1820
       kind: operator
+  - kind: queue_drain
+    at: '2026-12-08T14:40:11.491304Z'
+    main: f2612ec9f71e918c7b02e59d134563c74873d85d
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
