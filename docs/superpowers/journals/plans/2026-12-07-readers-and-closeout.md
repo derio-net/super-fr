@@ -1426,3 +1426,8 @@ unreadable branch or a failed PR stop the stage with no close-out. Pinned by
 tests/unit/test_ops_gate_product_pr.py (test_an_ops_product_change_under_quiet_is_pushed_and_opened_as_a_code_pr
 and 16 more, three on real git); repo placement unchanged
 (test_under_repo_stage_8_still_opens_only_the_housekeeping_pr).
+
+<!-- fr:journal kind=decision scope=plan id=p9-r4-carried-head-host-side created=2026-12-08T18:42:55+00:00 phase=9 -->
+### p9-r4-carried-head-host-side · decision · A code PR's carried head is recorded in the gate's host-side state, not read back from the forge (phase 9)
+
+p9-r4: after the ops branch's code PR squash-merged, a rerun of stage 8 read own-and-differs from the fork point and re-carried any file main had changed since. Fix: HostGateState.carried() records the ops head once its code PR exists; a rerun at that head carries nothing, and later ops commits are read from it (OpsTree.product_changes since=). Chosen over asking the forge for a merged or closed PR at that head because the host state is already where the stage keeps every fact it trusts (stages, verified head, last push; never PR-controlled), it answers offline and for a deleted branch, and GateForge has no head-keyed PR history read. The limit: another host starting the stage with empty state would re-read from the fork point; that host has no stage history either and re-cuts from stage 1.
