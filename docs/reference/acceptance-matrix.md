@@ -45,9 +45,9 @@ goes to its ledger root, `ledger/<feature-id>/docs/acceptance/features/<slug>.ya
 For a feature that is not merged, the command refuses and names the feature's branch. A
 ledger fragment holds amendments only. Every view applies them after the feature's frozen
 amendments, in the order that they were recorded. Some rows have a strategy that a
-post-merge gate checks. On such a row, an amendment that removes the debt status or retires
-the row counts only when the merged pull request that owns the row has the passed label of
-each instance of the gate on it. The label is `gate:<gate>-passed`, or
+post-merge gate checks. On such a row, some amendments remove the debt status or retire the
+row. Such an amendment counts only when the merged pull request that owns the row has a
+passed label for each gate instance on it. The label is `gate:<gate>-passed`, or
 `gate:<gate>@<env>-passed` for each environment. A ledger amendment cannot change the
 strategy of such a row. A strategy that fr cannot find counts as gated. Until then, the row
 does not change and the fold tells you why. The fold does not read a ledger fragment that

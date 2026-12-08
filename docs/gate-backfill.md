@@ -16,9 +16,9 @@ some examples: a row that still waits for a live walk, and a manual phase that n
 Others are an owed Test Plan step, and an issue closed with its ask unmet. `fr gate backfill` finds them, and finds the
 PR that delivered each one. It puts them where the gate ledger and the triage board look: a
 `gate:<g>` label on the merged PR and one `fr:owed` tracker issue. It runs per repo, from that
-repo's checkout. When a repo keeps its artifacts on the `fr` branch (the quiet or stealth
-placement), it reads the specs, plans, journals and runs of every feature there, not only
-those of this checkout.
+repo's checkout. A repo can keep its artifacts on the `fr` branch (the quiet or stealth
+placement). Then it reads the specs, plans, journals and runs of every feature there, not
+only those of this checkout.
 
 ## The flow
 

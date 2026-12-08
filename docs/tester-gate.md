@@ -61,12 +61,12 @@ separation: the pin does not stop a writer of that branch who forges a stage led
 The walk starts only when the files of the feature have no uncommitted changes. It commits
 only the journals of the run and the acceptance fragments of the feature, and pushes the
 artifact branch. Once the feature has merged, its own files on the artifact branch do not
-change: each outcome and walk the walk records goes to the feature's ledger root,
-`ledger/<feature>/`, beside them, and is pushed at once. The last walker pushes its evidence
-first, then closes the feature out as `fr closeout feature` does: one commit and one push to
-the artifact branch, and no housekeeping PR. If the close-out is held, for example because a
-Test Plan step has no outcome, the walk exits 1 and names each held step and the command
-that records it. Run it again once the hold clears.
+change. Each outcome and walk that the walk records goes to the ledger root of the feature,
+`ledger/<feature>/`, beside them. It is pushed at once. The last walker pushes its evidence
+first. Then it closes the feature out as `fr closeout feature` does. That is one commit and
+one push to the artifact branch, and no housekeeping PR. The close-out can be held, for
+example because a Test Plan step has no outcome. Then the walk exits 1. It names each held
+step and the command that records it. Run it again once the hold clears.
 
 The exit code tells you what happened:
 
