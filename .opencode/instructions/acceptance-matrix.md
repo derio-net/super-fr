@@ -109,9 +109,14 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml` on the placement branch
   (amendments only, no rows), and pushes it; for a feature that has not merged it
   refuses and names the feature's own branch. Every view folds the ledger root after the
-  feature's frozen amendments, ordered by when each was recorded. A `walked` amendment on
-  a row whose strategy is a post-merge gate counts only once the merged PR carries
-  `gate:<gate>-passed`; until then the fold keeps the row and prints why. `fr gate pass
+  feature's frozen amendments, ordered by when each was recorded. On a row whose strategy
+  is a post-merge gate (judged before the amendment; a strategy that does not resolve
+  counts as gated), an amendment that leaves a debt status or retires the row counts only
+  once the merged PR that owns the row has passed every instance of that gate it holds
+  (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment); a ledger
+  amendment never changes such a row's `verify`. Until then the fold keeps the row and
+  prints why. A ledger fragment that defines rows, does not parse or names another repo
+  is not read. `fr gate pass
   --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
   close-out then records none of that gate's Test Plan steps as run and links the
   tracker to each of its rows, which stay `walk-owed`.

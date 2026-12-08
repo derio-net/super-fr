@@ -160,9 +160,11 @@ branch, because the change belongs in its folder.
 
 Every view folds the ledger root after the feature's frozen amendments, ordered by when
 each one was recorded. One more rule protects the gate. When a row's strategy is checked
-after the merge (by a tester or a DevOps gate), an amendment that sets it to `walked` counts
-only once the merged pull request carries `gate:<gate>-passed`. Until then, the row stays
-as it was, and the fold prints why.
+after the merge (by a tester or a DevOps gate), an amendment that takes it out of debt
+(to `walked`, `manual` or `ci`, say) or retires it counts only once the merged pull request
+that owns the row has passed every instance of that gate it holds: `gate:<gate>-passed`, or
+`gate:<gate>@<env>-passed` for each environment. A ledger amendment may not change such a
+row's strategy at all. Until then, the row stays as it was, and the fold prints why.
 
 A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
 <owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.

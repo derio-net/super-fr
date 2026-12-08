@@ -44,9 +44,14 @@ goes to its ledger root, `ledger/<feature-id>/docs/acceptance/features/<slug>.ya
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.
 For a feature that is not merged, the command refuses and names the feature's branch. A
 ledger fragment holds amendments only. Every view applies them after the feature's frozen
-amendments, in the order that they were recorded. A `walked` amendment on a row whose
-strategy is a post-merge gate counts only when the merged pull request has
-`gate:<gate>-passed`. Until then, the row does not change and the fold tells you why.
+amendments, in the order that they were recorded. Some rows have a strategy that a
+post-merge gate checks. On such a row, an amendment that removes the debt status or retires
+the row counts only when the merged pull request that owns the row has the passed label of
+each instance of the gate on it. The label is `gate:<gate>-passed`, or
+`gate:<gate>@<env>-passed` for each environment. A ledger amendment cannot change the
+strategy of such a row. A strategy that fr cannot find counts as gated. Until then, the row
+does not change and the fold tells you why. The fold does not read a ledger fragment that
+has rows, that does not parse, or that names a different repo.
 
 A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs
 that the branch's own fragments give. Other refs come from newer history on the default
