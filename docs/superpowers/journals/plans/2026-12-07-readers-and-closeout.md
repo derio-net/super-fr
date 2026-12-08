@@ -527,3 +527,108 @@ Review p4-r6: the fr branch is unreviewed, so a ledger fragment that defines row
 ### p4-move-refuses-ledger · decision · A move away from quiet refuses while a ledger exists (phase 4)
 
 Operator, 2026-12-08 (spec decision d-quiet-one-way: repo -> quiet is one-way, moving back to repo is not supported): a move away from quiet refuses while a ledger exists instead of carrying it. Supersedes p4-move-carries-ledger and p4-move-carries-only-what-the-fold-counts.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · ledger admission judged the post-amendment row and gated only the move to walked (phase 4)
+
+fold.py:838 / ledger_fold.py:205-209: a ledger set-status that changed verify, moved a gated row to manual/ci/scheduled, or retired it cleared the gate with no label. Raised by the automated security review and confirmed.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · a gated ledger walk read the labels of the ledger's feature, not the row's owner (phase 4)
+
+ledger_fold.py:210: one feature's passed label could walk another feature's row. Raised by the automated security review and confirmed.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · _row_gate failed open on StrategyError (phase 4)
+
+ledger_fold.py:242-243. Raised by the automated security review; its working-tree half was refuted (usable_bytes reads only the reviewed configuration tip).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · close-out trusted walks and tracker from any comment author (phase 4)
+
+batch_closeout.py:308 gate_pass_read, used at triage_batch_cmd.py:2041. Raised by the automated security review and confirmed.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · pass_gate counted any author's marker as already posted (phase 4)
+
+labels.py:313: a planted old-form marker suppressed fr's walks=owed comment. Raised by the automated security review and confirmed.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · ledger fragment rows entered the fold without admission; a bad ledger file could break every view (phase 4)
+
+read_ledgers kept frag.rows (fold.py:645, :768). The automated security review added two cases folded in here: a parse failure, and a fragment naming another repo or feature.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · a move to repo carried walks the quiet fold refused and dropped ledger rows (phase 4)
+
+placement/move.py:653 _carry_ledger. The automated security review added two follow-ups on the carry (validator differential, re-read of a moving ref). The operator then ruled the move back unsupported (spec decision d-quiet-one-way), which removes the carry.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · an unreadable placement ref let a merged feature's status change land in the caller's own root (phase 4)
+
+placement/ledger.py:56 swallowed ViewUnreachable (R3).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r9 · finding [open] (reviewer: in scope) · with forge comments off, walks owed left no record close-out read (phase 4)
+
+labels.py:313 comment=False; gate-passes.yaml was written but never read, so close-out recorded every step ran.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-12-08T06:14:04+00:00 phase=4 state=open review_scope=in -->
+### p4-r10 · finding [open] (reviewer: in scope) · rule, explainer and reference named gate:<gate>-passed where the code requires every held instance's label (phase 4)
+
+.claude/rules/acceptance-matrix.md, docs/explainers/fr-acceptance.md, docs/reference/acceptance-matrix.md.
+
+<!-- fr:journal kind=review scope=plan id=review-p4 created=2026-12-08T06:14:04+00:00 phase=4 -->
+### review-p4 · review · phase 4 review: 10 findings, all in scope, all fixed (phase 4)
+
+Independent reviewer over dcdf29d..610f6858b against spec R6, R7 and plan phase 4, weighing five automated security findings (four confirmed, one partly). Three more automated findings on the fixes were folded into p4-r6 and p4-r7. The reviewer confirmed the gate-pass kind is born correctly and the ledger locator needs no stamp bump. Fixes in 5b996e766..f78d60d80; fast tier green on eb079afca (18014 passed, 119 skipped).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: ledger admission judged the post-amendment row and gated only the move to walked (phase 4)
+
+The gate is judged from the pre-amendment row; every op that clears a debt status or retires a gated row needs the label; a change to verify is refused. Tests test_p4_r1_every_ledger_change_that_clears_a_gated_row_needs_the_label and test_p4_r1_a_ledger_amendment_never_moves_a_gated_rows_strategy (5b996e766).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: a gated ledger walk read the labels of the ledger's feature, not the row's owner (phase 4)
+
+Labels come from the PR owning the row unless this feature created or amended it. Test test_p4_r2_a_ledger_root_cannot_clear_another_features_row_with_its_own_label (5b996e766).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: _row_gate failed open on StrategyError (phase 4)
+
+A StrategyError fails closed with a notice. Test test_p4_r3_a_strategy_that_does_not_resolve_fails_closed (5b996e766).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: close-out trusted walks and tracker from any comment author (phase 4)
+
+gate_pass_read trusts only viewer_login() or trusted_author comments. Test test_p4_r4_a_strangers_gate_pass_marker_sets_neither_evidence_nor_walks (07c05cc27).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: pass_gate counted any author's marker as already posted (phase 4)
+
+Only fr's own identical marker stands for the pass. Test test_p4_r5_only_fr_s_own_identical_marker_stands_for_the_pass (f748b57c4).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: ledger fragment rows entered the fold without admission; a bad ledger file could break every view (phase 4)
+
+read_ledgers drops, with a notice, a fragment with rows, a file that does not parse, a fragment naming another repo or feature, and nested or non-yaml files. Tests test_p4_r6_a_ledger_fragment_that_defines_rows_is_dropped_with_a_notice, test_p4_r6_a_ledger_file_that_does_not_parse_is_dropped_with_a_notice, test_p4_r6_a_ledger_fragment_naming_another_identity_is_dropped_with_a_notice (5b996e766, 466957c0b).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: a move to repo carried walks the quiet fold refused and dropped ledger rows (phase 4)
+
+Per operator decision d-quiet-one-way, a move away from quiet refuses while any merged feature has a ledger on fr, naming the features, before any state is written; the carry code is removed (plan decision p4-move-refuses-ledger). Test test_p4_r7_a_move_to_repo_refuses_while_a_feature_has_a_ledger (eb079afca).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: an unreadable placement ref let a merged feature's status change land in the caller's own root (phase 4)
+
+_features_of_slug raises LedgerRefused naming the placement and ref. Test test_p4_r8_an_unreadable_placement_ref_refuses_never_writes_to_the_own_root (5b996e766).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r9 -->
+### p4-r9-resolved · finding [fixed] · resolves p4-r9: with forge comments off, walks owed left no record close-out read (phase 4)
+
+Close-out reads ledger/<fid>/gate-passes.yaml as a source of owed; --walks owed is refused when comments are off and no quiet ledger record can be written. Tests test_p4_r9_walks_owed_with_comments_off_and_no_ledger_is_refused, test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_swap, test_p4_r9_owed_comes_from_the_latest_comment_or_the_ledger_record, test_p4_r9_the_closeout_read_takes_owed_walks_from_the_ledger_root (c55eff28b).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-12-08T06:14:04+00:00 phase=4 state=fixed resolves=p4-r10 -->
+### p4-r10-resolved · finding [fixed] · resolves p4-r10: rule, explainer and reference named gate:<gate>-passed where the code requires every held instance's label (phase 4)
+
+The three pages name every held instance's passed label; test tests/unit/test_ledger_gate_wording.py (302a75c14).
