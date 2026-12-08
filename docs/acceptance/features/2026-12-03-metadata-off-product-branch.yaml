@@ -212,14 +212,21 @@ rows:
       - super-fr:tests/unit/test_closeout_quiet.py#test_the_driver_reads_closed_out_only_from_the_close_outs_own_record
       - super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_in_the_ledger_root
       - super-fr:tests/unit/test_closeout_quiet.py#test_a_ledger_outcome_is_read_after_the_features_frozen_ones
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_an_ops_product_change_under_quiet_is_pushed_and_opened_as_a_code_pr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_no_product_change_makes_no_branch_and_no_pr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_an_uncommitted_product_change_holds_the_stage_and_names_the_files
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_under_stealth_the_push_is_scanned_and_the_pr_names_nothing_of_fr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_the_workspace_reads_only_what_the_ops_branch_itself_changed
     status: ci
     notes: close_out (fr closeout feature) is one commit and one push of fr with findings
       filed and no product branch, a repeat says already closed out (phase 5); the wave
       driver and the last gate walker call it in process (no session, collected close-out
       or PR, phase 8); after the merge a walker's Test Plan outcome lands in the feature's
       ledger root, the feature's own root stays byte-identical, and close_out honours
-      it (R8a, review p8-r3); tests/scenarios/quiet-closeout.sh walks the verb, the
-      ledger outcome and the driver's ports on the installed candidate
+      it (R8a, review p8-r3); an op's product change under quiet and stealth goes out
+      as the ops branch's code PR before the close-out, and no change makes no branch
+      or PR (R8a, phase 9); tests/scenarios/quiet-closeout.sh walks the verb, the ledger
+      outcome and the driver's ports on the installed candidate
     scenario: tests/scenarios/quiet-closeout.sh
   - id: closeout-held-is-loud
     capability: close-out
