@@ -28536,6 +28536,21 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-08T13:03:10.180849Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-08T13:03:33.279629Z'
+    keys:
+    - super-fr#1402
+    - super-fr#1375
+    - super-fr#1308
+    - super-fr#1186
+    - super-fr#1271
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -36250,6 +36265,17 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-08T13:03:15.839226Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-08T13:03:33.279629Z'
+    keys:
+    - super-fr#1591
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -36461,6 +36487,12 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: claims_released
+    at: '2026-12-08T13:03:33.279629Z'
+    keys:
+    - super-fr#1711
+    - super-fr#1753
+    - super-fr#1761
 - id: ci-evidence-truth
   title: 'Run and acceptance evidence read the right commit: deliver waits on HEAD''s CI, acceptance check
     on a behind branch, review blocks off-phase'
@@ -37021,6 +37053,17 @@ batches:
     runner: herdr
     handle: w4A:p1
     branch: fix/batch-gate-truth-2
+  - kind: conflict
+    at: '2026-12-08T13:03:26.440352Z'
+    head: e4313070c8e5c945237f9582ee43c2015b1ec095
+    paths:
+    - docs/explainers/fr-debugging.md
+    - docs/explainers/fr-devops-gate.md
+    - docs/explainers/index.md
+    - docs/ops.md
+    - docs/reference/cli.md
+    delivered: session
+    handle: derio-net/super-fr/run/batch-gate-truth-2
 features:
 - rank: 1
   title: Guards that switch off or trust the wrong binary
