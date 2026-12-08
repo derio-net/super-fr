@@ -631,6 +631,10 @@ def read_space(repo_root: Path) -> ArtifactSpace:
     root = Path(repo_root)
     placement = outside_repo(root)
     if placement is None:
+        from fr.placement.quiet import unfetched_configuration
+
+        if (problem := unfetched_configuration(root)) is not None:
+            raise problem
         return space_for(root)
     from fr.placement.quiet import branch_of
 

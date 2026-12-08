@@ -226,6 +226,34 @@ def _read(root: Path) -> Switch | None:
     return result
 
 
+def unfetched_configuration(root: Path) -> SettingsError | None:
+    """The refusal for a checkout whose `origin/fr` holds feature or ledger roots while
+    neither switch is readable, or None. A repo made after fr 9.2 names quiet only on
+    `origin/fr-config`; a checkout that did not fetch it would read as `repo` and every
+    CI reader would find nothing (spec 2026-12-03-metadata-off-product-branch R24, review
+    p7-r3). Only READERS (`paths.read_space`) ask: a placement move that has copied the
+    artifacts but not yet switched leaves the same state, which `read_switch` must keep
+    reading as `repo`. A reader cannot tell the two apart without the remote, so the
+    refusal names both."""
+    common = paths._common_dir(Path(root))
+    fr_sha = _ref_sha(common, paths.MEMORY_REF) if common is not None else None
+    if fr_sha is None or _ref_sha(common, paths.SWITCH_REF) is not None:
+        return None
+    if switch_texts(Path(root))[1] is not None:
+        return None
+    listed = _git(root, "ls-tree", "--name-only", "-z", fr_sha)
+    names = {n for n in listed.stdout.split("\0") if n} if listed.returncode == 0 else set()
+    if not names & {paths.FEATURES_DIR, paths.LEDGER_DIR}:
+        return None
+    return SettingsError(
+        f"placement quiet: origin/fr holds fr's artifacts but the switch that says so, "
+        f"{_SOURCE}, is not here: origin/{CONFIG_BRANCH} was not fetched. Fetch it "
+        f"(`git fetch origin {CONFIG_BRANCH}`) and run the command again; fr will not read "
+        "this repository as if its artifacts were in the product branches (R24). (If a "
+        "`fr placement` move to quiet stopped before it switched, finish or undo that move.)"
+    )
+
+
 _HISTORY_LIMIT: Final = 500
 """How far back fr-config's first-parent history is searched for the legacy copy's bytes."""
 

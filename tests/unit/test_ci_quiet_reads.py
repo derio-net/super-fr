@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -132,9 +133,8 @@ def test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch(
     ci: tuple[Path, Path, Path], facts: Path, index: int
 ) -> None:
     """The branch is gone from the checkout's refs: the answer is a refusal, never "no
-    artifacts" (R3). A missing `origin/fr-config` is not tested here: before fr 9.2 the old
-    switch copy on `origin/fr` still names quiet, and the refusal for a repo that has only
-    that arrives with the end of the transition."""
+    artifacts" (R3). A missing `origin/fr-config` is tested below, on the post-9.2 shape: before
+    fr 9.2 the old switch copy on `origin/fr` still names quiet."""
     _, clone, home = ci
     git(clone, "update-ref", "-d", "refs/remotes/origin/fr")
     sha = git(clone, "rev-parse", "HEAD").strip()
@@ -200,3 +200,46 @@ def test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr(
     code, out = _run(clone, home, ["acceptance", "check"])
     assert "staleness" not in out, out
     assert "2026-01-02-b" not in out, out
+
+
+def _post_9_2_shape(clone: Path, *, config_fetched: bool) -> None:
+    """The CI clone as a repo made after fr 9.2 leaves it: `origin/fr` holds features and
+    ledger only (no root `settings.yaml`), the switch lives on `origin/fr-config`."""
+    tree = git(clone, "ls-tree", "origin/fr")
+    keep = "".join(
+        line + "\n" for line in tree.splitlines() if not line.endswith("\tsettings.yaml")
+    )
+    new_tree = subprocess.run(
+        ["git", "mktree"], cwd=clone, input=keep, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    commit = git(clone, "commit-tree", new_tree, "-m", "post 9.2 fr branch").strip()
+    git(clone, "update-ref", "refs/remotes/origin/fr", commit)
+    if not config_fetched:
+        git(clone, "update-ref", "-d", "refs/remotes/origin/fr-config")
+
+
+@pytest.mark.parametrize("index", ARTIFACT_READERS, ids=lambda i: str(i))
+def test_an_unfetched_configuration_branch_refuses_naming_the_ref_and_the_fetch(
+    ci: tuple[Path, Path, Path], facts: Path, index: int
+) -> None:
+    """A repo made after fr 9.2 names quiet only on `origin/fr-config`. With that branch
+    missing from the fetch, the checkout would read as `repo` and every artifact reader
+    would find nothing: it refuses instead (review p7-r3)."""
+    _, clone, home = ci
+    _post_9_2_shape(clone, config_fetched=False)
+    sha = git(clone, "rev-parse", "HEAD").strip()
+    code, out = _run(clone, home, _commands(sha, facts)[index])
+    assert code == 2, out
+    flat = " ".join(out.split())
+    assert "origin/fr-config" in flat and "git fetch origin fr-config" in flat, out
+
+
+def test_a_fetched_configuration_branch_reads_the_post_9_2_shape_as_quiet(
+    ci: tuple[Path, Path, Path], facts: Path
+) -> None:
+    _, clone, home = ci
+    _post_9_2_shape(clone, config_fetched=True)
+    sha = git(clone, "rev-parse", "HEAD").strip()
+    code, out = _run(clone, home, _commands(sha, facts)[2])
+    assert "git fetch origin" not in out, out
+    assert "alpha-spins" in out, out  # the merged feature's row is read from origin/fr
