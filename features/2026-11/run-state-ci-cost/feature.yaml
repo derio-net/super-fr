@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/run-state-ci-cost
+base: b0395a317227d4057c428258ad1202a4e0e51934
+heads:
+- 83c0912847103c8fe712ae8b5079b3e101a06e7a
+formerly:
+  features:
+  - feat__run-state-ci-cost
+  - moved__2026-11-29-run-state-ci-cost
+  spec: 2026-11-29-run-state-ci-cost
+  plans:
+    run-state-ci-cost: 2026-11-29-run-state-ci-cost
+  runs:
+    run-state-ci-cost: 2026-11-29-feat-run-state-ci-cost
+  acceptance_merged: 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa
+  merge_records:
+  - base: 59d978df33786d18b2c516cb2526abcfd448a1d4
+    heads:
+    - 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa
+    branch: moved/2026-11-29-run-state-ci-cost
+    merged: 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa
