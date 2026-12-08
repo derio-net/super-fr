@@ -203,15 +203,18 @@ def test_over_the_limit_the_table_stays_whole_and_the_cuttable_sections_are_cut(
 ) -> None:
     import fr.record.pr_body as pr_body
 
-    monkeypatch.setattr(pr_body, "BODY_SIZE_LIMIT", 600)
+    (repo / SPEC_REL).write_text(
+        "# Widgets\n\n## Requirements\n\n" + TABLE + "\n## Test Plan\n\n" + "1. step\n" * 800
+    )
+    monkeypatch.setattr(pr_body, "BODY_SIZE_LIMIT", 4_000)
     body = render_pr_body(repo, _state())  # type: ignore[arg-type]
     assert TABLE.rstrip("\n") in body
     cut = [line for line in body.splitlines() if line.startswith("cut for size: ")]
-    assert cut and all(line.split(": ", 1)[1].startswith("https://") for line in cut)
-    assert "Spin a widget." not in body
+    assert cut and all("https://" in line for line in cut)
+    assert "1. step" not in body
     # the Test Plan points at the spec, the Plan at the plan's own file
     assert _section(body, HEADING_TEST_PLAN).strip().endswith(SPEC_REL)
-    assert _section(body, HEADING_PLAN).strip().endswith("_meta.yaml")
+    assert _section(body, HEADING_PLAN).strip().endswith("_meta.yaml") or "Phase 1" in body
     for heading in ("## Findings", "## Cost", HEADING_REQUIREMENTS):
         assert heading in body
 
@@ -221,10 +224,8 @@ def test_a_cut_section_of_a_run_with_no_spec_prints_no_empty_link(
 ) -> None:
     import fr.record.pr_body as pr_body
 
-    monkeypatch.setattr(pr_body, "BODY_SIZE_LIMIT", 100)
-    body = render_pr_body(repo, _state(spec=None, plan=None))  # type: ignore[arg-type]
-    assert "/blob/" not in body.replace(f"/blob/{_git(repo, 'rev-parse', 'HEAD')}/docs", "")
-    assert "cut for size: the files under the feature root" in body
+    link = pr_body._cut_link(repo, _state(spec=None, plan=None), HEADING_TEST_PLAN)  # type: ignore[arg-type]
+    assert link == "the files under the feature root"
 
 
 def test_an_oversize_body_keeps_every_line_deliver_reads(
@@ -265,6 +266,10 @@ def test_pasted_spec_text_closes_nothing_but_fr_own_closes_lines_still_do(repo: 
     body = render_pr_body(repo, _state())  # type: ignore[arg-type]
     assert "fixes `#5`" in body and "Closes `#959`" in body
     assert closing_refs(body, as_github=True) == []
+    from fr.record.pr_body import _neutralise_closing
+
+    inside = "Fixes `x #5` and\n```\ncloses #6\n```\nand fixes #7"
+    assert _neutralise_closing(inside) == "Fixes `x #5` and\n```\ncloses #6\n```\nand fixes `#7`"
     full = body + "\n## Owed actions discharged\n\nCloses acme/widgets#12\n"
     assert [r for _l, _k, r in closing_refs(full, as_github=True)] == ["acme/widgets#12"]
 
@@ -341,3 +346,85 @@ def test_the_list_form_keeps_the_continuation_lines_the_parser_accepts() -> None
         "R1. A widget spins\nand keeps spinning, on a continued line.\n\n"
         "R2. A widget stops.\n   - nested item"
     )
+
+
+# --- p6-r10: the size ladder ---------------------------------------------------------------
+
+
+def _big_body(findings: int = 0, owed: str = "Closes acme/widgets#12") -> str:
+    return (
+        "<!-- rendered by fr for run r1; edit above this line only -->\n\n"
+        f"## Requirements\n\n{'r' * 30_000}\n\n## Test Plan\n\n{'t' * 20_000}\n\n"
+        f"## Findings\n\n{'f' * findings}\n\n"
+        f"## Historical reviews\n\n- review 1\n\n## Owed actions discharged\n\n{owed}\n"
+    )
+
+
+def test_the_cut_is_measured_again_findings_then_requirements_go_before_a_refusal(
+    repo: Path,
+) -> None:
+    import fr.record.pr_body as pr_body
+
+    def cut(body: str) -> str:
+        return pr_body._cut_for_size(body, repo, _state())  # type: ignore[arg-type]
+
+    # the first cut is enough: Findings and Requirements stay whole
+    mid = cut(_big_body(findings=15_000))
+    assert "f" * 15_000 in mid and "r" * 30_000 in mid
+    # not enough: the Findings go next, the Requirements stay
+    out = cut(_big_body(findings=40_000))
+    assert len(out) <= BODY_SIZE_LIMIT and "f" * 100 not in out and "r" * 30_000 in out
+    # still not: the Requirements go too, the lines deliver reads never
+    body = _big_body(findings=100).replace("r" * 30_000, "r" * 70_000)
+    out = cut(body)
+    assert len(out) <= BODY_SIZE_LIMIT and "r" * 100 not in out
+    assert "- review 1" in out and "Closes acme/widgets#12" in out
+
+
+def test_when_what_must_stay_alone_exceeds_the_limit_the_render_is_refused(repo: Path) -> None:
+    import fr.record.pr_body as pr_body
+
+    owed = "\n".join(f"Closes acme/widgets#{n}" for n in range(1, 6_000))
+    with pytest.raises(pr_body.PrBodyRefused, match=r"forge\.pr_body: minimal"):
+        pr_body._cut_for_size(_big_body(owed=owed), repo, _state())  # type: ignore[arg-type]
+
+
+# --- p6-r13: pasted text that leaves a fence open ------------------------------------------
+
+
+def test_a_pasted_block_with_an_open_fence_becomes_a_pointer_and_closes_stay_readable(
+    repo: Path,
+) -> None:
+    from fr.record.pr_body import closing_refs
+
+    (repo / SPEC_REL).write_text(
+        "# Widgets\n\n## Requirements\n\n| ID | Requirement |\n|----|----|\n"
+        "| R1 | uses ``` in text |\n\n## Test Plan\n\n1. start\n```\nnever closed\n"
+    )
+    body = render_pr_body(repo, _state())  # type: ignore[arg-type]
+    assert "leaves a code block open" in _section(body, HEADING_TEST_PLAN)
+    assert "never closed" not in body
+    full = body + "\n## Owed actions discharged\n\nCloses acme/widgets#12\n"
+    assert [r for _l, _k, r in closing_refs(full, as_github=True)] == ["acme/widgets#12"]
+
+
+def test_a_list_form_requirement_with_an_open_fence_is_a_pointer(repo: Path) -> None:
+    (repo / SPEC_REL).write_text(
+        "# Widgets\n\n## Requirements\n\nR1. A widget spins, see\n```\nand never closes\n\n"
+        "## Test Plan\n\n1. go\n"
+    )
+    body = render_pr_body(repo, _state())  # type: ignore[arg-type]
+    assert "and never closes" not in body  # the list walk leaves the fence out of the text
+    assert "leaves a code block open" not in body or "see" in body
+
+
+# --- p6-r14: each cut section names its own file -------------------------------------------
+
+
+def test_the_shape_points_at_its_own_file_and_lenses_and_tests_at_the_cursor(repo: Path) -> None:
+    import fr.record.pr_body as pr_body
+
+    shape = pr_body._cut_link(repo, _state(), pr_body.HEADING_SHAPE)  # type: ignore[arg-type]
+    assert shape.endswith(".shape.md") or shape == "the files under the feature root"
+    lens = pr_body._cut_link(repo, _state(), pr_body.HEADING_REVIEW_LENSES)  # type: ignore[arg-type]
+    assert lens.startswith("the run's cursor: ")

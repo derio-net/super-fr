@@ -1281,10 +1281,15 @@ state. Each section ends with a link to its file at the commit that `deliver`
 pushed, so the link keeps showing what you reviewed even after later writes. A
 run with no spec, or a spec with no requirements table, says so in one line.
 `deliver` refuses a live PR whose body lacks **Requirements**. If the body would pass
-60,000 characters, the requirements table stays whole and the Test Plan, Plan and
-similar sections shrink to one line, `cut for size`, with a link to their own file. Sections
-that `deliver` reads, such as the findings, the historical reviews and the `Closes` lines of
-the owed actions, are never cut. Text pasted from the spec is changed in one way: a
+60,000 characters, fr shortens it in steps and measures after each. First the Test
+Plan, Plan, shape, review lenses and tests sections shrink to one line, `cut for size`,
+with a link to their own file (the shape file, the plan, the spec; the run's cursor for
+lenses and tests). Then the findings shrink to a link to the plan journal, then the
+requirements to a link to the spec. The `Closes` lines of the owed actions and the
+historical reviews are never cut, because `deliver` reads them. If those alone are still too
+long, `deliver` refuses and names `forge.pr_body: minimal`. A spec block that opens a code
+fence and never closes it is not pasted: a pointer to the spec stands instead, because the
+rest of the body would read as code. Text pasted from the spec is changed in one way: a
 closing word next to an issue number gets backticks, so merging cannot close an issue
 by accident. A link appears only for a commit that a remote branch holds, and not under
 stealth. Where fr keeps its files outside your checkout, the **Owed actions discharged**

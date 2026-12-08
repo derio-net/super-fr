@@ -1744,12 +1744,27 @@ _NEUTRAL_REF = re.compile(rf"(?<!`)(?:{_ISSUE_REF_GITHUB.pattern})")
 
 def _neutralise_closing(text: str) -> str:
     """Pasted spec text must not close an issue at merge: on every line that carries a
-    closing keyword, each issue reference is wrapped in backticks (GitHub acts on neither a
-    code span nor fr's own `closing_refs`). fr's own `Closes` lines never pass here."""
+    closing keyword, each issue reference outside a code span or fenced block is wrapped
+    in backticks (GitHub acts on neither a code span nor fr's own `closing_refs`). fr's
+    own `Closes` lines never pass here."""
     out = []
+    fence: str | None = None
     for line in text.split("\n"):
-        if _KEYWORD.search(line):
-            line = _NEUTRAL_REF.sub(lambda m: f"`{m.group(0)}`", line)
+        m = _FENCE.match(line)
+        if fence is None and m:
+            fence = m.group(1)[0]
+        elif fence is not None and m and m.group(1)[0] == fence and not m.group(2).strip():
+            fence = None
+        elif fence is None and _KEYWORD.search(line):
+            spans = [(c.start(), c.end()) for c in _CODE_SPAN.finditer(line)]
+            line = _NEUTRAL_REF.sub(
+                lambda r, spans=spans: (  # type: ignore[misc]
+                    r.group(0)
+                    if any(lo <= r.start() < hi for lo, hi in spans)
+                    else f"`{r.group(0)}`"
+                ),
+                line,
+            )
         out.append(line)
     return "\n".join(out)
 
@@ -1778,6 +1793,14 @@ def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
         return None
 
 
+def _fence_pointer(repo_root: Path, rel: str) -> str:
+    """One line instead of a pasted block that opens a code fence it never closes: the rest of
+    the body would read as code, and the `Closes` lines would stop closing their issues."""
+    url = _pinned_link(repo_root, rel)
+    where = f"[the spec at the pushed commit]({url})" if url else f"`{rel}`"
+    return f"Not pasted, because it leaves a code block open: see {where}."
+
+
 def _requirements(repo_root: Path, state: RunState) -> str:
     """The `## Requirements` body: the spec's table, verbatim, collapsed, then a link to
     the spec file. A run with no spec, and a spec with no table, say so in one line."""
@@ -1790,6 +1813,8 @@ def _requirements(repo_root: Path, state: RunState) -> str:
     table = requirements_text(text)
     if table is None:
         return f"The spec `{rel}` has no Requirements table."
+    if leaves_fence_open(table):
+        return _fence_pointer(repo_root, rel)
     return _details(
         "Requirements",
         _neutralise_closing(table),
@@ -1811,6 +1836,8 @@ def _test_plan(repo_root: Path, state: RunState) -> str:
         section = None
     if section is None or not section.strip():
         return f"The spec `{rel}` has no Test Plan."
+    if leaves_fence_open(section):
+        return _fence_pointer(repo_root, rel)
     return _details(
         "Test Plan",
         _neutralise_closing(section.strip("\n")),
@@ -1856,51 +1883,92 @@ def _plan_phases(repo_root: Path, state: RunState) -> str:
 
 
 _CUTTABLE = (HEADING_TEST_PLAN, HEADING_PLAN, HEADING_SHAPE, HEADING_REVIEW_LENSES, HEADING_TESTS)
-"""The sections `_cut_for_size` may shorten: none holds a line `deliver` reads. Requirements
-stays whole; Findings, Historical reviews, the owed `Closes` lines, the verification and
-operations sections and the settle, proportionality and cost sections are never cut."""
+"""The sections `_cut_for_size` shortens first: none holds a line `deliver` reads."""
 
 
 def _cut_link(repo_root: Path, state: RunState, heading: str) -> str:
-    """Where a cut section's content lives: its own file at the pushed commit, else a plain
-    pointer (never a link with no file)."""
-    from fr.artifacts.paths import artifact_root
+    """Where a cut section's content lives, as the words after `cut for size: `: the Test
+    Plan's and Requirements' spec, the Plan's own file, the Shape's `<run>.shape.md`, the
+    Findings' plan journal, and for the review lenses and tests the run's cursor. Always a
+    link to a pushed commit, else a plain pointer, never an empty link."""
     from fr.requirements import run_spec
     from fr.run.model import run_path
+    from fr.shape import shape_path
 
     rel: str | None
-    if heading == HEADING_TEST_PLAN:
+    prefix = ""
+    if heading in (HEADING_TEST_PLAN, HEADING_REQUIREMENTS):
         rel = run_spec(state)
     elif heading == HEADING_PLAN:
-        plan = next(
-            (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
-            None,
-        )
+        plan = _plan_rel(state)
         rel = f"{plan}/_meta.yaml" if plan else None
+    elif heading == "## Findings":
+        plan = _plan_rel(state)
+        rel = None
+        if plan:
+            from fr.journal.model import journal_path
+
+            rel = _under_root(repo_root, journal_path(repo_root, "plan", Path(plan).name))
+    elif heading == HEADING_SHAPE:
+        rel = _under_root(repo_root, shape_path(repo_root, state.run))
     else:
-        try:
-            rel = run_path(repo_root, state.run).relative_to(artifact_root(repo_root)).as_posix()
-        except ValueError:
-            rel = None
-    return (_pinned_link(repo_root, rel) if rel else None) or "the files under the feature root"
+        prefix = "the run's cursor: "
+        rel = _under_root(repo_root, run_path(repo_root, state.run))
+    return prefix + (
+        (_pinned_link(repo_root, rel) if rel else None) or "the files under the feature root"
+    )
 
 
-def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
-    """R18: over `BODY_SIZE_LIMIT`, the requirements table stays whole and the sections of
-    `_CUTTABLE` are cut to one line, `cut for size: <link to their own file>`. Every other
-    section is kept in full, because `deliver` reads lines of them (the `Closes` lines that
-    close the owed issues, the historical reviews, the findings). The headings stay."""
-    if len(body) <= BODY_SIZE_LIMIT:
-        return body
+def _plan_rel(state: RunState) -> str | None:
+    return next(
+        (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+        None,
+    )
+
+
+def _under_root(repo_root: Path, path: Path) -> str | None:
+    from fr.artifacts.paths import artifact_root
+
+    try:
+        return path.relative_to(artifact_root(repo_root)).as_posix()
+    except ValueError:
+        return None
+
+
+def _cut_section(body: str, headings: Sequence[str], repo_root: Path, state: RunState) -> str:
     out: list[str] = []
     for part in body.split("\n\n## "):
         heading = "## " + part.split("\n", 1)[0].removeprefix("## ")
-        if heading in _CUTTABLE:
+        if heading in headings:
             link = _cut_link(repo_root, state, heading)
             out.append(f"{heading.removeprefix('## ')}\n\ncut for size: {link}")
         else:
             out.append(part)
     return "\n\n## ".join(out)
+
+
+def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
+    """R18, in the order it is applied, measuring after each step: over `BODY_SIZE_LIMIT`,
+    (1) the `_CUTTABLE` sections are cut to one line, `cut for size: <link to their own
+    file>`; (2) the Findings are cut to a link to the plan journal; (3) the Requirements
+    are cut to a link to the spec; (4) still over, the render is refused, naming the durable
+    render and `forge.pr_body: minimal`. `deliver` reads only the headings, the owed
+    `Closes` lines and the historical-review lines, so those are never cut. The headings
+    stay."""
+    steps = ((*_CUTTABLE,), ("## Findings",), (HEADING_REQUIREMENTS,))
+    for headings in steps:
+        if len(body) <= BODY_SIZE_LIMIT:
+            return body
+        body = _cut_section(body, headings, repo_root, state)
+    if len(body) > BODY_SIZE_LIMIT:
+        raise PrBodyRefused(
+            f"the PR body is {len(body):,} characters after every section deliver does not "
+            f"read was cut, over the forge's limit of {BODY_SIZE_LIMIT:,}: what is left are the "
+            "owed `Closes` lines and the historical reviews, which must stay. Set "
+            "`forge.pr_body: minimal` to keep the live body plain and the full render in "
+            "the durable `runs/<run-id>.pr-body.md`, or split the work"
+        )
+    return body
 
 
 def render_pr_body(repo_root: Path, state: RunState) -> str:
