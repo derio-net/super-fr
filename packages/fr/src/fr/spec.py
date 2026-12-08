@@ -719,11 +719,18 @@ NOTHING_TO_WALK: Final = "nothing to walk"
 declares that it has nothing to walk (spec 2026-12-03-metadata-off-product-branch R10)."""
 
 
+_NOTHING_TO_WALK_RE: Final = re.compile(rf"{NOTHING_TO_WALK}\b", re.IGNORECASE)
+
+
 def declares_nothing_to_walk(step: Step) -> bool:
-    """Whether *step* declares nothing to walk: its text, the gate tag and the op, probe
-    and rows pointers removed, starts with `Nothing to walk` (any case). `deliver` records
-    the outcome "not applicable" for such a step, so the close-out never holds on it."""
-    return step.text.strip().casefold().startswith(NOTHING_TO_WALK)
+    """Whether *step* declares nothing to walk: a step no gate owns (no gate tag, no op or
+    probe pointer) whose text, its rows pointer removed, starts with the words `Nothing to
+    walk` (any case, ending on a word boundary). `deliver` records the outcome "not
+    applicable" for such a step, so the close-out never holds on it. A step a gate owns
+    is that gate's to walk: deliver never discharges it (review p5-r2)."""
+    if step.gate is not None or step.op is not None or step.probes:
+        return False
+    return _NOTHING_TO_WALK_RE.match(step.text.strip()) is not None
 
 
 test_plan_steps.__test__ = False  # type: ignore[attr-defined]  # not a pytest test

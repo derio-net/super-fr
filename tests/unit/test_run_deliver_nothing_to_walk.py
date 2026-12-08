@@ -29,8 +29,14 @@ JOURNAL = Path("docs/superpowers/journals/specs/spec.md")
     ("item", "expected"),
     [
         ("Nothing to walk: the change is internal.", True),
-        ("[tester] Nothing to walk, the page is unchanged.", True),
         ("(rows: r1) nothing to walk here.", True),
+        ("Nothing to walk.", True),
+        # a step a gate owns is that gate's to walk: deliver never discharges it (p5-r2)
+        ("[tester] Nothing to walk, the page is unchanged.", False),
+        ("[devops@prod] Nothing to walk.", False),
+        ("(op: o1) Nothing to walk.", False),
+        # a word boundary: a walkthrough is something to walk
+        ("Nothing to walkthrough the page.", False),
         ("Walk the page; nothing to walk elsewhere.", False),
         ("Run the widget.", False),
     ],
