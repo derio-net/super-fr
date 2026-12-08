@@ -84,7 +84,7 @@ def show_cmd(
     """Print where a spec is: its absolute path and its forge link.
 
     Finds a live or an archived spec by slug under any placement (under quiet and stealth it
-    is read from the artifact branch, with no worktree). An unknown slug, or one two
+    is read from this workspace's checkout of the artifact branch, then from the fetched branch; no worktree is made). An unknown slug, or one two
     features hold, exits 2.
     """
     from fr.settings import SettingsError

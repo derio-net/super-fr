@@ -283,7 +283,8 @@ first, as in any other command, and finds nothing of this checkout's own to migr
 names the fetch to run, `git fetch origin fr`. It never answers as if no artifact existed.
 
 To find a spec by its name under any placement, run `fr spec show <slug>`. It prints the
-absolute path of the file and its link on the forge.
+absolute path of the file and its link on the forge. A spec written in your workspace and not
+pushed yet is found too, and has no link until it is pushed.
 
 ## Which three shipped bugs shaped the design?
 

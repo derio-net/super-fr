@@ -1,7 +1,8 @@
 """Where a spec is, by its slug (spec 2026-12-03-metadata-off-product-branch R20).
 
 Under `repo` a spec is a file in the checkout; under quiet and stealth it sits below
-`features/<feature-id>/` on the artifact branch, which `fr.artifacts.view` reads at its ref
+`features/<feature-id>/` on the artifact branch: in the workspace's own checkout of it when
+that is here (a spec not yet pushed counts), else as `fr.artifacts.view` reads it at its ref
 with no worktree. `locate_spec` answers with the absolute path the spec has (or would have)
 in the placement's checkout and its forge link, so a skill or a person names a spec by slug
 and never builds the path by hand. It refuses an unknown slug (naming the placement and the
@@ -69,12 +70,45 @@ def _repo(root: Path, slug: str) -> list[SpecLocation]:
     return hits
 
 
-def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocation], str]:
-    from fr._hosts import blob_url
-    from fr.artifacts.view import view_for
+def _live(root: Path, slug: str) -> dict[tuple[str, str], Path]:
+    """The specs the placement's own checkout holds right now, written there and perhaps
+    not yet pushed: (feature id, kind) -> path. Empty when the checkout is not on this host
+    (a forge's detached checkout is read from the fetched ref alone) and never made here."""
+    space = paths.read_space(root)
+    if paths.is_snapshot(space):
+        return {}
+    found: dict[tuple[str, str], Path] = {}
+    for froot in paths.feature_roots(space):
+        for kind in SPEC_KINDS:
+            for name in _names(slug):
+                path = paths.below(froot, kind) / name
+                if path.is_file():
+                    found[(froot.name, kind)] = path
+    return found
 
+
+def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocation], str]:
+    """Quiet and stealth: the live checkout first (a spec written there and not yet pushed
+    is the spec, review p7-r4), then the fetched artifact branch for the rest. A spec on
+    both is one hit; it gets a forge link only when the branch holds it."""
+    from fr._hosts import blob_url
+    from fr.artifacts.view import ViewUnreachable, view_for
+
+    live = _live(root, slug)
     view = view_for(root)
-    sha = view.tip()
+    try:
+        sha = view.tip()
+        pushed = {
+            (fid, kind): name
+            for kind in SPEC_KINDS
+            for fid, files in view.every(kind).items()
+            for name in _names(slug)
+            if name in files
+        }
+    except ViewUnreachable:
+        if not live:
+            raise
+        sha, pushed = "", {}
     if placement == paths.QUIET:
         from fr.placement.quiet import worktree_path
 
@@ -82,19 +116,11 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
     else:
         base = view.repo / view.prefix
     hits: list[SpecLocation] = []
-    for kind in SPEC_KINDS:
-        for fid, files in view.every(kind).items():
-            for name in _names(slug):
-                if name in files:
-                    rel = f"{view.prefix}/{fid}/{paths.KIND_DIRS[kind]}/{name}"
-                    hits.append(
-                        SpecLocation(
-                            paths.below(base / fid, kind) / name,
-                            blob_url(view.repo, sha, rel),
-                            kind,
-                            fid,
-                        )
-                    )
+    for fid, kind in sorted({*live, *pushed}):
+        path = live.get((fid, kind)) or paths.below(base / fid, kind) / pushed[(fid, kind)]
+        rel = f"{view.prefix}/{fid}/{paths.KIND_DIRS[kind]}/{path.name}"
+        url = blob_url(view.repo, sha, rel) if (fid, kind) in pushed else None
+        hits.append(SpecLocation(path, url, kind, fid))
     return hits, view.ref or "the default ref"
 
 

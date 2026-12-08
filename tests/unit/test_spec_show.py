@@ -122,3 +122,34 @@ def test_stealth_links_the_tracking_repo(stealthy: Product) -> None:
 
 def test_no_test_wrote_outside_its_sandbox(quiet: Product, tmp_path: Path) -> None:
     assert Path(os.getcwd()).resolve().is_relative_to(tmp_path.resolve())
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["unsaved", "committed-unpushed"])
+def test_quiet_finds_a_spec_the_fr_worktree_holds_but_the_branch_does_not_yet(
+    quiet: Product, committed: bool
+) -> None:
+    """A spec written in this workspace's `fr` worktree and not pushed is the spec: R20's
+    `--spec "$(fr spec show <slug> --path)"` is what fr-brainstorming-and-plan runs before
+    anything is pushed (review p7-r4)."""
+    from fr.placement.quiet import worktree_path
+
+    quiet.feature("a")  # the feature root exists on the branch, with no spec yet
+    d = quiet.feature_root("a") / KIND_DIRS["spec"]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / NAME).write_text("# not pushed\n")
+    if committed:
+        quiet.fr_commit("a", "chore(fr): spec", push=False)
+    got = _show(SLUG)
+    assert got.exit_code == 0, got.output
+    path, url = _lines(got.stdout)
+    assert path == str(worktree_path(quiet.root) / "features/feat__a" / KIND_DIRS["spec"] / NAME)
+    assert url.startswith("url: none")
+    assert _lines(_show(SLUG, "--path").stdout) == [path]
+
+
+def test_quiet_a_pushed_spec_is_still_linked_when_the_worktree_holds_it(quiet: Product) -> None:
+    _spec(quiet, "a")
+    git(quiet.root, "remote", "set-url", "origin", FORGE)
+    got = _show(SLUG)
+    assert got.exit_code == 0, got.output
+    assert _lines(got.stdout)[1].startswith(f"url: {LINK}/")
