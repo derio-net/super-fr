@@ -721,3 +721,9 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_write
     why: 'R16: the driver''s export test is deleted; the manual export guard keeps its
       own test'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_green_recorded_export_pr_is_merged_at_its_recorded_head_and_recorded
+    why: 'R16: the export PR is no longer a queue entry the driver opens'
