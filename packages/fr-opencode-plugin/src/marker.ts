@@ -400,6 +400,10 @@ export function frEnabled(toplevel: string): boolean {
   } catch {
     // no profiles
   }
+  // Either artifact root, for good (spec 2026-12-09-quiet-cutover R48).
+  if (isDir(`${toplevel}/docs/fr/plans`)) return true; // fr-paths-fallback
+  if (isDir(`${toplevel}/docs/fr/implemented/plans`)) return true; // fr-paths-fallback
+  if (isDir(`${toplevel}/docs/fr/archived-plans`)) return true; // fr-paths-fallback
   if (isDir(`${toplevel}/docs/superpowers/plans`)) return true; // fr-paths-fallback
   if (isDir(`${toplevel}/docs/superpowers/implemented/plans`)) return true; // fr-paths-fallback
   if (isDir(`${toplevel}/docs/superpowers/archived-plans`)) return true; // fr-paths-fallback

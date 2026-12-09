@@ -62,6 +62,16 @@ describe("resolveMarker", () => {
     expect(result.frEnabled).toBe(true);
   });
 
+  // Spec 2026-12-09-quiet-cutover R48: either root makes a repo fr-enabled, for good.
+  for (const rel of ["plans", "implemented/plans", "archived-plans"].flatMap((below) =>
+    [ARTIFACT_ROOT, OLD_ARTIFACT_ROOT].map((root) => `${root}/${below}`),
+  )) {
+    test(`frEnabled is true when only ${rel} exists`, () => {
+      mkdirSync(join(repo, rel, "x"), { recursive: true });
+      expect(resolveMarker(join(repo, "README.md")).frEnabled).toBe(true);
+    });
+  }
+
   test(`frEnabled is true when a ${ARTIFACT_ROOT}/plans dir exists`, () => {
     mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     const result = resolveMarker(join(repo, "README.md"));
@@ -643,7 +653,7 @@ describe("the quiet fr worktree and the stealth tracking clone (pr1431-r6)", () 
 // differ fail closed; the fr-config worktree and the stealth configuration clone are write
 // targets; the allowlist is `.fr/isolation-allow` with `.fr-isolation-allow` as fallback.
 import { matchesAllowlist, SWITCH_LOCATIONS } from "../src/marker";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT, OLD_ARTIFACT_ROOT } from "./artifact-root";
 
 function configSwitch(dir: string, settings = "placement: quiet\n", addOrigin = true): void {
   if (addOrigin) sh("git", ["remote", "add", "origin", "https://example.com/org/repo.git"], dir);

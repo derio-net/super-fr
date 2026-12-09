@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 from tests.unit.hooks_tree import open_hooks
 
@@ -947,3 +947,17 @@ def test_the_shell_library_and_the_plugin_name_the_same_switch_locations() -> No
         text = source.read_text()
         assert "cat-file -p refs/remotes/origin/fr" not in text
         assert '"cat-file", "-p", "refs/remotes/origin/fr' not in text
+
+
+# --- R48: either artifact root makes a repo fr-enabled, for good ---------------------
+
+
+@pytest.mark.parametrize("root", [ARTIFACT_ROOT, OLD_ARTIFACT_ROOT], ids=["new", "old"])
+@pytest.mark.parametrize("below", ["plans", "implemented/plans", "archived-plans"])
+def test_either_root_makes_a_repo_fr_enabled(tmp_path: Path, root: str, below: str) -> None:
+    """Spec 2026-12-09-quiet-cutover R48: an unmigrated repo's base clone stays gated, and
+    a renamed one is gated too, whether or not an `fr` can answer."""
+    repo = fr_repo(tmp_path, fr_enabled=False)
+    assert enabled(repo, NO_FR) == 1
+    (repo / root / below / "x").mkdir(parents=True)
+    assert enabled(repo, NO_FR) == 0

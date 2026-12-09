@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -203,7 +203,9 @@ OLD_PROFILE = 'plan:\n  filename: "YYYY-MM-DD--{layer}--{details}.md"\n'
 def _repo_with_only_the_old_plan_config(root: Path) -> None:
     """A plan whose name passes the default profile and fails the old file's `{layer}` one,
     so the exit code says which profile validated it."""
-    (root / f"{ARTIFACT_ROOT}/plan-config.yaml").write_text(OLD_PROFILE)
+    # The configuration kinds lived below the OLD root (LEGACY_CONFIG).
+    (root / f"{OLD_ARTIFACT_ROOT}").mkdir(parents=True, exist_ok=True)
+    (root / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml").write_text(OLD_PROFILE)
     (root / f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n\n**Status:** Draft\n")
 
 
@@ -240,3 +242,23 @@ def test_without_a_usable_fr_the_transition_counts_as_ended(repo: Path) -> None:
     res = _run(repo, None)
     assert res.returncode == 0, (res.stdout, res.stderr)
     assert "fr migrate artifacts --yes" in res.stderr
+
+
+# --- R48: the fr-absent fallback reads the new root, and the old one while only it exists ---
+
+
+def test_without_fr_the_validator_reads_the_new_root(repo: Path) -> None:
+    _repo_with_a_plan(repo)  # below docs/fr
+    res = _run(repo, None)
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert "2026-01-01-x" in res.stdout + res.stderr
+
+
+def test_without_fr_a_repo_still_on_the_old_root_is_validated_there(tmp_path: Path) -> None:
+    root = tmp_path / "old"
+    (root / f"{OLD_ARTIFACT_ROOT}/plans").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / f"{OLD_ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n")
+    res = _run(root, None)
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert "2026-01-01-x" in res.stdout + res.stderr

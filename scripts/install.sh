@@ -297,6 +297,62 @@ RETIRED_OPENCODE_AGENTS=(
 # parse before it is written back. A failure only warns: the install goes on. When
 # the write-back fails, the copy stays as the recoverable edit (cleanup_tmps still
 # removes it if the install later fails). The crontab is never edited, only named.
+# The plan-validation PostToolUse hook's command: either artifact root's plans (spec
+# 2026-12-09-quiet-cutover R48: a repo not yet renamed keeps docs/superpowers).
+fr_plan_hook_command() {
+  cat <<'CMD'
+bash -c 'FILE=$(cat | jq -r ".tool_input.file_path // .tool_response.filePath // empty"); case "$FILE" in */docs/fr/plans/*.md|*/docs/superpowers/plans/*.md) REPO_ROOT=$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel 2>/dev/null); [ -x "$REPO_ROOT/scripts/validate-plans.sh" ] && "$REPO_ROOT/scripts/validate-plans.sh" "$FILE" 2>&1 || true;; esac'
+CMD
+}
+# fr's own older command, byte for byte, which named only the old root: replaced in place.
+fr_old_plan_hook_command() {
+  cat <<'CMD'
+bash -c 'FILE=$(cat | jq -r ".tool_input.file_path // .tool_response.filePath // empty"); case "$FILE" in */docs/superpowers/plans/*.md) REPO_ROOT=$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel 2>/dev/null); [ -x "$REPO_ROOT/scripts/validate-plans.sh" ] && "$REPO_ROOT/scripts/validate-plans.sh" "$FILE" 2>&1 || true;; esac'
+CMD
+}
+# The hook in settings.json: fr's older one is rewritten to match both roots, the current one
+# is left as it is, a hook fr did not write is left alone, and none prints the hint.
+ensure_plan_hook() {
+  local settings="$1" new old tmp
+  if [ ! -f "$settings" ]; then
+    warn "  WARNING: $settings not found — skipping hook check"
+    return 0
+  fi
+  new="$(fr_plan_hook_command)"
+  old="$(fr_old_plan_hook_command)"
+  if command -v jq &>/dev/null \
+     && jq -e --arg c "$new" '[.. | strings | select(. == $c)] | length > 0' "$settings" >/dev/null 2>&1; then
+    echo "  PostToolUse plan hook already present — skipping"
+    return 0
+  fi
+  if command -v jq &>/dev/null \
+     && jq -e --arg c "$old" '[.. | strings | select(. == $c)] | length > 0' "$settings" >/dev/null 2>&1; then
+    tmp="$(mktemp "${settings}.XXXXXX")"
+    if jq --arg o "$old" --arg n "$new" \
+         'walk(if type == "string" and . == $o then $n else . end)' "$settings" > "$tmp" \
+       && [ -s "$tmp" ] && jq -e . "$tmp" >/dev/null 2>&1; then
+      mv "$tmp" "$settings"
+      echo "  PostToolUse plan hook updated to match docs/fr as well as docs/superpowers"
+    else
+      rm -f "$tmp"
+      warn "  WARNING: could not update the plan hook in $settings; edit it by hand"
+    fi
+    return 0
+  fi
+  if grep -q "validate-plans" "$settings"; then
+    echo "  PostToolUse hook naming validate-plans already present (not fr's own) — left alone"
+    return 0
+  fi
+  echo ""
+  echo "  NOTE: Manual settings.json edit required. Add this PostToolUse hook:"
+  if command -v jq &>/dev/null; then
+    jq -n --arg c "$new" \
+      '{matcher: "Edit|Write", hooks: [{type: "command", command: $c, statusMessage: "Validating plan..."}]}'
+  else
+    printf '%s\n' "  command: $new"
+  fi
+}
+
 cleanup_vk_residue() {
   local vk_wrapper="${VK_BRIDGE_WRAPPER_PATH:-$HOME/.local/bin/vk-bridge}"
   local tmp="$MCP_CONFIG.tmp" had_wrapper=0 cron=""
@@ -915,29 +971,8 @@ fi
 # 8. Remove what earlier installs wrote for the VibeKanban runner (silent when none)
 cleanup_vk_residue
 
-# 9. PostToolUse hook hint
-if [ ! -f "$SETTINGS" ]; then
-  warn "  WARNING: $SETTINGS not found — skipping hook check"
-else
-  if grep -q "validate-plans" "$SETTINGS"; then
-    echo "  PostToolUse hook already present — skipping"
-  else
-    echo ""
-    echo "  NOTE: Manual settings.json edit required. Add this PostToolUse hook:"
-    cat << 'HOOK'
-    {
-      "matcher": "Edit|Write",
-      "hooks": [
-        {
-          "type": "command",
-          "command": "bash -c 'FILE=$(cat | jq -r \".tool_input.file_path // .tool_response.filePath // empty\"); case \"$FILE\" in */docs/superpowers/plans/*.md) REPO_ROOT=$(git -C \"$(dirname \"$FILE\")\" rev-parse --show-toplevel 2>/dev/null); [ -x \"$REPO_ROOT/scripts/validate-plans.sh\" ] && \"$REPO_ROOT/scripts/validate-plans.sh\" \"$FILE\" 2>&1 || true;; esac'",
-          "statusMessage": "Validating plan..."
-        }
-      ]
-    }
-HOOK
-  fi
-fi
+# 9. PostToolUse plan-validation hook
+ensure_plan_hook "$SETTINGS"
 
 # 10. fr CLI
 if command -v uv &>/dev/null; then

@@ -702,11 +702,17 @@ FALLBACK_LINES: dict[str, list[str]] = {
         'acceptance_dir="$repo_root/docs/acceptance" # fr-paths-fallback',
     ],
     "plugins/super-fr/hooks/lib/fr-isolation-decision.sh": [
+        '[ -d "$1/docs/fr/plans" ] && return 0  # fr-paths-fallback',
+        '[ -d "$1/docs/fr/implemented/plans" ] && return 0  # fr-paths-fallback',
+        '[ -d "$1/docs/fr/archived-plans" ] && return 0  # fr-paths-fallback',
         '[ -d "$1/docs/superpowers/plans" ] && return 0  # fr-paths-fallback',
         '[ -d "$1/docs/superpowers/implemented/plans" ] && return 0  # fr-paths-fallback',
         '[ -d "$1/docs/superpowers/archived-plans" ] && return 0  # fr-paths-fallback',
     ],
     "packages/fr-opencode-plugin/src/marker.ts": [
+        "if (isDir(`${toplevel}/docs/fr/plans`)) return true; // fr-paths-fallback",
+        "if (isDir(`${toplevel}/docs/fr/implemented/plans`)) return true; // fr-paths-fallback",  # noqa: E501
+        "if (isDir(`${toplevel}/docs/fr/archived-plans`)) return true; // fr-paths-fallback",  # noqa: E501
         "if (isDir(`${toplevel}/docs/superpowers/plans`)) return true; // fr-paths-fallback",
         "if (isDir(`${toplevel}/docs/superpowers/implemented/plans`)) return true; // fr-paths-fallback",  # noqa: E501
         "if (isDir(`${toplevel}/docs/superpowers/archived-plans`)) return true; // fr-paths-fallback",  # noqa: E501
