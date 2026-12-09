@@ -130,3 +130,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### d-follow-s2 · decision · R48 and the rehearsal follow spec 2026-12-09-epics-off-repo (S2, #1958)
 
 Operator direction after S2 delivered: amend R48 (archived artifacts land at live paths with a closeout: true record, epics in the epic root, README at the top of fr), extend R45's rehearsal and Test Plan item 1 with S2's four checks, spell the epic root and README through paths.EPIC_ROOT_DIR and paths.README_FILE, add no implemented/ reader under quiet. Plan phases 4 (P4.T2.S1) and 8 (P8.T1.S1, check 5a) amended to match; S2's move.py code is kept as it landed.
+
+<!-- fr:journal kind=decision scope=spec id=d-no-reverse-move created=2026-12-09T19:01:19+00:00 decided_by=operator -->
+### d-no-reverse-move · decision · The rehearsal checks no reverse move: the move is one-way
+
+R45 asked the rehearsal to prove that a reverse move restores the artifact trees and configuration. Epic decisions D24 and D31, and spec 2026-12-09-epics-off-repo R12 (merged with S2), make the move from repo to quiet one-way. The operator chose 'Drop the reverse check (Recommended)'. R45, plan steps P4.T2.S1/S2 and P8.T1.S1 check (8)/S2, the plan prose, op removal-pr and row placement-move-rehearsed no longer mention a reverse move.
