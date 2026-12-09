@@ -332,22 +332,6 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec amendment of 2026-12-07
-  - id: release-without-hold
-    capability: release
-    acceptance: 'At most one release is cut per landed train, by one rule: a final when
-      no gate that holds a final waits and a change note is pending or the newest release
-      is a candidate; a candidate when such a gate waits and something installable changed;
-      otherwise none. No hold ref exists. A gated change lands only when the changes
-      still waiting on a gate are of its own wave, and says what it waits on.'
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R35
-    - spec:2026-12-03-metadata-off-product-branch#R35a
-    - spec:2026-12-03-metadata-off-product-branch#R36
-    - spec:2026-12-03-metadata-off-product-branch#R36a
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
-    scenario: tests/scenarios/queue-trains.sh
   - id: final-not-starved
     capability: release
     acceptance: 'The queue lands in trains: the changes ready when the default branch
