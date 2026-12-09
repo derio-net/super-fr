@@ -45,3 +45,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### d-cutover-renumbered · decision · cutover has seven phases after its review: a new phase 1 puts every path behind the constant, and the old phases 1 to 6 are 2 to 7
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p2-1 created=2026-12-09T10:06:07+00:00 -->
+### phase-split-2026-12-07-cutover-p2-1 · decision · risk-first: the value of the root constant flips, with its refusal, migration and hooks, only after phase 1 made the suite independent of the literal
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
