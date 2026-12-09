@@ -145,3 +145,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d29 · decision · each plan's ops.yaml holds the operations at its end; the shared Test Plan carries row pointers only
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-ops-per-plan, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d30 created=2026-12-09T09:19:33+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-move-switch-after-verify -->
+### d30 · decision · the move creates fr-config at its switch step, after copy and verify, not first: a move that stops early must not leave a repo that reads quiet over an empty fr branch (second plan review, q2-8)
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-move-switch-after-verify, when the spec was split into this epic.
