@@ -160,3 +160,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d32 · decision · fr run adopt takes an unstarted plan from a moved/<spec> feature root by moving it into the caller's feature root in one commit on fr (q2-2)
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-adopt-moved-plan, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d33 created=2026-12-09T09:19:40+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-r33-push-record -->
+### d33 · decision · R33 reads push times from the repository activity log, not the PR timeline
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-r33-push-record, when the spec was split into this epic.
