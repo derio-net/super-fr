@@ -105,3 +105,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p8 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p9 created=2026-12-09T10:05:46+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p9 · decision · ask: R35a and R56, the release program and the release commit per slot
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
