@@ -110,3 +110,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d22 · decision · the two gates are named ops-pre and ops-post
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-gate-names-ops, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d23 created=2026-12-09T09:19:17+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-four-plans -->
+### d23 · decision · four plans; the queue's forge port and GitLab adapter move to #1939
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-four-plans, when the spec was split into this epic.
