@@ -171,14 +171,14 @@ def repo_with_artifacts(tmp_path: Path) -> Path:
 
 CONFIG_FILES: dict[str, str] = {
     ".fr/ci.yaml": "# ci\ntests: local\n",
-    ".fr/docs.yaml": "# docs\n",
-    ".fr/lenses.yaml": "# lenses\n",
-    ".fr/triage.yaml": "# triage\n",
-    ".fr/ops.yaml": "# ops\n",
+    ".fr/docs.yaml": "# docs\npages: []\n",
+    ".fr/lenses.yaml": "# lenses\nlenses: {}\n",
+    ".fr/triage.yaml": "# triage\nmerge_method: merge\n",
+    ".fr/ops.yaml": "# ops\nops: []\n",
     ".fr/debt.yaml": "stale_days: 30\n",
     ".fr/candidate-install": "#!/bin/sh\nexit 0\n",
-    ".fr/plan-config.yaml": "# plan-config\n",
-    ".fr/profiles.yaml": "# profiles\n",
+    ".fr/plan-config.yaml": '# plan-config\nplan:\n  filename: "YYYY-MM-DD-{name}.md"\n',
+    ".fr/profiles.yaml": "# profiles\nschema_version: 3\nprofiles: {}\n",
 }
 """Every `.fr/` file of the product the move carries to `fr-config` (R43a)."""
 PRODUCT_SETTINGS = (
