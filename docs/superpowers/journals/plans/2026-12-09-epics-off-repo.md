@@ -120,3 +120,8 @@ Reviewer probed commit_epic (R3) under quiet and stealth, R5-R10, R14 and repo-p
 ### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: push_ref_cas reports a transport failure as PushRefusedError, so root.py says "origin refused the push" for a network error (phase 1)
 
 True, but the wording comes from triage/gitseam.py push_ref_cas, which predates this change; this phase only calls it.
+
+<!-- fr:journal kind=decision scope=plan id=dispatch-untiered-p2 created=2026-12-09T13:22:08+00:00 phase=2 -->
+### dispatch-untiered-p2 · decision · phase 2 dispatched untiered: tier hard has no fr models binding, so it runs on the session model (phase 2)
+
+fr models resolve prints nothing for hard; the untiered fr-phase-executor was used, as for phase 1.
