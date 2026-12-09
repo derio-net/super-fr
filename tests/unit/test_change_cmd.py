@@ -209,3 +209,35 @@ def test_stealth_target_is_checked_before_any_write(tmp_path: Path) -> None:
     with pytest.raises(SettingsError, match="symlink|leaves|plain"):
         write._stealth(root, space, "feat__a", model.dump(model.Fragment("patch", "x")))
     assert list(outside.iterdir()) == []
+
+
+def test_quiet_refuses_a_symlinked_feature_root(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    quiet.ensure_worktree(quiet_repo)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (quiet.worktree_path(quiet_repo) / "features").mkdir(exist_ok=True)
+    (quiet.worktree_path(quiet_repo) / "features" / "feat__a").symlink_to(
+        outside, target_is_directory=True
+    )
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
+    assert res.exit_code == 2, res.output
+    assert list(outside.iterdir()) == []
+
+
+def test_migrate_branch_refuses_a_symlinked_feature_root(tmp_path: Path) -> None:
+    from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
+
+    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
+    quiet.ensure_worktree(ws)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep\n")
+    feats = quiet.worktree_path(ws) / "features"
+    feats.mkdir(exist_ok=True)
+    (feats / "feat__live").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(Exception, match="symlink|leaves|owned|not a"):
+        drift.migrate_branch(ws, emit=lambda _: None)
+    assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
+    assert (outside / "keep.txt").read_text() == "keep\n"

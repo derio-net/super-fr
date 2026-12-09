@@ -380,7 +380,9 @@ def _into_outside(
 
         froot = _froot(root)
         target = paths.below(froot, "change") / f"{paths.checked_feature_id(branch)}.yaml"
-        contained(froot, target)  # no link may carry the write out of the root
+        # From the trusted placement root (the fr worktree), never the feature root: a
+        # symlinked `features/` or `features/<id>` would otherwise redirect the base itself.
+        contained(paths.space_for(root).root, target)
         target.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(target, change_model.dump(fragments[0][1]))
         outcome = commit_paths(

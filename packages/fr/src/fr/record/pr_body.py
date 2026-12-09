@@ -160,6 +160,10 @@ def _body_settings(repo_root: Path) -> Settings:
         return parse_settings({}, source="defaults")
 
 
+HEADING_RELEASE_NOTE = "## Release note"
+"""The bump and summary of the feature's change fragment (spec 2026-12-09-quiet-cutover R54);
+never required, like the lenses: an older live body that lacks it still passes."""
+
 HEADING_REVIEW_LENSES = "## Review lenses"
 """Rendered after the findings sections, never required: a live body older than the
 section must still pass `missing_sections` (spec 2026-11-12-review-lenses R12)."""
@@ -1738,6 +1742,28 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
     return "This workflow has no lens review."
 
 
+def _release_note(repo_root: Path, state: RunState) -> str:
+    """The `## Release note` body: the fragment's bump and summary, read from the feature
+    root (quiet, stealth) or `.changes/` (repo); one line naming the fix when there is none."""
+    from fr.change import model
+    from fr.change.read import fragment_of
+    from fr.settings import SettingsError
+
+    branch = getattr(state, "branch", None)
+    if not isinstance(branch, str) or not branch:
+        return "The run names no branch, so its change fragment cannot be read."
+    try:
+        found = fragment_of(repo_root, branch)
+    except (model.ChangeError, SettingsError) as e:
+        return f"The change fragment is invalid: {e}"
+    if found is None:
+        return (
+            "No change fragment. A change that needs a release adds one with "
+            '`fr change add --bump <patch|minor|major> --summary "<one line>"`.'
+        )
+    return f"**{found.bump}**: {found.summary}"
+
+
 def _review_lenses(repo_root: Path, state: RunState) -> str:
     """The `## Review lenses` body (spec 2026-11-12-review-lenses R12, §3.D). Not a
     required section: an older live body that lacks it still passes `missing_sections`."""
@@ -2087,6 +2113,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
         HEADING_SHAPE,
         shape_section(repo_root, state),
     ]
+    parts += [HEADING_RELEASE_NOTE, _release_note(repo_root, state)]
     parts += [HEADING_REVIEW_LENSES, _review_lenses(repo_root, state)]
     historical = _historical(state)
     if historical is not None:
