@@ -39,20 +39,21 @@ git init -q -b main "$seed" && echo tracking > "$seed/README.md" \
 
 run_fr out settings init --stealth "$track@main"
 require_exit 0 "$out"
-git --git-dir="$track" show main-config:local--origin/.fr/settings.yaml \
-  | grep -qx 'placement: stealth' \
-  || fail "main-config lacks local--origin/.fr/settings.yaml saying placement: stealth"
 git --git-dir="$track" show main-config:local--origin/.fr/settings.yaml | grep -qx 'placement: stealth' \
   || fail "the configuration branch lacks local--origin/.fr/settings.yaml saying placement: stealth"
 # squash-unpushed (review pr1431-r4): the squashed commit's BODY must name nothing of fr.
-# The settings live on `main-config` (spec 2026-11-19-event-driven-a-la-carte R5) with the old
-# copy on `main` kept in step (R6: two that differ refuse), so the policy goes into both.
+# The settings live on `main-config` (spec 2026-11-19-event-driven-a-la-carte R5). Before
+# fr 9.2 the old copy on `main` is kept in step (R6: two that differ refuse), so the policy
+# goes into both; from 9.2 init writes no old copy (s1-followups R4), and only main-config.
 policy="$base/track-policy"
 squash='git:\n  history: squash-unpushed\n'
-git clone -q "$track" "$policy" \
-  && printf "$squash" >> "$policy/local--origin/settings.yaml" \
-  && git -C "$policy" commit -qam "squash policy" && git -C "$policy" push -q origin main \
-  && git -C "$policy" switch -q main-config \
+git clone -q "$track" "$policy" || fail "clone the tracking repo"
+if [ -f "$policy/local--origin/settings.yaml" ]; then
+  printf "$squash" >> "$policy/local--origin/settings.yaml" \
+    && git -C "$policy" commit -qam "squash policy" && git -C "$policy" push -q origin main \
+    || fail "set git.history: squash-unpushed on the tracking branch's old copy"
+fi
+git -C "$policy" switch -q main-config \
   && printf "$squash" >> "$policy/local--origin/.fr/settings.yaml" \
   && git -C "$policy" commit -qam "squash policy" && git -C "$policy" push -q origin main-config \
   || fail "set git.history: squash-unpushed on the tracking branches"

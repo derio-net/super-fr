@@ -144,8 +144,8 @@ require_exit 0 "$out"
 [ -n "$(git --git-dir="$fresh_origin" for-each-ref refs/heads/fr-config)" ] || fail "init made no fr-config: $out"
 [ -n "$(git --git-dir="$fresh_origin" for-each-ref refs/heads/fr)" ] \
   || fail "init made no fr branch: a quiet command creates its fr worktree from origin/fr"
-[ -z "$(git --git-dir="$fresh_origin" ls-tree --name-only fr)" ] \
-  || fail "R4: init wrote the old copy on the fr branch"
+git --git-dir="$fresh_origin" ls-tree --name-only fr | grep -qx settings.yaml \
+  && fail "R4: init wrote the old copy on the fr branch"
 
 # --- 3. the shell readers (R7, R8) ----------------------------------------------------------
 # decide <dir> <file>: the library's edit decision in a clean shell (0 allow, 1 deny)
