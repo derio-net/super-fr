@@ -34,3 +34,14 @@ rows:
     notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
       candidate
     scenario: tests/scenarios/quiet-default.sh
+  - id: org-rollout-live
+    capability: artifact placement
+    acceptance: Every fr-enabled repo of the operator's orgs that was selected ends
+      with fr's artifacts off its product branch, the configuration app installed and
+      the configuration rule enforced.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R50
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
