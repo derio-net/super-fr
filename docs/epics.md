@@ -213,6 +213,9 @@ closes out each feature whose files all came from the archive, so a `closeout: t
 is the only sign that a feature is done. fr does not validate or migrate the files of a
 closed-out feature.
 
+A move out of quiet, to `repo` or to stealth, does not carry the epic root. When the `fr`
+branch holds a file below `epics/`, fr refuses that move before it writes anything.
+
 ## Not in this release
 
 The issue index, native sub-issues, the `render` and `publish` verbs and the `fr-wayfinding`

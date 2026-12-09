@@ -329,3 +329,61 @@ def test_verify_refuses_when_an_epic_file_is_missing_in_the_destination(
     git(root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
     with pytest.raises(move.MoveError, match="verify refused"):
         _run(root, "quiet")
+
+
+# --- review p2-r1: a move out of quiet never drops the epic root ---------------------------
+
+
+@pytest.mark.parametrize("to", [paths.REPO, paths.STEALTH])
+def test_a_move_out_of_quiet_refuses_while_fr_holds_an_epic_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, to: str
+) -> None:
+    from tests.unit.test_placement_move_push_gate import FakePrompt
+
+    monkeypatch.setattr(move, "_prompt", lambda: FakePrompt())
+    root = repo_with_history(tmp_path)
+    _run(root, "quiet")
+    _land(root, "chore/fr-placement-move-to-quiet")
+    origin = _origin(root)
+    fr_before = git(origin, "rev-parse", "fr").strip()
+    kw = {"tracking": f"{make_tracking(tmp_path)}@main"} if to == paths.STEALTH else {}
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, to, **kw)
+
+    assert f"{paths.EPIC_ROOT_DIR}/" in str(e.value) and "epic" in str(e.value)
+    assert not move.state_path(root).exists()  # nothing in progress
+    assert git(origin, "rev-parse", "fr").strip() == fr_before
+    assert not git(origin, "branch", "--list", f"chore/fr-placement-move-to-{to}").strip()
+    if to == paths.STEALTH:
+        bare = Path(kw["tracking"].rsplit("@", 1)[0])
+        assert paths.FEATURES_DIR not in git(bare, "ls-tree", "-r", "--name-only", "main")
+
+
+# --- review p2-r3: an epic-root collision refuses before any write -------------------------
+
+
+@pytest.mark.parametrize("to", [paths.QUIET, paths.STEALTH])
+def test_two_epic_files_mapping_to_one_live_path_refuse_before_any_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, to: str
+) -> None:
+    from tests.unit.test_placement_move_push_gate import FakePrompt
+
+    monkeypatch.setattr(move, "_prompt", lambda: FakePrompt())
+    root = make_repo(tmp_path)
+    _merge(root, "feat/beta", {_live("spec", f"{SPEC_B}-design.md"): _spec_text()})
+    one = _live("epic", f"{LIVE_EPIC}.md")
+    two = _live("epic-archived", f"{LIVE_EPIC}.md")
+    _merge(root, "chore/epics", {one: _epic_text("Live"), two: _epic_text("Older")})
+    git(root, "fetch", "-q", "origin")
+    bare = make_tracking(tmp_path)
+    kw = {"tracking": f"{bare}@main"} if to == paths.STEALTH else {}
+    tracking_before = git(bare, "rev-parse", "main").strip()
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, to, **kw)
+
+    assert one in str(e.value) and two in str(e.value)
+    assert not git(_origin(root), "branch", "--list", "fr").strip()
+    assert not git(root, "branch", "--list", "fr").strip()
+    assert git(bare, "rev-parse", "main").strip() == tracking_before

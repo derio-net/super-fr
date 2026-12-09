@@ -698,6 +698,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             "`fr placement migrate-branch` (R28)"
         )
     _refuse_ledgers(space, view.features, ctx.to)
+    _refuse_epic_root(ctx, space)
     groups: list[Group] = []
     for feature in view.features:
         commit, why = frozen_commit(feature, space.placement, ctx.root)
@@ -741,6 +742,26 @@ def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str
             f"{'has' if len(held) == 1 else 'have'} a ledger on {space.placement}'s fr branch "
             f"({paths.LEDGER_DIR}/<feature>/); moving back to the repo placement is not "
             f"supported once a ledger exists, and the {to} placement would drop it"
+        )
+
+
+def _refuse_epic_root(ctx: Ctx, space: paths.ArtifactSpace) -> None:
+    """Refuse a move out of quiet while the `fr` branch holds an epic root (review p2-r1).
+    A move out of quiet copies feature roots only, so the epics, their journals and
+    `closed.yaml` would be left behind on `fr` and read by no placement; as with a ledger,
+    they are neither carried nor dropped."""
+    root = ctx.root
+    prefix = f"{paths.EPIC_ROOT_DIR}/"
+    held: set[str] = set()
+    for ref in (paths.MEMORY_REF, _FR_REF):
+        if _sha(root, ref) is not None:
+            held |= set(_tree(root, ref, prefix))
+    if held:
+        raise MoveError(
+            f"fr placement move: refused: {space.placement}'s fr branch holds an epic root "
+            f"({prefix}: {len(held)} file(s), the epics, their journals and their closed "
+            f"records); a move out of {space.placement} copies feature roots only and does "
+            f"not carry it, so the {ctx.to} placement would drop it (nothing was written)"
         )
 
 
@@ -1743,6 +1764,11 @@ def _remove_run(ctx: Ctx) -> None:
 
 
 def _copy(ctx: Ctx) -> None:
+    if ctx.run is None:
+        # Every refusal of the source (two files on one live path, a feature's or the epic
+        # root's) fires before anything is written (R12, review p2-r3).
+        ctx.groups()
+        ctx.epics()
     if ctx.run is not None:
         _copy_run(ctx)
     elif ctx.to == paths.QUIET:
