@@ -124,3 +124,10 @@ amendments:
       epic in the epic root, and the closed-out history stays frozen, never validated
       or migrated.'
     why: the move is one-way (D24, s4); R13 makes the moved archive frozen history (s2)
+  - row: epic-artifact-kind
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_epic_cmd.py#test_every_verb_refuses_outside_the_repo_placement
+    why: spec 2026-12-09-epics-off-repo R1 removes the off-repo refusal; the test was
+      deleted with it
