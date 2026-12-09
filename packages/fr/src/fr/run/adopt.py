@@ -776,15 +776,28 @@ def _emitted_plans(view: Any) -> dict[str, str]:
     return out
 
 
-def rehome_slug(repo_root: Path, target: Path) -> tuple[Path, str | None] | None:
-    """Under quiet, *target* read as a bare plan slug: the plan folder in this checkout's
-    feature root, and the logical ref of its spec when the plan was re-homed (spec
-    2026-12-09-quiet-cutover R45). A plan in another feature root (a moved repo's
-    `moved/<spec slug>`) that no run has started is moved, with its plan journal, into this
-    feature root in one commit on `fr` (`fr.placement.quiet.rehome`); its spec, spec journal
-    and fragment stay. None when *target* is not a bare slug, names an existing path, or the
-    placement is not quiet: adoption is then unchanged. Refuses, moving nothing, when two
-    roots hold the slug, a run already emitted it, or its root is closed out (archived)."""
+@dataclass(frozen=True)
+class Rehome:
+    """What `rehome_slug` found: the plan folder in this checkout's feature root (where it
+    is, or will be once moved), the logical ref of its spec, the plan's `_meta.yaml` text,
+    and the re-home commit still to make (None when the plan is here already)."""
+
+    plan: Path
+    spec_ref: str | None
+    meta: str | None
+    move: Callable[[], None] | None = None
+
+
+def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
+    """Under quiet, *target* read as a bare plan slug (spec 2026-12-09-quiet-cutover R45).
+    A plan in another feature root (a moved repo's `moved/<spec slug>`) that no run has
+    started is to be moved, with its plan journal, into this feature root in one commit on
+    `fr` (`fr.placement.quiet.rehome`): `Rehome.move`, which the caller runs only once its
+    own refusals passed (review p4-r6); its spec, spec journal and fragment stay. A plan in
+    this feature root already cites its spec from its `_meta.yaml` too. None when *target*
+    is not a bare slug, names an existing path, or the placement is not quiet: adoption is
+    then unchanged. Refuses, moving nothing, when two roots hold the slug, a run already
+    emitted it, or its root is closed out (archived)."""
     from fr.artifacts.paths import QUIET, space_for
     from fr.artifacts.view import view_for
     from fr.settings import SettingsError
@@ -800,7 +813,8 @@ def rehome_slug(repo_root: Path, target: Path) -> tuple[Path, str | None] | None
         return None
     mine = artifact_root(repo_root) / PLANS_REL / slug
     if (mine / "_meta.yaml").is_file():
-        return mine, None
+        here = (mine / "_meta.yaml").read_text(encoding="utf-8")
+        return Rehome(mine, _spec_ref(here), here)
     try:
         view = view_for(repo_root)
         holders = sorted(
@@ -819,7 +833,8 @@ def rehome_slug(repo_root: Path, target: Path) -> tuple[Path, str | None] | None
     (source,) = holders
     plan_rel = f"{KIND_DIRS['plan']}/{slug}"
     if source == space.feature:
-        return mine, None
+        found = view.show("plan", f"{slug}/_meta.yaml", branch=view_owner(view, source))
+        return Rehome(mine, _spec_ref(found), found)
     if _closed_out_feature(view, source):
         raise AdoptError(
             f"{slug} is an archived plan (its feature root {source} is closed out): adoption "
@@ -839,14 +854,57 @@ def rehome_slug(repo_root: Path, target: Path) -> tuple[Path, str | None] | None
     journal = f"{KIND_DIRS['journal-plans']}/{slug}.md"
     rels = [plan_rel, journal]
     rels += [old for rel in (plan_rel, journal) if (old := to_old_root(rel)) is not None]
+    dest = space.feature
+
+    def move() -> None:
+        try:
+            quiet.rehome(
+                repo_root, source, dest, rels,
+                f"chore(fr): re-home plan {slug} from {source} to {dest} (fr run adopt)",
+            )  # fmt: skip
+        except SettingsError as e:
+            raise AdoptError(str(e)) from e
+
+    return Rehome(mine, spec_ref, meta, move)
+
+
+def _refuse_before_rehome(
+    repo_root: Path,
+    rehomed: Rehome,
+    workflow: str,
+    pr_url: str | None,
+    run_id: str | None,
+    branch: str,
+) -> None:
+    """Adoption's own refusals that can fire after a re-home, run before it is pushed
+    (review p4-r6): a refused adoption must leave the plan where it was. The plan is new to
+    this feature root, so no run of it is here to supersede."""
+    import yaml
+
+    from fr.workflow.available import refuse_disabled
+
     try:
-        quiet.rehome(
-            repo_root, source, space.feature, rels,
-            f"chore(fr): re-home plan {slug} from {source} to {space.feature} (fr run adopt)",
-        )  # fmt: skip
-    except SettingsError as e:
+        refuse_disabled(workflow, repo_root)
+    except WorkflowError as e:
         raise AdoptError(str(e)) from e
-    return mine, spec_ref
+    try:
+        doc = yaml.safe_load(rehomed.meta or "")
+    except yaml.YAMLError:
+        doc = None
+    target_repo = doc.get("target_repo") if isinstance(doc, dict) else None
+    if pr_url is not None and isinstance(target_repo, str):
+        _check_pr_repo(pr_url, target_repo)
+    plan_rel = _rel(repo_root, rehomed.plan)
+    try:
+        rid = _adopted_run_id(run_id, plan_rel, branch)
+    except RunStateError as e:
+        raise AdoptError(str(e)) from e
+    if run_path(repo_root, rid).exists():
+        raise AdoptError(
+            f"run {rid!r} already exists at {run_path(repo_root, rid)} — adoption "
+            "reconstructs a cursor for work that has none; use `fr run status` to see the "
+            "one that exists"
+        )
 
 
 def _spec_ref(meta: str | None) -> str | None:
@@ -1089,11 +1147,6 @@ def adopt_run(
     the run file — a run file records where the cursor is, not why.
     """
     rehomed = rehome_slug(repo_root, target)
-    if rehomed is not None:
-        target = rehomed[0]
-    plan, spec_rel, plan_rel = _observe(repo_root, target)
-    if rehomed is not None and spec_rel is None:
-        spec_rel = rehomed[1]
 
     resolved_branch = branch or current_branch(repo_root)
     if not resolved_branch:
@@ -1107,6 +1160,15 @@ def adopt_run(
         manifest = resolve_workflow(name, repo_root, shipped_root=shipped_root)
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
+
+    if rehomed is not None:
+        if rehomed.move is not None:
+            _refuse_before_rehome(repo_root, rehomed, name, pr_url, run_id, resolved_branch)
+            rehomed.move()
+        target = rehomed.plan
+    plan, spec_rel, plan_rel = _observe(repo_root, target)
+    if rehomed is not None and spec_rel is None:
+        spec_rel = rehomed.spec_ref
 
     old_id: str | None = None
     old_state: RunState | None = None

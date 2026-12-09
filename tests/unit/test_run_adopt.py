@@ -1663,3 +1663,57 @@ def test_an_archived_plan_slug_is_refused(
     with pytest.raises(AdoptError, match="archived"):
         adopt_run(ws, Path(SPEC_D))
     assert _fr_tree(root) == before
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"workflow": "no-such-shape"},  # a workflow error
+        {"pr_url": "https://github.com/someone/elsewhere/pull/7"},  # a PR in another repo
+        {"branch": ""},  # no branch: HEAD detached
+    ],
+)
+def test_an_adoption_refused_after_the_lookup_moves_nothing(
+    moved: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, kw: dict[str, str]
+) -> None:
+    """Review p4-r6: adoption's own refusals run before the re-home is pushed."""
+    from fr.run import adopt
+
+    root, ws = moved
+    before = _fr_tree(root)
+    if kw.get("branch") == "":
+        monkeypatch.setattr(adopt, "current_branch", lambda _root: None)
+        kw = {}
+    with pytest.raises(AdoptError):
+        adopt_run(ws, Path(SPEC_D), **kw)  # type: ignore[arg-type]
+    assert _fr_tree(root) == before
+
+
+def test_an_adoption_refused_on_an_existing_run_id_moves_nothing(
+    moved: tuple[Path, Path],
+) -> None:
+    from fr.run.model import run_path
+
+    root, ws = moved
+    taken = run_path(ws, "taken")
+    taken.parent.mkdir(parents=True, exist_ok=True)
+    taken.write_text("run: taken\n")
+    before = _fr_tree(root)
+    with pytest.raises(AdoptError, match="already exists"):
+        adopt_run(ws, Path(SPEC_D), run_id="taken")
+    assert _fr_tree(root) == before
+
+
+def test_a_plan_already_rehomed_still_cites_its_spec(moved: tuple[Path, Path]) -> None:
+    """Review p4-r6: a plan a refused adoption left in this feature root (before the fix)
+    is adopted with its spec cited logically, read from its `_meta.yaml`."""
+    from fr.placement import quiet
+
+    root, ws = moved
+    rels = [f"{KIND_DIRS['plan']}/{SPEC_D}", f"{KIND_DIRS['journal-plans']}/{SPEC_D}.md"]
+    quiet.rehome(root, f"moved__{SPEC_D}", "feat__adopt", rels, "chore(fr): re-home")
+
+    state = adopt_run(ws, Path(SPEC_D))
+
+    emitted = {k: v for rec in state.steps.values() for k, v in (rec.emitted or {}).items()}
+    assert emitted.get("spec") == f"spec:{SPEC_D}"
