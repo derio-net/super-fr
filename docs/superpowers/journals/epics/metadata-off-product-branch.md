@@ -30,3 +30,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d6 · decision · Taken from the brief, not asked: no hold, hard cut-over between waves, #1887 out of scope
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-settled-by-brief, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d7 created=2026-12-09T09:18:40+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-waves-stay-in-triage -->
+### d7 · decision · batches are still judged and planned in waves; only the queue loses them
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-waves-stay-in-triage, when the spec was split into this epic.
