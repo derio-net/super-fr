@@ -1,0 +1,49 @@
+schema_version: 12
+run: 2026-12-09-fix-release-still-red
+workflow: fr-debugging@1
+branch: fix/release-still-red
+started: '2026-12-09T21:43:31+00:00'
+cursor: deliver
+steps:
+  debug:
+    state: done
+    at: '2026-12-09T21:46:04+00:00'
+    emitted:
+      debug: docs/superpowers/journals/debug/2026-12-09-release-still-red.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-09T21:43:43+00:00'
+          harness: claude-code
+          model: claude-sonnet-5-5
+          session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+          returned: '2026-12-09T21:46:04+00:00'
+          outcome: done
+  review:
+    state: done
+    at: '2026-12-09T21:48:20+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-09T21:46:05+00:00'
+          harness: claude-code
+          model: claude-sonnet-5-5
+          session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+          returned: '2026-12-09T21:48:20+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: abe70c5972466f0dc
+          findings: quiet-validator-test,d-r1,d-r2
+  deliver:
+    state: running
+    at: '2026-12-09T21:48:21+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-09T21:48:21+00:00'
+          harness: claude-code
+          model: claude-sonnet-5-5
+          session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+fr_version: 9.1.0
+pr: https://github.com/derio-net/super-fr/pull/1967
