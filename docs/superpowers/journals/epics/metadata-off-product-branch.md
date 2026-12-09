@@ -165,3 +165,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d33 · decision · R33 reads push times from the repository activity log, not the PR timeline
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-r33-push-record, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d34 created=2026-12-09T09:19:42+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-r35e-observed -->
+### d34 · decision · a train's push needs no bypass actor
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-r35e-observed, when the spec was split into this epic.
