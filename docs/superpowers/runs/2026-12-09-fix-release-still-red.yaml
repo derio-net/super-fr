@@ -36,5 +36,13 @@ steps:
           reviewer: abe70c5972466f0dc
           findings: quiet-validator-test,d-r1,d-r2
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-09T21:48:21+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-09T21:48:21+00:00'
+          harness: claude-code
+          model: claude-sonnet-5-5
+          session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
 fr_version: 9.1.0
