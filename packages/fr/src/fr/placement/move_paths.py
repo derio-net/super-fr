@@ -68,19 +68,14 @@ def live_path(rel: str) -> str:
     return rel
 
 
-def archived_form(rel: str) -> bool | None:
-    """True when *rel* is below an archived kind's directory that maps to a live kind,
-    False when it is below the live directory of a kind with an archived form, None for
-    anything else (a fragment, an audit): what R12's closed-out rule counts."""
-    if any(_below(rel, archived) is not None for archived, _ in _remaps()):
-        return True
-    if any(_below(rel, live) is not None for live in _live_dirs()):
-        return False
-    return None
+def _archivable(rel: str) -> bool:
+    """Whether *rel* is a file of a kind with an archived form, archived or live; what R12's
+    closed-out rule counts (a fragment or an audit does not count)."""
+    return live_path(rel) != rel or any(_below(rel, live) is not None for live in _live_dirs())
 
 
 def closed_out(sources: Iterable[str]) -> bool:
     """R12: a feature is closed out when it holds at least one file of a kind with an
-    archived form and every such file came from an archived path."""
-    counted = [f for f in (archived_form(s) for s in sources) if f is not None]
-    return bool(counted) and all(counted)
+    archived form and every such file came from an archived path (its live path differs)."""
+    counted = [s for s in sources if _archivable(s)]
+    return bool(counted) and all(live_path(s) != s for s in counted)

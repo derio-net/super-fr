@@ -47,7 +47,6 @@ class Home:
     """Where the epic root of one checkout is written: the git worktree that holds the
     placement branch, the epic root inside it, and that branch as the remote names it."""
 
-    placement: str
     worktree: Path
     epic_root: Path
     branch: str
@@ -64,7 +63,7 @@ def home(repo_root: Path) -> Home:
     if space.placement == paths.QUIET:
         from fr.placement.quiet import QUIET_BRANCH
 
-        return Home(paths.QUIET, space.root, space.root / paths.EPIC_ROOT_DIR, QUIET_BRANCH)
+        return Home(space.root, space.root / paths.EPIC_ROOT_DIR, QUIET_BRANCH)
     if space.placement == paths.STEALTH:
         from fr.placement import stealth
 
@@ -73,7 +72,7 @@ def home(repo_root: Path) -> Home:
             raise EpicRootRefused("placement stealth: no tracking ref is recorded")
         stealth.check_privacy(found[0], stealth.origin_url(repo_root), target_root=repo_root)
         wt = stealth.tracking_root(space)
-        return Home(paths.STEALTH, wt, space.root / paths.EPIC_ROOT_DIR, found[0].branch)
+        return Home(wt, space.root / paths.EPIC_ROOT_DIR, found[0].branch)
     raise EpicRootRefused(
         "the repo placement has no epic root: an epic there is a file on the branch, "
         "edited and committed like any other"
@@ -159,16 +158,30 @@ def _to_tip(h: Home) -> str:
 def _put_back(h: Home, base: str) -> None:
     """Take this attempt back: the branch to *base* (a commit made on it dropped), and the
     epic root to *base*'s bytes, files the attempt added removed. The epic root was clean
-    at *base* (`_to_tip`), so nothing of anyone else's is lost."""
+    at *base* (`_to_tip`), so nothing of anyone else's is lost. `EpicRootRefused` naming
+    git's words when a step fails, so the cause is reported here and not as a dirty or
+    ahead branch on the next write (review l-errors-r1)."""
+
+    def step(*args: str) -> None:
+        done = _git(h.worktree, *args)
+        if done.returncode != 0:
+            head = _sha(h.worktree, "HEAD") or "?"
+            raise EpicRootRefused(
+                f"could not take this attempt back in {h.worktree} (`git {' '.join(args[:2])}`: "
+                f"{_words(done)}); the `{h.branch}` branch is at {head[:12]}, the attempt's base "
+                f"was {base[:12]}. Reset it there (`git reset --keep {base[:12]}`, then "
+                f"`git clean -fd -- {_rel(h)}`) before the next write"
+            )
+
     if _sha(h.worktree, "HEAD") != base:
-        _git(h.worktree, "reset", "--quiet", "--keep", base)
+        step("reset", "--quiet", "--keep", base)
     rel = _rel(h)
     # Unstage first, files the attempt added included: a `restore` of a pathspec *base*
     # does not hold fails, and `clean` never removes a staged file (review p1-r2).
-    _git(h.worktree, "reset", "--quiet", "--", rel)
+    step("reset", "--quiet", "--", rel)
     if _git(h.worktree, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
-        _git(h.worktree, "restore", "--quiet", "--source=HEAD", "--worktree", "--", rel)
-    _git(h.worktree, "clean", "-fdq", "--", rel)
+        step("restore", "--quiet", "--source=HEAD", "--worktree", "--", rel)
+    step("clean", "-fdq", "--", rel)
 
 
 def _commit(h: Home, files: Sequence[Path], message: str) -> str | None:
@@ -472,9 +485,11 @@ def edit(repo_root: Path, slug: str) -> Path:
     h = home(repo_root)
     tip = fetch(h)
     rel = _epic_rel(h, slug)
+    if _git(h.worktree, "cat-file", "-e", f"{tip}:{rel}").returncode != 0:
+        raise EpicError(f"no epic {slug!r} in the epic root at the tip of `{h.branch}` ({rel})")
     shown = _git(h.worktree, "show", f"{tip}:{rel}")
     if shown.returncode != 0:
-        raise EpicError(f"no epic {slug!r} in the epic root at the tip of `{h.branch}` ({rel})")
+        raise EpicError(f"cannot read epic {slug!r} at the tip of `{h.branch}`: {_words(shown)}")
     copy = _edits(repo_root) / f"{slug}.md"
     base = copy.with_suffix(".base")
     if copy.exists() or base.exists():
@@ -509,8 +524,17 @@ def save(repo_root: Path, slug: str) -> str | None:
     base = base_file.read_text().strip()
     h = home(repo_root)
     rel = _epic_rel(h, slug)
+    fetch(h)
+    if _sha(h.worktree, base) is None:
+        raise EpicError(
+            f"the commit your copy of epic {slug} was taken from ({base[:12]}, in {base_file}) "
+            f"is not in {h.worktree}: fetch it there, or set your copy {copy} aside and run "
+            f"`fr epic edit {slug}` again"
+        )
 
     def build(epic_root: Path) -> list[Path]:
+        if _blob(h, base, rel) is None:
+            raise EpicError(f"epic {slug} is not at {rel} in the commit your copy came from")
         if _blob(h, base, rel) != _blob(h, "HEAD", rel):
             tip = _sha(h.worktree, "HEAD") or "?"
             raise EpicError(

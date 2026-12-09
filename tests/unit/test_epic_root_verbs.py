@@ -333,3 +333,67 @@ def test_resolve_discharges_an_owed_entry_only_the_tip_holds(
     assert "o1 → fixed (record o1-" in result.output
     ids = [e.id for e in parse_journal(fixture.show(fixture.rel(JOURNAL_REL)))]
     assert ids[0] == "o1" and len(ids) == 2
+
+
+def _race_on_first_push(
+    monkeypatch: pytest.MonkeyPatch, fixture: Placed, tmp_path: Path, files: dict[str, str]
+) -> None:
+    """Another host pushes *files* while this command's first attempt is between its build
+    and its push: the real push is then refused by the moved remote, and the retry builds
+    on the new tip. git is real; only the moment of the other push is chosen."""
+    import fr.epic.root as root
+
+    real = root._push
+    other = second_clone(fixture, tmp_path, name="racer")
+    calls: list[int] = []
+
+    def racing(h, head, base):  # type: ignore[no-untyped-def]
+        if not calls:
+            push_from(other, fixture, files, "theirs, mid-attempt")
+        calls.append(1)
+        return real(h, head, base)
+
+    monkeypatch.setattr(root, "_push", racing)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_create_rechecks_the_slug_when_another_host_creates_it_mid_attempt(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review l-tests-r1: the retry rebuilds on the new tip and re-runs the slug check, so
+    the other host's epic is neither overwritten nor duplicated."""
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    _race_on_first_push(monkeypatch, fixture, tmp_path, {EPIC_REL: "theirs\n"})
+    before = None
+    result = _fr(fixture, monkeypatch, "epic", "create", "demo")
+    assert result.exit_code == 2, result.output
+    assert "already exists" in result.output
+    assert fixture.show(fixture.rel(EPIC_REL)) == "theirs\n"
+    before = fixture.tip()
+    assert git(fixture.remote, "log", "-1", "--format=%s", fixture.branch).strip() == (
+        "theirs, mid-attempt"
+    ), before
+    assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_close_rechecks_when_another_host_closes_it_mid_attempt(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review l-tests-r1: another host closes demo during this close's first attempt; the
+    retry re-runs the checks on the new tip and refuses, so `closed.yaml` holds one record."""
+    import yaml
+
+    fixture = placed(kind, tmp_path)
+    _created(fixture, monkeypatch)
+    _epic_with(fixture, ONE_SUB.format(questions=""))
+    _sub_spec(fixture, closeout_here=True, closeout_at_ref=False)
+    record = "- epic: demo\n  closed: '2026-12-01T00:00:00+00:00'\n"
+    _race_on_first_push(monkeypatch, fixture, tmp_path, {"closed.yaml": record})
+    done = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline", "--yes")
+    assert done.exit_code == 2, done.output
+    assert "closed" in done.output
+    records = yaml.safe_load(fixture.show(fixture.rel("closed.yaml")))
+    assert [r["epic"] for r in records] == ["demo"]
+    assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""

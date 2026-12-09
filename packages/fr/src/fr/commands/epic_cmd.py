@@ -235,10 +235,15 @@ def _unclean(root: Path, rel: str) -> str | None:
 @epic_app.command("close")
 def close_cmd(
     slug: Annotated[str, typer.Argument(help="An epic's slug.")],
-    yes: Annotated[bool, typer.Option("--yes", help="Move the files and commit.")] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes", help="Close it: under repo move the files and commit, else record it and push."
+        ),
+    ] = False,
     offline: OFFLINE = False,
 ) -> None:
-    """Move a delivered epic and its journal to the archive."""
+    """Close a delivered epic: archive it under repo, record it closed under quiet and stealth."""
     root = resolve_repo_root()
     if outside_repo(root) is not None:
         # Judged on the fetched tip (R3, R8), never on the placement worktree as it stands:

@@ -257,7 +257,7 @@ one artifact kind.
   - `fr epic status`: Print each sub-feature's issue, spec, plan and run.
   - `fr epic edit`: Copy an epic outside every checkout to edit it (quiet and stealth).
   - `fr epic save`: Check an edited copy and land it in one pushed commit (quiet and stealth).
-  - `fr epic close`: Move a delivered epic and its journal to the archive.
+  - `fr epic close`: Close a delivered epic: archive it under repo, record it closed under quiet and stealth.
 - `fr gate`: Post-merge gates: record that a gate passed on its PR (the gate ledger).
   - `fr gate pass`: Comment why PR <n>'s gate <g> passed, then swap gate:<g> for gate:<g>-passed.
   - `fr gate backfill`: Bring pre-v6 owed work into the gate lanes.

@@ -175,3 +175,21 @@ def test_edit_and_save_refuse_a_slug_that_is_no_epic_slug(
     assert (
         not any(p.name.startswith("escape") for p in edits.rglob("*")) if edits.exists() else True
     )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_save_refuses_a_copy_whose_base_commit_is_unknown(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review l-errors-r3: a base commit this checkout cannot read is named as such, not as
+    "the epic changed on the tip", and the copy is kept."""
+    fixture = placed(kind, tmp_path)
+    _seeded(fixture, monkeypatch)
+    copy = _edit(fixture, monkeypatch)
+    copy.with_suffix(".base").write_text("f" * 40 + "\n")
+    text = copy.read_text()
+    result = _fr(fixture, monkeypatch, "epic", "save", "demo")
+    assert result.exit_code == 2, result.output
+    assert "is not in" in result.output and "changed on the tip" not in result.output
+    assert copy.read_text() == text
+    assert _clean(fixture)

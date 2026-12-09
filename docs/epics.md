@@ -148,13 +148,16 @@ sub-feature that has an issue.
 sub-feature with no issue shows `no issue`.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
-and for an epic with no sub-feature. With `--yes` it also refuses in these cases:
+and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
+cases:
 
 - You are on the default branch, or fr cannot tell (for example, the checkout has no
   remote). Close the epic on a branch.
 - The epic file or its journal is not committed, or has changes that are not committed.
 
 If a move or the commit fails, `close` puts the files back. It moves both files or neither.
+Under quiet and stealth, `close` moves no file (see below). With `--yes` it refuses while the
+epic file has a change that is not committed or not on the remote.
 
 Under `repo`, `edit` and `save` refuse with exit 2. Edit the epic on a branch and commit it.
 
@@ -173,9 +176,10 @@ these steps under the placement's lock:
 
 1. It fetches the placement branch and moves the placement worktree to its tip.
 2. It makes its change on that tip, then commits and pushes it.
-3. If the remote refuses the push, it takes the commit back. `create`, `close` and
-   `fr journal add|resolve --scope epic` then try again on the new tip, three times in
-   all. Each try runs the checks of the command again on that tip.
+3. If the remote refuses the push, it takes the commit back. If another writer pushed
+   first, `create`, `close` and `fr journal add|resolve --scope epic` then try again on
+   the new tip, three times in all. Each try runs the checks of the command again on that
+   tip. Any other refusal stops the command at once.
 
 When the command stops, the epic root has the change on the remote, or it has nothing.
 
@@ -202,7 +206,8 @@ the command refuses and names the file.
 **Archive.** No archive or close-out command moves an epic or its journal, under any
 placement. Only `fr epic close` changes the state of an epic.
 
-**The move.** `fr placement move --to quiet` or `--to stealth` copies every epic and epic
+**The move.** A move from `repo` with `fr placement move --to quiet` or `--to stealth`
+copies every epic and epic
 journal of the repo into the epic root, at their live paths. This includes the archived
 ones. For each archived epic it adds a closed record, dated by the last commit on the
 default branch that changed it. One commit, `chore(fr): move epics`, writes the epic root

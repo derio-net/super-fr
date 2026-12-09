@@ -228,3 +228,28 @@ def test_a_failed_first_commit_leaves_nothing_staged(kind: str, tmp_path: Path) 
     assert git(wt, "status", "--porcelain").strip() == ""
     assert not (paths.epic_write_root(fixture.root) / NOTE).exists()
     assert fixture.tip() == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_take_back_that_fails_says_so(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review l-errors-r1: when a take-back step fails, the refusal names git's words and the
+    base to reset to, instead of claiming nothing was written."""
+    import fr.epic.root as root
+
+    fixture = placed(kind, tmp_path)
+    real = root._git
+
+    def failing_clean(cwd, *args):  # type: ignore[no-untyped-def]
+        if args[:1] == ("clean",):
+            return real(cwd, "clean", "--no-such-flag")
+        return real(cwd, *args)
+
+    monkeypatch.setattr(root, "_git", failing_clean)
+
+    def refusing(epic_root: Path) -> list[Path]:
+        raise EpicRootRefused("the build refused")
+
+    with pytest.raises(EpicRootRefused, match="could not take this attempt back"):
+        commit_epic(fixture.root, refusing, "chore(epic): never", retry=False)
