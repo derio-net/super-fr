@@ -36,8 +36,10 @@ steps:
           reviewer: abe70c5972466f0dc
           findings: quiet-validator-test,d-r1,d-r2
   deliver:
-    state: running
-    at: '2026-12-09T21:48:21+00:00'
+    state: done
+    at: '2026-12-09T22:11:47+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/1967
     units:
       step/deliver:
         attempts:
@@ -45,5 +47,11 @@ steps:
           harness: claude-code
           model: claude-sonnet-5-5
           session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+          returned: '2026-12-09T22:11:11+00:00'
+          outcome: done
+        evidence:
+          tests: ci:22bd124733bcba0ed36e1b572f0eb94810c2daae+7b7cd7fa3c2cefb8db4cff68d5d696464247f443;tree=2e967125dec232ad6cacdfb7c2ffd9702bbba25b0d5ca25b5a8cb3ee3092c0f7
+          docs: 7b7cd7fa3c2cefb8db4cff68d5d696464247f443:91a0fa6bae4afc53dc0f3bd354aaa25e0ed4687d4b7932db6f7561be3efb4c2a
+          settle: merged
 fr_version: 9.1.0
 pr: https://github.com/derio-net/super-fr/pull/1967
