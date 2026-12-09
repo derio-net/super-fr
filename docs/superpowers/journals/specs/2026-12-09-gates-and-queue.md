@@ -65,3 +65,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p1 · decision · risk-first: the gate vocabulary and its one reader of the old name land before the units, the queue and the release that all read it
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=d-gates-and-queue-renumbered created=2026-12-09T10:05:27+00:00 -->
+### d-gates-and-queue-renumbered · decision · gates-and-queue has ten phases after its review; earlier phase-split and tier decisions for p2 to p7 name the old numbering
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
