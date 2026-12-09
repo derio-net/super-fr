@@ -25,3 +25,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p6 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p7 created=2026-12-09T10:04:59+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p7 · decision · ask: R35a, R35e, R36, R51 to R53c and R56, the release made by a train
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
