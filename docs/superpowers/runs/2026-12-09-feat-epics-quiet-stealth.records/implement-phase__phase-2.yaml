@@ -1,0 +1,16 @@
+schema_version: 13
+run: 2026-12-09-feat-epics-quiet-stealth
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2]
+refactor:
+  P2.T1: "one predicate, paths.closed_out, and one keyword on search_roots; has_fragments, the one state reader on search_roots, asks for frozen roots"
+journal:
+  - kind: decision
+    id: p2-frozen-keyword
+    phase: 2
+    title: search_roots takes frozen=True for a state reader; has_fragments uses it
+    body: "search_roots leaves closed-out feature roots out by default (validation and the migration locators, R13). acceptance.fold.has_fragments is a state reader that also calls it, so it passes frozen=True: a repo whose only rows live in closed-out roots still keeps rows."
+resolves: []
+evidence: {}
