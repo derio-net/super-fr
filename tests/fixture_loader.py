@@ -17,6 +17,9 @@ from pathlib import Path
 from fr.artifacts.paths import ARTIFACT_ROOT
 
 TOKEN = "{{ARTIFACT_ROOT}}"
+DIR_TOKEN = "@ARTIFACT_ROOT@"
+"""A directory of this name stands for the artifact root's own path (`docs/fr`): a tree that
+holds `docs/<root>/plans/p` stores it as `@ARTIFACT_ROOT@/plans/p`."""
 REPO = Path(__file__).resolve().parent.parent
 UNIT_FIXTURES = REPO / "tests" / "unit" / "fixtures"
 
@@ -44,15 +47,7 @@ def templated_tree(src: Path) -> Path:
         atexit.register(shutil.rmtree, home, ignore_errors=True)
         subprocess.run(["git", "init", "-q", str(home)], check=True)
         dest = home / src.relative_to(REPO)
-        shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__"))
-        for path in dest.rglob("*"):
-            if path.is_file():
-                try:
-                    text = path.read_text(encoding="utf-8")
-                except UnicodeDecodeError:
-                    continue
-                if TOKEN in text:
-                    path.write_text(templated(text), encoding="utf-8")
+        copy_fixture_tree(src, dest)
         _COPIES[src] = dest
     return _COPIES[src]
 
@@ -60,3 +55,22 @@ def templated_tree(src: Path) -> Path:
 def unit_fixture(name: str) -> Path:
     """The templated copy of `tests/unit/fixtures/<name>`."""
     return templated_tree(UNIT_FIXTURES) / name
+
+
+def copy_fixture_tree(src: Path, dest: Path) -> Path:
+    """Copy the fixture tree *src* to *dest*, templating the token in its text files and
+    moving each `@ARTIFACT_ROOT@` directory to the artifact root's real path."""
+    shutil.copytree(src, dest)
+    for holder in sorted(dest.rglob(DIR_TOKEN), key=lambda p: len(p.parts), reverse=True):
+        target = holder.parent / ARTIFACT_ROOT
+        target.parent.mkdir(parents=True, exist_ok=True)
+        holder.rename(target)
+    for path in dest.rglob("*"):
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            if TOKEN in text:
+                path.write_text(templated(text), encoding="utf-8")
+    return dest

@@ -31,6 +31,8 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_tripwire_artifact_root.py": "plants the literal to test this detector",
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
+    "tests/unit/test_migration_matrix_fragments.py": "the retired matrix's frozen shape is "
+    "written with the old root, whatever the constant says",
     "scripts/codemod-artifact-root.py": "the codemod's own rules (deleted at the phase's end)",
 }
 EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
@@ -39,7 +41,22 @@ EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
     "tests/fixtures/transcripts/": "captures of harness transcripts",
     "tests/fixtures/usage/": "captures of harness session records",
     "tests/scenarios/fixtures/ci-evidence/": "captures of CI evidence",
+    "tests/fixtures/triage/": "captures of the forge's issues",
+    "tests/fixtures/acceptance/matrix_v5_excerpt.yaml": "the retired matrix's frozen shape",
 }
+# Static fixture text that holds the root as inert content: no reader judges the spelling, and
+# the dry flip of the constant passes with it unchanged. A fixture a reader DOES judge holds
+# `{{ARTIFACT_ROOT}}` instead and is read through `tests/fixture_loader.py`.
+INERT_FIXTURE_PREFIXES: dict[str, str] = {
+    "tests/fixtures/plans/": "plan documents parsed as text; the path is a `**Spec:**` line",
+    "tests/fixtures/rework/": "rework headers parsed as text",
+    "tests/fixtures/configs/": "dispatch settings whose `save_to` no reader opens",
+    "tests/fixtures/usage/hermes/": "the builder of a captured harness database",
+    "tests/fixtures/plan_folders/": "plan folders parsed as text; their `spec:` path is not opened",
+    "tests/fixtures/specs/": "spec documents parsed as text",
+}
+_STATIC_DIRS = ("tests/fixtures", "tests/unit/fixtures", "tests/scenarios/fixtures")
+_STATIC_SUFFIXES = frozenset({".md", ".yaml", ".yml", ".json", ".jsonl", ".txt", ".toml"})
 # Exempt until phase 3 renames the root: text a script prints for an operator to copy.
 EXEMPT_UNTIL_PHASE_3: dict[str, str] = {
     "scripts/install.sh": "prints a settings.json hook hint (prose for a manual edit)",
@@ -93,11 +110,18 @@ def _rel(path: Path) -> str:
     return path.relative_to(REPO_ROOT).as_posix()
 
 
+CAPTURED_MARK = "fr-captured-root"
+"""A Python line that must spell the root because a capture it compares with does, says so."""
+
+
 def python_offenders(source: str, root: str = ARTIFACT_ROOT) -> list[int]:
     """Lines of a Python source that spell *root* in code (a bare `"superpowers"` is a kind
-    key elsewhere, and is not this tripwire's)."""
+    key elsewhere, and is not this tripwire's), but for a line marked as a captured root."""
+    text = source.splitlines()
     return [
-        line for line, what in violations(source, root, acceptance=False) if what != "'superpowers'"
+        line
+        for line, what in violations(source, root, acceptance=False)
+        if what != "'superpowers'" and CAPTURED_MARK not in text[line - 1]
     ]
 
 
@@ -131,6 +155,19 @@ def _scan() -> dict[str, list[int]]:
         lines = line_offenders(_without_pinned_copy(rel, path.read_text()))
         if lines:
             found[rel] = lines
+    for top in _STATIC_DIRS:
+        for path in sorted((REPO_ROOT / top).rglob("*")):
+            rel = _rel(path)
+            if (
+                not path.is_file()
+                or path.suffix not in _STATIC_SUFFIXES
+                or _exempt(rel)
+                or rel.startswith(tuple(INERT_FIXTURE_PREFIXES))
+            ):
+                continue
+            lines = line_offenders(path.read_text(errors="replace"))
+            if lines:
+                found[rel] = lines
     return found
 
 
@@ -143,6 +180,9 @@ def test_no_file_spells_the_artifact_root() -> None:
     )
 
 
+PLANTED_ROOT = (
+    "docs/superpowers"  # the planted sources below spell this root, whatever the constant
+)
 _PLANTED_PY = '''
 """docs/superpowers in a docstring is prose."""
 # docs/superpowers in a comment is prose
@@ -153,8 +193,13 @@ D = KIND_DIRS["superpowers"]
 '''
 
 
+def test_a_line_marked_as_a_captured_root_is_allowed() -> None:
+    marked = f'X = "docs/superpowers/specs/x.md"  # {CAPTURED_MARK}: the capture holds it\n'
+    assert python_offenders(marked, PLANTED_ROOT) == []
+
+
 def test_the_python_detector_flags_code_and_skips_prose() -> None:
-    assert python_offenders(_PLANTED_PY) == [4, 5, 6]
+    assert python_offenders(_PLANTED_PY, PLANTED_ROOT) == [4, 5, 6]
 
 
 def test_the_line_detector_skips_comments_and_marked_fallbacks() -> None:
@@ -165,7 +210,7 @@ def test_the_line_detector_skips_comments_and_marked_fallbacks() -> None:
         "// docs/superpowers in a ts comment\n"
         "const p = `${t}/docs/superpowers`;\n"
     )
-    assert line_offenders(text) == [2, 5]
+    assert line_offenders(text, PLANTED_ROOT) == [2, 5]
 
 
 def test_every_copy_equals_the_constant() -> None:
@@ -181,8 +226,8 @@ def test_the_exemptions_name_files_that_exist() -> None:
         assert (REPO_ROOT / rel).exists(), rel
     for rel in EXEMPT_UNTIL_PHASE_3:
         assert (REPO_ROOT / rel).exists(), rel
-    for prefix in EXEMPT_PREFIXES_FOR_GOOD:
-        assert (REPO_ROOT / prefix).is_dir(), prefix
+    for prefix in (*EXEMPT_PREFIXES_FOR_GOOD, *INERT_FIXTURE_PREFIXES):
+        assert (REPO_ROOT / prefix).exists(), prefix
 
 
 def test_the_tripwire_reads_its_root_from_the_constant() -> None:

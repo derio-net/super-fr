@@ -136,7 +136,7 @@ def test_init_on_the_default_branch_writes_but_says_it_did_not_commit(
         f"own:{ARTIFACT_ROOT}/journals/plans/p.md",
         f"own:{ARTIFACT_ROOT}/specs/s.md",
         f"own:./{ARTIFACT_ROOT}/plans/p/01.yaml",
-        "own:docs/./superpowers/runs/r1.yaml",
+        f"own:{ARTIFACT_ROOT.partition('/')[0]}/./{ARTIFACT_ROOT.partition('/')[2]}/runs/r1.yaml",
         f"own:tests/../{ARTIFACT_ROOT}/runs/r1.yaml",
     ],
 )

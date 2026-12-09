@@ -44,10 +44,19 @@ def _checkout(root: Path) -> Path:
     return root
 
 
+def _inner(source: str) -> str:
+    """A child session's source, its artifact-root placeholders filled."""
+    return (
+        textwrap.dedent(source)
+        .replace("@ROOT@", ARTIFACT_ROOT)
+        .replace("@BELOW_DOCS@", ARTIFACT_ROOT.removeprefix("docs/"))
+    )
+
+
 def _session(root: Path, test_source: str, *args: str) -> subprocess.CompletedProcess[str]:
     (root / "conftest.py").write_text(CONFTEST)
     (root / "pytest.ini").write_text(MARKERS_INI)
-    (root / "test_inner.py").write_text(textwrap.dedent(test_source))
+    (root / "test_inner.py").write_text(_inner(test_source))
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(TESTS_DIR), env.get("PYTHONPATH")]))
     return subprocess.run(
@@ -69,7 +78,7 @@ def test_an_unmarked_test_that_opens_a_record_fails_naming_it(tmp_path: Path) ->
         from pathlib import Path
 
         def test_reads():
-            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+            (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
         """,
     )
     out = result.stdout + result.stderr
@@ -91,7 +100,7 @@ def test_a_marked_reader_passes(tmp_path: Path) -> None:
 
         @pytest.mark.reads_records
         def test_reads():
-            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+            (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
         """,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -128,7 +137,7 @@ def test_a_read_through_a_symlinked_root_counts(tmp_path: Path) -> None:
         from pathlib import Path
 
         def test_reads_through_the_alias():
-            Path({str(alias)!r}, "docs", "superpowers", "x.md").read_text()
+            Path({str(alias)!r}, "@ROOT@", "x.md").read_text()
         """,
     )
     out = result.stdout + result.stderr
@@ -143,7 +152,7 @@ def test_a_module_level_read_fails_every_item_of_that_module(tmp_path: Path) -> 
         """
         from pathlib import Path
 
-        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+        RECORD = (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
 
         def test_one():
             assert RECORD
@@ -171,7 +180,7 @@ def test_a_marked_module_level_read_passes(tmp_path: Path) -> None:
 
         pytestmark = pytest.mark.reads_records
 
-        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+        RECORD = (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
 
         def test_one():
             assert RECORD
@@ -189,7 +198,7 @@ def test_a_same_named_path_in_another_repo_passes(tmp_path: Path) -> None:
         from pathlib import Path
 
         def test_reads_elsewhere():
-            Path({str(other)!r}, "docs", "superpowers", "x.md").read_text()
+            Path({str(other)!r}, "@ROOT@", "x.md").read_text()
         """,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -206,7 +215,7 @@ def test_a_read_by_a_subprocess_is_not_seen(tmp_path: Path) -> None:
         from pathlib import Path
 
         def test_reads_in_a_child():
-            record = Path(__file__).parent / "docs" / "superpowers" / "x.md"
+            record = Path(__file__).parent / "@ROOT@" / "x.md"
             subprocess.run([sys.executable, "-c", f"open({str(record)!r}).read()"], check=True)
         """,
     )
@@ -223,15 +232,15 @@ def test_install_adds_one_hook_and_re_points_the_root(tmp_path: Path) -> None:
     )
     (first / "pytest.ini").write_text(MARKERS_INI)
     (first / "test_inner.py").write_text(
-        textwrap.dedent(
+        _inner(
             f"""
             from pathlib import Path
 
             def test_reads_first():
-                (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+                (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
 
             def test_reads_second():
-                Path({str(second)!r}, "docs", "superpowers", "x.md").read_text()
+                Path({str(second)!r}, "@ROOT@", "x.md").read_text()
             """
         )
     )
@@ -265,7 +274,7 @@ def test_a_relative_read_after_a_chdir_is_resolved_against_the_new_cwd(tmp_path:
 
         def test_reads_relative(monkeypatch):
             monkeypatch.chdir(Path(__file__).parent / "docs")
-            Path("superpowers/x.md").read_text()
+            Path("@BELOW_DOCS@/x.md").read_text()
         """,
     )
     out = result.stdout + result.stderr
@@ -283,7 +292,7 @@ def test_a_class_mark_covers_a_module_level_read(tmp_path: Path) -> None:
 
         import pytest
 
-        RECORD = (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+        RECORD = (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
 
         @pytest.mark.reads_records
         class TestMarked:
@@ -311,7 +320,7 @@ def test_the_audit_holds_under_xdist_workers(tmp_path: Path) -> None:
 
         @pytest.mark.reads_records
         def test_marked():
-            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+            (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
 
         def test_unmarked():
             (Path(__file__).parent / "docs" / "acceptance" / "features" / "a.yaml").read_text()
@@ -348,7 +357,7 @@ def test_a_teardown_that_raised_still_reports_the_missing_marker(tmp_path: Path)
             raise RuntimeError("the fixture's own teardown error")
 
         def test_reads(breaks):
-            (Path(__file__).parent / "docs" / "superpowers" / "x.md").read_text()
+            (Path(__file__).parent / "@ROOT@" / "x.md").read_text()
         """,
     )
     out = result.stdout + result.stderr
@@ -368,7 +377,7 @@ def test_a_read_from_a_tests_own_worker_thread_is_charged(tmp_path: Path) -> Non
         from pathlib import Path
 
         def test_reads_in_a_thread():
-            record = Path(__file__).parent / "docs" / "superpowers" / "x.md"
+            record = Path(__file__).parent / "@ROOT@" / "x.md"
             worker = threading.Thread(target=record.read_text)
             worker.start()
             worker.join()
@@ -385,7 +394,7 @@ def test_a_thread_inside_the_hook_does_not_blind_another(tmp_path: Path) -> None
     # Lens l-errors-r2: `busy` is per thread. This thread is held inside the hook while a
     # worker reads a record; the worker's read is still charged.
     root = _checkout(tmp_path / "checkout")
-    script = textwrap.dedent(
+    script = _inner(
         f"""
         import threading
         from pathlib import Path
@@ -397,7 +406,7 @@ def test_a_thread_inside_the_hook_does_not_blind_another(tmp_path: Path) -> None
         target = object()
         records_audit._State.target = target
         records_audit._local.busy = True  # this thread is inside the hook
-        worker = threading.Thread(target=(root / "docs" / "superpowers" / "x.md").read_text)
+        worker = threading.Thread(target=(root / "@ROOT@" / "x.md").read_text)
         worker.start()
         worker.join()
         assert target in records_audit._State.hits, records_audit._State.hits
@@ -428,8 +437,8 @@ def test_a_stat_of_a_record_is_not_seen(tmp_path: Path) -> None:
 
         def test_stats_only():
             base = Path(__file__).parent / "docs"
-            assert (base / "superpowers" / "x.md").exists()
-            assert (base / "superpowers" / "x.md").is_file()
+            assert (base / "@BELOW_DOCS@" / "x.md").exists()
+            assert (base / "@BELOW_DOCS@" / "x.md").is_file()
             assert (base / "acceptance" / "features").is_dir()
         """,
     )
@@ -460,7 +469,7 @@ def test_the_records_list_names_each_reader_and_its_timeout(tmp_path: Path) -> N
     (root / "conftest.py").write_text(CONFTEST)
     (root / "pytest.ini").write_text(MARKERS_INI)
     (root / "test_inner.py").write_text(
-        textwrap.dedent(
+        _inner(
             """
             import pytest
 

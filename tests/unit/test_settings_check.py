@@ -141,7 +141,7 @@ def test_run_start_refuses_an_incoherent_file(
     result = CliRunner().invoke(app, ["run", "start", "fr-goal", "--branch", "feat/x"])
     assert result.exit_code == 2
     assert "report_comment" in result.output
-    assert not list((repo / "docs").glob("superpowers/runs/*.yaml"))
+    assert not list(repo.glob(f"{ARTIFACT_ROOT}/runs/*.yaml"))
 
 
 def test_run_start_refuses_an_invalid_file(
