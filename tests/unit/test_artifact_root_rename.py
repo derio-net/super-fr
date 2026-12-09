@@ -107,16 +107,27 @@ def test_the_stealth_refusal_owns_the_old_root_as_well_as_the_new_one() -> None:
 
 def test_a_stealth_targets_own_docs_below_the_root_are_not_frs() -> None:
     """Review p2-r2: `docs/fr` is also where a French-language project keeps its docs. The
-    stealth leak refusal claims only fr's own folders below the root, derived from
-    `KIND_DIRS`, so the target's `docs/fr/index.md` is its own."""
+    stealth leak refusal claims every folder and file fr writes below the new root and the
+    whole old root, so only a path fr never writes (`docs/fr/index.md`) is the target's."""
     from fr.placement.stealth import is_fr_owned
 
-    assert not is_fr_owned(f"{paths.ARTIFACT_ROOT}/index.md")
-    assert not is_fr_owned(f"{paths.ARTIFACT_ROOT}/guide/intro.md")
-    assert is_fr_owned(f"{paths.ARTIFACT_ROOT}/plans/x")
-    assert is_fr_owned(f"{paths.OLD_ARTIFACT_ROOT}/plans/x")
+    old, new = paths.OLD_ARTIFACT_ROOT, paths.ARTIFACT_ROOT
+    for rel in (
+        f"{old}/brainstorms/x",
+        f"{old}/trackers.yaml",
+        f"{old}/anything/x",
+        f"{old}/top.md",
+        f"{new}/debugging/x",
+        f"{new}/brainstorms/x",
+        f"{new}/audits/x.md",
+        f"{new}/plans/x",
+        f"{new}/models.yaml",
+    ):
+        assert is_fr_owned(rel), rel
+    for rel in (f"{new}/index.md", f"{new}/guide/intro.md"):
+        assert not is_fr_owned(rel), rel
     for kind, rel in paths.KIND_DIRS.items():
-        if rel.startswith(f"{paths.ARTIFACT_ROOT}/"):
+        if rel.startswith(f"{new}/"):
             assert is_fr_owned(f"{rel}/x"), kind
 
 

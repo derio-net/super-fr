@@ -451,6 +451,7 @@ def tracking_root(space: paths.ArtifactSpace) -> Path:
 
 FR_OWNED_PATHS: Final = (
     *(f"{d}/" for d in paths.OWNED_DIRS),
+    *(d for d in paths.OWNED_DIRS if "." in d.rsplit("/", 1)[-1]),  # a file fr writes
     f"{SPACE_DIR}/",
     ".fr-isolation",
     ".claude/agents/fr-",

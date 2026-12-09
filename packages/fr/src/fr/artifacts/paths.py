@@ -169,23 +169,32 @@ OWNED_TREES: Final = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
 unmigrated repo, or an old branch, still holds (spec 2026-12-09-quiet-cutover R48).
 `placement_bound` reads it: the move carries every tracked file below the trees (R43),
 `audits/`, `brainstorms/` and `debugging/` included, which no kind locates."""
-_KIND_SUBDIRS: Final = tuple(
+FR_WRITTEN_BELOW_ROOT: Final = ("audits", "brainstorms", "debugging", "changes")
+"""The folders below the artifact root that fr or its skills write and no kind locates: the
+audit pages, brainstorm notes, debugging write-ups and the change fragment (spec
+2026-12-09-quiet-cutover R54). Add a name here, once, when fr starts writing another."""
+_OWN_BELOW_ROOT: Final = tuple(
     sorted(
         {
             rel.removeprefix(f"{ARTIFACT_ROOT}/").split("/", 1)[0]
             for rel in KIND_DIRS.values()
             if rel.startswith(f"{ARTIFACT_ROOT}/")
         }
+        | set(FR_WRITTEN_BELOW_ROOT)
+        | {rel.removeprefix(f"{OLD_ARTIFACT_ROOT}/") for rel in LEGACY_CONFIG.values()}
     )
 )
 OWNED_DIRS: Final = (
-    *(f"{root}/{sub}" for root in (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT) for sub in _KIND_SUBDIRS),
+    OLD_ARTIFACT_ROOT,
+    *(f"{ARTIFACT_ROOT}/{name}" for name in _OWN_BELOW_ROOT),
     _ACC,
 )
-"""fr's own folders below either root (derived from `KIND_DIRS`: `plans`, `specs`,
-`implemented`, ...) and `docs/acceptance`: what the stealth push's leak refusal (R24) claims.
-Not the whole root: `docs/fr/` is also where a French-language target keeps its own docs
-(review p2-r2), and under stealth nothing of fr's is written to the target anyway."""
+"""What the stealth push's leak refusal (R24) claims (review p2-r2): the whole old root (no
+target keeps a `docs/superpowers` of its own), every folder or file fr writes below the new
+root (`KIND_DIRS`, `FR_WRITTEN_BELOW_ROOT`, the configuration kinds' names), and
+`docs/acceptance`. Not the whole new root: `docs/fr/` is also where a French-language target
+keeps its own docs, and a path fr never writes there (`docs/fr/index.md`) is the target's.
+Each entry is a folder or a file: a reader matches `entry` itself and `entry/...`."""
 
 
 def from_old_root(rel: str) -> str | None:
