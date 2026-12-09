@@ -19,6 +19,7 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import tracked_files
 from tests.unit.test_placement_merged import (
@@ -34,7 +35,7 @@ from tests.unit.test_placement_merged import (
 
 __all__ = ["_home", "quiet", "stealthy"]
 
-FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 PLAN = "2026-11-13-a"
 
 

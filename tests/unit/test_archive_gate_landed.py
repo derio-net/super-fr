@@ -10,7 +10,6 @@ git, no network.
 from __future__ import annotations
 
 from dataclasses import replace as dc_replace
-from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -27,7 +26,9 @@ from fr.types import (
     Task,
 )
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _phase(

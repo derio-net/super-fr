@@ -8,8 +8,10 @@ from pathlib import Path
 from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
-FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-FIXTURE_MULTI = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
+FIXTURE_MULTI = unit_fixture("v2_plan_multi_phase")
 
 
 def _make_repo_with_spec(tmp_path: Path) -> Path:

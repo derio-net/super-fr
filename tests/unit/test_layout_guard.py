@@ -16,7 +16,9 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _legacy_repo(tmp_path: Path) -> Path:

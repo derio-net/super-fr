@@ -1,0 +1,2 @@
+bump: minor
+summary: "fr's artifact root is docs/fr, renamed by fr migrate artifacts --yes; fr placement move --to quiet carries a whole repo; change fragments are fr artifacts under quiet"

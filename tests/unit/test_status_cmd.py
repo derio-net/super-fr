@@ -17,10 +17,11 @@ from fr.cli import app
 from fr.commands import status_cmd
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_merge_evidence import _add_remote, _publish, stub_fetch
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 _MUTATION_METHODS = {
     "create_issue",

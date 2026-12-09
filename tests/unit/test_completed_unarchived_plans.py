@@ -10,7 +10,9 @@ import yaml as _yaml
 from fr.archive import completed_unarchived_plans
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _repo(tmp_path: Path) -> Path:

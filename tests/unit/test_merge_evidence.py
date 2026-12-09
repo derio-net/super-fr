@@ -21,6 +21,7 @@ from fr.archive import DefaultRef, MergeEvidence, merge_evidence
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.git import GitRefusal, remote_default_ref, remote_name
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.hermetic_git import apply_hermetic_git, hermetic_git  # noqa: F401
 
 pytestmark = [
@@ -28,7 +29,7 @@ pytestmark = [
     pytest.mark.usefixtures("hermetic_git"),
 ]
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 PLANS_REL = Path(f"{ARTIFACT_ROOT}/plans")
 
 

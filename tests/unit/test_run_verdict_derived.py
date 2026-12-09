@@ -25,6 +25,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import run_cmd
 from rich.console import Console
 
+from tests.fixture_loader import read_templated
+
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/run_verdict/derived"
 KEY = "deliver"
 ROOT = Path("/repo")
@@ -259,7 +261,7 @@ def run_case(mp: pytest.MonkeyPatch, case: Case, call: Callable[[], object]) -> 
 
 
 def _exit_codes() -> dict[str, int]:
-    loaded: dict[str, int] = json.loads((FIXTURES / "exit-codes.json").read_text(encoding="utf-8"))
+    loaded: dict[str, int] = json.loads(read_templated(FIXTURES / "exit-codes.json"))
     return loaded
 
 
@@ -272,7 +274,7 @@ def test_the_moved_verifier_prints_the_captured_bytes(
     case: Case, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stderr, code = run_case(monkeypatch, case, case.new)
-    assert stderr == (FIXTURES / f"{case.name}.txt").read_text(encoding="utf-8")
+    assert stderr == read_templated(FIXTURES / f"{case.name}.txt")
     assert code == _exit_codes()[case.name]
 
 

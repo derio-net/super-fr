@@ -16,7 +16,9 @@ import pytest
 from fr.archive import ArchiveError, archive_plan_dir
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _seeded_repo_with_duplicate(tmp_path: Path) -> Path:

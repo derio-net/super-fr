@@ -16,12 +16,13 @@ Everything else (schema shape, P.T.S ids, state key-set equality,
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 
 import pytest
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-MULTI_PHASE = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+from tests.fixture_loader import unit_fixture
+
+MINIMAL = unit_fixture("v2_plan_minimal")
+MULTI_PHASE = unit_fixture("v2_plan_multi_phase")
 
 
 def test_parse_strict_accepts_valid_folder():

@@ -29,6 +29,7 @@ from fr.version_floor import CEILING_VERSION
 from fr_dispatch.work_item import run_item_id
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.requirements_support import (
     DESIGN_SHAPE_SECTION,
     seed_requirements,
@@ -2273,7 +2274,7 @@ steps:
     needs: [journal:plan]
 """
 
-_FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 
 
 def _git_side(base: Path) -> tuple[str, str, bool, tuple[str, ...]]:

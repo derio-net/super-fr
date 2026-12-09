@@ -25,7 +25,9 @@ import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _setup_plan(tmp_path: Path) -> Path:

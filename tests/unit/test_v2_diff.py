@@ -1,9 +1,9 @@
-from pathlib import Path
-
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-CROSS_REPO = Path(__file__).parent / "fixtures" / "v2_plan_cross_repo"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
+CROSS_REPO = unit_fixture("v2_plan_cross_repo")
 
 
 def test_diff_undispatched_yields_create():
@@ -93,14 +93,13 @@ def test_diff_passes_phase_to_issue_map_to_render():
     for Phase 2 must contain `- Blocked by #100`, NOT `- Blocked by #1`.
     """
     from dataclasses import replace as dc_replace
-    from pathlib import Path
 
     from fr import parse
     from fr.diff import IssueCreate, diff
     from fr.render import render
     from fr.states import GhState, PhaseObservation
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase1 = next(p for p in plan.phases if p.phase.number == 1)
     phase1_with_issue = phase1.model_copy(
@@ -146,7 +145,7 @@ def test_diff_creates_issues_for_every_phase_including_manual():
     from fr.render import render
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     tags = {p.phase.number: p.phase.tag for p in plan.phases}
     assert "manual" in tags.values(), "fixture must include a manual phase"
@@ -590,14 +589,13 @@ def test_diff_mixed_plan_dispatches_incomplete_suppresses_complete():
     """Mid-plan resume must never be blocked: complete phases suppress,
     incomplete phases still create."""
     from dataclasses import replace as dc_replace
-    from pathlib import Path
 
     from fr import parse
     from fr.diff import IssueCreate, diff
     from fr.render import render
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     new_phases = tuple(_tick_all_steps(p) if p.phase.number == 1 else p for p in plan.phases)
     plan = dc_replace(plan, phases=new_phases)

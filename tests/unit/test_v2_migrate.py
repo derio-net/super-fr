@@ -11,6 +11,8 @@ from fr.cli import app
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
+
 
 def _make_repo(tmp_path: Path) -> Path:
     (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
@@ -1007,7 +1009,7 @@ def _legacy_layout_repo(tmp_path: Path) -> Path:
     (sp / "archived-plans").mkdir()
     (sp / "specs").mkdir()
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     # A completed v2 plan archived under the legacy dir.
     _shutil.copytree(fixture, sp / "archived-plans" / "2026-05-01-done-plan")
     # A v1 flat archive rides along untouched.

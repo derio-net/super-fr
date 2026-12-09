@@ -1,9 +1,9 @@
-from pathlib import Path
-
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def test_render_body_uses_repo_relative_path_not_absolute():
@@ -289,7 +289,7 @@ def test_manual_phase_complete_requires_completion_at_and_note():
     from fr import parse
     from fr.render import _phase_complete
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     manual = next(p for p in plan.phases if p.phase.tag == "manual")
 
@@ -413,7 +413,7 @@ def test_archive_decision_true_when_all_phases_complete():
     from fr.render import render
     from fr.states import GhState, PhaseObservation, PrObservation
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
 
     completed_phases = []
@@ -455,7 +455,7 @@ def test_archive_decision_false_when_any_phase_incomplete():
     from fr.render import render
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     rendered = render(plan, GhState(phases={}))
     assert rendered.archive_decision is False
@@ -467,7 +467,7 @@ def test_manual_phase_label_is_manual():
     from fr.render import _lifecycle_label
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     # Phase 10 in this fixture is tagged manual
     manual_phase = next(p for p in plan.phases if p.phase.tag == "manual")
@@ -484,7 +484,7 @@ def test_render_body_blocked_by_uses_issue_number_not_phase_number():
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
     # Fixture precondition: phase2 already depends on phase1.
@@ -509,7 +509,7 @@ def test_render_body_blocked_by_cross_repo_dep():
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
 
@@ -535,7 +535,7 @@ def test_render_body_blocked_by_missing_predecessor_falls_back_to_phase_number()
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
 

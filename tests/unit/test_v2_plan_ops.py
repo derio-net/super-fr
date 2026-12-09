@@ -10,6 +10,8 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
+from tests.fixture_loader import unit_fixture
+
 
 def _make_repo(tmp_path: Path) -> Path:
     """Create a minimal git repo with a docs/superpowers/ tree."""
@@ -497,7 +499,7 @@ def test_tick_marks_step_and_records_timestamp(tmp_path):
 
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -520,7 +522,7 @@ def test_tick_idempotent(tmp_path, monkeypatch):
     counter = itertools.count(1)
     monkeypatch.setattr(fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00")
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -535,7 +537,7 @@ def test_tick_idempotent(tmp_path, monkeypatch):
 def test_tick_skipped_requires_note(tmp_path):
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -559,7 +561,7 @@ def test_complete_phase_agentic_refuses_unticked(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -574,7 +576,7 @@ def test_complete_phase_agentic_succeeds_after_ticking(tmp_path):
 
     from tests.plan_state import complete_phase, tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -590,7 +592,7 @@ def test_complete_phase_manual_requires_note(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -606,7 +608,7 @@ def test_complete_phase_manual_succeeds_with_note(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -624,7 +626,7 @@ def test_complete_phase_manual_succeeds_with_note(tmp_path):
 
 def _make_archived_parent_plan(repo: Path, slug: str, spec_path: Path) -> Path:
     """Copy minimal fixture into archived-plans/ as a 'completed parent'."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = repo / ARTIFACT_ROOT / "archived-plans" / slug
     shutil.copytree(fixture, dest)
     # Update _meta to reference the new spec
@@ -693,7 +695,7 @@ def test_rework_add_origin_appends_with_auto_id(tmp_path):
 def test_rework_add_origin_rejects_non_rework_plan(tmp_path):
     from fr.plan_ops import PlanEditError, rework_add_origin
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -714,7 +716,7 @@ def test_rework_list_filters_by_parent_plan(tmp_path):
     rework_create(parent)
 
     # Also place a non-rework plan in plans/ (the multi_phase fixture)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     shutil.copytree(fixture, repo / ARTIFACT_ROOT / "plans" / "non-rework")
 
     records = rework_list(repo)
@@ -742,7 +744,7 @@ def test_yaml_dump_coerces_step_text_to_literal_block(tmp_path):
 
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
     phase = dest / "01.yaml"
@@ -761,7 +763,7 @@ def test_self_review_minimal_plan_has_no_issues(tmp_path):
     from fr import parse
     from fr.plan_ops import self_review
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -772,7 +774,7 @@ def test_self_review_detects_manual_complete_without_note(tmp_path):
     from fr import parse
     from fr.plan_ops import self_review
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -1416,7 +1418,7 @@ def test_is_cross_repo_spec_helper():
 
 def _make_implemented_parent_plan(repo: Path, slug: str, spec_path: Path) -> Path:
     """Copy minimal fixture into implemented/plans/ as a 'completed parent'."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = repo / ARTIFACT_ROOT / "implemented" / "plans" / slug
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(fixture, dest)
@@ -1465,7 +1467,7 @@ def test_clear_tracking_issue_nulls_field_and_returns_true(tmp_path):
     from fr.plan_ops import clear_tracking_issue, set_tracking_issue
 
     repo = _make_repo(tmp_path)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
 
@@ -1483,7 +1485,7 @@ def test_clear_tracking_issue_noop_when_already_null(tmp_path):
     from fr.plan_ops import clear_tracking_issue
 
     repo = _make_repo(tmp_path)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
 
@@ -1561,7 +1563,7 @@ def test_self_review_resolves_slug_form_spec(tmp_path):
     repo = _make_repo(tmp_path)
     spec = _make_spec(repo)
     plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-06-06-slugspec"
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     shutil.copytree(fixture, plan_dir)
     meta = (plan_dir / "_meta.yaml").read_text()
     meta = meta.replace(

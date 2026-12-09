@@ -21,12 +21,13 @@ from fr.plan_ops import PhaseSpec, create, self_review
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.fakes import FakeGhClient
 
 runner = CliRunner()
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 MATRIX = """\
 org: derio-net

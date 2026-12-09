@@ -5,6 +5,8 @@ import pytest
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 
+from tests.fixture_loader import unit_fixture
+
 
 def test_v2_plan_cross_repo_fixture_exists():
     """
@@ -14,7 +16,7 @@ def test_v2_plan_cross_repo_fixture_exists():
           repo different from _meta.target_repo
     AND   at least one phase yaml has tracking_issue=null (undispatched)
     """
-    fx = Path("tests/unit/fixtures/v2_plan_cross_repo")
+    fx = unit_fixture("v2_plan_cross_repo")
     meta = yaml.safe_load((fx / "_meta.yaml").read_text())
     assert meta["target_repo"] == "derio-net/repo-a"
     phases = [yaml.safe_load(p.read_text()) for p in sorted(fx.glob("0*.yaml"))]
@@ -56,6 +58,7 @@ def test_agents_md_has_bridge_audit_rule():
 
 
 @pytest.mark.reads_records
+@pytest.mark.own_artifacts
 def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
     """
     GIVEN this spec doc on disk

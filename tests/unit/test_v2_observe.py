@@ -1,6 +1,6 @@
-from pathlib import Path
+from tests.fixture_loader import unit_fixture
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def test_observe_undispatched_phase_returns_no_observation():
@@ -129,7 +129,7 @@ def test_observe_skips_phases_without_tracking_issue():
 
     from tests.unit.fakes import FakeGhClient
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     repo = "derio-net/superpowers-for-vk"
     # Only dispatch phase 2

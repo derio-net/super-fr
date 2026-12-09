@@ -10,8 +10,10 @@ from __future__ import annotations
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
-MULTI_PHASE = Path(__file__).parent.parent / "unit" / "fixtures" / "v2_plan_multi_phase"
-MINIMAL = Path(__file__).parent.parent / "unit" / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+MULTI_PHASE = unit_fixture("v2_plan_multi_phase")
+MINIMAL = unit_fixture("v2_plan_minimal")
 
 
 def test_renderer_reverses_manual_label_change():

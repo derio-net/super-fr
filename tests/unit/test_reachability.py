@@ -20,7 +20,9 @@ from pathlib import Path
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.workflow.model import parse_manifest
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+MINIMAL = unit_fixture("v2_plan_minimal")
 
 REPO = "derio-net/superpowers-for-vk"
 

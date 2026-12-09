@@ -19,10 +19,11 @@ from fr.cli import app
 from fr.commands import archive_cmd
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_merge_evidence import _add_remote, _git, _publish, _write_plan, stub_fetch
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _repo(tmp_path: Path) -> Path:

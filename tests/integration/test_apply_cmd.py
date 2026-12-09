@@ -15,7 +15,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent.parent / "unit" / "fixtures" / "v2_plan_multi_phase"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_multi_phase")
 
 
 @pytest.fixture()

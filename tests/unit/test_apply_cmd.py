@@ -21,6 +21,7 @@ from fr.commands import apply_cmd
 from fr.parser import parse
 from fr.workflow import reachability
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 
 
@@ -32,7 +33,7 @@ def test_apply_cmd_propagates_plan_to_apply(monkeypatch):
           phase_to_issue map is built and dependent bodies are re-rendered
           with the correct issue numbers (NOT the phase-number fallback).
     """
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     plan = parse(fixture)
 
     captured: dict = {}
@@ -71,7 +72,7 @@ def test_check_plan_reachable_skips_cross_repo_spec(monkeypatch):
     `fr apply --yes` — the gate treated the literal cross-repo path
     as a same-repo filename, `git ls-tree` returned empty, gate refused.
     """
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan = parse(fixture)
     # Override spec on the loaded plan to be a cross-repo ref. The fixture's
     # spec is a same-repo ref, which would still hit `file_on_ref`.
@@ -112,7 +113,7 @@ def test_check_plan_reachable_still_checks_same_repo_spec(monkeypatch):
     """The skip only fires for cross-repo notation. Same-repo specs
     must continue to be reachability-checked (regression guard against
     over-eager skipping)."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan = parse(fixture)
 
     # Same-repo spec path (no `:` separator)
@@ -169,7 +170,7 @@ def _ticked_plan_repo(tmp_path: Path) -> Path:
     """Copy the minimal fixture into a fresh git repo with its one step
     ticked — the bookmarks-incident shape (locally complete, never
     dispatched). Returns the plan dir."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
     phase = plan_dir / "01.yaml"
@@ -239,7 +240,7 @@ def test_apply_cli_exposes_force_flag(tmp_path, monkeypatch):
 def test_apply_dry_run_json_suppressed_alongside_real_mutations(tmp_path):
     """Mixed plan: the JSON `suppressed` array coexists with IssueCreate
     mutations for the incomplete phases (downstream-consumer shape)."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "multi"
     shutil.copytree(fixture, plan_dir)
     phase = plan_dir / "01.yaml"
@@ -273,7 +274,7 @@ def test_check_plan_reachable_uses_resolved_spec_path(monkeypatch):
     """Slug-form (canonical) spec refs must be reachability-checked at
     their RESOLVED repo path, not the raw slug — otherwise every
     repaired plan would be refused dispatch (2026-06-06 dogfood find)."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     plan = parse(fixture)
 
     plan_slug_spec = plan.__class__(

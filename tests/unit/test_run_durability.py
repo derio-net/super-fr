@@ -31,10 +31,12 @@ from fr.run.model import (
     save_run_state,
 )
 
+from tests.fixture_loader import unit_fixture
+
 pytestmark = pytest.mark.own_artifacts
 
 _SRC = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr"
-_PLAN_FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_PLAN_FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _state(cursor: str = "a") -> RunState:

@@ -37,6 +37,7 @@ from fr.ops.gate import (
 from fr.run.model import RunState, StepRecord, save_run_state
 from fr.triage.approval import release_marker
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.requirements_support import row, write_matrix
 
 REPO = "derio-net/super-fr"
@@ -97,7 +98,7 @@ def ops_root(tmp_path: Path) -> Path:
 
 def _plan_folder(root: Path) -> None:
     """The plan as a real folder: `_meta.yaml` and a ticked agentic phase 1."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     for name in ("_meta.yaml", "01.yaml"):
         shutil.copy(fixture / name, root / PLAN / name)
     phase = root / PLAN / "01.yaml"

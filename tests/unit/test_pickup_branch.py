@@ -16,7 +16,9 @@ import pytest
 from fr.cli import app
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 runner = CliRunner()
 

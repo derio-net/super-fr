@@ -15,9 +15,10 @@ from fr.ops.evidence import record_op
 from fr.run.dod import DefinitionOfDone, DodError, definition_of_done
 from fr.run.model import RunState, StepRecord
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.requirements_support import row, write_matrix
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-27-g-design.md"
 SPEC_SLUG = "2026-11-27-g"
 PLAN = f"{ARTIFACT_ROOT}/plans/p"

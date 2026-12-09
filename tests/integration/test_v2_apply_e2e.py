@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent.parent / "unit" / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 @pytest.fixture()

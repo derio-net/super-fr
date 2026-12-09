@@ -39,13 +39,14 @@ from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationState, save_state
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.requirements_support import write_shape_file
 from tests.unit.shipped_env import defaults_root
 
 runner_cli = CliRunner()
 
-FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 SLUG = "2026-09-30-e2e"
 
 _SHAPE = """

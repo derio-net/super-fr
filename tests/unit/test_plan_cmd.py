@@ -10,6 +10,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
+
 
 def _git_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
@@ -252,7 +254,7 @@ def test_staged_among_commits_nothing_when_git_cannot_answer(
     assert plan_cmd._staged_among(repo, [foreign, repo / "README.md"]) is None
 
 
-_FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 
 
 @pytest.mark.parametrize("verb", ["self-review", "proportionality"])

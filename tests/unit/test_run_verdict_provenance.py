@@ -34,6 +34,8 @@ from fr.run.telemetry import Round
 from fr.workflow.model import Step
 from rich.console import Console
 
+from tests.fixture_loader import read_templated
+
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/run_verdict/provenance"
 AT = "2026-01-01T00:00:00+00:00"
 SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
@@ -442,7 +444,7 @@ def run_case(
 
 
 def _exit_codes() -> dict[str, int]:
-    loaded: dict[str, int] = json.loads((FIXTURES / "exit-codes.json").read_text(encoding="utf-8"))
+    loaded: dict[str, int] = json.loads(read_templated(FIXTURES / "exit-codes.json"))
     return loaded
 
 
@@ -466,6 +468,6 @@ def test_the_moved_gate_provenance_prints_and_returns_the_captured_bytes(
         return fn(*args, **kwargs)
 
     stderr, code, shown = run_case(monkeypatch, case, tmp_path, call)
-    assert stderr == (FIXTURES / f"{case.name}.txt").read_text(encoding="utf-8")
+    assert stderr == read_templated(FIXTURES / f"{case.name}.txt")
     assert code == _exit_codes()[case.name]
-    assert shown == (FIXTURES / f"{case.name}.json").read_text(encoding="utf-8")
+    assert shown == read_templated(FIXTURES / f"{case.name}.json")

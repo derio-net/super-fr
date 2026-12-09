@@ -28,9 +28,10 @@ from typing import Any
 
 import pytest
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 
-MINIMAL = Path(__file__).resolve().parents[1] / "unit" / "fixtures" / "v2_plan_minimal"
+MINIMAL = unit_fixture("v2_plan_minimal")
 
 
 def _phase_item(plan: Any, phase: Any, repo: str, issue_number: int) -> Any:

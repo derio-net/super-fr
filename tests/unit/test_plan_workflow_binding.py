@@ -27,7 +27,9 @@ from fr._yaml import dump_plan_yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+MINIMAL = unit_fixture("v2_plan_minimal")
 
 # A shape whose `needs` and `requires` genuinely DIFFER from
 # FR_GOAL_PHASE_DISPATCH's ({spec, plan} / {git, tests, scm}) — a fixture

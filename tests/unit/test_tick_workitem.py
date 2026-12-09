@@ -26,10 +26,11 @@ from typing import Any
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.metrics import NullMetrics
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-MULTI = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+MINIMAL = unit_fixture("v2_plan_minimal")
+MULTI = unit_fixture("v2_plan_multi_phase")
 
 REPO = "derio-net/superpowers-for-vk"
 

@@ -4,7 +4,9 @@ from pathlib import Path
 
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _dispatched_plan_with_extra_label():
@@ -256,7 +258,6 @@ def test_apply_in_flight_dep_body_uses_predecessor_issue_number():
     fallback). apply() must re-render that body after Phase 1's create
     lands and before Phase 2's create runs.
     """
-    from pathlib import Path
 
     from fr import parse
     from fr.apply import apply
@@ -267,7 +268,7 @@ def test_apply_in_flight_dep_body_uses_predecessor_issue_number():
     from tests.unit.fakes import FakeGhClient
 
     # Use the multi-phase fixture: Phase 2 depends on Phase 1.
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
 
     rendered = render(plan, GhState(phases={}))
@@ -326,7 +327,7 @@ def _writeback_repo(tmp_path: Path, fixture_name: str = "v2_plan_minimal") -> Pa
 
     plan_dir = work / ARTIFACT_ROOT / "plans" / fixture_name
     plan_dir.parent.mkdir(parents=True)
-    src = Path(__file__).parent / "fixtures" / fixture_name
+    src = unit_fixture(fixture_name)
     shutil.copytree(src, plan_dir)
 
     # Seed any spec file referenced by the fixture so the reachability gate passes.
@@ -538,7 +539,7 @@ def test_apply_command_all_isolates_writeback_per_plan(tmp_path, monkeypatch):
     subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
     plans_dir = work / ARTIFACT_ROOT / "plans"
     plans_dir.mkdir(parents=True)
-    src = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src = unit_fixture("v2_plan_minimal")
     plan_a = plans_dir / "plan-a-first"
     plan_b = plans_dir / "plan-b-second"
     shutil.copytree(src, plan_a)
@@ -659,7 +660,7 @@ def test_gate_passes_when_plan_and_spec_on_origin_head(tmp_path):
     from fr.parser import parse
 
     work, _ = _make_repo_with_origin(tmp_path)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
@@ -688,7 +689,7 @@ def test_gate_reports_missing_plan_files(tmp_path):
     from fr.parser import parse
 
     work, _ = _make_repo_with_origin(tmp_path)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
@@ -715,7 +716,7 @@ def test_gate_reports_missing_spec(tmp_path):
     from fr.parser import parse
 
     work, _ = _make_repo_with_origin(tmp_path)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
@@ -748,7 +749,7 @@ def test_gate_skips_spec_check_when_meta_spec_is_none(tmp_path):
     from fr.parser import parse
 
     work, _ = _make_repo_with_origin(tmp_path)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
@@ -782,7 +783,7 @@ def test_apply_one_rejects_when_gate_returns_missing(tmp_path, monkeypatch):
     from fr.commands import apply_cmd
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     plan_dir = tmp_path / "v2_plan_minimal"
     shutil.copytree(src_fixture, plan_dir)
 
@@ -817,7 +818,7 @@ def test_apply_one_refuses_when_plan_not_in_git_checkout(tmp_path, monkeypatch):
     from fr.commands import apply_cmd
 
     # NO `git init` — tmp_path is not a git checkout.
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     plan_dir = tmp_path / "v2_plan_minimal"
     shutil.copytree(src_fixture, plan_dir)
 
@@ -848,7 +849,7 @@ def test_apply_one_passes_through_when_gate_returns_empty(tmp_path, monkeypatch)
     from fr.commands import apply_cmd
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     plan_dir = tmp_path / "v2_plan_minimal"
     shutil.copytree(src_fixture, plan_dir)
 
@@ -876,7 +877,7 @@ def test_apply_one_dry_run_skips_gate(tmp_path, monkeypatch):
 
     from fr.commands import apply_cmd
 
-    src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    src_fixture = unit_fixture("v2_plan_minimal")
     plan_dir = tmp_path / "v2_plan_minimal"
     shutil.copytree(src_fixture, plan_dir)
 
@@ -901,7 +902,7 @@ def test_apply_one_dry_run_skips_gate(tmp_path, monkeypatch):
 # H6: apply() end-to-end cross-repo execution
 # ---------------------------------------------------------------------------
 
-CROSS_REPO_FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_cross_repo"
+CROSS_REPO_FIXTURE = unit_fixture("v2_plan_cross_repo")
 
 
 def test_apply_executes_cross_repo_mutations_through_correct_repo():

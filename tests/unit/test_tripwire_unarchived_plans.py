@@ -38,10 +38,12 @@ import yaml as _yaml
 from fr.archive import completed_unarchived_plans, merge_evidence
 from fr.artifacts.paths import ARTIFACT_ROOT
 
+from tests.fixture_loader import unit_fixture
+
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _add_plan(repo: Path, slug: str, *, complete: bool) -> None:

@@ -38,6 +38,8 @@ from fr.run.model import Attempt, StepRecord
 from fr.workflow.model import Step
 from rich.console import Console
 
+from tests.fixture_loader import read_templated
+
 # The resolve case builds its repo from the at-deliver template, which reads this checkout.
 pytestmark = pytest.mark.own_artifacts
 
@@ -1830,7 +1832,7 @@ def run_case(
 
 
 def _exit_codes() -> dict[str, int]:
-    loaded: dict[str, int] = json.loads((FIXTURES / "exit-codes.json").read_text(encoding="utf-8"))
+    loaded: dict[str, int] = json.loads(read_templated(FIXTURES / "exit-codes.json"))
     return loaded
 
 
@@ -1856,9 +1858,9 @@ def test_the_moved_verifiers_print_and_return_the_captured_bytes(
         return fn(*args, **kwargs)
 
     stderr, code, shown = run_case(monkeypatch, case, tmp_path, call)
-    assert stderr == (FIXTURES / f"{case.name}.txt").read_text(encoding="utf-8")
+    assert stderr == read_templated(FIXTURES / f"{case.name}.txt")
     assert code == _exit_codes()[case.name]
-    assert shown == (FIXTURES / f"{case.name}.json").read_text(encoding="utf-8")
+    assert shown == read_templated(FIXTURES / f"{case.name}.json")
 
 
 # --- gh#768: two derived refusals through `fr run resolve` ---------------------------------
@@ -1899,6 +1901,6 @@ def test_two_derived_refusals_print_the_summary_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     output, code = two_derived_refusals(tmp_path, monkeypatch)
-    assert output == (FIXTURES / "resolve-two-derived-refusals.txt").read_text(encoding="utf-8")
+    assert output == read_templated(FIXTURES / "resolve-two-derived-refusals.txt")
     assert code == 2
     assert "2 derived witnesses failed: proportionality, docs" in output

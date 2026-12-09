@@ -11,9 +11,10 @@ from fr.cli import app
 from fr.commands import undispatch_cmd
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 REPO = "derio-net/superpowers-for-vk"
 
 
