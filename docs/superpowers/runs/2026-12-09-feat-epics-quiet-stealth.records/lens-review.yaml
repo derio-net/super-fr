@@ -1,0 +1,122 @@
+schema_version: 13
+run: 2026-12-09-feat-epics-quiet-stealth
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-errors-r1
+  global: true
+  state: open
+  review_scope: in
+  title: _put_back swallows every git return code, so a failed take-back still reports nothing was written
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-errors-r2
+  global: true
+  state: open
+  review_scope: in
+  title: edit turns any git show failure into no epic at the tip, dropping git's stderr
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-errors-r3
+  global: true
+  state: open
+  review_scope: in
+  title: save's staleness check reads a missing base commit as None
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-tests-r1
+  global: true
+  state: open
+  review_scope: in
+  title: no verb-level test races a second writer mid-attempt on epic create/close
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-simplicity-r1
+  global: true
+  state: open
+  review_scope: in
+  title: move_paths derives the remap by kind-name surgery and adds a tri-state archived_form plus _live_dirs
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-simplicity-r2
+  global: true
+  state: open
+  review_scope: in
+  title: epic/root.py Home.placement is a field nothing reads
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  state: open
+  review_scope: in
+  title: docs/epics.md lists repo-only close --yes refusals without scoping them
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-docs-accuracy-r2
+  global: true
+  state: open
+  review_scope: in
+  title: docs/epics.md says any refused push is retried
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-docs-accuracy-r3
+  global: true
+  state: open
+  review_scope: in
+  title: fr epic close help and cli.md say it archives under every placement
+  body: Raised by the lens reviewer; see its return.
+- kind: finding
+  id: l-docs-accuracy-r4
+  global: true
+  state: open
+  review_scope: in
+  title: docs/epics.md says any move to quiet or stealth carries epics and the README
+  body: Raised by the lens reviewer; see its return.
+- kind: review
+  id: review-lenses
+  global: true
+  title: 'lens review: docs-accuracy 4, errors 3, simplicity 2, tests 1; all in scope, all fixed'
+  body: One reviewer per lens over eea939dc8..HEAD; each checked the shape file against the diff and found
+    no contradiction. All ten findings fixed in ded3ba9d7 with tests where the behaviour changed.
+resolves:
+- id: l-errors-r1
+  state: fixed
+  body: 'ded3ba9d7: each take-back step checks its exit and raises naming git''s words, the branch head
+    and the base to reset to. Test test_epic_root_writer.py::test_a_take_back_that_fails_says_so.'
+- id: l-errors-r2
+  state: fixed
+  body: 'ded3ba9d7: edit tests presence with cat-file -e first; any other show failure names git''s words.'
+- id: l-errors-r3
+  state: fixed
+  body: 'ded3ba9d7: save refuses a base commit the worktree cannot read, naming it and the way out; the
+    copy is kept. Test test_epic_edit_save.py::test_save_refuses_a_copy_whose_base_commit_is_unknown.'
+- id: l-tests-r1
+  state: fixed
+  body: 'ded3ba9d7: test_epic_root_verbs.py::test_create_rechecks_the_slug_when_another_host_creates_it_mid_attempt
+    and ::test_close_rechecks_when_another_host_closes_it_mid_attempt push from a second clone between
+    build and push.'
+- id: l-simplicity-r1
+  state: fixed
+  body: 'ded3ba9d7: the tri-state archived_form is gone; closed_out counts archivable files and asks live_path(rel)
+    != rel. The remap stays derived from KIND_DIRS: a hand-written kind table would be a second list of
+    kinds, which tests/unit/test_tripwire_artifact_kinds.py forbids.'
+- id: l-simplicity-r2
+  state: fixed
+  body: 'ded3ba9d7: dropped.'
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: 'ded3ba9d7: scoped to repo; the off-repo refusal (an uncommitted or unpushed epic change) stated.'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: 'ded3ba9d7: retried only when another writer pushed first; any other refusal stops at once.'
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: 'ded3ba9d7: close and its --yes help now name both behaviours; cli.md regenerated.'
+- id: l-docs-accuracy-r4
+  state: fixed
+  body: 'ded3ba9d7: says a move from repo.'
+evidence:
+  review: review-lenses
+  reviewer: docs-accuracy=a5bcbd8470edf1ef9,errors=a64dddfec3c357aac,simplicity=a93dc2b77aa320dac,tests=a47a7db4f99c05f26
+  model: claude-opus-5-5
