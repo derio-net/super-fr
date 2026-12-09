@@ -8,6 +8,7 @@ emitted); the journal stays the *content* log.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -249,7 +250,28 @@ def test_a_migrated_capture_and_a_native_dump_are_the_same_data(path: Path) -> N
     redumped = yaml.safe_load(dump_run_state(state))
     redumped.pop("schema_version")
     migrated.pop("schema_version", None)
-    assert redumped == migrated
+    assert redumped == _emitted_mapped(migrated)
+
+
+def _emitted_mapped(raw: dict) -> dict:  # type: ignore[type-arg]
+    """*raw* with its `emitted` paths below the new root, as `parse_run_state` reads them
+    (spec 2026-12-09-quiet-cutover R48): the capture's bytes keep the old root."""
+    from fr.artifacts.paths import from_old_root
+
+    for record in raw.get("steps", {}).values():
+        for key, value in (record.get("emitted") or {}).items():
+            if key in ("spec", "plan", "debug"):
+                record["emitted"][key] = from_old_root(value) or value
+    return raw
+
+
+_EMITTED_LINE = re.compile(r"^(\s+(?:spec|plan|debug): )(\S+)$", re.MULTILINE)
+
+
+def _emitted_lines_mapped(text: str) -> str:
+    from fr.artifacts.paths import from_old_root
+
+    return _EMITTED_LINE.sub(lambda m: m.group(1) + (from_old_root(m.group(2)) or m.group(2)), text)
 
 
 # --- Phase 4: gate provenance + the `run` artifact stamp -------------------
@@ -550,4 +572,58 @@ def test_the_migration_and_the_native_dump_are_one_writer(tmp_path: Path, name: 
     native_body = "\n".join(
         ln for ln in native.splitlines() if not ln.startswith("schema_version:")
     )
-    assert body == native_body
+    assert _emitted_lines_mapped(body) == native_body
+
+
+# --- R48: a live cursor names the old root in its bytes ------------------------------
+
+# The head of this repo's own live cursor `2026-12-07-cutover` as it stood before the
+# rename (captured 2026-12-09): every `emitted` path names the old root.
+_OLD_ROOT_CURSOR = """\
+schema_version: 12
+run: 2026-12-07-cutover
+workflow: fr-goal@1
+branch: feat/quiet-cutover
+started: '2026-12-09T11:35:47+00:00'
+cursor: plan-review
+steps:
+  brainstorm:
+    state: done
+    emitted:
+      spec: docs/superpowers/specs/2026-12-09-quiet-cutover-design.md
+  spec-review:
+    state: done
+  plan:
+    state: done
+    emitted:
+      plan: docs/superpowers/plans/2026-12-07-cutover
+  plan-review:
+    state: running
+"""
+
+
+def test_a_cursor_naming_the_old_root_is_read_below_the_new_one() -> None:
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    assert OLD_ARTIFACT_ROOT in _OLD_ROOT_CURSOR
+    state = parse_run_state(_OLD_ROOT_CURSOR)
+    assert state.steps["brainstorm"].emitted == {
+        "spec": f"{ARTIFACT_ROOT}/specs/2026-12-09-quiet-cutover-design.md"
+    }
+    assert state.steps["plan"].emitted == {"plan": f"{ARTIFACT_ROOT}/plans/2026-12-07-cutover"}
+
+
+def test_the_run_of_a_plan_is_found_through_an_old_root_cursor(tmp_path: Path) -> None:
+    from fr.archive import find_run_for_plan
+    from fr.verification.exit import run_plan_dir
+
+    runs = tmp_path / ARTIFACT_ROOT / "runs"
+    runs.mkdir(parents=True)
+    (runs / "2026-12-07-cutover.yaml").write_text(_OLD_ROOT_CURSOR)
+    plan = tmp_path / ARTIFACT_ROOT / "plans" / "2026-12-07-cutover"
+    plan.mkdir(parents=True)
+    rel = f"{ARTIFACT_ROOT}/plans/2026-12-07-cutover"
+    assert find_run_for_plan(tmp_path, rel) == "2026-12-07-cutover"
+    assert run_plan_dir(tmp_path, parse_run_state(_OLD_ROOT_CURSOR)) == plan
+    # The file's bytes are not rewritten by a read.
+    assert (runs / "2026-12-07-cutover.yaml").read_text() == _OLD_ROOT_CURSOR

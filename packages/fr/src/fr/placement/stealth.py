@@ -450,7 +450,7 @@ def tracking_root(space: paths.ArtifactSpace) -> Path:
 # --- what reaches the target -----------------------------------------------------------
 
 FR_OWNED_PATHS: Final = (
-    *(f"{d}/" for d in paths.ARTIFACT_TREES),
+    *(f"{d}/" for d in paths.OWNED_TREES),
     f"{SPACE_DIR}/",
     ".fr-isolation",
     ".claude/agents/fr-",

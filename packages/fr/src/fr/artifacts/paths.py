@@ -163,8 +163,11 @@ EPIC_KINDS: Final = frozenset({"epic", "epic-archived", "journal-epics", "journa
 feature root."""
 
 ARTIFACT_TREES: Final = (ARTIFACT_ROOT, _ACC)
-"""The two repo-relative trees fr's artifacts live under (the stealth push refuses a
-commit touching one, R24)."""
+"""The two repo-relative trees fr's artifacts live under."""
+OWNED_TREES: Final = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
+"""Every repo-relative tree that is fr's: the two artifact trees and the old root an
+unmigrated repo, or an old branch, still holds (spec 2026-12-09-quiet-cutover R48).
+`placement_bound` and the stealth push's leak refusal (R24) both read it."""
 
 
 def from_old_root(rel: str) -> str | None:
@@ -802,8 +805,7 @@ def placement_bound(rel: str) -> bool:
     for own in LEGACY_CONFIG.values():
         if rel == own or rel.startswith(f"{own}/"):
             return False
-    trees = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
-    return any(rel == root or rel.startswith(f"{root}/") for root in trees)
+    return any(rel == root or rel.startswith(f"{root}/") for root in OWNED_TREES)
 
 
 _CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}

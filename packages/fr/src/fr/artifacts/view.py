@@ -124,6 +124,25 @@ def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
     return found
 
 
+def _prefixes(kind: str) -> tuple[str, ...]:
+    """*kind*'s directories below a feature root, the live one first, then the same
+    directory below the old root (spec 2026-12-09-quiet-cutover R48): a merged feature root
+    is frozen and never rewritten, so one written before the rename is read under the old
+    root's name. A kind below neither root (the acceptance fragments) has one."""
+    rel = paths.KIND_DIRS[kind]
+    old = paths.to_old_root(rel)
+    return (rel, old) if old is not None else (rel,)
+
+
+def _first_wins(per_prefix: list[dict[str, str]]) -> dict[str, str]:
+    """One mapping from mappings in prefix order: an earlier (the live root's) key wins."""
+    out: dict[str, str] = {}
+    for found in per_prefix:
+        for key, text in found.items():
+            out.setdefault(key, text)
+    return dict(sorted(out.items()))
+
+
 @dataclass(frozen=True)
 class ArtifactView:
     """Where another feature's artifacts are read: the placement, the git repository that
@@ -214,10 +233,11 @@ class ArtifactView:
 
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
-        rel = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/{name}"
+        rels = [f"{self._root(branch)}{d}/{name}" for d in _prefixes(kind)]
         sha = self._commit(commit)
         with self._reading():
-            return _cat(self.repo, sha, [rel]).get(rel)
+            found = _cat(self.repo, sha, rels)
+        return next((found[r] for r in rels if r in found), None)
 
     def files(
         self, kind: str, *, branch: str, commit: str | None = None, below: str = ""
@@ -226,13 +246,17 @@ class ArtifactView:
         directory; with *below* (a name or path inside it, no `..`) only what sits there,
         so a reader of one plan folder reads one plan, not every plan."""
         sha = self._commit(commit)
-        base = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/"
         sub = below.strip("/")
         if ".." in sub.split("/"):
             raise self._refusal(f"{below!r} is not below the {kind} directory")
-        with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, f"{base}{sub}" if sub else base))
-        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+        found = []
+        for d in _prefixes(kind):
+            base = f"{self._root(branch)}{d}/"
+            with self._reading():
+                names = _ls(self.repo, sha, f"{base}{sub}" if sub else base)
+                texts = _cat(self.repo, sha, names)
+            found.append({rel.removeprefix(base): text for rel, text in texts.items()})
+        return _first_wins(found)
 
     def ledger_prefix(self, feature: str) -> str:
         """*feature*'s ledger root below the ref's tree (`ledger/<id>`, beside `features/`),
@@ -253,10 +277,13 @@ class ArtifactView:
             raise self._refusal(f"{feature!r} is not a feature id")
         root = self.ledger_prefix(feature)
         sha = self._commit(commit)
-        base = f"{root}{paths.KIND_DIRS[kind]}/"
-        with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
-        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+        found = []
+        for d in _prefixes(kind):
+            base = f"{root}{d}/"
+            with self._reading():
+                texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+            found.append({rel.removeprefix(base): text for rel, text in texts.items()})
+        return _first_wins(found)
 
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
@@ -327,25 +354,29 @@ class ArtifactView:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
         none is left out."""
         sha = self._commit(commit)
-        rel = paths.KIND_DIRS[kind]
+        dirs = _prefixes(kind)
         if not self.prefix:
-            with self._reading():
-                texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
-            got = {name.removeprefix(f"{rel}/"): t for name, t in sorted(texts.items())}
+            found = []
+            for rel in dirs:
+                with self._reading():
+                    texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
+                found.append({name.removeprefix(f"{rel}/"): t for name, t in texts.items()})
+            got = _first_wins(found)
             return {"": got} if got else {}
-        out: dict[str, dict[str, str]] = {}
         with self._reading():
             names = _ls(self.repo, sha, self.prefix)
         mine = []
         for name in names:
             fid, _, below = name.removeprefix(f"{self.prefix}/").partition("/")
-            if below.startswith(f"{rel}/"):
-                mine.append((fid, below.removeprefix(f"{rel}/"), name))
+            for rank, rel in enumerate(dirs):
+                if below.startswith(f"{rel}/"):
+                    mine.append((fid, rank, below.removeprefix(f"{rel}/"), name))
         with self._reading():
-            texts = _cat(self.repo, sha, [name for _, _, name in mine])
-        for fid, key, name in mine:
+            texts = _cat(self.repo, sha, [name for *_, name in mine])
+        out: dict[str, dict[str, str]] = {}
+        for fid, _, key, name in sorted(mine, key=lambda m: m[1]):  # the live root first
             if name in texts:
-                out.setdefault(fid, {})[key] = texts[name]
+                out.setdefault(fid, {}).setdefault(key, texts[name])
         return {fid: dict(sorted(files.items())) for fid, files in sorted(out.items())}
 
     def snapshot(

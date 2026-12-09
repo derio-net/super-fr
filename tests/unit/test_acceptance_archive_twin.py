@@ -129,3 +129,38 @@ def test_a_plan_dir_ref_with_no_counterpart_is_still_an_error(
     result = run_check(root, monkeypatch)
     assert result.exit_code == 1, result.output
     assert "ref does not resolve" in result.output
+
+
+# ── R48: a level ref below the old root resolves below the new one ──────────
+
+
+def test_a_ref_below_the_old_root_resolves_below_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-09-quiet-cutover R48: rows keep naming `docs/superpowers/...` after the
+    rename moved the files, and `fr acceptance check` still passes."""
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    root = make_repo(
+        tmp_path,
+        row()
+        + row(id="r2", origin=f'"own:{OLD_ARTIFACT_ROOT}/specs/s.md"')
+        + row(id="r3", origin=f'"own:{OLD_ARTIFACT_ROOT}/plans/p1/_meta.yaml"'),
+    )
+    done = root / f"{ARTIFACT_ROOT}/implemented/plans/p1"
+    done.mkdir(parents=True)
+    (done / "_meta.yaml").write_text("x: 1\n")
+    result = run_check(root, monkeypatch)
+    assert result.exit_code == 0, result.output
+    assert "ref does not resolve" not in result.output
+
+
+def test_a_ref_below_the_old_root_naming_nothing_is_still_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    root = make_repo(tmp_path, row(origin=f'"own:{OLD_ARTIFACT_ROOT}/specs/gone.md"'))
+    result = run_check(root, monkeypatch)
+    assert result.exit_code == 1, result.output
+    assert "ref does not resolve" in result.output

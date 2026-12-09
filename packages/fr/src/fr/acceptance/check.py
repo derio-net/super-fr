@@ -189,6 +189,12 @@ def archived_counterpart(path: str) -> str | None:
 
 def _resolve_ref(row_id: str, ref: str, base: Path, result: CheckResult) -> None:
     _, path, frag = split_ref(ref)  # fragment stripped for existence (trap 3)
+    if not (base / path).exists():
+        # A ref below the old root names the file the root rename moved (spec
+        # 2026-12-09-quiet-cutover R48): the fragment's bytes keep the old spelling.
+        from fr.artifacts.paths import from_old_root
+
+        path = from_old_root(path) or path
     if (base / path).exists():
         if frag and is_python(path):
             _check_python_anchor(row_id, ref, base / path, result)

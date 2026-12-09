@@ -26,7 +26,7 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
@@ -587,11 +587,35 @@ def parse_run_state(text: str) -> RunState:
     if not isinstance(raw, dict):
         raise RunStateError("run state must be a YAML mapping at the top level")
     _refuse_a_newer_cursor(raw)
+    _emitted_below_the_new_root(raw)
 
     try:
         return RunState.model_validate(raw)
     except ValidationError as e:
         raise RunStateError(f"invalid run state: {e}") from e
+
+
+_EMITTED_PATHS: Final = ("spec", "plan", "debug")
+
+
+def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
+    """A live cursor written before the artifact root's rename names the old root in its
+    `emitted` paths (spec 2026-12-09-quiet-cutover R48). The rename changes no byte, so
+    every reader is given them below the new root here, in memory, the one seam every
+    reader of a cursor passes; the file keeps its bytes until its next write."""
+    from fr.artifacts.paths import from_old_root
+
+    steps = raw.get("steps")
+    if not isinstance(steps, dict):
+        return
+    for record in steps.values():
+        emitted = record.get("emitted") if isinstance(record, dict) else None
+        if not isinstance(emitted, dict):
+            continue
+        for key in _EMITTED_PATHS:
+            value = emitted.get(key)
+            if isinstance(value, str):
+                emitted[key] = from_old_root(value) or value
 
 
 def _refuse_a_newer_cursor(raw: dict[str, Any]) -> None:
