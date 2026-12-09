@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/epics-quiet-stealth
+base: fded2f22068deb66b84ed1f64ed128b5db160bef
+heads:
+- dfb29762901f492dccef2c4e1b523d756b0b993c
+formerly:
+  features:
+  - feat__epics-quiet-stealth
+  - moved__2026-12-09-epics-off-repo
+  spec: 2026-12-09-epics-off-repo
+  plans:
+    epics-off-repo: 2026-12-09-epics-off-repo
+  runs:
+    epics-quiet-stealth: 2026-12-09-feat-epics-quiet-stealth
+  acceptance_merged: fded2f22068deb66b84ed1f64ed128b5db160bef
+  merge_records:
+  - base: eea939dc85ea02f175d69b831a729f7f0ef6805f
+    heads:
+    - fded2f22068deb66b84ed1f64ed128b5db160bef
+    branch: moved/2026-12-09-epics-off-repo
+    merged: fded2f22068deb66b84ed1f64ed128b5db160bef
