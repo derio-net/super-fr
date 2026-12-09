@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-09-fix-release-9-2-ended-suite
+workflow: fr-debugging@1
+branch: fix/release-9-2-ended-suite
+started: '2026-12-09T17:13:49+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.1.0
