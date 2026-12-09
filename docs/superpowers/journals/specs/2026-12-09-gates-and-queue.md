@@ -30,3 +30,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p7 · decision · ask: R35a, R35e, R36, R51 to R53c and R56, the release made by a train
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p1 created=2026-12-09T10:05:01+00:00 -->
+### tier-2026-12-07-gates-and-queue-p1 · decision · changes the gate vocabulary every gate reader shares and ships migrations for three kinds
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
