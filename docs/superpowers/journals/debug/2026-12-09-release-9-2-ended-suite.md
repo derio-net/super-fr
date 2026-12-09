@@ -20,3 +20,8 @@ quiet.write_switch creates the orphan fr-config and, only while transition.keeps
 ### quiet-fr-branch · finding [fixed] · Past the gate, creating the quiet switch pushes an empty orphan fr branch (quiet.ensure_memory_branch)
 
 write_switch: when keeps_old_copy() is false and the switch is being created, ensure_memory_branch pushes an empty orphan fr unless origin (as fetched) or the clone already has one; the push tail of write_branch_file is now _publish, shared. No old copy is written (R4 kept). Pinned by test_settings_old_copy_transition.py::test_a_repo_made_quiet_past_the_gate_can_create_its_fr_worktree (red with the production error before the fix) and test_quiet_init_writes_only_fr_config, whose 'no fr branch' assertion (the reason this shipped unseen) now asserts an empty orphan fr.
+
+<!-- fr:journal kind=finding scope=debug id=fixtures-new-paths created=2026-12-09T20:04:04+00:00 state=fixed -->
+### fixtures-new-paths · finding [fixed] · Fixtures write fr 9.2's config paths (clusters A, B, C-assertion, D)
+
+A: _lens_fixture.sh, cloud-triage-ci-evidence, opencode-store-v2, review-lenses-accumulate write .fr/workflows/. B: acceptance-local-status, fr-ops-{seal,gate-probes,gate-stage,status-apply}, tester-gate-walk, walk-recording-prints-close, prerelease-command-shape write .fr/profiles.yaml at schema_version 3 (the v1 'backend: gitlab' as forge: {type: gitlab}). C: placement-quiet checks the switch on fr-config:.fr/settings.yaml and that an fr branch exists. D: test_workflow_available uses the shared main-config helper. config-homes and s1-followups keep old paths deliberately (they test the migration, with FR_OLD_PATHS set themselves). Each changed test ran green on both sides (plain and --fr-ended).
